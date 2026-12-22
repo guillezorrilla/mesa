@@ -81,7 +81,39 @@ pub(crate) fn claims_done(reply: &str) -> bool {
                 .any(|w| b[i..].starts_with(w.as_bytes()) && !word(i + w.len()))
             && !negated(&lower[..i])
     });
-    found && !crate::shared::schema::js_trim(reply).ends_with('?')
+    found && !asks_person(reply)
+}
+
+/// Whether a turn's last reply leaves the person a question: a question mark that ends a word (so
+/// a link's `?a=1` is none) in its last two lines with words, or in the list among or after them
+/// ("Which one?", its options, "I would take A.").
+pub(crate) fn asks_person(reply: &str) -> bool {
+    let closing = |c: char| "*_`)]\"'\u{201d}\u{2019}.!".contains(c);
+    let asks = |line: &str| {
+        line.split_whitespace()
+            .any(|word| word.trim_end_matches(closing).ends_with('?'))
+    };
+    let listed = |line: &str| {
+        let mark = line.split_whitespace().next().unwrap_or_default();
+        matches!(mark, "-" | "*" | "+")
+            || mark
+                .strip_suffix(['.', ')'])
+                .is_some_and(|n| n.len() <= 2 && n.chars().all(|c| c.is_ascii_alphanumeric()))
+    };
+    let mut said = 0;
+    for line in reply.lines().rev() {
+        if !line.contains(char::is_alphanumeric) {
+            continue;
+        }
+        if asks(line) {
+            return true;
+        }
+        said += usize::from(!listed(line));
+        if said == 2 {
+            return false;
+        }
+    }
+    false
 }
 
 /// Whether one of the two words before a DONE word, in its clause, negates it: "isn't done",
@@ -122,7 +154,23 @@ pub(crate) fn queued_after(dir: &Path, id: &str) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::claims_done;
+    use super::{asks_person, claims_done};
+
+    #[test]
+    fn a_question_to_the_person_ends_the_reply() {
+        assert!(asks_person("Two ways.\n\n**Shall we go with A?**\n"));
+        assert!(asks_person("Shall we go with A? I would."));
+        assert!(asks_person("Merge it (or wait?)\n---\n"));
+        assert!(asks_person(
+            "Which one?\n\n1. A\n2. B\n- both\n\nI would take A."
+        ));
+        assert!(asks_person("Shall we go with A?\n\nI'll wait for your go."));
+        assert!(!asks_person(
+            "Why did it fail? A stale lock.\n\nFixed.\n\nMerged."
+        ));
+        assert!(!asks_person("See https://example.com/tides?day=1"));
+        assert!(!asks_person(""));
+    }
 
     #[test]
     fn a_done_claim_is_a_whole_word_and_no_question() {

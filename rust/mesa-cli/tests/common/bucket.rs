@@ -21,6 +21,10 @@ pub struct State {
     pub heard: Vec<String>,
     pub cors: Option<&'static str>,
     pub public: bool,
+    /// The key may do more than its folder needs.
+    pub wide: bool,
+    /// The access key it knows, ACCESS without one.
+    pub access: Option<String>,
 }
 
 pub struct S3 {
@@ -33,17 +37,30 @@ fn answer(request: Request, state: &Mutex<State>) -> Option<Answer> {
     let mut words = line.split(' ');
     let (method, target) = (words.next()?, words.next()?);
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let object = path.strip_prefix(&format!("/{HOST}/"))?.to_owned();
+    let (host, object) = path.strip_prefix('/')?.split_once('/')?;
+    let object = object.to_owned();
     let mut state = state.lock().unwrap();
     state.heard.push(line.clone());
+    if host == "api.backblazeb2.com" {
+        let at =
+            r#"{"apiInfo":{"storageApi":{"s3ApiUrl":"https://s3.us-west-004.backblazeb2.com"}}}"#;
+        return Some((200, String::new(), at.into()));
+    }
     let who = query.split_once("X-Amz-Credential=").map(|(_, rest)| rest);
     let error = |code: &str| format!("<Error><Code>{code}</Code></Error>").into_bytes();
     let (status, answer) = match who {
-        Some(who) if !who.starts_with(&format!("{ACCESS}%2F")) => {
+        Some(who)
+            if !who.starts_with(&format!("{}%2F", state.access.as_deref().unwrap_or(ACCESS))) =>
+        {
             (403, error("InvalidAccessKeyId"))
         }
+        // S3 says to anyone that a name is not taken.
+        _ if !object.is_empty() && !object.starts_with("lantern") => (404, error("NoSuchBucket")),
         None if !state.public => (403, error("AccessDenied")),
-        _ if !object.starts_with("lantern") => (404, error("NoSuchBucket")),
+        Some(_) if state.wide && method == "GET" && !object.contains('/') => {
+            (200, b"<ListBucketResult/>".to_vec())
+        }
+        Some(_) if !state.wide && object.split('/').count() < 3 => (403, error("AccessDenied")),
         None if method == "GET" && !object.contains('/') => (200, b"<ListBucketResult/>".to_vec()),
         _ => match (method, state.objects.get(&object).cloned()) {
             ("PUT", _) => {
@@ -71,6 +88,8 @@ impl S3 {
             heard: Vec::new(),
             cors: Some("https://mesa-hq.pages.dev"),
             public: false,
+            wide: false,
+            access: None,
         }));
         let shared = state.clone();
         let base = http::serve(live, move |request| answer(request, &shared));

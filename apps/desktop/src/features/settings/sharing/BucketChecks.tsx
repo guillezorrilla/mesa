@@ -8,6 +8,7 @@ const PASSED: Record<ShareStoreTest['checks'][number]['check'], string> = {
   cors: "Mesa's page can read it in a browser",
   private: 'Nobody else can list, read or write to the bucket',
   delete: 'Deleted the file again',
+  rights: 'The key can do no more than it needs',
 };
 
 /** What each check of the bucket found, and the CORS rule to add when a browser cannot read it. */

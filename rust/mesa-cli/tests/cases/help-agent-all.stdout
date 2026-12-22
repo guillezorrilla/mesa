@@ -3147,6 +3147,42 @@ Print the shared conversation that a session here goes on from
 
 Example: `mesa share show a1b2c3d4`
 
+### `mesa share store connect <provider> [--have] [--only <string>] [--bucket <string>] [--place <string>] [--folder <string>] [--days <string>] [--no-delete] [--key <string>]`
+
+Finish setting up your own bucket: what the provider showed is asked for, or piped in, the bucket is tried, and one that is safe is saved and used
+
+- `--have`: For a bucket you already have: a key, and only the rules it has none of
+- `--only <string>`: Make again just one part of a bucket that is set up: rule or key
+- `--bucket <string>`: The bucket's name; a new one gets a name nobody has
+- `--place <string>`: Where a new bucket is kept, by the id --json lists (default the nearest)
+- `--folder <string>`: The folder shares go in (default mesa-shares)
+- `--days <string>`: Delete old files after this many days, 8 or more (default 8)
+- `--no-delete`: With a bucket you have, add no rule that deletes old files
+- `--key <string>`: What the key is called at the provider (default mesa-shares)
+
+Example: `mesa share store connect aws`
+
+### `mesa share store guide <provider> [--have] [--only <string>] [--bucket <string>] [--place <string>] [--folder <string>] [--days <string>] [--no-delete] [--key <string>]`
+
+The steps to make your own bucket at aws, gcs, r2 or b2: what is made, one command to paste there or what to press, what it costs and how to undo it
+
+- `--have`: For a bucket you already have: a key, and only the rules it has none of
+- `--only <string>`: Make again just one part of a bucket that is set up: rule or key
+- `--bucket <string>`: The bucket's name; a new one gets a name nobody has
+- `--place <string>`: Where a new bucket is kept, by the id --json lists (default the nearest)
+- `--folder <string>`: The folder shares go in (default mesa-shares)
+- `--days <string>`: Delete old files after this many days, 8 or more (default 8)
+- `--no-delete`: With a bucket you have, add no rule that deletes old files
+- `--key <string>`: What the key is called at the provider (default mesa-shares)
+
+Example: `mesa share store guide aws --bucket lantern-cove-shares --days 14`
+
+### `mesa share store name <provider> <name>`
+
+Ask a provider whether a bucket's name is free
+
+Example: `mesa share store name aws lantern-cove-shares`
+
 ### `mesa share store set <kind> [--bucket <string>] [--endpoint <string>] [--region <string>] [--prefix <string>]`
 
 Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain

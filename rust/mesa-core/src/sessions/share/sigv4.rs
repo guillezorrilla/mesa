@@ -27,7 +27,7 @@ fn signing_key(secret: &str, [day, region, service]: [&str; 3]) -> hmac::Tag {
 }
 
 /// `https://<host><path>` signed for `method` from `at` (`20130524T000000Z`) for `seconds`. `path`
-/// holds no character a URL would encode.
+/// holds no character a URL would encode, but may end in a query of sorted names in small letters.
 pub(super) fn signed(
     method: &str,
     (host, path): (&str, &str),
@@ -38,8 +38,14 @@ pub(super) fn signed(
     let day = at.split('T').next().unwrap_or_default();
     let scope = format!("{day}/{region}/s3/aws4_request");
     let who = crate::shared::http::encode_uri_component(&format!("{}/{scope}", keys.access));
+    let (path, more) = path.split_once('?').unwrap_or((path, ""));
+    let more = if more.is_empty() {
+        String::new()
+    } else {
+        format!("&{more}")
+    };
     let query = format!(
-        "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential={who}&X-Amz-Date={at}&X-Amz-Expires={seconds}&X-Amz-SignedHeaders=host"
+        "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential={who}&X-Amz-Date={at}&X-Amz-Expires={seconds}&X-Amz-SignedHeaders=host{more}"
     );
     let request = format!("{method}\n{path}\n{query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD");
     let request = hex(&Sha256::digest(request.as_bytes()));

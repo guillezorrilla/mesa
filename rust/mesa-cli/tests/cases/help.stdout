@@ -360,6 +360,9 @@ Commands:
   share read <share>                         Open a share, by its link or from a sealed file
   share remove <share>                       Delete a share at the store, so its link opens nothing
   share show <session>                       Print the shared conversation that a session here goes on from
+  share store connect <provider>             Finish setting up your own bucket: what the provider showed is asked for, or piped in, the bucket is tried, and one that is safe is saved and used
+  share store guide <provider>               The steps to make your own bucket at aws, gcs, r2 or b2: what is made, one command to paste there or what to press, what it costs and how to undo it
+  share store name <provider> <name>         Ask a provider whether a bucket's name is free
   share store set <kind>                     Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain
   share store show                           Show where new shares go, and your own bucket
   share store test                           Put a small object in your own bucket, read it as a browser would, check that strangers cannot, and delete it

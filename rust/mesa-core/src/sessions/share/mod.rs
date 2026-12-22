@@ -17,6 +17,7 @@ mod reader;
 mod received;
 mod seal;
 mod sealing;
+mod setup;
 mod sigv4;
 pub(crate) mod start;
 mod store;

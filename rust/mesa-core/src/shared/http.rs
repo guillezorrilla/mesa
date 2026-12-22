@@ -97,6 +97,11 @@ pub const FETCH_FAILED: &str = "fetch failed";
 /// A request `request_within` abandoned at its deadline (a TimeoutError).
 pub const TIMED_OUT: &str = "TimeoutError";
 
+/// Whether a debug build sends its requests to a local mock server, where nothing takes time.
+pub fn mocked() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("MESA_TEST_BASE_URL").is_some()
+}
+
 /// The URL a request goes to: a debug build given `MESA_TEST_BASE_URL` sends `https://<host>/<path>`
 /// to `<base>/<host>/<path>`, a local mock server. Release builds ignore it.
 fn target(url: &str) -> String {

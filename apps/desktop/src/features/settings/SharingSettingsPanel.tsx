@@ -1,14 +1,20 @@
 import { Share2 } from 'lucide-react';
+import { useState } from 'react';
 import { ToggleField } from './controls/ToggleField';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
 import { SharesTable } from './sharing/SharesTable';
 import { StoreChoice } from './sharing/StoreChoice';
+import { BucketSetup } from './sharing/setup/BucketSetup';
+import type { Start } from './sharing/setup/useBucketSetup';
 import { useSettings } from './useSettings';
 
 /** Sharing: whether sessions may be shared, where new shares go, and every share made. */
 export function SharingSettingsPanel() {
   const { config } = useSettings();
+  /** The own bucket's steps, in the place of the page. */
+  const [start, setStart] = useState<Start>();
+  if (start) return <BucketSetup start={start} onClose={() => setStart(undefined)} />;
   return (
     <>
       <SettingSection
@@ -36,7 +42,7 @@ export function SharingSettingsPanel() {
         title="Store"
         description="Where new shares are kept. Links you already sent keep working."
       >
-        <StoreChoice />
+        <StoreChoice onSetUp={setStart} />
       </SettingSection>
       <SettingSection
         id="shares"
