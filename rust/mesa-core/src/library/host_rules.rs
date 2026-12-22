@@ -35,13 +35,9 @@ impl Place {
         format!("repos/{}/{}{rest}", self.owner, self.name)
     }
 
-    fn asked(&self, args: &[&str], body: Option<&Value>) -> Result<Value, Refusal> {
+    pub(super) fn asked(&self, args: &[&str], body: Option<&Value>) -> Result<Value, Refusal> {
         let text = self.host.api(args, body)?;
-        let odd = || Refusal {
-            status: None,
-            said: "GitHub's answer does not read".into(),
-        };
-        serde_json::from_str(&text).map_err(|_| odd())
+        serde_json::from_str(&text).map_err(|_| Refusal::unread())
     }
 
     /// The name of the company's plan, when this person may see it.

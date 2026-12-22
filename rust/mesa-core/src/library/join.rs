@@ -37,10 +37,7 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
         return Err(Failure::usage(message));
     }
     // Looked at in a folder of its own, so an invitation that fails leaves what is there.
-    let id = crate::shared::state::uuid().unwrap_or_default();
-    let trial = Place {
-        dir: place.dir.with_file_name(format!("library-{id}")),
-    };
+    let trial = place.trial();
     let done = tried(&trial, invitation).and_then(|found| {
         let Tried {
             good,

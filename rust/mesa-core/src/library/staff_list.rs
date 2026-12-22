@@ -5,15 +5,19 @@ use serde_json::{Value, json};
 use crate::library::desk::Desk;
 use crate::library::host_people::differences;
 use crate::library::people::Person;
-use crate::library::roles::{PARTS, Role};
-use crate::library::staff::{Said, yes};
+use crate::library::roles::{PARTS, Right, Role};
+use crate::library::staff::Said;
 
 /// Everyone, what this person may do with each, and where the host does not agree.
 pub fn people(desk: &Desk) -> Said {
-    // Someone who may not see who has access there still sees the roles.
-    let access = desk.at.access().ok();
-    let sent = desk.at.sent_keys(&desk.state.start).unwrap_or_default();
+    // For who can set it right; the others see the roles.
     let mine = desk.mine();
+    let runs = mine.is_some_and(|p| p.role_may(Right::People));
+    let access = runs.then(|| desk.at.access());
+    let unseen = access.as_ref().and_then(|a| a.as_ref().err());
+    let unseen = unseen.map(|r| format!("! GitHub did not say who has access there: {}", r.said));
+    let access = access.and_then(Result::ok);
+    let sent = desk.at.sent_keys(&desk.state.start).unwrap_or_default();
     let one = |p: &Person| {
         let may =
             |change: fn(Person) -> Option<Person>| desk.allowed(desk.with(&p.id, change)).is_ok();
@@ -39,7 +43,7 @@ pub fn people(desk: &Desk) -> Said {
             "key": p.key.as_ref().map(|k| k.code()), "sentKey": sent.map(|k| k.code()),
             "host": at_host.map(|a| a.can.word()),
             "may": {
-                "confirm": !p.unconfirmed.is_empty() && may(yes),
+                "confirm": !p.unconfirmed.is_empty() && may(|p| Some(p.confirmed())),
                 "change": may(other),
                 "remove": may(|_| None),
                 "offer": !p.offered && may(|p| Some(Person { offered: true, ..p })),
@@ -57,7 +61,8 @@ pub fn people(desk: &Desk) -> Said {
         .flatten()
         .filter_map(|d| d["text"].as_str());
     lines.extend(told.map(|text| format!("! {text}")));
-    let own = desk.key.public();
+    lines.extend(unseen);
+    let own = desk.key.public()?;
     let key = json!({
         "code": own.as_ref().map(|k| k.code()),
         "accepted": own.is_some() && mine.is_some_and(|p| p.key == own),

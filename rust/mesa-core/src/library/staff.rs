@@ -6,13 +6,13 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::desk::{Desk, refused};
+use crate::library::desk::{Desk, failed};
 use crate::library::host::Refusal;
 use crate::library::host_people::{Access, Can};
 use crate::library::invitation::Invitation;
-use crate::library::key_command::{self, compared};
+use crate::library::key_command::{self, same_key, same_role};
 use crate::library::people::Person;
-use crate::library::roles::{PARTS, Part, Role};
+use crate::library::roles::{PARTS, Part, Right, Role, refusal};
 use crate::library::staff_list;
 
 pub type Said = Result<(Value, String), Failure>;
@@ -30,15 +30,8 @@ pub fn answer(call: &Call) -> Said {
     }
 }
 
-pub fn yes(p: Person) -> Option<Person> {
-    Some(Person {
-        unconfirmed: Vec::new(),
-        ..p
-    })
-}
-
 /// The role `word` and what `--parts` limits an approver to.
-fn wanted(call: &Call, word: &str) -> Result<(Role, Vec<Part>), Failure> {
+pub fn wanted(call: &Call, word: &str) -> Result<(Role, Vec<Part>), Failure> {
     let role = [Role::Member, Role::Approver, Role::Admin]
         .into_iter()
         .find(|r| r.word() == word);
@@ -97,22 +90,19 @@ fn invite(call: &Call, desk: &Desk) -> Said {
                     "not_found",
                     format!("GitHub has no account {}", call.arg("login")),
                 ),
-                _ => refused(refusal),
+                _ => failed(refusal),
             })?;
-    let new = Person {
-        id: account.id.clone(),
-        login: account.login,
-        role,
-        parts,
-        offered: false,
-        unconfirmed: Vec::new(),
-        added: Vec::new(),
-        key: None,
-    };
+    let new = Person::new(account, role, parts);
     let there = desk.roster.now().iter().find(|p| p.id == new.id);
     let told = match there {
         // Again, as when the first invitation ran out.
-        Some(p) if p.role == new.role && p.parts == new.parts => Vec::new(),
+        Some(p) if p.role == new.role && p.parts == new.parts => {
+            let may = desk.mine().is_some_and(|me| me.role_may(Right::People));
+            if !may {
+                return Err(Failure::usage(refusal(Right::People)));
+            }
+            Vec::new()
+        }
         Some(p) => {
             let message = format!(
                 "{} is one of the library's people already; change the role with mesa library role",
@@ -136,7 +126,7 @@ fn invite(call: &Call, desk: &Desk) -> Said {
     let data =
         json!({"login": new.login, "role": role.word(), "link": link, "told": told, "host": host});
     let text = format!(
-        "Send this to {0}. {0} accepts GitHub's invitation, which works once and for 7 days, and opens this in Mesa:\n{link}{problem}",
+        "Send this to {0}, who opens it in Mesa:\n{link}\nGitHub sends {0} an invitation of its own, unless {0} can open the repository already. It works once and for 7 days, and has to be accepted first. {0} can then read everything in the library.{problem}",
         new.login
     );
     Ok((data, text))
@@ -144,7 +134,8 @@ fn invite(call: &Call, desk: &Desk) -> Said {
 
 fn role(call: &Call, desk: &Desk) -> Said {
     let (role, parts) = wanted(call, call.arg("role"))?;
-    let id = desk.person(call.arg("login"))?.id.clone();
+    let person = desk.person(call.arg("login"))?;
+    let id = person.id.clone();
     let after = desk.with(&id, |p| {
         Some(Person {
             role,
@@ -154,6 +145,14 @@ fn role(call: &Call, desk: &Desk) -> Said {
         })
     });
     let new = after.iter().find(|p| p.id == id).cloned();
+    // What the owner gives is a yes as well, to a key that an admin may have set.
+    let after = desk.allowed(after).map_err(Failure::usage)?;
+    let waits = after
+        .iter()
+        .any(|p| p.id == id && !p.unconfirmed.is_empty());
+    if !person.unconfirmed.is_empty() && !waits {
+        same_key(call, person, person.key.as_ref())?;
+    }
     let told = desk.change(call, after)?;
     let given = new.map_or(Ok(()), |p| desk.at.give(&p));
     let (host, problem) = at_host(desk, given);
@@ -168,10 +167,11 @@ fn confirm(call: &Call, desk: &Desk) -> Said {
     if person.unconfirmed.is_empty() {
         return Err(Failure::usage(format!("{} waits for no yes", person.login)));
     }
-    let after = desk.with(&person.id, yes);
+    let after = desk.with(&person.id, |p| Some(p.confirmed()));
     // Whether it is theirs to say comes before what to compare.
     desk.allowed(after.clone()).map_err(Failure::usage)?;
-    compared(call, &person.login, person.key.as_ref().map(|k| k.code()))?;
+    same_role(call, person)?;
+    same_key(call, person, person.key.as_ref())?;
     let told = desk.change(call, after)?;
     Ok((json!({"told": told}), told.join("\n")))
 }

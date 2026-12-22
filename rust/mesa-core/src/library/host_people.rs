@@ -49,10 +49,7 @@ impl Place {
         let text = self.host.api(&["--paginate", &path, "--jq", &jq], None)?;
         let read = |line| serde_json::from_str(line).ok();
         let rows: Option<Vec<Value>> = text.lines().map(read).collect();
-        rows.ok_or_else(|| Refusal {
-            status: None,
-            said: "GitHub's answer does not read".into(),
-        })
+        rows.ok_or_else(Refusal::unread)
     }
 
     /// Everyone the host lets in, or has invited.
@@ -86,19 +83,43 @@ impl Place {
     /// The rights at the host that go with `person`'s role: an invitation for someone who is not
     /// there yet, which works once and for 7 days.
     pub fn give(&self, person: &Person) -> Result<(), Refusal> {
+        let login = self.host.now(&person.id)?.login;
         self.uninvite(&person.id, |can| can == Can::Expired)?;
         let admin = person.role_may(Right::People);
         let body = json!({"permission": if admin { "admin" } else { "push" }});
-        let path = self.path(&format!("/collaborators/{}", person.login));
-        self.host
-            .api(&["-X", "PUT", &path], Some(&body))
-            .map(|_| ())
+        let path = self.path(&format!("/collaborators/{login}"));
+        self.host.api(&["-X", "PUT", &path], Some(&body))?;
+        if admin && self.asked(&[&self.path("")], None)?["owner"]["type"] == "User" {
+            let said = "a repository of a personal account has no administrator but that account, so nobody else can invite people there";
+            return Err(Refusal {
+                status: None,
+                said: said.into(),
+            });
+        }
+        Ok(())
     }
 
+    /// `person` out at the host, looked at after, as a team or the organisation may still let them in.
     pub fn keep_out(&self, person: &Person) -> Result<(), Refusal> {
         self.uninvite(&person.id, |_| true)?;
-        let path = self.path(&format!("/collaborators/{}", person.login));
-        self.host.api(&["-X", "DELETE", &path], None).map(|_| ())
+        let login = match self.host.now(&person.id) {
+            // The account is gone, and its rights with it.
+            Err(refusal) if refusal.status == Some(404) => return Ok(()),
+            found => found?.login,
+        };
+        let path = self.path(&format!("/collaborators/{login}"));
+        self.host.api(&["-X", "DELETE", &path], None)?;
+        let left = self
+            .access()?
+            .into_iter()
+            .find(|a| a.account.id == person.id);
+        left.map_or(Ok(()), |a| {
+            let said = format!(
+                "{login} still has the right to {} there, by a team or by the organisation's own settings",
+                a.can.word()
+            );
+            Err(Refusal { status: None, said })
+        })
     }
 
     fn uninvite(&self, id: &str, which: impl Fn(Can) -> bool) -> Result<(), Refusal> {
@@ -160,14 +181,14 @@ pub fn differences(people: &[Person], access: &[Access]) -> Vec<Value> {
             Can::Admin if !admin => (
                 "more",
                 format!(
-                    "{login} can do more on GitHub than here: {login} is a {} here and an administrator there. No Mac accepts more from {login} than the role allows.",
+                    "{login} can do more on GitHub than here: the role is {} here and administrator there. No Mac accepts more from {login} than the role allows.",
                     p.role.word()
                 ),
             ),
             Can::Read | Can::Write if admin => (
                 "less",
                 format!(
-                    "{login} is an {} here and no administrator on GitHub, so {login} cannot invite or remove anyone there.",
+                    "{login} has the role {} here and is no administrator on GitHub, so {login} cannot invite or remove anyone there.",
                     p.role.word()
                 ),
             ),
@@ -198,5 +219,19 @@ pub fn differences(people: &[Person], access: &[Access]) -> Vec<Value> {
         found(login, "unknown", format!("{login} has no role here, and can change the repository on GitHub. No Mac accepts anything from {login}."))
     });
     let there = people.iter().filter_map(person);
-    there.chain(missing).chain(strangers).collect()
+    let readers = access
+        .iter()
+        .filter(|a| a.can == Can::Read && !people.iter().any(|p| p.id == a.account.id));
+    let readers: Vec<&str> = readers.map(|a| a.account.login.as_str()).collect();
+    let more = (!readers.is_empty()).then(|| {
+        let who = readers.join(", ");
+        found(
+            &who,
+            "readers",
+            format!(
+                "These have no role here, and can read everything in the library on GitHub: {who}."
+            ),
+        )
+    });
+    there.chain(missing).chain(strangers).chain(more).collect()
 }

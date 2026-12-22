@@ -2,6 +2,7 @@
 //! then its name), the role, and the public key they sign proposals and approvals with. The first version
 //! holds one in the file `people`, and each change of roles a whole new one (role_marks.rs).
 
+use crate::library::host::Account;
 use crate::library::roles::{self, PARTS, Part, Right, Role};
 use crate::library::signature::{Key, key};
 
@@ -26,6 +27,27 @@ pub struct Person {
 }
 
 impl Person {
+    /// Someone new with `role`, whom nobody has added yet.
+    pub fn new(account: Account, role: Role, parts: Vec<Part>) -> Person {
+        Person {
+            id: account.id,
+            login: account.login,
+            role,
+            parts,
+            offered: false,
+            unconfirmed: Vec::new(),
+            added: Vec::new(),
+            key: None,
+        }
+    }
+
+    pub fn confirmed(self) -> Person {
+        Person {
+            unconfirmed: Vec::new(),
+            ..self
+        }
+    }
+
     /// What the role allows, whoever has to confirm it still.
     pub fn role_may(&self, right: Right) -> bool {
         roles::may(self.role, &self.parts, right)

@@ -21,7 +21,7 @@ pub struct Desk {
 }
 
 /// The host's own words for what it did not do.
-pub fn refused(refusal: Refusal) -> Failure {
+pub fn failed(refusal: Refusal) -> Failure {
     Failure::internal(format!("GitHub: {}", refusal.said))
 }
 
@@ -30,7 +30,7 @@ impl Desk {
         let place = Place::here(call);
         let state = place.require()?;
         let at = host::place(&state.url).map_err(Failure::usage)?;
-        let me = at.host.me().map_err(refused)?;
+        let me = at.host.me().map_err(failed)?;
         let repo = crate::library::take::copy(&place)?;
         let unread = |why| Failure::internal(format!("the library could not be looked at: {why}"));
         repo.fetch(&state.url).map_err(unread)?;
@@ -94,7 +94,7 @@ impl Desk {
     pub fn change(&self, call: &Call, after: Vec<Person>) -> Result<Vec<String>, Failure> {
         let after = self.allowed(after).map_err(Failure::usage)?;
         let mine = self.mine().and_then(|p| p.key.clone());
-        if mine.is_none() || mine != self.key.public() {
+        if mine.is_none() || mine != self.key.public()? {
             let message = "this Mac's key is not the one the library has for you; make one with mesa library key --new, and have it accepted";
             return Err(Failure::usage(message));
         }
@@ -115,10 +115,10 @@ impl Desk {
 
     /// The mark `name` on `commit`, signed with a touch and sent.
     fn mark(&self, name: &str, commit: &str, message: &str) -> Result<(), Failure> {
-        let Account { id, login } = &self.me;
+        let (login, address) = (&self.me.login, self.me.address());
         let at = crate::shared::state::now_ms() / 1000;
         let text = format!(
-            "object {commit}\ntype commit\ntag {name}\ntagger {login} <{id}+{login}@users.noreply.github.com> {at} +0000\n\n{message}"
+            "object {commit}\ntype commit\ntag {name}\ntagger {login} <{address}> {at} +0000\n\n{message}"
         );
         let signature = self.key.sign(&text, "git")?;
         let kept = self.repo.keep_tag(&format!("{text}{signature}"));

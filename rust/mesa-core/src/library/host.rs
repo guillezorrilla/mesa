@@ -47,12 +47,28 @@ pub struct Account {
     pub login: String,
 }
 
+impl Account {
+    /// The address of its own that GitHub gives each account, which names nobody's mail.
+    pub fn address(&self) -> String {
+        format!("{}+{}@users.noreply.github.com", self.id, self.login)
+    }
+}
+
 /// Why the host did not do what it was asked.
 #[derive(Debug)]
 pub struct Refusal {
     /// The HTTP status, when the host answered.
     pub status: Option<u16>,
     pub said: String,
+}
+
+impl Refusal {
+    pub fn unread() -> Refusal {
+        Refusal {
+            status: None,
+            said: "GitHub's answer does not read".into(),
+        }
+    }
 }
 
 impl Host {
@@ -92,16 +108,22 @@ impl Host {
             let login = v["login"].as_str()?.to_owned();
             Some(Account { id, login })
         });
-        let odd = || Refusal {
-            status: None,
-            said: "GitHub's answer does not read".into(),
-        };
-        read.ok_or_else(odd)
+        read.ok_or_else(Refusal::unread)
     }
 
     /// The account this Mac is signed in to.
     pub fn me(self) -> Result<Account, Refusal> {
         self.account("user")
+    }
+
+    /// The account with the lasting id `id`, by the name it has now.
+    pub fn now(self, id: &str) -> Result<Account, Refusal> {
+        let found = self.account(&format!("user/{id}"))?;
+        if found.id == id {
+            Ok(found)
+        } else {
+            Err(Refusal::unread())
+        }
     }
 
     /// The account with the name `login`.

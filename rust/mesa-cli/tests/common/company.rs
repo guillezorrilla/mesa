@@ -341,6 +341,20 @@ impl Company {
         let account = json!({"id": id, "login": login, "plan": {"name": "team"}}).to_string();
         self.answers("GET user", &account);
         self.answers(&format!("GET users/{login}"), &account);
+        self.answers(&format!("GET user/{id}"), &account);
+        let about = "GET repos/lantern-cove/library";
+        if !dir.join(named(about)).exists() {
+            self.answers(
+                about,
+                r#"{"private": true, "owner": {"type": "Organization"}}"#,
+            );
+        }
+        for (id, login) in [(7, "ada"), (8, "bo"), (9, "cy")] {
+            let account = json!({"id": id, "login": login}).to_string();
+            if !dir.join(named(&format!("GET user/{id}"))).exists() {
+                self.answers(&format!("GET user/{id}"), &account);
+            }
+        }
         for list in [
             "collaborators",
             "invitations",
@@ -362,6 +376,13 @@ impl Company {
         self.live
             .write(&at("key.pub"), &format!("{} ssh:\n", touch.text()));
         self.live.write(&at("id"), &"A".repeat(40));
+        self.enclave("bio");
+    }
+
+    /// The enclave holds the key of `has_key`, which asks for `protection` before it signs.
+    pub fn enclave(&self, protection: &str) {
+        let row = format!("p-256-ne {} {protection} mesa mesa YES\n", "A".repeat(40));
+        std::fs::write(self.fakes().join("keys"), row).unwrap();
     }
 
     pub fn answers(&self, call: &str, text: &str) {

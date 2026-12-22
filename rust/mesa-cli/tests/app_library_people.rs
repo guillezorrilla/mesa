@@ -88,19 +88,41 @@ fn an_admin_invites_and_someone_else_says_yes() {
 
     // Her key, which only a code that she read out puts in.
     sent(&company, 5, &eve);
+    let seen = ["--role", "approver", "--parts", "skills"];
+    let accept = [&["library", "accept-key", "eve"][..], &seen].concat();
+    let confirm = [
+        &["library", "confirm", "eve"][..],
+        &seen,
+        &["--code", &eves],
+    ]
+    .concat();
     assert_eq!(row(&company, "eve")["sentKey"], eves.as_str());
-    let why = company.refuses(&["library", "accept-key", "eve", "--code", "7Q2M-K9TX-4HWB"]);
+    let why = company.refuses(&[&accept[..], &["--code", "7Q2M-K9TX-4HWB"]].concat());
     assert!(why.contains("in person or by phone"), "{why}");
-    company.mesa(&["library", "accept-key", "eve", "--code", &eves]);
+    company.mesa(&[&accept[..], &["--code", &eves]].concat());
     assert_eq!(row(&company, "eve")["key"], eves.as_str());
 
     // Cy cannot confirm her, and Ada can, with the code.
-    let why = company.refuses(&["library", "confirm", "eve", "--code", &eves]);
+    let why = company.refuses(&confirm);
     assert!(why.contains("cannot confirm it"), "{why}");
     at(&company, 7, "ada", &company.ada);
     assert_eq!(row(&company, "eve")["may"]["confirm"], true);
-    company.refuses(&["library", "confirm", "eve"]);
-    company.mesa(&["library", "confirm", "eve", "--code", &eves]);
+    company.refuses(&[
+        "library", "confirm", "eve", "--role", "approver", "--parts", "skills",
+    ]);
+    // Cy raised her after Ada looked: Ada's yes was to less.
+    at(&company, 9, "cy", &company.cy);
+    company.mesa(&["library", "role", "eve", "admin"]);
+    at(&company, 7, "ada", &company.ada);
+    let why = company.refuses(&confirm);
+    assert!(why.contains("eve has --role admin now"), "{why}");
+    // Taking a part of it away is no yes; giving more is, to the key as well.
+    company.mesa(&["library", "role", "eve", "approver", "--parts", "skills"]);
+    let why = company.refuses(&["library", "role", "eve", "approver"]);
+    assert!(why.contains("in person or by phone"), "{why}");
+    company.mesa(&confirm);
+    let why = company.refuses(&confirm);
+    assert!(why.contains("waits for no yes"), "{why}");
     let eve_row = row(&company, "eve");
     assert_eq!(
         (&eve_row["waits"], &eve_row["addedBy"]),
@@ -134,6 +156,8 @@ fn a_role_is_changed_by_who_may() {
     at(&company, 8, "bo", &company.bo);
     let why = company.refuses(&["library", "invite", "bo", "--role", "admin"]);
     assert!(why.contains("already"), "{why}");
+    let why = company.refuses(&["library", "invite", "cy", "--role", "admin"]);
+    assert!(why.contains("only the owner or an admin may"), "{why}");
     let why = company.refuses(&["library", "remove", "cy"]);
     assert!(why.contains("only the owner may"), "{why}");
     let mine = row(&company, "cy");
@@ -143,6 +167,11 @@ fn a_role_is_changed_by_who_may() {
     let window = [("MESA_SESSION_ID", "wo12rker")];
     for args in [
         &["library", "role", "bo", "admin"][..],
+        &["library", "invite", "eve"],
+        &["library", "confirm", "eve"],
+        &["library", "remove", "bo"],
+        &["library", "owner", "cy"],
+        &["library", "accept-key", "bo"],
         &["library", "key", "--new"],
         &["library", "start", "x", "--name", "X"],
     ] {
@@ -171,6 +200,9 @@ fn someone_removed_is_kept_out_at_the_host_too() {
         "{asked}"
     );
     company.refuses(&["library", "remove", "ada"]);
+    company.refuses(&["library", "invite", "nobody-there"]);
+    company.refuses(&["library", "invite", "../../orgs/x"]);
+    company.refuses(&["library", "accept-key", "ada"]);
 
     // What the host does not do is said, with who can.
     company.answers("GET users/fay", "{\"id\": 4, \"login\": \"fay\"}");
@@ -179,11 +211,12 @@ fn someone_removed_is_kept_out_at_the_host_too() {
         "!gh: Must have admin rights (HTTP 403)",
     );
     let admin = json!({"id": 7, "login": "ada", "admin": true, "push": true});
+    let reader = json!({"id": 2, "login": "ivo", "admin": false, "push": false});
     let stranger = json!({"id": 3, "login": "gil", "admin": false, "push": true});
     let cy = json!({"id": 9, "login": "cy", "admin": false, "push": true});
     company.answers(
         &format!("GET {REPO}/collaborators?per_page=100"),
-        &format!("{admin}\n{stranger}\n{cy}\n"),
+        &format!("{admin}\n{stranger}\n{cy}\n{reader}\n"),
     );
     company.answers(&format!("GET {REPO}/invitations?per_page=100"), "");
     let said = company.mesa(&["library", "invite", "fay"]);
@@ -203,9 +236,41 @@ fn someone_removed_is_kept_out_at_the_host_too() {
         [
             json!(["cy", "less"]),
             json!(["fay", "none"]),
-            json!(["gil", "unknown"])
+            json!(["gil", "unknown"]),
+            json!(["ivo", "readers"])
         ]
     );
+}
+
+/// The host knows an account by its id: a name may be another's by now, and a team may let it in still.
+#[test]
+fn the_host_is_asked_for_the_account_and_not_for_its_name() {
+    let company = at_cys();
+    company.sits(8, "bo", &company.bo);
+    company.sits(9, "cy", &company.cy);
+    company.answers("GET user/8", r#"{"id": 8, "login": "bo-renamed"}"#);
+    company.asked();
+    let raised = company.mesa(&["library", "role", "bo", "approver"]);
+    assert_eq!(raised["host"]["set"], true);
+    assert!(company.asked().contains("collaborators/bo-renamed {"));
+    let left = json!({"id": 8, "login": "bo-renamed", "admin": false, "push": true});
+    let people = format!("GET {REPO}/collaborators?per_page=100");
+    company.answers(&people, &format!("{left}\n"));
+    let said = company.mesa(&["library", "remove", "bo"]);
+    assert_eq!(said["host"]["set"], false);
+    let why = said["host"]["why"].as_str().unwrap();
+    assert!(
+        why.contains("bo-renamed still has the right to write"),
+        "{why}"
+    );
+
+    let own = r#"{"private": true, "owner": {"type": "User"}}"#;
+    company.answers(&format!("GET {REPO}"), own);
+    company.answers("GET users/fay", r#"{"id": 4, "login": "fay"}"#);
+    company.answers("GET user/4", r#"{"id": 4, "login": "fay"}"#);
+    let said = company.mesa(&["library", "invite", "fay", "--role", "admin"]);
+    let why = said["host"]["why"].as_str().unwrap();
+    assert!(why.contains("personal account"), "{why}");
 }
 
 #[test]
@@ -238,9 +303,28 @@ fn nothing_changes_without_the_key_and_a_touch() {
     std::fs::write(company.fakes().join("no-touch"), "").unwrap();
     let why = company.refuses(&["library", "remove", "bo"]);
     assert!(why.contains("needs your touch"), "{why}");
-    company.has_key(&Touch::new());
+    let other = Touch::new();
+    company.sits(9, "cy", &other);
+    company.has_key(&other);
     let why = company.refuses(&["library", "remove", "bo"]);
     assert!(why.contains("not the one the library has for you"), "{why}");
+    // One that an agent put there, which asks for no finger or is another's.
+    company.has_key(&company.cy);
+    company.enclave("none");
+    for args in [
+        &["library", "remove", "bo"][..],
+        &["library", "key"],
+        &["library", "key", "--new"],
+    ] {
+        let why = company.refuses(args);
+        assert!(
+            why.contains("not one that this Mac asks your finger for"),
+            "{why}"
+        );
+    }
+    company.sits(9, "cy", &Touch::new());
+    company.has_key(&company.cy);
+    company.refuses(&["library", "key"]);
     let tags = company.git(&["ls-remote", "--tags", URL]);
     assert_eq!(tags, "");
     assert_eq!(company.takes(1)["roles"], 0);
@@ -352,13 +436,19 @@ fn a_library_does_not_start_where_one_person_could_change_it() {
             "{why}"
         );
     };
-    refused("free plan", false, &|c| {
+    refused("On the free plan", false, &|c| {
         c.answers("GET orgs/lantern-cove", r#"{"plan": {"name": "free"}}"#)
     });
     refused("Move it to a paid plan", false, &|c| {
         c.answers(
             &format!("POST {REPO}/rulesets"),
             "!gh: Upgrade to GitHub Pro or make this repository public (HTTP 403)",
+        );
+    });
+    refused("Must have admin rights", false, &|c| {
+        c.answers(
+            &format!("POST {REPO}/rulesets"),
+            "!gh: Must have admin rights (HTTP 403)",
         );
     });
     refused("not private", false, &|c| {

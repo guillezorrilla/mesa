@@ -5623,6 +5623,10 @@
         "parts": {
           "type": "string",
           "description": "What an approver may approve: skills, bots, notes, with commas between (default all)"
+        },
+        "code": {
+          "type": "string",
+          "description": "The code of their key, when your change is a yes to someone who waits for one"
         }
       },
       "example": "mesa library role noor-vale approver"
@@ -5634,12 +5638,20 @@
         "login"
       ],
       "flags": {
+        "role": {
+          "type": "string",
+          "description": "The role you mean to say yes to: member, approver or admin"
+        },
+        "parts": {
+          "type": "string",
+          "description": "What that approver may approve, when it is not all"
+        },
         "code": {
           "type": "string",
           "description": "The code of their key, as they read it to you"
         }
       },
-      "example": "mesa library confirm noor-vale --code 7Q2M-K9TX-4HWB"
+      "example": "mesa library confirm noor-vale --role approver --code 7Q2M-K9TX-4HWB"
     },
     {
       "name": "library remove",
@@ -5691,12 +5703,20 @@
         "login"
       ],
       "flags": {
+        "role": {
+          "type": "string",
+          "description": "The role you mean to say yes to: member, approver or admin"
+        },
+        "parts": {
+          "type": "string",
+          "description": "What that approver may approve, when it is not all"
+        },
         "code": {
           "type": "string",
           "description": "The code of their key, as they read it to you"
         }
       },
-      "example": "mesa library accept-key noor-vale --code 7Q2M-K9TX-4HWB"
+      "example": "mesa library accept-key noor-vale --role member --code 7Q2M-K9TX-4HWB"
     },
     {
       "name": "library leave",

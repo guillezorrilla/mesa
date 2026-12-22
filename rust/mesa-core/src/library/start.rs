@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::desk::refused;
+use crate::library::desk::failed;
 use crate::library::host::{Host, Refusal};
 use crate::library::invitation::Invitation;
 use crate::library::own_key::OwnKey;
@@ -32,46 +32,36 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
     let repository = call.values.value("repository").unwrap_or(NAME);
     let url = format!("https://github.com/{}/{repository}", call.arg("company"));
     let at = crate::library::host::place(&url).map_err(Failure::usage)?;
-    let me = Host::GitHub.me().map_err(refused)?;
-    let free = |plan: &str| {
+    let me = Host::GitHub.me().map_err(failed)?;
+    let free = || {
         let message = format!(
-            "{} is on GitHub's {plan} plan, which cannot make a second person approve each change of a private repository. Move it to a paid plan, then try again. Nothing was started.",
+            "{} needs a paid GitHub plan: Team or Enterprise for an organisation, Pro for a personal account. On the free plan GitHub cannot make a second person approve each change of a private repository. Move it to a paid plan, then try again. Nothing was started.",
             at.owner
         );
         Failure::new("host_plan", message)
     };
     if at.plan(&me).as_deref() == Some("free") {
-        return Err(free("free"));
+        return Err(free());
     }
     let key = OwnKey::here(call).made()?;
     at.repository_for(&me).map_err(Failure::usage)?;
     let rules = at
         .prepare_rules()
         .map_err(|refusal: Refusal| match refusal.status {
-            Some(403) => free("present"),
-            _ => refused(refusal),
+            Some(403) if refusal.said.contains("Upgrade") => free(),
+            _ => failed(refusal),
         })?;
     let owner = Person {
-        id: me.id.clone(),
-        login: me.login.clone(),
-        role: Role::Owner,
-        parts: PARTS.to_vec(),
-        offered: false,
-        unconfirmed: Vec::new(),
-        added: Vec::new(),
         key: Some(key),
+        ..Person::new(me.clone(), Role::Owner, PARTS.to_vec())
     };
     let files = [
         ("library.yaml", about),
         ("people", people::written(&[owner])),
     ];
-    let id = crate::shared::state::uuid().unwrap_or_default();
-    let place = Place::here(call);
-    let trial = Place {
-        dir: place.dir.with_file_name(format!("library-{id}")),
-    };
+    let trial = Place::here(call).trial();
     let first = crate::library::take::copy(&trial).and_then(|repo| {
-        let commit = repo.first(&files, (&me.id, &me.login));
+        let commit = repo.first(&files, &me);
         let commit =
             commit.ok_or_else(|| Failure::internal("git could not write the first version"))?;
         repo.send(&url, &commit, "refs/heads/main")
