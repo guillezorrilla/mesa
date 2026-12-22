@@ -5,7 +5,8 @@ export type WindowTarget = { project: string; window: string };
 
 export type TmuxWindow = WindowTarget & {
   index: number;
-  panePid: number;
+  /** Null once the process exited, from tmux 3.8 on. */
+  panePid: number | null;
   /** What the pane runs now: claude shows as its version string (`2.1.282`), a shell as `zsh`. */
   command: string;
   path: string;

@@ -367,7 +367,8 @@ fn parse_window(line: &str) -> Option<Value> {
         "project": project,
         "window": window,
         "index": number(index)?,
-        "panePid": number(pid)?,
+        // tmux 3.8 names no pid once the pane's process exited.
+        "panePid": if pid.is_empty() { Value::Null } else { json!(number(pid)?) },
         "command": command,
         "path": path,
         "activity": crate::shared::state::iso(seconds * 1000),

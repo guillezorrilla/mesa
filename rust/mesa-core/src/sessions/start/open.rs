@@ -349,14 +349,11 @@ fn answered(
         return said(call.json, record, agent_reads, receipt, warning);
     }
     let argv =
-        match crate::sessions::window::tmux::find_window(call, &Value::Object(record.clone())) {
-            None => {
-                let message = "tmux did not answer within 5 s";
-                return fail(call.json, "tmux_unavailable", message);
-            }
-            Some(None) => return crate::sessions::record::store::session_ended(call.json),
+        match crate::sessions::window::tmux::found_window(call, &Value::Object(record.clone())) {
+            Err(failed) => return failed.print(call.json),
+            Ok(None) => return crate::sessions::record::store::session_ended(call.json),
             // viewId: shortId(newId), as a record's id is made.
-            Some(Some(_)) => {
+            Ok(Some(_)) => {
                 let text = |k: &str| record["tmux"][k].as_str().unwrap_or_default();
                 let socket = format!("mesa-{}", crate::profile::context::current(call));
                 let Some(view) = crate::sessions::window::tmux::view_id() else {
