@@ -37,7 +37,7 @@ export function CompanyStore(props: { onSetUp: (start: Start) => void }) {
         <SettingRow
           icon={Users}
           title="Who can open a link"
-          description="This version of Mesa cannot make such a link yet, so nothing can be shared for now."
+          description="They open it in Mesa on their work Mac."
           keywords="share audience company"
           control={<SetBy value={`People at ${company.name}`} />}
         />

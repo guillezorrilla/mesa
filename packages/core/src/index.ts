@@ -192,6 +192,7 @@ export type { SessionState } from './sessions/record/states.js';
 export type { SessionMerge } from './sessions/service/merge.js';
 export type { SharedConversation, SharedMessage, SharedSummary } from './sessions/share/link.js';
 export type {
+  ShareAudience,
   ShareBucket,
   ShareBucketName,
   ShareConnected,

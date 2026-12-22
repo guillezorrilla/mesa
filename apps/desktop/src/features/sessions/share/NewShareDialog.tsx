@@ -1,4 +1,4 @@
-import type { ManagedRow, SharePreview } from '@mesa/core';
+import type { ManagedRow, ShareAudience, SharePreview } from '@mesa/core';
 import { counted, formatBytes, sessionTitle } from '@mesa/core/browser';
 import {
   FileDiff,
@@ -15,12 +15,14 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
+import type { Company } from '@/features/organization/company';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import type { ShareChoice } from '@/lib/client/share';
 import { type CommandError, useCall, useCommand } from '@/lib/useCommand';
+import { AudienceFact } from './AudienceFact';
 import { ShareFact } from './ShareFact';
 import { ShareTooBig } from './ShareTooBig';
-import { day, LAST_TURNS, reasonOf, shareError } from './shareWords';
+import { canKeepIn, day, LAST_TURNS, readers, reasonOf, shareError } from './shareWords';
 import { useSharePreview } from './useSharePreview';
 
 const DAYS = [1, 3, 7, 14, 30];
@@ -28,20 +30,22 @@ const DAYS = [1, 3, 7, 14, 30];
 /** Before a session is shared: what leaves this Mac, for how long, and to which store. */
 export function NewShareDialog(props: {
   row: ManagedRow;
+  company?: Company;
   onShared: () => Promise<void>;
   onClose: () => void;
 }) {
-  const { row } = props;
+  const { row, company } = props;
   const call = useCall();
   const openSettings = useOpenSettings();
   const store = useCommand('share.store');
   const [last, setLast] = useState<number>();
   const [diff, setDiff] = useState(true);
   const [picked, setPicked] = useState<'mesa' | 'own'>();
+  const [asked, setAsked] = useState<ShareAudience>();
   const [days, setDays] = useState(7);
   const [sharing, setSharing] = useState(false);
   const [refused, setRefused] = useState<CommandError>();
-  const choice: ShareChoice = { session: row.id, last, diff, store: picked, days };
+  const choice: ShareChoice = { session: row.id, last, diff, store: picked, audience: asked, days };
   const { preview, error, counting } = useSharePreview(choice);
   // What the diff has while it is in, still told once it is switched off.
   const [withDiff, setWithDiff] = useState<SharePreview>();
@@ -52,6 +56,7 @@ export function NewShareDialog(props: {
   // A project can keep its shares to the person's own bucket, whatever was picked.
   const own = preview?.own ?? (picked ?? store.data?.store) === 'own';
   const hasOwn = Boolean(store.data?.bucket && store.data.key);
+  const audience = asked ?? preview?.audience ?? (canKeepIn(company) ? 'company' : 'link');
   const max = own ? (store.data?.maxDays ?? 7) : 30;
   const end = day(new Date(Date.now() + days * 86_400_000).toISOString());
   const failed = refused ?? error;
@@ -66,6 +71,10 @@ export function NewShareDialog(props: {
     else setRefused(made.error);
     setSharing(false);
   };
+  const show = (page: 'sharing' | 'organization') => {
+    props.onClose();
+    openSettings?.(page);
+  };
   /** Another choice: what refused the last one no longer stands. */
   const choose = (change: () => void) => {
     setRefused(undefined);
@@ -77,7 +86,7 @@ export function NewShareDialog(props: {
       title="Share session"
       description={
         preview
-          ? `A read-only copy of "${preview.title}". Anyone with the link can read it until ${end}.`
+          ? `A read-only copy of "${preview.title}". ${readers(audience, company)} can read it until ${end}.`
           : `A read-only copy of "${sessionTitle(row)}". Nothing is shared yet.`
       }
       size="wide"
@@ -111,6 +120,15 @@ export function NewShareDialog(props: {
         />
       )}
       <ul className="divide-y rounded-lg border" data-testid="share-leaves">
+        {company && canKeepIn(company) && (
+          <AudienceFact
+            company={company}
+            audience={audience}
+            disabled={sharing}
+            onPick={(who) => choose(() => setAsked(who))}
+            onShow={() => show('organization')}
+          />
+        )}
         <ShareFact
           icon={MessageSquare}
           title="Conversation"
@@ -245,15 +263,7 @@ export function NewShareDialog(props: {
         <div role="alert" data-testid="share-error" className="grid justify-items-start gap-2">
           <p className="text-sm text-destructive">{shareError(failed)}</p>
           {noStore && openSettings && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                props.onClose();
-                openSettings('sharing');
-              }}
-            >
+            <Button type="button" size="sm" variant="outline" onClick={() => show('sharing')}>
               Open Settings &gt; Sharing
             </Button>
           )}

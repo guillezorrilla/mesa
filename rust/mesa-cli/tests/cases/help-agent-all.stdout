@@ -3291,7 +3291,7 @@ Example: `mesa library leave`
 
 ## share
 
-### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--store <string>] [--yes]`
+### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--store <string>] [--audience <string>] [--yes]`
 
 Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
 
@@ -3300,6 +3300,7 @@ Share a redacted copy of a session by link, sealed so only the link opens it, or
 - `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
 - `--expires <string>`: Days until the link opens nothing, 1 to 30, or to 7 in your own bucket (default 7)
 - `--store <string>`: mesa for Mesa's store, or own for your bucket (default: the profile's choice)
+- `--audience <string>`: company for the people of your company alone, or link for anyone with the link (default: company where this Mac has a company key)
 - `--yes`: Send it without asking
 
 Example: `mesa share a1b2c3d4 --no-diff`

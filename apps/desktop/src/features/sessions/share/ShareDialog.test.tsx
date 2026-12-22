@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { ManagedRow, SharePreview, ShareRow } from '@mesa/core';
 import { expect, test } from 'vitest';
+import { type Company, companyOf } from '@/features/organization/company';
 import {
   choose,
   click,
@@ -12,6 +13,12 @@ import {
 } from '@/lib/testing';
 import { ShareDialog } from './ShareDialog';
 import { sharingOff, until } from './shareWords';
+
+const larkfield = (sharing: { audience?: 'company'; companyKeys?: number }) =>
+  companyOf({
+    managed: Object.keys(sharing).map((key) => `sharing.${key}`),
+    managedOnly: { org: { name: 'Larkfield' }, sharing },
+  });
 
 const ID = 's'.repeat(22);
 const URL = `https://mesa-hq.pages.dev/s/${ID}#${'K'.repeat(43)}`;
@@ -25,6 +32,7 @@ const preview = (over: Partial<SharePreview> = {}) =>
     steps: 23,
     replaced: 2,
     own: false,
+    audience: 'link',
     days: 7,
     ...over,
   });
@@ -36,6 +44,7 @@ const shared: ShareRow = {
   expiresAt: '2999-01-01T00:00:00.000Z',
   store: 'https://broker.example',
   own: false,
+  audience: 'link',
   ended: false,
   diff: true,
   title: 'Light the cove',
@@ -49,6 +58,7 @@ async function dialog(
     make?: () => unknown;
     off?: string;
     key?: boolean;
+    company?: Company;
   } = {},
 ) {
   let shares = options.shares ?? [];
@@ -86,6 +96,7 @@ async function dialog(
     <ShareDialog
       row={row}
       off={options.off}
+      company={options.company}
       onChanged={() => {}}
       onClose={() => closed.push(true)}
     />,
@@ -136,6 +147,48 @@ test('your own bucket is offered once it is set up, for 7 days at most', async (
     '--',
     row.id,
   ]);
+});
+
+test('with a company key a person chooses who can open it, the company first', async () => {
+  const said = (args: string[]) =>
+    preview({ audience: args.includes('--audience=link') ? 'link' : 'company' });
+  const company = larkfield({ companyKeys: 1 });
+  const { byTestId, sent } = await dialog({ company, preview: said });
+  const text = () => byTestId('share-dialog')[0]?.textContent;
+  const menu = byTestId('share-audience')[0] as HTMLSelectElement;
+  expect(menu.value).toBe('company');
+  expect(byTestId('share-leaves')[0]?.firstElementChild?.textContent).toContain('Who can open it');
+  expect(text()).toContain('People at Larkfield can read it until');
+  await choose(menu, 'link');
+  expect(text()).toContain('Anyone with the link can read it until');
+  await click(byTestId('share-submit')[0]);
+  expect(sent()[0]).toContain('--audience=link');
+});
+
+test('a company that decides who can open it is named in the place of the menu', async () => {
+  const company = larkfield({ audience: 'company', companyKeys: 1 });
+  const all = { company, preview: () => preview({ audience: 'company' }) };
+  const { byTestId, sent } = await dialog(all);
+  expect(byTestId('share-audience')).toEqual([]);
+  const line = byTestId('share-leaves')[0]?.firstElementChild?.textContent;
+  expect(line).toContain('People at Larkfield, in Mesa on their work Mac');
+  expect(line).toContain('Set by Larkfield');
+  await click(byTestId('share-submit')[0]);
+  expect(sent()[0]?.some((arg) => arg.startsWith('--audience'))).toBe(false);
+  // One made before the rule can only be stopped.
+  const older = await dialog({ ...all, shares: [shared] });
+  expect(older.byTestId('share-update')).toEqual([]);
+  expect(older.byTestId('share-stop')).toHaveLength(1);
+  const text = older.byTestId('shared-dialog')[0]?.textContent;
+  expect(text).toContain('Anyone with the link can read it');
+  expect(text).toContain('Larkfield now allows only shares for its own people');
+});
+
+test('without a company there is no line about one', async () => {
+  for (const company of [undefined, larkfield({})]) {
+    const { byTestId } = await dialog({ company });
+    expect(byTestId('share-leaves')[0]?.textContent).not.toContain('Who can open it');
+  }
 });
 
 test('a store that refuses says why in words, and nothing is shared', async () => {

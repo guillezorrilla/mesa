@@ -210,6 +210,15 @@ test('a link that opens nothing says why, and only a broken one asks for another
   expect(text(gone.byTestId('shared-notice'))).toContain('This share is gone');
   expect(text(gone.byTestId('shared-notice'))).not.toContain('Paste the link');
 
+  const company = (otherKey: boolean) =>
+    failure('...', 'usage', { reason: 'company_only', company: 'Larkfield', otherKey });
+  const outside = await dialog({ link: LINK, read: company(false) });
+  const said = text(outside.byTestId('shared-notice').slice(-1));
+  expect(said).toContain('This session is for people at Larkfield');
+  expect(said).toContain('open the link on your work Mac');
+  const older = await dialog({ link: LINK, read: company(true) });
+  expect(text(older.byTestId('shared-notice').slice(-1))).toContain('ask your administrator');
+
   const offline = await dialog({ link: LINK, read: failure('cannot reach the share store') });
   expect(text(offline.byTestId('shared-notice').slice(-1))).toContain('cannot reach');
 });

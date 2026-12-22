@@ -5,6 +5,8 @@ const SEALED_MAX = 500_000;
 const UNPACKED_MAX = 20_000_000;
 const AAD = new TextEncoder().encode('mesa-share-v1');
 const VERSION = 1;
+/** The layer round a bundle for the people of one company (company_seal.rs). */
+const COMPANY = 2;
 
 /** Why a share cannot be shown, in words for the person. */
 export class Shut extends Error {
@@ -30,6 +32,16 @@ const GONE = () =>
   );
 const UNREAD = () =>
   new Shut('This share cannot be read', 'It opened, but what is in it is no session Mesa knows.');
+
+/** The maker of the share wrote `name`: only its first words, as text. */
+const COMPANYS = (name) => {
+  const who = [...words(name).replace(/\s+/g, ' ').trim()].slice(0, 80).join('');
+  return new Shut(
+    who ? `This session is for people at ${who}` : 'This session is for people in one company',
+    'Open it in Mesa on your work Mac. If you do not work there, ask the person who sent it to you.',
+    true,
+  );
+};
 
 /** The bytes of `stream`, given up on past `max`. */
 async function bytes(stream, max) {
@@ -147,6 +159,8 @@ export function bundle(text) {
   } catch {
     throw UNREAD();
   }
+  // Its session is sealed again, with a key that this page cannot have.
+  if (read?.version === COMPANY && typeof read.company === 'string') throw COMPANYS(read.name);
   if (typeof read?.version === 'number' && read.version > VERSION)
     throw new Shut(
       'This share was made by a newer Mesa',

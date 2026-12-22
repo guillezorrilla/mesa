@@ -1,6 +1,6 @@
-import type { Config, ProjectRow, SessionRow } from '@mesa/core';
+import type { Config, ProjectRow, SessionRow, ShareAudience } from '@mesa/core';
 import { counted, formatBytes } from '@mesa/core/browser';
-import { companyOf, type Decided } from '@/features/organization/company';
+import { type Company, companyOf, type Decided } from '@/features/organization/company';
 import type { CommandError } from '@/lib/useCommand';
 
 export type SharingRules = Pick<Config, 'sharing'> & Decided;
@@ -13,14 +13,24 @@ export function sharingOff(
 ): string | undefined {
   const company = companyOf(config);
   const off = config?.sharing?.enabled === false;
-  // Mesa cannot make a link for the company alone yet, so then it makes none.
-  if ((off && company?.sets('sharing.enabled')) || company?.value('sharing.audience') === 'company')
-    return `Turned off by ${company.name}`;
+  if (off && company?.sets('sharing.enabled')) return `Turned off by ${company.name}`;
   if (off) return 'Sharing is off in Settings > Sharing';
   const names = [row.project, ...((row.managed && row.additional) || []).map((a) => a.project)];
   const project = projects?.find((p) => names.includes(p.name) && p.overrides.sharing === false);
   return project && `Sharing is off for ${project.label}`;
 }
+
+/** Whether this Mac can make a share for the people of its `company` alone. */
+export const canKeepIn = (company: Company | undefined) =>
+  Number(company?.value('sharing.companyKeys') ?? 0) > 0;
+
+/** Whether `company` allows no other share. */
+export const keepsIn = (company: Company | undefined) =>
+  company?.value('sharing.audience') === 'company';
+
+/** Who can read a share, as a sentence begins. */
+export const readers = (audience: ShareAudience, company: Company | undefined) =>
+  audience === 'company' ? `People at ${company?.name ?? 'your company'}` : 'Anyone with the link';
 
 export const day = (at: string) =>
   new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });

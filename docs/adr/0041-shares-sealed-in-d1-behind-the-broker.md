@@ -25,6 +25,17 @@ Links outlive the version of Mesa that made them, so the store, the seal and the
 - The key is only in the link's fragment, which a browser does not send to a server. An update keeps the id and the key.
 - The Broker makes the id (128 random bits) and the owner token (256 random bits). The Mac keeps the token in the Keychain; the Broker keeps its hash.
 
+### The seal of a share for one company
+
+Added on 2026-12-22 (#1519). Who has a link can read its share. A company whose Managed config (ADR-0043) has `sharing.companyKeys` can keep a share to its own people, and `sharing.audience: company` allows no other.
+
+- **Two layers.** The bundle is sealed as above, but with a key made of the company's key and the link's: HKDF-SHA256 with the link's key as salt, the company's as input and `mesa-share-company-v1` as info. That goes into `{version: 2, company, name, sealed}`, which is sealed with the link's key as every share is. The link keeps its form, and a store sees nothing new. The next version of a bundle is 3.
+- `company` is the first 16 bytes of the SHA-256 of `mesa-company-key-v1` and the key, in base64url. It picks the key and proves nothing: a changed one gives another key, which does not open the inside. `name` is `org.name`, so that a colleague on another Mac knows where to open it (#1379). Whoever has the link can read both.
+- A Mac opens the inside with the listed key that the layer names, or refuses. It never tries the link's key there, and a share that cannot be sealed for the company is not made. An update keeps who the share is for, and seals with the first key of that day.
+- **A change of key** goes `[old, new]`, then `[new, old]` once every Mac has it, then `[new]` after the longest life of a share: 30 days in Mesa's store, 7 in a bucket.
+- A Mac without the key, and the page in a browser, say that the session is for people at that company and to open it in Mesa on a work Mac. A Mesa or a page from before says that a newer Mesa made it.
+- **What it does not do.** Every program of a person's on a company Mac can read the key, so it is a fence round the company and no secret between its people. A person who copied the key before leaving can read the shares sealed with it, those made after they left too, whose links they get, until the key is changed; a new key does not seal older shares again. Who can open a share can also copy what is in it. The name in the layer is whatever its maker wrote. An older Mesa on the sharer's Mac does not know who a share is for and would seal an update of it open, so a company updates Mesa before it delivers a key.
+
 ### The link
 
 - The page's link is `https://mesa-hq.pages.dev/s/<id>#<key>` and the app's is `mesa://share/<id>#<key>`: an id of 22 base64url characters and a key of 43, compared whole. A link with anything else in it (another host, a port, a user, a query, a second fragment) is no share link.

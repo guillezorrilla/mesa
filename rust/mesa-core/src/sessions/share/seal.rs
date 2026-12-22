@@ -4,6 +4,7 @@
 use std::io::{Read, Write};
 
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+use ring::hkdf::{HKDF_SHA256, Salt};
 use ring::rand::{SecureRandom, SystemRandom};
 
 use crate::cli::output::Failure;
@@ -14,6 +15,8 @@ pub(crate) const SEALED_MAX: usize = 500_000;
 /// Where a reader stops unpacking.
 pub(crate) const UNPACKED_MAX: usize = 20_000_000;
 const AAD: &[u8] = b"mesa-share-v1";
+/// What a key made with a company's is for.
+const COMPANY: &[u8] = b"mesa-share-company-v1";
 
 /// A share's key. No `Debug`: it is never printed but in the share's own link.
 pub(crate) struct Key([u8; 32]);
@@ -51,6 +54,16 @@ impl Key {
 
     pub(crate) fn text(&self) -> String {
         base64url::encode(&self.0)
+    }
+
+    /// The key made of this one and a `company`'s (HKDF-SHA256): neither gives it without the other.
+    pub(super) fn with(&self, company: &[u8; 32]) -> Result<Key, Failure> {
+        let mut made = [0; 32];
+        let both = Salt::new(HKDF_SHA256, &self.0).extract(company);
+        both.expand(&[COMPANY], HKDF_SHA256)
+            .and_then(|key| key.fill(&mut made))
+            .map_err(|_| Failure::internal("the company's key could not be used"))?;
+        Ok(Key(made))
     }
 
     fn cipher(&self) -> Result<LessSafeKey, Failure> {
@@ -151,6 +164,13 @@ mod tests {
         ] {
             assert!(Key::parse(bad).is_none(), "{bad}");
         }
+    }
+
+    /// The expected key is node:crypto's: hkdfSync('sha256', company, link, 'mesa-share-company-v1', 32).
+    #[test]
+    fn a_key_made_with_a_companys_is_standard_hkdf() {
+        let made = Key([7; 32]).with(&[9; 32]).unwrap();
+        assert_eq!(made.text(), "sIIvMWaz6gz4mFiiXVXX-KWrcDu0Puha-D0qMN1m8Xc");
     }
 
     #[test]

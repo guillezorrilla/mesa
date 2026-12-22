@@ -7,9 +7,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { Company } from '@/features/organization/company';
 import { useCommand } from '@/lib/useCommand';
 import { NewShareDialog } from './NewShareDialog';
 import { SharedDialog } from './SharedDialog';
+import { keepsIn } from './shareWords';
 
 /**
  * Share on a session: what would leave this Mac and where to, or, once it is shared, its link with
@@ -18,11 +20,13 @@ import { SharedDialog } from './SharedDialog';
 export function ShareDialog(props: {
   row: ManagedRow;
   off?: string;
+  /** The company that decides what may be shared, on a Mac that has one. */
+  company?: Company;
   /** After a share is made, updated or removed, so the board shows its mark. */
   onChanged: () => void;
   onClose: () => void;
 }) {
-  const { row, off } = props;
+  const { row, off, company } = props;
   const shares = useCommand('share.list');
   const share = shares.data?.find((entry) => entry.session === row.id && !entry.ended);
   const changed = async () => {
@@ -34,13 +38,21 @@ export function ShareDialog(props: {
       <SharedDialog
         key={share.id}
         share={share}
-        off={off}
+        company={company}
+        off={
+          off ??
+          (share.audience === 'link' && keepsIn(company)
+            ? `${company?.title} now allows only shares for its own people`
+            : undefined)
+        }
         onChanged={changed}
         onClose={props.onClose}
       />
     );
   if (shares.data && !off)
-    return <NewShareDialog row={row} onShared={changed} onClose={props.onClose} />;
+    return (
+      <NewShareDialog row={row} company={company} onShared={changed} onClose={props.onClose} />
+    );
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent data-testid="share-dialog" className="sm:max-w-lg">
