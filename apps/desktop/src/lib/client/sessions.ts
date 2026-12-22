@@ -25,11 +25,12 @@ import type {
   SessionMerge,
   SessionModel,
   SessionRecord,
+  SharedSummary,
   StopOutcome,
   TreeRow,
   View,
 } from '@mesa/core';
-import { command, commandWith, type Recorded } from './spec';
+import { command, commandWith, commandWithStdin, type Recorded } from './spec';
 
 /** What `mesa read` and `mesa unread` print: one session's mark, or each one's. */
 type Mark = { id: string; unread: boolean };
@@ -399,6 +400,35 @@ export const sessionsCommands = {
       '--',
       ...(project ? [project] : []),
     ],
+  ),
+  /** What a share holds, to show before a session starts from it. Its link has its key: on stdin. */
+  'share.read': commandWithStdin<{ link: string }, SharedSummary>(
+    () => ['share', 'read', '--summary', '--', '-'],
+    ({ link }) => link,
+  ),
+  /** A session started from a share (`mesa open --from-share`), its link on stdin. */
+  'sessions.openShared': commandWithStdin<
+    {
+      project: string;
+      link: string;
+      goal: string;
+      applyDiff: boolean;
+      /** The person agreed to start on another project than the share's. */
+      otherProject: boolean;
+    },
+    Recorded<SessionRecord>
+  >(
+    ({ project, goal, applyDiff, otherProject }) => [
+      'open',
+      '--no-parent',
+      '--from-share=-',
+      ...(goal.trim() ? [`--goal=${goal}`] : []),
+      ...(applyDiff ? ['--apply-diff'] : []),
+      ...(otherProject ? ['--yes'] : []),
+      '--',
+      project,
+    ],
+    ({ link }) => link,
   ),
   // A worker of `parent` (mesa worker): its task as goal, in a new worktree.
   'sessions.worker': commandWith<

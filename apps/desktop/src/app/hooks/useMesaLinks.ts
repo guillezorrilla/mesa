@@ -1,4 +1,4 @@
-import { parseSessionUri, repositoryUrl, UPDATE_LINK } from '@mesa/core/browser';
+import { isAppShareLink, parseSessionUri, repositoryUrl, UPDATE_LINK } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/MesaRoot';
 import { useCall } from '@/lib/useCommand';
@@ -7,12 +7,15 @@ import { useCall } from '@/lib/useCommand';
 export function useMesaLinks(actions: {
   session: (id: string) => void;
   clone: (url: string) => void;
+  /** Shows the share a link names; nothing starts from it until the person says so. */
+  share: (link: string) => void;
   profileChanged: () => void;
 }): string | undefined {
   const { deepLinks } = usePlatform();
   const call = useCall();
   const openSession = useEffectEvent(actions.session);
   const openClone = useEffectEvent(actions.clone);
+  const openShare = useEffectEvent(actions.share);
   const previous = useRef(call);
   useLayoutEffect(() => {
     if (previous.current !== call) {
@@ -58,6 +61,9 @@ export function useMesaLinks(actions: {
             explain();
             openSession(target.id);
           } else explain(`Session ${target.id} is unavailable in the active profile.`);
+        } else if (isAppShareLink(url)) {
+          explain();
+          openShare(url);
         } else {
           try {
             repositoryUrl(url); // The clone owner's validation stays authoritative.

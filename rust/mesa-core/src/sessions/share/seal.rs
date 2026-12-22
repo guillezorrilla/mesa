@@ -28,7 +28,13 @@ fn random<const N: usize>() -> Result<[u8; N], Failure> {
 
 impl Key {
     pub(crate) fn new() -> Result<Key, Failure> {
-        Ok(Key(random()?))
+        loop {
+            let key = Key(random()?);
+            // As `--key <key>` a leading dash would read as a flag; 1 key in 64 is drawn again.
+            if !key.text().starts_with('-') {
+                return Ok(key);
+            }
+        }
     }
 
     /// The key `text` is, 43 base64url characters; none for any other text.
@@ -112,6 +118,13 @@ mod tests {
             assert!(open(&key, &changed).is_err(), "byte {at}");
         }
         assert!(open(&key, b"short").is_err());
+    }
+
+    #[test]
+    fn a_new_key_never_reads_as_a_flag() {
+        for _ in 0..1000 {
+            assert!(!Key::new().unwrap().text().starts_with('-'));
+        }
     }
 
     #[test]

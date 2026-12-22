@@ -532,6 +532,13 @@ fn apply(
             let message = format!("mode is one of {}", modes.join(", "));
             return Err(Failure::new("usage", message));
         }
+        let shared = record.get("permissionMode");
+        if shared.is_some_and(|m| *m == crate::agents::permission_modes::SHARED)
+            && ["bypassPermissions", "full-access"].contains(&mode)
+        {
+            let message = "a session started from a share never skips permissions";
+            return Err(Failure::new("usage", message));
+        }
     }
     let before = crate::sessions::host::session::journal_lines(&text).len();
     let socket =

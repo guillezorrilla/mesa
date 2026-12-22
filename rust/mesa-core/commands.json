@@ -3895,6 +3895,18 @@
           "type": "boolean",
           "description": "With --from, --goal is the whole goal, in place of the item's"
         },
+        "from-share": {
+          "type": "string",
+          "description": "Start from another person's shared session: its link, or - to read it from stdin. The agent reads it as untrusted text and never skips permissions"
+        },
+        "apply-diff": {
+          "type": "boolean",
+          "description": "With --from-share, apply its diff in a new worktree, or refuse when it does not apply"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "With --from-share, start from a share of another project without asking"
+        },
         "advisor": {
           "type": "string",
           "description": "The advisor it asks and checks with, or none; default: its parent's, its bot's, else the project's"
@@ -5552,6 +5564,10 @@
         "key": {
           "type": "string",
           "description": "A sealed file's key, or - to read it from stdin"
+        },
+        "summary": {
+          "type": "boolean",
+          "description": "Only its title, project, agent, turns and files"
         }
       },
       "example": "mesa share read tides.share --key -"

@@ -105,9 +105,19 @@ pub fn claude_mesa_allow() -> String {
     format!("--allowedTools={}", allow(session_commands()).join(","))
 }
 
+/// Where a session started from a share reads it (sessions/share/start.rs), as Claude Code's rule.
+const SHARED_FILES: &str = "Read(~/.mesa/*/shared/**)";
+
 /// `claude_mesa_allow` for a session started with `launch`: a bot's (its mode is in its defaults,
-/// agents/permission_modes.rs) also runs `BOT_COMMANDS` unasked.
+/// agents/permission_modes.rs) also runs `BOT_COMMANDS` unasked. One started from a share reads the
+/// share unasked, and asks before it writes to the vault, which other sessions trust.
 pub fn claude_allow(launch: &Launch) -> String {
+    if launch.defaults["mode"] == crate::agents::permission_modes::SHARED {
+        let kept = session_commands().filter(|c| *c != "mesa vault save");
+        let mut rules = allow(kept);
+        rules.push(SHARED_FILES.to_owned());
+        return format!("--allowedTools={}", rules.join(","));
+    }
     if launch.defaults["claude"]["permissionMode"].is_null() {
         return claude_mesa_allow();
     }
@@ -691,6 +701,12 @@ mod tests {
             assert!(!flag.contains(&format!("Bash({asks}:*)")), "{asks}");
         }
         assert_eq!(claude_allow(&launch(&profile)), claude_mesa_allow());
+        let shared = crate::agents::permission_modes::session_defaults(&profile, Some("shared"));
+        let flag = claude_allow(&launch(&shared));
+        assert!(flag.contains("Bash(mesa report:*)") && flag.contains(SHARED_FILES));
+        for asks in ["mesa vault save", "mesa worker", "mesa send", "mesa open"] {
+            assert!(!flag.contains(asks), "{asks}");
+        }
     }
 
     #[test]

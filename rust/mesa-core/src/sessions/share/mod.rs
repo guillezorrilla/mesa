@@ -8,4 +8,5 @@ pub(crate) mod link;
 mod markdown;
 mod publish;
 mod seal;
+pub(crate) mod start;
 mod store;

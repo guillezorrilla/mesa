@@ -212,6 +212,19 @@ fn share(call: &Call) -> Result<ExitCode, ExitCode> {
 /// `mesa share read`: a share opened, from a sealed file or by its link.
 fn read(call: &Call) -> Result<ExitCode, ExitCode> {
     let bundle = opened(call).map_err(|failure| failure.answer(call.json))?;
+    if call.values.given("summary") {
+        let said = bundle::summary(&bundle);
+        let text = |k: &str| said[k].as_str().unwrap_or("unknown").to_owned();
+        let files = bundle::files(&bundle);
+        let line = format!(
+            "{}\n{}, {}: {} turns, {files} files",
+            text("title"),
+            text("project"),
+            text("agent"),
+            said["turns"]
+        );
+        return Ok(say_data(call.json, &said, &line));
+    }
     let text = super::markdown::of(&bundle);
     Ok(say_data(call.json, &bundle, text.trim_end()))
 }

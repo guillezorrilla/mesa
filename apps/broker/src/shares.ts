@@ -116,7 +116,9 @@ async function upload(
   const bytes = await bodyWithin(request, SHARE_MAX_BYTES);
   if (!bytes) return json(413, { error: 'too_large', maxBytes: SHARE_MAX_BYTES });
   if (bytes.length < SHARE_MIN_BYTES) return json(400, { error: 'bad_request' });
-  const id = existing?.id ?? randomToken(16);
+  let id = existing?.id ?? randomToken(16);
+  // `mesa share remove <id>` would read a leading dash as a flag.
+  while (!existing && id.startsWith('-')) id = randomToken(16);
   const ownerToken = existing?.token ?? randomToken();
   const expiresAt = expiry(now, days);
   const refused = await deps.store.write(

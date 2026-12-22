@@ -314,6 +314,7 @@ fn open(
         review: Some(review),
         bot: None,
         advisor: None,
+        share: None,
     };
     Some(
         match crate::sessions::start::open::opened(call, config, &o)? {

@@ -14,6 +14,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
 use crate::git::command::{git, origin_default, said};
 use crate::sessions::record::opened::absolute;
+use crate::worktrees::patch;
 
 pub fn create(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -53,12 +54,22 @@ pub fn create(call: &Call) -> Option<ExitCode> {
 }
 
 /// `worktreeCommand` of the setup `createWorktree` runs last, when there is one: setup may write
-/// user data, so a failure leaves the checkout for a rerun, in core's usage message.
+/// user data, so a failure leaves the checkout for a rerun, in core's usage message. Another
+/// person's patch goes in after it, so setup, which asks nobody, runs none of it.
 pub fn setup(p: &Planned) -> Option<Result<(), String>> {
-    if p.setup.is_empty() || p.beside {
-        return Some(Ok(()));
+    if !p.setup.is_empty() && !p.beside {
+        let ran = run_script(&p.path, &p.setup, "setup")?;
+        if ran.is_err() {
+            return Some(ran);
+        }
     }
-    run_script(&p.path, &p.setup, "setup")
+    Some(p.patched(patch::apply).map_err(|failure| {
+        if p.setup.is_empty() {
+            discard(p);
+            return failure.message;
+        }
+        format!("{}; kept {}, where setup ran", failure.message, p.path)
+    }))
 }
 
 /// settings.ts `worktreeScript`: the project's own `kind` script once approved, else the profile's.
@@ -160,12 +171,27 @@ pub struct Planned {
     /// Its setup runs, or its Setup session opened, so a failed start keeps the worktree
     /// (launchWorktrees' `kept` and `keep`).
     pub keeps: std::cell::Cell<bool>,
+    /// A patch it starts with, applied once its setup ran (mesa open --apply-diff), and whether that
+    /// was refused.
+    pub patch: Option<String>,
+    pub patch_refused: std::cell::Cell<bool>,
 }
 
 impl Planned {
     /// createWorktree with `setupBeside`: a `setupWhile: parallel` setup is left to a Setup session.
     pub fn leave_setup(&mut self) {
         self.beside = self.parallel && !self.setup.is_empty();
+    }
+
+    /// `step` (patch::check, then patch::apply) of its patch, when it has one.
+    fn patched(&self, step: fn(&str, &str) -> Result<(), String>) -> Result<(), Failure> {
+        let Some(patch) = &self.patch else {
+            return Ok(());
+        };
+        step(&self.path, patch).map_err(|why| {
+            self.patch_refused.set(true);
+            Failure::usage(format!("the share's diff does not apply here: {why}"))
+        })
     }
 }
 
@@ -346,6 +372,8 @@ fn prepare(
         sparse: words(&settings["sparseDirectories"]),
         carry: words(&settings["carry"]),
         keeps: std::cell::Cell::new(!setup.is_empty()),
+        patch: None,
+        patch_refused: std::cell::Cell::new(false),
         parallel: settings["setupWhile"] == "parallel",
         beside: false,
         setup,
@@ -406,7 +434,8 @@ pub fn make(p: &Planned) -> Option<Result<(serde_json::Value, Option<String>), F
         crate::git::exclude::exclude(repo, &[".mesa-worktrees".to_owned()])?;
     }
     // After git's add: a failed sparse checkout or carry removes the worktree again.
-    let stopped = match settle(p)? {
+    let settled = settle(p)?.and_then(|stopped| p.patched(patch::check).map(|()| stopped));
+    let stopped = match settled {
         Ok(stopped) => stopped,
         Err(failure) => {
             discard(p);

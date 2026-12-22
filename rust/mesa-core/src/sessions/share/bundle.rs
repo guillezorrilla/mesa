@@ -11,6 +11,7 @@ use super::seal::UNPACKED_MAX;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::schema::*;
+use crate::shared::untrusted::short;
 
 const VERSION: u64 = 1;
 /// How much of its transcript's end a share reads.
@@ -260,6 +261,26 @@ pub(super) fn read(plain: &[u8]) -> Result<Value, Failure> {
     let messages = bundle["messages"].as_array().map_or(&[][..], Vec::as_slice);
     bundle["turns"] = json!(turns(messages));
     Ok(bundle)
+}
+
+/// What a person sees of a share before they start from it: no conversation and no patch, each word
+/// one plain line.
+pub(super) fn summary(bundle: &Value) -> Value {
+    let line = |v: &Value| v.as_str().and_then(|text| short(text, 200));
+    let files = bundle["diff"]["files"].as_array().into_iter().flatten();
+    let files: Vec<Value> = files
+        .map(|f| json!({"path": line(&f["path"]), "added": f["added"], "removed": f["removed"]}))
+        .collect();
+    json!({
+        "title": line(&bundle["title"]),
+        "project": line(&bundle["project"]),
+        "agent": line(&bundle["agent"]),
+        "model": line(&bundle["model"]),
+        "turns": bundle["turns"],
+        "older": bundle["older"],
+        "files": files,
+        "patch": bundle["diff"]["patch"].as_str().is_some_and(|p| !p.is_empty()),
+    })
 }
 
 /// How many files the bundle's diff changes.

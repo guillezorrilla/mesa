@@ -2157,7 +2157,7 @@ Example: `mesa notifications delivered 2026-09-24T12:00:00.000Z:abc123`
 
 ## open
 
-### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--advisor <string>] [--advisor-checks <string>] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
+### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--from-share <string>] [--apply-diff] [--yes] [--advisor <string>] [--advisor-checks <string>] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
 
 Start an agent session for a project in a new tmux window
 
@@ -2177,6 +2177,9 @@ Start an agent session for a project in a new tmux window
 - `--no-notes`: With --from, import a new item with no import-notes run
 - `--as <string>`: A Jira issue's goal is this Ticket start's prompt: session, investigate, goal
 - `--exact-goal`: With --from, --goal is the whole goal, in place of the item's
+- `--from-share <string>`: Start from another person's shared session: its link, or - to read it from stdin. The agent reads it as untrusted text and never skips permissions
+- `--apply-diff`: With --from-share, apply its diff in a new worktree, or refuse when it does not apply
+- `--yes`: With --from-share, start from a share of another project without asking
 - `--advisor <string>`: The advisor it asks and checks with, or none; default: its parent's, its bot's, else the project's
 - `--advisor-checks <string>`: What that advisor checks: plan, pull-request or both, comma-separated (default both)
 - `--parent <string>`: The session this one is started from; default: the Mesa window this runs in
@@ -3077,11 +3080,12 @@ List the shares this Mac made that still open
 
 Example: `mesa share list --json`
 
-### `mesa share read <share> [--key <string>]`
+### `mesa share read <share> [--key <string>] [--summary]`
 
 Open a share, by its link or from a sealed file
 
 - `--key <string>`: A sealed file's key, or - to read it from stdin
+- `--summary`: Only its title, project, agent, turns and files
 
 Example: `mesa share read tides.share --key -`
 

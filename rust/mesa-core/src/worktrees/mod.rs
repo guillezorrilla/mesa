@@ -9,6 +9,7 @@ pub mod fetch;
 pub mod finished;
 pub mod list;
 pub mod marks;
+pub(crate) mod patch;
 pub mod preview;
 pub mod progress;
 pub mod removal;
