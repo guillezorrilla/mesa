@@ -103,7 +103,7 @@ export function WorkspaceMain(props: {
           onGridGroupsChanged={() => void config.refresh()}
           selectedSession={view.kind === 'session' ? view.id : undefined}
           projects={projects.data ?? (needsProfileSetup ? [] : undefined)}
-          projectsError={needsProfileSetup ? undefined : projects.error?.message}
+          projectsError={needsProfileSetup ? undefined : projects.error}
           onRetryProjects={() => void projects.refresh()}
           onProjectsChanged={() => void projects.refresh()}
           onRowsChange={props.onRowsChange}

@@ -2,7 +2,7 @@ import { FINISHED_HOLD_MS } from '@mesa/core/browser';
 import { useCallback, useEffect, useRef } from 'react';
 import { usePlatform } from '@/lib/MesaRoot';
 import type { NativeNotice } from '@/lib/platform';
-import { useRun } from '@/lib/useCommand';
+import { useCall, useNewFailureAlert } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import type { WorkspaceView } from '@/lib/workspaceView';
 
@@ -16,7 +16,8 @@ import type { WorkspaceView } from '@/lib/workspaceView';
  */
 export function useNativeNotifications(navigate: (view: WorkspaceView) => void) {
   const { notifications } = usePlatform();
-  const run = useRun();
+  const call = useCall();
+  const alertNew = useNewFailureAlert('native notifications');
   const busy = useRef(false);
   const mounted = useRef(true);
   const deliver = useCallback(async () => {
@@ -29,15 +30,17 @@ export function useNativeNotifications(navigate: (view: WorkspaceView) => void) 
         !['authorized', 'provisional', 'ephemeral'].includes(status.authorization)
       )
         return;
-      const plan = await run('notifications.claimDelivery');
-      if (!mounted.current || !plan || plan.kind === 'none') return;
-      await notifications.send(plan);
+      const plan = await call('notifications.claimDelivery');
+      if (!mounted.current) return;
+      alertNew(plan.ok ? undefined : plan.error);
+      if (!plan.ok || plan.data.kind === 'none') return;
+      await notifications.send(plan.data);
     } catch {
       // A failed native send is not retried: the notice stays in the Inbox.
     } finally {
       busy.current = false;
     }
-  }, [notifications, run]);
+  }, [notifications, call, alertNew]);
   // A finished turn waits FINISHED_HOLD_MS for its plan, so each event asks again once that is
   // over; the 250 ms covers the look and mark the hold waits for.
   const again = useRef<number | undefined>(undefined);

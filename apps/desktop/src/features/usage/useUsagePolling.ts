@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { useRun } from '@/lib/useCommand';
+import { useCall, useNewFailureAlert } from '@/lib/useCommand';
 
 /** How often a focused window asks again, and how old the last ask must be on return to the front. */
 const EVERY_MS = 15 * 60_000;
@@ -12,7 +12,8 @@ const AGAIN_MS = 5 * 60_000;
  * skips an agent switched off, backing off, or waiting for a sign-in.
  */
 export function useUsagePolling(onPolled: () => Promise<void>) {
-  const run = useRun();
+  const call = useCall();
+  const alertNew = useNewFailureAlert('usage polling');
   const last = useRef(0);
   const polled = useEffectEvent(onPolled);
   useEffect(() => {
@@ -20,7 +21,10 @@ export function useUsagePolling(onPolled: () => Promise<void>) {
       const active = document.visibilityState === 'visible' && document.hasFocus();
       if (!active || Date.now() - last.current < AGAIN_MS) return;
       last.current = Date.now();
-      void run('usage.limitsPoll').then(() => polled());
+      void call('usage.limitsPoll').then((done) => {
+        alertNew(done.ok ? undefined : done.error);
+        return polled();
+      });
     };
     poll();
     const timer = window.setInterval(poll, EVERY_MS);
@@ -31,5 +35,5 @@ export function useUsagePolling(onPolled: () => Promise<void>) {
       window.removeEventListener('focus', poll);
       document.removeEventListener('visibilitychange', poll);
     };
-  }, [run]);
+  }, [call, alertNew]);
 }

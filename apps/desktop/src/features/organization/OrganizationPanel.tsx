@@ -26,7 +26,7 @@ export function OrganizationPanel() {
       <SettingSection
         id="company"
         title={company.title}
-        description={`${company.title} decides some settings on this Mac. To change one, ask your IT team.`}
+        description={`${company.title} decides some settings on this Mac.`}
       >
         {status?.person && <PersonRow person={status.person} />}
         {status?.sink && <RecordRow company={company} status={status} />}
@@ -34,7 +34,7 @@ export function OrganizationPanel() {
       <SettingSection
         id="set"
         title={`Set by ${company.name}`}
-        description={`${counted(keys.length, 'setting')}. You can change every other one.`}
+        description={`${counted(keys.length, 'setting')}. To change one, ask your IT team. Every other setting is yours.`}
       >
         <dl
           data-setting-row
@@ -76,7 +76,7 @@ function PersonRow({ person }: { person: string }) {
 /** What is said of the record: how it does, whether that is well, and what it means. */
 function recordWords(company: Company, status: AuditStatus) {
   const waiting = status.pending
-    ? `${counted(status.pending, 'record')} ${status.pending === 1 ? 'waits' : 'wait'} for the next hour.`
+    ? `${counted(status.pending, 'record')} ${status.pending === 1 ? 'waits' : 'wait'}.`
     : '';
   const what = 'Sessions, stopped commands and cost. Never your conversations.';
   if (!status.sends)
@@ -90,7 +90,7 @@ function recordWords(company: Company, status: AuditStatus) {
     return {
       well: false,
       state: last ? `Last sent ${last}` : 'Not sent yet',
-      line: `Nothing is sent until Mesa's scheduler is on: mesa automations install. ${waiting}`,
+      line: `Nothing is sent until you install Mesa's scheduler, in Automations. ${waiting}`,
     };
   if (status.lastError)
     return {

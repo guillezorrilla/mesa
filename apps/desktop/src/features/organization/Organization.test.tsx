@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import type { AuditStatus, Config } from '@mesa/core';
+import type { AuditStatus, Config, ProjectRow } from '@mesa/core';
 import { act } from 'react';
 import { expect, test } from 'vitest';
+import { SessionComposer } from '@/features/projects/overview/SessionComposer';
+import { useOverviewState } from '@/features/projects/overview/useOverviewState';
 import type { SettingsCategory } from '@/features/settings/categories';
 import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import {
@@ -10,6 +12,7 @@ import {
   envelope,
   failure,
   fakeBridge,
+  PROJECTS,
   renderWithMesa,
 } from '@/lib/testing';
 import { ManagedBar } from './ManagedBar';
@@ -117,7 +120,7 @@ test('a record that is not sent says what waits, why, and that nobody has to act
   });
   expect(byTestId('audit-state')[0]?.textContent).toBe('Not sent yet');
   expect(words()).toContain('You do not have to do anything');
-  expect(words()).toContain('3 records wait for the next hour.');
+  expect(words()).toContain('3 records wait.');
   expect(words()).toContain('the collector answered 503');
 });
 
@@ -135,6 +138,23 @@ test("the company's bucket asks for a key alone", async () => {
   await act(async () => {});
   const guide = calls.find((args) => args[3] === 'guide');
   expect(guide).toEqual(expect.arrayContaining(['--only=key', '--bucket=larkfield-shares']));
+});
+
+function Composer({ agent }: { agent: string }) {
+  const project = { ...PROJECTS[0], agent } as ProjectRow;
+  const state = useOverviewState(project);
+  return <SessionComposer project={project} state={state} busy={false} onStart={() => {}} />;
+}
+
+test('an agent the company does not allow cannot be started, and says which can', async () => {
+  const { bridge } = fakeBridge({ config: () => envelope(managed()) });
+  const byTestId = await renderWithMesa(<Composer agent="antigravity" />, bridge);
+  expect(byTestId('agent-refused')[0]?.textContent).toBe(
+    'Larkfield does not allow Antigravity CLI. You can start Claude Code or Codex.',
+  );
+  expect(document.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+  const allowed = await renderWithMesa(<Composer agent="codex" />, bridge);
+  expect(allowed('agent-refused')).toEqual([]);
 });
 
 test('without a company nothing is locked and there is no Organization', async () => {

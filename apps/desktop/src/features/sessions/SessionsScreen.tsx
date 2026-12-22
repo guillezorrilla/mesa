@@ -11,7 +11,7 @@ import { useChatTabs } from '@/features/bots/activity/useChatTabs';
 import { SlackTip } from '@/features/bots/panel/connectors/slack/SlackTip';
 import { useSessionLogs } from '@/features/logs/local/useSessionLogs';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
-import { useRun } from '@/lib/useCommand';
+import { type CommandError, useRun } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import { PromptCard } from './answer/PromptCard';
 import type { FillComposer } from './chat/ChatComposer';
@@ -50,7 +50,7 @@ export function SessionsScreen(
     selectedSession?: string;
     onAddProject?: (request: ProjectAddRequest) => void;
     projects?: readonly ProjectRow[];
-    projectsError?: string;
+    projectsError?: CommandError;
     onRetryProjects?: () => void;
     /** Reads the projects again, after the Logs panel hides itself for one. */
     onProjectsChanged?: () => void;
