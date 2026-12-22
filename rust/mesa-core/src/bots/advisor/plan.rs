@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::permission_modes::READ;
 use crate::bots::advisor::link::{self, Link};
 use crate::bots::advisor::{reads, store};
 use crate::bots::crew::Crew;
@@ -13,6 +14,9 @@ use crate::cli::output::{Failure, say_data, usage_error};
 
 /// The tools of Claude Code that change files or run a command.
 const TOOLS: &str = "Edit|MultiEdit|Write|NotebookEdit|Bash|PowerShell|Monitor";
+
+/// Why a session of a bot that only reads is refused.
+const ONLY_READS: &str = "you only read: this could change something, and the person chose not to be asked. Do not try it another way. Read with the Read, Grep and Glob tools or one plain command, or say what you could not do";
 
 /// How much of a session's events a file change reads for a new goal.
 /// shortcut: one further back, with no file change tried since, is missed; keep the goal's time on
@@ -30,12 +34,17 @@ pub(crate) fn hooks(record: &Map<String, Value>, me: &[String]) -> Option<Value>
     if !plan && mode.is_none_or(|m| *m == crate::agents::permission_modes::SHARED) {
         return None;
     }
+    // Whatever the person's own settings allow, a bot that only reads goes nowhere else.
+    let matcher = match mode.is_some_and(|m| m == READ) {
+        true => format!("{TOOLS}|WebFetch|WebSearch|mcp__.*"),
+        false => TOOLS.to_owned(),
+    };
     let command = format!(
         "{} hook plan-guard",
         crate::sessions::start::launch::words(me)
     );
     Some(
-        json!({"PreToolUse": [{"matcher": TOOLS, "hooks": [{"type": "command", "command": command}]}]}),
+        json!({"PreToolUse": [{"matcher": matcher, "hooks": [{"type": "command", "command": command}]}]}),
     )
 }
 
@@ -166,7 +175,7 @@ fn scratch(path: &str, cwd: &str) -> bool {
 }
 
 /// `mesa hook plan-guard`: exit 2, which Claude Code takes as a refusal, for a file change of a
-/// session whose plan has no go, and for anything that cannot be read to tell.
+/// session whose plan has no go or whose bot only reads, and for anything that cannot be read to tell.
 pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
     let allowed = || say_data(call.json, &json!({"allowed": true}), "");
     let Some(id) = crate::profile::context::window_id() else {
@@ -176,8 +185,20 @@ pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
         .flatten()
         .unwrap_or_default();
     let input = &payload["tool_input"];
-    let reads = match input["command"].as_str() {
-        Some(command) => reads::only(command),
+    let command = input["command"].as_str();
+    let crew = Crew::load(call);
+    let record = crew.as_ref().ok().and_then(|crew| crew.record(&id));
+    if record.is_some_and(|r| r["permissionMode"] == READ) {
+        return match command.is_some_and(reads::only_unasked) {
+            true => allowed(),
+            false => usage_error(call.json, ONLY_READS),
+        };
+    }
+    if command.is_some_and(reads::only) {
+        return allowed();
+    }
+    let scratch_file = match command {
+        Some(_) => false,
         None => {
             let path = input["file_path"]
                 .as_str()
@@ -188,10 +209,10 @@ pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
             path.is_some_and(|path| scratch(path, own.unwrap_or_default()))
         }
     };
-    if reads {
+    if scratch_file {
         return allowed();
     }
-    let held = Crew::load(call).and_then(|crew| held(call, &crew, &id));
+    let held = crew.and_then(|crew| held(call, &crew, &id));
     match held {
         Ok(None) => allowed(),
         Ok(Some(why)) => {
