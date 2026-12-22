@@ -1,0 +1,250 @@
+// The share page (site/share, ADR-0041): what it opens, and that a hostile share stays text.
+import { createCipheriv, randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { Window } from 'happy-dom';
+import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
+
+const SITE = new URL('../site/', import.meta.url).pathname;
+const load = (name: string) => import(join(SITE, 'share', name));
+const ID = 'k3Vt9QxBw7_harbor-tide';
+const HASH = `#${'A'.repeat(43)}`;
+
+let window: Window;
+beforeAll(() => {
+  window = new Window({ url: 'https://mesa-hq.pages.dev/s/x' });
+  vi.stubGlobal('document', window.document);
+});
+beforeEach(() => {
+  window.document.body.innerHTML = '';
+});
+
+const BUNDLE = {
+  version: 1,
+  title: 'Mend the net',
+  project: 'harbor',
+  agent: 'claude',
+  model: null,
+  startedAt: null,
+  endedAt: null,
+  turns: 1,
+  older: false,
+  messages: [{ from: 'you', at: null, text: 'Mend it' }],
+  diff: null,
+};
+
+/** A bundle sealed as rust/mesa-core/src/sessions/share/seal.rs seals it. */
+function sealed(plain: string | Buffer, aad = 'mesa-share-v1') {
+  const [key, nonce] = [randomBytes(32), randomBytes(12)];
+  const cipher = createCipheriv('aes-256-gcm', key, nonce).setAAD(Buffer.from(aad));
+  const text = Buffer.concat([cipher.update(gzipSync(plain)), cipher.final()]);
+  return {
+    key: key.toString('base64url'),
+    bytes: new Uint8Array(Buffer.concat([nonce, text, cipher.getAuthTag()])),
+  };
+}
+
+test('a sealed share opens with its key alone', async () => {
+  const { opened } = await load('open.js');
+  const { key, bytes } = sealed(JSON.stringify({ ...BUNDLE, hook: 'x' }));
+  const read = await opened(bytes, key);
+  expect(read).toMatchObject({ title: 'Mend the net', model: '', patch: '', files: [] });
+  expect(read).not.toHaveProperty('hook');
+  const other = (key[0] === 'A' ? 'B' : 'A') + key.slice(1);
+  await expect(opened(bytes, other)).rejects.toThrow('does not open');
+  await expect(opened(bytes.with(40, (bytes[40] ?? 0) ^ 1), key)).rejects.toThrow('does not open');
+  const strange = sealed(JSON.stringify(BUNDLE), 'mesa-share-v2');
+  await expect(opened(strange.bytes, strange.key)).rejects.toThrow('does not open');
+});
+
+test('a newer, a broken and a huge share each say so', async () => {
+  const { opened } = await load('open.js');
+  const says = async (plain: string | Buffer) => {
+    const { key, bytes } = sealed(plain);
+    return opened(bytes, key).then(
+      () => 'opened',
+      (why: Error) => why.message,
+    );
+  };
+  expect(await says(JSON.stringify({ version: 2 }))).toContain('newer Mesa');
+  expect(await says('{')).toContain('cannot be read');
+  expect(await says('[]')).toContain('cannot be read');
+  expect(await says(Buffer.alloc(20_000_001, 32))).toContain('too big');
+});
+
+test('a store that refuses or is away has its own words', async () => {
+  const { fetched } = await load('open.js');
+  const says = (status: number, body: unknown, share = {}) =>
+    fetched({ fetch: 'https://store.example', ...share }, async () =>
+      status ? new Response(JSON.stringify(body), { status }) : Promise.reject(new TypeError()),
+    ).then(
+      () => 'fetched',
+      (why: Error) => why.message,
+    );
+  expect(await says(404, { error: 'unknown_share' })).toContain('gone');
+  expect(await says(503, { error: 'sharing_off' })).toContain('turned off');
+  expect(await says(503, { error: 'not_configured' })).toContain('not open yet');
+  expect(await says(429, { error: 'rate_limited' })).toContain('Too many');
+  expect(await says(0, undefined)).toContain('cannot be reached');
+  const own = { host: 'tides.example.com', expires: Date.now() + 1000 };
+  expect(await says(403, '<Error/>', own)).toContain('gone');
+  expect(await says(200, '', { ...own, expires: Date.now() - 1 })).toContain('gone');
+  const big = new Uint8Array(1_000_001);
+  await expect(fetched({ fetch: 'x' }, async () => new Response(big))).rejects.toThrow('too big');
+});
+
+const SIGNED = (host = 'acct.r2.example.com', path = 'tides/mesa-shares/') =>
+  'https://' +
+  host +
+  '/' +
+  path +
+  ID +
+  '?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20261221%2Fauto%2Fs3%2Faws4_request' +
+  '&X-Amz-Date=20261221T100000Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=' +
+  'a'.repeat(64);
+const own = (address: string) => ({
+  pathname: '/b',
+  search: '',
+  hash: `${HASH}.${Buffer.from(address).toString('base64url')}`,
+});
+
+test('an address is a whole share link or none', async () => {
+  const { shareAt } = await load('link.js');
+  const mesa = { pathname: `/s/${ID}`, search: '', hash: HASH };
+  expect(shareAt(mesa)).toMatchObject({
+    id: ID,
+    page: `https://mesa-hq.pages.dev/s/${ID}${HASH}`,
+    app: `mesa://share/${ID}${HASH}`,
+  });
+  expect(shareAt(own(SIGNED()))).toMatchObject({
+    id: ID,
+    host: 'acct.r2.example.com',
+    expires: Date.parse('2026-12-28T10:00:00Z'),
+    fetch: SIGNED(),
+    app: `mesa://bucket${own(SIGNED()).hash}`,
+  });
+  for (const bad of [
+    { ...mesa, search: '?store=evil.example' },
+    { ...mesa, hash: `${HASH}B` },
+    { ...mesa, hash: '' },
+    { ...mesa, pathname: `/s/../${ID}` },
+    { ...own(SIGNED()), hash: `${own(SIGNED()).hash}=` },
+    own(SIGNED().replace('https:', 'http:')),
+    own(SIGNED('user@evil.example')),
+    own(SIGNED('127.0.0.1')),
+    own(SIGNED('localhost')),
+    own(SIGNED('evil.example', '../')),
+    own(`${SIGNED()}&x=1`),
+    own(SIGNED().replace('604800', '604801')),
+    own('javascript:alert(1)'),
+  ])
+    expect(shareAt(bad), JSON.stringify(bad)).toBeUndefined();
+});
+
+test('a hostile share is drawn as text: no element of its own, no image, no script link', async () => {
+  const { markdown } = await load('markdown.js');
+  const { changesView, patchFiles } = await load('changes.js');
+  const evil = '<script>alert(1)</script><img src=x onerror=alert(1)>';
+  const page = window.document.body as unknown as HTMLElement;
+  const every = [
+    evil,
+    `# ${evil}`,
+    `- ${evil}`,
+    `> ${evil}`,
+    `| a |\n|---|\n| ${evil} |`,
+    `\`\`\`${evil}\n${evil}\n\`\`\``,
+    '![x](https://evil.example/pixel.png) [run](javascript:alert(1)) [data](data:text/html,x)',
+    '[https://mesa-hq.pages.dev](https://evil.example/login)',
+    '[https://git.example.com/a](https://git.example.co)',
+  ];
+  page.append(...markdown(every.join('\n\n')));
+  const patch = `diff --git a/x b/x\n--- a/x\n+++ b/${evil}\n@@ -1 +1 @@\n+${evil}\n`;
+  page.append(...changesView(patchFiles(patch)));
+  expect(page.querySelectorAll('script, img, iframe, object, style')).toHaveLength(0);
+  const names = [...page.querySelectorAll('*')].flatMap((e) => e.getAttributeNames());
+  expect(names.filter((name) => /^(on|style|srcdoc)/.test(name))).toEqual([]);
+  const links = [...page.querySelectorAll('a')].map((a) => a.href);
+  expect(links.every((href) => href.startsWith('https://'))).toBe(true);
+  // A link that shows another address says where it goes.
+  expect(page.textContent).toContain('https://mesa-hq.pages.dev (evil.example)');
+  expect(page.textContent).toContain('https://git.example.com/a (git.example.co)');
+  expect(page.textContent).toContain(evil);
+});
+
+test('a reply keeps its Markdown, and no line stalls the page', async () => {
+  const { markdown } = await load('markdown.js');
+  const page = window.document.body as unknown as HTMLElement;
+  page.append(
+    ...markdown('Use `a*b` and **care**.\n\n1. one\n2. two\n   more\n\n```ts\nlet a;\n```\nend'),
+  );
+  const tags = [...page.children].map((c) => c.tagName);
+  expect(tags).toEqual(['P', 'OL', 'FIGURE', 'P']);
+  expect(page.querySelector('pre')?.textContent).toBe('let a;');
+  expect(page.querySelector('li:last-child')?.textContent).toBe('two\nmore');
+  const started = performance.now();
+  for (const slow of ['[', '`', '**', '![](', '|-', '> ', '#', '- '])
+    markdown(slow.repeat(100_000 / slow.length));
+  expect(performance.now() - started).toBeLessThan(2000);
+});
+
+test('the changes are the patch, and what was left out', async () => {
+  const { filesOf } = await load('changes.js');
+  const patch =
+    'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1,2 @@\n x\n+--- y\n+z\n' +
+    'diff --git a/old b/old\ndeleted file mode 100644\n--- a/old\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone';
+  const files = [
+    { path: 'notes.md', added: 9, removed: 0, leftOut: false },
+    { path: '.env', added: 1, removed: 0, leftOut: true },
+  ];
+  const read = filesOf({ patch, files }).map((f: Record<string, unknown>) => [
+    f.path,
+    f.added,
+    f.removed,
+  ]);
+  expect(read).toEqual([
+    ['src/a.ts', 2, 0],
+    ['old', 0, 1],
+    ['.env', 1, 0],
+  ]);
+});
+
+test('a turn is what the person said with all that follows it', async () => {
+  const { turnsOf } = await load('conversation.js');
+  const froms = ['agent', 'you', 'steps', 'agent', 'command', 'you'].map((from) => ({ from }));
+  const sizes = turnsOf(froms).map((t: { prompt?: unknown; rest: unknown[] }) => [
+    !!t.prompt,
+    t.rest.length,
+  ]);
+  expect(sizes).toEqual([
+    [false, 1],
+    [true, 2],
+    [true, 0],
+    [true, 0],
+  ]);
+});
+
+test("the pages run and fetch only what is Mesa's, by header and by tag", () => {
+  const headers = readFileSync(join(SITE, '_headers'), 'utf8');
+  for (const [file, path] of [
+    ['s.html', '/s/*'],
+    ['s.html', '/s'],
+    ['b.html', '/b'],
+  ] as const) {
+    const page = readFileSync(join(SITE, file), 'utf8');
+    const policy = page.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? '';
+    expect(headers).toContain(
+      `${path}\n  Content-Security-Policy: ${policy}; frame-ancestors 'none'\n`,
+    );
+    expect(policy).toContain("default-src 'none'; script-src 'self';");
+    expect(policy).not.toMatch(/unsafe|\*|data:/);
+    expect(page.match(/(?:src|href)="(?!\/)[^"]*"/g)).toBeNull();
+  }
+  const STORE = 'https://mesa-broker.guillecoto94.workers.dev';
+  expect(readFileSync(join(SITE, 's.html'), 'utf8')).toContain(`connect-src ${STORE};`);
+  expect(readFileSync(join(SITE, 'share/link.js'), 'utf8')).toContain(`STORE = '${STORE}'`);
+  for (const file of readdirSync(join(SITE, 'share')).filter((f) => f.endsWith('.js')))
+    expect(readFileSync(join(SITE, 'share', file), 'utf8')).not.toMatch(
+      /innerHTML|insertAdjacentHTML|document\.write|eval\(/,
+    );
+});

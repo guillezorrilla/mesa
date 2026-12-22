@@ -3897,15 +3897,19 @@
         },
         "from-share": {
           "type": "string",
-          "description": "Start from another person's shared session: its link, or - to read it from stdin. The agent reads it as untrusted text and never skips permissions"
+          "description": "Start from another person's shared session: its link, or - to read it from stdin; with no project, on the one here with its repository. The agent reads it as untrusted text and never skips permissions, and nothing is sent without --goal"
         },
         "apply-diff": {
           "type": "boolean",
-          "description": "With --from-share, apply its diff in a new worktree, or refuse when it does not apply"
+          "description": "With --from-share, apply its diff in a new worktree of the project it is of, or refuse when it does not apply"
         },
         "yes": {
           "type": "boolean",
-          "description": "With --from-share, start from a share of another project without asking"
+          "description": "With --from-share, go on without the shared project's files, on the project named or --general, without asking"
+        },
+        "from-host": {
+          "type": "string",
+          "description": "With --from-share, the host you agree to read it from, when the link is into someone's own bucket"
         },
         "advisor": {
           "type": "string",
@@ -5538,7 +5542,11 @@
         },
         "expires": {
           "type": "string",
-          "description": "Days until the link opens nothing, 1 to 30 (default 7)"
+          "description": "Days until the link opens nothing, 1 to 30, or to 7 in your own bucket (default 7)"
+        },
+        "store": {
+          "type": "string",
+          "description": "mesa for Mesa's store, or own for your bucket (default: the profile's choice)"
         },
         "yes": {
           "type": "boolean",
@@ -5548,8 +5556,17 @@
       "example": "mesa share a1b2c3d4 --no-diff"
     },
     {
+      "name": "share link",
+      "summary": "Print the link of a share this Mac made again",
+      "args": [
+        "share"
+      ],
+      "flags": {},
+      "example": "mesa share link a1b2c3d4"
+    },
+    {
       "name": "share list",
-      "summary": "List the shares this Mac made that still open",
+      "summary": "List the shares this Mac made, with when each link ends",
       "args": [],
       "flags": {},
       "example": "mesa share list --json"
@@ -5567,7 +5584,11 @@
         },
         "summary": {
           "type": "boolean",
-          "description": "Only its title, project, agent, turns and files"
+          "description": "Only its title, project, agent, turns and files, which project here is its, and which files differ there"
+        },
+        "from-host": {
+          "type": "string",
+          "description": "The host you agree to read it from, when the link is into someone's own bucket"
         }
       },
       "example": "mesa share read tides.share --key -"
@@ -5580,6 +5601,55 @@
       ],
       "flags": {},
       "example": "mesa share remove a1b2c3d4"
+    },
+    {
+      "name": "share store set",
+      "summary": "Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain",
+      "args": [
+        "kind"
+      ],
+      "flags": {
+        "bucket": {
+          "type": "string",
+          "description": "The bucket's name"
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "With s3, its address, such as https://s3.eu-west-1.amazonaws.com"
+        },
+        "region": {
+          "type": "string",
+          "description": "With s3, its region, or auto for R2"
+        },
+        "prefix": {
+          "type": "string",
+          "description": "The folder shares go in (default mesa-shares/)"
+        }
+      },
+      "example": "mesa share store set s3 --endpoint https://s3.eu-west-1.amazonaws.com --region eu-west-1 --bucket my-shares"
+    },
+    {
+      "name": "share store show",
+      "summary": "Show where new shares go, and your own bucket",
+      "args": [],
+      "flags": {},
+      "example": "mesa share store show --json"
+    },
+    {
+      "name": "share store test",
+      "summary": "Put a small object in your own bucket, read it as a browser would, check that strangers cannot, and delete it",
+      "args": [],
+      "flags": {},
+      "example": "mesa share store test"
+    },
+    {
+      "name": "share store use",
+      "summary": "Send new shares to Mesa's store or to your own bucket",
+      "args": [
+        "store"
+      ],
+      "flags": {},
+      "example": "mesa share store use own"
     },
     {
       "name": "share update",
@@ -5598,7 +5668,7 @@
         },
         "expires": {
           "type": "string",
-          "description": "Days from now until the link opens nothing, 1 to 30 (default: as it was shared)"
+          "description": "Days from now until the link opens nothing, 1 to 30 (default: as it was shared); not for a share in your own bucket, whose link ends when it was made to"
         },
         "yes": {
           "type": "boolean",

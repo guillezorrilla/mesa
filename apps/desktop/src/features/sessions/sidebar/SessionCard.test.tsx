@@ -15,7 +15,7 @@ const session = {
   depth: 0,
 } as TreeRow;
 
-const card = (compact: boolean, shown: TreeRow = session) =>
+const card = (compact: boolean, shown: TreeRow = session, onShare?: (id: string) => void) =>
   renderWithMesa(
     <SessionCard
       session={shown}
@@ -29,6 +29,7 @@ const card = (compact: boolean, shown: TreeRow = session) =>
       chosenCount={1}
       onArchiveChosen={() => {}}
       onMarkChosen={() => {}}
+      onShareSession={onShare}
     />,
     fakeBridge().bridge,
   );
@@ -53,7 +54,7 @@ test('a compact card shows only its pull request, on its title row, left of the 
   const byTestId = await card(true);
   const pr = byTestId('session-pr')[0];
   expect(pr?.textContent).toBe('#12');
-  expect(pr?.className).toContain('group-hover:right-19');
+  expect(pr?.parentElement?.className).toContain('group-hover:right-19');
   expect(pr?.className).not.toContain('hidden');
   expect(pr?.className).toContain('text-issue-open');
   expect(byTestId('session-lines')).toEqual([]);
@@ -118,4 +119,14 @@ test("a card on a branch with a pull request shows its number in its state's col
     'https://github.example/lantern-cove/pull/123',
   ]);
   expect(selected).toEqual([]);
+});
+
+test('a shared session is marked on its card until its link ends, and the mark opens Share', async () => {
+  const asked: string[] = [];
+  const at = (expiresAt: string) =>
+    ({ ...session, shared: { id: 's'.repeat(22), at: expiresAt, expiresAt } }) as TreeRow;
+  const byTestId = await card(true, at('2999-01-01T00:00:00.000Z'), (id) => asked.push(id));
+  await click(byTestId('session-shared')[0]);
+  expect(asked).toEqual(['aaaaaaaa']);
+  expect((await card(false, at('2026-01-01T00:00:00.000Z')))('session-shared')).toEqual([]);
 });

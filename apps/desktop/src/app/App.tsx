@@ -81,6 +81,7 @@ function AppShell() {
   const search = useSearchPalette();
   const [archiveSessionRequest, setArchiveSessionRequest] = useState<SessionRequest>();
   const [dependencySessionRequest, setDependencySessionRequest] = useState<SessionRequest>();
+  const [shareSessionRequest, setShareSessionRequest] = useState<SessionRequest>();
   const [promptInsertRequest, setPromptInsertRequest] = useState<{
     session: string;
     text: string;
@@ -164,6 +165,10 @@ function AppShell() {
     if (view.kind !== 'project' || view.name !== name) return;
     const next = nearestProject(sidebarGroups(sidebarProjects, sessions).visible, name);
     navigate(next ? { kind: 'project', name: next.name } : { kind: 'sessions' });
+  };
+  const shareSession = (id: string) => {
+    navigate({ kind: 'session', id });
+    setShareSessionRequest((request) => ({ count: (request?.count ?? 0) + 1, ids: [id] }));
   };
   const quit = useCloseGuard(config.data);
   const waiting = useVisualAlert(config.data, sessions);
@@ -310,6 +315,7 @@ function AppShell() {
                         ids,
                       }))
                     }
+                    onShareSession={shareSession}
                     onDependencySession={(id) => {
                       navigate({ kind: 'session', id });
                       setDependencySessionRequest((request) => ({
@@ -343,6 +349,7 @@ function AppShell() {
                     onVaultSettings={() => workspace.openSettings('general')}
                     archiveSessionRequest={archiveSessionRequest}
                     dependencySessionRequest={dependencySessionRequest}
+                    shareSessionRequest={shareSessionRequest}
                     promptInsertRequest={promptInsertRequest}
                   />
                 </NavigateContext>
@@ -365,6 +372,7 @@ function AppShell() {
               projects={projects.data ?? []}
               sessions={sessions}
               prompts={view.kind === 'session' ? prompts.data : undefined}
+              canShare={view.kind === 'session'}
               shortcuts={shortcuts}
               returnFocus={search.returnFocus.current}
               onSelect={(hit) => {
@@ -374,7 +382,9 @@ function AppShell() {
                   if (saved) setPromptInsertRequest({ session: view.id, text: saved.text });
                 } else if (target) navigate(target);
                 else if (hit.id === 'new-session') requestNewSession();
-                else if (hit.id === 'new-bot') bots.openDialog({ kind: 'new' });
+                else if (hit.id === 'share-session') {
+                  if (view.kind === 'session') shareSession(view.id);
+                } else if (hit.id === 'new-bot') bots.openDialog({ kind: 'new' });
                 else if (hit.id === 'reviews') openSidebarTab('reviews');
                 else if (hit.id === 'smarter-decisions') workspace.openSettings('decisions');
                 else if (hit.id === 'open-vault') {
@@ -416,7 +426,7 @@ function AppShell() {
               <SharedSessionDialog
                 link={shareLink}
                 projects={projects.data}
-                current={project?.name}
+                onCloned={projects.refresh}
                 onCancel={() => setShareLink(undefined)}
                 onOpened={(id) => {
                   setShareLink(undefined);

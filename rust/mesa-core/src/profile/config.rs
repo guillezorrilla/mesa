@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use serde_json::Map;
 
 use crate::cli::output::Failure;
+use crate::sessions::share::bucket;
 use crate::shared::schema::*;
 
 pub const AGENTS: &[&str] = &["claude", "codex", "antigravity"];
@@ -200,7 +201,33 @@ fn shape() -> S {
                 ("finished", boolean(true)),
             ])),
         ),
-        ("sharing", pre(obj(vec![("enabled", boolean(true))]))),
+        (
+            "sharing",
+            pre(obj(vec![
+                ("enabled", boolean(true)),
+                ("store", pick(&["mesa", "own"], "mesa")),
+                (
+                    // Where the person's own store is; its access key is in the Keychain.
+                    "bucket",
+                    opt(obj(vec![
+                        ("kind", Enum(&["s3", "gcs"])),
+                        (
+                            "endpoint",
+                            Pattern(bucket::is_endpoint, "must be https:// and a host"),
+                        ),
+                        (
+                            "bucket",
+                            Pattern(bucket::is_name, "must be a bucket's name"),
+                        ),
+                        ("region", Pattern(bucket::is_region, "must be a region")),
+                        (
+                            "prefix",
+                            Pattern(bucket::is_prefix, "must be a folder ending in /"),
+                        ),
+                    ])),
+                ),
+            ])),
+        ),
         (
             "application",
             pre(obj(vec![

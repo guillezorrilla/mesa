@@ -16,13 +16,16 @@ import {
   MoreVertical,
   Plus,
   RotateCcw,
+  Share2,
   Square,
   TerminalSquare,
 } from 'lucide-react';
+import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { CHILD_START_HINT } from '@/features/sessions/start/useStartSession';
 import { KnowledgeContext } from '@/features/vault/KnowledgeContext';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
+import { shareable } from '../share/shareWords';
 import type { SessionCommands } from '../useSessionCommands';
 import { PromptComposer } from './PromptComposer';
 import { QueuedMessagesPanel } from './QueuedMessagesPanel';
@@ -42,6 +45,7 @@ export function SessionActionsMenu({
   prompt,
   insert,
   savedPrompts,
+  sharingOff,
   onDialog,
 }: {
   row: TreeRow;
@@ -50,6 +54,8 @@ export function SessionActionsMenu({
   prompt: SessionPrompt;
   insert: PromptInsert;
   savedPrompts?: readonly SavedPrompt[];
+  /** Why it may not be shared, if it may not. */
+  sharingOff?: string;
   onDialog: (dialog: OpenDialog) => void;
 }) {
   return (
@@ -161,6 +167,23 @@ export function SessionActionsMenu({
                 )}
               </>
             )}
+          {shareable(row) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onDialog({ kind: 'share', row })}
+              // One shared before can still be stopped.
+              disabled={acting || (Boolean(sharingOff) && !row.shared)}
+              title={sharingOff}
+            >
+              <Share2 aria-hidden /> Share
+            </Button>
+          )}
+          {shareable(row) && sharingOff && (
+            <Muted size="xs" className="w-full">
+              {sharingOff}
+            </Muted>
+          )}
           {!isRun(row) && row.kind !== 'terminal' && row.project !== GENERAL_PROJECT && (
             <Button
               variant="outline"

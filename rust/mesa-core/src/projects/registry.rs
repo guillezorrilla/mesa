@@ -188,8 +188,12 @@ fn project_schema(full: bool) -> S {
         ),
         ("terminal", opt(obj(vec![("theme", opt(Enum(themes)))]))),
         ("logs", opt(obj(vec![("panel", opt(Bool))]))),
-        // Whether its sessions may be shared (sessions/share/publish.rs).
-        ("sharing", opt(Bool)),
+        // Whether its sessions may be shared, or only to the person's own store
+        // (sessions/share/command.rs).
+        (
+            "sharing",
+            opt(Union(vec![Bool, obj(vec![("store", Enum(&["own"]))])])),
+        ),
         // The advisor of its new sessions and what that checks (bots/advisor/link.rs), and the paths
         // one never signs off by itself (bots/advisor/forced.rs).
         (
@@ -317,7 +321,9 @@ pub fn rows_read(registry: &[Value], config: &Value) -> Result<Vec<Value>, Failu
             } else {
                 let p = load(&Path::new(path).join("mesa.yaml"), false)?;
                 let mut overrides = serde_json::Map::new();
-                for key in ["worktrees", "git", "terminal", "logs", "advisor", "check"] {
+                for key in [
+                    "worktrees", "git", "terminal", "logs", "advisor", "check", "sharing",
+                ] {
                     if let Some(v) = p.get(key) {
                         overrides.insert(key.into(), v.clone());
                     }

@@ -135,7 +135,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         doctor: 'silent',
       },
       phone: { push: 'away', awayAfter: 5, finished: true },
-      sharing: { enabled: true },
+      sharing: { enabled: true, store: 'mesa' },
       application: { warnBeforeQuit: true, backupOnClose: false },
       onboarding: {
         status: 'complete',

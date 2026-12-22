@@ -14,21 +14,21 @@ pub struct Response {
     pub body: String,
 }
 
+/// `headers.get(name)`: several of one name joined with `, `.
+fn header(headers: &[(String, String)], name: &str) -> Option<String> {
+    let named = headers.iter().filter(|(n, _)| n == name);
+    let found: Vec<&str> = named.map(|(_, v)| v.as_str()).collect();
+    (!found.is_empty()).then(|| found.join(", "))
+}
+
 impl Response {
     /// `response.ok`.
     pub fn ok(&self) -> bool {
         (200..300).contains(&self.status)
     }
 
-    /// `headers.get(name)`: several of one name joined with `, `.
     pub fn header(&self, name: &str) -> Option<String> {
-        let found: Vec<&str> = self
-            .headers
-            .iter()
-            .filter(|(n, _)| n == name)
-            .map(|(_, v)| v.as_str())
-            .collect();
-        (!found.is_empty()).then(|| found.join(", "))
+        header(&self.headers, name)
     }
 
     /// `response.json()`: `Some(None)` when the body is not JSON; `None` when serde_json and
@@ -177,7 +177,15 @@ fn options(method: &str, url: &str, headers: &[(&str, &str)], redirects: &str) -
 /// An answer whose body is bytes, not text.
 pub struct Binary {
     pub status: u16,
+    /// Names lowercased.
+    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+}
+
+impl Binary {
+    pub fn header(&self, name: &str) -> Option<String> {
+        header(&self.headers, name)
+    }
 }
 
 /// A request that sends the bytes of file `upload`, when given, and takes back at most `max` bytes
@@ -202,10 +210,11 @@ pub fn binary(
     let (true, out) = ran? else {
         return None;
     };
-    let (status, _, body) = parts(&out)??;
+    let (status, headers, body) = parts(&out)??;
     // A curl older than 8.4 holds a body of no stated length to no limit.
     (body.len() <= max).then(|| Binary {
         status,
+        headers,
         body: body.to_vec(),
     })
 }

@@ -190,3 +190,23 @@ impl Store {
         said["data"].clone()
     }
 }
+
+/// No file of the case's home but the Keychain's holds `secret`.
+pub fn nowhere_but_the_keychain(live: &Live, secret: &str) {
+    let mut folders = vec![live.home.clone(), live.cwd.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.ends_with("keychain") || path.is_symlink() {
+                continue;
+            }
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                let found = bytes.windows(secret.len()).any(|w| w == secret.as_bytes());
+                assert!(!found, "{} holds the secret", path.display());
+            }
+        }
+    }
+}

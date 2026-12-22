@@ -33,6 +33,8 @@ pub(super) struct Made {
     pub replaced: usize,
     /// Why the Session diff is not in it, when it was wanted.
     pub warning: Option<String>,
+    /// How many turns the session has, with those `--last` leaves out.
+    pub all_turns: usize,
 }
 
 /// The bundle of session `id`; `Err` when refused, printed.
@@ -100,6 +102,7 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         "version": VERSION,
         "title": clean.cut(&title),
         "project": clean.text(project),
+        "repository": repository(call, text("project"), &clean),
         "agent": text("agent"),
         "model": model,
         "startedAt": text("startedAt"),
@@ -113,10 +116,20 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         bundle,
         replaced: clean.replaced(),
         warning,
+        all_turns: self::turns(&all),
     })
 }
 
-/// One chat item as a share has it: who said what and when, or a run of steps by their lines.
+/// The address of `project`'s repository, when it has one and no key is in it.
+fn repository(call: &Call, project: Option<&str>, clean: &Cleaner) -> Option<String> {
+    let registry = crate::profile::context::path_of(call, "registry");
+    let registry = crate::projects::registry::registry(Path::new(&registry))?;
+    let entry = registry.iter().find(|e| e["name"].as_str() == project)?;
+    crate::git::remote::address(entry["path"].as_str()?).filter(|a| clean.text(a) == *a)
+}
+
+/// One chat item as a share has it: who said what and when, or a run of steps by their lines and the
+/// files they edited.
 fn message(m: &Value, clean: &Cleaner) -> Option<Value> {
     let from = m["from"].as_str()?;
     let mut out = json!({
@@ -134,6 +147,15 @@ fn message(m: &Value, clean: &Cleaner) -> Option<Value> {
             .map(|s| {
                 let line = clean.cut(s["line"].as_str().unwrap_or_default());
                 json!({"line": line, "status": s["status"]})
+            })
+            .collect();
+    }
+    if let Some(edits) = m["edits"].as_array() {
+        out["edits"] = edits
+            .iter()
+            .map(|e| {
+                let path = clean.text(e["path"].as_str().unwrap_or_default());
+                json!({"path": path, "added": e["added"], "removed": e["removed"]})
             })
             .collect();
     }
@@ -209,29 +231,33 @@ fn schema() -> S {
     let or_null = |s| Nullable(Box::new(s));
     let count = || int(0.0, 9_007_199_254_740_991.0);
     let step = Strip(vec![("line", text()), ("status", text())]);
+    let file = || {
+        Strip(vec![
+            ("path", text()),
+            ("added", count()),
+            ("removed", count()),
+            ("leftOut", opt(Bool)),
+        ])
+    };
     let message = Strip(vec![
         ("from", Enum(&["you", "agent", "command", "steps"])),
         ("at", or_null(text())),
         ("text", text()),
         ("output", opt(text())),
         ("steps", opt(list(step))),
-    ]);
-    let file = Strip(vec![
-        ("path", text()),
-        ("added", count()),
-        ("removed", count()),
-        ("leftOut", opt(Bool)),
+        ("edits", opt(list(file()))),
     ]);
     let diff = Strip(vec![
         ("base", or_null(text())),
         ("branch", or_null(text())),
-        ("files", list(file)),
+        ("files", list(file())),
         ("patch", text()),
     ]);
     Strip(vec![
         ("version", Any),
         ("title", text()),
         ("project", text()),
+        ("repository", opt(or_null(text()))),
         ("agent", or_null(text())),
         ("model", or_null(text())),
         ("startedAt", or_null(text())),
@@ -258,6 +284,10 @@ pub(super) fn read(plain: &[u8]) -> Result<Value, Failure> {
     let mut bundle = parse(&schema(), Some(&value))
         .flatten()
         .ok_or_else(broken)?;
+    // An address is only ever one Mesa could have written.
+    let address = bundle["repository"].as_str();
+    let address = address.filter(|a| crate::git::remote::is_address(a));
+    bundle["repository"] = json!(address);
     let messages = bundle["messages"].as_array().map_or(&[][..], Vec::as_slice);
     bundle["turns"] = json!(turns(messages));
     if bundle["diff"].is_object() {
@@ -300,6 +330,23 @@ pub(super) fn summary(bundle: &Value) -> Value {
         "older": bundle["older"],
         "files": files,
         "patch": bundle["diff"]["patch"].as_str().is_some_and(|p| !p.is_empty()),
+    })
+}
+
+/// How many commands, reads and edits the bundle names.
+pub(super) fn steps(bundle: &Value) -> usize {
+    let messages = bundle["messages"].as_array().into_iter().flatten();
+    messages
+        .filter_map(|m| m["steps"].as_array().map(Vec::len))
+        .sum()
+}
+
+/// The lines the bundle's diff adds and removes.
+pub(super) fn lines(bundle: &Value) -> (u64, u64) {
+    let files = bundle["diff"]["files"].as_array().into_iter().flatten();
+    files.fold((0, 0), |(added, removed), f| {
+        let of = |key: &str| f[key].as_u64().unwrap_or_default();
+        (added + of("added"), removed + of("removed"))
     })
 }
 
@@ -360,6 +407,17 @@ mod tests {
     }
 
     #[test]
+    fn a_run_of_steps_names_the_files_it_edited() {
+        let steps = json!({"from": "steps", "at": null, "text": "", "steps": [],
+            "edits": [{"path": "/Users/ada/cove.rs", "added": 2, "removed": 1, "patch": "+lit"}]});
+        let clean = Cleaner::new("/Users/ada".to_owned(), Vec::new());
+        assert_eq!(
+            message(&steps, &clean).unwrap()["edits"],
+            json!([{"path": "~/cove.rs", "added": 2, "removed": 1}])
+        );
+    }
+
+    #[test]
     fn a_bundle_anyone_wrote_is_checked() {
         let mut bundle = json!({"version": 1, "title": "Tides", "project": "lantern-cove", "agent": "claude",
             "model": null, "startedAt": null, "endedAt": null, "turns": 900, "older": false,
@@ -368,6 +426,15 @@ mod tests {
         let read = read_it(&bundle).unwrap();
         assert_eq!(read["turns"], 1);
         assert!(read.get("hook").is_none() && read["messages"][0].get("run").is_none());
+        assert!(read["repository"].is_null());
+        for (given, kept) in [
+            (json!("git.example.com/tide/cove"), true),
+            (json!("ada:key@git.example.com/tide/cove"), false),
+        ] {
+            bundle["repository"] = given.clone();
+            let read = read_it(&bundle).unwrap()["repository"].clone();
+            assert_eq!(read, if kept { given } else { Value::Null });
+        }
         bundle["messages"][0]["from"] = json!("system");
         assert!(read_it(&bundle).is_err());
         bundle["version"] = json!(2);

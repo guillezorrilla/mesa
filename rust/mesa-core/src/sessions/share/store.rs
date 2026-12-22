@@ -5,7 +5,8 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::link::is_id;
+use super::link::{At, is_id};
+use super::place::{Placed, To};
 use super::seal::SEALED_MAX;
 use crate::cli::output::Failure;
 use crate::shared::http::{Binary, binary};
@@ -13,22 +14,6 @@ use crate::shared::schema::{S, obj, parse};
 
 const SECONDS: u64 = 60;
 const OTHERWISE: &str = "seal it into a file with --out <file>";
-
-/// What the store answered an upload.
-pub(super) struct Placed {
-    pub id: String,
-    /// What replacing and removing it takes.
-    pub owner: String,
-    pub expires_at: String,
-}
-
-/// What a request is for, which its refusals depend on.
-#[derive(Clone, Copy, PartialEq)]
-enum To {
-    Send,
-    Open,
-    Remove,
-}
 
 /// One request to `store`, the Broker's address, that ended well: its body.
 fn call(
@@ -125,7 +110,11 @@ fn refusal(answer: &Binary, to: To) -> Failure {
             format!("the share store answered {status}: try again later"),
         ),
     };
-    Failure::new(code, message).with(json!({"reason": reason}))
+    let mut details = json!({"reason": reason});
+    if let Some(at) = resets {
+        details["resetsAt"] = json!(at);
+    }
+    Failure::new(code, message).with(details)
 }
 
 /// Whether a failure is the store saying it has no such share.
@@ -152,7 +141,7 @@ fn placed(body: &[u8], fields: Vec<(&'static str, S)>) -> Result<Value, Failure>
 }
 
 /// `sealed` in a file of the profile while `f` sends it: curl's options have its stdin.
-fn with_file<R>(
+pub(super) fn with_file<R>(
     root: &Path,
     sealed: &[u8],
     f: impl FnOnce(&Path) -> Result<R, Failure>,
@@ -181,8 +170,8 @@ pub(super) fn send(store: &str, root: &Path, sealed: &[u8], days: u64) -> Result
     let answer = placed(&body, fields)?;
     let text = |k: &str| answer[k].as_str().unwrap_or_default().to_owned();
     Ok(Placed {
-        id: text("id"),
-        owner: text("ownerToken"),
+        at: At::Mesa(text("id")),
+        owner: Some(text("ownerToken")),
         expires_at: text("expiresAt"),
     })
 }
@@ -226,7 +215,16 @@ mod tests {
     fn a_refusal_says_what_to_do_and_repeats_nothing() {
         let say = |status, body: Value, to| {
             let body = body.to_string().into_bytes();
-            refusal(&Binary { status, body }, to).message
+            let headers = Vec::new();
+            refusal(
+                &Binary {
+                    status,
+                    headers,
+                    body,
+                },
+                to,
+            )
+            .message
         };
         let at = "2026-01-02T00:00:00.000Z";
         let full = json!({"error": "store_full", "resetsAt": at});

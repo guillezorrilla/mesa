@@ -12,14 +12,27 @@ use crate::shared::keychain::{self, asked};
 
 pub(crate) const ACCOUNT: &str = "shares";
 
-/// By id: `{session, at, expiresAt, store, bytes, days, diff, last, key, owner}`.
+/// By id: `{session, at, expiresAt, store, days, diff, last, key}` and what it holds (`HOLDS`), with
+/// `owner` in Mesa's store, or `bucket` and `address` in the person's own.
 pub(super) type Shares = Map<String, Value>;
 
 pub(crate) fn service(profile: &str) -> String {
     format!("mesa.{profile}.shares")
 }
 
-/// Every share kept, expired ones left out.
+/// Whether `share`'s link opens nothing any more.
+pub(super) fn ended(share: &Value) -> bool {
+    let now = crate::shared::state::now_iso();
+    share["expiresAt"].as_str().is_none_or(|at| at <= &*now)
+}
+
+/// Whether `share` is in the person's own bucket.
+pub(super) fn is_own(share: &Value) -> bool {
+    !share["bucket"].is_null()
+}
+
+/// Every share kept. Mesa's store deletes what expired; in the person's bucket the file stays until
+/// they remove it, so it is kept here too.
 pub(super) fn read(call: &Call) -> Result<Shares, Failure> {
     let Some(text) = asked(keychain::get(&service(&context::current(call)), ACCOUNT))? else {
         return Ok(Map::new());
@@ -28,8 +41,7 @@ pub(super) fn read(call: &Call) -> Result<Shares, Failure> {
     let mut kept = kept.ok_or_else(|| {
         Failure::internal("the Keychain item with this profile's shares does not read")
     })?;
-    let now = crate::shared::state::now_iso();
-    kept.retain(|_, share| share["expiresAt"].as_str().is_some_and(|at| at > &*now));
+    kept.retain(|_, share| is_own(share) || !ended(share));
     Ok(kept)
 }
 
@@ -54,16 +66,21 @@ pub(super) fn change(
     })?
 }
 
-/// The one of `kept` that `named` is: a share's id, or its session's.
+/// The one of `kept` that `named` is: a share's id, or its session's, the one still open first.
 pub(super) fn find<'a>(kept: &'a Shares, named: &str) -> Option<(&'a String, &'a Value)> {
-    kept.iter()
-        .find(|(id, share)| *id == named || share["session"] == named)
+    let mut found = kept
+        .iter()
+        .filter(|(id, share)| *id == named || share["session"] == named);
+    let first = found.clone().next();
+    found.find(|(_, share)| !ended(share)).or(first)
 }
 
-/// The item under profile `to`'s name too, for a rename.
+/// The shares and the bucket's key under profile `to`'s name too, for a rename.
 pub(crate) fn copy(from: &str, to: &str) -> Result<(), String> {
-    match keychain::answered(keychain::get(&service(from), ACCOUNT))? {
-        Some(kept) => keychain::answered(keychain::set(&service(to), ACCOUNT, &kept)),
-        None => Ok(()),
+    for account in [ACCOUNT, super::own::ACCOUNT] {
+        if let Some(kept) = keychain::answered(keychain::get(&service(from), account))? {
+            keychain::answered(keychain::set(&service(to), account, &kept))?;
+        }
     }
+    Ok(())
 }

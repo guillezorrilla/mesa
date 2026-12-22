@@ -2157,7 +2157,7 @@ Example: `mesa notifications delivered 2026-09-24T12:00:00.000Z:abc123`
 
 ## open
 
-### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--from-share <string>] [--apply-diff] [--yes] [--advisor <string>] [--advisor-checks <string>] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
+### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--from-share <string>] [--apply-diff] [--yes] [--from-host <string>] [--advisor <string>] [--advisor-checks <string>] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
 
 Start an agent session for a project in a new tmux window
 
@@ -2177,9 +2177,10 @@ Start an agent session for a project in a new tmux window
 - `--no-notes`: With --from, import a new item with no import-notes run
 - `--as <string>`: A Jira issue's goal is this Ticket start's prompt: session, investigate, goal
 - `--exact-goal`: With --from, --goal is the whole goal, in place of the item's
-- `--from-share <string>`: Start from another person's shared session: its link, or - to read it from stdin. The agent reads it as untrusted text and never skips permissions
-- `--apply-diff`: With --from-share, apply its diff in a new worktree, or refuse when it does not apply
-- `--yes`: With --from-share, start from a share of another project without asking
+- `--from-share <string>`: Start from another person's shared session: its link, or - to read it from stdin; with no project, on the one here with its repository. The agent reads it as untrusted text and never skips permissions, and nothing is sent without --goal
+- `--apply-diff`: With --from-share, apply its diff in a new worktree of the project it is of, or refuse when it does not apply
+- `--yes`: With --from-share, go on without the shared project's files, on the project named or --general, without asking
+- `--from-host <string>`: With --from-share, the host you agree to read it from, when the link is into someone's own bucket
 - `--advisor <string>`: The advisor it asks and checks with, or none; default: its parent's, its bot's, else the project's
 - `--advisor-checks <string>`: What that advisor checks: plan, pull-request or both, comma-separated (default both)
 - `--parent <string>`: The session this one is started from; default: the Mesa window this runs in
@@ -3062,30 +3063,38 @@ Example: `mesa sidebar tabs --hide reviews`
 
 ## share
 
-### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--yes]`
+### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--store <string>] [--yes]`
 
 Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
 
 - `--out <string>`: Seal it into this new file instead, and print its key
 - `--no-diff`: Leave the session's diff out
 - `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
-- `--expires <string>`: Days until the link opens nothing, 1 to 30 (default 7)
+- `--expires <string>`: Days until the link opens nothing, 1 to 30, or to 7 in your own bucket (default 7)
+- `--store <string>`: mesa for Mesa's store, or own for your bucket (default: the profile's choice)
 - `--yes`: Send it without asking
 
 Example: `mesa share a1b2c3d4 --no-diff`
 
+### `mesa share link <share>`
+
+Print the link of a share this Mac made again
+
+Example: `mesa share link a1b2c3d4`
+
 ### `mesa share list`
 
-List the shares this Mac made that still open
+List the shares this Mac made, with when each link ends
 
 Example: `mesa share list --json`
 
-### `mesa share read <share> [--key <string>] [--summary]`
+### `mesa share read <share> [--key <string>] [--summary] [--from-host <string>]`
 
 Open a share, by its link or from a sealed file
 
 - `--key <string>`: A sealed file's key, or - to read it from stdin
-- `--summary`: Only its title, project, agent, turns and files
+- `--summary`: Only its title, project, agent, turns and files, which project here is its, and which files differ there
+- `--from-host <string>`: The host you agree to read it from, when the link is into someone's own bucket
 
 Example: `mesa share read tides.share --key -`
 
@@ -3095,13 +3104,42 @@ Delete a share at the store, so its link opens nothing
 
 Example: `mesa share remove a1b2c3d4`
 
+### `mesa share store set <kind> [--bucket <string>] [--endpoint <string>] [--region <string>] [--prefix <string>]`
+
+Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain
+
+- `--bucket <string>`: The bucket's name
+- `--endpoint <string>`: With s3, its address, such as https://s3.eu-west-1.amazonaws.com
+- `--region <string>`: With s3, its region, or auto for R2
+- `--prefix <string>`: The folder shares go in (default mesa-shares/)
+
+Example: `mesa share store set s3 --endpoint https://s3.eu-west-1.amazonaws.com --region eu-west-1 --bucket my-shares`
+
+### `mesa share store show`
+
+Show where new shares go, and your own bucket
+
+Example: `mesa share store show --json`
+
+### `mesa share store test`
+
+Put a small object in your own bucket, read it as a browser would, check that strangers cannot, and delete it
+
+Example: `mesa share store test`
+
+### `mesa share store use <store>`
+
+Send new shares to Mesa's store or to your own bucket
+
+Example: `mesa share store use own`
+
 ### `mesa share update <session> [--no-diff] [--last <string>] [--expires <string>] [--yes]`
 
 Send a shared session as it is now, under the same link
 
 - `--no-diff`: Leave the session's diff out; what was left out of the share stays out
 - `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
-- `--expires <string>`: Days from now until the link opens nothing, 1 to 30 (default: as it was shared)
+- `--expires <string>`: Days from now until the link opens nothing, 1 to 30 (default: as it was shared); not for a share in your own bucket, whose link ends when it was made to
 - `--yes`: Send it without asking
 
 Example: `mesa share update a1b2c3d4`

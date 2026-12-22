@@ -380,6 +380,22 @@ fn prepare(
     }))
 }
 
+/// The commit-ish a new worktree of `project` starts at and the repository it is in, before any fetch.
+pub(crate) fn start_of(
+    call: &Call,
+    config: &serde_json::Value,
+    project: &str,
+) -> Result<(String, String), Failure> {
+    let branch = "session/from-a-share";
+    let none = || Failure::usage(format!("{project} has no default branch to start from"));
+    let planned = prepare(call, config, project, branch, None).ok_or_else(none)??;
+    let base = match planned.default_base {
+        Some(base) => Some(base),
+        None => default_start(&planned.repo, branch).flatten(),
+    };
+    Ok((planned.repo, base.ok_or_else(none)?))
+}
+
 /// addWorktree from its fetch on (a branch only on origin, the base, then the base fetched), under
 /// the path's lock, then `ignoreNestedWorktrees`, the sparse checkout and the carry: the worktree
 /// `{path, branch, base?}` and its warning (a fetch that failed, a carry that stopped), or core's

@@ -250,6 +250,14 @@ fn commands(shortcuts: &Value, can_start: bool) -> Vec<Value> {
     if !can_start {
         start["disabled"] = json!(true);
     }
+    // The CLI has no session in view, which is the one the app's palette shares.
+    let mut share = hit(
+        "action",
+        "share-session",
+        "Share session",
+        "Open a session first",
+    );
+    share["disabled"] = json!(true);
     vec![
         keyed(
             "navigation",
@@ -297,6 +305,7 @@ fn commands(shortcuts: &Value, can_start: bool) -> Vec<Value> {
         hit("navigation", "doctor", "Doctor", "Check Mesa's health"),
         hit("navigation", "help", "Help", "Read commands and guidance"),
         start,
+        share,
         keyed(
             "action",
             "switch-session",

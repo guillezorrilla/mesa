@@ -78,6 +78,7 @@ test('the window lists the setting categories and saves the default coding agent
     'Coding Agents',
     'Connections',
     'Phone',
+    'Sharing',
     'Smarter decisions',
     'Advanced',
   ]);

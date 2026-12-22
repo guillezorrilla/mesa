@@ -52,6 +52,8 @@ export function CommandPalette(props: {
   sessions: readonly TreeRow[];
   prompts?: readonly SavedPrompt[];
   shortcuts: Shortcuts;
+  /** A session is in view, for Share session. */
+  canShare?: boolean;
   returnFocus: HTMLElement | null;
 }) {
   const switcher = props.mode === 'sessions';
@@ -70,6 +72,7 @@ export function CommandPalette(props: {
   const hits = searchWorkspace(props.projects, props.sessions, query, {
     prompts: props.prompts,
     shortcuts: props.shortcuts,
+    canShare: props.canShare,
     sessionsOnly: switcher,
   });
   const choose = (hit: SearchHit) => {

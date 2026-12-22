@@ -72,6 +72,8 @@ export function WorkspaceSidebar(props: {
   /** A restore runs, the launch's or Restore all's. */
   restoring?: boolean;
   onDependencySession?: (id: string) => void;
+  /** Opens Share on a session, from its Shared mark. */
+  onShareSession?: (id: string) => void;
   /** Puts a project's session cards in a new order (useReorderSessions). */
   onReorderSessions?: (project: string, ids: string[]) => void;
   /** The tab bar's settings (useSidebarTabs), read once by the app. */
@@ -282,6 +284,7 @@ export function WorkspaceSidebar(props: {
             onNewSession={props.onNewSession}
             onArchiveSession={props.onArchiveSession}
             onDependencySession={props.onDependencySession}
+            onShareSession={props.onShareSession}
             onReorder={props.onReorderSessions}
           />
         )}

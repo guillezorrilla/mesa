@@ -11,11 +11,14 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 export function ProjectField({
   projects,
   general,
+  placeholder,
   ...rest
 }: ComponentProps<typeof NativeSelect> & {
   projects: ProjectRow[] | undefined;
   /** General, first, for a session in no project. */
   general?: boolean;
+  /** Shown while none is picked. */
+  placeholder?: string;
 }) {
   const props = rest;
   return (
@@ -25,6 +28,11 @@ export function ProjectField({
       icon={(value) => (value === GENERAL_PROJECT ? <MessageSquare /> : <Folder />)}
       {...props}
     >
+      {placeholder && (
+        <NativeSelectOption value="" disabled>
+          {placeholder}
+        </NativeSelectOption>
+      )}
       {general && <NativeSelectOption value={GENERAL_PROJECT}>General</NativeSelectOption>}
       {projects?.map((p) => (
         <NativeSelectOption key={p.name} value={p.name} disabled={!p.exists}>

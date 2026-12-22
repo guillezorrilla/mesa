@@ -1,0 +1,193 @@
+//! `mesa share store`: which store new shares go to, and the person's own bucket. Where the bucket is
+//! stands in the profile's config; its access key is in the Keychain alone (ADR-0041).
+
+use std::io::IsTerminal;
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use super::bucket::{Bucket, MAX_DAYS, is_endpoint, is_name, is_prefix, is_region};
+use super::kept::service;
+use super::sigv4::Keys;
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data};
+use crate::profile::config_set::put;
+use crate::profile::context::{current, person_only};
+use crate::shared::keychain::{self, asked};
+
+pub(crate) const ACCOUNT: &str = "bucket";
+const PREFIX: &str = "mesa-shares/";
+const PAYS: &str =
+    "You pay your provider for storing shares and for every download of one; Mesa cannot cap it.";
+const EXPIRY: &str = "Mesa deletes nothing there by itself: a link ends after 7 days at most, and the file stays until mesa share remove, or until a lifecycle rule of your bucket deletes it.";
+
+pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
+    match call.name.as_str() {
+        "share store set" => set(call),
+        "share store use" => choose(call),
+        "share store test" => super::check::answer(call),
+        _ => {
+            let config = crate::profile::config::opened(call)?;
+            said(call, &config, None)
+        }
+    }
+}
+
+/// The bucket of `config`, if one is set.
+pub(super) fn bucket(config: &Value) -> Option<Bucket> {
+    Bucket::of(&config["sharing"]["bucket"])
+}
+
+fn keys(call: &Call) -> Result<Option<Keys>, Failure> {
+    let kept = asked(keychain::get(&service(&current(call)), ACCOUNT))?;
+    let Some(kept) = kept else {
+        return Ok(None);
+    };
+    let kept: Value = serde_json::from_str(&kept).unwrap_or_default();
+    let text = |key: &str| kept[key].as_str().map(str::to_owned);
+    let both = text("access").zip(text("secret"));
+    let unread = || Failure::internal("the bucket's key in the Keychain does not read");
+    let (access, secret) = both.ok_or_else(unread)?;
+    Ok(Some(Keys { access, secret }))
+}
+
+/// The person's bucket and its key, or what to do to have one.
+pub(super) fn opened(call: &Call) -> Result<(Bucket, Keys), Failure> {
+    let none = |message: &str| {
+        let message = format!("{message}: mesa share store set s3 or gcs, or Settings > Sharing");
+        Failure::usage(message).with(json!({"reason": "no_own_store"}))
+    };
+    let bucket = bucket(&crate::profile::config::opened(call)?);
+    let bucket = bucket.ok_or_else(|| none("no bucket of your own is set"))?;
+    let keys =
+        keys(call)?.ok_or_else(|| none("your bucket's access key is not in the Keychain"))?;
+    Ok((bucket, keys))
+}
+
+/// What is set, after `did`.
+fn said(call: &Call, config: &Value, did: Option<&str>) -> Result<ExitCode, Failure> {
+    let bucket = bucket(config);
+    let key = keys(call)?.is_some();
+    let store = config["sharing"]["store"].as_str().unwrap_or("mesa");
+    let data = json!({"store": store, "bucket": bucket.as_ref().map(Bucket::value), "key": key,
+        "maxDays": MAX_DAYS, "corsRule": bucket.as_ref().map(Bucket::cors_rule)});
+    let mut lines: Vec<String> = did.map(str::to_owned).into_iter().collect();
+    lines.push(match store {
+        "own" => "New shares go to your own bucket.".to_owned(),
+        _ => "New shares go to Mesa's store.".to_owned(),
+    });
+    match &bucket {
+        Some(bucket) => {
+            let key = if key { "in the Keychain" } else { "missing" };
+            lines.push(format!(
+                "Your bucket: {} (access key {key})",
+                bucket.shown()
+            ));
+            lines.extend([PAYS.to_owned(), EXPIRY.to_owned()]);
+        }
+        None => lines.push("Your bucket: none".to_owned()),
+    }
+    Ok(say_data(call.json, &data, &lines.join("\n")))
+}
+
+/// The access key and its secret, typed at hidden prompts or piped in; none when nothing was piped.
+fn given_keys() -> Result<Option<Keys>, Failure> {
+    let unread = || Failure::internal("the access key could not be read");
+    let given = if std::io::stdin().is_terminal() {
+        let ask = crate::cli::ask_secret::ask;
+        let access = ask("Access key ID: ").ok_or_else(unread)?;
+        format!(
+            "{access}\n{}",
+            ask("Secret access key: ").ok_or_else(unread)?
+        )
+    } else {
+        let piped = crate::cli::piped::read_stdin().unwrap_or_default();
+        String::from_utf8_lossy(&piped).into_owned()
+    };
+    let words: Vec<&str> = given.split_whitespace().collect();
+    // The refusals never repeat what was given.
+    let access = |t: &str| {
+        t.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    let secret = |t: &str| t.bytes().all(|b| b.is_ascii_graphic());
+    match words[..] {
+        [] => Ok(None),
+        [a, s] if a.len() <= 128 && s.len() <= 256 && access(a) && secret(s) => Ok(Some(Keys {
+            access: a.to_owned(),
+            secret: s.to_owned(),
+        })),
+        _ => Err(Failure::usage(
+            "give the access key ID, then its secret, and nothing else: type them at the prompts or pipe them in",
+        )),
+    }
+}
+
+/// `mesa share store set`: the bucket checked and saved, its key in the Keychain. It is not chosen.
+fn set(call: &Call) -> Result<ExitCode, Failure> {
+    person_only("mesa share store set")?;
+    let flag = |name: &str| call.values.value(name);
+    let need = |name: &str, right: fn(&str) -> bool, what: &str| {
+        let given = flag(name).unwrap_or_default();
+        let message = || format!("--{name} must be {what}");
+        right(given)
+            .then(|| given.to_owned())
+            .ok_or_else(|| Failure::usage(message()))
+    };
+    let mut prefix = flag("prefix").unwrap_or(PREFIX).to_owned();
+    if !prefix.ends_with('/') {
+        prefix.push('/');
+    }
+    if !is_prefix(&prefix) {
+        let message =
+            "--prefix must be a folder such as mesa-shares/, of letters, digits, . _ and -";
+        return Err(Failure::usage(message));
+    }
+    let name = need("bucket", is_name, "the bucket's name")?;
+    let value = match call.arg("kind") {
+        "gcs" if flag("endpoint").or(flag("region")).is_some() => {
+            let message =
+                "Google Cloud Storage has one endpoint: leave out --endpoint and --region";
+            return Err(Failure::usage(message));
+        }
+        "gcs" => Bucket::google(&name, &prefix),
+        "s3" => json!({"kind": "s3",
+            "endpoint": need("endpoint", is_endpoint, "an address such as https://s3.eu-west-1.amazonaws.com, with a name and no path")?,
+            "bucket": name,
+            "region": need("region", is_region, "the bucket's region, such as eu-west-1, or auto for R2")?,
+            "prefix": prefix}),
+        _ => return Err(Failure::usage("a store of your own is s3 or gcs")),
+    };
+    let config = crate::profile::config::opened(call)?;
+    let next =
+        Bucket::of(&value).ok_or_else(|| Failure::usage("that is not a bucket Mesa can use"))?;
+    match given_keys()? {
+        Some(keys) => {
+            let kept = json!({"access": keys.access, "secret": keys.secret}).to_string();
+            asked(keychain::set(&service(&current(call)), ACCOUNT, &kept))?;
+        }
+        // The key kept is another bucket's unless this is the same one.
+        None if bucket(&config).is_some_and(|b| b.beside(&next)) && keys(call)?.is_some() => {}
+        None => {
+            return Err(Failure::usage(
+                "this bucket needs its access key and secret",
+            ));
+        }
+    }
+    let config = put(call, "sharing.bucket", Some(value))?;
+    let did = "Saved. mesa share store test checks it, and mesa share store use own sends new shares there.";
+    said(call, &config, Some(did))
+}
+
+/// `mesa share store use`: where new shares go. Those already made stay where they are.
+fn choose(call: &Call) -> Result<ExitCode, Failure> {
+    person_only("mesa share store use")?;
+    let store = call.arg("store");
+    match store {
+        "mesa" => {}
+        "own" => drop(opened(call)?),
+        _ => return Err(Failure::usage("the store is mesa or own")),
+    }
+    let config = put(call, "sharing.store", Some(json!(store)))?;
+    said(call, &config, None)
+}

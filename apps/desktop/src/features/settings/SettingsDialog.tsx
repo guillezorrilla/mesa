@@ -19,6 +19,7 @@ import { PhoneSettingsPanel } from './PhoneSettingsPanel';
 import { ProjectSettingsPanel } from './ProjectSettingsPanel';
 import { PhonePushSection } from './phone/PhonePushSection';
 import { SessionSettingsPanel } from './SessionSettingsPanel';
+import { SharingSettingsPanel } from './SharingSettingsPanel';
 import { TerminalEditorSettingsPanel } from './TerminalEditorSettingsPanel';
 import { SettingsQuery } from './useMatches';
 import { SettingsContext } from './useSettings';
@@ -119,6 +120,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
           <PhonePushSection />
         </>
       ),
+      sharing: <SharingSettingsPanel />,
       decisions: <DecisionSettingsPanel />,
       advanced: <AdvancedSettingsPanel onBackup={() => go('backup')} onUsage={() => go('usage')} />,
     })[id];

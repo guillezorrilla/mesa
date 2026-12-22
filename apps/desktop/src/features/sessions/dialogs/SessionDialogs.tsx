@@ -1,4 +1,5 @@
 import type { Agent, GuardrailCheck, ManagedRow, SessionImage, TreeRow } from '@mesa/core';
+import { ShareDialog } from '../share/ShareDialog';
 import type { SessionCommands } from '../useSessionCommands';
 import { ArchiveDialog } from './ArchiveDialog';
 import { DependencyDialog } from './DependencyDialog';
@@ -23,6 +24,7 @@ export type OpenDialog =
         | 'remove'
         | 'fork'
         | 'dependency'
+        | 'share'
         | 'stop-descendants'
         | 'remove-descendants'
         | 'worker';
@@ -48,6 +50,8 @@ export function SessionDialogs({
   selectedSession,
   acting,
   commands,
+  sharingOff,
+  onShared,
   onSend,
   onClose,
 }: {
@@ -56,6 +60,10 @@ export function SessionDialogs({
   selectedSession?: string;
   acting: boolean;
   commands: SessionCommands;
+  /** Why a session may not be shared, if it may not. */
+  sharingOff: (row: TreeRow) => string | undefined;
+  /** After a share is made, updated or removed. */
+  onShared: () => void;
   /** Sends the guardrail's prompt again, past its ask. */
   onSend: (
     id: string,
@@ -101,6 +109,14 @@ export function SessionDialogs({
           disabled={acting}
           onSave={(change) => commands.saveDependency(dialog.row.id, change)}
           onCancel={onClose}
+        />
+      )}
+      {dialog?.kind === 'share' && (
+        <ShareDialog
+          row={dialog.row}
+          off={sharingOff(dialog.row as TreeRow)}
+          onChanged={onShared}
+          onClose={onClose}
         />
       )}
       {dialog?.kind === 'log' && <LogDialog row={dialog.row} onClose={onClose} />}

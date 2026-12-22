@@ -56,6 +56,7 @@ export function WorkspaceMain(props: {
   onVaultSettings: () => void;
   archiveSessionRequest?: SessionRequest;
   dependencySessionRequest?: SessionRequest;
+  shareSessionRequest?: SessionRequest;
   promptInsertRequest?: { session: string; text: string };
 }) {
   const { view, project, navigate, config, projects, prompts, needsProfileSetup } = props;
@@ -111,7 +112,9 @@ export function WorkspaceMain(props: {
           onProject={(name) => navigate({ kind: 'project', name })}
           archiveSessionRequest={props.archiveSessionRequest}
           dependencySessionRequest={props.dependencySessionRequest}
+          shareSessionRequest={props.shareSessionRequest}
           terminalPreferences={config.data?.terminal}
+          sharing={config.data?.sharing}
           savedPrompts={prompts.data}
           promptInsertRequest={props.promptInsertRequest}
           onSelectSession={(id) => navigate({ kind: 'session', id })}

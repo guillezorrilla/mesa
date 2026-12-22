@@ -248,6 +248,8 @@ fn fields() -> Vec<(&'static str, S)> {
         ("switching", o(obj(vec![("at", text())]))),
         // The share it was started from, by id (mesa open --from-share); never its key.
         ("fromShare", o(text())),
+        // The session whose folder holds that share's files: this one, or the one it goes on from.
+        ("shareFiles", o(Matches(is_session_id))),
         (
             "shared",
             o(obj(vec![

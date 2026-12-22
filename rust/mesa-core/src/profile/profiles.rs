@@ -317,7 +317,10 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
                 .iter()
                 .map(|account| (slack.clone(), *account)),
         )
-        .chain([(shares, crate::sessions::share::kept::ACCOUNT)])
+        .chain([
+            (shares.clone(), crate::sessions::share::kept::ACCOUNT),
+            (shares, crate::sessions::share::own::ACCOUNT),
+        ])
         .collect()
 }
 

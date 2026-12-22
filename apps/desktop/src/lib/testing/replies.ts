@@ -11,9 +11,9 @@ export const deferred = () => {
   return { promise, resolve };
 };
 
-export const failure = (message: string, code = 'not_found') => ({
+export const failure = (message: string, code = 'not_found', details?: unknown) => ({
   ok: false,
-  error: { code, message },
+  error: { code, message, ...(details === undefined ? {} : { details }) },
 });
 
 /** The envelope `mesa send --json` or `mesa run --json` prints when the guardrail stops its text. */

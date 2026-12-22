@@ -30,6 +30,7 @@ import type {
   TreeRow,
   View,
 } from '@mesa/core';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { command, commandWith, commandWithStdin, type Recorded } from './spec';
 
 /** What `mesa read` and `mesa unread` print: one session's mark, or each one's. */
@@ -402,31 +403,39 @@ export const sessionsCommands = {
     ],
   ),
   /** What a share holds, to show before a session starts from it. Its link has its key: on stdin. */
-  'share.read': commandWithStdin<{ link: string }, SharedSummary>(
-    () => ['share', 'read', '--summary', '--', '-'],
+  'share.read': commandWithStdin<{ link: string; host?: string }, SharedSummary>(
+    ({ host }) => [
+      'share',
+      'read',
+      '--summary',
+      ...(host ? [`--from-host=${host}`] : []),
+      '--',
+      '-',
+    ],
     ({ link }) => link,
   ),
-  /** A session started from a share (`mesa open --from-share`), its link on stdin. */
+  /** A session that has a share as its context (`mesa open --from-share`), its link on stdin. */
   'sessions.openShared': commandWithStdin<
     {
+      /** Where it continues, `GENERAL_PROJECT` too. */
       project: string;
       link: string;
-      goal: string;
+      /** The host the person agreed to read it from, when it is in someone's own bucket. */
+      host?: string;
       applyDiff: boolean;
-      /** The person agreed to start on another project than the share's. */
-      otherProject: boolean;
+      /** The person was told that the shared project's files are not there. */
+      withoutCode: boolean;
     },
     Recorded<SessionRecord>
   >(
-    ({ project, goal, applyDiff, otherProject }) => [
+    ({ project, host, applyDiff, withoutCode }) => [
       'open',
       '--no-parent',
       '--from-share=-',
-      ...(goal.trim() ? [`--goal=${goal}`] : []),
+      ...(host ? [`--from-host=${host}`] : []),
       ...(applyDiff ? ['--apply-diff'] : []),
-      ...(otherProject ? ['--yes'] : []),
-      '--',
-      project,
+      ...(withoutCode ? ['--yes'] : []),
+      ...(project === GENERAL_PROJECT ? ['--general'] : ['--', project]),
     ],
     ({ link }) => link,
   ),
