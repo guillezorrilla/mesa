@@ -14,7 +14,7 @@ import { Switch } from '@/components/ui/switch';
 import { CleanupAfterRow } from './CleanupAfterRow';
 import { TextField } from './controls/TextField';
 import { commaList, lineList } from './controls/textLists';
-import { Held } from './SetBy';
+import { Held } from './Held';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
 import { useSettings } from './useSettings';

@@ -1,4 +1,11 @@
 import type { Config } from '@mesa/core';
+import type { CommandError } from '@/lib/useCommand';
+
+/** Whether a command was refused because the company's settings cannot be used. */
+export const unusable = (error: CommandError | undefined) => error?.code === 'managed_invalid';
+
+/** The config's own name of a path `mesa config set` takes another way. */
+const STORED: Record<string, string> = { 'vault.capture': 'vaultCapture' };
 
 /** What the company decides on this Mac (CONTEXT.md, Managed config), as `mesa config` says it. */
 export type Company = {
@@ -26,7 +33,17 @@ export function companyOf(config: Decided | undefined): Company | undefined {
   return {
     name: name ?? 'your company',
     title: name ?? 'Your company',
-    sets: (path) => managed.some((key) => path === key || path.startsWith(`${key}.`)),
+    sets: (path) => {
+      const own = STORED[path] ?? path;
+      return managed.some(
+        (key) =>
+          own === key ||
+          own.startsWith(`${key}.`) ||
+          // One of these turns the bypass off, as it would leave them out.
+          (own === 'agents.codex.bypass' &&
+            ['agents.codex.approvalPolicy', 'agents.codex.sandbox'].includes(key)),
+      );
+    },
     value: (path) => at(managedOnly, path) ?? at(config, path),
   };
 }

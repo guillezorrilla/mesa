@@ -6,7 +6,7 @@ import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { unusable } from '@/features/organization/ManagedBar';
+import { unusable } from '@/features/organization/company';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
 import type { CommandError } from '@/lib/useCommand';
 import { AdditionalProjectsField } from './fields/AdditionalProjectsField';

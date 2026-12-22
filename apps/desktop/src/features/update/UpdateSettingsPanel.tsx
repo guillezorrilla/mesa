@@ -1,7 +1,8 @@
 import { RefreshCw } from 'lucide-react';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Button } from '@/components/ui/button';
-import { Held, SetBy } from '@/features/settings/SetBy';
+import { Held } from '@/features/settings/Held';
+import { SetBy } from '@/features/settings/SetBy';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { useCompany } from '@/features/settings/useSettings';

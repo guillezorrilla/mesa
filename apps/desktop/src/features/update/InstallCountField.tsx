@@ -1,5 +1,5 @@
 import { Switch } from '@/components/ui/switch';
-import { Held } from '@/features/settings/SetBy';
+import { Held } from '@/features/settings/Held';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { useAct } from '@/lib/useAct';
 import { useCall, useCommand } from '@/lib/useCommand';

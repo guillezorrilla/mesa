@@ -27,8 +27,7 @@ export function LaunchRow<A extends keyof Launch>(props: {
   const current: Record<string, unknown> = config.agents[props.agent];
   const set = current[props.field];
   const id = `launch-${props.agent}-${props.field}`;
-  // Only a company turns a flag off: a sandbox it sets does so to the bypass without naming it.
-  const held = company?.sets(`agents.${props.agent}.${props.field}`) || (company && set === false);
+  const held = company?.sets(`agents.${props.agent}.${props.field}`);
   return (
     <SettingRow
       icon={props.icon}

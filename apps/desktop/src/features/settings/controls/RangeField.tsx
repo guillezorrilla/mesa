@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Held } from '../SetBy';
+import { Held } from '../Held';
 import { useSettings } from '../useSettings';
 
 /** A slider that follows the drag and saves once, where it is released. */

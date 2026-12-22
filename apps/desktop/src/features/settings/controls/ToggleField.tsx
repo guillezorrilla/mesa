@@ -1,5 +1,5 @@
 import { Switch } from '@/components/ui/switch';
-import { Held } from '../SetBy';
+import { Held } from '../Held';
 import { useSettings } from '../useSettings';
 
 /** A switch saved to `path` as soon as it flips. */

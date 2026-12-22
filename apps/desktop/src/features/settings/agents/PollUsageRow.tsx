@@ -1,6 +1,6 @@
 import { Gauge } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
-import { Held } from '../SetBy';
+import { Held } from '../Held';
 import { SettingRow } from '../SettingRow';
 import { useSettings } from '../useSettings';
 

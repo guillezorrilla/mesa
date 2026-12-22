@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Held } from '../SetBy';
+import { Held } from '../Held';
 import { useSettings } from '../useSettings';
 
 /**

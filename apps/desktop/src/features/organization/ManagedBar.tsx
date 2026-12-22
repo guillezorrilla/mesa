@@ -3,9 +3,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { usePlatform } from '@/lib/MesaRoot';
 import type { CommandError } from '@/lib/useCommand';
-
-/** Whether a command was refused because the company's settings cannot be used. */
-export const unusable = (error: CommandError | undefined) => error?.code === 'managed_invalid';
+import { unusable } from './company';
 
 /**
  * Over the workspace while the company's settings for Mesa cannot be used (ADR-0043): nothing new

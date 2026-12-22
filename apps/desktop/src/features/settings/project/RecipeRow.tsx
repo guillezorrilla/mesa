@@ -1,6 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { TextField } from '../controls/TextField';
-import { Held } from '../SetBy';
+import { Held } from '../Held';
 import { SettingRow } from '../SettingRow';
 
 /** An empty recipe leaves the override out, so the profile's applies. */

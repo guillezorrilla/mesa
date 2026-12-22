@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { CleanupOnDialog } from '@/features/worktrees/cleanup/CleanupOnDialog';
-import { Held } from './SetBy';
+import { Held } from './Held';
 import { SettingRow } from './SettingRow';
 import { useSettings } from './useSettings';
 

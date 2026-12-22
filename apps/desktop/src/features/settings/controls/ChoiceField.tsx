@@ -1,5 +1,5 @@
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Held } from '../SetBy';
+import { Held } from '../Held';
 import { useSettings } from '../useSettings';
 
 /** A select saved to `path` on change; `toValue` turns the option into the stored value. */
