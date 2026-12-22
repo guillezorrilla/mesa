@@ -740,10 +740,22 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         None
     };
     let mode = plan.then_some("plan");
+    // Only its Home: a worker has its project's worktree.
+    let reads = match bot.filter(|_| o.bot.is_some()) {
+        Some(bot) => {
+            let cwd = o.general.then_some(ctx.home.as_str());
+            match crate::bots::reads::folders(call, bot, cwd) {
+                Ok(reads) => reads,
+                Err(failure) => return Some(Opened::Refused(failure)),
+            }
+        }
+        None => None,
+    };
     let launch = Launch {
         defaults: &defaults,
         model: o.model,
         effort: o.effort,
+        reads: reads.as_deref(),
     };
     let deny = crate::bots::advisor::link::deny(&agent, bot, o.review.as_ref());
     let command = |id: &str, goal: Option<&str>, dirs: &[String]| {
@@ -843,6 +855,9 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     }
     if let Some(bot) = o.bot {
         fields.insert("bot".into(), json!(bot));
+    }
+    if let Some(reads) = &reads {
+        fields.insert("reads".into(), json!(reads));
     }
     if let Some(bot) = bot {
         fields.extend(crate::bots::workers::fields(bot));

@@ -174,6 +174,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let resume = transcript.is_some() || (!claude && session_id.is_some());
     let dirs = crate::sessions::start::additional::dirs(&record);
     let deny = crate::bots::advisor::link::deny_again(call, &agent, &record);
+    let reads = crate::bots::reads::of(&record);
     let launch = crate::agents::command::Launch {
         defaults: &crate::agents::permission_modes::session_defaults(
             &config["agents"],
@@ -181,6 +182,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         ),
         model: text("model"),
         effort: text("effort"),
+        reads: reads.as_deref(),
     };
     let mode = text("mode").filter(|m| !m.is_empty());
     let settings_now = crate::agents::command::acp_settings(&launch, mode);

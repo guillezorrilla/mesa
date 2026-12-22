@@ -2497,6 +2497,10 @@
         "branch": {
           "type": "string",
           "description": "Filter to one local branch"
+        },
+        "path": {
+          "type": "string",
+          "description": "Only commits that changed this file, a path in the project"
         }
       },
       "example": "mesa git graph lantern-cove --branch main"

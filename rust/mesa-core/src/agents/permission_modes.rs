@@ -183,6 +183,7 @@ mod tests {
             defaults: &defaults,
             model: None,
             effort: None,
+            reads: None,
         };
         launch_flags(agent, &launch, None, &[]).join(" ")
     }
@@ -214,6 +215,7 @@ mod tests {
             defaults: &defaults,
             model: None,
             effort: None,
+            reads: None,
         };
         let args = host_args("codex", &launch, None, &[], &[]).join(" ");
         assert!(

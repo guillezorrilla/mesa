@@ -779,3 +779,113 @@ fn a_bot_at_its_limit_cannot_bring_a_worker_back() {
         );
     }
 }
+
+/// A project in a folder outside the home, registered.
+fn outside(live: &Live, name: &str) -> String {
+    let dir = live.root.join("elsewhere").join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mesa.yaml"), format!("name: {name}\n")).unwrap();
+    live.git(&dir, &["init", "--quiet", "--initial-branch", "main"]);
+    live.json(&["register", dir.to_str().unwrap(), "--json"], &[]);
+    let dir = std::fs::canonicalize(dir).unwrap();
+    dir.to_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_general_bot_that_asks_reads_every_project_and_edits_none() {
+    let live = with_claude();
+    let reef = outside(&live, "tide-reef");
+    set(&live, &["project", "", "permissionMode", "ask"]);
+    let (id, _) = chat(&live);
+    let reads = |words: &str| {
+        assert!(words.contains(&format!("--add-dir={reef}\n")), "{words}");
+        assert!(words.contains(&format!("Edit(/{reef}/**)")), "{words}");
+        assert!(words.contains("Read(//**/.env*)"), "{words}");
+        assert!(words.contains("Grep(./**)"), "{words}");
+        // Its own folder, the home, has this one.
+        assert!(!words.contains("lantern-cove"), "{words}");
+    };
+    reads(&argv(&live, &id));
+    let said = "in every registered project";
+    let brief = once(&live, &format!("brief-{id}"), said);
+    assert!(brief.contains(said), "{brief}");
+
+    // Asleep and awake again, it has them still.
+    let mut asleep = record(&live, &id);
+    close(&live, "__mesa_general__", &id);
+    asleep["sleeping"] = json!({"at": "2026-01-01T10:00:00.000Z"});
+    live.session(&id, asleep);
+    std::fs::remove_file(live.home.join(format!("argv-{id}"))).unwrap();
+    assert_eq!(chat(&live), (id.clone(), "woke".to_owned()));
+    reads(&argv(&live, &id));
+
+    // A worker has its own project alone.
+    let args = [
+        "worker",
+        "lantern-cove",
+        "count the boats",
+        "--full",
+        "--json",
+    ];
+    let worker = live.json(&args, &inside(&id))["data"].clone();
+    assert!(worker.get("reads").is_none(), "{worker}");
+    assert!(!argv(&live, worker["id"].as_str().unwrap()).contains("--add-dir"));
+}
+
+#[test]
+fn a_projects_log_is_read_for_one_file_and_writes_none() {
+    let live = with_claude();
+    let reef = outside(&live, "tide-reef");
+    let dir = std::path::Path::new(&reef);
+    for (name, message) in [("mesa.yaml", "Start"), ("tides.txt", "Add the tides")] {
+        std::fs::write(dir.join(name), "name: tide-reef\n").unwrap();
+        live.git(dir, &["add", name]);
+        live.git(dir, &["commit", "--quiet", "-m", message]);
+    }
+    let log = |path: &str| {
+        let path = format!("--path={path}");
+        let args = ["git", "graph", "tide-reef", &path, "--json"];
+        live.json(&args, &[])["data"].clone()
+    };
+    let one = log("tides.txt");
+    assert_eq!(one["commits"], 1, "{one}");
+    assert!(one.to_string().contains("Add the tides"), "{one}");
+    assert_eq!(log("--output=leak.txt")["commits"], 0);
+    assert!(!dir.join("leak.txt").exists());
+}
+
+#[test]
+fn a_bot_on_a_project_reads_that_one_and_a_trusted_one_gets_no_folder() {
+    let live = with_claude();
+    let reef = outside(&live, "tide-reef");
+    set(&live, &["permissionMode", "ask"]);
+    let (id, _) = chat(&live);
+    let words = argv(&live, &id);
+    assert!(words.contains("/lantern-cove\n"), "{words}");
+    assert!(!words.contains(&reef), "{words}");
+    live.json(&["stop", &id, "--force", "--json"], &[]);
+    set(&live, &["permissionMode", "trust", "--widen"]);
+    let (next, _) = chat(&live);
+    let words = argv(&live, &next);
+    assert!(
+        !words.contains("--add-dir") && !words.contains("Read("),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_terminal_home_with_many_projects_and_a_long_purpose_still_starts() {
+    let live = with_claude();
+    for n in 0..30 {
+        outside(&live, &format!("tide-pool-{n}"));
+    }
+    let args = ["config", "set", "sessions.botView", "terminal", "--json"];
+    live.json(&args, &[]);
+    let purpose = "Watch the tides. ".repeat(230);
+    set(
+        &live,
+        &["project", "", "permissionMode", "ask", "purpose", &purpose],
+    );
+    let (id, _) = chat(&live);
+    assert!(argv(&live, &id).contains("--add-dir="));
+}
