@@ -52,7 +52,8 @@ impl<'a> Sorted<'a> {
             let mut stays = why(unit, &kept)?;
             if let Some(name) = unit.strip_prefix("project:") {
                 let left = !sorted.stays.is_empty();
-                let left = left.then(|| "it goes last, together with the rest".to_owned());
+                let left =
+                    left.then(|| "it stays until everything else of the move can go".to_owned());
                 stays = stays.or_else(|| tied(name)).or(left);
             }
             match stays {

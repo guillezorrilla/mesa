@@ -110,7 +110,9 @@ export function CopiedDialog(props: {
       size="wide"
       title={ended ? endedTitle(ended.how, ended.result) : 'Your copy is ready'}
       description={
-        ended ? outcome(ended.result) : 'Look around there first. Nothing is removed here.'
+        ended
+          ? outcome(ended.result)
+          : 'Everything was copied and checked. Nothing is removed here.'
       }
       finished
       submit={{ label: ended ? 'Close' : 'Keep both', testId: 'move-keep', disabled: acting }}
@@ -136,14 +138,14 @@ export function CopiedDialog(props: {
       ) : (
         <MoveStep at={3}>
           <CopiedStep copied={copied} asking={undefined} ended={undefined} />
-          <div className="flex flex-wrap justify-center gap-x-2 border-t pt-3">
+          <div className="flex flex-wrap justify-between border-t pt-3">
             {(['finish', 'undo'] as const).map((how) => (
               <Button
                 key={how}
                 type="button"
                 size="sm"
                 variant="link"
-                className="font-normal text-muted-foreground underline hover:text-foreground"
+                className="px-0 font-normal text-muted-foreground underline hover:text-foreground"
                 data-testid={`move-${how}`}
                 disabled={acting}
                 onClick={() => setAsking(how)}

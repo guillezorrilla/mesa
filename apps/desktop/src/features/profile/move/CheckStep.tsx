@@ -51,17 +51,17 @@ export function CheckStep(props: {
         {along ? <> will be copied, with {along}</> : ' will be copied'}.
       </p>
       {asked.length > 0 && (
-        <section className="space-y-2" aria-label="Not sure about these">
+        <section className="space-y-2" aria-label="Also copy these?">
           <div>
-            <h3 className="text-sm font-medium">Not sure about these</h3>
+            <h3 className="text-sm font-medium">Also copy these?</h3>
             <Muted size="xs" className="leading-5">
-              They stay here unless you tick them.
+              Mesa is not sure that they belong. They are left out unless you tick them.
             </Muted>
           </div>
           <PickList
             id="move-take"
-            label="Not sure about these"
-            all="Take all"
+            label="Also copy these?"
+            all="Select all"
             items={asked.map((unit) => ({
               key: unit.key,
               title: unit.title,
@@ -83,7 +83,7 @@ export function CheckStep(props: {
           notes say. Older activity is held back until you send it in Settings &gt; Organization.
           {plan.wholeVault && (
             <span className="block font-medium">
-              Your personal notes go into this work profile.
+              Your personal notes are copied there too. Mesa does not send them to your company.
             </span>
           )}
         </p>

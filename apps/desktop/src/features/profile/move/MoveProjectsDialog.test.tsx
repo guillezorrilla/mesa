@@ -138,7 +138,7 @@ test('a shared vault offers a new one, warns for a company, and never keeps Copy
   await settled();
   // The end of the path is enough to know it by; the field is behind Change.
   expect(one('move-vault-place')?.textContent).toBe('Documents/Mesa-work');
-  expect(words()).toContain("uses this profile's vault today");
+  expect(words()).toContain("used this profile's vault until now");
   expect(one('move-vault-company')).toBeUndefined();
   expect(radio('Only these projects')?.getAttribute('aria-checked')).toBe('true');
   await click(one('move-vault-change'));
@@ -146,13 +146,11 @@ test('a shared vault offers a new one, warns for a company, and never keeps Copy
   await click(document.querySelector<HTMLElement>('[aria-label^="Choose where"]') ?? undefined);
   await click(radio('Copy everything'));
   expect(one('move-vault-whole')?.textContent).toContain('personal ones too');
-  expect(one('move-vault-company')?.textContent).toContain('personal notes would be in it');
+  expect(one('move-vault-company')?.textContent).toContain('personal notes would be kept there');
   await settled();
   await click(one('move-next'));
   await settled();
-  expect(one('move-company')?.textContent).toContain(
-    'Your personal notes go into this work profile',
-  );
+  expect(one('move-company')?.textContent).toContain('Your personal notes are copied there too');
   await click(one('move-copy'));
   expect(runs()).toEqual([
     [

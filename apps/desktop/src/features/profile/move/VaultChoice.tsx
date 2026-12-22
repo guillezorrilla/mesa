@@ -37,7 +37,7 @@ export function VaultChoice({ plan, draft }: { plan: MovePlan; draft: MoveDraft 
           Every note is copied, personal ones too. Your old vault stays as it is.
           {company.sends && (
             <span data-testid="move-vault-company" className="block text-state-waiting">
-              {name} is a work profile. Your personal notes would be in it.
+              {name} is a work profile. Your personal notes would be kept there.
             </span>
           )}
         </p>
@@ -83,9 +83,11 @@ export function VaultChoice({ plan, draft }: { plan: MovePlan; draft: MoveDraft 
           </button>
           {to.vaultFor === 'shared' && (
             <span className="block">
-              {name} uses{' '}
-              {to.sharesWith && to.sharesWith !== from ? 'another profile' : 'this profile'}'s vault
-              today. It gets its own, and the shared one stays as it is.
+              {to.sharesWith && to.sharesWith !== from ? (
+                <>{name} used another profile's vault until now. That one is not changed.</>
+              ) : (
+                <>{name} used this profile's vault until now. This profile keeps that one.</>
+              )}
             </span>
           )}
         </Muted>
