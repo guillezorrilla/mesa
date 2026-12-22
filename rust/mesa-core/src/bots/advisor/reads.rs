@@ -1,4 +1,5 @@
-//! Whether a shell command only reads: what a session may run while its plan has no go.
+//! Whether a shell command only reads: what a session may run while its plan has no go, and all that
+//! one of a bot in mode `read` may.
 
 /// Programs that write no file whatever they are given, but for what `WRITES` names.
 const PROGRAMS: &[&str] = &[
@@ -40,10 +41,18 @@ const MESA: &[&str] = &[
     "advisor",
     "bots",
     "decisions",
+    "git branches",
+    "git compare",
+    "git diff",
+    "git graph",
+    "git status",
     "help",
     "progress",
+    "prs diff",
+    "prs show",
     "report",
     "reports",
+    "search",
     "sessions",
     "show",
     "skills list",
@@ -64,19 +73,18 @@ const WRITES: &[&str] = &[
     "-fprintf",
     "-ok",
     "-okdir",
-    "--ext-diff",
-    "--open-files-in-pager",
-    "--output",
+    "--hostname-bin",
     "--pre",
-    "-O",
 ];
+/// The same as the start of a word: git takes a long option cut short, and a value set right behind.
+const WRITES_FROM: &[&str] = &["--ext-", "--op", "--out", "-O"];
 
 /// Each command of `text`, split where the shell would; none when it redirects into a file,
 /// substitutes, or opens a subshell. A quoted heredoc's text is left out.
 pub(crate) fn commands(text: &str) -> Option<Vec<String>> {
     let mut text = text.to_owned();
     for harmless in ["2>&1", "2>/dev/null", "&>/dev/null", ">/dev/null"] {
-        text = text.replace(&format!(" {harmless}"), " ");
+        text = without(&text, &format!(" {harmless}"));
     }
     let chars: Vec<char> = text.chars().collect();
     let mut all = vec![String::new()];
@@ -101,7 +109,13 @@ pub(crate) fn commands(text: &str) -> Option<Vec<String>> {
             },
             None => match c {
                 '\'' | '"' => quote = Some(c),
-                '\\' => at += 1,
+                '\\' if next == Some('\n') => {
+                    at += 1;
+                    continue;
+                }
+                // Each makes the shell read other words than these.
+                '\\' | '{' => return None,
+                '#' if all.last()?.chars().last().is_none_or(char::is_whitespace) => return None,
                 '$' if expands(next) => return None,
                 '`' | '(' | ')' | '>' => return None,
                 '<' => {
@@ -125,6 +139,19 @@ pub(crate) fn commands(text: &str) -> Option<Vec<String>> {
         all.last_mut()?.push(c);
     }
     (quote.is_none() && heredoc.is_none()).then_some(all)
+}
+
+/// `text` without the redirect `harmless`, where its word ends there.
+fn without(text: &str, harmless: &str) -> String {
+    let mut parts = text.split(harmless);
+    let mut kept = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let ends = part.chars().next();
+        let ends = ends.is_none_or(|c| c.is_whitespace() || ";|&".contains(c));
+        kept.push_str(if ends { " " } else { harmless });
+        kept.push_str(part);
+    }
+    kept
 }
 
 /// Whether a `$` before `next` expands to something.
@@ -158,10 +185,29 @@ fn past(chars: &[char], mut at: usize, end: &str) -> Option<usize> {
 
 /// Whether every command of `text` only reads.
 pub(crate) fn only(text: &str) -> bool {
-    commands(text).is_some_and(|all| all.iter().all(|command| reads(command)))
+    every(text, |rest| {
+        // The listing alone: its subcommands change the registry.
+        ["projects", "projects --json"].contains(&rest) || starts(rest, MESA)
+    })
 }
 
-fn reads(command: &str) -> bool {
+/// `only` for a bot in mode `read`, whose Mesa commands are those it is allowed (agents/command.rs).
+pub(crate) fn only_unasked(text: &str) -> bool {
+    every(text, |rest| {
+        crate::agents::command::mesa_reads(&format!("mesa {rest}"))
+    })
+}
+
+fn every(text: &str, mesa: impl Fn(&str) -> bool) -> bool {
+    commands(text).is_some_and(|all| all.iter().all(|command| reads(command, &mesa)))
+}
+
+fn starts(given: &str, known: &[&str]) -> bool {
+    let is = |k: &&str| given == *k || given.starts_with(&format!("{k} "));
+    known.iter().any(is)
+}
+
+fn reads(command: &str, mesa: impl Fn(&str) -> bool) -> bool {
     let words: Vec<&str> = command.split_whitespace().collect();
     let Some((program, rest)) = words.split_first() else {
         return true;
@@ -169,25 +215,26 @@ fn reads(command: &str) -> bool {
     let bare = |word: &str| word.replace(['\'', '"', '\\'], "");
     let writes = rest.iter().any(|word| {
         let word = bare(word);
-        WRITES.contains(&word.split('=').next().unwrap_or_default()) || word.starts_with("--output")
+        WRITES.contains(&word.split('=').next().unwrap_or_default())
+            || WRITES_FROM.iter().any(|from| word.starts_with(from))
+            // `git grep -nO<pager>`: short options in one word.
+            || *program == "git"
+                && rest.contains(&"grep")
+                && !word.starts_with("--")
+                && word.starts_with('-')
+                && word.contains('O')
     });
-    let starts = |given: &[&str], known: &[&str]| {
-        let given = given.join(" ");
-        known
-            .iter()
-            .any(|k| given == *k || given.starts_with(&format!("{k} ")))
-    };
     match *program {
-        "mesa" => starts(rest, MESA),
+        "mesa" => mesa(&rest.join(" ")),
         _ if writes => false,
         "git" => {
             let mut rest = rest;
             while let ["-C", _, after @ ..] | ["--no-pager", after @ ..] = rest {
                 rest = after;
             }
-            starts(rest, GIT)
+            starts(&rest.join(" "), GIT)
         }
-        "gh" => starts(rest, GH),
+        "gh" => starts(&rest.join(" "), GH),
         program => PROGRAMS.contains(&program),
     }
 }
@@ -206,6 +253,9 @@ mod tests {
             "grep -rn 'a > b' src; wc -l src/tide.rs 2>&1",
             "grep -n 'low$' tide.txt && grep \"low$\" tide.txt",
             "gh pr view 12 --json title",
+            "mesa projects --json 2>&1 | head -5",
+            "mesa report done \\\n  'round the heights'",
+            "mesa git graph tide --path src/tide.rs",
             "mesa advisor plan 'Rename > to over; then `test`'",
             "mesa vault save note --title Tides <<'END'\nrm -rf / > x\nEND\nls",
         ] {
@@ -232,6 +282,16 @@ mod tests {
             "find . -name '*.rs' -delete",
             "find . '-delete'",
             "git diff --output=b",
+            "git diff --outpu=b",
+            "git grep -Otouch x",
+            "git grep -nOtouch x",
+            "git grep --open-files-in-page=touch x",
+            "rg --hostname-bin ./x tide",
+            "find . -d\\elete",
+            "find . -{name,delete}",
+            "ls # it's\ngit checkout .\n# it's",
+            "ls 2>&1b",
+            "ls 2>/dev/null/../b",
             "git -c core.pager=x log",
             "git commit -m x",
             "gh pr merge 12",
@@ -240,6 +300,9 @@ mod tests {
             "sed -i s/a/b/ tide.txt",
             "mesa files write tide-tables a",
             "mesa open tide-tables",
+            "mesa projects remove tide-tables",
+            "mesa git commit tide-tables",
+            "mesa tickets assign LC-12",
             "echo 'open",
         ] {
             assert!(!only(command), "{command}");

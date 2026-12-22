@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+use crate::agents::permission_modes::READ;
 use crate::bots::{goals, note, note_text, proposals, setup_brief};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -108,17 +109,25 @@ fn with_memory(
         None | Some(0) => String::new(),
         Some(n) => format!(", and at most {n} are open at once, whatever their project"),
     };
-    let agent = bot["agent"].as_str().unwrap_or_default();
-    let sandbox = crate::agents::permission_modes::sandbox_note(agent)
-        .map_or(String::new(), |note| format!("\n- {note}"));
-    let asks = crate::bots::workers::permission(bot) == "ask";
-    let reading = if agent == "claude" && asks {
+    let mode = crate::bots::workers::permission(bot);
+    let sandbox = if bot["agent"] == "codex" {
+        format!("\n- {}", crate::agents::permission_modes::codex_note(mode))
+    } else {
+        String::new()
+    };
+    let reading = if bot["agent"] == "claude" && crate::bots::reads::unasked(mode) {
+        let rest = match mode == READ {
+            true => {
+                "are refused. You only read, and nobody is asked: you cannot change files, start workers or save to the vault, and a refusal is final, so say what you could not do. mesa tickets show <key> reads a ticket"
+            }
+            false => "stop for the person's yes",
+        };
         let whose = match bot["project"].is_null() {
             true => "every registered project",
             false => "your project",
         };
         format!(
-            "\n- To answer a question, read without asking: the Read, Grep and Glob tools, given full paths, work with no permission prompt in {whose} (mesa projects --json has the folders). For git use mesa git graph <project> [--path <file>] for the log, mesa git compare <project> <commit>^ <commit> for what a commit changed, and mesa git diff or branches <project>; for the rest mesa sessions --json, mesa usage --json, mesa tasks and mesa prs show. Run each by itself: cd, git in another folder, pipes and redirects stop for the person's yes. Files that hold secrets are closed to you; do not look for a way around it."
+            "\n- To answer a question, read without asking: the Read, Grep and Glob tools, given full paths, work with no permission prompt in {whose} (mesa projects --json has the folders). For git use mesa git graph <project> [--path <file>] for the log, mesa git compare <project> <commit>^ <commit> for what a commit changed, and mesa git diff or branches <project>; for the rest mesa sessions --json, mesa usage --json, mesa tasks and mesa prs show. Run each by itself: cd, git in another folder, pipes and redirects {rest}. Files that hold secrets are closed to you; do not look for a way around it."
         )
     } else {
         String::new()

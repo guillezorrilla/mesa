@@ -14,7 +14,7 @@ import { AdvisesField } from '../advisor/AdvisesField';
 import { AdvisorField } from '../advisor/AdvisorField';
 import { botLabel, botName } from '../botName';
 import { ModelFields } from './ModelFields';
-import { MODES } from './modes';
+import { MODES, widened } from './modes';
 import { SettingLine, WidenWarning } from './SettingLine';
 import { SkillsField } from './SkillsField';
 import type { BotDraft } from './useBotChange';
@@ -132,15 +132,7 @@ export function BotSettings(props: {
             />
           }
         >
-          {widens('permissionMode') &&
-            warning(
-              words.permissionMode === 'trust'
-                ? `${label} and its workers will stop asking you`
-                : `${label} and its workers will edit files without asking you`,
-              words.permissionMode === 'trust'
-                ? "They can edit files, run commands and push to their own branches in any of your projects. The agent's own review can still stop a step."
-                : 'They still ask before they run a command.',
-            )}
+          {widens('permissionMode') && warning(...widened(label, words.permissionMode as BotMode))}
         </SettingLine>
       </Group>
       <Group title="Its workers">

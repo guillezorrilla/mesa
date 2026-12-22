@@ -36,6 +36,7 @@ pub(crate) struct BotMode {
     pub claude: &'static str,
     /// Its Codex preset, and who answers what Codex asks: the person, or its automatic review.
     pub codex: &'static str,
+    codex_policy: &'static str,
     codex_sandbox: &'static str,
     pub codex_reviewer: &'static str,
     pub antigravity: &'static str,
@@ -43,19 +44,32 @@ pub(crate) struct BotMode {
 
 /// A bot's modes, from the one that asks most to the one that asks nobody. None turns an agent's
 /// own checks off: `bypassPermissions` and Codex's bypass stay the profile's launch setting.
-const BOT_MODES: [BotMode; 3] = [
+const BOT_MODES: [BotMode; 4] = [
     BotMode {
         name: "ask",
         claude: "manual",
         codex: "read-only",
+        codex_policy: "on-request",
         codex_sandbox: "read-only",
         codex_reviewer: "user",
+        antigravity: "default",
+    },
+    // What it may not do is refused, and the person is not asked.
+    BotMode {
+        name: READ,
+        claude: "dontAsk",
+        codex: "read-only",
+        codex_policy: "never",
+        codex_sandbox: "read-only",
+        codex_reviewer: "user",
+        // It has none that refuses rather than asks (`no_mode`).
         antigravity: "default",
     },
     BotMode {
         name: "edits",
         claude: "acceptEdits",
         codex: "auto",
+        codex_policy: "on-request",
         codex_sandbox: "workspace-write",
         codex_reviewer: "user",
         antigravity: "accept-edits",
@@ -64,11 +78,14 @@ const BOT_MODES: [BotMode; 3] = [
         name: "trust",
         claude: "auto",
         codex: "auto",
+        codex_policy: "on-request",
         codex_sandbox: "workspace-write",
         codex_reviewer: AUTO_REVIEW,
         antigravity: "auto",
     },
 ];
+/// The mode that only reads and asks nobody.
+pub(crate) const READ: &str = "read";
 /// The mode of a session started from a share (ADR-0041), which reads another person's words: it asks
 /// the person whatever the profile's launch settings say. No bot has it.
 pub(crate) const SHARED: &str = "shared";
@@ -76,14 +93,15 @@ const SHARED_MODE: BotMode = BotMode {
     name: SHARED,
     claude: "manual",
     codex: "auto",
+    codex_policy: "on-request",
     codex_sandbox: "workspace-write",
     codex_reviewer: "user",
     antigravity: "default",
 };
 /// What a session's record may have as its mode: a bot's, or `SHARED`.
-pub(crate) const RECORD_MODE_NAMES: &[&str] = &["ask", "edits", "trust", SHARED];
+pub(crate) const RECORD_MODE_NAMES: &[&str] = &["ask", READ, "edits", "trust", SHARED];
 /// The names of `BOT_MODES`, in its order.
-pub(crate) const BOT_MODE_NAMES: &[&str] = &["ask", "edits", "trust"];
+pub(crate) const BOT_MODE_NAMES: &[&str] = &["ask", READ, "edits", "trust"];
 pub(crate) const DEFAULT_BOT_MODE: &str = "trust";
 /// Codex's reviewer behind `--approve-for-me`.
 pub(crate) const AUTO_REVIEW: &str = "auto_review";
@@ -127,17 +145,21 @@ fn defaults(agents: &Value, permission: Option<&str>, antigravity: Option<&str>)
     let Some(mode) = permission.and_then(session_mode) else {
         return launched(had(agents.clone()), false);
     };
-    let agents = json!({
+    let mut agents = json!({
         // What it may run unasked follows its mode (agents/command.rs `claude_allow`).
         "mode": mode.name,
         "claude": {"permissionMode": mode.claude},
         "codex": {
-            "approvalPolicy": "on-request",
+            "approvalPolicy": mode.codex_policy,
             "sandbox": mode.codex_sandbox,
             "reviewer": mode.codex_reviewer,
         },
         "antigravity": {"mode": mode.antigravity},
     });
+    if mode.name == READ {
+        // As a managed sandbox: not widened for more folders.
+        agents["codex"]["managed"] = json!(true);
+    }
     launched(had(agents), true)
 }
 
@@ -149,13 +171,29 @@ pub(crate) const CODEX_SANDBOX_NOTE: &str = "Your sandbox has no network and can
 /// leave it, which Antigravity then reviews itself (docs/spikes/antigravity-acp.md).
 pub(crate) const ANTIGRAVITY_SANDBOX_NOTE: &str = "In auto mode your sandbox has no network and cannot write .git or Mesa's own files. Run git commit, git push, gh, mesa and any command that needs the network with run_command's BypassSandbox set to true; Could not resolve host or Operation not permitted is the sandbox, not a real result.";
 
-/// What a goal or a brief tells `agent` of its sandbox; none for one that needs no word there.
-pub(crate) fn sandbox_note(agent: &str) -> Option<&'static str> {
-    (agent == "codex").then_some(CODEX_SANDBOX_NOTE)
+/// What a Codex session of a bot in `READ` is told in its place.
+const CODEX_READ_NOTE: &str = "Your sandbox only reads, with no network, and nobody is asked for more: a refusal, a DNS failure or Operation not permitted is the sandbox and final. Answer from the files you can read, and say what you could not do. You cannot answer in Slack or on a ticket or pull request, so give that answer here.";
+
+/// The note of a bot's Codex session in `mode`.
+pub(crate) fn codex_note(mode: &str) -> &'static str {
+    match mode {
+        READ => CODEX_READ_NOTE,
+        _ => CODEX_SANDBOX_NOTE,
+    }
+}
+
+/// Why no version of `agent` has the bot mode `mode`.
+pub(crate) fn no_mode(agent: &str, mode: &str) -> Option<String> {
+    (agent == "antigravity" && mode == READ).then(|| {
+        "Antigravity has no mode that only reads and asks nobody: use permissionMode ask, or claude or codex".to_owned()
+    })
 }
 
 /// Why the installed `agent` cannot start in `permission`, when it cannot.
 pub(crate) fn refusal(agent: &str, permission: Option<&str>) -> Option<String> {
+    if let Some(why) = no_mode(agent, permission?) {
+        return Some(why);
+    }
     let mode = session_mode(permission?)?;
     let sets = match mode.name {
         SHARED => "a session started from a share needs".to_owned(),
@@ -213,6 +251,9 @@ mod tests {
         assert_eq!(flags("antigravity", "edits"), "--mode=accept-edits");
         assert_eq!(flags("antigravity", "ask"), asks_agy);
         assert_eq!(flags("antigravity", SHARED), asks_agy);
+        assert_eq!(flags("claude", READ), "--permission-mode dontAsk");
+        let never = "--ask-for-approval=never -c approvals_reviewer=user --sandbox=read-only";
+        assert_eq!(flags("codex", READ), never);
         assert_eq!(flags("claude", SHARED), "--permission-mode manual");
         assert_eq!(flags("codex", SHARED), format!("{asks}workspace-write"));
         let profile = json!({"claude": {"skipPermissions": true}});
@@ -263,6 +304,7 @@ mod tests {
         }
         assert_eq!(RECORD_MODE_NAMES, [BOT_MODE_NAMES, &[SHARED]].concat());
         assert!(bot_mode(SHARED).is_none());
+        assert!(rank("ask") < rank(READ) && rank(READ) < rank("edits"));
         assert!(rank("ask") < rank("edits") && rank("edits") < rank("trust"));
     }
 }

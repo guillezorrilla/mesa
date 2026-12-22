@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::agents::permission_modes::{BOT_MODE_NAMES, DEFAULT_BOT_MODE, rank};
+use crate::agents::permission_modes::{BOT_MODE_NAMES, DEFAULT_BOT_MODE, READ, rank};
 use crate::bots::worktree::BRANCH_PREFIX;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -221,7 +221,8 @@ pub(crate) fn widened(was: &Value, next: &Value) -> Vec<&'static str> {
     let mut widened = Vec::new();
     if let Some(chosen) = was["permissionMode"].as_str() {
         let now = next["permissionMode"].as_str().unwrap_or(DEFAULT_BOT_MODE);
-        if rank(now) > rank(chosen) {
+        // `edits` still asks before it answers in Slack, and `read` does not.
+        if rank(now) > rank(chosen) || now == READ && chosen == "edits" {
             widened.push("permissionMode");
         }
     }
@@ -239,6 +240,11 @@ pub(crate) fn widened(was: &Value, next: &Value) -> Vec<&'static str> {
 /// takes its and its workers' model and effort, its skills are in Mesa's library, and its branch
 /// is one Git takes.
 pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
+    let mode = crate::bots::workers::permission(bot);
+    let agent = bot["agent"].as_str().unwrap_or_default();
+    if let Some(why) = crate::agents::permission_modes::no_mode(agent, mode) {
+        return Err(Failure::usage(why));
+    }
     if let Some(project) = bot["project"].as_str() {
         crate::projects::registry::registered_failure(call, project)?;
     }

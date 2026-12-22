@@ -37,7 +37,7 @@ pub fn refused(live: &Live, args: &[&str], env: &[(&str, &str)]) -> (String, Str
 pub const CLAUDE: &str = r#"case "$1" in
   --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
   agents) echo '[]'; exit 0 ;;
-  --help) echo '(choices: "acceptEdits", "auto", "manual")'; exit 0 ;;
+  --help) echo '(choices: "acceptEdits", "auto", "manual", "dontAsk")'; exit 0 ;;
 esac
 printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
 for arg in "$@"; do

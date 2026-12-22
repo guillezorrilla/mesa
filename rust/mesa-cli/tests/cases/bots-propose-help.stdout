@@ -1,6 +1,6 @@
 Usage: mesa bots propose <kind> [words...] --reason <string> [flags]
 
-A bot's own request to change its setup, which changes nothing until the person applies it. Kinds: goal "<text>" (--id and --state change one), milestones <goal> '[{text, measure, target}, {id, state}]', check-ins, heartbeat on|off, model <model>, permission-mode ask|edits|trust, skills <names>, rule "<rule as mesa automations add takes it>" (one of its name is replaced), rename <name>, new-bot <name>. It expires after 7 days; the answer comes back as a report
+A bot's own request to change its setup, which changes nothing until the person applies it. Kinds: goal "<text>" (--id and --state change one), milestones <goal> '[{text, measure, target}, {id, state}]', check-ins, heartbeat on|off, model <model>, permission-mode ask|read|edits|trust, skills <names>, rule "<rule as mesa automations add takes it>" (one of its name is replaced), rename <name>, new-bot <name>. It expires after 7 days; the answer comes back as a report
 
 Flags:
   --reason <string>   Why, in a line the person reads beside it

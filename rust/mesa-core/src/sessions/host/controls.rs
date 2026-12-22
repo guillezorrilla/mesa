@@ -584,6 +584,11 @@ fn apply(
             return Err(Failure::new("usage", message));
         }
         crate::profile::managed::agents::mode(agent, mode)?;
+        let own = record.get("permissionMode");
+        if own.is_some_and(|m| *m == crate::agents::permission_modes::READ) {
+            let message = "this session's bot only reads, and its mode is set when it starts: change the bot's permissionMode, then mesa bots fresh";
+            return Err(Failure::new("usage", message));
+        }
         let shared = record.get("permissionMode");
         if shared.is_some_and(|m| *m == crate::agents::permission_modes::SHARED)
             && ["bypassPermissions", "full-access"].contains(&mode)

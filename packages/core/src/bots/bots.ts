@@ -8,7 +8,7 @@ import type { AdvisorCheck } from './advice.js';
 // checks are the CLI's: rust/mesa-core/src/bots/.
 
 /** What a bot may do unasked, from the one that asks most. */
-export type BotMode = 'ask' | 'edits' | 'trust';
+export type BotMode = 'ask' | 'read' | 'edits' | 'trust';
 
 /** A bot's record with its settings' defaults filled in, as `mesa bots list` gives it. */
 export type Bot = {

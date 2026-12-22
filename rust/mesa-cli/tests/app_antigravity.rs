@@ -295,6 +295,11 @@ fn a_bots_modes_are_antigravitys() {
     set(&["permissionMode", "trust", "--widen"]);
     let trusts = controls("auto");
     assert_eq!(trusts["mode"], "auto", "{trusts}");
+    // It has none that refuses rather than asks.
+    let read = ["bots", "set", "scout", "permissionMode", "read"];
+    let (code, message) = refused(&live, &read, &[]);
+    assert_eq!(code, "usage", "{message}");
+    assert!(message.contains("use permissionMode ask"), "{message}");
 }
 
 #[test]
