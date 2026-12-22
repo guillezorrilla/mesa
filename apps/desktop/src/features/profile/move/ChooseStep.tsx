@@ -20,14 +20,14 @@ export function ChooseStep(props: {
     <>
       <fieldset className="space-y-2">
         <div className="flex items-center justify-between">
-          <Label htmlFor="move-all" className="gap-2.5 pl-3">
+          <div className="flex items-center gap-2.5 pl-3">
             <Checkbox
               id="move-all"
               checked={all || (draft.projects.length > 0 && 'indeterminate')}
               onCheckedChange={() => draft.setProjects(all ? [] : projects.map((p) => p.name))}
             />
-            Select all
-          </Label>
+            <Label htmlFor="move-all">Select all</Label>
+          </div>
           <Muted size="xs" className="tabular-nums">
             {draft.projects.length} of {projects.length}
           </Muted>
@@ -37,19 +37,18 @@ export function ChooseStep(props: {
           className="max-h-52 divide-y overflow-y-auto rounded-md border bg-card"
         >
           {projects.map((project) => (
-            <li key={project.name}>
+            <li key={project.name} className="flex items-center gap-2.5 pl-3 hover:bg-accent/50">
+              <Checkbox
+                id={`move-project-${project.name}`}
+                checked={draft.projects.includes(project.name)}
+                onCheckedChange={() => draft.toggle(project.name)}
+              />
               <Label
                 htmlFor={`move-project-${project.name}`}
-                className="gap-2.5 px-3 py-2 font-normal hover:bg-accent/50"
+                className="block min-w-0 flex-1 truncate py-2.5 pr-3 font-normal"
+                title={project.path}
               >
-                <Checkbox
-                  id={`move-project-${project.name}`}
-                  checked={draft.projects.includes(project.name)}
-                  onCheckedChange={() => draft.toggle(project.name)}
-                />
-                <span className="truncate" title={project.path}>
-                  {project.label}
-                </span>
+                {project.label}
               </Label>
             </li>
           ))}
@@ -86,10 +85,11 @@ export function ChooseStep(props: {
           </>
         )}
       </div>
-      {plan?.to.vaultFor && plan.to.profile === draft.to && (
+      {plan?.to.vaultFor && plan.to.profile === draft.to && !draft.problem && (
         <VaultChoice
           plan={plan}
           vault={draft.vault}
+          problem={draft.vaultProblem}
           onVault={draft.setVault}
           whole={draft.whole}
           onWhole={draft.setWhole}

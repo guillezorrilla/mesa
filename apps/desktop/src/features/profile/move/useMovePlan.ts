@@ -35,7 +35,7 @@ export function useMovePlan(choice: MoveChoice | undefined) {
   }, [call, key, of]);
   const mine = of !== undefined && read.of === of;
   return {
-    plan: of ? read.plan : undefined,
+    plan: read.plan,
     error: mine ? read.error : undefined,
     ready: mine && !read.error,
     again: useCallback(() => setRound((last) => last + 1), []),

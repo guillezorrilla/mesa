@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { MovePlan, ProjectMove } from '@mesa/core';
 import { act } from 'react';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import {
   choose,
   click,
@@ -53,9 +53,18 @@ function planned(args: string[]): MovePlan {
 }
 
 async function render(
-  more: { chosen?: string; moves?: ProjectMove[]; folder?: string; copy?: () => unknown } = {},
+  more: {
+    chosen?: string;
+    gone?: string;
+    moves?: ProjectMove[];
+    folder?: string;
+    copy?: () => unknown;
+  } = {},
 ) {
+  const finished = () => calls.some((args) => args.includes('finish'));
   const { bridge, calls } = fakeBridge({
+    projects: () =>
+      envelope(PROJECTS.filter((project) => !(finished() && project.name === more.gone))),
     'profile list': () =>
       envelope([
         profileRow('default', { current: true, app: true }),
@@ -85,14 +94,16 @@ async function render(
   return { one, runs, calls, said };
 }
 /** The plan of what is chosen now is read: the button that goes on is on again. */
-const settled = () =>
-  vi.waitFor(async () => {
+const settled = async () => {
+  for (let tries = 0; tries < 150; tries++) {
     await act(async () => new Promise((done) => setTimeout(done, 20)));
     const next = document.querySelector<HTMLButtonElement>(
       '[data-testid="move-next"], [data-testid="move-copy"]',
     );
-    expect(next?.disabled).toBe(false);
-  }, 5000);
+    if (next && !next.disabled) return;
+  }
+  throw new Error('the plan was not read');
+};
 const byId = (id: string) => document.getElementById(id) ?? undefined;
 const words = () => document.body.textContent ?? '';
 const enabled = (button: HTMLElement | undefined) => !(button as HTMLButtonElement).disabled;
@@ -126,6 +137,7 @@ test('a shared vault offers a new one, warns for a company, and never keeps Copy
   await click(byId('move-vault-whole'));
   await settled();
   await click(one('move-next'));
+  await settled();
   expect(one('move-company')?.textContent).toContain('your personal notes go into a work profile');
   await click(one('move-copy'));
   expect(runs()).toEqual([
@@ -150,7 +162,7 @@ test('another target starts with the chosen notes alone', async () => {
   await click(byId('move-vault-whole'));
   await choose(byId('move-to'), '');
   await fill('move-new-profile', 'Work');
-  expect(words()).toContain('A profile named work is there already');
+  expect(words()).toContain('A profile named work already exists');
   await fill('move-new-profile', 'Client Work');
   await settled();
   expect((byId('move-vault') as HTMLInputElement).value).toBe('/h/Documents/Mesa-client-work');
@@ -158,9 +170,10 @@ test('another target starts with the chosen notes alone', async () => {
 });
 
 test('what is unclear stays unless taken, and the original goes only on a yes of its own', async () => {
-  const { one, runs, said } = await render({ chosen: first });
+  const { one, runs, said } = await render({ chosen: first, gone: first });
   await settled();
   await click(one('move-next'));
+  await settled();
   const take = () =>
     [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
       (radio) => radio.textContent === 'Take along',
@@ -194,7 +207,15 @@ test('what is unclear stays unless taken, and the original goes only on a yes of
 
 test('Keep both leaves everything, and a later visit can still decide', async () => {
   const moves = [
-    { id: 'bbbb2222', to: 'studio', at: '', projects: [second], state: 'copied', wholeVault: true },
+    {
+      id: 'bbbb2222',
+      to: 'studio',
+      at: '',
+      projects: [second],
+      state: 'copied',
+      wholeVault: true,
+      take: [],
+    },
     {
       id: 'cccc3333',
       to: 'studio',
@@ -202,6 +223,7 @@ test('Keep both leaves everything, and a later visit can still decide', async ()
       projects: [first],
       state: 'finished',
       wholeVault: false,
+      take: [],
     },
   ] as ProjectMove[];
   const { one, runs, said } = await render({ moves });
@@ -216,6 +238,61 @@ test('Keep both leaves everything, and a later visit can still decide', async ()
   expect(said).toEqual(['closed']);
 });
 
+test('a path that is not whole keeps its field, and what was taken stays in the list', async () => {
+  const { one } = await render({ chosen: first });
+  await choose(byId('move-to'), 'work');
+  await settled();
+  await fill('move-vault', 'Notes');
+  expect(words()).toContain('Write the whole path');
+  expect(enabled(one('move-next'))).toBe(false);
+  await fill('move-vault', '/h/Notes');
+  await settled();
+  const pick = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+      (radio) => radio.textContent === label,
+    );
+  await click(one('move-next'));
+  await click(pick('Take along'));
+  await settled();
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
+  await settled();
+  await click(one('move-next'));
+  await settled();
+  expect(pick('Take along')?.getAttribute('aria-checked')).toBe('true');
+});
+
+test('a move that was cut off goes on with what was chosen', async () => {
+  const moves = [
+    {
+      id: 'dddd4444',
+      to: 'studio',
+      at: '',
+      projects: [second],
+      state: 'copying',
+      wholeVault: false,
+      take: [NOTE.key],
+    },
+  ] as ProjectMove[];
+  const { one, runs, said } = await render({ moves, chosen: first });
+  await click(one('move-open'));
+  await settled();
+  await click(one('move-next'));
+  await settled();
+  await click(one('move-copy'));
+  expect(runs().at(-1)?.slice(3)).toEqual([
+    '--yes',
+    '--to=studio',
+    `--take=${NOTE.key}`,
+    '--',
+    second,
+  ]);
+  // The project it was opened on is no part of that move, so it is not gone.
+  await click(one('move-finish'));
+  await click(one('move-end'));
+  await click(one('move-keep'));
+  expect(said).toEqual(['closed']);
+});
+
 test('a copy that fails says why and can be tried again', async () => {
   let fails = true;
   const { one, runs } = await render({
@@ -224,6 +301,7 @@ test('a copy that fails says why and can be tried again', async () => {
   });
   await settled();
   await click(one('move-next'));
+  await settled();
   await click(one('move-copy'));
   expect(document.querySelector('[role="alert"]')?.textContent).toBe('the disk is full');
   fails = false;

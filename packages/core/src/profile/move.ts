@@ -45,6 +45,8 @@ export type ProjectMove = {
   projects: string[];
   state: 'copying' | 'copied' | 'finished' | 'undone';
   wholeVault: boolean;
+  /** What the person took along, by `MoveUnit.key`. */
+  take: string[];
 };
 
 /** What finishing or undoing a move removed, and what it left. */

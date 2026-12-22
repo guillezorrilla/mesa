@@ -1,6 +1,6 @@
-import { profileSlug, validProfileName } from '@mesa/core/browser';
 import { useState } from 'react';
 import type { MoveChoice } from '@/lib/client/moves';
+import { newProfileName } from '../profileNaming';
 
 /**
  * What the person has chosen so far. Another target starts its vault again, so "Copy everything" is
@@ -15,15 +15,14 @@ export function useMoveDraft(chosen: string | undefined, others: readonly string
   const [take, setTake] = useState<string[]>([]);
   // The empty name is a new profile.
   const existing = picked ?? others?.[0] ?? '';
-  const to = existing || profileSlug(label);
-  const problem =
-    existing || !label.trim()
+  // This profile's own name is refused by the CLI, which says so.
+  const typed = newProfileName(label, others ?? []);
+  const to = existing || typed.name;
+  const problem = existing ? undefined : typed.problem;
+  const vaultProblem =
+    vault === undefined || vault.startsWith('/')
       ? undefined
-      : !validProfileName(to)
-        ? 'Use letters or digits.'
-        : others?.includes(to)
-          ? `A profile named ${to} is there already. Choose it above.`
-          : undefined;
+      : 'Write the whole path, starting with /.';
   const restart = () => {
     setVault(undefined);
     setWhole(false);
@@ -32,9 +31,8 @@ export function useMoveDraft(chosen: string | undefined, others: readonly string
   const complete =
     others !== undefined &&
     projects.length > 0 &&
-    validProfileName(to) &&
-    !problem &&
-    (vault === undefined || vault.startsWith('/'));
+    (existing !== '' || typed.ready) &&
+    !vaultProblem;
   const choice: MoveChoice | undefined = complete
     ? { projects, to, vault, whole, take }
     : undefined;
@@ -62,6 +60,7 @@ export function useMoveDraft(chosen: string | undefined, others: readonly string
     to,
     problem,
     vault,
+    vaultProblem,
     setVault,
     whole,
     setWhole,

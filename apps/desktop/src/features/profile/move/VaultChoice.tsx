@@ -13,6 +13,8 @@ export function VaultChoice(props: {
   plan: MovePlan;
   /** What the person typed; undefined for the place Mesa suggests. */
   vault: string | undefined;
+  /** What is wrong with it. */
+  problem: string | undefined;
   onVault: (vault: string) => void;
   whole: boolean;
   onWhole: (whole: boolean) => void;
@@ -31,6 +33,7 @@ export function VaultChoice(props: {
             className="font-mono text-xs"
             value={vault}
             title={vault}
+            aria-invalid={Boolean(props.problem)}
             aria-describedby="move-vault-why"
             onChange={(event) => props.onVault(event.target.value)}
           />
@@ -48,6 +51,11 @@ export function VaultChoice(props: {
             <FolderOpen aria-hidden />
           </Button>
         </div>
+        {props.problem && (
+          <p role="alert" className="text-xs text-destructive">
+            {props.problem}
+          </p>
+        )}
         <Muted size="xs" id="move-vault-why" className="leading-5">
           {to.vaultFor === 'shared' ? (
             <>
@@ -80,8 +88,7 @@ export function VaultChoice(props: {
             </span>
             {company.sends && (
               <span data-testid="move-vault-company" className="text-xs text-state-waiting">
-                Your company collects from this profile. Your personal notes would go into a work
-                profile.
+                Your company collects from {name}. Your personal notes would go into a work profile.
               </span>
             )}
           </Label>

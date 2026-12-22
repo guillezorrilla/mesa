@@ -1,6 +1,8 @@
 import type { MoveUnit } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 
+export const MOVE_STEPS = ['Choose', 'Check', 'Copied'] as const;
+
 const KINDS: Record<string, string> = {
   project: 'project',
   session: 'session',

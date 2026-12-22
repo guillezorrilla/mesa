@@ -21,6 +21,7 @@ export function OpenMoves(props: {
             size="sm"
             variant="outline"
             data-testid="move-open"
+            aria-label={`${move.state === 'copied' ? 'Decide' : 'Go on'}: ${move.projects.join(', ')} to ${move.to}`}
             onClick={() => props.onOpen(move)}
           >
             {move.state === 'copied' ? 'Decide' : 'Go on'}

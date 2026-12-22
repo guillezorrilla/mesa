@@ -1,4 +1,4 @@
-import type { MoveEnd, MoveReason, ProjectMove } from '@mesa/core';
+import type { MoveReason, ProjectMove } from '@mesa/core';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
 import { NamedSteps } from '@/components/NamedSteps';
@@ -8,13 +8,13 @@ import { useCall, useCommand } from '@/lib/useCommand';
 import { useProfiles } from '../useProfiles';
 import { CheckStep } from './CheckStep';
 import { ChooseStep } from './ChooseStep';
-import { type Copied, CopiedStep, type Ending } from './CopiedStep';
+import { CopiedDialog } from './CopiedDialog';
+import type { Copied } from './CopiedStep';
+import { MOVE_STEPS } from './moveWords';
 import { OpenMoves } from './OpenMoves';
 import { ProfileName } from './ProfileName';
 import { useMoveDraft } from './useMoveDraft';
 import { useMovePlan } from './useMovePlan';
-
-const STEPS = ['Choose', 'Check', 'Copied'] as const;
 
 /**
  * Moves projects to another profile in three steps (ADR-0046): choose, check what goes, and, once it
@@ -40,8 +40,6 @@ export function MoveProjectsDialog(props: {
   // What it asked about, by key: a thing taken along is no question to the next plan.
   const [asked, setAsked] = useState<Record<string, MoveReason>>({});
   const [copied, setCopied] = useState<Copied>();
-  const [asking, setAsking] = useState<Ending>();
-  const [ended, setEnded] = useState<{ how: Ending; result: MoveEnd }>();
   const [failed, setFailed] = useState<string>();
   const { acting, act } = useAct();
   const call = useCall();
@@ -49,16 +47,16 @@ export function MoveProjectsDialog(props: {
   const kept = moves.data?.some((move) => move.wholeVault && move.state !== 'undone') ?? false;
 
   const close = () => {
-    if (acting) return;
-    void act(async () => {
-      if (ended?.how === 'finish') {
-        const stays = ended.result.stays.some((unit) => unit.key === `project:${props.chosen}`);
-        if (!stays) props.onRemoved?.();
-        await projects.refreshEverywhere();
-      }
-      props.onClose();
-      return undefined;
-    });
+    if (!acting) props.onClose();
+  };
+  const done = async (removed: boolean) => {
+    if (removed) {
+      const left = await call('projects.list');
+      if (left.ok && !left.data.some((project) => project.name === props.chosen))
+        props.onRemoved?.();
+      await projects.refreshEverywhere();
+    }
+    props.onClose();
   };
   const copy = () =>
     act(async () => {
@@ -70,18 +68,11 @@ export function MoveProjectsDialog(props: {
       if (!result.ok || !result.data.move) {
         setFailed(result.ok ? 'Nothing was copied.' : result.error.message);
         again();
+        void moves.refresh();
         return undefined;
       }
       const { move, from, to, wholeVault } = result.data;
       setCopied({ id: move, from, to: to.profile, whole: wholeVault || kept });
-      return undefined;
-    });
-  const end = (how: Ending, { id }: Copied) =>
-    act(async () => {
-      setFailed(undefined);
-      const result = await call(how === 'finish' ? 'moves.finish' : 'moves.undo', { id });
-      if (result.ok) setEnded({ how, result: result.data });
-      else setFailed(result.error.message);
       return undefined;
     });
   const open = (move: ProjectMove) => {
@@ -96,6 +87,7 @@ export function MoveProjectsDialog(props: {
       draft.setExisting(move.to);
       draft.setProjects(move.projects);
       draft.setWhole(move.wholeVault);
+      draft.setTake(move.take);
     }
   };
 
@@ -105,90 +97,7 @@ export function MoveProjectsDialog(props: {
       {problem}
     </p>
   );
-  if (copied) {
-    const to = <ProfileName name={copied.to} />;
-    const title = ended
-      ? ended.how === 'finish'
-        ? ended.result.stays.length > 0
-          ? 'Partly removed'
-          : 'Original removed'
-        : 'Copy taken back'
-      : asking === 'finish'
-        ? 'Remove the original?'
-        : asking === 'undo'
-          ? 'Take the copy back?'
-          : 'Copied and checked';
-    const asks = asking && !ended;
-    return (
-      <ActionDialog
-        testId="move-projects"
-        size="wide"
-        title={title}
-        description={
-          ended?.how === 'undo' ? (
-            'Everything is as it was here.'
-          ) : (
-            <>The projects are in {to} now.</>
-          )
-        }
-        finished={!asks}
-        submit={
-          asks
-            ? {
-                label: acting
-                  ? 'Removing...'
-                  : asking === 'finish'
-                    ? 'Remove the original'
-                    : 'Take the copy back',
-                testId: 'move-end',
-                disabled: acting,
-                variant: 'destructive',
-              }
-            : { label: ended ? 'Close' : 'Keep both', testId: 'move-keep', disabled: acting }
-        }
-        note={
-          ended ? undefined : asking ? (
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={acting}
-              onClick={() => {
-                setFailed(undefined);
-                setAsking(undefined);
-              }}
-            >
-              Back
-            </Button>
-          ) : (
-            <span className="-ml-3 flex">
-              <Button
-                type="button"
-                variant="ghost"
-                data-testid="move-finish"
-                onClick={() => setAsking('finish')}
-              >
-                Remove the original...
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                data-testid="move-undo"
-                onClick={() => setAsking('undo')}
-              >
-                Take the copy back...
-              </Button>
-            </span>
-          )
-        }
-        onSubmit={() => (asks ? void end(asking, copied) : close())}
-        onCancel={close}
-      >
-        <NamedSteps steps={STEPS} current={2} />
-        <CopiedStep copied={copied} asking={asking} ended={ended} />
-        {alert}
-      </ActionDialog>
-    );
-  }
+  if (copied) return <CopiedDialog copied={copied} onClose={done} />;
   if (checking && plan) {
     const known = { ...asked, ...Object.fromEntries(plan.asks.map((unit) => [unit.key, unit])) };
     const open = new Set([...plan.asks.map((unit) => unit.key), ...draft.take]);
@@ -224,7 +133,7 @@ export function MoveProjectsDialog(props: {
         onSubmit={() => void copy()}
         onCancel={close}
       >
-        <NamedSteps steps={STEPS} current={1} />
+        <NamedSteps steps={MOVE_STEPS} current={1} />
         <CheckStep
           plan={plan}
           asked={Object.values(known).filter((unit) => open.has(unit.key))}
@@ -247,12 +156,13 @@ export function MoveProjectsDialog(props: {
       submit={{ label: 'Next', testId: 'move-next', disabled: !ready }}
       onSubmit={() => {
         if (!ready) return;
-        setAsked({});
+        // Read again: what is shown is as it is now, and a second Enter cannot copy it unread.
+        again();
         setChecking(true);
       }}
       onCancel={close}
     >
-      <NamedSteps steps={STEPS} current={0} />
+      <NamedSteps steps={MOVE_STEPS} current={0} />
       <OpenMoves
         moves={moves.data?.filter(({ state }) => state === 'copied' || state === 'copying') ?? []}
         onOpen={open}

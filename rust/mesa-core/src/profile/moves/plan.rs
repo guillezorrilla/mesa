@@ -39,6 +39,7 @@ pub(super) struct Plan {
     /// The move this goes on with.
     pub journal: Option<Journal>,
     pub whole: bool,
+    pub take: BTreeSet<String>,
     said: Value,
 }
 
@@ -191,6 +192,7 @@ impl Plan {
             steps,
             journal,
             whole,
+            take,
             said,
         })
     }
