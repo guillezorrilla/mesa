@@ -5652,6 +5652,52 @@
       "example": "mesa library propose tide-check --seen 4b825dc... --why \"The harbour asked for more room\""
     },
     {
+      "name": "library proposals",
+      "summary": "List the changes that wait for an approval: who signed each, their words, and whether you may approve it",
+      "args": [],
+      "flags": {},
+      "example": "mesa library proposals --json"
+    },
+    {
+      "name": "library proposal",
+      "summary": "Show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by",
+      "args": [
+        "number"
+      ],
+      "flags": {},
+      "example": "mesa library proposal 12"
+    },
+    {
+      "name": "library approve",
+      "summary": "Approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner",
+      "args": [
+        "number"
+      ],
+      "flags": {
+        "seen": {
+          "type": "string",
+          "description": "The id that mesa library proposal shows, for exactly what you read",
+          "required": true
+        }
+      },
+      "example": "mesa library approve 12 --seen 4b825dc..."
+    },
+    {
+      "name": "library send-back",
+      "summary": "Send a change back to its author with a sentence",
+      "args": [
+        "number"
+      ],
+      "flags": {
+        "why": {
+          "type": "string",
+          "description": "What to change, in your words",
+          "required": true
+        }
+      },
+      "example": "mesa library send-back 12 --why \"Name the harbour, please\""
+    },
+    {
       "name": "library start",
       "summary": "Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that",
       "args": [

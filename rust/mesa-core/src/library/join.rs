@@ -99,6 +99,7 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
             off: before.map(|s| s.off).unwrap_or_default(),
             roles: roster.changes.last().map_or(0, |c| c.number),
             refused,
+            asked: Vec::new(),
             checked_at: now,
             problem: None,
         };

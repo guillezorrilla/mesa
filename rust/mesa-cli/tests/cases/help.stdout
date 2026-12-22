@@ -360,6 +360,10 @@ Commands:
   library diff <skill>                       Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by
   library drop <skill>                       Give up your copy of a company Skill, and use the library's again
   library propose <skill>                    Send your copy of a company Skill for someone else to approve, signed with one touch; a text with a key in it is refused
+  library proposals                          List the changes that wait for an approval: who signed each, their words, and whether you may approve it
+  library proposal <number>                  Show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
+  library approve <number>                   Approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
+  library send-back <number>                 Send a change back to its author with a sentence
   library start <company>                    Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that
   library people                             Show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
   library invite <login>                     Add a GitHub account to the library and make the link they join with; they can read everything in it

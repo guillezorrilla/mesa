@@ -3,11 +3,13 @@
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::library::check::{self, Checks};
 use crate::library::host::{self, Account, Refusal};
+use crate::library::ledger::Ledger;
 use crate::library::own_key::OwnKey;
 use crate::library::people::{self, Person};
 use crate::library::place::{Place, State};
-use crate::library::repo::{ROLES, Repo};
+use crate::library::repo::{APPROVED, ROLES, Repo};
 use crate::library::role_change;
 use crate::library::role_marks::Roster;
 
@@ -18,6 +20,15 @@ pub struct Desk {
     pub roster: Roster,
     pub key: OwnKey,
     pub repo: Repo,
+}
+
+/// The newest good version, and the number the next mark has.
+pub struct Standing {
+    pub number: u32,
+    pub commit: String,
+    pub ledger: Ledger,
+    pub next: u32,
+    pub shipped: Vec<String>,
 }
 
 /// The host's own words for what it did not do.
@@ -90,6 +101,35 @@ impl Desk {
         }
     }
 
+    /// The library as its marks alone have it, from the first version on: what a person signs does not
+    /// rest on what this Mac wrote down.
+    pub fn standing(&self) -> Result<Standing, Failure> {
+        let unread = |why| Failure::internal(format!("the library does not read: {why}"));
+        let first = check::first(&self.repo, &self.state.start, &[]).map_err(unread)?;
+        let shipped = crate::library::take::shipped()?;
+        let start = (first.number, first.commit.clone());
+        let ledger = Ledger::start(first.number, &first.commit);
+        let mut walked = self.checks(&shipped).walk(start, ledger);
+        let last = walked.good.pop().unwrap_or(first);
+        let newest = self.repo.line(APPROVED, last.number).0;
+        Ok(Standing {
+            next: newest.last().map_or(last.number, |(n, _)| *n) + 1,
+            number: last.number,
+            commit: last.commit,
+            ledger: walked.ledger,
+            shipped,
+        })
+    }
+
+    pub fn checks<'a>(&'a self, shipped: &'a [String]) -> Checks<'a> {
+        Checks {
+            repo: &self.repo,
+            start: &self.state.start,
+            roster: &self.roster,
+            shipped,
+        }
+    }
+
     /// This person, whose key is on this Mac; the words for one who cannot sign here.
     pub fn signer(&self) -> Result<&Person, Failure> {
         let known = self.key.public()?;
@@ -120,7 +160,7 @@ impl Desk {
     }
 
     /// The mark `name` on `commit`, signed with a touch and sent.
-    fn mark(&self, name: &str, commit: &str, message: &str) -> Result<(), Failure> {
+    pub fn mark(&self, name: &str, commit: &str, message: &str) -> Result<(), Failure> {
         let (login, address) = (&self.me.login, self.me.address());
         let at = crate::shared::state::now_ms() / 1000;
         let text = format!(
@@ -133,7 +173,7 @@ impl Desk {
             .repo
             .send(&self.state.url, &tag, &format!("refs/tags/{name}"));
         sent.map_err(|why| {
-            let message = format!("nothing was changed: GitHub did not take it, or someone changed the library in this moment; try again. {why}");
+            let message = format!("your signature did not arrive: GitHub did not take it, or someone changed the library in this moment; try again. {why}");
             Failure::internal(message)
         })
     }

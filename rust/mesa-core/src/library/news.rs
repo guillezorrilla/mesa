@@ -58,6 +58,40 @@ pub fn paused(call: &Call, state: &State, names: &[String]) {
     }
 }
 
+/// `author` waits for this person's yes to `title`, their words.
+pub fn asked(call: &Call, state: &State, head: &str, (author, title, number): (&str, &str, u64)) {
+    let line = format!("{author} asks you to approve a change");
+    let detail = format!("{title}\nLook at it with: mesa library proposal {number}");
+    tell(
+        call,
+        &format!("asked:{}:{head}", state.start),
+        &line,
+        &detail,
+    );
+}
+
+/// This person's change to `name` came back from `by`, with their sentence.
+pub fn sent_back(
+    call: &Call,
+    state: &State,
+    (name, number): (&str, u64),
+    said: Option<(String, String)>,
+) {
+    let clean = crate::shared::untrusted::clean;
+    let (title, detail) = match said {
+        Some((by, why)) => (
+            format!("{} sent your change to {name} back", clean(&by)),
+            clean(&why),
+        ),
+        None => (
+            format!("Your change to {name} was closed at GitHub"),
+            "Nobody said why.".into(),
+        ),
+    };
+    let id = format!("back:{}:{number}", state.start);
+    tell(call, &id, &title, &detail);
+}
+
 /// A change that a session wrote and nobody has read yet.
 pub fn drafted(call: &Call, name: &str) {
     let title = format!("A session wrote a change to {name} for you to read");

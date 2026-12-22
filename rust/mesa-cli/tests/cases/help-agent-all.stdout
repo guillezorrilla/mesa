@@ -3144,6 +3144,34 @@ Send your copy of a company Skill for someone else to approve, signed with one t
 
 Example: `mesa library propose tide-check --seen 4b825dc... --why "The harbour asked for more room"`
 
+### `mesa library proposals`
+
+List the changes that wait for an approval: who signed each, their words, and whether you may approve it
+
+Example: `mesa library proposals --json`
+
+### `mesa library proposal <number>`
+
+Show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
+
+Example: `mesa library proposal 12`
+
+### `mesa library approve <number> --seen <string>`
+
+Approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
+
+- `--seen <string>` (required): The id that mesa library proposal shows, for exactly what you read
+
+Example: `mesa library approve 12 --seen 4b825dc...`
+
+### `mesa library send-back <number> --why <string>`
+
+Send a change back to its author with a sentence
+
+- `--why <string>` (required): What to change, in your words
+
+Example: `mesa library send-back 12 --why "Name the harbour, please"`
+
 ### `mesa library start <company> --name <string> [--repository <string>]`
 
 Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that

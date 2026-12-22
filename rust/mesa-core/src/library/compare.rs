@@ -9,11 +9,21 @@ use crate::library::repo::{Entry, Repo};
 /// Each file that differs between the trees of `before` and `after`.
 pub fn shown(repo: &Repo, before: &[Entry], after: &[Entry]) -> Result<Vec<Value>, String> {
     let find = |all: &[Entry], path: &str| all.iter().find(|e| e.path == path).cloned();
-    let mut paths = crate::library::check::differing(before, after);
-    paths.sort_unstable();
-    paths.dedup();
+    let paths = crate::library::check::differing(before, after);
     let one = |path: &String| file(repo, path, &find(before, path), &find(after, path));
     paths.iter().map(one).collect()
+}
+
+/// The id of exactly this difference, by which a person says what they read.
+pub fn id(repo: &Repo, before: &[Entry], after: &[Entry]) -> Option<String> {
+    let side = |side: &str, all: &[Entry]| -> Vec<Entry> {
+        let moved = all.iter().cloned().map(|mut e| {
+            e.path = format!("{side}/{}", e.path);
+            e
+        });
+        moved.collect()
+    };
+    repo.tree_of(&[side("out", before), side("put", after)].concat())
 }
 
 fn file(

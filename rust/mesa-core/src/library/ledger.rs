@@ -88,10 +88,10 @@ impl Ledger {
 
     /// The files of the version at `commit`, with each held item as it is held.
     pub fn files(&self, repo: &Repo, commit: &str) -> Result<Vec<Entry>, String> {
-        let mut tree = repo.tree(commit)?;
+        let mut tree = repo.sure_tree(commit)?;
         for (name, older) in &self.held {
             tree.retain(|e| item(&e.path) != name);
-            let older = repo.tree(older)?;
+            let older = repo.sure_tree(older)?;
             tree.extend(of(&older, name).into_iter().cloned());
         }
         Ok(tree)

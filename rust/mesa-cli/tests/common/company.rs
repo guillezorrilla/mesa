@@ -266,7 +266,7 @@ impl Company {
 
 /// gh for the API alone: each call is a line in `log`, and its answer is the file with its name,
 /// `<METHOD> <path>` with `_` for what is no letter or digit. A file that starts with `!` is a
-/// refusal, one that is not there a 404, and what changes something is answered with `{}`.
+/// refusal, one that starts with `#!` runs, one that is not there is a 404, and what changes something is answered with `{}`.
 const GH: &str = r#"#!/bin/sh
 D='[dir]'
 [ "$1" = api ] || exit 1
@@ -284,6 +284,7 @@ if [ ! -f "$file" ]; then
   [ "$method" = GET ] || { echo '{"id": 1}'; exit 0; }
   echo 'gh: Not Found (HTTP 404)' >&2; exit 1
 fi
+if [ "$(head -c 2 "$file")" = '#!' ]; then exec sh "$file"; fi
 if [ "$(head -c 1 "$file")" = '!' ]; then tail -c +2 "$file" >&2; exit 1; fi
 cat "$file"
 "#;
@@ -387,6 +388,38 @@ impl Company {
 
     pub fn answers(&self, call: &str, text: &str) {
         std::fs::write(self.fakes().join(named(call)), text).unwrap();
+    }
+
+    /// `commit` is the open proposal `number` at the host, which rebases it onto main when it is merged.
+    pub fn offered(&self, number: u32, commit: &str) {
+        let to = format!("{commit}:refs/pull/{number}/head");
+        self.git(&["push", "-q", "-f", "origin", &to]);
+        let pull = |state: &str, merged: Value| json!({"number": number, "head": {"sha": commit}, "state": state, "merged_at": merged, "base": {"ref": "main"}});
+        let path = format!("repos/lantern-cove/library/pulls/{number}");
+        let open = pull("open", Value::Null).to_string();
+        self.answers(&format!("GET {path}"), &open);
+        self.answers(
+            "GET repos/lantern-cove/library/pulls?per_page=100",
+            &format!("{open}\n"),
+        );
+        let merged = pull("closed", json!("2026-12-21T10:00:00Z")).to_string();
+        let (host, fakes) = (self.live.root.join("host.git"), self.fakes());
+        let one = fakes.join(named(&format!("GET {path}")));
+        let all = fakes.join(named("GET repos/lantern-cove/library/pulls?per_page=100"));
+        let script = format!(
+            r#"#!/bin/sh
+export GIT_DIR='{}' GIT_AUTHOR_NAME=Host GIT_AUTHOR_EMAIL=h@x.example GIT_COMMITTER_NAME=Host GIT_COMMITTER_EMAIL=h@x.example
+tree=$(git merge-tree --write-tree --merge-base={commit}^ main {commit}) || exit 1
+new=$(git log -1 --format=%B {commit} | git commit-tree "$tree" -p main)
+git update-ref refs/heads/main "$new"
+echo '{merged}' > '{}'; : > '{}'
+echo "{{\"sha\": \"$new\", \"merged\": true}}"
+"#,
+            host.display(),
+            one.display(),
+            all.display()
+        );
+        self.answers(&format!("PUT {path}/merge"), &script);
     }
 
     /// What was asked of gh, the enclave and ssh-keygen since the last look.

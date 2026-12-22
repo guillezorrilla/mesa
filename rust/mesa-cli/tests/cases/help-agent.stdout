@@ -90,7 +90,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - sessions: view, controls, config, model, mode, continue-limited
 - sidebar: tabs
 - audit: export, status, key
-- library: join, status, take, skill, change, diff, drop, propose, start, people, invite, role, confirm, remove, owner, key, accept-key, leave
+- library: join, status, take, skill, change, diff, drop, propose, proposals, proposal, approve, send-back, start, people, invite, role, confirm, remove, owner, key, accept-key, leave
 - share: link, list, read, remove, show, store connect, store guide, store name, store set, store show, store test, store use, update
 - show
 - swap

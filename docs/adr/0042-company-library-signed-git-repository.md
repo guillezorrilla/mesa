@@ -42,6 +42,13 @@ A company wants its people to share Skills, bots and notes and to improve them f
 - Every file of a Skill is text. Nobody could see what they approve in another.
 - When nobody may approve a change, nothing is sent, and Mesa says who could be added.
 
+### Approving
+
+- `mesa library proposal <n>` shows the whole difference between what every Mac uses and what it would use, read from git alone, with every change that was merged before and is not signed yet: one signature answers for all of it. It gives an id of that difference, and `approve` asks for it. A session cannot approve or send back.
+- Before anything is merged, this Mac asks of the change what every Mac will ask of the version, so one that no Mac would take is refused first. A change whose text changed in main since it was sent goes back to its author.
+- The host merges first, as a rebase makes a new commit and the mark names it. Mesa then checks that this commit holds exactly what was read, right after the main branch it was read with, and only then asks for the touch. A merged change without a signature reaches no Mac, stays in `mesa library proposals`, and is signed by approving it again.
+- Sending back takes a sentence, closes the pull request, and tells the author in their Inbox. An approver's Inbox names each proposal once. Both come with the look the app makes every few minutes.
+
 ### Taking back: one person
 
 - An approver or an admin takes a Skill, bot or note back alone. The mark `approved-<n>` then sits on the last good version's own commit, and its message names the item and an older approved version. It holds no text, so what comes back is byte for byte what was approved.

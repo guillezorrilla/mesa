@@ -52,14 +52,7 @@ impl OwnCopy {
 
     /// The id of exactly what a person read: the library's text and theirs.
     pub fn id(&self, repo: &Repo) -> Option<String> {
-        let side = |side: &str, all: &[Entry]| -> Vec<Entry> {
-            let moved = all.iter().cloned().map(|mut e| {
-                e.path = format!("{side}/{}", e.path);
-                e
-            });
-            moved.collect()
-        };
-        repo.tree_of(&[side("out", &self.main), side("put", &self.mine)].concat())
+        compare::id(repo, &self.main, &self.mine)
     }
 }
 

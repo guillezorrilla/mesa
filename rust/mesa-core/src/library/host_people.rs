@@ -43,7 +43,7 @@ pub struct Access {
 
 impl Place {
     /// Each row of a list the host gives in pages, as `jq` shapes it.
-    fn rows(&self, path: &str, jq: &str) -> Result<Vec<Value>, Refusal> {
+    pub(super) fn rows(&self, path: &str, jq: &str) -> Result<Vec<Value>, Refusal> {
         let path = self.path(&format!("/{path}?per_page=100"));
         let jq = format!(".[] | {jq} | tojson");
         let text = self.host.api(&["--paginate", &path, "--jq", &jq], None)?;

@@ -61,12 +61,7 @@ pub fn propose(call: &Call) -> Said {
         Drafts::of(&place, &desk.state).save(&draft)
     })??;
     // The newer one stands for both.
-    let open = was.filter(|old| {
-        let path = desk.at.path(&format!("/pulls/{old}"));
-        let body = json!({"state": "closed"});
-        let closed = desk.at.host.api(&["-X", "PATCH", &path], Some(&body));
-        closed.is_err()
-    });
+    let open = was.filter(|old| desk.at.close(*old).is_err());
     let open = open.map_or(String::new(), |old| {
         format!("\n! Your older proposal {old} is still open; close it on GitHub.")
     });

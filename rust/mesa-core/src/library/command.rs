@@ -48,6 +48,16 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             person_only("Proposing a change to a company library")?;
             crate::library::propose::propose(call)?
         }
+        "library proposals" => crate::library::approve::proposals(call)?,
+        "library proposal" => crate::library::approve::proposal(call)?,
+        "library approve" => {
+            person_only("Approving a change to a company library")?;
+            crate::library::approve::approve(call)?
+        }
+        "library send-back" => {
+            person_only("Sending a proposal back")?;
+            crate::library::approve::send_back(call)?
+        }
         "library start" => {
             person_only("Starting a company library")?;
             crate::library::start::start(call)?
@@ -58,7 +68,11 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         // The app asks every few minutes in every profile, so none joined is an answer.
         "library take" if Place::here(call).joined()?.is_none() => none(),
-        "library take" => shown(call, &take(call)?)?,
+        "library take" => {
+            let state = take(call)?;
+            crate::library::proposal_news::look(call, &state);
+            shown(call, &state)?
+        }
         _ => match Place::here(call).joined()? {
             Some(state) => shown(call, &state)?,
             None => none(),

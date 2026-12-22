@@ -35,6 +35,9 @@ pub struct State {
     /// The marks after the last good ones that were refused, each with why.
     #[serde(default)]
     pub refused: Vec<Refused>,
+    /// The commits of the open proposals this person was told of.
+    #[serde(default)]
+    pub asked: Vec<String>,
     pub checked_at: String,
     /// Why the last look could not reach the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
