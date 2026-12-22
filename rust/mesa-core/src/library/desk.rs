@@ -17,7 +17,7 @@ pub struct Desk {
     pub me: Account,
     pub roster: Roster,
     pub key: OwnKey,
-    repo: Repo,
+    pub repo: Repo,
 }
 
 /// The host's own words for what it did not do.
@@ -90,14 +90,20 @@ impl Desk {
         }
     }
 
+    /// This person, whose key is on this Mac; the words for one who cannot sign here.
+    pub fn ready(&self) -> Result<&Person, Failure> {
+        let known = self.key.public()?;
+        let mine = self.mine().filter(|p| known.is_some() && p.key == known);
+        mine.ok_or_else(|| {
+            let message = "this Mac's key is not the one the library has for you; make one with mesa library key --new, and have it accepted";
+            Failure::usage(message)
+        })
+    }
+
     /// `after` the library's people from now on, on this Mac too: what that did, in words.
     pub fn change(&self, call: &Call, after: Vec<Person>) -> Result<Vec<String>, Failure> {
         let after = self.allowed(after).map_err(Failure::usage)?;
-        let mine = self.mine().and_then(|p| p.key.clone());
-        if mine.is_none() || mine != self.key.public()? {
-            let message = "this Mac's key is not the one the library has for you; make one with mesa library key --new, and have it accepted";
-            return Err(Failure::usage(message));
-        }
+        self.ready()?;
         let (number, message) = self.roster.next(&self.repo, &after);
         let name = format!("{ROLES}{number}");
         self.mark(&name, &self.state.start, &message)?;

@@ -22,7 +22,7 @@ pub(super) const SETTINGS: [&str; 13] = [
     "-c",
     "protocol.ext.allow=never",
 ];
-pub(super) const MAIN: &str = "refs/library/main";
+pub const MAIN: &str = "refs/library/main";
 /// Under tags, where git never replaces one that is here: elsewhere a fetch would, without a `+`.
 pub(super) const MARKS: &str = "refs/tags/";
 /// The two kinds of marks: an approved version, and a change of roles.
@@ -43,6 +43,17 @@ pub struct Entry {
     pub mode: String,
     pub blob: String,
     size: usize,
+}
+
+impl Entry {
+    pub fn new(file: &File, blob: String) -> Entry {
+        Entry {
+            path: file.path.clone(),
+            mode: if file.executable { "100755" } else { "100644" }.into(),
+            blob,
+            size: file.bytes.len(),
+        }
+    }
 }
 
 pub struct Commit {

@@ -3,8 +3,11 @@
 
 pub(crate) mod check;
 pub(crate) mod command;
+pub(crate) mod compare;
 pub(crate) mod content;
 pub(crate) mod desk;
+pub(crate) mod draft;
+pub(crate) mod draft_command;
 pub(crate) mod host;
 pub(crate) mod host_people;
 pub(crate) mod host_rules;
@@ -18,8 +21,10 @@ pub(crate) mod own_key;
 pub(crate) mod people;
 pub(crate) mod place;
 pub(crate) mod proposal;
+pub(crate) mod propose;
 pub(crate) mod repo;
 pub(crate) mod repo_host;
+pub(crate) mod repo_write;
 pub(crate) mod role_change;
 pub(crate) mod role_marks;
 pub(crate) mod roles;

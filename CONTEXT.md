@@ -881,7 +881,7 @@ Not: the rights of an account at the git host, which are set beside it.
 
 ## Proposal
 
-A change to the Company library that one of its people sends for an Approval. Who sends it signs it with a touch, so its author is proven and not only a name on a commit, and the signature counts once and only for exactly that change. ADR-0042.
+A change to the Company library that one of its people sends for an Approval. Who sends it signs it with a touch, so its author is proven and not only a name on a commit, and the signature counts once and only for exactly that change. It starts as a copy of a Skill on one Mac (`mesa library change`), which only that Mac uses, and `mesa library diff` shows exactly what `mesa library propose` would send. ADR-0042.
 Not: a draft (nobody sent it), a pull request (what carries it at the git host).
 
 ## Approval

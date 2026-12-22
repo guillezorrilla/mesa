@@ -5569,6 +5569,62 @@
       "example": "mesa library skill tide-check --enabled false"
     },
     {
+      "name": "library change",
+      "summary": "Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this",
+      "args": [
+        "skill"
+      ],
+      "flags": {
+        "from": {
+          "type": "string",
+          "description": "A folder to take the text from, as for a new Skill (default: the library's text)"
+        }
+      },
+      "example": "mesa library change tide-check"
+    },
+    {
+      "name": "library diff",
+      "summary": "Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by",
+      "args": [
+        "skill"
+      ],
+      "flags": {},
+      "example": "mesa library diff tide-check"
+    },
+    {
+      "name": "library drop",
+      "summary": "Give up your copy of a company Skill, and use the library's again",
+      "args": [
+        "skill"
+      ],
+      "flags": {},
+      "example": "mesa library drop tide-check"
+    },
+    {
+      "name": "library propose",
+      "summary": "Send your copy of a company Skill for someone else to approve, signed with one touch; a text with a key in it is refused",
+      "args": [
+        "skill"
+      ],
+      "flags": {
+        "seen": {
+          "type": "string",
+          "description": "The id that mesa library diff shows, for exactly what you read",
+          "required": true
+        },
+        "why": {
+          "type": "string",
+          "description": "Why, in your words, for who approves it",
+          "required": true
+        },
+        "title": {
+          "type": "string",
+          "description": "What it changes, in one line"
+        }
+      },
+      "example": "mesa library propose tide-check --seen 4b825dc... --why \"The harbour asked for more room\""
+    },
+    {
       "name": "library start",
       "summary": "Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that",
       "args": [

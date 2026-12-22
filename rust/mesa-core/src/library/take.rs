@@ -82,7 +82,7 @@ fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<News, Failure>
     if let Some(newest) = walked.good.last() {
         place.uses(newest)?;
         state.version = newest.into();
-        place.link_skills(&state.off)?;
+        place.link_skills(state)?;
     }
     let mut refused = walked.refused;
     refused.retain(|(n, _)| *n > state.version.number);

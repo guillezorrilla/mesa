@@ -120,7 +120,8 @@ fn path(path: &str) -> Result<(), String> {
     }
 }
 
-fn slug(name: &str) -> bool {
+/// Whether `name` may be a Skill's or a bot's.
+pub fn slug(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('-')
         && name

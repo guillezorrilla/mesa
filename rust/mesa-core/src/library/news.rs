@@ -43,6 +43,16 @@ pub fn roles(call: &Call, state: &State, changes: &[RoleChange]) {
     }
 }
 
+/// A change that a session wrote and nobody has read yet.
+pub fn drafted(call: &Call, name: &str) {
+    let title = format!("A session wrote a change to {name} for you to read");
+    let id = crate::shared::state::uuid().unwrap_or_default();
+    let detail = format!(
+        "It is not in use, and nothing is sent until you send it. Read it with: mesa library diff {name}"
+    );
+    tell(call, &format!("draft:{id}"), &title, &detail);
+}
+
 fn tell(call: &Call, id: &str, title: &str, detail: &str) {
     // What it tells is in force whether or not the Inbox takes the notice.
     let _ = crate::notifications::inbox::library_notice(

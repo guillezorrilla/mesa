@@ -353,6 +353,10 @@ Commands:
   library status                             Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
   library take                               Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes
   library skill <name>                       Turn a company Skill on or off for this profile on this Mac
+  library change <skill>                     Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this
+  library diff <skill>                       Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by
+  library drop <skill>                       Give up your copy of a company Skill, and use the library's again
+  library propose <skill>                    Send your copy of a company Skill for someone else to approve, signed with one touch; a text with a key in it is refused
   library start <company>                    Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that
   library people                             Show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
   library invite <login>                     Add a GitHub account to the library and make the link they join with; they can read everything in it

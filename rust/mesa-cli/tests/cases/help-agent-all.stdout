@@ -3092,6 +3092,36 @@ Turn a company Skill on or off for this profile on this Mac
 
 Example: `mesa library skill tide-check --enabled false`
 
+### `mesa library change <skill> [--from <string>]`
+
+Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this
+
+- `--from <string>`: A folder to take the text from, as for a new Skill (default: the library's text)
+
+Example: `mesa library change tide-check`
+
+### `mesa library diff <skill>`
+
+Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by
+
+Example: `mesa library diff tide-check`
+
+### `mesa library drop <skill>`
+
+Give up your copy of a company Skill, and use the library's again
+
+Example: `mesa library drop tide-check`
+
+### `mesa library propose <skill> --seen <string> --why <string> [--title <string>]`
+
+Send your copy of a company Skill for someone else to approve, signed with one touch; a text with a key in it is refused
+
+- `--seen <string>` (required): The id that mesa library diff shows, for exactly what you read
+- `--why <string>` (required): Why, in your words, for who approves it
+- `--title <string>`: What it changes, in one line
+
+Example: `mesa library propose tide-check --seen 4b825dc... --why "The harbour asked for more room"`
+
 ### `mesa library start <company> --name <string> [--repository <string>]`
 
 Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that
