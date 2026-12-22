@@ -71,7 +71,7 @@ fn until(live: &Live, args: &[&str], done: impl Fn(&Value) -> bool) -> Value {
         let (_, out, _) = live.run(&[args, &["--json"]].concat(), "", &[]);
         let said: Value = serde_json::from_str(&out).unwrap_or_default();
         let said = said["data"].clone();
-        if done(&said) || since.elapsed().as_secs() > 60 {
+        if done(&said) || since.elapsed().as_secs() > 10 {
             return said;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));

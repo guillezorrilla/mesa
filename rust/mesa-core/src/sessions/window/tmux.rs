@@ -95,10 +95,6 @@ impl From<crate::cli::output::Failure> for Failed {
     }
 }
 
-/// How long tmux has to answer. A debug build waits longer, as the tests run many tmux servers at once on
-/// a small CI machine; the message names the release's.
-const ANSWER_SECONDS: u64 = if cfg!(debug_assertions) { 30 } else { 5 };
-
 /// backend.ts `tmux`: one call on Mesa's socket; a missing or hung tmux is tmux_unavailable, a
 /// failed command is returned.
 pub fn run(
@@ -108,7 +104,7 @@ pub fn run(
 ) -> Result<crate::shared::process::Ran, Failed> {
     let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
     all.extend_from_slice(args);
-    crate::shared::process::run_input("tmux", &all, ANSWER_SECONDS, input).ok_or_else(|| {
+    crate::shared::process::run_input("tmux", &all, 5, input).ok_or_else(|| {
         let message = if crate::shared::which::on_path("tmux") {
             "tmux did not answer within 5 s"
         } else {
@@ -400,7 +396,7 @@ pub fn call(socket: &str, args: &[&str]) -> Called {
     }
     let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
     all.extend_from_slice(args);
-    match crate::shared::process::run("tmux", &all, ANSWER_SECONDS) {
+    match crate::shared::process::run("tmux", &all, 5) {
         Some(ran) => Called::Ran(ran),
         None => Called::Unavailable("tmux did not answer within 5 s"),
     }
