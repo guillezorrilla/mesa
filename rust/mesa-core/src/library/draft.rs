@@ -62,8 +62,12 @@ fn unread(name: &str, why: &str) -> Failure {
 
 /// The files of `tree` in the Skill `name`.
 pub fn of_skill(name: &str, tree: &[Entry]) -> Vec<Entry> {
-    let folder = format!("skills/{name}");
-    let all = tree.iter().filter(|e| item(&e.path) == folder);
+    of_item(&format!("skills/{name}"), tree)
+}
+
+/// The files of `tree` in the Skill or bot at `path`.
+pub fn of_item(path: &str, tree: &[Entry]) -> Vec<Entry> {
+    let all = tree.iter().filter(|e| item(&e.path) == path);
     all.cloned().collect()
 }
 

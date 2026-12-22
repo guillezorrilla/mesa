@@ -8,9 +8,9 @@ use crate::bots::{goals, proactive};
 use crate::cli::output::Failure;
 use crate::shared::untrusted::typeable;
 
-const KIND: &str = "mesa-bot";
+pub(crate) const KIND: &str = "mesa-bot";
 /// The version this Mesa writes, and the newest it reads.
-const VERSION: u64 = 1;
+pub(crate) const VERSION: u64 = 1;
 
 /// `keys` of `item`, those it has.
 pub(crate) fn only(item: &Value, keys: &[&str]) -> Value {
@@ -21,7 +21,7 @@ pub(crate) fn only(item: &Value, keys: &[&str]) -> Value {
 }
 
 /// What the file says of a rule: its name, its trigger and its prompt.
-fn rule_keys() -> Vec<&'static str> {
+pub(crate) fn rule_keys() -> Vec<&'static str> {
     let triggers = TRIGGERS
         .iter()
         .flat_map(|trigger| trigger.1.iter().copied());

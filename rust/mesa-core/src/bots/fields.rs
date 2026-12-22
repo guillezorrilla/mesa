@@ -237,7 +237,7 @@ pub(crate) fn widened(was: &Value, next: &Value) -> Vec<&'static str> {
 }
 
 /// Whether the whole record `bot` can start its sessions: its project is registered, its agent
-/// takes its and its workers' model and effort, its skills are in Mesa's library, and its branch
+/// takes its and its workers' model and effort, its skills are in Mesa's or the company's library, and its branch
 /// is one Git takes.
 pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
     let mode = crate::bots::workers::permission(bot);
@@ -258,7 +258,7 @@ pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
     }
     let skills = bot["skills"].as_array().into_iter().flatten();
     for skill in skills.filter_map(Value::as_str) {
-        if crate::skills::service::in_library(skill) != Some(true) {
+        if !crate::skills::service::usable(call, skill) {
             let message = format!("no skill {skill} in Mesa's library; see mesa skills list");
             return Err(Failure::usage(message));
         }

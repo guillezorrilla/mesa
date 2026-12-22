@@ -37,6 +37,8 @@ pub const ACTIONS: &[&str] = &[
     "library.version_taken_back",
     "library.version_used",
     "library.version_refused",
+    "library.bot_installed",
+    "library.bot_improved",
     "share.made",
     "share.updated",
     "share.removed",

@@ -63,6 +63,9 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots suggest accept", ""),
     ("bots suggest dismiss", ""),
     ("bots set", "model|permission-mode|skills|rename <value>"),
+    // They show what another bot is.
+    ("library improvements", ""),
+    ("library propose-bot", ""),
 ];
 const MILESTONES: &str =
     "milestones <goal> '[{text: ..., measure: ..., target: ...}, {id: ..., state: ...}]'";

@@ -33,7 +33,10 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
       ))}
     </ul>
   );
-  const asks = work.waits.count + settledProposals(work.proposals, Date.now()).length;
+  const asks =
+    work.waits.count ||
+    settledProposals(work.proposals, Date.now()).length ||
+    (work.improvements ? 1 : 0);
   /** The groups that hold something, in order. */
   const groups: [string, ReactNode][] = [];
   if (items && shows('needsYou') && asks)

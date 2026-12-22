@@ -15,6 +15,7 @@ import { importsCommands } from './imports';
 import { installsCommands } from './installs';
 import { instructionsCommands } from './instructions';
 import { libraryCommands } from './library';
+import { libraryBotCommands } from './libraryBots';
 import { logsCommands } from './logs';
 import { notificationsCommands } from './notifications';
 import { phoneCommands } from './phone';
@@ -53,6 +54,7 @@ const COMMANDS = {
   ...sessionsCommands,
   ...shareCommands,
   ...libraryCommands,
+  ...libraryBotCommands,
   ...logsCommands,
   ...reviewCommands,
   ...projectsCommands,

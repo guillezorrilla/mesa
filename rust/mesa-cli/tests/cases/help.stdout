@@ -362,6 +362,13 @@ Commands:
   library diff <skill>                       Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by
   library drop <skill>                       Give up your copy of a company Skill, and use the library's again
   library propose <skill>                    Send your copy of a company Skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused
+  library bots                               List the company's bots, the suggested ones first: what each is for, what wakes it and the Skills it needs. None runs until you install it and switch it on, and it runs on your plan
+  library bot <name>                         Show the whole of a company bot as it would be made here, what this Mesa skips, and the id to install it by
+  library install <name>                     Make a company bot on this Mac, from exactly what you read: every rule and check-in switched off, and a permission mode that asks
+  library improvements [bot]                 List what the company improved in your bots: what changed by itself, what you changed and keep, and what waits for your yes as it makes the bot run, reach or cost more
+  library accept <bot> <change>              Put one improvement in your bot, by the id mesa library improvements shows; a new rule arrives switched off
+  library leave-out <bot> [change]           Leave one improvement out of your bot, or with no id say you have seen the ones that wait for nothing
+  library propose-bot <bot>                  Send your bot, or your change to a company bot, for approval: only the parts and lessons you name; never its memory, chats, permission mode, keys, Slack or project
   library proposals                          With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it
   library proposal <number>                  With signed approvals: show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
   library approve <number>                   With signed approvals: approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner

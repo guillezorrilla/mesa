@@ -148,7 +148,7 @@ export function useCommand<K extends CommandName>(
 
 /**
  * useCommand for a read whose `not_found` is a state the screen shows from `error` (today's note
- * not written yet, a map not made), so only another failure toasts.
+ * not written yet, a map not made), as is what the company switched off: only another failure toasts.
  */
 export function useOptional<K extends CommandName>(
   name: K,
@@ -224,7 +224,8 @@ function useRead<K extends CommandName>(
         alertNew(undefined);
       } else {
         setState((last) => ({ ...last, error: result.error, busy: false }));
-        if (toastMissing || result.error.code !== 'not_found') alertNew(result.error);
+        if (toastMissing || !['not_found', 'managed_blocked'].includes(result.error.code))
+          alertNew(result.error);
       }
     },
     [call, alertNew, cached, client, name, key, toastMissing, tell],

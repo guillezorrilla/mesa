@@ -41,7 +41,10 @@ pub struct Repo {
 
 /// Whether `path` is a part of the library in a repository that may hold more.
 fn of_library(path: &str) -> bool {
-    path == "library.yaml" || path.starts_with("skills/")
+    // Any other file in `bots/` is the company's own, as the rest of its repository is.
+    path == "library.yaml"
+        || path.starts_with("skills/")
+        || crate::library::bots::shelf::name(path).is_some()
 }
 
 /// A file in a commit's tree, before its bytes are read.
@@ -191,9 +194,10 @@ impl Repo {
         self.log(&["--first-parent", &format!("{start}..{tip}"), "--"])
     }
 
-    /// The ones of those that changed something at `path`.
-    pub fn changed(&self, start: &str, tip: &str, path: &str) -> Option<Vec<Commit>> {
-        self.log(&["--first-parent", &format!("{start}..{tip}"), "--", path])
+    /// The ones of those that changed something at one of `paths`.
+    pub fn changed(&self, start: &str, tip: &str, paths: &[&str]) -> Option<Vec<Commit>> {
+        let range = format!("{start}..{tip}");
+        self.log(&[&["--first-parent", &range, "--"], paths].concat())
     }
 
     /// What of `tree` is the library's.

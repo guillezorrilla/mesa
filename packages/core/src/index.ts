@@ -97,6 +97,14 @@ export type { InstallStatus, InstallSwitch } from './installs/service.js';
 export type { InstructionRow } from './instructions/inventory.js';
 export * from './lib/result.js';
 export type {
+  BotImprovement,
+  BotImprovements,
+  BotProposalLook,
+  CompanyBot,
+  CompanyBotLook,
+  CompanyBots,
+} from './library/bots.js';
+export type {
   CompanyLibrary,
   JoinedLibrary,
   LibraryDecided,
