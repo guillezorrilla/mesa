@@ -21,11 +21,6 @@ fn at_cys() -> Company {
 }
 
 /// The Mac of another of its people, who has `touch` for a key.
-fn at(company: &Company, id: u64, login: &str, touch: &Touch) {
-    company.sits(id, login, touch);
-    company.has_key(touch);
-}
-
 fn row(company: &Company, login: &str) -> Value {
     let all = company.mesa(&["library", "people"]);
     let all = all["people"].as_array().unwrap().clone();
@@ -51,7 +46,7 @@ fn an_admin_invites_and_someone_else_says_yes() {
     company.sits(5, "eve", &eve);
     company.has_key(&eve);
     let eves = code(&company);
-    at(&company, 9, "cy", &company.cy);
+    company.at(9, "cy", &company.cy);
     company.asked();
     let args = [
         "library", "invite", "eve", "--role", "approver", "--parts", "skills",
@@ -105,15 +100,15 @@ fn an_admin_invites_and_someone_else_says_yes() {
     // Cy cannot confirm her, and Ada can, with the code.
     let why = company.refuses(&confirm);
     assert!(why.contains("cannot confirm it"), "{why}");
-    at(&company, 7, "ada", &company.ada);
+    company.at(7, "ada", &company.ada);
     assert_eq!(row(&company, "eve")["may"]["confirm"], true);
     company.refuses(&[
         "library", "confirm", "eve", "--role", "approver", "--parts", "skills",
     ]);
     // Cy raised her after Ada looked: Ada's yes was to less.
-    at(&company, 9, "cy", &company.cy);
+    company.at(9, "cy", &company.cy);
     company.mesa(&["library", "role", "eve", "admin"]);
-    at(&company, 7, "ada", &company.ada);
+    company.at(7, "ada", &company.ada);
     let why = company.refuses(&confirm);
     assert!(why.contains("eve has --role admin now"), "{why}");
     // Taking a part of it away is no yes; giving more is, to the key as well.
@@ -151,9 +146,9 @@ fn a_role_is_changed_by_who_may() {
     company.refuses(&["library", "role", "bo", "member", "--parts", "skills"]);
     company.refuses(&["library", "role", "nobody", "member"]);
 
-    at(&company, 7, "ada", &company.ada);
+    company.at(7, "ada", &company.ada);
     company.mesa(&["library", "role", "bo", "member"]);
-    at(&company, 8, "bo", &company.bo);
+    company.at(8, "bo", &company.bo);
     let why = company.refuses(&["library", "invite", "bo", "--role", "admin"]);
     assert!(why.contains("already"), "{why}");
     let why = company.refuses(&["library", "invite", "cy", "--role", "admin"]);
@@ -279,19 +274,19 @@ fn the_ownership_is_offered_and_answered() {
     let owner = |more: &str| company.mesa(&["library", "owner", more]);
     company.refuses(&["library", "owner", "cy"]);
     company.refuses(&["library", "owner", "--accept"]);
-    at(&company, 7, "ada", &company.ada);
+    company.at(7, "ada", &company.ada);
     company.refuses(&["library", "owner", "bo"]);
     company.refuses(&["library", "owner", "cy", "--cancel"]);
     owner("cy");
     assert_eq!(row(&company, "cy")["offered"], true);
     owner("--cancel");
     owner("cy");
-    at(&company, 9, "cy", &company.cy);
+    company.at(9, "cy", &company.cy);
     owner("--decline");
     assert_eq!(row(&company, "cy")["offered"], false);
-    at(&company, 7, "ada", &company.ada);
+    company.at(7, "ada", &company.ada);
     owner("cy");
-    at(&company, 9, "cy", &company.cy);
+    company.at(9, "cy", &company.cy);
     owner("--accept");
     assert_eq!(row(&company, "cy")["role"], "owner");
     assert_eq!(row(&company, "ada")["role"], "admin");
@@ -382,9 +377,10 @@ fn before_the_start() -> Company {
 const RULES: &str = r#"[{"type": "deletion", "ruleset_id": 1}, {"type": "non_fast_forward", "ruleset_id": 1},
   {"type": "pull_request", "ruleset_id": 1, "parameters": {"required_approving_review_count": 1,
    "dismiss_stale_reviews_on_push": true, "require_last_push_approval": true}}]"#;
-const START: [&str; 7] = [
+const START: [&str; 8] = [
     "library",
     "start",
+    "--signed",
     "lantern-cove",
     "--name",
     "Lantern Cove",

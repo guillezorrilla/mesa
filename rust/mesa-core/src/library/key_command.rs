@@ -97,6 +97,7 @@ pub fn accept(call: &Call, desk: &Desk) -> Said {
         same_role(call, person)?;
     }
     same_key(call, person, Some(&key))?;
+    desk.none_unsigned(call, person)?;
     let told = desk.change(
         call,
         desk.with(&person.id, |p| {

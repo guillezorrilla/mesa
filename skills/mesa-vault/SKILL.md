@@ -1,6 +1,6 @@
 ---
 name: mesa-vault
-description: Reads, updates, and saves project knowledge in the profile's Obsidian vault. Use when starting work, recalling earlier decisions, making a durable decision, finding reusable knowledge, reaching a meaningful checkpoint, or checking vault health.
+description: Reads, updates, and saves project knowledge in the profile's Obsidian vault. Use when recalling earlier decisions, notes or goals that bear on the task, making a durable decision, finding reusable knowledge, reaching a meaningful checkpoint, or checking vault health.
 ---
 
 # Mesa vault
@@ -23,7 +23,7 @@ The profile's Obsidian vault holds what the person and earlier sessions know abo
 
 ## Save
 
-Save knowledge a later session acts on; everything else stays in the session. Each save returns `{path, changed, receipt}`, and Mesa writes the log line, the one history entry, and a new decision's or note's index line for you. The same save again returns `changed: false` and adds nothing, so a retry is safe.
+Save knowledge a later session acts on; everything else stays in the session. Save decisions, summaries and notes with `mesa vault save`, not the `obsidian` CLI or a direct file edit: only it respects locked notes and writes the receipt. Each save returns `{path, changed, receipt}`, and Mesa writes the log line, the one history entry, and a new decision's or note's index line for you. The same save again returns `changed: false` and adds nothing, so a retry is safe.
 
 1. **Recognize durable value.** Save when a choice affects future work, a finding prevents repeated investigation, or a checkpoint leaves useful results and open work. Make these saves as part of the authorized work, without waiting for a separate save request. Save after the evidence or choice is established, while its reason is still available.
 2. **Search before saving.** Search for the topic and read the relevant existing notes. If the knowledge is already represented, keep it as it is. Update a Mesa-owned note at its existing path with `mesa vault save note --path <path>` when the same topic changes; retain its useful context and links. A user-owned or locked note stays intact: report the finding and, when useful, save a separate linked note.

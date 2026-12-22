@@ -2,6 +2,7 @@
 //! branch and the marks brought here, and a commit or a mark sent.
 
 use crate::library::repo::{APPROVED, MAIN, MARKS, ROLES, Repo, SETTINGS, number};
+use crate::library::way::Way;
 use crate::shared::process::Ran;
 
 /// gh's sign-in, for a person whose git has none of its own for GitHub.
@@ -36,6 +37,9 @@ impl Repo {
         };
         let ran = run(&format!("+refs/heads/main:{MAIN}")).ok_or("git took too long")?;
         said(&ran)?;
+        if self.way == Way::PullRequests {
+            return Ok(());
+        }
         // Roles last, so they are never older than the versions they answer for.
         for kind in [APPROVED, ROLES] {
             self.tidy(kind);
@@ -82,6 +86,18 @@ impl Repo {
         let spec = format!("{object}:{name}");
         let ran = self.reach(&["push", "-q", "--no-verify", url, &spec]);
         said(&ran.ok_or("git took too long")?)
+    }
+
+    /// The newest commit of the proposal `number` at `url`, brought here.
+    pub fn bring(&self, url: &str, number: u64) -> Option<String> {
+        let here = format!("refs/library/proposal-{number}");
+        let spec = format!("+refs/pull/{number}/head:{here}");
+        let flags = ["fetch", "-q", "--no-tags", "--no-write-fetch-head"];
+        let ran = self.reach(&[&flags[..], &[url, &spec]].concat())?;
+        let id = self.text(&["rev-parse", "--verify", "--quiet", &here]);
+        // The commits stay, for as long as someone looks at them.
+        let _ = self.text(&["update-ref", "-d", &here]);
+        ran.ok.then(|| id.map(|id| id.trim().to_owned()))?
     }
 
     /// The branch `name` gone at `url`.

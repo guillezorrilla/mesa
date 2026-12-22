@@ -34,6 +34,7 @@ fn check(files: &[File], shipped: &[String]) -> Result<(), String> {
     let mut seen: HashMap<String, &str> = HashMap::new();
     for file in files {
         path(&file.path)?;
+        plain(file)?;
         // Two spellings of one name are one file on a Mac's disk.
         let ends = file.path.match_indices('/').map(|(at, _)| at);
         for end in ends.chain([file.path.len()]) {
@@ -52,7 +53,10 @@ fn check(files: &[File], shipped: &[String]) -> Result<(), String> {
         std::str::from_utf8(&file.bytes).map_err(|_| format!("{name} is not text"))
     };
     name(text("library.yaml")?)?;
-    crate::library::people::read(text("people")?)?;
+    // Only a library with signed approvals has it, in its first version, and no change of it passes.
+    if files.iter().any(|f| f.path == "people") {
+        crate::library::people::read(text("people")?)?;
+    }
     for skill in skills(files) {
         if shipped.contains(&skill) {
             return Err(format!("{skill} is the name of a Skill that Mesa ships"));
@@ -61,6 +65,13 @@ fn check(files: &[File], shipped: &[String]) -> Result<(), String> {
         frontmatter(&skill, text(&at)?).map_err(|why| format!("{at} {why}"))?;
     }
     files.iter().try_for_each(in_skill)
+}
+
+/// The text of `file`, a note's and a bot's too: nobody could see what they approve in another.
+fn plain(file: &File) -> Result<&str, String> {
+    let text = std::str::from_utf8(&file.bytes).ok();
+    let text = text.filter(|text| !text.contains('\0'));
+    text.ok_or_else(|| format!("{} is not text", file.path))
 }
 
 /// The company's name in `library.yaml`, one of this version.
@@ -143,13 +154,10 @@ fn in_skill(file: &File) -> Result<(), String> {
     if lower.starts_with("agents/") && (lower.ends_with(".yaml") || lower.ends_with(".yml")) {
         return Err(format!("{} could bring a server", file.path));
     }
-    // Nobody could see what they approve.
-    let text = std::str::from_utf8(&file.bytes).ok();
-    let text = text.filter(|text| !text.contains('\0'));
-    let text = text.ok_or_else(|| format!("{} is not text", file.path))?;
     if !lower.ends_with(".md") {
         return Ok(());
     }
+    let text = plain(file)?;
     // Claude Code fills in placeholders before it reads the rest, and an empty one leaves nothing.
     let filled = without_placeholders(text);
     let either = |bad: fn(&str) -> bool| bad(text) || bad(&filled);

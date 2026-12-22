@@ -11,7 +11,11 @@ use crate::cli::output::Failure;
 use crate::library::check::Good;
 use crate::library::content::File;
 use crate::library::draft::Drafts;
+use crate::library::repo::{APPROVED, ROLES};
+use crate::library::way::Way;
 
+/// A version by the host's merges has no mark; this names it in the Audit log.
+pub const MERGED: &str = "version-";
 /// How many versions stay on the disk, the one in use included.
 const KEPT: usize = 3;
 
@@ -22,6 +26,15 @@ pub struct State {
     /// The first version's commit id, which this Mac was given.
     pub start: String,
     pub name: String,
+    /// How its changes are approved, as it was when this Mac joined.
+    #[serde(default)]
+    pub way: Way,
+    /// Whether this person started it, and so hears when the host asks for no approval.
+    #[serde(default)]
+    pub started: bool,
+    /// Whether the host asked for an approval at the last look; only whoever started it asks.
+    #[serde(default)]
+    pub asks_approval: Option<bool>,
     pub joined_at: String,
     pub version: Version,
     /// The good versions so far, and what was taken back.
@@ -35,6 +48,10 @@ pub struct State {
     /// The marks after the last good ones that were refused, each with why.
     #[serde(default)]
     pub refused: Vec<Refused>,
+    /// The commits of the open proposals that were looked at for this person, each with the number of
+    /// the change of roles it was looked at with.
+    #[serde(default)]
+    pub asked: Vec<String>,
     pub checked_at: String,
     /// Why the last look could not reach the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -48,32 +65,56 @@ pub struct Version {
     pub title: String,
     pub author: String,
     pub approver: Option<String>,
+    /// Its pull request's page.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// The commit it came after, while the host has not said yet who approved it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untold_since: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Refused {
-    /// `version` or `roles`.
+    /// `version`, `roles`, or `merge` for the main branch where the host merges.
     pub kind: String,
     pub number: u32,
     pub why: String,
 }
 
 impl Refused {
-    /// Every refused version and change of roles.
-    pub fn all(versions: Vec<(u32, String)>, roles: &[(u32, String)]) -> Vec<Refused> {
-        let one = |kind: &str, (number, why): (u32, String)| Refused {
+    /// `why` may quote the repository.
+    pub fn new(kind: &str, number: u32, why: &str) -> Refused {
+        Refused {
             kind: kind.into(),
             number,
-            why,
-        };
+            why: crate::shared::untrusted::clean(why),
+        }
+    }
+
+    /// Every refused version and change of roles.
+    pub fn all(versions: Vec<(u32, String)>, roles: &[(u32, String)]) -> Vec<Refused> {
+        let one = |kind: &str, (number, why): (u32, String)| Refused::new(kind, number, &why);
         let versions = versions.into_iter().map(|r| one("version", r));
         let roles = roles.iter().cloned().map(|r| one("roles", r));
         versions.chain(roles).collect()
     }
 
+    /// The name of its mark.
+    pub fn mark(&self) -> String {
+        let kind = match &*self.kind {
+            "roles" => ROLES,
+            "merge" => MERGED,
+            _ => APPROVED,
+        };
+        format!("{kind}{}", self.number)
+    }
+
     /// "version 3: why", or "roles 2: why".
     pub fn words(&self) -> String {
-        format!("{} {}: {}", self.kind, self.number, self.why)
+        match &*self.kind {
+            "merge" => format!("the newest version: {}", self.why),
+            kind => format!("{kind} {}: {}", self.number, self.why),
+        }
     }
 }
 
@@ -85,6 +126,8 @@ impl From<&Good> for Version {
             title: good.title.clone(),
             author: good.author.clone(),
             approver: good.approver.clone(),
+            url: good.url.clone(),
+            untold_since: None,
         }
     }
 }

@@ -44,7 +44,7 @@ impl OwnCopy {
         let mine = repo.entries(&mine);
         Ok(OwnCopy {
             behind: drafts.behind(name, &draft::shared(repo, state, name)?)?,
-            main: of_skill(name, &repo.sure_tree(commit).map_err(Failure::internal)?),
+            main: draft::of_skill(name, &repo.sure_tree(commit).map_err(Failure::internal)?),
             mine: mine.ok_or_else(|| Failure::internal("git could not keep your copy"))?,
             draft,
         })
@@ -52,22 +52,8 @@ impl OwnCopy {
 
     /// The id of exactly what a person read: the library's text and theirs.
     pub fn id(&self, repo: &Repo) -> Option<String> {
-        let side = |side: &str, all: &[Entry]| -> Vec<Entry> {
-            let moved = all.iter().cloned().map(|mut e| {
-                e.path = format!("{side}/{}", e.path);
-                e
-            });
-            moved.collect()
-        };
-        repo.tree_of(&[side("out", &self.main), side("put", &self.mine)].concat())
+        compare::id(repo, &self.main, &self.mine)
     }
-}
-
-/// The entries of `tree` in the folder of the Skill `name`.
-pub fn of_skill(name: &str, tree: &[Entry]) -> Vec<Entry> {
-    let folder = format!("skills/{name}");
-    let all = tree.iter().filter(|e| item(&e.path) == folder);
-    all.cloned().collect()
 }
 
 /// `files` of a Skill's folder as the library has them, with their whole paths.
@@ -112,6 +98,10 @@ fn holds(repo: &Repo, state: &State, name: &str, mine: &[File]) -> Result<(), Fa
 pub fn change(call: &Call) -> Said {
     let name = skill(call)?;
     let from = call.values.value("from");
+    let older = crate::library::take_back::version(call, "at")?;
+    if from.is_some() && older.is_some() {
+        return Err(Failure::usage("give --from or --at, not both"));
+    }
     let person = crate::profile::context::window_id().is_none();
     let place = Place::here(call);
     let repo = copy(&place)?;
@@ -126,25 +116,27 @@ pub fn change(call: &Call) -> Said {
             return Err(Failure::usage(message));
         }
         let shared = draft::shared(&repo, &state, name)?;
-        if shared.is_empty() && old.is_none() && from.is_none() {
+        if shared.is_empty() && old.is_none() && from.is_none() && older.is_none() {
             let message = format!(
                 "{} has no Skill {name}; give the folder of a new one with --from",
                 state.name
             );
             return Err(Failure::new("not_found", message));
         }
-        let mine = match (from, &old) {
-            (Some(dir), _) => folder::read(std::path::Path::new(dir))?,
-            (None, Some(_)) => folder::read(&drafts.text(name))?,
-            (None, None) => shared.clone(),
+        let mine = match (from, older, &old) {
+            (Some(dir), ..) => folder::read(std::path::Path::new(dir))?,
+            (_, Some(number), _) => draft::earlier(&repo, &state, number, name)?,
+            (_, _, Some(_)) => folder::read(&drafts.text(name))?,
+            _ => shared.clone(),
         };
         holds(&repo, &state, name, &mine)?;
         let draft = Draft {
             name: name.into(),
             used: person,
             sent: old.as_ref().and_then(|d| d.sent),
+            stands: old.as_ref().and_then(|d| d.stands),
         };
-        if from.is_some() || old.is_none() {
+        if from.is_some() || older.is_some() || old.is_none() {
             drafts.put(&draft, &shared, &mine)?;
         }
         if person {
@@ -201,7 +193,8 @@ pub fn row(repo: &Repo, place: &Place, state: &State, draft: &Draft) -> Result<V
     let shared = draft::shared(repo, state, &draft.name)?;
     let drafts = Drafts::of(place, state);
     Ok(json!({
-        "name": draft.name, "used": draft.used, "sent": draft.sent,
+        "name": draft.name, "used": draft.used, "sent": draft.sent, "stands": draft.stands,
+        "url": draft.sent.and_then(|n| Some(crate::library::host::place(&state.url).ok()?.pull_page(n))),
         "behind": drafts.behind(&draft.name, &shared)?,
         "new": shared.is_empty(), "path": drafts.text(&draft.name),
     }))

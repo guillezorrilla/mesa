@@ -80,6 +80,11 @@ fn at_host(desk: &Desk, done: Result<(), Refusal>) -> (Value, String) {
 }
 
 fn invite(call: &Call, desk: &Desk) -> Said {
+    if call.arg("login").is_empty() {
+        return Err(Failure::usage(
+            "name the GitHub account to invite: mesa library invite <GitHub name>",
+        ));
+    }
     let (role, parts) = wanted(call, call.values.value("role").unwrap_or("member"))?;
     let account =
         desk.at
@@ -183,6 +188,9 @@ fn remove(call: &Call, desk: &Desk) -> Said {
             "the owner cannot be removed; hand the ownership on first, with mesa library owner",
         ));
     }
+    desk.allowed(desk.with(&person.id, |_| None))
+        .map_err(Failure::usage)?;
+    desk.none_unsigned(call, &person)?;
     let told = desk.change(call, desk.with(&person.id, |_| None))?;
     let (host, problem) = at_host(desk, desk.at.keep_out(&person));
     let also = [

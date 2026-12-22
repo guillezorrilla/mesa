@@ -28,6 +28,11 @@ impl OwnKey {
         }
     }
 
+    /// Whether one was made here, not looked at.
+    pub fn exists(&self) -> bool {
+        self.dir.join("key.pub").exists()
+    }
+
     /// The key this Mac has, none when it has none. The files are only what an agent could have written
     /// too, so the key is looked up in the enclave each time: it asks for a finger there, and is the
     /// one the files say. That asks for no touch.

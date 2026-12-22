@@ -9,6 +9,8 @@ export function SettingRow(props: {
   title: string;
   description?: ReactNode;
   icon?: LucideIcon;
+  /** The icon's color, where it says how something does. */
+  iconClassName?: string;
   /** The id of the control, so the title labels it. */
   htmlFor?: string;
   /** Extra words the search should find this row by. */
@@ -25,7 +27,12 @@ export function SettingRow(props: {
   return (
     <div data-setting-row hidden={!matches} className="rounded-lg border bg-card/60 px-4 py-3">
       <div className="flex items-center gap-3">
-        {Icon && <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+        {Icon && (
+          <Icon
+            aria-hidden
+            className={cn('size-4 shrink-0 text-muted-foreground', props.iconClassName)}
+          />
+        )}
         <div className="min-w-0 flex-1">
           <label
             htmlFor={props.htmlFor}

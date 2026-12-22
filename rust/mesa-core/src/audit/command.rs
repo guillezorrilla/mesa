@@ -5,11 +5,20 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::audit::{export, sink, status};
+use crate::audit::{export, sink, status, verify};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
 pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
+    // Whoever checks what was collected may have no profile.
+    if call.name == "audit verify" {
+        let data = verify::run(call.arg("folder"))?;
+        let code = say_data(call.json, &data, &verify::described(&data));
+        return Ok(match data["intact"] == true {
+            true => code,
+            false => ExitCode::FAILURE,
+        });
+    }
     let config = crate::profile::config::opened(call)?;
     let (data, text) = match call.name.as_str() {
         "audit export" => {
@@ -23,9 +32,8 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         "audit key" => {
             crate::profile::context::person_only("Giving the audit log's token")?;
-            let name = sink::keep_token(call, &given()?)?;
-            let text =
-                format!("the token {name} is in the Keychain; the next hourly sending uses it");
+            let name = sink::keep_key(call, given)?;
+            let text = format!("{name} is in the Keychain; the next hourly sending uses it");
             (json!({"kept": name}), text)
         }
         _ => {

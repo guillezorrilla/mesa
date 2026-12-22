@@ -16,7 +16,8 @@ use crate::cli::output::Failure;
 
 /// The most lines and bytes of one batch.
 const LINES: usize = 1000;
-const BYTES: usize = 1 << 20;
+/// An older Splunk takes no body over a million bytes.
+const BYTES: usize = 1 << 19;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

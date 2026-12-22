@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::library::host::{Account, Place, Refusal};
+use crate::library::way::Way;
 
 const MAIN: &str = "Mesa library: a second person for every change";
 const MARKS: &str = "Mesa library: marks stay as they are";
@@ -15,6 +16,21 @@ fn ruleset(name: &str, on: (&str, &[&str]), enforcement: &str, rules: Value) -> 
         "name": name, "target": on.0, "enforcement": enforcement, "bypass_actors": [],
         "conditions": {"ref_name": {"include": on.1, "exclude": []}}, "rules": rules,
     })
+}
+
+/// One approval for every change of the main branch, which nobody rewrites; how it is merged is the
+/// company's.
+fn approval_rule() -> Value {
+    let review = json!({
+        "required_approving_review_count": 1, "dismiss_stale_reviews_on_push": true,
+        "require_last_push_approval": true, "require_code_owner_review": false,
+        "required_review_thread_resolution": false,
+    });
+    let rules = json!([
+        {"type": "deletion"}, {"type": "non_fast_forward"},
+        {"type": "pull_request", "parameters": review},
+    ]);
+    ruleset(MAIN, ("branch", &["refs/heads/main"]), "active", rules)
 }
 
 fn main_rules(enforcement: &str) -> Value {
@@ -31,8 +47,13 @@ fn main_rules(enforcement: &str) -> Value {
 }
 
 impl Place {
+    /// `<owner>/<name>`.
+    pub fn repository(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
+
     pub(super) fn path(&self, rest: &str) -> String {
-        format!("repos/{}/{}{rest}", self.owner, self.name)
+        format!("repos/{}{rest}", self.repository())
     }
 
     pub(super) fn asked(&self, args: &[&str], body: Option<&Value>) -> Result<Value, Refusal> {
@@ -53,12 +74,15 @@ impl Place {
     }
 
     /// The private repository there, made when there is none; an empty one from an earlier try is taken.
-    pub fn repository_for(&self, me: &Account) -> Result<(), String> {
-        let settings = json!({
+    pub fn repository_for(&self, me: &Account, way: Way) -> Result<(), String> {
+        let settings = match way {
+            Way::PullRequests => json!({"name": self.name, "private": true}),
+            Way::Signed => json!({
             "name": self.name, "private": true, "has_issues": false, "has_projects": false,
             "has_wiki": false, "allow_merge_commit": false, "allow_squash_merge": false,
             "allow_rebase_merge": true, "delete_branch_on_merge": true,
-        });
+            }),
+        };
         match self.asked(&[&self.path("")], None) {
             Ok(about) if about["private"] != true => {
                 return Err(format!(
@@ -89,6 +113,14 @@ impl Place {
                 self.owner, self.name
             )),
         }
+    }
+
+    /// The host asked to ask for an approval; whether it does then, and what it said when it did not.
+    pub fn ask_approval(&self) -> (bool, String) {
+        let path = self.path("/rulesets");
+        let made = self.asked(&["-X", "POST", &path], Some(&approval_rule()));
+        let said = made.err().map_or(String::new(), |refusal| refusal.said);
+        (self.asks_approval().unwrap_or(false), said)
     }
 
     /// The rules made, the one for the main branch not in force yet, as the first version has to get

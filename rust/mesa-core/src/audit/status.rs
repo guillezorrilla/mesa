@@ -13,8 +13,8 @@ const DAY: i64 = 24 * 60 * 60 * 1000;
 
 /// `mesa audit status`: the sink, when it last got something, and what waits.
 pub fn status(call: &Call, config: &Value) -> Result<Value, Failure> {
-    let mut data =
-        json!({"sink": null, "managed": false, "lastSent": null, "pending": 0, "lastError": null});
+    let mut data = json!({"sink": null, "managed": false, "lastSent": null, "pending": 0,
+        "lastError": null, "person": crate::audit::who::now().person});
     let sink = match sink::of(call) {
         Ok(Some(sink)) => sink,
         Ok(None) => return Ok(data),

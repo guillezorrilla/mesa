@@ -8,6 +8,7 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 
 use crate::audit::chain::{Batch, Chain};
+use crate::audit::forms::Form;
 use crate::cli::output::Failure;
 
 /// Why a batch did not arrive: a code for the log and a sentence for a person.
@@ -77,33 +78,41 @@ pub fn folder(chain: &Chain, batch: &mut Batch, dir: &Path) -> Result<(), Missed
     out.sync_data().map_err(refused)
 }
 
-/// Posts `batch`, gzipped, with `token`; only a 2xx is an arrival. The same batch again has the same
-/// `Idempotency-Key`, for a server that took it and could not say so.
+/// Posts `batch` in `form` to `url` with `token`; only a 2xx is an arrival. The same batch again has
+/// the same `Idempotency-Key`, for a server that took it and could not say so.
 pub fn https(
     chain: &Chain,
     batch: &Batch,
-    url: &str,
-    token: &str,
+    (form, url, token): (Form, &str, &str),
     kept: &Path,
 ) -> Result<(), Missed> {
     chain.keep(batch)?;
-    let mut packed = GzEncoder::new(Vec::new(), Compression::default());
-    let body = packed
-        .write_all(batch.text.as_bytes())
-        .and_then(|()| packed.finish())
-        .map_err(|e| missed("not_kept", e.to_string()))?;
-    let file = kept.join("body.gz");
+    let mut body = form.body(batch).into_bytes();
+    if form.packed() {
+        let mut packed = GzEncoder::new(Vec::new(), Compression::default());
+        body = packed
+            .write_all(&body)
+            .and_then(|()| packed.finish())
+            .map_err(|e| missed("not_kept", e.to_string()))?;
+    }
+    let file = kept.join("body");
     crate::shared::state::written(&file, &body, 0o600)?;
-    let bearer = format!("Bearer {token}");
+    let (header, token) = form.token(token);
     let key = format!("{}-{}-{}", batch.log, batch.first, batch.last);
-    let headers = [
-        ("authorization", bearer.as_str()),
-        ("content-type", "application/x-ndjson"),
-        ("content-encoding", "gzip"),
+    let mut headers = vec![
+        (header, token.as_str()),
+        ("content-type", form.content_type()),
         ("idempotency-key", &key),
         // curl asks first with a body this long, and waits for a server that does not answer.
         ("expect", ""),
     ];
+    if form.packed() {
+        headers.push(("content-encoding", "gzip"));
+    }
+    if form == Form::Splunk {
+        // A token that has acknowledgement on refuses a request without one.
+        headers.push(("x-splunk-request-channel", &batch.log));
+    }
     let answer = crate::shared::http::binary("POST", url, &headers, Some(&file), 1 << 20, 20);
     let _ = std::fs::remove_file(&file);
     match answer {

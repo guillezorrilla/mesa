@@ -1,5 +1,6 @@
 import { Gauge } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
+import { Held } from '../Held';
 import { SettingRow } from '../SettingRow';
 import { useSettings } from '../useSettings';
 
@@ -26,12 +27,18 @@ export function PollUsageRow(props: { agent: keyof typeof SENDS }) {
       htmlFor={id}
       keywords="plan limits usage polling reset credits"
       control={
-        <Switch
+        <Held
           id={id}
-          checked={config.usage.polling[props.agent] === 'on'}
-          disabled={acting}
-          onCheckedChange={(on) => save(`usage.polling.${props.agent}`, on ? 'on' : 'off')}
-        />
+          path={`usage.polling.${props.agent}`}
+          value={config.usage.polling[props.agent] === 'on' ? 'On' : 'Off'}
+        >
+          <Switch
+            id={id}
+            checked={config.usage.polling[props.agent] === 'on'}
+            disabled={acting}
+            onCheckedChange={(on) => save(`usage.polling.${props.agent}`, on ? 'on' : 'off')}
+          />
+        </Held>
       }
     />
   );

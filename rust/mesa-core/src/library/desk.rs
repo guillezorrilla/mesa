@@ -3,13 +3,17 @@
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::library::check::{self, Checks, Good};
 use crate::library::host::{self, Account, Refusal};
+use crate::library::ledger::Ledger;
 use crate::library::own_key::OwnKey;
 use crate::library::people::{self, Person};
 use crate::library::place::{Place, State};
-use crate::library::repo::{ROLES, Repo};
+use crate::library::proposal::Proposal;
+use crate::library::repo::{APPROVED, ROLES, Repo};
 use crate::library::role_change;
 use crate::library::role_marks::Roster;
+use crate::library::way::Way;
 
 pub struct Desk {
     pub state: State,
@@ -18,6 +22,23 @@ pub struct Desk {
     pub roster: Roster,
     pub key: OwnKey,
     pub repo: Repo,
+}
+
+/// The newest good version, and the number the next mark has.
+pub struct Standing {
+    pub number: u32,
+    pub commit: String,
+    pub ledger: Ledger,
+    pub next: u32,
+    pub shipped: Vec<String>,
+    /// Every good version, the first one first.
+    pub versions: Vec<Good>,
+}
+
+impl Standing {
+    pub fn last(&self) -> (u32, &str) {
+        (self.number, &self.commit)
+    }
 }
 
 /// The host's own words for what it did not do.
@@ -34,7 +55,10 @@ impl Desk {
         let repo = crate::library::take::copy(&place)?;
         let unread = |why| Failure::internal(format!("the library could not be looked at: {why}"));
         repo.fetch(&state.url).map_err(unread)?;
-        let roster = crate::library::take::roster(&repo, &state.start).map_err(unread)?;
+        let roster = match state.way {
+            Way::Signed => crate::library::take::roster(&repo, &state.start).map_err(unread)?,
+            Way::PullRequests => Roster::nobody(),
+        };
         let key = OwnKey::here(call);
         Ok(Desk {
             state,
@@ -90,6 +114,45 @@ impl Desk {
         }
     }
 
+    /// The library as its marks alone have it, from the first version on: what a person signs does not
+    /// rest on what this Mac wrote down.
+    pub fn standing(&self) -> Result<Standing, Failure> {
+        let unread = |why| Failure::internal(format!("the library does not read: {why}"));
+        let first = check::first(&self.repo, &self.state.start, &[]).map_err(unread)?;
+        let shipped = crate::library::take::shipped()?;
+        let start = (first.number, first.commit.clone());
+        let ledger = Ledger::start(first.number, &first.commit);
+        let mut walked = self.checks(&shipped).walk(start, ledger);
+        walked.good.insert(0, first);
+        let versions = walked.good;
+        let last = &versions[versions.len() - 1];
+        let newest = self.repo.line(APPROVED, last.number).0;
+        Ok(Standing {
+            next: newest.last().map_or(last.number, |(n, _)| *n) + 1,
+            number: last.number,
+            commit: last.commit.clone(),
+            ledger: walked.ledger,
+            shipped,
+            versions,
+        })
+    }
+
+    pub fn checks<'a>(&'a self, shipped: &'a [String]) -> Checks<'a> {
+        Checks {
+            repo: &self.repo,
+            start: &self.state.start,
+            roster: &self.roster,
+            shipped,
+        }
+    }
+
+    /// This person, when the library has them.
+    pub fn one_of(&self) -> Result<&Person, Failure> {
+        self.mine().ok_or_else(|| {
+            Failure::usage(format!("you are not one of {}'s people", self.state.name))
+        })
+    }
+
     /// This person, whose key is on this Mac; the words for one who cannot sign here.
     pub fn signer(&self) -> Result<&Person, Failure> {
         let known = self.key.public()?;
@@ -98,6 +161,30 @@ impl Desk {
             let message = "this Mac's key is not the one the library has for you; make one with mesa library key --new, and have it accepted";
             Failure::usage(message)
         })
+    }
+
+    /// Refuses to end what `person`'s key says while a merged change of theirs has no signature: no Mac
+    /// could take it, or any version after it.
+    pub fn none_unsigned(&self, call: &Call, person: &Person) -> Result<(), Failure> {
+        let at = self.standing()?;
+        let main = self.repo.main().unwrap_or_default();
+        let merged = self
+            .repo
+            .commits(Some(&at.commit), &main)
+            .unwrap_or_default();
+        let theirs = merged.iter().any(|c| {
+            let parent = c.parents.first().map_or("", String::as_str);
+            let read = Proposal::read(&self.repo, &self.state.start, parent, &c.id);
+            read.is_ok_and(|p| p.by == person.id && p.signed_by(person))
+        });
+        if !theirs || call.values.given("anyway") {
+            return Ok(());
+        }
+        let message = format!(
+            "a change by {0} is merged and not signed yet. Without {0}'s key no Mac could take it, or any later version. Look at it first, with mesa library proposals; if {0} must go at once, add --anyway, and start the library again after.",
+            person.login
+        );
+        Err(Failure::usage(message))
     }
 
     /// `after` the library's people from now on, on this Mac too: what that did, in words.
@@ -116,11 +203,12 @@ impl Desk {
             );
             return Err(Failure::internal(message));
         }
+        crate::library::audit::roles(call, self.roster.now(), &after);
         Ok(role_change::told(self.roster.now(), &after, &self.me.login))
     }
 
     /// The mark `name` on `commit`, signed with a touch and sent.
-    fn mark(&self, name: &str, commit: &str, message: &str) -> Result<(), Failure> {
+    pub fn mark(&self, name: &str, commit: &str, message: &str) -> Result<(), Failure> {
         let (login, address) = (&self.me.login, self.me.address());
         let at = crate::shared::state::now_ms() / 1000;
         let text = format!(
@@ -133,7 +221,7 @@ impl Desk {
             .repo
             .send(&self.state.url, &tag, &format!("refs/tags/{name}"));
         sent.map_err(|why| {
-            let message = format!("nothing was changed: GitHub did not take it, or someone changed the library in this moment; try again. {why}");
+            let message = format!("your signature did not arrive: GitHub did not take it, or someone changed the library in this moment; try again. {why}");
             Failure::internal(message)
         })
     }

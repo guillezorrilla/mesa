@@ -3,16 +3,28 @@
 
 use crate::cli::dispatch::Call;
 use crate::library::check::Good;
+use crate::library::host_merges::{Stands, approval};
 use crate::library::place::State;
 use crate::library::role_marks::RoleChange;
 use crate::library::roles::Right;
+use crate::library::way::Way;
 
 /// One notice for all of `good`, in the proposers' words.
 pub fn versions(call: &Call, state: &State, good: &[Good]) {
     let Some(newest) = good.last() else { return };
     let line = |g: &Good| {
-        let by = g.approver.as_deref().unwrap_or_default();
         let title = g.title.trim_end_matches('.');
+        if state.way == Way::PullRequests {
+            // On a line before the repository's own words, which may claim anything.
+            let url = g.url.iter().map(|url| format!(", {url}"));
+            let by = approval(g.approver.as_deref());
+            return format!(
+                "Mesa: {by}{}\n\"{title}\", from {}",
+                url.collect::<String>(),
+                g.author
+            );
+        }
+        let by = g.approver.as_deref().unwrap_or_default();
         if g.author.is_empty() {
             return format!("{title}. Taken back by {by}.");
         }
@@ -23,6 +35,41 @@ pub fn versions(call: &Call, state: &State, good: &[Good]) {
     // By its number: a version that takes something back has the commit of the one before.
     let id = format!("{}:{}", state.start, newest.number);
     tell(call, &id, &title, &detail.join("\n"));
+}
+
+/// What the host shows as merged and this Mac does not use, once for each newest commit `main`.
+pub fn refused(call: &Call, state: &State, main: Option<String>) {
+    let merge = state.refused.iter().find(|r| r.kind == "merge");
+    let (Some(refused), Some(main)) = (merge, main) else {
+        return;
+    };
+    let title = format!("This Mac refused the newest version of {}", state.name);
+    let detail = format!(
+        "{}.\nGitHub shows it as merged. This Mac keeps version {} until it is mended there.",
+        refused.why.trim_end_matches('.'),
+        state.version.number
+    );
+    tell(
+        call,
+        &format!("refused:{}:{main}", state.start),
+        &title,
+        &detail,
+    );
+}
+
+/// How this person's pull request for `name` stands now, when that asks something of them.
+pub fn stands(call: &Call, (name, page): (&str, &str), stands: Stands) {
+    if !matches!(stands, Stands::Changes | Stands::Closed) {
+        return;
+    }
+    let title = format!("Your change to {name} {}", stands.words());
+    let id = crate::shared::state::uuid().unwrap_or_default();
+    tell(
+        call,
+        &format!("pull:{id}"),
+        &title,
+        &format!("Read why at {page}"),
+    );
 }
 
 /// A notice for each change in `changes`, unless this Mac's person is known to be neither the owner
@@ -56,6 +103,40 @@ pub fn paused(call: &Call, state: &State, names: &[String]) {
         let id = format!("{}:{}:{name}", state.start, state.version.number);
         tell(call, &format!("paused:{id}"), &title, &detail);
     }
+}
+
+/// `author` waits for this person's yes to `title`, their words.
+pub fn asked(call: &Call, state: &State, head: &str, (author, title, number): (&str, &str, u64)) {
+    let line = format!("{author} asks you to approve a change");
+    let detail = format!("{title}\nLook at it with: mesa library proposal {number}");
+    tell(
+        call,
+        &format!("asked:{}:{head}", state.start),
+        &line,
+        &detail,
+    );
+}
+
+/// This person's change to `name` came back from `by`, with their sentence.
+pub fn sent_back(
+    call: &Call,
+    state: &State,
+    (name, number): (&str, u64),
+    said: Option<(String, String)>,
+) {
+    let clean = crate::shared::untrusted::clean;
+    let (title, detail) = match said {
+        Some((by, why)) => (
+            format!("{} sent your change to {name} back", clean(&by)),
+            clean(&why),
+        ),
+        None => (
+            format!("Your change to {name} was closed at GitHub"),
+            "Nobody said why.".into(),
+        ),
+    };
+    let id = format!("back:{}:{number}", state.start);
+    tell(call, &id, &title, &detail);
 }
 
 /// A change that a session wrote and nobody has read yet.
