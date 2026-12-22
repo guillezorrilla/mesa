@@ -15,6 +15,11 @@ pub const ATTRIBUTIONS: &str = include_str!(concat!(env!("OUT_DIR"), "/attributi
 /// The build number build.sh gives a release (`MESA_BUILD`); none in a development build.
 pub const BUILD: Option<&str> = option_env!("MESA_BUILD");
 
+/// Whether this is a release; a debug build given `MESA_TEST_RELEASE` acts as one for the tests.
+pub fn released() -> bool {
+    BUILD.is_some() || cfg!(debug_assertions) && std::env::var_os("MESA_TEST_RELEASE").is_some()
+}
+
 const MARK: &str = ".version";
 
 /// `unpackSkills` (packages/cli/src/bundled-skills.ts): the carried library as `~/.mesa/.skills`,
