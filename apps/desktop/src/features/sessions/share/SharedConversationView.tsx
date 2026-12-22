@@ -38,7 +38,8 @@ export function SharedConversationView(props: {
     shared.older && 'older turns were left out',
   ].filter(Boolean);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+    // On the sidebar's grey a light bubble is a white one: the muted grey would not show.
+    <div className="not-dark:[--muted:var(--card)] grid grid-cols-[minmax(0,1fr)] gap-6">
       <header className="grid gap-1">
         <h2 className="break-words font-medium">{shared.title ?? 'A shared session'}</h2>
         <Muted size="xs">{facts.join(', ')}</Muted>
