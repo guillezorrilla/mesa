@@ -273,6 +273,15 @@ fn words_come_by_themselves_and_what_widens_waits() {
         "skill:mesa",
     ];
     assert_eq!(waits, all);
+    let of = row["waits"].as_array().unwrap();
+    let budget = of.iter().find(|c| c["part"] == "other:budget").unwrap();
+    assert!(
+        !budget["theirs"].as_str().unwrap().contains("null"),
+        "{budget}"
+    );
+    // What only the company changed is no change of this person's to propose.
+    let look = company.mesa(&["library", "propose-bot", "tide-watch", "--check"]);
+    assert_eq!(look["parts"], json!([]));
     assert_eq!(company.told()[0], "Lantern Cove improved tide-watch");
     company.mesa(&["library", "take"]);
     assert_eq!(

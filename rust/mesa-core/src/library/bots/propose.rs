@@ -74,7 +74,13 @@ fn drafted(call: &Call, library: &Library, repo: &Repo, main: &str) -> Result<Dr
     let was = parts::of(&file);
     // How far this Mac's bot got is its own.
     mine.insert("goals".into(), unstarted(&mine["goals"], &was["goals"]));
-    let differ = differing(&mine, &was, link.as_ref());
+    let mut differ = differing(&mine, &was, link.as_ref());
+    // What only the company changed is an improvement to answer, not this person's change to send.
+    let untouched = |part: &str| {
+        let placed = link.as_ref().map(|l| l.placed.get(part));
+        placed.is_some_and(|placed| placed == here.mine.get(part))
+    };
+    differ.retain(|d| d["newer"] != true || !untouched(d["part"].as_str().unwrap_or_default()));
     picked(call, &differ, &mine, &mut file)?;
     let given = bot_file::lessons(&strip(call.values.value("lessons").unwrap_or_default()))?;
     // The ones shared before stay, or this would take them out.
