@@ -21,8 +21,16 @@ pub(super) fn inventory(side: &Side) -> Result<Vec<Listed>, Failure> {
         return Ok(Vec::new());
     }
     let vault = side.vault.display().to_string();
-    crate::vault::list::inventory_all(&vault)
-        .ok_or_else(|| Failure::internal(format!("{vault}: an item in the vault does not read")))
+    let mut all = crate::vault::list::inventory_all(&vault)
+        .ok_or_else(|| Failure::internal(format!("{vault}: an item in the vault does not read")))?;
+    // What a link leads to may be outside the vault.
+    for item in &mut all {
+        let path = side.vault.join(str_of(item, "path"));
+        if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink()) {
+            item.entry("unavailable").or_insert_with(|| "a link".into());
+        }
+    }
+    Ok(all)
 }
 
 fn str_of<'a>(item: &'a Listed, key: &str) -> &'a str {

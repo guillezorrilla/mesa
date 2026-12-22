@@ -26,11 +26,22 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
         if OWN.contains(&path) || path == INDEX || known.contains(&shelf) {
             continue;
         }
-        let mut unit = Unit::new("vault", path, path);
         if let Some(why) = text("unavailable") {
-            sorted.put(look, unit, Verdict::Stays(format!("it is {why}")));
+            if !sorted.stays.iter().any(|(unit, _)| unit.id == path) {
+                let unit = Unit::new("vault", path, path);
+                sorted.put(look, unit, Verdict::Stays(format!("it is {why}")));
+            }
             continue;
         }
+        sorted.stays.retain(|(unit, _)| unit.id != path);
+        // One the target wrote when it used this vault counts as a record that came: it is held.
+        let theirs = crate::receipts::store::read(&look.from.vault, path)
+            .filter(|_| path.starts_with("receipts/"))
+            .filter(|r| r.fields.get("profile").and_then(|p| p.as_str()) == Some(&look.to.name));
+        let mut unit = match &theirs {
+            Some(receipt) => Unit::new("receipt", &receipt.id, &receipt.summary),
+            None => Unit::new("vault", path, path),
+        };
         unit.file(look.from, shelf, None)?;
         sorted.put(look, unit, Verdict::Goes);
     }

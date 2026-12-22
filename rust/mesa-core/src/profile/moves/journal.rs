@@ -130,6 +130,12 @@ impl Journal {
         }))
     }
 
+    /// Whether the whole vault of `side` was copied by any move, so that it is to stay as it is.
+    pub fn any_whole(side: &Side) -> Result<bool, Failure> {
+        let mut all = Journal::all(side)?.into_iter();
+        Ok(all.any(|j| j.whole && j.state != State::Undone))
+    }
+
     pub fn json(&self) -> Value {
         json!({"id": self.id, "to": self.to, "at": self.at, "projects": self.projects,
             "state": self.state, "wholeVault": self.whole})

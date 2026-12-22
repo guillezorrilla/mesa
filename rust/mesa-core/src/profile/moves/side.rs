@@ -19,6 +19,8 @@ pub(super) struct Side {
     pub config: Value,
     /// Set when `vault` is one to be made for this profile.
     pub fresh: Option<Fresh>,
+    /// The profile that uses this one's vault now, when that is why.
+    pub shares: Option<String>,
 }
 
 /// Why a profile gets a vault.
@@ -29,7 +31,7 @@ pub(super) enum Fresh {
     New,
     /// The folder its config names is not there.
     Missing,
-    /// It is the one of the profile the projects come from.
+    /// Another profile uses it too, most often the one the projects come from.
     Shared,
 }
 
@@ -59,6 +61,7 @@ impl Side {
             vault,
             config,
             fresh: None,
+            shares: None,
         }))
     }
 
@@ -96,14 +99,25 @@ impl Side {
             vault: PathBuf::new(),
             config: Value::Null,
             fresh: Some(Fresh::New),
+            shares: None,
         });
         if real(&from.root) == real(&side.root) {
             let message = format!("the projects are in {name} already");
             return Err(Failure::usage(message));
         }
+        let vaults = profiles::vaults(call);
+        let uses = |vault: &Path| {
+            let from = std::iter::once((&from.name, &from.vault));
+            let all = from.chain(vaults.iter().map(|(name, vault)| (name, vault)));
+            let mut others = all.filter(|(other, _)| *other != name);
+            others
+                .find(|(_, own)| overlap(own, vault))
+                .map(|(other, _)| other.clone())
+        };
         if !side.is_new() {
+            side.shares = uses(&side.vault);
             side.fresh = match () {
-                _ if overlap(&from.vault, &side.vault) => Some(Fresh::Shared),
+                _ if side.shares.is_some() => Some(Fresh::Shared),
                 _ if !side.vault.is_dir() => Some(Fresh::Missing),
                 _ => None,
             };
@@ -121,15 +135,13 @@ impl Side {
             Some(vault) => PathBuf::from(vault),
             None => suggested(name),
         };
-        for (other, there) in profiles::vaults(call) {
-            if other != name && overlap(&there, &side.vault) {
-                return Err(Failure::usage(format!(
-                    "{} is the vault of the profile {other}: each profile has a vault of its own",
-                    side.vault.display()
-                )));
-            }
+        match uses(&side.vault) {
+            None => Ok(side),
+            Some(other) => Err(Failure::usage(format!(
+                "{} is the vault of the profile {other}: each profile has a vault of its own",
+                side.vault.display()
+            ))),
         }
-        Ok(side)
     }
 }
 

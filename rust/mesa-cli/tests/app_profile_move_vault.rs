@@ -224,3 +224,84 @@ fn all_projects_are_chosen_at_once() {
         assert!(code == "usage" && message.contains("--all"), "{message}");
     }
 }
+
+#[test]
+fn no_later_yes_removes_from_a_vault_that_was_copied_whole() {
+    let live = four_projects();
+    let vault = path(&live, "work-vault");
+    let first = go(&live, &["--yes", "--vault", &vault]);
+    // A link is not followed, and what cannot be copied is said once.
+    std::os::unix::fs::symlink(
+        live.home.join("vault/log.md"),
+        live.home.join("vault/wiki/Link.md"),
+    )
+    .unwrap();
+    let before = tree(&live, "vault");
+    let all = [
+        "profile",
+        "move",
+        "--all",
+        "--to",
+        "work",
+        "--whole-vault",
+        "--yes",
+        "--json",
+    ];
+    let second = live.json(&all, &[])["data"].clone();
+    let stays = keys(&second, "stays");
+    assert_eq!(
+        stays.iter().filter(|k| k.ends_with("Link.md")).count(),
+        1,
+        "{stays:?}"
+    );
+    assert!(!live.home.join("work-vault/wiki/Link.md").exists());
+    let id = first["move"].as_str().unwrap();
+    live.json(&["profile", "moves", "finish", id, "--yes", "--json"], &[]);
+    assert_eq!(tree(&live, "vault"), before);
+}
+
+#[test]
+fn a_vault_shared_with_a_third_profile_takes_no_projects() {
+    let live = four_projects();
+    target(&live, "third-vault");
+    let config = live.read(".mesa/work/config.yaml");
+    live.write(".mesa/third/config.yaml", &config);
+    live.write("third-vault/log.md", "- of both\n");
+    let said = go(&live, &["--dry-run"]);
+    assert_eq!(said["to"]["vaultFor"], "shared");
+    assert_eq!(said["to"]["sharesWith"], "third");
+    let (_, message) = refused(&live, &[&MOVE[..], &["--yes"]].concat(), &[]);
+    assert!(
+        message.contains("work shares the vault of third"),
+        "{message}"
+    );
+}
+
+#[test]
+fn receipts_the_target_wrote_in_the_shared_vault_are_held() {
+    let live = four_projects();
+    target(&live, "vault");
+    let dir = "vault/receipts/2026/01";
+    let own = live.read(&format!(
+        "{dir}/20260102T101500Z-action-01KDXB000000000000000000Q1.md"
+    ));
+    let own = own
+        .replace("profile: default", "profile: work")
+        .replace("0Q1", "0W1");
+    live.write(
+        &format!("{dir}/20260102T101500Z-action-01KDXB000000000000000000W1.md"),
+        &own,
+    );
+    go(
+        &live,
+        &[
+            "--yes",
+            "--whole-vault",
+            "--vault",
+            &path(&live, "work-vault"),
+        ],
+    );
+    let held = live.read(".mesa/work/audit/moved.json");
+    assert!(held.contains("01KDXB000000000000000000W1"), "{held}");
+    assert!(!held.contains("01KDXB000000000000000000Q1"), "{held}");
+}

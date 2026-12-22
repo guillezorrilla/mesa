@@ -203,6 +203,7 @@ impl Plan {
             "new": self.to.is_new(),
             // `new`, `missing` or `shared` when that vault is one to be made.
             "vaultFor": self.to.fresh,
+            "sharesWith": self.to.shares,
         });
         let projects: Vec<&String> = self.projects.iter().map(|p| &p.name).collect();
         let there = |steps: &Vec<Step>| steps.iter().all(|s| matches!(s, Step::There | Step::Left));

@@ -84,7 +84,10 @@ fn moved(call: &Call) -> Result<(Value, String), Failure> {
         && call.values.value("vault").is_none()
     {
         let why = match plan.to.fresh {
-            Some(Fresh::Shared) => format!("shares the vault of {}", plan.from.name),
+            Some(Fresh::Shared) => {
+                let with = plan.to.shares.as_deref().unwrap_or_default();
+                format!("shares the vault of {with}")
+            }
             _ => "has no vault".to_owned(),
         };
         return Err(Failure::usage(format!(
@@ -139,7 +142,8 @@ fn described(data: &Value) -> String {
     match data["to"]["vaultFor"].as_str() {
         Some("missing") => lines.push(format!("Makes a vault for {to}: {vault}.")),
         Some("shared") => lines.push(format!(
-            "{to} uses the vault of {from} now, and each profile has a vault of its own. It gets a new one, {vault}. What {to} wrote in the old one stays there, unless the whole vault goes along."
+            "{to} uses the vault of {} now, and each profile has a vault of its own. It gets a new one, {vault}. What {to} wrote in the old one stays there, unless the whole vault goes along.",
+            text_of(&data["to"], "sharesWith")
         )),
         _ => {}
     }

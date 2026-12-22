@@ -153,8 +153,9 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
             );
             return Err(Failure::usage(message));
         }
-        // A vault that was copied whole stays whole.
-        let goes = |kept: &Kept| !(journal.whole && kept.shelf.of_vault());
+        // A vault that was copied whole stays whole, also when it was with another move.
+        let whole = Journal::any_whole(&from)?;
+        let goes = |kept: &Kept| !(whole && kept.shelf.of_vault());
         let (mut here, mut there) = (Shelves::of(&from), Shelves::of(&to));
         let why = |unit: &str, kept: &[&Kept]| -> Result<Option<String>, Failure> {
             for kept in kept {
@@ -178,7 +179,7 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
                 }
             }
             if shelves(&from, unit)?.iter().any(|shelf| {
-                let stays = journal.whole && shelf.of_vault();
+                let stays = whole && shelf.of_vault();
                 !stays && kept.iter().all(|k| k.shelf != *shelf)
             }) {
                 let why =
