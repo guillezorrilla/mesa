@@ -30,11 +30,13 @@ pub fn take(call: &Call) -> Result<State, Failure> {
     let repo = copy(&place)?;
     // Asked outside the lock, as a slow host must not hold up a person's own change.
     let reached = repo.fetch(&asked.url);
+    let mut was = Vec::new();
     let (state, news) = place.alone(|| {
         let mut state = place.require()?;
         if state.url != asked.url {
             return Ok((state, News::default()));
         }
+        was = state.refused.clone();
         state.checked_at = crate::shared::state::now_iso();
         state.problem = reached.err();
         let news = if state.problem.is_none() {
@@ -45,10 +47,25 @@ pub fn take(call: &Call) -> Result<State, Failure> {
         place.save(&state)?;
         Ok::<_, Failure>((state, news))
     })??;
+    crate::library::audit::looked(call, &state, !news.good.is_empty(), &was);
     news::versions(call, &state, &news.good);
     news::roles(call, &state, &news.roles);
     news::paused(call, &state, &news.paused);
     Ok(state)
+}
+
+/// The version `number`, which this person signed, taken by this Mac like any other's.
+pub fn taken(call: &Call, number: u32) -> Result<State, Failure> {
+    let state = take(call)?;
+    if state.version.number >= number {
+        return Ok(state);
+    }
+    let why: Vec<String> = state.refused.iter().map(Refused::words).collect();
+    let message = format!(
+        "it was signed, and this Mac did not take it: {}",
+        why.join("; ")
+    );
+    Err(Failure::internal(message))
 }
 
 /// What a look brought: the versions and the changes of roles that passed.

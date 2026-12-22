@@ -61,7 +61,12 @@ A Receipt that is changed after its line was written gives another line with the
 | `config.read`, `config.changed`, `config.invalid`, `config.removed` | The scheduler saw the managed config for the first time or usable again, changed, not usable, or gone. `data.keys`, or `data.added`, `data.changed` and `data.removed`, are names of keys, never a value; `data.why` is Mesa's own sentence of what is wrong |
 | `agent.refused`, `action.refused` | The rules refused an agent or a flag, or something else a person or an agent asked for, a change of a managed setting included. `target` is the agent or the command, `data.command` the command, `reason` the managed key. The same refusal again within an hour gives no line |
 | `share.made`, `share.updated`, `share.removed` | A session was shared. `target` is the session; `data` has `store` (`mesa` or `own`), `audience` (`link`), `turns`, `files`, `bytes` and `expiresAt`. Not the share's id, link or key |
-| `library.*`, `signin.*` | Reserved for the Company library and sign-in. `ACTIONS` in `rust/mesa-core/src/audit/event.rs` is the list |
+| `library.joined`, `library.left` | A profile joined a Company library or left it, its repository as `target` |
+| `library.role_given`, `library.role_confirmed`, `library.role_taken`, `library.owner_changed`, `library.key_accepted` | What the person at this Mac made of the library's people. `target` is the login at the host; `data` has its lasting `id`, and `role` and `parts`, or the `code` of the key |
+| `library.proposed`, `library.sent_back` | The person at this Mac sent a change, or sent one back. `target` is `proposal-<n>`; `data.items` names the Skills |
+| `library.version_approved`, `library.version_taken_back` | The person at this Mac signed the version `approved-<n>`. `data` has the `proposal` and `items`, or the `item` and the version it goes back `to` |
+| `library.version_used`, `library.version_refused` | This Mac uses the version `approved-<n>` from now on, or refused it, or the change of roles `roles-<n>` |
+| `signin.*` | Reserved for sign-in. `ACTIONS` in `rust/mesa-core/src/audit/event.rs` is the list |
 
 ## What is never in a line
 

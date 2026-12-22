@@ -1,7 +1,7 @@
 //! The seven checks a version of a Company library must pass before a Mac uses it
 //! (docs/spikes/org-repo.md), walked from the last good one. What cannot be decided is refused.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::library::content::{self, File};
 use crate::library::ledger::{self, Ledger};
@@ -11,6 +11,9 @@ use crate::library::proposal::Proposal;
 use crate::library::repo::{APPROVED, Commit, Entry, Repo};
 use crate::library::role_marks::Roster;
 use crate::library::roles::{self, PARTS, Right, Role};
+
+/// What an approval says.
+pub const YES: &str = "Yes\n";
 
 /// A version that passed.
 #[derive(Clone)]
@@ -23,6 +26,8 @@ pub struct Good {
     pub author: String,
     /// The approver's name at the host; none for the first version, which the Mac was given.
     pub approver: Option<String>,
+    /// When its approver says they signed it, in seconds.
+    pub at: Option<i64>,
     pub files: Vec<File>,
 }
 
@@ -66,11 +71,18 @@ pub fn first(repo: &Repo, start: &str, shipped: &[String]) -> Result<Good, Strin
     };
     let (marks, _) = repo.line(APPROVED, 0);
     let number = marks.iter().find(|m| own(m)).map_or(1, |(n, _)| *n);
-    Ok(Good { number, ..good })
+    // The commit's own name proves nothing; the list it holds is what the invitation names.
+    let owner = people.iter().find(|p| p.role == Role::Owner);
+    let author = owner.map(|p| p.login.clone()).unwrap_or_default();
+    Ok(Good {
+        number,
+        author,
+        ..good
+    })
 }
 
 /// Whether `person` may approve at least a part.
-fn approves(person: &Person) -> bool {
+pub fn approves(person: &Person) -> bool {
     let part = |part| person.may(Right::Approve(part));
     PARTS.into_iter().any(part)
 }
@@ -136,17 +148,43 @@ impl Checks<'_> {
         if mark.name != format!("{APPROVED}{number}") {
             return Err("its signature is for another version".into());
         }
+        // 6. Through the company's repository.
+        if !repo.in_main(mark.commit) {
+            return Err("it did not go through the company's repository".into());
+        }
+        let judged = self.judged(last, ledger, number, (mark.commit, mark.message), by);
+        judged.map(|(good, ledger)| {
+            (
+                Good {
+                    at: mark.at,
+                    ..good
+                },
+                ledger,
+            )
+        })
+    }
+
+    /// The version `number` that a mark of `by` on `commit` with `message` makes, or why no Mac takes it:
+    /// asked by each Mac of a mark, and by an approver's before there is one.
+    pub fn judged(
+        &self,
+        last: (u32, &str),
+        ledger: &Ledger,
+        number: u32,
+        (commit, message): (&str, &str),
+        by: &Person,
+    ) -> Result<(Good, Ledger), String> {
+        let repo = self.repo;
         // An unused old number, signed by someone removed since, cannot bring what came after them.
         let mut newest = self.roster.newest_at(number);
-        if newest.any(|c| !repo.follows(mark.commit, c)) {
+        if newest.any(|c| !repo.follows(commit, c)) {
             return Err("it is newer than a change of roles that came after its number".into());
         }
-        let (mut good, ledger) = match mark.message.strip_prefix("take back ") {
-            Some(what) => takes_back(repo, last.1, ledger, (number, &mark), by, what)?,
+        let (mut good, ledger) = match message.strip_prefix("take back ") {
+            Some(what) => takes_back(repo, last.1, ledger, (number, commit), by, what)?,
             None => {
-                let (good, proposals) = self.changed(last, ledger, number, &mark, by)?;
-                let next = (number, mark.commit);
-                let ledger = ledger.clone().approved(repo, last.1, next)?;
+                let (good, proposals) = self.changed(last, ledger, number, commit, by)?;
+                let ledger = ledger.clone().approved(repo, last.1, (number, commit))?;
                 (good, ledger.with(proposals))
             }
         };
@@ -156,7 +194,7 @@ impl Checks<'_> {
     }
 
     /// Which of the library's people signed `proposal`, by the list that holds for `number`.
-    fn proposer(&self, proposal: &Proposal, number: u32) -> Result<&Person, String> {
+    pub fn proposer(&self, proposal: &Proposal, number: u32) -> Result<&Person, String> {
         let known = self.roster.at(number).iter().find(|p| p.id == proposal.by);
         let person = known.filter(|p| p.may(Right::Propose));
         let person = person.ok_or("its author is not one of the library's people")?;
@@ -172,22 +210,22 @@ impl Checks<'_> {
         last: (u32, &str),
         ledger: &Ledger,
         number: u32,
-        mark: &Mark,
+        commit: &str,
         by: &Person,
     ) -> Result<(Good, Vec<String>), String> {
         let repo = self.repo;
         // 4. In a straight line after the last good one.
         let after = || format!("it does not follow version {}", last.0);
-        if !repo.follows(last.1, mark.commit) {
+        if !repo.follows(last.1, commit) {
             return Err(after());
         }
-        let commits = repo.commits(Some(last.1), mark.commit);
+        let commits = repo.commits(Some(last.1), commit);
         let commits = commits.ok_or_else(after)?;
         if commits.is_empty() || commits.iter().any(|c| c.parents.len() != 1) {
             return Err(after());
         }
         // 5. Each part of it signed by one of the library's people, who is not whoever approves it.
-        let (mut said, mut proposals) = (None, Vec::new());
+        let (mut authors, mut titles, mut proposals) = (Vec::new(), Vec::new(), Vec::new());
         for commit in commits.iter().rev() {
             let proposal = Proposal::read(repo, self.start, &commit.parents[0], &commit.id)?;
             let author = self.proposer(&proposal, number)?;
@@ -201,21 +239,20 @@ impl Checks<'_> {
             // Another may have set the key that signed it.
             let waits = !author.unconfirmed.is_empty();
             let note = if waits { ", not confirmed yet" } else { "" };
-            said = Some((format!("{}{note}", author.login), short(title)));
-        }
-        let (author, title) = said.ok_or_else(after)?;
-        // 6. Through the company's repository.
-        if !repo.in_main(mark.commit) {
-            return Err("it did not go through the company's repository".into());
+            let author = format!("{}{note}", author.login);
+            if !authors.contains(&author) {
+                authors.push(author);
+            }
+            titles.push(title.to_owned());
         }
         // 7. Only what this approver may approve.
-        for path in differing(&repo.tree(last.1)?, &repo.tree(mark.commit)?) {
+        for path in differing(&repo.tree(last.1)?, &repo.tree(commit)?) {
             allowed(by, &path)?;
         }
         let good = Good {
             approver: Some(by.login.clone()),
-            author,
-            title,
+            author: authors.join(" and "),
+            title: short(&titles.join("; ")),
             ..described(number, &commits[0])
         };
         Ok((good, proposals))
@@ -246,7 +283,7 @@ fn takes_back(
     repo: &Repo,
     last: &str,
     ledger: &Ledger,
-    (number, mark): (u32, &Mark),
+    (number, commit): (u32, &str),
     by: &Person,
     what: &str,
 ) -> Result<(Good, Ledger), String> {
@@ -254,7 +291,7 @@ fn takes_back(
     let (name, to) = what.trim_end().split_once("\nto ").ok_or(odd)?;
     let to: u32 = to.parse().map_err(|_| odd)?;
     let whole = ["skills/", "bots/", "vault/"];
-    if mark.commit != last || !whole.iter().any(|place| name.starts_with(place)) {
+    if commit != last || !whole.iter().any(|place| name.starts_with(place)) {
         return Err("it takes back more than one thing of the last version".into());
     }
     if ledger::item(&format!("{name}/x")) != name && ledger::item(name) != name {
@@ -268,6 +305,7 @@ fn takes_back(
         title: format!("{name} is back as it was in version {to}"),
         author: String::new(),
         approver: Some(by.login.clone()),
+        at: None,
         files: Vec::new(),
     };
     Ok((good, ledger))
@@ -279,16 +317,23 @@ pub fn allowed(by: &Person, path: &str) -> Result<(), String> {
     if by.may(right) {
         return Ok(());
     }
+    let login = &by.login;
+    if by.role_may(right) {
+        return Err(format!(
+            "{login} is not confirmed yet, and approves nothing until then"
+        ));
+    }
     let why = roles::refusal(right);
-    Err(format!("{} approved {path}, but {why}", by.login))
+    Err(format!("{login} may not approve {path}: {why}"))
 }
 
-/// The paths that differ between two versions: added, changed or gone.
+/// The paths that differ between two versions, each once and in order: added, changed or gone.
 pub fn differing(before: &[Entry], after: &[Entry]) -> Vec<String> {
     let before: HashSet<&Entry> = before.iter().collect();
     let after: HashSet<&Entry> = after.iter().collect();
     let differ = before.symmetric_difference(&after);
-    differ.map(|e| e.path.clone()).collect()
+    let paths: BTreeSet<String> = differ.map(|e| e.path.clone()).collect();
+    paths.into_iter().collect()
 }
 
 /// The files `entries` name, when a library may hold them.
@@ -311,6 +356,7 @@ fn described(number: u32, commit: &Commit) -> Good {
         title: short(&commit.subject),
         author: short(&commit.name),
         approver: None,
+        at: None,
         files: Vec::new(),
     }
 }

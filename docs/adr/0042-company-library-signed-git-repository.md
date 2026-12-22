@@ -42,6 +42,21 @@ A company wants its people to share Skills, bots and notes and to improve them f
 - Every file of a Skill is text. Nobody could see what they approve in another.
 - When nobody may approve a change, nothing is sent, and Mesa says who could be added.
 
+### Approving
+
+- `mesa library proposal <n>` shows the whole difference between what every Mac uses and what it would use, read from git alone, with every change that was merged before and is not signed yet: one signature answers for all of it. It gives an id of that difference, and `approve` asks for it. A session cannot approve or send back.
+- Before anything is merged, this Mac asks of the change what every Mac will ask of the version, so one that no Mac would take is refused first. A change whose text changed in main since it was sent goes back to its author.
+- The host merges first, as a rebase makes a new commit and the mark names it. Mesa then checks that this commit holds exactly what was read, right after the main branch it was read with, and only then asks for the touch. A merged change without a signature reaches no Mac, stays in `mesa library proposals`, and is signed by approving it again.
+- Sending back takes a sentence, closes the pull request, and tells the author in their Inbox. An approver's Inbox names each proposal once. Both come with the look the app makes every few minutes.
+
+### The history, the Audit log and who cannot go
+
+- `mesa library history` reads versions and changes of roles from the signed marks each time, not from what this Mac wrote down. The time of a version is what its signer's Mac said.
+- `mesa library take-back <skill> --to <n>` shows the difference and an id first, and signs only with that id. Who may not take back asks for it: `mesa library change <skill> --at <n>` makes their Own copy of the older text, which they propose.
+- What a person does and what their Mac takes or refuses goes to the Audit log as `library.*` events (docs/audit-log.md), with ids, names and codes only.
+- Every file of a version is text, a note's and a bot's too, and every file name shows as it is. One that does not is refused on each Mac, as nobody could see what they approve.
+- Someone whose change is merged and not signed cannot be removed, or get a new key, without `--anyway`: with their key gone no Mac could take that commit, or any version after it, and the library would have to be started again.
+
 ### Taking back: one person
 
 - An approver or an admin takes a Skill, bot or note back alone. The mark `approved-<n>` then sits on the last good version's own commit, and its message names the item and an older approved version. It holds no text, so what comes back is byte for byte what was approved.

@@ -11,6 +11,7 @@ use crate::cli::output::Failure;
 use crate::library::check::Good;
 use crate::library::content::File;
 use crate::library::draft::Drafts;
+use crate::library::repo::{APPROVED, ROLES};
 
 /// How many versions stay on the disk, the one in use included.
 const KEPT: usize = 3;
@@ -35,6 +36,10 @@ pub struct State {
     /// The marks after the last good ones that were refused, each with why.
     #[serde(default)]
     pub refused: Vec<Refused>,
+    /// The commits of the open proposals that were looked at for this person, each with the number of
+    /// the change of roles it was looked at with.
+    #[serde(default)]
+    pub asked: Vec<String>,
     pub checked_at: String,
     /// Why the last look could not reach the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -69,6 +74,16 @@ impl Refused {
         let versions = versions.into_iter().map(|r| one("version", r));
         let roles = roles.iter().cloned().map(|r| one("roles", r));
         versions.chain(roles).collect()
+    }
+
+    /// The name of its mark.
+    pub fn mark(&self) -> String {
+        let kind = if self.kind == "roles" {
+            ROLES
+        } else {
+            APPROVED
+        };
+        format!("{kind}{}", self.number)
     }
 
     /// "version 3: why", or "roles 2: why".
