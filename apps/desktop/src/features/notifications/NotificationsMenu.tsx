@@ -8,6 +8,7 @@ import { useToast, warningOf } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { codexReviewMessage, useUpdateHooks } from '@/features/hooks/useUpdateHooks';
+import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { SIDEBAR_TAB_ICONS } from '@/features/sidebar/sidebarTabIcons';
 import { useAct } from '@/lib/useAct';
 import { useCall, useCommand, useRun } from '@/lib/useCommand';
@@ -88,6 +89,7 @@ export function NotificationsMenu(props: {
     for (const item of unmarked) marked.current.add(item.id);
     if (unmarked.length) void mark('notifications.read', unmarked, true);
   }, [inbox.data, props.session]);
+  const openSettings = useOpenSettings();
   const open = (item: InboxItem) => {
     if (!item.read) void mark('notifications.read', [item]);
     props.onOpenChange(false);
@@ -95,6 +97,7 @@ export function NotificationsMenu(props: {
     else if (item.target.kind === 'automations') props.onAutomations();
     else if (item.target.kind === 'doctor') props.onDoctor();
     else if (item.target.kind === 'usage') props.onUsage?.();
+    else if (item.kind === 'library') openSettings?.('library');
   };
   /** A hooks fix, and the Codex note when it changed Codex's hooks, as the card shows it. */
   const updateHooks = async () => {

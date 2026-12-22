@@ -101,6 +101,9 @@ export function NotificationRow(props: {
         )}
         {item.gate && <GateOptions gate={item.gate} onDone={props.onGateDone} />}
         {item.kind === 'limit' && <LimitNotice item={item} onOpen={() => props.onOpen(item)} />}
+        {item.kind === 'library' && (
+          <NoticeButton onClick={() => props.onOpen(item)}>Company library</NoticeButton>
+        )}
         {item.kind === 'cleanup' && <CleanupSettingsButton />}
         {item.kind === 'automation' && !item.slack && (
           <NoticeButton onClick={() => props.onOpen(item)}>Review automation</NoticeButton>

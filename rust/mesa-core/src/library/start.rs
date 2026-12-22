@@ -110,6 +110,7 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
     })??;
     data["state"] = json!(state);
     data["invitation"] = json!(link);
+    data["access"] = json!(access);
     data["said"] = json!(asks.1);
     let warning = match (asks.0, &*asks.1) {
         (true, _) => String::new(),

@@ -245,6 +245,16 @@ impl Place {
         names(&self.dir.join("current/skills"))
     }
 
+    /// The same and the person's own new ones in use, by name: what the Skills tab lists.
+    pub fn listed(&self, state: &State) -> Vec<String> {
+        let own = Drafts::of(self, state).all().into_iter();
+        let mut all = self.shared();
+        all.extend(own.filter(|d| d.used).map(|d| d.name));
+        all.sort();
+        all.dedup();
+        all
+    }
+
     /// Every version folder but the newest few, `current` always kept.
     fn tidy(&self, current: &str) -> Result<(), Failure> {
         let mut old: Vec<(u32, String)> = names(&self.dir)
@@ -338,9 +348,13 @@ fn folders(dir: &Path, mode: u32) -> std::io::Result<()> {
     own()
 }
 
-/// `dir` gone, its read-only folders too; one that is not there is no failure.
+/// `dir` gone, its read-only folders too; one that is not there is no failure. Of a link in its place
+/// only the link goes, so nothing is written through it after.
 pub(crate) fn remove(dir: &Path) -> Result<(), Failure> {
-    if !dir.is_dir() || dir.is_symlink() {
+    if dir.is_symlink() {
+        return std::fs::remove_file(dir).map_err(|e| failed(&e, "unlink", dir));
+    }
+    if !dir.is_dir() {
         return Ok(());
     }
     folders(dir, 0o755)

@@ -869,9 +869,16 @@ fn inventory(call: &Call, project: Option<&str>) -> Result<Vec<Map<String, Value
     let place = crate::library::place::Place::here(call);
     let joined = place.joined()?;
     let mut shared = Vec::new();
-    for name in place.shared() {
+    let names = joined.as_ref().map(|state| place.listed(state));
+    for name in names.unwrap_or_default() {
         let Some(state) = &joined else { break };
-        let path = format!("{}/current/skills/{name}", place.dir.display());
+        // What is in use, a person's own copy too; one switched off has only the library's text.
+        let used = place.skills().join(&name);
+        let path = if used.exists() {
+            used.display().to_string()
+        } else {
+            format!("{}/current/skills/{name}", place.dir.display())
+        };
         let Some((_, description)) = read_skill(&path, true) else {
             continue;
         };
