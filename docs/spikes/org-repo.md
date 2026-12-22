@@ -402,7 +402,7 @@ Walked on 2026-12-22 for #1526 with two accounts and two throwaway Macs, in the 
 | Force push of the main branch to an older version | Both the version in use and its Skills stay; Mesa and `mesa doctor` say why. |
 | Merge a Skill with `allowed-tools` | Refused on the Mac; the last good version stays. |
 
-Git gives what one credential helper answered to every other one to keep, so beside macOS's own helper gh's token was put into the person's keychain. Mesa's git at the library now has gh's helper alone, and the person's own sign-in only when that one fails.
+Git gives what one credential helper answered to every other one to keep, so beside macOS's own helper gh's token was put into the person's keychain. Mesa's git at the library now has gh's helper alone, and the person's own sign-in only where gh has none.
 
 Not proven: Mesa itself making the rule where the plan has it, an organisation, a paid plan, and a person who may only read.
 

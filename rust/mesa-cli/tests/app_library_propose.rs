@@ -189,6 +189,20 @@ fn a_session_writes_a_draft_and_a_person_does_the_rest() {
     std::fs::remove_file(&more).unwrap();
     let said = company.refuses(&["library", "change", "tide-check", "--seen", read]);
     assert!(said.contains("changed since you read it"), "{said}");
+    // A session goes on with its own text, which nothing uses yet.
+    for text in ["Look three times.", "Look four times."] {
+        let text = format!("--text={}", skill(text));
+        let said = session(&[
+            "library",
+            "change",
+            "tide-check",
+            "--file",
+            "SKILL.md",
+            &text,
+        ]);
+        assert_eq!(said["data"]["used"], false, "{said}");
+    }
+    session(&["library", "change", "tide-check", "--from", from]);
     // What a session wrote is read before a person writes over it.
     let over = ["library", "change", "tide-check", "--file", "SKILL.md"];
     let said = company.refuses(&[&over[..], &["--text=Mine."]].concat());

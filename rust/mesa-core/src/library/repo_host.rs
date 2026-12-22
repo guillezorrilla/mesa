@@ -24,19 +24,18 @@ fn said(ran: &Ran) -> Result<(), String> {
 }
 
 impl Repo {
-    /// Git at the host with gh's sign-in, else with the one the person's git has of its own.
+    /// Git at the host with gh's sign-in, or where gh has none with the one the person's git has of its
+    /// own. What the host refused to one account is not tried with another.
     fn reach(&self, args: &[&str]) -> Option<Ran> {
         let dir = format!("--git-dir={}", self.dir.display());
         let run = |sign_in: &[&str]| {
             let all = [&[dir.as_str()], &SETTINGS[..], sign_in, args].concat();
-            let quiet = [("GIT_TERMINAL_PROMPT", "0")];
+            let quiet = [("GIT_TERMINAL_PROMPT", "0"), ("LC_ALL", "C")];
             crate::shared::process::run_input_env("git", &all, 120, b"", &quiet)
         };
         let ran = run(&GH)?;
-        if ran.ok {
-            return Some(ran);
-        }
-        Some(run(&[]).filter(|own| own.ok).unwrap_or(ran))
+        let unsigned = !ran.ok && ran.stderr.contains("could not read Username");
+        if unsigned { run(&[]) } else { Some(ran) }
     }
 
     /// The main branch and the marks as `url` has them; git's own words when it cannot be reached.
