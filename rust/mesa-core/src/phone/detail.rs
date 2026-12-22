@@ -58,7 +58,7 @@ pub fn chat_file(call: &Call, id: &str) -> Option<std::path::PathBuf> {
         return Some(crate::sessions::host::session::journal_file(call, id));
     }
     let agent = record["agent"].as_str()?;
-    if record["kind"] != "interactive" || matches!(agent, "terminal" | "antigravity") {
+    if record["kind"] != "interactive" || agent == "terminal" {
         return None;
     }
     crate::usage::readers::transcript(agent, record["agentSessionId"].as_str()?)?

@@ -142,9 +142,6 @@ pub fn read_last(
             native: String::new(),
         }))
     };
-    if agent == Some("antigravity") {
-        return none("Antigravity response transcripts are not qualified");
-    }
     // The record schema keeps agentSessionId a string.
     let native = r
         .get("agentSessionId")
@@ -156,6 +153,7 @@ pub fn read_last(
     let agent = match agent {
         Some("claude") => "claude",
         Some("codex") => "codex",
+        Some("antigravity") => "antigravity",
         // An agent with no transcripts here has none to show.
         _ => return none("Native transcript is not available"),
     };

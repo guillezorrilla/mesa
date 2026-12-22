@@ -22,13 +22,14 @@ pub fn changes(r: &Value) -> Option<Patch> {
     let Some(id) = r["agentSessionId"].as_str().filter(|s| !s.is_empty()) else {
         return Some(Vec::new());
     };
-    if agent != "claude" && agent != "codex" {
+    if !crate::agents::command::supports(agent, "context") {
         return Some(Vec::new());
     }
     let file = crate::usage::readers::transcript(agent, id)?;
     let context = match (&file, agent) {
         (None, _) => None,
         (Some(f), "claude") => claude_context(f)?,
+        (Some(f), "antigravity") => antigravity_context(f)?,
         (Some(f), _) => codex_context(f)?,
     };
     let mut patch: Patch = Vec::new();
@@ -211,6 +212,33 @@ fn settings_env() -> serde_json::Map<String, Value> {
         },
         _ => serde_json::Map::new(),
     }
+}
+
+/// The last reply's tokens in percent of Antigravity's window, with its model and thinking level.
+fn antigravity_context(file: &Path) -> Option<Option<Value>> {
+    use crate::agents::antigravity_lines::{WINDOW, model_and_effort};
+    let found = last_matching_line(file, None, |line| {
+        if !line.contains("\"input_tokens\"") {
+            return Some(None);
+        }
+        let Some(entry) = parsed(line)? else {
+            return Some(None);
+        };
+        let text = |key: &str| entry.get(key).and_then(Value::as_str);
+        let (Some(id), Some(at)) = (text("model"), text("created_at")) else {
+            return Some(None);
+        };
+        let count = |key: &str| entry.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+        let tokens = count("input_tokens") + count("cache_read_tokens") + count("output_tokens");
+        let (model, effort) = model_and_effort(id);
+        let mut context = json!({"used": percent(tokens, WINDOW), "window": WINDOW as i64,
+            "at": at, "source": "transcript", "model": model});
+        if let Some(effort) = effort {
+            context["effort"] = json!(effort);
+        }
+        Some(Some(context))
+    });
+    found.ok()?
 }
 
 /// `codexContext`: the rollout's last token count, with the model and effort of the turn before it.

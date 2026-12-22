@@ -34,14 +34,34 @@ fn reach(sandbox: &str) -> usize {
     all.iter().position(|s| *s == sandbox).unwrap_or(all.len())
 }
 
-/// The launch defaults `agents` of a session with the managed Codex values where a mode of its own
-/// (a bot's, a shared one's) replaced them; its sandbox is never wider than that mode's. `managed`
-/// in them says that Codex gets these values alone, in full and not widened for more folders.
+/// How much Antigravity's mode does with nobody asked, from the one that does least.
+fn freedom(mode: &str) -> usize {
+    let all = ["plan", "default", "accept-edits", "auto"];
+    all.iter().position(|m| *m == mode).unwrap_or(all.len())
+}
+
+/// The launch defaults `agents` of a session with the managed values where a mode of its own (a
+/// bot's, a shared one's, one set while it ran) replaced them; never wider than that mode's.
+/// `managed` in Codex's says that it gets these values alone, in full and not widened for more
+/// folders.
 pub fn launched(mut agents: Value, of_mode: bool) -> Value {
     // A broken file starts nothing, so it has no launch to say anything of.
     let Ok(Some(managed)) = current() else {
         return agents;
     };
+    if managed
+        .profile("agents.antigravity.sandbox")
+        .is_some_and(|s| s == true)
+    {
+        agents["antigravity"]["sandbox"] = json!(true);
+    }
+    if let Some(most) = managed.profile("agents.antigravity.mode") {
+        let of = |v: &Value| freedom(v.as_str().unwrap_or_default());
+        let own = &mut agents["antigravity"]["mode"];
+        if of(most) < of(own) {
+            *own = most.clone();
+        }
+    }
     let policy = managed.profile("agents.codex.approvalPolicy");
     let sandbox = managed.profile("agents.codex.sandbox");
     if policy.is_none() && sandbox.is_none() || !of_mode && sandbox.is_none() {
@@ -100,6 +120,13 @@ pub fn mode(agent: &str, mode: &str) -> Result<(), Failure> {
         return match mode == "bypassPermissions" && off {
             true => refused(key),
             false => Ok(()),
+        };
+    }
+    if agent == "antigravity" {
+        let key = "agents.antigravity.mode";
+        return match managed.profile(key).and_then(Value::as_str) {
+            Some(most) if freedom(mode) > freedom(most) => refused(key),
+            _ => Ok(()),
         };
     }
     let presets = crate::agents::permission_modes::CODEX_PRESETS;

@@ -114,6 +114,9 @@ pub(crate) fn transcript(home: &str, agent: &str, id: &str) -> Option<Option<Pat
                 .find(|f| f.exists()),
         );
     }
+    if agent == "antigravity" {
+        return Some(crate::agents::antigravity_lines::transcript(home, id));
+    }
     let suffix = format!("-{id}.jsonl");
     let files = rollout_files(&codex_home(home).join("sessions"))?;
     Some(files.into_iter().find(|f| {

@@ -10,10 +10,10 @@ Flags:
   --run <string>             With --terminal: a command line the shell runs first, then the shell stays open
   --background               Run Claude in its native background mode
   --mode <string>            Native startup mode: plan (Claude Code, Antigravity CLI)
-  --view <string>            terminal (its TUI) or structured (mesa host, Claude Code or Codex); default: the profile
+  --view <string>            terminal (its TUI) or structured (mesa host); default: the profile
   --model <string>           The agent's model for this session, such as sonnet; default: the agent's own
   --effort <string>          Its effort, such as low, medium or high; default: the agent's own
-  --goal <string>            The agent's first prompt; one starting /goal runs Claude Code's goal command
+  --goal <string>            The agent's first prompt; one starting /goal runs the agent's goal command
   --goal-file <string>       Read the goal from this file (UTF-8)
   --from <string>            Start from an imported item (its id, link, or ticket id such as linear:ENG-123; one not imported yet is imported first): the goal names its title, URL, and vault paths, then --goal
   --no-notes                 With --from, import a new item with no import-notes run

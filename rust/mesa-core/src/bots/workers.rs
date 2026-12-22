@@ -184,6 +184,8 @@ pub(crate) fn change_mode(call: &Call, live: &[&Value], mode: &str) -> Vec<Strin
 fn keeps(sessions: &Path, id: &str, mode: &str) -> bool {
     crate::sessions::record::store::edit(sessions, id, |r| {
         r.insert("permissionMode".into(), json!(mode));
+        // One the person set in the session gives way to the bot's.
+        r.shift_remove("agentMode");
         true
     })
     .is_some()
@@ -221,6 +223,7 @@ fn mode_word(record: &Value, mode: &str) -> Option<&'static str> {
     let mode = bot_mode(mode).filter(|_| record["view"] == "structured")?;
     match record["agent"].as_str() {
         Some("claude") => Some(mode.claude),
+        Some("antigravity") => Some(mode.antigravity),
         // Codex's reviewer is set when it starts, and only trust has the automatic one.
         Some("codex") if !reviewed(mode.name) && !reviewed(had) => Some(mode.codex),
         _ => None,

@@ -1,7 +1,8 @@
-//! `mesa agents models`: the models Claude Code and Codex offer now, as each says itself, for every
+//! `mesa agents models`: the models Claude Code, Codex and Antigravity offer now, as each says itself, for every
 //! picker. The one owner of that list: one line per family, the newest of it, with the agent's own
 //! words on it. Claude Code answers `initialize` with its list, before any turn; Codex keeps its
-//! account's catalogue in `models_cache.json` and ships one in its binary. Mesa asks no model API.
+//! account's catalogue in `models_cache.json` and ships one in its binary; `agy models`
+//! prints Antigravity's, listed only where it is installed. Mesa asks no model API.
 
 use std::io::Write;
 use std::path::Path;
@@ -207,6 +208,55 @@ fn codex_models(codex: &Path) -> Vec<Offered> {
         .unwrap_or_default()
 }
 
+/// Antigravity's list, a line for each model at each thinking level: `<id>-<level>`, a tab, and
+/// `<name> (<Level>)`. The level is the session's effort, so a model is one line here.
+fn antigravity_rows(printed: &str) -> Vec<Offered> {
+    let rows = printed.lines().filter_map(|line| {
+        let (id, shown) = line.split_once('\t')?;
+        let (id, _) = crate::agents::antigravity_lines::model_and_effort(id.trim());
+        Some(Offered {
+            id: id.to_owned(),
+            resolved: id.to_owned(),
+            family: id.to_owned(),
+            name: base_name(shown).to_owned(),
+            hint: String::new(),
+            context: id
+                .starts_with("gemini")
+                .then_some(crate::agents::antigravity_lines::WINDOW),
+        })
+    });
+    newest(rows.collect())
+}
+
+/// `Gemini Helium (High)` without its thinking level.
+fn base_name(shown: &str) -> &str {
+    shown.split(" (").next().unwrap_or(shown).trim()
+}
+
+/// Antigravity's models and the one its settings name, by its shown name; none when it is not on
+/// this Mac, or the company does not allow it.
+fn antigravity_models(home: &Path) -> Option<(Vec<Offered>, Option<String>)> {
+    let (program, _) = crate::agents::command::binary("antigravity")?;
+    if !crate::shared::which::on_path(program)
+        || crate::profile::managed::agents::starts("antigravity").is_err()
+    {
+        return None;
+    }
+    let rows = crate::shared::process::run(program, &["models"], LIST_S)
+        .filter(|ran| ran.ok)
+        .map(|ran| antigravity_rows(&ran.stdout))
+        .unwrap_or_default();
+    let settings = std::fs::read_to_string(crate::agents::antigravity::settings_path(home));
+    let settings: Value = serde_json::from_str(&settings.unwrap_or_default()).unwrap_or_default();
+    let set = base_name(text(&settings, "model"));
+    let default = rows
+        .iter()
+        .find(|o| o.name == set || o.id == set)
+        .or(rows.first())
+        .map(|o| o.id.clone());
+    Some((rows, default))
+}
+
 /// An agent's list as the app reads it; `default`, the model a session with none of its own runs: a
 /// row's id, or an older model's own.
 fn listed(rows: &[Offered], default: Option<&str>) -> Value {
@@ -223,6 +273,9 @@ fn listed(rows: &[Offered], default: Option<&str>) -> Value {
 pub fn answer(call: &Call) -> ExitCode {
     let home = crate::profile::context::home();
     let home = Path::new(&home);
+    // Beside the others: it asks its own service, which takes a second or two.
+    let own = home.to_owned();
+    let antigravity = std::thread::spawn(move || antigravity_models(&own));
 
     let (claude, recommended) = ask_claude(home)
         .map(|models| claude_rows(&models))
@@ -254,10 +307,14 @@ pub fn answer(call: &Call) -> ExitCode {
 
     let mut data = Map::new();
     let mut lines = Vec::new();
-    for (agent, rows, default) in [
-        ("claude", &claude, claude_default),
-        ("codex", &codex, codex_default),
-    ] {
+    let mut lists = vec![
+        ("claude", claude, claude_default),
+        ("codex", codex, codex_default),
+    ];
+    if let Some((rows, default)) = antigravity.join().ok().flatten() {
+        lists.push(("antigravity", rows, default));
+    }
+    for (agent, rows, default) in &lists {
         let list = listed(rows, default.as_deref());
         lines.push(format!("{}:", crate::agents::command::label(agent)));
         lines.extend(rows.iter().map(|o| {
@@ -273,7 +330,7 @@ pub fn answer(call: &Call) -> ExitCode {
         if rows.is_empty() {
             lines.push("  no list to read".into());
         }
-        data.insert(agent.into(), list);
+        data.insert((*agent).into(), list);
     }
     say_data(call.json, &Value::Object(data), &lines.join("\n"))
 }
@@ -315,6 +372,16 @@ mod tests {
             listed(&rows, Some("claude-opus-8-5"))["default"],
             "claude-opus-8-5"
         );
+    }
+
+    #[test]
+    fn antigravity_is_one_line_a_model_whatever_its_thinking_levels() {
+        let rows = antigravity_rows(
+            "Fetching available models...\ngemini-gull-high\tGemini Gull (High)\ngemini-gull-low\tGemini Gull (Low)\ngemini-4-tern-xhigh\tGemini 4 Tern (Extra)\n",
+        );
+        assert_eq!(ids(&rows), ["gemini-gull", "gemini-4-tern"]);
+        assert_eq!(rows[1].name, "Gemini 4 Tern");
+        assert!(antigravity_rows("Not signed in").is_empty());
     }
 
     #[test]

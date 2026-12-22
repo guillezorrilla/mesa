@@ -176,11 +176,16 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         return Some(fail(json, "agent_unavailable", &why));
     }
     let reads = crate::bots::reads::of(&from);
+    let mut as_was = carried.clone();
+    as_was.insert("agent".into(), json!(agent));
+    // Unless its bot was given another mode since.
+    let agent_mode = crate::sessions::host::controls::mode_kept(call, &from)
+        .filter(|_| agent == own && permission.as_deref() == text("permissionMode"));
+    if let Some(m) = &agent_mode {
+        as_was.insert("agentMode".into(), json!(m));
+    }
     let launch = agents::Launch {
-        defaults: &crate::agents::permission_modes::session_defaults(
-            &ctx.config["agents"],
-            permission.as_deref(),
-        ),
+        defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &as_was),
         model: of_bot("model"),
         effort: of_bot("effort"),
         reads: reads.as_deref(),
@@ -217,6 +222,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     fields.insert("agent".into(), json!(agent));
     if let Some(m) = mode {
         fields.insert("mode".into(), json!(m));
+    }
+    if let Some(m) = agent_mode {
+        fields.insert("agentMode".into(), json!(m));
     }
     if let Some(a) = &agent_session_id {
         fields.insert("agentSessionId".into(), json!(a));

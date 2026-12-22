@@ -125,6 +125,9 @@ pub fn pointer(r: &Record, profile: &str, cwd: &str, decisions: bool, guidelines
     if r["agent"] == "claude" {
         lines.push(EXPLORE_LINE.to_owned());
     }
+    if r["agent"] == "antigravity" {
+        lines.push(crate::agents::permission_modes::ANTIGRAVITY_SANDBOX_NOTE.to_owned());
+    }
     if guidelines {
         lines.push(GUIDELINES_LINE.to_owned());
     }

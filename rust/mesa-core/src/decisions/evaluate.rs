@@ -534,18 +534,15 @@ pub fn answer(call: &Call, raw: &Map<String, Value>) -> Option<ExitCode> {
 }
 
 /// How a request is asked (evaluate.ts `AssistMode` and its options): `automatic` beside a turn,
-/// only at a site the model runs automatically, with `ready_only` reading only a kept answer;
-/// the model given `seconds`.
+/// only at a site the model runs automatically; the model given `seconds`.
 pub struct How {
     pub automatic: bool,
-    pub ready_only: bool,
     pub seconds: u64,
 }
 
 /// On demand, from a tool or a command, within ON_DEMAND_MS.
 pub const ON_DEMAND: How = How {
     automatic: false,
-    ready_only: false,
     seconds: crate::decisions::decide::DEADLINE_S,
 };
 
@@ -662,113 +659,107 @@ pub fn evaluate_with(
             .and_then(|r| r.iter().find(|x| x["key"] == key.as_str()))
             .filter(|_| rationale.is_none())
             .map(|r| r["evaluation"].clone());
-        if ready.is_none() && how.ready_only {
-            // A miss is noted nowhere: a hook on every model call asks this way.
-            json!({"site": site, "mode": mode, "status": "unavailable", "reason": "no ready answer", "latencyMs": 0})
-        } else {
-            let mut made = match ready {
-                Some(mut e) => {
-                    e["mode"] = json!(mode);
-                    e["latencyMs"] = json!(0);
-                    e["cached"] = json!(true);
-                    e
-                }
-                None => {
-                    let file = crate::profile::context::path_of(call, "config");
-                    let config = crate::profile::config::load(std::path::Path::new(&file))?;
-                    let state_text = json!(text);
-                    let questions = [question.clone()];
-                    let decision = match rationale {
-                        None => crate::decisions::decide::ask_unruled(
+        let mut made = match ready {
+            Some(mut e) => {
+                e["mode"] = json!(mode);
+                e["latencyMs"] = json!(0);
+                e["cached"] = json!(true);
+                e
+            }
+            None => {
+                let file = crate::profile::context::path_of(call, "config");
+                let config = crate::profile::config::load(std::path::Path::new(&file))?;
+                let state_text = json!(text);
+                let questions = [question.clone()];
+                let decision = match rationale {
+                    None => crate::decisions::decide::ask_unruled(
+                        call,
+                        config.as_ref(),
+                        &state_text,
+                        &questions,
+                        how.seconds,
+                    )?,
+                    Some(r) => {
+                        let scope = match crate::decisions::decide::scope(call, None, Some(&id))? {
+                            Ok(s) => s,
+                            Err(code) => return Some(Done::Printed(code)),
+                        };
+                        let decision = crate::decisions::decide::ask_unruled(
                             call,
                             config.as_ref(),
                             &state_text,
                             &questions,
-                            how.seconds,
-                        )?,
-                        Some(r) => {
-                            let scope =
-                                match crate::decisions::decide::scope(call, None, Some(&id))? {
-                                    Ok(s) => s,
-                                    Err(code) => return Some(Done::Printed(code)),
-                                };
-                            let decision = crate::decisions::decide::ask_unruled(
-                                call,
-                                config.as_ref(),
-                                &state_text,
-                                &questions,
-                                crate::decisions::decide::DEADLINE_S,
-                            )?;
-                            let asked = json!([question]);
-                            let r = crate::shared::schema::js_trim(r);
-                            receipt = Some(crate::decisions::decide::keep(
-                                call,
-                                config.as_ref(),
-                                &scope,
-                                Some(r),
-                                &state_text,
-                                Some(&asked),
-                                &decision,
-                            )?);
-                            decision
-                        }
-                    };
-                    let latency = decision["latencyMs"].clone();
-                    let answer = &decision["answers"][0];
-                    if decision["backend"] != model.as_str() || answer.is_null() {
-                        let why = decision["fallbackReason"]
-                            .as_str()
-                            .map_or(format!("{model} did not answer"), str::to_owned);
-                        json!({"site": site, "mode": mode, "status": "unavailable", "reason": why, "latencyMs": latency})
-                    } else {
-                        let m = margin(answer);
-                        let mut e = json!({
-                            "site": site, "mode": mode,
-                            "status": if m >= accept_at { "accepted" } else { "abstained" },
-                            "answer": answer["answer"], "probabilities": answer["probabilities"],
-                            "margin": number(m), "acceptAt": number(accept_at),
-                        });
-                        if let Some(v) = decision.get("model") {
-                            e["model"] = v.clone();
-                        }
-                        if let Some(v) = decision.get("inputTokens") {
-                            e["inputTokens"] = v.clone();
-                        }
-                        e["latencyMs"] = latency;
-                        if let Some(v) = decision.get("costUsd") {
-                            e["costUsd"] = v.clone();
-                        }
-                        e
+                            crate::decisions::decide::DEADLINE_S,
+                        )?;
+                        let asked = json!([question]);
+                        let r = crate::shared::schema::js_trim(r);
+                        receipt = Some(crate::decisions::decide::keep(
+                            call,
+                            config.as_ref(),
+                            &scope,
+                            Some(r),
+                            &state_text,
+                            Some(&asked),
+                            &decision,
+                        )?);
+                        decision
                     }
+                };
+                let latency = decision["latencyMs"].clone();
+                let answer = &decision["answers"][0];
+                if decision["backend"] != model.as_str() || answer.is_null() {
+                    let why = decision["fallbackReason"]
+                        .as_str()
+                        .map_or(format!("{model} did not answer"), str::to_owned);
+                    json!({"site": site, "mode": mode, "status": "unavailable", "reason": why, "latencyMs": latency})
+                } else {
+                    let m = margin(answer);
+                    let mut e = json!({
+                        "site": site, "mode": mode,
+                        "status": if m >= accept_at { "accepted" } else { "abstained" },
+                        "answer": answer["answer"], "probabilities": answer["probabilities"],
+                        "margin": number(m), "acceptAt": number(accept_at),
+                    });
+                    if let Some(v) = decision.get("model") {
+                        e["model"] = v.clone();
+                    }
+                    if let Some(v) = decision.get("inputTokens") {
+                        e["inputTokens"] = v.clone();
+                    }
+                    e["latencyMs"] = latency;
+                    if let Some(v) = decision.get("costUsd") {
+                        e["costUsd"] = v.clone();
+                    }
+                    e
                 }
-            };
-            if experimental {
-                made["experimental"] = json!(true);
             }
-            // memory.note: every use kept, a fresh answer that came kept as ready too.
-            let at = crate::shared::state::now_iso();
-            let keep = made["status"] != "unavailable" && made.get("cached").is_none();
-            let noted = made.clone();
-            change(&dir, &id, |m| {
-                let mut uses = m["use"].as_array().cloned().unwrap_or_default();
-                uses.push(use_of(&noted, &at));
-                let from = uses.len().saturating_sub(20);
-                m.insert("use".into(), Value::Array(uses[from..].to_vec()));
-                if keep {
-                    let mut ready: Vec<Value> = m["ready"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter(|r| r["key"] != key.as_str())
-                        .cloned()
-                        .collect();
-                    ready.push(json!({"key": key, "at": at, "evaluation": noted}));
-                    let from = ready.len().saturating_sub(16);
-                    m.insert("ready".into(), Value::Array(ready[from..].to_vec()));
-                }
-            })?;
-            made
+        };
+        if experimental {
+            made["experimental"] = json!(true);
         }
+        // memory.note: every use kept, a fresh answer that came kept as ready too.
+        let at = crate::shared::state::now_iso();
+        let keep = made["status"] != "unavailable" && made.get("cached").is_none();
+        let noted = made.clone();
+        change(&dir, &id, |m| {
+            let mut uses = m["use"].as_array().cloned().unwrap_or_default();
+            uses.push(use_of(&noted, &at));
+            let from = uses.len().saturating_sub(20);
+            m.insert("use".into(), Value::Array(uses[from..].to_vec()));
+            if keep {
+                let mut ready: Vec<Value> = m["ready"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|r| r["key"] != key.as_str())
+                    .cloned()
+                    .collect();
+                ready.push(json!({"key": key, "at": at, "evaluation": noted}));
+                let from = ready.len().saturating_sub(16);
+                m.insert("ready".into(), Value::Array(ready[from..].to_vec()));
+            }
+        })?;
+        made
     };
     if saw_tool && model != "none" {
         saw(&dir, &id, "tool")?;

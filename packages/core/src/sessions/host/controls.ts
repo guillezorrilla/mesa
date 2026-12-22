@@ -3,24 +3,26 @@
 // live on claude 2.1.325: `set_model` answers with the model and the next init names it; `/effort
 // <level>` answers with a synthetic "Set effort level to <level>"; `set_permission_mode` answers
 // with the mode and a `system/status` event. Codex takes a model and effort on its next turn.
+// Antigravity confirms each change as it is asked (rust/mesa-core/src/agents/acp.rs).
 
 import type { PlanUsage } from '../../agents/claude/plan-usage.js';
+import type { Agent } from '../../agents/names.js';
 
 /** What a session's controls show, and what each picker offers. */
 export type SessionControls = {
   session: string;
-  agent: 'claude' | 'codex';
+  agent: Agent;
   model?: string;
   effort?: string;
-  /** Claude's permission mode (its `default` read as `manual`), or Codex's approval preset. */
+  /** Claude's permission mode (its `default` read as `manual`), Codex's approval preset, or Antigravity's mode. */
   mode?: string;
   models: string[];
   efforts: readonly string[];
-  /** The modes its picker offers: Claude's permission modes, or Codex's approval presets. */
+  /** The modes its picker offers: Claude's permission modes, Codex's approval presets, or Antigravity's modes. */
   modes: readonly string[];
   /** The mode it started in, the picker's Default. */
   defaultMode?: string;
-  /** Codex's names for its models, and the one it runs by default. */
+  /** Codex's and Antigravity's names for their models, and the one Codex runs by default. */
   modelLabels?: Record<string, string>;
   defaultModel?: string;
   /** The last `/usage` reply, Claude's alone, and the report it reads as when it names a limit. */

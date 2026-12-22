@@ -103,7 +103,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             // DEADLINE_MS.automatic.
             let how = How {
                 automatic: true,
-                ready_only: false,
                 seconds: 3,
             };
             let request = json!({"site": "relevance"});

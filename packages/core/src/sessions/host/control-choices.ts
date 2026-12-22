@@ -1,4 +1,5 @@
 import { CODEX_PRESETS } from '../../agents/codex/presets.js';
+import type { Agent } from '../../agents/names.js';
 import { type AgentModels, offeredName } from '../../agents/offered-models.js';
 
 // What a Structured session's model, effort and mode pickers show (#1222): each choice's id, the
@@ -32,33 +33,49 @@ const CLAUDE_MODES: ControlChoice[] = [
   { id: 'bypassPermissions', label: 'Bypass permissions', description: 'Accepts all permissions' },
 ];
 
+/** Antigravity's modes in Claude's order, by the names its own `/config` has for them. */
+const ANTIGRAVITY_CHOICES: ControlChoice[] = [
+  { id: 'auto', label: 'Auto', description: 'Edits files and runs commands it judges safe' },
+  { id: 'default', label: 'Request review', description: 'Asks before edits and commands' },
+  { id: 'accept-edits', label: 'Accept edits', description: 'Asks before it runs a command' },
+  { id: 'plan', label: 'Plan', description: 'Create a plan before making changes' },
+  // Not one of its modes: what it runs in when started with its checks off.
+  { id: 'skip-permissions', label: 'Bypass permissions', description: 'Accepts all permissions' },
+];
+const MODE_CHOICES: Record<Agent, readonly ControlChoice[]> = {
+  claude: CLAUDE_MODES,
+  codex: CODEX_PRESETS,
+  antigravity: ANTIGRAVITY_CHOICES,
+};
+
 /** The efforts each agent starts with (rust/mesa-core/src/agents/command.rs). */
 const START_EFFORTS = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['minimal', 'low', 'medium', 'high', 'xhigh'],
+  antigravity: ['low', 'medium', 'high', 'xhigh'],
 } as const;
 
 /** The efforts a session of `agent` not started yet can be given. */
-export const startEfforts = (agent: 'claude' | 'codex') =>
+export const startEfforts = (agent: Agent) =>
   START_EFFORTS[agent].map((id): ControlChoice => ({ id, label: effortLabel(id) }));
 
 /** What a session's pickers need of its controls (SessionControls). */
 type Controls = {
-  agent: 'claude' | 'codex';
+  agent: Agent;
   models: string[];
   efforts: readonly string[];
   modes: readonly string[];
-  /** Codex's names for its models, from its model list. */
+  /** The agent's names for its models, from the session's own list; Claude's has none. */
   modelLabels?: Record<string, string>;
 };
 
-/** A model's name: Codex's from its session, Claude's from the models it `offered`. */
+/** A model's name: from its session, or Claude's from the models it `offered`. */
 export function modelChoiceLabel(
   controls: Pick<Controls, 'agent' | 'modelLabels'>,
   id: string,
   offered?: AgentModels,
 ) {
-  if (controls.agent === 'codex') return controls.modelLabels?.[id] ?? id;
+  if (controls.agent !== 'claude') return controls.modelLabels?.[id] ?? offeredName(offered, id);
   return CLAUDE_MORE_MODELS.find((m) => m.id === id)?.label ?? offeredName(offered, id);
 }
 
@@ -66,13 +83,12 @@ export function modelChoiceLabel(
 export const effortLabel = (effort: string) => EFFORT_LABELS[effort] ?? effort;
 
 /** A mode as a person reads it, with what it does. */
-export function modeChoice(agent: 'claude' | 'codex', id: string): ControlChoice {
-  const all: readonly ControlChoice[] = agent === 'claude' ? CLAUDE_MODES : CODEX_PRESETS;
-  return all.find((m) => m.id === id) ?? { id, label: id };
+export function modeChoice(agent: Agent, id: string): ControlChoice {
+  return MODE_CHOICES[agent].find((m) => m.id === id) ?? { id, label: id };
 }
 
 /**
- * A session's pickers: its main models (those Claude `offered`, or Codex's first four), the rest
+ * A session's pickers: its main models (those Claude `offered`, or another agent's first four), the rest
  * under More models, its efforts and its modes, each with the name a person reads.
  */
 export function controlChoices(controls: Controls, offered?: AgentModels) {

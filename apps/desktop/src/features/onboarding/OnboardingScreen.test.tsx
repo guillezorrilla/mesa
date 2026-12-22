@@ -195,7 +195,7 @@ test('Requirements: Continue waits for tmux and the hooks; Install fixes tmux, I
   expect(disabled(byTestId('onboarding-continue')[0])).toBe(true);
   expect(byTestId('onboarding-skip-hooks')).toHaveLength(1);
   expect(byTestId('onboarding')[0]?.textContent).toContain(
-    'Adds status hooks to Claude Code and Codex settings',
+    "Adds status hooks to your agents' settings",
   );
   await click(byTestId('onboarding-install-hooks')[0]);
   expect(calls).toContainEqual(['--json', 'hooks', 'install']);

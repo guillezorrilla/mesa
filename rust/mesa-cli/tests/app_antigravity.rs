@@ -1,0 +1,330 @@
+//! Antigravity sessions over a fake agy: Structured through its ACP server, its hooks, a bot's
+//! permission modes and a worker.
+#![cfg(debug_assertions)]
+
+#[allow(dead_code)]
+mod common;
+
+use common::Live;
+use common::bots::{inside, mesa, once, record, refused, scout};
+use serde_json::{Value, json};
+
+/// The conversation the fake agy has.
+const CONVERSATION: &str = "0123abcd-0000-4000-8000-00000000000a";
+
+/// An agy that keeps its argv by session and calls Mesa's hook at a turn's start and end, as the
+/// real one does. `agy acp` answers each request: "touch" asks a permission first, "wait" runs until
+/// it is cancelled. Its terminal takes what is typed.
+const AGY: &str = r##"case "$1" in
+  --version) echo 1.6.2; exit 0 ;;
+  --help) echo '--mode  accept-edits, auto, plan'; exit 0 ;;
+  models) printf 'gemini-neon-low\tGemini Neon (Low)\ngemini-neon-high\tGemini Neon (High)\ngemini-argon-high\tGemini Argon (High)\n'; exit 0 ;;
+esac
+conversation=0123abcd-0000-4000-8000-00000000000a
+printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
+[ "$1" = acp ] || exec cat > "$HOME/typed-$MESA_SESSION_ID"
+hook() { printf '{"conversationId":"%s","rootConversationId":"%s","hookEventName":"%s","invocationNum":0,"lastUserInput":"%s"}' "$conversation" "$conversation" "$1" "$2" | mesa hook antigravity; }
+model=gemini-neon level=high mode=default
+options() { printf '[{"id":"model","currentValue":"%s","options":[{"value":"gemini-neon","name":"Gemini Neon"},{"value":"gemini-argon","name":"Gemini Argon"}]},{"id":"thought_level","currentValue":"%s","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]},{"id":"mode","currentValue":"%s"}]' "$model" "$level" "$mode"; }
+say() { printf '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}\n' "$1"; }
+end() { hook Stop > "$HOME/stopped-$MESA_SESSION_ID"; printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"%s"}}\n' "$turn" "$1"; }
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+  case "$line" in
+    *'"method":"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
+    *'"method":"session/new"'*|*'"method":"session/resume"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"%s","configOptions":%s}}\n' "$id" "$conversation" "$(options)" ;;
+    *'"method":"session/set_config_option"'*)
+      value=$(printf '%s' "$line" | sed 's/.*"value":"\([^"]*\)".*/\1/')
+      case "$line" in *'"configId":"model"'*) model=$value ;; *thought_level*) level=$value ;; *) mode=$value ;; esac
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"configOptions":%s}}\n' "$id" "$(options)" ;;
+    *'"method":"session/prompt"'*)
+      turn=$id
+      hook PreInvocation Count >> "$HOME/told-$MESA_SESSION_ID"
+      case "$line" in
+        *touch*) echo '{"jsonrpc":"2.0","id":"ask-1","method":"session/request_permission","params":{"toolCall":{"toolCallId":"t1","name":"run_command","rawInput":{"CommandLine":"touch tide.txt","BypassSandbox":true}},"options":[{"optionId":"yes","kind":"allow_once"},{"optionId":"no","kind":"reject_once"}]}}' ;;
+        *wait*) say 'Waiting' ;;
+        *) say 'Counted 3 boats'; end end_turn ;;
+      esac ;;
+    *'"method":"session/cancel"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"cancelled"}}\n' "$turn" ;;
+    *'"optionId":"no"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$turn" ;;
+    *'"optionId":"yes"'*) say 'Touched it'; end end_turn ;;
+  esac
+done
+"##;
+
+fn home() -> Live {
+    let live = Live::new();
+    live.tool("agy", AGY);
+    live
+}
+
+fn opened(live: &Live, more: &[&str]) -> String {
+    let args = [&["open", "lantern-cove", "--agent", "antigravity"], more].concat();
+    mesa(live, &args, &[])["id"].as_str().unwrap().to_owned()
+}
+
+/// What `mesa <args>` gives once `done` holds, or after 10 s; null while it is refused.
+fn until(live: &Live, args: &[&str], done: impl Fn(&Value) -> bool) -> Value {
+    let since = std::time::Instant::now();
+    loop {
+        let (_, out, _) = live.run(&[args, &["--json"]].concat(), "", &[]);
+        let said: Value = serde_json::from_str(&out).unwrap_or_default();
+        let said = said["data"].clone();
+        if done(&said) || since.elapsed().as_secs() > 10 {
+            return said;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+fn chat_says(live: &Live, id: &str, words: &str) {
+    let chat = until(live, &["chat", id], |c| c.to_string().contains(words));
+    assert!(chat.to_string().contains(words), "{chat}");
+}
+
+#[test]
+fn a_structured_session_chats_asks_and_is_interrupted() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    assert_eq!(record(&live, &id)["agentSessionId"], CONVERSATION);
+    // Its first prompt brings Mesa's words, as Antigravity's hooks take them.
+    let told = once(&live, &format!("told-{id}"), "injectSteps");
+    assert!(told.contains("ephemeralMessage"), "{told}");
+
+    mesa(&live, &["send", &id, "touch the tide file"], &[]);
+    let asked = until(&live, &["prompt", &id], |p| {
+        p.to_string().contains("touch tide.txt")
+    });
+    assert_eq!(
+        asked["summary"], "touch tide.txt (outside its sandbox)",
+        "{asked}"
+    );
+    mesa(&live, &["answer", &id, "allow"], &[]);
+    chat_says(&live, &id, "Touched it");
+
+    // It ends its turn on a denial, so a typed reason is its next message.
+    mesa(&live, &["send", &id, "touch it again"], &[]);
+    until(&live, &["prompt", &id], |p| p["status"] == "pending");
+    mesa(&live, &["answer", &id, "--text", "Leave it"], &[]);
+    let chat = until(&live, &["chat", &id], |c| {
+        c["messages"]
+            .as_array()
+            .is_some_and(|m| m.last().is_some_and(|m| m["text"] == "Counted 3 boats"))
+    });
+    assert!(chat.to_string().contains("Leave it"), "{chat}");
+
+    mesa(&live, &["send", &id, "wait for the tide"], &[]);
+    chat_says(&live, &id, "Waiting");
+    mesa(&live, &["interrupt", &id], &[]);
+    let shown = until(&live, &["show", &id], |s| s["lastState"]["state"] == "idle");
+    assert_eq!(shown["lastState"]["state"], "idle", "{shown}");
+}
+
+#[test]
+fn a_structured_sessions_model_effort_and_mode_change_while_it_runs() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    let model = ["sessions", "model", &id, "gemini-argon", "--effort", "low"];
+    let set = mesa(&live, &model, &[]);
+    assert_eq!(
+        (&set["model"], &set["effort"]),
+        (&"gemini-argon".into(), &"low".into()),
+        "{set}"
+    );
+    let set = mesa(&live, &["sessions", "mode", &id, "accept-edits"], &[]);
+    assert_eq!(set["mode"], "accept-edits", "{set}");
+    let now = mesa(&live, &["sessions", "controls", &id], &[]);
+    assert_eq!(now["modelLabels"]["gemini-argon"], "Gemini Argon", "{now}");
+    let (code, message) = refused(&live, &["sessions", "mode", &id, "manual"], &[]);
+    assert_eq!(code, "usage", "{message}");
+}
+
+#[test]
+fn its_mode_and_effort_stay_its_own_when_it_starts_again() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    // The Chat asks, and the terminal's own default does not.
+    mesa(&live, &["sessions", "view", &id, "terminal"], &[]);
+    let argv = once(&live, &format!("argv-{id}"), "--conversation");
+    assert!(argv.contains("request-review"), "{argv}");
+    mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    let controls = ["sessions", "controls", &id];
+    until(&live, &controls, |c| c["models"][0] == "gemini-neon");
+    mesa(&live, &["sessions", "mode", &id, "accept-edits"], &[]);
+    mesa(&live, &["sessions", "model", &id, "gemini-argon-low"], &[]);
+    let kept = record(&live, &id);
+    assert_eq!(kept["agentMode"], "accept-edits", "{kept}");
+    assert_eq!(kept["effort"], "low", "{kept}");
+}
+
+#[test]
+fn a_chat_that_asks_hands_off_to_a_terminal_that_asks() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    live.write("note.md", "Three boats so far.");
+    let note = live.home.join("note.md").display().to_string();
+    let handed = mesa(&live, &["handoff", &id, "--note", &note], &[]);
+    let next = handed["to"].as_str().unwrap();
+    let argv = once(&live, &format!("argv-{next}"), "note");
+    assert!(argv.contains("request-review"), "{argv}");
+    assert_eq!(record(&live, next)["agentMode"], "default");
+}
+
+#[test]
+fn what_the_company_manages_holds_for_a_bot() {
+    let live = home();
+    scout(&live);
+    mesa(
+        &live,
+        &["bots", "set", "scout", "agent", "antigravity"],
+        &[],
+    );
+    live.managed(json!({"agents": {"antigravity": {"mode": "default", "sandbox": true}}}));
+    let chat = mesa(&live, &["bots", "chat", "scout"], &[]);
+    let id = chat["id"].as_str().unwrap();
+    let argv = once(&live, &format!("argv-{id}"), "acp");
+    assert!(argv.contains("--sandbox"), "{argv}");
+    let controls = until(&live, &["sessions", "controls", id], |c| {
+        c["models"][0] == "gemini-neon" && c["mode"] == "default"
+    });
+    assert_eq!(controls["mode"], "default", "{controls}");
+    let (code, message) = refused(&live, &["sessions", "mode", id, "auto"], &[]);
+    assert_eq!(code, "managed_blocked", "{message}");
+    mesa(&live, &["sessions", "mode", id, "plan"], &[]);
+}
+
+#[test]
+fn a_session_with_its_checks_off_says_so() {
+    let live = home();
+    let agents = "{antigravity: {skipPermissions: true}}";
+    mesa(&live, &["config", "set", "agents", agents], &[]);
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    let controls = mesa(&live, &["sessions", "controls", &id], &[]);
+    assert_eq!(controls["mode"], "skip-permissions", "{controls}");
+    assert_eq!(controls["modes"], json!(["skip-permissions"]));
+}
+
+#[test]
+fn an_antigravity_with_no_chat_says_what_it_needs() {
+    let live = home();
+    live.tool(
+        "agy",
+        &AGY.replace("[ \"$1\" = acp ] ||", "[ \"$1\" = acp ] && exit 2;"),
+    );
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Chat needs Antigravity CLI 1.6 or later");
+}
+
+#[test]
+fn a_terminal_session_starts_with_its_model_and_effort() {
+    let live = home();
+    let id = opened(
+        &live,
+        &[
+            "--view",
+            "terminal",
+            "--model",
+            "gemini-neon",
+            "--effort",
+            "low",
+        ],
+    );
+    let argv = once(&live, &format!("argv-{id}"), "--effort");
+    assert!(argv.contains("--model=gemini-neon\n--effort=low"), "{argv}");
+    let args = [
+        "open",
+        "lantern-cove",
+        "--agent",
+        "antigravity",
+        "--effort",
+        "max",
+    ];
+    assert_eq!(refused(&live, &args, &[]).0, "usage");
+}
+
+#[test]
+fn a_bots_modes_are_antigravitys() {
+    let live = home();
+    scout(&live);
+    let set = |pairs: &[&str]| mesa(&live, &[&["bots", "set", "scout"], pairs].concat(), &[]);
+    set(&[
+        "agent",
+        "antigravity",
+        "model",
+        "gemini-argon",
+        "permissionMode",
+        "ask",
+    ]);
+    let chat = mesa(&live, &["bots", "chat", "scout"], &[]);
+    let id = chat["id"].as_str().unwrap();
+    let controls = |mode: &str| {
+        until(&live, &["sessions", "controls", id], |c| {
+            c["mode"] == mode && c["model"] == "gemini-argon"
+        })
+    };
+    let asks = controls("default");
+    assert_eq!(
+        (&asks["mode"], &asks["model"]),
+        (&"default".into(), &"gemini-argon".into()),
+        "{asks}"
+    );
+    set(&["permissionMode", "trust", "--widen"]);
+    let trusts = controls("auto");
+    assert_eq!(trusts["mode"], "auto", "{trusts}");
+    // It has none that refuses rather than asks.
+    let read = ["bots", "set", "scout", "permissionMode", "read"];
+    let (code, message) = refused(&live, &read, &[]);
+    assert_eq!(code, "usage", "{message}");
+    assert!(message.contains("use permissionMode ask"), "{message}");
+}
+
+#[test]
+fn a_worker_is_briefed_and_reports_to_its_parent() {
+    let live = home();
+    let parent = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &parent, "Counted 3 boats");
+    let task = [
+        "worker",
+        "lantern-cove",
+        "Count the oars",
+        "--agent",
+        "antigravity",
+    ];
+    let worker = mesa(&live, &task, &inside(&parent));
+    let id = worker["worker"].as_str().unwrap();
+    assert_eq!(record(&live, id)["parent"], parent.as_str());
+    mesa(&live, &["report", "done", "Counted 8 oars"], &inside(id));
+    let args = ["sessions", "--children", &parent];
+    let children = until(&live, &args, |c| c.to_string().contains("Counted 8 oars"));
+    assert!(
+        children.to_string().contains("Counted 8 oars"),
+        "{children}"
+    );
+}

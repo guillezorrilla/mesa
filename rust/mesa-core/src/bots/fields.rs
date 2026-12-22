@@ -127,9 +127,10 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
             );
             return Err(Failure::usage(message));
         }
-        "agent" if !crate::bots::store::AGENTS.contains(&text) => {
+        "agent" if !crate::profile::config::AGENTS.contains(&text) => {
             return Err(Failure::usage(format!(
-                "a bot's agent is claude or codex, not {text}"
+                "a bot's agent is {}, not {text}",
+                crate::profile::config::AGENTS.join(", ")
             )));
         }
         "permissionMode" if !BOT_MODE_NAMES.contains(&text) => {
@@ -239,6 +240,11 @@ pub(crate) fn widened(was: &Value, next: &Value) -> Vec<&'static str> {
 /// takes its and its workers' model and effort, its skills are in Mesa's library, and its branch
 /// is one Git takes.
 pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
+    let mode = crate::bots::workers::permission(bot);
+    let agent = bot["agent"].as_str().unwrap_or_default();
+    if let Some(why) = crate::agents::permission_modes::no_mode(agent, mode) {
+        return Err(Failure::usage(why));
+    }
     if let Some(project) = bot["project"].as_str() {
         crate::projects::registry::registered_failure(call, project)?;
     }
@@ -326,6 +332,6 @@ mod tests {
         assert_eq!(bot, json!({"name": "scout", "agent": "claude"}));
         assert!(put(&mut bot, "name", "").is_err());
         assert!(put(&mut bot, "name", "Scout").is_err());
-        assert!(put(&mut bot, "agent", "antigravity").is_err());
+        assert!(put(&mut bot, "agent", "terminal").is_err());
     }
 }

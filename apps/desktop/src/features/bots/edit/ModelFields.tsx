@@ -1,4 +1,4 @@
-import { startEfforts } from '@mesa/core/browser';
+import { type Agent, startEfforts } from '@mesa/core/browser';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { ModelField } from '@/features/models/ModelField';
 
@@ -6,7 +6,7 @@ import { ModelField } from '@/features/models/ModelField';
 export function ModelFields(props: {
   /** Whose: "Model" or "Worker model", for a screen reader. */
   of: 'Model' | 'Worker model';
-  agent: 'claude' | 'codex';
+  agent: Agent;
   model: string;
   effort: string;
   onModel: (model: string) => void;

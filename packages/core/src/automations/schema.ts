@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AGENT_NAMES } from '../agents/names.js';
 import { AGENT_STATES } from '../agents/states.js';
 import { relativeFilePath } from '../git/path.js';
 import { SESSION_ID_PATTERN } from '../sessions/record/id.js';
@@ -79,7 +80,7 @@ export const AutomationRuleSchema = z
     preset: z.enum(['heartbeat', 'daily', 'weekly', 'monthly']).optional(),
     goal: z.string().min(1).max(20_000).optional(),
     notes: z.boolean().optional(),
-    agent: z.enum(['claude', 'codex']).optional(),
+    agent: z.enum(AGENT_NAMES).optional(),
     guardrail: z.enum(['ask', 'allow']),
   })
   .superRefine((rule, ctx) => {
