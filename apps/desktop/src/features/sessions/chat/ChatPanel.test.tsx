@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ChatItem, ChatMessage, ChatRun, SessionChat } from '@mesa/core';
+import type { ChatItem, ChatMessage, ChatRun, SessionChat, SharedConversation } from '@mesa/core';
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 import { type Bots, BotsContext } from '@/features/bots/useBots';
@@ -72,6 +72,57 @@ test('a running session with no transcript yet asks for the first message, an en
   };
   expect(await says('idle')).toBe('No messages yet. Write the first one below.');
   expect(await says('stopped')).toBe('Native transcript is not available');
+});
+
+test('a chat that goes on from a share has the shared conversation above its own messages', async () => {
+  const shared: SharedConversation = {
+    title: 'Light the cove',
+    project: 'harbor',
+    agent: 'claude',
+    model: null,
+    turns: 1,
+    older: false,
+    startedAt: at,
+    files: [{ path: 'lamp.txt', added: 2, removed: 1, leftOut: false }],
+    patch: true,
+    added: 2,
+    removed: 1,
+    applied: true,
+    messages: [
+      { from: 'you', at, text: 'Light the lamp' },
+      {
+        from: 'steps',
+        at,
+        text: 'Edited 1 file',
+        steps: [{ line: 'Edit lamp.txt', status: 'done' }],
+      },
+      { from: 'agent', at, text: 'Lit. ![map](https://tide.test/x.png) <b>now</b>' },
+    ],
+  };
+  const { bridge, calls } = fakeBridge({
+    chat: () => envelope(chatOf([said('you', 'And the pier?')])),
+    'share show': () => envelope(shared),
+  });
+  const row = managedRow('a1b2c3d4', { shareFiles: 'a1b2c3d4' } as never);
+  const byTestId = await renderWithMesa(
+    <ChatPanel sessionId="a1b2c3d4" row={row} acting={false} onSend={() => {}} />,
+    bridge,
+  );
+  expect(calls).toContainEqual(['--json', 'share', 'show', '--', 'a1b2c3d4']);
+  const text = byTestId('chat-messages')[0]?.textContent ?? '';
+  const order = [
+    'Light the cove',
+    'Light the lamp',
+    'Lit.',
+    'already in this branch',
+    'You continue from here',
+    'And the pier?',
+  ];
+  const places = order.map((part) => text.indexOf(part));
+  expect(places).not.toContain(-1);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+  expect(document.querySelector('[data-testid="chat-messages"] img')).toBeNull();
+  expect(document.querySelector('[data-testid="chat-messages"] b')).toBeNull();
 });
 
 test('Enter sends what is typed, Shift+Enter does not', async () => {

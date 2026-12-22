@@ -113,6 +113,7 @@ export function SidePane(props: {
             rows: props.rows,
             target,
             crew: props.crew,
+            show: view.pick,
             logs: session === props.selectedSession ? props.logs : undefined,
             suggest: session === props.selectedSession ? props.suggest : undefined,
             openRun: props.openRun,

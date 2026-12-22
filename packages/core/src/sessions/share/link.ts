@@ -37,3 +37,26 @@ export type SharedSummary = {
   /** Why its patch may not go in there at all. */
   unfit: string | null;
 };
+
+/** One message of a share: what was said, or a run of steps with the files they edited. */
+export type SharedMessage = {
+  from: 'you' | 'agent' | 'command' | 'steps';
+  at: string | null;
+  text: string;
+  output?: string;
+  steps?: { line: string; status: string }[];
+  edits?: { path: string; added: number; removed: number }[];
+};
+
+/** What `mesa share show` prints: the shared conversation a session here goes on from. */
+export type SharedConversation = Pick<
+  SharedSummary,
+  'title' | 'project' | 'agent' | 'model' | 'turns' | 'older' | 'files' | 'patch'
+> & {
+  startedAt: string | null;
+  messages: SharedMessage[];
+  added: number;
+  removed: number;
+  /** Its changes went into the session's worktree as it started. */
+  applied: boolean;
+};

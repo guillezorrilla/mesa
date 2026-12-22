@@ -5603,6 +5603,15 @@
       "example": "mesa share remove a1b2c3d4"
     },
     {
+      "name": "share show",
+      "summary": "Print the shared conversation that a session here goes on from",
+      "args": [
+        "session"
+      ],
+      "flags": {},
+      "example": "mesa share show a1b2c3d4"
+    },
+    {
       "name": "share store set",
       "summary": "Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain",
       "args": [

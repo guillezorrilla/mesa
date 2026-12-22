@@ -125,7 +125,7 @@ export function SessionsScreen(
       props.onProjectsChanged?.();
     },
   });
-  const pane = useSidePane({ row: selected, side, logs });
+  const pane = useSidePane({ row: selected, side, logs, chat });
   // No terminal or chat to sit beside (queued, ended, no window): the pane fills under the bar.
   const fill =
     Boolean(pane.open) && !chat && !panels.liveRows.some((row) => row.id === props.selectedSession);

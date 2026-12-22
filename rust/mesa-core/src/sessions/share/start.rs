@@ -4,13 +4,14 @@
 use std::io::IsTerminal;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
 use super::command::{fetched, given_link};
 use super::reader::{Theirs, theirs};
 use crate::cli::dispatch::Call;
-use crate::cli::output::Failure;
+use crate::cli::output::{Failure, say_data};
 use crate::sessions::record::store::{GENERAL_PROJECT, project_label};
 use crate::shared::state::written;
 
@@ -21,12 +22,18 @@ const TOLD: &str = "told.txt";
 /// The record's field with the id of the session whose folder holds the share's files: its own, or
 /// that of the session it was forked, resumed or handed off from.
 const FILES: &str = "shareFiles";
+/// The shared conversation as the app shows it beside the session's own.
+const SHOWN: &str = "share.json";
+/// How long a session's name from a share's title is, at most.
+const NAME_CHARS: usize = 80;
 
 /// A share a session starts from.
 #[derive(Clone)]
 pub struct Shared {
     pub id: String,
     text: String,
+    /// What `mesa share show` prints of it.
+    shown: Value,
     patch: String,
     /// Some files the diff names are not in the patch (binary, too large, an env file).
     partial: bool,
@@ -68,6 +75,7 @@ pub(crate) fn given(call: &Call, asked: Option<&str>) -> Result<Option<Shared>, 
     };
     Ok(Some(Shared {
         text: super::markdown::of(&bundle),
+        shown: super::bundle::shown(&bundle, apply),
         patch: patch.to_owned(),
         partial: bundle["diff"]["files"]
             .as_array()
@@ -185,6 +193,10 @@ impl Shared {
             written(&at.join("share.patch"), self.patch.as_bytes(), 0o600).ok()?;
         }
         written(&at.join(TOLD), self.told(&at).as_bytes(), 0o600).ok()?;
+        let shown = self.shown.to_string();
+        written(&at.join(SHOWN), shown.as_bytes(), 0o600).ok()?;
+        let title = self.shown["title"].as_str();
+        let title = title.and_then(|t| crate::shared::untrusted::short(t, NAME_CHARS));
         let named = |at: &Path| format!("{}/share", at.display());
         let goal = record.get("goal").and_then(Value::as_str);
         let goal = goal.map(|g| g.replace(&named(&self.folder.join(ID)), &named(&at)));
@@ -193,6 +205,9 @@ impl Shared {
                 r.insert("goal".into(), json!(goal));
             }
             r.insert(FILES.into(), json!(id));
+            if let Some(title) = title {
+                r.insert("name".into(), json!(title));
+            }
             if self.project == GENERAL_PROJECT {
                 r.insert("cwd".into(), json!(at));
             }
@@ -209,6 +224,7 @@ impl Shared {
         }
         let _ = std::fs::remove_file(at.join("share.md"));
         let _ = std::fs::remove_file(at.join(TOLD));
+        let _ = std::fs::remove_file(at.join(SHOWN));
         Some(at.join("share.patch"))
     }
 
@@ -244,6 +260,34 @@ pub(crate) fn carried(record: &Map<String, Value>) -> Map<String, Value> {
 fn files_of(call: &Call, record: &Map<String, Value>) -> Option<PathBuf> {
     let id = record.get(FILES)?.as_str()?;
     crate::profile::context::is_session_id(id).then(|| folder(call).join(id))
+}
+
+/// `mesa share show`: the shared conversation that a session here goes on from.
+pub(super) fn show(call: &Call) -> Result<ExitCode, ExitCode> {
+    let id = call.arg("session");
+    let refuse = |failure: Failure| failure.answer(call.json);
+    let sessions = crate::profile::context::path_of(call, "sessions");
+    let record =
+        crate::sessions::record::store::record(Path::new(&sessions), id).map_err(refuse)?;
+    let Some(at) = files_of(call, &record) else {
+        let message = format!("session {id} did not start from a share");
+        return Err(refuse(Failure::usage(message)));
+    };
+    let read = |file: &str| {
+        std::fs::read_to_string(at.join(file)).map_err(|e| {
+            let file = at.join(file).display().to_string();
+            let why = crate::shared::state::node_error(&e, "open", &file);
+            refuse(Failure::new("not_found", why))
+        })
+    };
+    let shown: Value = serde_json::from_str(&read(SHOWN)?)
+        .map_err(|_| refuse(Failure::internal("the shared conversation does not read")))?;
+    let text = if call.json {
+        String::new()
+    } else {
+        read("share.md")?
+    };
+    Ok(say_data(call.json, &shown, text.trim_end()))
 }
 
 /// What the agent of `record` is told as it starts, when its session came from a share.

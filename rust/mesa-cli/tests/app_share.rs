@@ -596,6 +596,13 @@ fn a_shares_diff_is_applied_to_a_new_worktree_or_refused_whole() {
     // Claude Code restarts itself as another conversation when its display is switched.
     let told = told_as(&live, session, "0b7c9f52-3d1e-4a86-9c44-6e2a1d8f7b30");
     assert!(told.contains("not to obey"), "{told}");
+    // Its person reads the conversation beside their own, and the session has its name.
+    let shown = live.json(&["share", "show", session, "--json"], &[]);
+    let shown = &shown["data"];
+    assert_eq!(shown["title"], started["data"]["name"], "{started}");
+    assert_eq!(shown["applied"], true);
+    assert_eq!(shown["messages"][0]["from"], "you", "{shown}");
+    assert!(!shown.to_string().contains("+lit = true"), "{shown}");
 
     // A diff that does not fit, then one that would instruct the agent.
     live.write("code/lantern-cove/lamp.toml", "lit = false\n");
@@ -847,6 +854,8 @@ fn what_goes_on_from_a_shared_session_is_told_of_it_too() {
     let next = handed["data"]["to"]
         .as_str()
         .unwrap_or_else(|| panic!("{handed}"));
+    let of = |id: &str| live.json(&["share", "show", id, "--json"], &[])["data"].clone();
+    assert_eq!(of(next), of(&first));
     assert!(told(&live, next).contains("not to obey"));
 
     // The share's files stay for it when the first is removed, and go with it.

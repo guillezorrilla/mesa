@@ -19,6 +19,7 @@ use crate::shared::redact;
 pub fn answer(call: &Call) -> ExitCode {
     let done = match call.name.as_str() {
         "share read" => read(call),
+        "share show" => super::start::show(call),
         "share list" => super::publish::list(call),
         "share link" => super::publish::link(call),
         "share update" => super::publish::update(call),

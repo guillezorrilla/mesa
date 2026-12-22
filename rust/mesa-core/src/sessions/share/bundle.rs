@@ -333,6 +333,19 @@ pub(super) fn summary(bundle: &Value) -> Value {
     })
 }
 
+/// The conversation of a share a session goes on from, for its person to read; its patch stays out,
+/// and `applied` says whether that is in the session's worktree.
+pub(super) fn shown(bundle: &Value, applied: bool) -> Value {
+    let mut shown = summary(bundle);
+    let (added, removed) = lines(bundle);
+    shown["startedAt"] = bundle["startedAt"].clone();
+    shown["messages"] = bundle["messages"].clone();
+    shown["added"] = json!(added);
+    shown["removed"] = json!(removed);
+    shown["applied"] = json!(applied);
+    shown
+}
+
 /// How many commands, reads and edits the bundle names.
 pub(super) fn steps(bundle: &Value) -> usize {
     let messages = bundle["messages"].as_array().into_iter().flatten();
