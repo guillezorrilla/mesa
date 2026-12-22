@@ -85,6 +85,9 @@ The secret can be read out of any release, so it is not a secret to rely on, and
 
 **If Google suspends the client**, the same happens to everyone who uses it. Appeal in the Cloud console, and tell companies that they can switch to a client of their own at once (docs/company-sign-in.md): their people then sign in again. A new client of Mesa's needs a release, and everyone signs in again.
 
+### The privacy policy with the first release that has sign-in
+
+`site/privacy.html` says "Signing in, in a coming version" and "will" under Mesa at a company. With the first release that has `mesa sign-in`, put both of its entries in the present and set the date at the top. The owner approves the text before it merges, as a merge publishes it.
 
 ## Cut a release with CI
 

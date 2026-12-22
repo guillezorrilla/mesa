@@ -1,4 +1,16 @@
 /* Mesa: the layer above the agents. Dark by choice (the product is dark), the mark's orange as the one accent, the app's own screens as the proof. */
+@font-face {
+  font-family: "Geist";
+  src: url("/share/fonts/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/share/fonts/geist-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 :root {
   --bg: #08090b;
   --bg-2: #0d0f12;
@@ -1013,6 +1025,132 @@ section {
   margin-top: 12px;
   color: var(--text-3);
   font-size: 13px;
+}
+
+/* the privacy policy */
+.policy {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 720px);
+  gap: 56px 72px;
+  padding-top: 84px;
+}
+.policy-top {
+  grid-column: 1 / -1;
+  max-width: 760px;
+}
+.policy h1 {
+  font-size: clamp(38px, 5.4vw, 64px);
+  line-height: 1.02;
+}
+.policy-top p:not(.kick) {
+  margin-top: 22px;
+  max-width: 62ch;
+  font-size: 18px;
+  color: var(--text-2);
+}
+.policy-top p.policy-date:not(.kick) {
+  font-size: 14px;
+}
+.policy-index {
+  position: sticky;
+  top: 96px;
+  align-self: start;
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.policy-index a:hover {
+  color: var(--text);
+}
+.policy-body {
+  display: grid;
+  gap: 72px;
+}
+.policy section {
+  padding-top: 0;
+  scroll-margin-top: 96px;
+  color: var(--text-2);
+}
+.policy h2 {
+  margin-bottom: 14px;
+  font-size: 30px;
+  line-height: 1.15;
+  color: var(--text);
+}
+.policy article {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line-2);
+}
+.policy article + p {
+  margin-top: 32px;
+}
+.policy h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font: 600 18px / 1.4 var(--sans);
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.policy h3 span {
+  font: 400 14px / 1.4 var(--sans);
+  letter-spacing: 0;
+  color: var(--accent);
+}
+.policy dl {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 0;
+}
+.policy dl div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 16px;
+}
+.policy dt {
+  font-size: 14px;
+  line-height: 26px;
+  color: var(--text);
+}
+.policy dd {
+  margin: 0;
+}
+.policy ul {
+  display: grid;
+  gap: 14px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.policy li b {
+  font-weight: 500;
+  color: var(--text);
+}
+.policy section a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 860px) {
+  .policy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    padding-top: 48px;
+  }
+  .policy-index {
+    position: static;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .policy dl div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 
 footer {

@@ -137,7 +137,7 @@ a.btn {
   color: var(--quiet);
 }
 .notice .btn {
-  margin-top: 28px;
+  margin: 28px 4px 0;
 }
 .notice h1 {
   margin-bottom: 12px;
