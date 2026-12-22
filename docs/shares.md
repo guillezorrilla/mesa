@@ -4,10 +4,10 @@ Sealed shares (ADR-0041) live in the D1 database `mesa-shares`, reached only thr
 
 ## Go live
 
-Nothing here is deployed yet: until it is, `mesa share` says that Mesa's store is not open, and `mesa share --out` works. The Cloudflare account must be on **Workers Free**, which fails and never charges. Check that first (Workers & Pages > Plans); on Workers Paid, stop: ADR-0041 needs deciding again. Then, from `apps/broker`, in this order:
+Done on 2026-12-21, on Workers Free; these are the steps to do it again on another account. The Cloudflare account must be on **Workers Free**, which fails and never charges. Check that first (Workers & Pages > Plans); on Workers Paid, stop: ADR-0041 needs deciding again. Then, from `apps/broker`, in this order:
 
 1. `pnpm exec wrangler d1 create mesa-shares`. It prints a database id.
-2. In `wrangler.toml`, uncomment the `SHARES` database at the end and put that id in it.
+2. In `wrangler.toml`, put that id in the `SHARES` database at the end.
 3. `pnpm exec wrangler d1 migrations apply mesa-shares --remote`.
 4. `openssl rand -hex 32 | pnpm exec wrangler secret put SHARES_ADDRESS_KEY`. Nobody needs to keep a copy.
 5. `pnpm exec wrangler secret put SHARES_ADMIN_TOKEN`, a long random value kept in your password manager.
@@ -30,7 +30,7 @@ A deploy with an id that does not exist fails whole and leaves the running broke
 
 ```sh
 B=https://mesa-broker.guillecoto94.workers.dev
-head -c 1000000 /dev/urandom > /tmp/cap.bin
+head -c 500000 /dev/urandom > /tmp/cap.bin
 pnpm exec wrangler tail --format json > /tmp/tail.json &   # leave it running; stop it at the end
 curl -s -X POST --data-binary @/tmp/cap.bin "$B/shares?days=1"          # gives id and ownerToken
 for i in $(seq 10); do curl -s -o /tmp/back.bin "$B/shares/<id>"; done

@@ -1,7 +1,7 @@
 // A share fetched and opened in the browser: Web Crypto and the browser's gunzip, no code of ours.
 
 /** core's SEALED_MAX and UNPACKED_MAX (rust/mesa-core/src/sessions/share/seal.rs). */
-const SEALED_MAX = 1_000_000;
+const SEALED_MAX = 500_000;
 const UNPACKED_MAX = 20_000_000;
 const AAD = new TextEncoder().encode('mesa-share-v1');
 const VERSION = 1;
