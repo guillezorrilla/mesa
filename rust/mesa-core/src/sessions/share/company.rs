@@ -1,5 +1,5 @@
-//! What the company says of sharing (ADR-0043): whether a session may be shared, and which store its
-//! share may be in.
+//! What the company says of sharing (ADR-0043): which store a share may be in, and which of those made
+//! before its rules it would refuse now.
 
 use serde_json::{Value, json};
 
@@ -8,20 +8,6 @@ use super::kept;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::managed::{self, rules};
-
-/// Refuses to share a session at all.
-pub(super) fn may_share() -> Result<(), Failure> {
-    let key = "sharing.audience";
-    rules::on("sharing.enabled")?;
-    // Until Mesa can seal a share for the company alone, none is made.
-    match managed::current()?.is_some_and(|m| m.only(key) == "company") {
-        true => Err(rules::blocked(
-            key,
-            "A share that anyone with its link can read is not allowed",
-        )),
-        false => Ok(()),
-    }
-}
 
 /// Refuses the person's `own` bucket, or Mesa's store, when the company chose the other.
 pub(super) fn may_use(own: bool) -> Result<(), Failure> {
@@ -71,7 +57,8 @@ pub(super) fn may_fill(given: &Bucket) -> Result<(), Failure> {
 
 /// Refuses new bytes for `share`, one already made: the rules came after it.
 pub(super) fn may_keep(share: &Value) -> Result<(), Failure> {
-    may_share()?;
+    rules::on("sharing.enabled")?;
+    super::audience::may_keep(share)?;
     may_use(kept::is_own(share))?;
     match Bucket::of(&share["bucket"]) {
         Some(bucket) => may_fill(&bucket),

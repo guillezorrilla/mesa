@@ -8,6 +8,7 @@ import { TourReturn } from '@/features/bots/tour/TourReturn';
 import { BotsTourContext, useBotsTour } from '@/features/bots/tour/useBotsTour';
 import { BotsContext, useBots } from '@/features/bots/useBots';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
+import { JoinLibraryDialog } from '@/features/library/JoinLibraryDialog';
 import { useLibraryTaking } from '@/features/library/useLibraryTaking';
 import { useNativeNotifications } from '@/features/notifications/useNativeNotifications';
 import { useVisualAlert } from '@/features/notifications/useVisualAlert';
@@ -97,6 +98,8 @@ function AppShell() {
   const [cloneLink, setCloneLink] = useState<{ url: string; request: number }>();
   /** The share a new session starts from: its link, empty until pasted. */
   const [shareLink, setShareLink] = useState<string>();
+  /** The company library a link invites to. */
+  const [invitation, setInvitation] = useState<string>();
   const [projectAdd, setProjectAdd] = useState<ProjectAddRequest>();
   const [openTab, setOpenTab] = useState<{ tab: SidebarTabId; at: number }>();
   const openSidebarTab = (tab: SidebarTabId) => setOpenTab({ tab, at: Date.now() });
@@ -226,7 +229,12 @@ function AppShell() {
       if (shareLink === undefined) setShareLink((open) => open ?? link);
       else toast('Close the share that is open, then open the link again.');
     },
+    library: (link) => {
+      if (invitation === undefined) setInvitation((open) => open ?? link);
+      else toast('Close the invitation that is open, then open the link again.');
+    },
     profileChanged: () => {
+      setInvitation(undefined);
       setShareLink(undefined);
       setView((current) => (current.kind === 'session' ? { kind: 'sessions' } : current));
     },
@@ -460,6 +468,13 @@ function AppShell() {
                     setShareLink(undefined);
                     navigateLatest({ kind: 'session', id });
                   }}
+                />
+              )}
+              {invitation !== undefined && (
+                <JoinLibraryDialog
+                  invitation={invitation}
+                  onCancel={() => setInvitation(undefined)}
+                  onJoined={() => setInvitation(undefined)}
                 />
               )}
               {projectAdd && (

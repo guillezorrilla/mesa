@@ -119,6 +119,11 @@ impl Place {
         self.page("/settings/access")
     }
 
+    /// Where its rules for the main branch are set.
+    pub fn rules_page(&self) -> String {
+        self.page("/settings/rules")
+    }
+
     /// The page of the pull request `number`.
     pub fn pull_page(&self, number: u64) -> String {
         self.page(&format!("/pull/{number}"))

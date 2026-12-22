@@ -28,6 +28,7 @@ export type SettingsCategory =
   | 'connections'
   | 'phone'
   | 'sharing'
+  | 'library'
   | 'decisions'
   | 'advanced';
 
@@ -148,6 +149,12 @@ export const CATEGORIES: {
       ['store', 'Store'],
       ['shares', 'Shared sessions'],
     ],
+  },
+  {
+    id: 'library',
+    label: 'Company library',
+    icon: Building2,
+    sections: [['library', 'Shared skills']],
   },
   {
     id: 'decisions',

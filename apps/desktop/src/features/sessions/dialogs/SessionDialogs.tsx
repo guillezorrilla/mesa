@@ -1,4 +1,5 @@
 import type { Agent, GuardrailCheck, ManagedRow, SessionImage, TreeRow } from '@mesa/core';
+import type { Company } from '@/features/organization/company';
 import { ShareDialog } from '../share/ShareDialog';
 import type { SessionCommands } from '../useSessionCommands';
 import { ArchiveDialog } from './ArchiveDialog';
@@ -51,6 +52,7 @@ export function SessionDialogs({
   acting,
   commands,
   sharingOff,
+  company,
   onShared,
   onSend,
   onClose,
@@ -62,6 +64,7 @@ export function SessionDialogs({
   commands: SessionCommands;
   /** Why a session may not be shared, if it may not. */
   sharingOff: (row: TreeRow) => string | undefined;
+  company?: Company;
   /** After a share is made, updated or removed. */
   onShared: () => void;
   /** Sends the guardrail's prompt again, past its ask. */
@@ -116,6 +119,7 @@ export function SessionDialogs({
         <ShareDialog
           row={dialog.row}
           off={sharingOff(dialog.row as TreeRow)}
+          company={company}
           onChanged={onShared}
           onClose={onClose}
         />

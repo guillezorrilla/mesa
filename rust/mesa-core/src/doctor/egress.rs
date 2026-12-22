@@ -75,10 +75,6 @@ fn mesas(config: &Value) -> Vec<Row<'static>> {
         let managed = managed::current().ok().flatten();
         managed.is_some_and(|m| m.profile("sharing.store").is_some_and(|s| s == store))
     };
-    let none_made = managed::current()
-        .ok()
-        .flatten()
-        .is_some_and(|m| m.only("sharing.audience") == "company");
     let text = |key: &str| sharing["bucket"][key].as_str().unwrap_or_default();
     let bucket = format!("{}/{}", text("endpoint"), text("bucket"));
     let row = |what: &str, to: Option<String>, keys| Row {
@@ -119,24 +115,13 @@ fn mesas(config: &Value) -> Vec<Row<'static>> {
         ),
         row(
             "Shares in Mesa's store",
-            (shares && !none_made && !forced("own")).then(|| broker.clone()),
-            &[
-                "broker.url",
-                "sharing.enabled",
-                "sharing.store",
-                "sharing.audience",
-            ],
+            (shares && !forced("own")).then(|| broker.clone()),
+            &["broker.url", "sharing.enabled", "sharing.store"],
         ),
         row(
             "Shares in a bucket of your own",
-            (shares && !none_made && !forced("mesa") && (own || sharing["bucket"].is_object()))
-                .then_some(bucket),
-            &[
-                "sharing.enabled",
-                "sharing.store",
-                "sharing.bucket",
-                "sharing.audience",
-            ],
+            (shares && !forced("mesa") && (own || sharing["bucket"].is_object())).then_some(bucket),
+            &["sharing.enabled", "sharing.store", "sharing.bucket"],
         ),
         row(
             "Setting up a bucket of your own",

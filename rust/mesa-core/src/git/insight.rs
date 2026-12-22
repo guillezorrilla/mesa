@@ -54,7 +54,8 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
     let recent: Vec<Value> = match status["branch"].as_str() {
         None => Vec::new(),
         Some(branch) => {
-            let graph = match crate::git::command::graph(json!({"path": root}), Some(branch))? {
+            let graph = match crate::git::command::graph(json!({"path": root}), Some(branch), None)?
+            {
                 Ok(graph) => graph,
                 Err((code, message)) => {
                     return Some(crate::cli::output::fail(json, code, &message));

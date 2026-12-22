@@ -95,12 +95,6 @@ fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
     if crate::audit::who::unfilled(person) {
         said.push("org.person was not filled in, so it names no person".to_owned());
     }
-    // A key whose form is known here and which nothing reads yet: a company must not believe otherwise.
-    if managed.sets("sharing.audience") {
-        let what =
-            "this version makes no share at all, as it cannot seal one for the company alone";
-        said.push(format!("sharing.audience: {what}"));
-    }
     said.extend(crate::signin::warnings(managed));
     said.extend(crate::audit::status::warnings(call, managed));
     said

@@ -11,6 +11,9 @@ type Holds = {
   removed: number | null;
 };
 
+/** Who can open a share: anyone with its link, or the people of the company alone. */
+export type ShareAudience = 'link' | 'company';
+
 /** What would leave this Mac, asked before a person says yes (the refusal's `details`). */
 export type SharePreview = Holds & {
   reason: 'not_agreed';
@@ -29,6 +32,7 @@ export type SharePreview = Holds & {
   withoutDiff?: string;
   /** It goes to the person's own bucket. */
   own: boolean;
+  audience: ShareAudience;
   days: number;
 };
 
@@ -40,6 +44,7 @@ export type ShareRow = Holds & {
   expiresAt: string;
   store: string;
   own: boolean;
+  audience: ShareAudience;
   /** Its link opens nothing any more; in the person's bucket the file is still there. */
   ended: boolean;
   diff: boolean | null;

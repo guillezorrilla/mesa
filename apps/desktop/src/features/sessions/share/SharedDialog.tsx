@@ -14,14 +14,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { Company } from '@/features/organization/company';
 import { usePlatform } from '@/lib/MesaRoot';
 import { useCall } from '@/lib/useCommand';
-import { day, shareError, until } from './shareWords';
+import { day, readers, shareError, until } from './shareWords';
 import { previewOf } from './useSharePreview';
 
 /** A shared session: its link with Copy, what it holds, Update and Stop sharing. */
 export function SharedDialog(props: {
   share: ShareRow;
+  company?: Company;
   /** Why this session may not be shared any more: no Update then. */
   off?: string;
   onChanged: () => Promise<void>;
@@ -78,7 +80,7 @@ export function SharedDialog(props: {
         <DialogHeader>
           <DialogTitle>Shared session</DialogTitle>
           <DialogDescription>
-            Anyone with the link can read it until {day(share.expiresAt)}.
+            {readers(share.audience, props.company)} can read it until {day(share.expiresAt)}.
           </DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">

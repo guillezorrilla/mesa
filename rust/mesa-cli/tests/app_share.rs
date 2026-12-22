@@ -402,3 +402,31 @@ fn a_store_that_refuses_leaves_nothing_shared() {
     );
     assert!(store.state.lock().unwrap().shares.is_empty());
 }
+
+#[test]
+fn a_shares_id_that_starts_with_a_dash_is_no_option() {
+    let live = Live::new();
+    conversation(&live);
+    let store = Store::new(&live);
+    let shares = "keychain/mesa.default.shares.shares";
+    let made = store.shared(&live, &[]);
+    let id = made["id"].as_str().unwrap();
+    for start in ["-", "--"] {
+        let dashed = format!("{start}{}", &id[start.len()..]);
+        live.write(shares, &live.read(shares).replace(id, &dashed));
+        let args = ["share", "link", &dashed, "--json"];
+        let link = live.said(&args, "", &store.env());
+        let url = link["data"]["url"].as_str().unwrap_or_default();
+        assert!(url.contains(&dashed), "{link}");
+        live.write(shares, &live.read(shares).replace(&dashed, id));
+    }
+    let dashed = format!("-{}", &id[1..]);
+    live.write(shares, &live.read(shares).replace(id, &dashed));
+    let args = ["share", "remove", "--json", &dashed];
+    let removed = live.said(&args, "", &store.env());
+    assert_eq!(removed["data"]["id"], *dashed, "{removed}");
+    // What is no share's id is still an option Mesa does not know.
+    let said = live.said(&["share", "remove", "-x", "--json"], "", &store.env());
+    let message = said["error"]["message"].as_str().unwrap();
+    assert!(message.contains("Unknown option"), "{said}");
+}

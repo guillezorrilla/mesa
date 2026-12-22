@@ -189,11 +189,15 @@ fn is_https(text: &str) -> bool {
 }
 
 fn is_company_key(text: &str) -> bool {
-    let plain = text.strip_suffix('=').filter(|_| text.len() == 44);
-    let url_safe = plain.map(|key| key.replace('+', "-").replace('/', "_"));
-    url_safe
-        .and_then(|key| crate::shared::base64url::decode(&key))
-        .is_some_and(|key| key.len() == 32)
+    company_key(text).is_some()
+}
+
+/// The 32 bytes of one of `sharing.companyKeys`.
+pub(crate) fn company_key(text: &str) -> Option<[u8; 32]> {
+    let plain = text.strip_suffix('=').filter(|_| text.len() == 44)?;
+    let url_safe = plain.replace('+', "-").replace('/', "_");
+    let key = crate::shared::base64url::decode(&url_safe)?;
+    key.try_into().ok()
 }
 
 /// Whether `dotted` is `of` or inside it.

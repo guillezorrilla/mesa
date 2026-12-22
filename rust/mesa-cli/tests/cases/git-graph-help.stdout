@@ -5,6 +5,7 @@ Show up to 100 commits in all local branches or one selected branch
 Flags:
   --checkout <string>  Select a linked worktree path
   --branch <string>    Filter to one local branch
+  --path <string>      Only commits that changed this file, a path in the project
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
