@@ -11,7 +11,7 @@ use crate::library::desk::{Desk, Standing, failed};
 use crate::library::host_proposals::Pull;
 use crate::library::repo::APPROVED;
 use crate::library::review::Review;
-use crate::library::roles;
+use crate::library::roles::{self, Part, Right};
 use crate::library::staff::Said;
 
 /// The open proposals, and the merged one that waits for a signature.
@@ -23,7 +23,7 @@ pub fn waiting(desk: &Desk, at: &Standing) -> Result<Vec<Pull>, Failure> {
         .commits(Some(&at.commit), &main)
         .unwrap_or_default();
     if let Some(newest) = unsigned.first()
-        && let Some(number) = desk.at.brought(&newest.id)
+        && let Some(number) = desk.at.pull_with(&newest.id)
         && let Ok(pull) = desk.at.pull(number)
     {
         pulls.insert(0, pull);
@@ -65,11 +65,11 @@ fn number(call: &Call) -> Result<u64, Failure> {
 fn read(call: &Call, desk: &Desk, at: &Standing) -> Result<Review, Failure> {
     let number = number(call)?;
     let pull = desk.at.pull(number).map_err(failed)?;
-    if !pull.open && !pull.merged {
+    if !pull.open && pull.merged.is_none() {
         return Err(Failure::usage(format!("proposal {number} is closed")));
     }
-    let main = desk.repo.main().unwrap_or_default();
-    if pull.merged && main == at.commit {
+    let signed = |commit: &String| desk.repo.follows(commit, &at.commit);
+    if pull.merged.as_ref().is_some_and(signed) {
         let message = format!("proposal {number} was approved already");
         return Err(Failure::usage(message));
     }
@@ -101,34 +101,30 @@ pub fn approve(call: &Call) -> Said {
         );
         return Err(Failure::usage(message));
     }
-    let commit = if review.pull.merged {
+    let commit = if review.pull.merged.is_some() {
         review.commit.clone()
     } else {
         merged(&desk, &review)?
     };
     // As every Mac will ask of the mark, before it is made.
-    let unsigned = |why: String| {
-        let message = format!(
-            "proposal {number} is merged at GitHub and reaches no Mac, as it is not signed: {why}. Look at it again with mesa library proposal {number}."
-        );
-        Failure::new("not_signed", message)
-    };
-    let last = (at.number, at.commit.as_str());
-    let checks = desk.checks(&at.shipped);
-    checks
-        .judged(last, &at.ledger, at.next, (&commit, "Yes\n"), me)
-        .map_err(unsigned)?;
-    desk.mark(&format!("{APPROVED}{}", at.next), &commit, "Yes\n")
-        .map_err(|failure| unsigned(failure.message))?;
-    let state = crate::library::take::take(call)?;
-    if state.version.number < at.next {
-        let why: Vec<String> = state.refused.iter().map(|r| r.words()).collect();
-        let message = format!(
-            "it was signed, and this Mac did not take it: {}",
-            why.join("; ")
-        );
-        return Err(Failure::internal(message));
+    desk.checks(&at.shipped)
+        .judged(at.last(), &at.ledger, at.next, (&commit, check::YES), me)
+        .map_err(|why| unsigned(number, &why))?;
+    let marked = desk.mark(&format!("{APPROVED}{}", at.next), &commit, check::YES);
+    if let Err(failure) = marked {
+        let took = crate::library::take::take(call);
+        let other = took.is_ok_and(|state| desk.repo.follows(&commit, &state.version.commit));
+        return Err(if other {
+            let message = format!("someone else approved proposal {number} in the same moment");
+            Failure::usage(message)
+        } else {
+            unsigned(number, &failure.message)
+        });
     }
+    crate::library::take::taken(call, at.next)?;
+    let data = json!({"proposal": number, "items": items(&review.paths)});
+    let mark = format!("{APPROVED}{}", at.next);
+    crate::library::audit::done(call, "library.version_approved", &mark, data);
     let text = format!(
         "approved: {}. It is version {}, and every Mac takes it by itself.",
         review.title, at.next
@@ -139,17 +135,25 @@ pub fn approve(call: &Call) -> Said {
     ))
 }
 
+fn unsigned(number: u64, why: &str) -> Failure {
+    let message = format!(
+        "proposal {number} is merged at GitHub and reaches no Mac, as it is not signed: {why}. Look at it again with mesa library proposal {number}."
+    );
+    Failure::new("not_signed", message)
+}
+
 /// The commit the host made of `review`: the very change that was read, right after the main branch it
 /// was read with.
 fn merged(desk: &Desk, review: &Review) -> Result<String, Failure> {
-    let commit = desk.at.merge(&review.pull).map_err(failed)?;
-    let odd = |why: &str| {
+    let number = review.pull.number;
+    let commit = desk.at.merge(&review.pull).map_err(|refusal| {
         let message = format!(
-            "proposal {0} is merged at GitHub and not signed: {why}. Look at it again with mesa library proposal {0}.",
-            review.pull.number
+            "GitHub did not merge proposal {number}, and it reached no Mac: {}. Look at it again with mesa library proposal {number}.",
+            refusal.said
         );
-        Failure::new("not_signed", message)
-    };
+        Failure::new("not_merged", message)
+    })?;
+    let odd = |why: &str| unsigned(number, why);
     desk.repo.fetch(&desk.state.url).map_err(|why| odd(&why))?;
     let repo = &desk.repo;
     let after = repo
@@ -182,7 +186,10 @@ pub fn send_back(call: &Call) -> Said {
     let number = number(call)?;
     let pull = desk.at.pull(number).map_err(failed)?;
     if !pull.open {
-        return Err(Failure::usage(format!("proposal {number} is not open")));
+        let message = format!(
+            "proposal {number} is not open. What is merged can no longer be sent back: a new proposal can take it out"
+        );
+        return Err(Failure::usage(message));
     }
     // One that no Mac would take can be sent back too, so its files say who may.
     let head = desk
@@ -194,17 +201,36 @@ pub fn send_back(call: &Call) -> Said {
         let before = desk.repo.tree(commit.parents.first()?).ok()?;
         Some(check::differing(&before, &desk.repo.tree(&head).ok()?))
     });
-    let mut rights = paths.iter().flatten().map(|p| roles::needed(p));
-    let odd = || rights.clone().any(|r| r.is_none());
-    let right = if paths.is_none() || odd() {
-        Some(roles::Right::Settings)
-    } else {
-        rights.find(|r| r.is_some_and(|r| !me.may(r))).flatten()
-    };
-    if let Some(right) = right.filter(|r| !me.may(*r)) {
-        return Err(Failure::usage(roles::refusal(right)));
+    if !check::approves(me) {
+        let right = Right::Approve(Part::Skills);
+        let why = check::allowed(me, "skills/").err();
+        return Err(Failure::usage(why.unwrap_or(roles::refusal(right))));
+    }
+    for path in paths
+        .iter()
+        .flatten()
+        .filter(|p| roles::needed(p).is_some())
+    {
+        check::allowed(me, path).map_err(Failure::usage)?;
     }
     desk.at.send_back(&pull, why).map_err(failed)?;
+    let data = json!({"items": items(&paths.clone().unwrap_or_default())});
+    crate::library::audit::done(
+        call,
+        "library.sent_back",
+        &format!("proposal-{number}"),
+        data,
+    );
     let text = format!("proposal {number} went back to its author, with your sentence");
     Ok((json!({"number": number, "why": why}), text))
+}
+
+/// What `paths` are parts of, each once.
+fn items(paths: &[String]) -> Vec<&str> {
+    let mut items: Vec<&str> = paths
+        .iter()
+        .map(|p| crate::library::ledger::item(p))
+        .collect();
+    items.dedup();
+    items
 }

@@ -112,6 +112,8 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
             place.save(&state)
         })??;
         data["state"] = json!(state);
+        let repository = format!("{}/{}", at.owner, at.name);
+        crate::library::audit::done(call, "library.joined", &repository, json!({"start": state.start}));
         Ok((data, format!("joined {about}")))
     });
     let _ = remove(&trial.dir);

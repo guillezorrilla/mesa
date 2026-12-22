@@ -183,6 +183,9 @@ fn remove(call: &Call, desk: &Desk) -> Said {
             "the owner cannot be removed; hand the ownership on first, with mesa library owner",
         ));
     }
+    desk.allowed(desk.with(&person.id, |_| None))
+        .map_err(Failure::usage)?;
+    desk.none_unsigned(call, &person)?;
     let told = desk.change(call, desk.with(&person.id, |_| None))?;
     let (host, problem) = at_host(desk, desk.at.keep_out(&person));
     let also = [

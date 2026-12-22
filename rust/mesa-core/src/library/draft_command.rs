@@ -105,6 +105,10 @@ fn holds(repo: &Repo, state: &State, name: &str, mine: &[File]) -> Result<(), Fa
 pub fn change(call: &Call) -> Said {
     let name = skill(call)?;
     let from = call.values.value("from");
+    let older = crate::library::take_back::version(call, "at")?;
+    if from.is_some() && older.is_some() {
+        return Err(Failure::usage("give --from or --at, not both"));
+    }
     let person = crate::profile::context::window_id().is_none();
     let place = Place::here(call);
     let repo = copy(&place)?;
@@ -119,17 +123,18 @@ pub fn change(call: &Call) -> Said {
             return Err(Failure::usage(message));
         }
         let shared = draft::shared(&repo, &state, name)?;
-        if shared.is_empty() && old.is_none() && from.is_none() {
+        if shared.is_empty() && old.is_none() && from.is_none() && older.is_none() {
             let message = format!(
                 "{} has no Skill {name}; give the folder of a new one with --from",
                 state.name
             );
             return Err(Failure::new("not_found", message));
         }
-        let mine = match (from, &old) {
-            (Some(dir), _) => folder::read(std::path::Path::new(dir))?,
-            (None, Some(_)) => folder::read(&drafts.text(name))?,
-            (None, None) => shared.clone(),
+        let mine = match (from, older, &old) {
+            (Some(dir), ..) => folder::read(std::path::Path::new(dir))?,
+            (_, Some(number), _) => draft::earlier(&repo, &state, number, name)?,
+            (_, _, Some(_)) => folder::read(&drafts.text(name))?,
+            _ => shared.clone(),
         };
         holds(&repo, &state, name, &mine)?;
         let draft = Draft {
@@ -137,7 +142,7 @@ pub fn change(call: &Call) -> Said {
             used: person,
             sent: old.as_ref().and_then(|d| d.sent),
         };
-        if from.is_some() || old.is_none() {
+        if from.is_some() || older.is_some() || old.is_none() {
             drafts.put(&draft, &shared, &mine)?;
         }
         if person {

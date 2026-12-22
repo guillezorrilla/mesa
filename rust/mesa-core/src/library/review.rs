@@ -13,6 +13,7 @@ use crate::library::ledger::item;
 use crate::library::people::Person;
 use crate::library::proposal::Proposal;
 use crate::library::repo::Entry;
+use crate::shared::untrusted::seen;
 
 pub struct Review {
     pub pull: Pull,
@@ -54,7 +55,7 @@ impl Review {
         let proposal = Proposal::read(repo, start, parent, &head)?;
         let checks = desk.checks(&at.shipped);
         let author = checks.proposer(&proposal, at.next)?.clone();
-        let commit = if pull.merged {
+        let commit = if pull.merged.is_some() {
             main.clone()
         } else {
             onto_main(desk, (parent, &head), &main)?
@@ -73,10 +74,9 @@ impl Review {
         // From what the Macs use, where an older text may be held, and not from what main has.
         let used = of(at.ledger.files(repo, &at.commit)?);
         let me = desk.roster.at(at.next).iter().find(|p| p.id == desk.me.id);
-        let last = (at.number, at.commit.as_str());
         let judged = match me {
             None => Err("you are not one of the library's people".to_owned()),
-            Some(me) => checks.judged(last, &at.ledger, at.next, (&commit, "Yes\n"), me),
+            Some(me) => checks.judged(at.last(), &at.ledger, at.next, (&commit, check::YES), me),
         };
         let stays = match &judged {
             Err(_) => Vec::new(),
@@ -94,15 +94,15 @@ impl Review {
             .split_once("\n\n")
             .unwrap_or((&proposal.message, ""));
         Ok(Review {
-            title: crate::shared::untrusted::clean(title),
-            why: crate::shared::untrusted::typeable(why),
+            title: seen(title),
+            why: why.split('\n').map(seen).collect::<Vec<_>>().join("\n"),
             before: used,
             after: of(after),
             earlier: repo
                 .commits(Some(&at.commit), &main)
                 .unwrap_or_default()
                 .len()
-                - usize::from(pull.merged && main != at.commit),
+                - usize::from(pull.merged.is_some() && main != at.commit),
             refused: judged.err(),
             pull,
             main,
@@ -122,7 +122,7 @@ impl Review {
             "number": self.pull.number, "title": self.title, "why": self.why,
             "author": self.author.login, "mine": self.author.id == desk.me.id,
             "confirmed": self.author.unconfirmed.is_empty(),
-            "paths": self.paths, "merged": self.pull.merged, "stays": self.stays, "earlier": self.earlier,
+            "paths": self.paths, "merged": self.pull.merged.is_some(), "stays": self.stays, "earlier": self.earlier,
             "may": self.refused.is_none(), "refused": self.refused,
         })
     }
@@ -166,7 +166,7 @@ impl Review {
         } else {
             ", who is not confirmed yet"
         };
-        let merged = if self.pull.merged {
+        let merged = if self.pull.merged.is_some() {
             " It is merged, and reaches no Mac until someone signs it."
         } else {
             ""

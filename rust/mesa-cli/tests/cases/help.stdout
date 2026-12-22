@@ -364,6 +364,8 @@ Commands:
   library proposal <number>                  Show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
   library approve <number>                   Approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
   library send-back <number>                 Send a change back to its author with a sentence
+  library history [skill]                    List every version of the library, or of one Skill, with who wrote and who approved it, and each change of roles
+  library take-back <skill>                  Take a Skill back to an earlier approved version, alone and with one touch, on every Mac; without --seen it only shows the difference
   library start <company>                    Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that
   library people                             Show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
   library invite <login>                     Add a GitHub account to the library and make the link they join with; they can read everything in it

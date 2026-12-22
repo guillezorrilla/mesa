@@ -307,6 +307,7 @@ case "$*" in
   *' -K '*) echo handle > id_ecdsa_sk_rk_mesa; cp "$D/touch.pub" id_ecdsa_sk_rk_mesa.pub ;;
   '-Y sign '*) cat > "$D/text"
     [ -f "$D/no-touch" ] && exit 255
+    [ -f "$D/on-sign" ] && sh "$D/on-sign"
     MESA_FAKE_SIGN="$D" MESA_FAKE_NAMESPACE="$4" '[exe]' --exact common::company::signs_as_ssh_keygen >/dev/null 2>&1
     cat "$D/signature" ;;
 esac
@@ -370,6 +371,13 @@ impl Company {
         std::fs::write(dir.join("touch.pub"), format!("{} ssh:\n", touch.text())).unwrap();
     }
 
+    /// What git at the host does right before it merges (`on-merge`), or before this Mac signs (`on-sign`).
+    pub fn meanwhile(&self, when: &str, git: &str) {
+        let host = self.live.root.join("host.git");
+        let line = format!("git --git-dir '{}' {git}\n", host.display());
+        std::fs::write(self.fakes().join(when), line).unwrap();
+    }
+
     /// The key this Mac already made.
     pub fn has_key(&self, touch: &Touch) {
         let at = |name: &str| format!(".mesa/default/library-key/{name}");
@@ -386,15 +394,20 @@ impl Company {
         std::fs::write(self.fakes().join("keys"), row).unwrap();
     }
 
+    /// The file with the answer to `call`.
+    pub fn answer(&self, call: &str) -> PathBuf {
+        self.fakes().join(named(call))
+    }
+
     pub fn answers(&self, call: &str, text: &str) {
-        std::fs::write(self.fakes().join(named(call)), text).unwrap();
+        std::fs::write(self.answer(call), text).unwrap();
     }
 
     /// `commit` is the open proposal `number` at the host, which rebases it onto main when it is merged.
     pub fn offered(&self, number: u32, commit: &str) {
         let to = format!("{commit}:refs/pull/{number}/head");
         self.git(&["push", "-q", "-f", "origin", &to]);
-        let pull = |state: &str, merged: Value| json!({"number": number, "head": {"sha": commit}, "state": state, "merged_at": merged, "base": {"ref": "main"}});
+        let pull = |state: &str, merged: Value| json!({"number": number, "head": {"sha": commit}, "state": state, "merged_at": merged, "merge_commit_sha": "NEW", "base": {"ref": "main"}});
         let path = format!("repos/lantern-cove/library/pulls/{number}");
         let open = pull("open", Value::Null).to_string();
         self.answers(&format!("GET {path}"), &open);
@@ -404,18 +417,22 @@ impl Company {
         );
         let merged = pull("closed", json!("2026-12-21T10:00:00Z")).to_string();
         let (host, fakes) = (self.live.root.join("host.git"), self.fakes());
+        let hook = fakes.join("on-merge");
         let one = fakes.join(named(&format!("GET {path}")));
         let all = fakes.join(named("GET repos/lantern-cove/library/pulls?per_page=100"));
         let script = format!(
             r#"#!/bin/sh
 export GIT_DIR='{}' GIT_AUTHOR_NAME=Host GIT_AUTHOR_EMAIL=h@x.example GIT_COMMITTER_NAME=Host GIT_COMMITTER_EMAIL=h@x.example
+[ -f '{}' ] && sh '{}'
 tree=$(git merge-tree --write-tree --merge-base={commit}^ main {commit}) || exit 1
 new=$(git log -1 --format=%B {commit} | git commit-tree "$tree" -p main)
 git update-ref refs/heads/main "$new"
-echo '{merged}' > '{}'; : > '{}'
+echo '{merged}' | sed "s/NEW/$new/" > '{}'; : > '{}'
 echo "{{\"sha\": \"$new\", \"merged\": true}}"
 "#,
             host.display(),
+            hook.display(),
+            hook.display(),
             one.display(),
             all.display()
         );

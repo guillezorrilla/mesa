@@ -25,6 +25,11 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             let place = Place::here(call);
             let state = place.require()?;
             place.leave()?;
+            if let Ok(at) = crate::library::host::place(&state.url) {
+                let repository = format!("{}/{}", at.owner, at.name);
+                let data = json!({"start": state.start});
+                crate::library::audit::done(call, "library.left", &repository, data);
+            }
             let text = format!("left {}'s library; its Skills are off", state.name);
             (json!({"left": true, "name": state.name}), text)
         }
@@ -57,6 +62,11 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "library send-back" => {
             person_only("Sending a proposal back")?;
             crate::library::approve::send_back(call)?
+        }
+        "library history" => crate::library::history::history(call)?,
+        "library take-back" => {
+            person_only("Taking a company Skill back")?;
+            crate::library::take_back::take_back(call)?
         }
         "library start" => {
             person_only("Starting a company library")?;

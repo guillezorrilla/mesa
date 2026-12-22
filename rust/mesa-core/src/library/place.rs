@@ -35,7 +35,8 @@ pub struct State {
     /// The marks after the last good ones that were refused, each with why.
     #[serde(default)]
     pub refused: Vec<Refused>,
-    /// The commits of the open proposals this person was told of.
+    /// The commits of the open proposals that were looked at for this person, each with the number of
+    /// the change of roles it was looked at with.
     #[serde(default)]
     pub asked: Vec<String>,
     pub checked_at: String,

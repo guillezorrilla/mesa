@@ -12,6 +12,9 @@ use crate::library::repo::{APPROVED, Commit, Entry, Repo};
 use crate::library::role_marks::Roster;
 use crate::library::roles::{self, PARTS, Right, Role};
 
+/// What an approval says.
+pub const YES: &str = "Yes\n";
+
 /// A version that passed.
 #[derive(Clone)]
 pub struct Good {
@@ -23,6 +26,8 @@ pub struct Good {
     pub author: String,
     /// The approver's name at the host; none for the first version, which the Mac was given.
     pub approver: Option<String>,
+    /// When its approver says they signed it, in seconds.
+    pub at: Option<i64>,
     pub files: Vec<File>,
 }
 
@@ -70,7 +75,7 @@ pub fn first(repo: &Repo, start: &str, shipped: &[String]) -> Result<Good, Strin
 }
 
 /// Whether `person` may approve at least a part.
-fn approves(person: &Person) -> bool {
+pub fn approves(person: &Person) -> bool {
     let part = |part| person.may(Right::Approve(part));
     PARTS.into_iter().any(part)
 }
@@ -140,7 +145,16 @@ impl Checks<'_> {
         if !repo.in_main(mark.commit) {
             return Err("it did not go through the company's repository".into());
         }
-        self.judged(last, ledger, number, (mark.commit, mark.message), by)
+        let judged = self.judged(last, ledger, number, (mark.commit, mark.message), by);
+        judged.map(|(good, ledger)| {
+            (
+                Good {
+                    at: mark.at,
+                    ..good
+                },
+                ledger,
+            )
+        })
     }
 
     /// The version `number` that a mark of `by` on `commit` with `message` makes, or why no Mac takes it:
@@ -281,6 +295,7 @@ fn takes_back(
         title: format!("{name} is back as it was in version {to}"),
         author: String::new(),
         approver: Some(by.login.clone()),
+        at: None,
         files: Vec::new(),
     };
     Ok((good, ledger))
@@ -292,8 +307,14 @@ pub fn allowed(by: &Person, path: &str) -> Result<(), String> {
     if by.may(right) {
         return Ok(());
     }
+    let login = &by.login;
+    if by.role_may(right) {
+        return Err(format!(
+            "{login} is not confirmed yet, and approves nothing until then"
+        ));
+    }
     let why = roles::refusal(right);
-    Err(format!("{} approved {path}, but {why}", by.login))
+    Err(format!("{login} may not approve {path}: {why}"))
 }
 
 /// The paths that differ between two versions, each once and in order: added, changed or gone.
@@ -325,6 +346,7 @@ fn described(number: u32, commit: &Commit) -> Good {
         title: short(&commit.subject),
         author: short(&commit.name),
         approver: None,
+        at: None,
         files: Vec::new(),
     }
 }

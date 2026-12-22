@@ -10,7 +10,7 @@ use crate::library::content::File;
 use crate::library::folder::{self, same, unwritten};
 use crate::library::ledger::item;
 use crate::library::place::{self, Place, State};
-use crate::library::repo::Repo;
+use crate::library::repo::{Entry, Repo};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -30,15 +30,30 @@ pub struct Drafts {
 /// The library's files of the Skill `name` in the version in use, by their paths in its folder. They come
 /// from git and not from the version's folder, which a session on this Mac could write to.
 pub fn shared(repo: &Repo, state: &State, name: &str) -> Result<Vec<File>, Failure> {
-    let unread =
-        |why: String| Failure::internal(format!("the library's {name} does not read: {why}"));
-    let folder = format!("skills/{name}");
-    let mut entries = state
+    let unread = |why: String| unread(name, &why);
+    let entries = state
         .ledger
         .files(repo, &state.version.commit)
         .map_err(unread)?;
+    in_skill(repo, entries, name)
+}
+
+/// The same as the version `number` was approved with, none when there is no such version.
+pub fn earlier(repo: &Repo, state: &State, number: u32, name: &str) -> Result<Vec<File>, Failure> {
+    let commit = state.ledger.commit(number);
+    let entries = commit.map_or(Ok(Vec::new()), |commit| repo.sure_tree(commit));
+    in_skill(repo, entries.map_err(|why| unread(name, &why))?, name)
+}
+
+fn unread(name: &str, why: &str) -> Failure {
+    Failure::internal(format!("the library's {name} does not read: {why}"))
+}
+
+fn in_skill(repo: &Repo, mut entries: Vec<Entry>, name: &str) -> Result<Vec<File>, Failure> {
+    let folder = format!("skills/{name}");
     entries.retain(|e| item(&e.path) == folder);
-    let mut files = repo.files(&entries).ok_or_else(|| unread("git".into()))?;
+    let files = repo.files(&entries);
+    let mut files = files.ok_or_else(|| unread(name, "git has other files under their names"))?;
     for file in &mut files {
         file.path = file.path.split_off(folder.len() + 1);
     }

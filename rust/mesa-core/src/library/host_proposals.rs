@@ -11,10 +11,12 @@ pub struct Pull {
     /// Its newest commit.
     pub head: String,
     pub open: bool,
-    pub merged: bool,
+    /// Its newest commit in the main branch, once it is merged.
+    pub merged: Option<String>,
 }
 
-const ONE: &str = "{number, head: {sha: .head.sha}, state, merged_at, base: {ref: .base.ref}}";
+const ONE: &str =
+    "{number, head: {sha: .head.sha}, state, merged_at, merge_commit_sha, base: {ref: .base.ref}}";
 
 impl Place {
     /// The open ones, the oldest first.
@@ -24,13 +26,25 @@ impl Place {
         Ok(pulls)
     }
 
+    /// The branch `head` asked to be merged: the proposal's number and address.
+    pub fn propose(&self, head: &str, title: &str, why: &str) -> Result<(u64, String), Refusal> {
+        let body = json!({
+            "title": title, "head": head, "base": "main",
+            "body": format!("{why}\n\nApprove this in Mesa: an approval on GitHub alone reaches no Mac."),
+        });
+        let asked = self.asked(&["-X", "POST", &self.path("/pulls")], Some(&body))?;
+        let number = asked["number"].as_u64().ok_or_else(Refusal::unread)?;
+        let url = asked["html_url"].as_str().unwrap_or_default();
+        Ok((number, url.to_owned()))
+    }
+
     pub fn pull(&self, number: u64) -> Result<Pull, Refusal> {
         let pull = self.asked(&[&self.path(&format!("/pulls/{number}"))], None)?;
         read(&pull).ok_or_else(Refusal::unread)
     }
 
     /// The number of the pull request that brought `commit` into the main branch.
-    pub fn brought(&self, commit: &str) -> Option<u64> {
+    pub fn pull_with(&self, commit: &str) -> Option<u64> {
         let pulls = self
             .rows(&format!("commits/{commit}/pulls"), "{number}")
             .ok()?;
@@ -90,6 +104,9 @@ fn read(pull: &Value) -> Option<Pull> {
         number: pull["number"].as_u64()?,
         head: pull["head"]["sha"].as_str()?.into(),
         open: pull["state"] == "open",
-        merged: pull["merged_at"].is_string(),
+        merged: match pull["merged_at"].is_string() {
+            true => Some(pull["merge_commit_sha"].as_str()?.into()),
+            false => None,
+        },
     })
 }

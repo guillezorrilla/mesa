@@ -18,7 +18,7 @@ pub fn look(call: &Call, state: &State) {
     for draft in drafts.all() {
         let Some(number) = draft.sent else { continue };
         let Ok(pull) = at.pull(number) else { continue };
-        if pull.open || pull.merged {
+        if pull.open || pull.merged.is_some() {
             continue;
         }
         let said = at.sent_back(number);
@@ -40,7 +40,9 @@ pub fn look(call: &Call, state: &State) {
 
 fn approvals(call: &Call, state: &State, at: &crate::library::host::Place) -> Option<()> {
     let pulls = at.pulls().ok()?;
-    let open: Vec<String> = pulls.iter().map(|p| p.head.clone()).collect();
+    // With the roles it was looked at with, as this person may have got the right since.
+    let looked = |head: &str| format!("{head} {}", state.roles);
+    let open: Vec<String> = pulls.iter().map(|p| looked(&p.head)).collect();
     if open.iter().all(|head| state.asked.contains(head)) {
         return Some(());
     }
@@ -48,7 +50,7 @@ fn approvals(call: &Call, state: &State, at: &crate::library::host::Place) -> Op
     let standing = desk.standing().ok()?;
     for pull in pulls {
         let head = pull.head.clone();
-        if state.asked.contains(&head) {
+        if state.asked.contains(&looked(&head)) {
             continue;
         }
         if let Ok(review) = Review::read(&desk, &standing, pull)

@@ -77,6 +77,12 @@ impl Ledger {
         }
     }
 
+    /// The commit of the good version `number`.
+    pub fn commit(&self, number: u32) -> Option<&str> {
+        let found = self.versions.iter().find(|(n, _)| *n == number);
+        found.map(|(_, commit)| commit.as_str())
+    }
+
     pub fn has(&self, proposal: &str) -> bool {
         self.proposals.iter().any(|p| p == proposal)
     }
@@ -141,9 +147,9 @@ impl Ledger {
         number: u32,
         (name, to): (&str, u32),
     ) -> Result<Ledger, String> {
-        let older = self.versions.iter().find(|(n, _)| *n == to);
+        let older = self.commit(to);
         let older = older.ok_or("it goes back to a version that was not approved")?;
-        let older = older.1.clone();
+        let older = older.to_owned();
         let now = self.held.get(name).map_or(last, String::as_str).to_owned();
         let tree = repo.tree(&older)?;
         let text = of(&tree, name);

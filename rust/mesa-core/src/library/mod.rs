@@ -2,6 +2,7 @@
 //! joined profile and used only when a version passes every check (docs/spikes/org-repo.md).
 
 pub(crate) mod approve;
+pub(crate) mod audit;
 pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod compare;
@@ -10,6 +11,7 @@ pub(crate) mod desk;
 pub(crate) mod draft;
 pub(crate) mod draft_command;
 pub(crate) mod folder;
+pub(crate) mod history;
 pub(crate) mod host;
 pub(crate) mod host_people;
 pub(crate) mod host_proposals;
@@ -38,3 +40,4 @@ pub(crate) mod staff;
 pub(crate) mod staff_list;
 pub(crate) mod start;
 pub(crate) mod take;
+pub(crate) mod take_back;
