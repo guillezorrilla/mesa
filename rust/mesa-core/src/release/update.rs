@@ -1,8 +1,7 @@
 //! update/service.ts `updateService` and the CLI's commands/update.ts: `update channel` (read or
 //! set through `config.set`), `update check`, `update revoked` and `update install`. The feeds and
 //! revoked.json are read through shared/http.rs (a debug build sends them to MESA_TEST_BASE_URL). The
-//! install ping goes only from the app's own mesa (`ctx.release`), which this front door's original
-//! is not, so none is sent.
+//! install count (installs.rs) goes beside each check.
 
 use std::cmp::Ordering;
 use std::process::ExitCode;
@@ -209,10 +208,12 @@ fn check(call: &Call) -> Result<Value, String> {
     let (found, list) = std::thread::scope(|s| {
         let reads: Vec<_> = feeds.iter().map(|f| s.spawn(move || manifest(f))).collect();
         let list = s.spawn(revocations);
+        let count = s.spawn(|| crate::release::installs::ping(&on));
         let found: Vec<_> = reads
             .into_iter()
             .map(|r| r.join().unwrap_or_else(|_| Err("fetch failed".to_owned())))
             .collect();
+        let _ = count.join();
         (found, list.join().unwrap_or_default())
     });
     let mut releases = Vec::new();
