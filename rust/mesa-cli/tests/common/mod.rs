@@ -506,12 +506,13 @@ fn lay_out_home(home: &Path) {
 
 fn fake_tools(bin: &Path, root: &Path) {
     let refuse = |tool: &str| format!("echo 'fake {tool}: refused in an app case' >&2\nexit 97\n");
-    for tool in REFUSED {
-        script(&bin.join(tool), &refuse(tool));
-    }
-    for (tool, answers) in SCRIPTED {
-        script(&bin.join(tool), &format!("{answers}{}", refuse(tool)));
-    }
+    let program = |tool: &str, body: String| (bin.join(tool), format!("#!/bin/sh\n{body}"));
+    let mut tools: Vec<(PathBuf, String)> = Vec::new();
+    tools.extend(REFUSED.iter().map(|tool| program(tool, refuse(tool))));
+    let scripted = SCRIPTED.iter();
+    tools.extend(
+        scripted.map(|(tool, answers)| program(tool, format!("{answers}{}", refuse(tool)))),
+    );
     for path in READERS {
         let name = Path::new(path).file_name().unwrap();
         std::os::unix::fs::symlink(path, bin.join(name)).unwrap();
@@ -545,7 +546,8 @@ fn fake_tools(bin: &Path, root: &Path) {
             real = real.display(),
         ),
     };
-    script(&bin.join("tmux"), &tmux);
+    tools.push(program("tmux", tmux));
+    programs(&tools);
 }
 
 /// A tool on the test's own PATH (not the case's): git and tmux.
@@ -883,8 +885,20 @@ fn write(path: &Path, text: &str) {
 }
 
 fn script(path: &Path, body: &str) {
-    write(path, &format!("#!/bin/sh\n{body}"));
-    chmod(path, 0o755);
+    programs(&[(path.to_owned(), format!("#!/bin/sh\n{body}"))]);
+}
+
+/// Each file written with its text, to be run. A shell writes them: cases run on threads, and one
+/// that starts a process while this one had such a file open would hand it on, still open for
+/// writing, and Linux runs no file that is ("Text file busy").
+fn programs(files: &[(PathBuf, String)]) {
+    let each = "while [ $# -gt 0 ]; do printf %s \"$2\" > \"$1\" && chmod 755 \"$1\" || exit 1; shift 2; done";
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", each, "sh"]);
+    for (path, text) in files {
+        shell.arg(path).arg(text);
+    }
+    assert!(shell.status().unwrap().success(), "{files:?}");
 }
 
 fn chmod(path: &Path, mode: u32) {
