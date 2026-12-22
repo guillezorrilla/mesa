@@ -173,6 +173,14 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     {
         line.insert("selfReviewed".into(), json!(true));
     }
+    // Read here, as the payload kept is cut: child news waits for the person's answer.
+    if event == "Stop"
+        && payload["last_assistant_message"]
+            .as_str()
+            .is_some_and(crate::hooks::due::asks_person)
+    {
+        line.insert("asksPerson".into(), json!(true));
+    }
     let held = record
         .as_ref()
         .and_then(|r| r["agentSessionId"].as_str())
@@ -269,8 +277,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
             crate::shared::redact::payload(&payload, &home, &secrets, Some(200)),
         );
         let _ = append(&next);
-        instruction =
-            crate::shared::js_json::compact(&json!({"decision": "block", "reason": reason}));
+        instruction = crate::shared::js_json::compact(&continuation(agent, &reason));
     }
     // startAfter, once the event is written; what it prints the agent never reads.
     if let Some((ctx, due)) = plan.queue {
@@ -290,6 +297,16 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         ));
     }
     Ok(said(call, Some(&event), &instruction))
+}
+
+/// The `Stop` answer that has `agent` go on with `words`: Claude Code shows a `block` as "Stop hook
+/// reported a problem" and `additionalContext` as what the hook says; Codex takes only a `block`.
+fn continuation(agent: &str, words: &str) -> Value {
+    if agent == "claude" {
+        json!({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": words}})
+    } else {
+        json!({"decision": "block", "reason": words})
+    }
 }
 
 /// agents/hooks.ts `STOP_CONTINUED`.

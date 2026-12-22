@@ -81,7 +81,20 @@ pub(crate) fn claims_done(reply: &str) -> bool {
                 .any(|w| b[i..].starts_with(w.as_bytes()) && !word(i + w.len()))
             && !negated(&lower[..i])
     });
-    found && !crate::shared::schema::js_trim(reply).ends_with('?')
+    found && !asks_person(reply)
+}
+
+/// Whether a turn's last reply leaves the person a question: its last line with words has a
+/// question mark that ends a word ("Shall we go with A? I would."), so a link's `?a=1` is none.
+pub(crate) fn asks_person(reply: &str) -> bool {
+    let closing = |c: char| "*_`)]\"'\u{201d}\u{2019}.!".contains(c);
+    reply
+        .lines()
+        .rfind(|line| line.contains(char::is_alphanumeric))
+        .is_some_and(|line| {
+            line.split_whitespace()
+                .any(|word| word.trim_end_matches(closing).ends_with('?'))
+        })
 }
 
 /// Whether one of the two words before a DONE word, in its clause, negates it: "isn't done",
@@ -122,7 +135,17 @@ pub(crate) fn queued_after(dir: &Path, id: &str) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::claims_done;
+    use super::{asks_person, claims_done};
+
+    #[test]
+    fn a_question_to_the_person_is_in_the_last_line() {
+        assert!(asks_person("Two ways.\n\n**Shall we go with A?**\n"));
+        assert!(asks_person("Shall we go with A? I would."));
+        assert!(asks_person("Merge it (or wait?)\n---\n"));
+        assert!(!asks_person("Why did it fail? A stale lock.\n\nFixed."));
+        assert!(!asks_person("See https://example.com/tides?day=1"));
+        assert!(!asks_person(""));
+    }
 
     #[test]
     fn a_done_claim_is_a_whole_word_and_no_question() {
