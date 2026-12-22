@@ -5,8 +5,11 @@ use crate::library::repo::{APPROVED, MAIN, MARKS, ROLES, Repo, SETTINGS, number}
 use crate::library::way::Way;
 use crate::shared::process::Ran;
 
-/// gh's sign-in, for a person whose git has none of its own for GitHub.
-const GH: [&str; 2] = [
+/// gh's sign-in and no other: git gives what one helper answered to each of them to keep, so beside
+/// macOS's own helper gh's token would end up in the person's keychain.
+const GH: [&str; 4] = [
+    "-c",
+    "credential.https://github.com.helper=",
     "-c",
     "credential.https://github.com.helper=!gh auth git-credential",
 ];
@@ -21,11 +24,19 @@ fn said(ran: &Ran) -> Result<(), String> {
 }
 
 impl Repo {
+    /// Git at the host with gh's sign-in, else with the one the person's git has of its own.
     fn reach(&self, args: &[&str]) -> Option<Ran> {
         let dir = format!("--git-dir={}", self.dir.display());
-        let all = [&[dir.as_str()], &SETTINGS[..], &GH[..], args].concat();
-        let quiet = [("GIT_TERMINAL_PROMPT", "0")];
-        crate::shared::process::run_input_env("git", &all, 120, b"", &quiet)
+        let run = |sign_in: &[&str]| {
+            let all = [&[dir.as_str()], &SETTINGS[..], sign_in, args].concat();
+            let quiet = [("GIT_TERMINAL_PROMPT", "0")];
+            crate::shared::process::run_input_env("git", &all, 120, b"", &quiet)
+        };
+        let ran = run(&GH)?;
+        if ran.ok {
+            return Some(ran);
+        }
+        Some(run(&[]).filter(|own| own.ok).unwrap_or(ran))
     }
 
     /// The main branch and the marks as `url` has them; git's own words when it cannot be reached.
@@ -67,11 +78,14 @@ impl Repo {
     /// Whether each mark of a kind at `url` is here by its name, so git refused only moved ones.
     fn has_all(&self, url: &str, kind: &str) -> bool {
         let pattern = format!("refs/tags/{kind}*");
-        let list = [&GH[..], &["ls-remote", "--refs", url, &pattern]].concat();
-        let Some(there) = self.text(&list) else {
+        let there = self.reach(&["ls-remote", "--refs", url, &pattern]);
+        let Some(there) = there.filter(|ran| ran.ok) else {
             return false;
         };
-        let names = there.lines().filter_map(|l| l.split_once("\trefs/tags/"));
+        let names = there
+            .stdout
+            .lines()
+            .filter_map(|l| l.split_once("\trefs/tags/"));
         let mut names = names.filter(|(_, name)| number(name, kind).is_some());
         names.all(|(_, name)| {
             let here = format!("{MARKS}{name}");
@@ -109,5 +123,39 @@ impl Repo {
             url,
             &format!(":refs/heads/{name}"),
         ]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gh_s_token_is_given_to_no_other_helper_to_keep() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(crate::shared::state::uuid().unwrap());
+        std::fs::create_dir_all(&dir).unwrap();
+        let kept = dir.join("kept");
+        let helper = format!("!echo \"$1\" >> '{}'; :", kept.display());
+        let approve = |sign_in: &[&str]| {
+            let mut git = std::process::Command::new("git")
+                .args(["-c", &format!("credential.helper={helper}")])
+                .args(sign_in)
+                .args(["credential", "approve"])
+                .env("HOME", &dir)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GH_CONFIG_DIR", &dir)
+                .stdin(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            let sign_in = b"protocol=https\nhost=github.com\nusername=a\npassword=b\n\n";
+            git.stdin.take().unwrap().write_all(sign_in).unwrap();
+            git.wait().unwrap();
+            kept.exists()
+        };
+        assert!(!approve(&GH));
+        assert!(approve(&[]));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

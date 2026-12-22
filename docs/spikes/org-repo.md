@@ -390,6 +390,22 @@ A mistake is mended going forward: Ada approved a Skill with a command in it, an
 
 Before that, the right way in: Ada approved Bo's proposal to become an approver (`approved-6`), and Bo approved a note of Ada's (`approved-7`). A Mac that joined after all this went through all seven versions. With the host gone, a Mac stayed on what it had. A look with nothing new took 0.05 s against the local host.
 
+### The default way on real GitHub
+
+Walked on 2026-12-22 for #1526 with two accounts and two throwaway Macs, in the app where it has a screen: start, invite, propose, approve, merge, arrive.
+
+| Step | What GitHub did |
+|---|---|
+| Start in a free private repository | Made, and joined by a second Mac. The approval rule is refused with a 403, and Mesa says so until there is one. |
+| Merge without an approval, the rule on (public for that moment) | Refused, for the administrator too. The author cannot approve their own. |
+| Approve as the second person, then merge | Arrives on both Macs. The one that looked in the second after the merge was told of no pull request for it, so a Mac now asks again for an hour. |
+| Force push of the main branch to an older version | Both the version in use and its Skills stay; Mesa and `mesa doctor` say why. |
+| Merge a Skill with `allowed-tools` | Refused on the Mac; the last good version stays. |
+
+Git gives what one credential helper answered to every other one to keep, so beside macOS's own helper gh's token was put into the person's keychain. Mesa's git at the library now has gh's helper alone, and the person's own sign-in only when that one fails.
+
+Not proven: Mesa itself making the rule where the plan has it, an organisation, a paid plan, and a person who may only read.
+
 ### On a real GitHub repository
 
 Tried on 2026-12-21 for #1526 on a public repository with two accounts, an administrator and one with write access, with the rules of lock one on and nobody on the bypass list. **Private repositories on a paid plan are not proven**, nor the rights of an organisation: on a free plan GitHub answers 403 for the rules of a private repository, which is also how Mesa can tell.

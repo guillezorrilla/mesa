@@ -185,7 +185,9 @@ fn merged(
         if let (Some(since), Some(merges)) = (&state.version.untold_since, &merges)
             && let Some(good) = merged::told_later(repo, (&state.start, since, &last), merges)
         {
+            let since = untold(&good, true).then(|| since.clone());
             state.version = (&good).into();
+            state.version.untold_since = since;
         }
         return Ok(News::default());
     }
@@ -202,7 +204,7 @@ fn merged(
     let was = state.clone();
     state.ledger = Ledger::start(good.number, &good.commit);
     let paused = used(place, repo, (&was, state), &good)?;
-    if merges.is_none() {
+    if untold(&good, merges.is_some()) {
         state.version.untold_since = Some(last);
     }
     Ok(News {
@@ -210,6 +212,13 @@ fn merged(
         paused,
         ..News::default()
     })
+}
+
+/// Whether the host is asked about `good` again: it did not answer, or named no pull request, which
+/// GitHub does only a moment after the merge. A commit that is an hour old came without one.
+fn untold(good: &Good, answered: bool) -> bool {
+    let hour_ago = crate::shared::state::now_ms() / 1000 - 3600;
+    !answered || good.url.is_none() && good.at.is_some_and(|at| at > hour_ago)
 }
 
 /// The people of the library that starts at `start`, with each change of roles since.
@@ -265,4 +274,28 @@ pub fn doctor(profile_root: &str) -> Option<Value> {
         return Some(row(false, crate::library::start::NO_APPROVAL.into()));
     }
     Some(row(true, String::new()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_host_is_asked_again_while_it_may_not_name_the_pull_request_yet() {
+        let now = crate::shared::state::now_ms() / 1000;
+        let good = |url: Option<&str>, at: i64| Good {
+            url: url.map(str::to_owned),
+            at: Some(at),
+            number: 2,
+            commit: String::new(),
+            title: String::new(),
+            author: String::new(),
+            approver: None,
+            files: Vec::new(),
+        };
+        assert!(untold(&good(None, now), true));
+        assert!(untold(&good(Some("page"), now), false));
+        assert!(!untold(&good(Some("page"), now), true));
+        assert!(!untold(&good(None, now - 7200), true));
+    }
 }
