@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::library::company;
 use crate::library::draft::Drafts;
 use crate::library::draft_command::row;
 use crate::library::host::Host;
@@ -89,6 +90,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         "library leave" => {
             person_only("Leaving a company library")?;
+            company::may_leave(call)?;
             let place = Place::here(call);
             let state = place.require()?;
             place.leave()?;
@@ -136,6 +138,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         "library start" => {
             person_only("Starting a company library")?;
+            company::may_start()?;
             crate::library::start::start(call)?
         }
         "library key" => {
@@ -143,23 +146,44 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             crate::library::key_command::own(call)?
         }
         // The app asks every few minutes in every profile, so none joined is an answer.
-        "library take" if Place::here(call).joined()?.is_none() => none(),
         "library take" => {
-            let state = take(call)?;
-            crate::library::proposal_news::look(call, &state);
-            shown(call, &state)?
+            company::follow(call)?;
+            // From another library than the company's nothing new is taken.
+            if waiting(call)?.is_none() && company::in_use(&Place::here(call))?.is_some() {
+                let state = take(call)?;
+                crate::library::proposal_news::look(call, &state);
+            }
+            now(call)?
         }
-        _ => match Place::here(call).joined()? {
-            Some(state) => shown(call, &state)?,
-            None => none(),
-        },
+        _ => now(call)?,
     };
     Ok(say_data(call.json, &data, &text))
 }
 
-fn none() -> (Value, String) {
-    let text = "this profile has not joined a company library";
-    (json!({"joined": false}), text.to_owned())
+fn waiting(call: &Call) -> Result<Option<String>, Failure> {
+    let profile = crate::profile::context::current(call);
+    company::waiting(&Place::here(call), &profile)
+}
+
+/// The library this profile uses as it is now, or that it uses none.
+fn now(call: &Call) -> Result<(Value, String), Failure> {
+    let decided = company::decides(&crate::profile::context::current(call))?;
+    let (mut data, mut text) = match company::in_use(&Place::here(call))? {
+        Some(state) => shown(call, &state)?,
+        None => {
+            let text = match decided {
+                Some("off") => "company libraries are turned off by your company",
+                _ => "this profile has not joined a company library",
+            };
+            (json!({"joined": false}), text.to_owned())
+        }
+    };
+    data["company"] = json!(decided);
+    if let Some(why) = waiting(call)? {
+        text = format!("{text}\n! not in your company's library yet: {why}");
+        data["waiting"] = json!(why);
+    }
+    Ok((data, text))
 }
 
 fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {

@@ -9,6 +9,7 @@ import { JoinLibraryDialog } from './JoinLibraryDialog';
 const PULL = 'https://github.com/lantern-cove/library/pull/12';
 const library: JoinedLibrary = {
   joined: true,
+  company: null,
   name: 'Lantern Cove',
   url: 'https://github.com/lantern-cove/library',
   host: 'GitHub',
@@ -175,7 +176,7 @@ test('settings keep saying what this Mac refused and that no approval is asked f
 
 test('a library is started at Bitbucket, which says what a person has to set there', async () => {
   const { bridge, calls } = fakeBridge({
-    'library status': () => envelope({ joined: false }),
+    'library status': () => envelope({ joined: false, company: null }),
     'library start': () =>
       envelope({
         host: 'Bitbucket',
@@ -199,6 +200,29 @@ test('a library is started at Bitbucket, which says what a person has to set the
   expect(text()).toContain('Bitbucket does not ask for an approval there');
   expect(text()).toContain('needs the Premium plan');
   expect(text()).toContain('Give them access on Bitbucket');
+});
+
+test('what the company decides of the library is shown and not offered', async () => {
+  const shown = async (status: object) => {
+    const { bridge } = fakeBridge({ 'library status': () => envelope(status) });
+    await renderWithMesa(<LibrarySettingsPanel />, bridge);
+  };
+  await shown({ joined: false, company: 'off' });
+  expect(text()).toContain('Your company turned shared skills off');
+  expect(text()).not.toContain('Start a library');
+
+  await shown({ joined: false, company: 'this-profile', waiting: 'Sign in to GitHub first.' });
+  expect(text()).toContain("not in your company's library yet");
+  expect(text()).toContain('Sign in to GitHub first.');
+  expect(text()).not.toContain('Join your company');
+
+  await shown({ joined: false, company: 'other-profile' });
+  expect(text()).toContain('Join your company');
+  expect(text()).not.toContain('Start a library');
+
+  await shown({ ...library, company: 'this-profile' });
+  expect(text()).toContain('Your company put this profile in its library');
+  expect(text()).not.toContain('Leave...');
 });
 
 test('a copy a session wrote is read before it is used', async () => {

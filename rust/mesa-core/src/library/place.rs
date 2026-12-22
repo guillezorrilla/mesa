@@ -194,6 +194,16 @@ impl Place {
         crate::shared::state::written(&self.state(), format!("{text}\n").as_bytes(), 0o600)
     }
 
+    /// Why the library the company names could not be joined at the last look; joining clears it.
+    pub fn waits(&self, why: &str) -> Result<(), Failure> {
+        let why = crate::shared::untrusted::clean(why);
+        crate::shared::state::written(&self.dir.join("waiting"), why.as_bytes(), 0o600)
+    }
+
+    pub fn waiting(&self) -> Option<String> {
+        std::fs::read_to_string(self.dir.join("waiting")).ok()
+    }
+
     /// `f` while no other process changes this library.
     pub fn alone<R>(&self, f: impl FnOnce() -> R) -> Result<R, Failure> {
         std::fs::create_dir_all(&self.dir).map_err(|e| failed(&e, "mkdir", &self.dir))?;

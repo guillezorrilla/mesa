@@ -10,12 +10,14 @@ import { LibraryAlerts } from '@/features/library/LibraryAlerts';
 import { approvedWords } from '@/features/library/libraryWords';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
+import { SetBy } from '../SetBy';
 import { SettingRow } from '../SettingRow';
 
 /** The library this profile is in: what it has, what is wrong with it, inviting, and leaving. */
 export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: () => void }) {
   const { library } = props;
   const { version, name } = library;
+  const held = library.company === 'this-profile';
   const run = useRun();
   const { acting, act } = useAct();
   const [invited, setInvited] = useState<{ link: string; access: string }>();
@@ -73,12 +75,20 @@ export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: ()
       <SettingRow
         icon={LogOut}
         title={`Leave ${name}`}
-        description="Its skills are off on this Mac. What you proposed stays."
+        description={
+          held
+            ? 'Your company put this profile in its library, and it stays there.'
+            : 'Its skills are off on this Mac. What you proposed stays.'
+        }
         keywords="library leave"
         control={
-          <Button size="sm" variant="outline" onClick={() => setLeaving(true)}>
-            Leave...
-          </Button>
+          held ? (
+            <SetBy value="Always in" />
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => setLeaving(true)}>
+              Leave...
+            </Button>
+          )
         }
       />
       {invited && (

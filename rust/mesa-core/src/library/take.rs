@@ -1,6 +1,8 @@
 //! A joined profile takes the newest approved version by itself: asked by the app every few minutes and
 //! at each session's start, and used only when it passes the checks (check.rs).
 
+use std::path::Path;
+
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
@@ -230,7 +232,7 @@ pub(crate) fn roster(repo: &Repo, start: &str) -> Result<Roster, String> {
 
 /// `take` started beside a session's start, which does not wait for it.
 pub fn beside(profile: &str, profile_root: &str) {
-    if !matches!(Place::of(profile_root).joined(), Ok(Some(_))) {
+    if !crate::library::company::looks(&Place::of(profile_root), profile) {
         return;
     }
     use std::os::unix::process::CommandExt;
@@ -252,7 +254,10 @@ pub fn beside(profile: &str, profile_root: &str) {
 /// The library's row in `mesa doctor`, none for a profile that joined none.
 pub fn doctor(profile_root: &str) -> Option<Value> {
     let row = |ok: bool, hint: String| json!({"name": "company library", "ok": ok, "hint": hint});
-    let state = match Place::of(profile_root).joined() {
+    if let Some(why) = crate::library::company::warning(Path::new(profile_root)) {
+        return Some(row(false, why));
+    }
+    let state = match crate::library::company::in_use(&Place::of(profile_root)) {
         Ok(state) => state?,
         Err(failure) => return Some(row(false, failure.message)),
     };

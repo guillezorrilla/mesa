@@ -3,6 +3,20 @@ import { TriangleAlert } from 'lucide-react';
 import { ExternalLink } from '@/components/ExternalLink';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
+/** Why this profile is not in the library its company names yet. */
+export function WaitingAlert({ why }: { why: string | undefined }) {
+  if (!why) return null;
+  return (
+    <Alert className="[&>svg]:text-state-waiting" data-testid="library-waiting">
+      <TriangleAlert aria-hidden />
+      <AlertTitle>This profile is not in your company's library yet</AlertTitle>
+      <AlertDescription>
+        <p className="break-words">{why}</p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /**
  * What is wrong with the library for as long as it is so: a version this Mac refused though the host
  * shows it as merged, no approval asked for, or a repository out of reach.
@@ -11,6 +25,7 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
   const { refused, problem, version } = library;
   return (
     <>
+      <WaitingAlert why={library.waiting} />
       {refused.length > 0 && (
         <Alert className="[&>svg]:text-state-waiting" data-testid="library-refused">
           <TriangleAlert aria-hidden />

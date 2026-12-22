@@ -102,7 +102,8 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
         name: name.into(),
         from: Some(me.login),
     };
-    let (mut joined, _) = crate::library::join::enter(call, &invitation, true)?;
+    let (mut joined, _) =
+        crate::library::join::enter(call, &invitation, crate::library::join::By::Person)?;
     let (link, repository, access) = (invitation.link(), at.repository(), at.access_page());
     let mut data = json!({
         "started": true, "host": host.name(), "repository": joined["repository"], "name": joined["name"],

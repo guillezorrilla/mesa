@@ -24,6 +24,9 @@ const NAMES: Record<string, string> = {
   'forges.enabled': 'Pull requests, through gh and twg',
   'headless.enabled': 'Agents Mesa starts by itself',
   'tools.install': 'Installing tools',
+  'library.enabled': 'Shared skills',
+  'library.invitation': 'Shared skills: library',
+  'library.profiles': 'Shared skills: profiles',
   'audit.sink': 'Activity record: where it goes',
   'audit.profiles': 'Activity record: profiles',
   'audit.projects': 'Activity record: projects',
@@ -46,6 +49,7 @@ const list = (items: readonly unknown[]) =>
 export function managedValue(company: Company, key: string): string {
   const value = company.value(key);
   if (key === 'sharing.audience') return `People at ${company.name}`;
+  if (key === 'library.invitation') return `${company.title}'s library`;
   if (key === 'sharing.bucket') return `${company.title}'s storage`;
   if (key === 'sharing.store') return value === 'own' ? 'A bucket' : "Mesa's store";
   if (key === 'agents.allowed' || key === 'defaultAgent')
