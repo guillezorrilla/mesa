@@ -325,11 +325,11 @@ impl Drop for Listener {
     }
 }
 
-/// Waits for `done`, up to a minute: the phone's listener takes 16 seconds to end on a quiet Mac.
+/// Waits for `done`, up to 20 seconds.
 pub fn until(what: &str, mut done: impl FnMut() -> bool) {
     let started = Instant::now();
     while !done() {
-        assert!(started.elapsed().as_secs() < 60, "no {what}");
+        assert!(started.elapsed().as_secs() < 20, "no {what}");
         std::thread::sleep(Duration::from_millis(20));
     }
 }

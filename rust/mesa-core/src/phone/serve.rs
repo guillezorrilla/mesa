@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
@@ -299,13 +299,13 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
     };
 
     let rest = |ms: i64, on_change: bool, seen: u64| {
-        let mut waited = 0;
-        while waited < ms {
+        // By the clock: on a busy Mac each short sleep runs over, and the sum far over.
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_millis(ms as u64) {
             if on_change && live.heard() != seen {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(WAIT_MS as u64));
-            waited += WAIT_MS;
+            std::thread::sleep(Duration::from_millis(WAIT_MS.min(ms) as u64));
         }
     };
     let still_paired = || -> Result<bool, String> {
