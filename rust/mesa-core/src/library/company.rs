@@ -159,7 +159,8 @@ pub fn warning(root: &Path) -> Option<String> {
     ))
 }
 
-/// Whether a look at the host is worth starting for `profile`: it is in a library, or is to be.
+/// Whether a look is worth starting for `profile`: it is in a library, one turned off too, whose links
+/// the look takes away, or is to be.
 pub fn looks(place: &Place, profile: &str) -> bool {
-    matches!(in_use(place), Ok(Some(_))) || matches!(ours(profile), Ok(Some(_)))
+    matches!(place.joined(), Ok(Some(_))) || matches!(ours(profile), Ok(Some(_)))
 }

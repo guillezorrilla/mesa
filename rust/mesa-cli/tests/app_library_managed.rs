@@ -255,6 +255,25 @@ fn the_switch_turns_off_every_command_of_it_but_looking_and_leaving() {
 }
 
 #[test]
+fn a_session_that_starts_takes_the_skills_away_once_it_is_turned_off() {
+    let company = company();
+    company.live.tool("claude", common::bots::CLAUDE);
+    company.join();
+    let links = company.live.home.join(".mesa/default/library/skills");
+    assert!(links.exists());
+    company.live.managed(json!({"library": {"enabled": false}}));
+    company.mesa(&["open", "lantern-cove"]);
+    let since = std::time::Instant::now();
+    while links.exists() {
+        assert!(
+            since.elapsed().as_secs() < 20,
+            "the start took nothing away"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+#[test]
 fn a_file_that_does_not_name_it_whole_is_not_used() {
     let company = company();
     let good = company.invitation(&company.start);
