@@ -22,8 +22,15 @@ Links outlive the version of Mesa that made them, so the store, the seal and the
 
 - The Mac redacts the share, compresses it with gzip and seals it with **AES-256-GCM**: a random 256-bit key for each share, and a new random 96-bit nonce each time it is sealed. The sealed bytes are the nonce, the ciphertext and the tag; the associated data is `mesa-share-v1`.
 - AES-GCM and not the phone's ChaCha20-Poly1305 (ADR-0014), because every browser's Web Crypto opens it and the viewer then ships no cryptography of its own.
-- The key is only in the link's fragment, `https://<site>/s/<id>#<key>`, which a browser does not send to a server. An update keeps the id and the key.
+- The key is only in the link's fragment, which a browser does not send to a server. An update keeps the id and the key.
 - The Broker makes the id (128 random bits) and the owner token (256 random bits). The Mac keeps the token in the Keychain; the Broker keeps its hash.
+
+### The link
+
+- The page's link is `https://mesa-hq.pages.dev/s/<id>#<key>` and the app's is `mesa://share/<id>#<key>`: an id of 22 base64url characters and a key of 43, compared whole. A link with anything else in it (another host, a port, a user, a query, a second fragment) is no share link.
+- Any web page can hand the app a `mesa://` link, so a link never names a store. Mesa reads the share from its own configured Broker, always.
+- The app's link opens New session with the share shown (title, project, agent, turns, files). Nothing starts before the person presses Start session, and a second link does not replace a share that is on screen.
+- The key goes to the CLI on stdin (`--from-share -`, `mesa share read -`), never in argv, and is in no record, receipt, log or cache.
 
 ### The limits of Mesa's store
 
@@ -71,6 +78,8 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 
 - The viewer draws text only, under a content security policy, with no remote image and no third-party script. A reader stops unpacking at 20 MB.
 - Continuing from a share gives it to the agent as fenced data, in a session without skipped permissions. Nothing in it sets a flag, a permission mode, a hook or a command.
+- That session's record has the permission mode `shared`: Claude Code runs in `manual` and Codex asks on request inside its workspace sandbox, whatever the profile or project says, and Claude Code asks before `mesa vault save`. Only a person starts one, not an agent, and with no parent, second project or queue. Children, forks, resumes and successors keep it, and `mesa sessions mode` refuses to lift it to one that skips permissions.
+- `--apply-diff` applies the patch to a new worktree with `git apply`, uncommitted, or refuses and leaves the patch file. It refuses a patch that touches what an agent, git or an editor runs or obeys by itself (`.git`, `.claude`, `.codex`, `.agents`, `.githooks`, `.husky`, `.vscode`, `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.envrc` and their like), a symlink or a submodule; a file renamed away counts as changed. The files a person is shown are git's own reading of the patch, not the share's list. The rest of the patch is code the person reviews before it runs, as with any pull request.
 - A share also has the Guardrail's key shapes replaced by `***`: in the spike 29 of 128 real shares still held one after today's redaction. Sharing says how many it replaced, shows what will leave first, and says that anyone with the link can read it.
 
 ### An own bucket

@@ -15,7 +15,7 @@ use crate::sessions::native::history::parsed;
 use crate::shared::schema::{is_js_space, js_trim};
 
 /// MESSAGE_TAIL.
-const TAIL: u64 = 2 << 20;
+pub const TAIL: u64 = 2 << 20;
 /// STEP_TEXT and HUNK_LINES.
 const STEP_TEXT: usize = 32 << 10;
 pub const HUNK_LINES: usize = 2000;
@@ -81,7 +81,12 @@ pub struct Turns {
 
 /// `transcripts.messages(file)` for `agent`; `None` when unsure or the file does not read.
 pub fn read(file: &Path, agent: &str) -> Option<Turns> {
-    let (lines, truncated) = tail_lines(file).ok()?;
+    read_last(file, agent, TAIL)
+}
+
+/// `read` over the last `bytes` of the file.
+pub fn read_last(file: &Path, agent: &str, bytes: u64) -> Option<Turns> {
+    let (lines, truncated) = last_lines(file, bytes).ok()?;
     let (messages, steps) = turns(&lines, agent, true)?;
     Some(Turns {
         messages,
@@ -144,9 +149,13 @@ pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Mes
 /// liveTail's first read: the lines in the last MESSAGE_TAIL bytes, the one cut there left out,
 /// a last line with no newline kept; and whether the file is longer.
 pub fn tail_lines(file: &Path) -> std::io::Result<(Vec<String>, bool)> {
+    last_lines(file, TAIL)
+}
+
+fn last_lines(file: &Path, tail: u64) -> std::io::Result<(Vec<String>, bool)> {
     let mut f = fs::File::open(file)?;
     let size = f.metadata()?.len();
-    let floor = size.saturating_sub(TAIL);
+    let floor = size.saturating_sub(tail);
     f.seek(SeekFrom::Start(floor))?;
     let mut bytes = Vec::new();
     f.by_ref().take(size - floor).read_to_end(&mut bytes)?;

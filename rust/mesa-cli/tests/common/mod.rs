@@ -13,6 +13,8 @@
 
 pub mod bots;
 #[allow(dead_code)]
+pub mod share;
+#[allow(dead_code)]
 pub mod slack;
 
 use std::collections::BTreeMap;
@@ -302,6 +304,18 @@ impl Live {
     }
 
     /// A git command in `dir`, as the template's projects were made.
+    /// A curl that reaches this Mac alone, and a Keychain of files, `keychain/<service>.<account>`.
+    pub fn local_network(&self) {
+        self.tool(
+            "curl",
+            "config=$(cat)\ncase \"$config\" in\n  'url = \"http://127.0.0.1:'*) printf '%s\\n' \"$config\" | /usr/bin/curl --noproxy '*' -K - ;;\n  *) echo 'fake curl: 127.0.0.1 only' >&2; exit 97 ;;\nesac\n",
+        );
+        self.tool(
+            "osascript",
+            "mkdir -p \"$HOME/keychain\"\nitem=\"$HOME/keychain/$6.$7\"\ncase \"$5\" in\n  set) cat > \"$item\"; echo 0 ;;\n  get) if [ -f \"$item\" ]; then printf '0 %s\\n' \"$(cat \"$item\")\"; else echo -25300; fi ;;\n  delete) if [ -f \"$item\" ]; then rm \"$item\"; echo 0; else echo -25300; fi ;;\nesac\n",
+        );
+    }
+
     pub fn git(&self, dir: &Path, args: &[&str]) {
         git(&self.home, dir, args);
     }

@@ -206,14 +206,7 @@ impl Slack {
             "launchctl",
             "echo \"$1 $2\" >> \"$HOME/launchctl.log\"\n[ \"$1\" != print ]\n",
         );
-        live.tool(
-            "curl",
-            "config=$(cat)\ncase \"$config\" in\n  'url = \"http://127.0.0.1:'*) printf '%s\\n' \"$config\" | /usr/bin/curl --noproxy '*' -K - ;;\n  *) echo 'fake curl: 127.0.0.1 only' >&2; exit 97 ;;\nesac\n",
-        );
-        live.tool(
-            "osascript",
-            "mkdir -p \"$HOME/keychain\"\nitem=\"$HOME/keychain/$6.$7\"\ncase \"$5\" in\n  set) cat > \"$item\"; echo 0 ;;\n  get) if [ -f \"$item\" ]; then printf '0 %s\\n' \"$(cat \"$item\")\"; else echo -25300; fi ;;\n  delete) if [ -f \"$item\" ]; then rm \"$item\"; echo 0; else echo -25300; fi ;;\nesac\n",
-        );
+        live.local_network();
         Slack { base, state }
     }
 

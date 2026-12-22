@@ -1,5 +1,5 @@
 import type { ProjectRow } from '@mesa/core';
-import { Bot, FileInput, Plus, TerminalSquare } from 'lucide-react';
+import { Bot, FileInput, Link, Plus, TerminalSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -14,7 +14,7 @@ import type { SessionPreset } from './useStartSession';
 
 /**
  * The title bar's + menu: a session in any project that exists, a terminal in the project in view
- * (else the first that exists), a new or imported bot, or a General session.
+ * (else the first that exists), a session from a share, a new or imported bot, or a General session.
  */
 export function NewSessionMenu(props: {
   projects: readonly ProjectRow[] | undefined;
@@ -22,6 +22,7 @@ export function NewSessionMenu(props: {
   current?: string;
   canStart: boolean;
   onStart: (preset: SessionPreset) => void;
+  onFromShare: () => void;
 }) {
   const { projects, onStart } = props;
   const bots = useBotsContext();
@@ -51,6 +52,11 @@ export function NewSessionMenu(props: {
             }
           >
             <TerminalSquare aria-hidden className="size-4" /> Open terminal
+          </DropdownMenuItem>
+        )}
+        {props.canStart && (
+          <DropdownMenuItem onSelect={props.onFromShare}>
+            <Link aria-hidden className="size-4" /> From a share link
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />

@@ -2962,6 +2962,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       continueAfterLimit: false,
       botView: 'structured',
     },
+    sharing: { enabled: true },
     usage: {
       dailyAlertUsd: 0,
       weeklyAlertUsd: 0,

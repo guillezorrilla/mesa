@@ -67,7 +67,7 @@ pub fn note_time(ms: i64) -> Option<String> {
 }
 
 /// `redactCommand(argv)` with no key values: `mesa` and each word, quoted as JSON unless plain,
-/// `***` after a `keys` path.
+/// `***` after a `keys` path and for a share link's key.
 pub fn command(argv: &[String]) -> String {
     let plain = |w: &str| {
         !w.is_empty()
@@ -80,9 +80,9 @@ pub fn command(argv: &[String]) -> String {
         words.push(if previous == "keys" || previous.starts_with("keys.") {
             "***".into()
         } else if plain(word) {
-            word.clone()
+            crate::sessions::share::link::hidden(word)
         } else {
-            json!(word).to_string()
+            json!(crate::sessions::share::link::hidden(word)).to_string()
         });
     }
     words.join(" ")

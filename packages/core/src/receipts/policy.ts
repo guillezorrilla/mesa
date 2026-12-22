@@ -19,5 +19,7 @@ export const RECORD_KINDS = [
   'worktree-cleanup',
   // One look at recent sessions for bots to suggest (`mesa bots suggest`, CONTEXT.md, Bot).
   'bot-suggestions',
+  // A session's share sealed, sent, updated or removed (`mesa share`, CONTEXT.md, Share).
+  'share',
 ] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];

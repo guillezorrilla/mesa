@@ -123,7 +123,7 @@ fn fields() -> Vec<(&'static str, S)> {
         ("bot", o(text())),
         (
             "permissionMode",
-            o(Enum(crate::agents::permission_modes::BOT_MODE_NAMES)),
+            o(Enum(crate::agents::permission_modes::RECORD_MODE_NAMES)),
         ),
         ("skills", o(list(text()))),
         ("parent", o(Matches(is_session_id))),
@@ -246,6 +246,16 @@ fn fields() -> Vec<(&'static str, S)> {
             o(obj(vec![("at", text()), ("resets", o(text()))])),
         ),
         ("switching", o(obj(vec![("at", text())]))),
+        // The share it was started from, by id (mesa open --from-share); never its key.
+        ("fromShare", o(text())),
+        (
+            "shared",
+            o(obj(vec![
+                ("id", text()),
+                ("at", text()),
+                ("expiresAt", text()),
+            ])),
+        ),
     ]
 }
 

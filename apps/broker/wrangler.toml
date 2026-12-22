@@ -1,10 +1,22 @@
-# Mesa's OAuth broker (ADR-0014), feedback relay (ADR-0025), install count (ADR-0026) and phone pairings.
+# Mesa's OAuth broker (ADR-0014), feedback relay (ADR-0025), install count (ADR-0026), phone pairings
+# and sealed shares (ADR-0041).
 # Secrets: wrangler secret put ATLASSIAN_CLIENT_ID, then ATLASSIAN_CLIENT_SECRET, and so on;
 # FEEDBACK_GITHUB_TOKEN for feedback; APNS_KEY (the .p8 file's text), APNS_KEY_ID, APNS_TEAM_ID and
-# APNS_TOPIC (the app's bundle id) for phone pushes.
+# APNS_TOPIC (the app's bundle id) for phone pushes; SHARES_ADDRESS_KEY and SHARES_ADMIN_TOKEN for
+# shares (docs/shares.md).
 name = "mesa-broker"
 main = "src/index.ts"
 compatibility_date = "2026-09-01"
+# A variable set in the dashboard outlives a deploy, so SHARING=off stays off.
+keep_vars = true
+
+# No request is logged, so no share's id is ever beside an address.
+[observability]
+enabled = false
+
+# Expired shares are deleted at 00:05 UTC (nextSweep in src/shares-limits.ts).
+[triggers]
+crons = ["5 0 * * *"]
 
 # Five feedback requests a minute from one IP address.
 [[ratelimits]]
@@ -33,6 +45,23 @@ namespace_id = "1003"
   limit = 10
   period = 60
 
+# Five share uploads and sixty views a minute from one network.
+[[ratelimits]]
+name = "SHARE_UPLOAD_LIMIT"
+namespace_id = "1004"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+[[ratelimits]]
+name = "SHARE_VIEW_LIMIT"
+namespace_id = "1005"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
 # One Durable Object per phone pairing (ADR-0014's 2026-11-11 amendment), SQLite-backed.
 [[durable_objects.bindings]]
 name = "PAIRINGS"
@@ -48,3 +77,12 @@ new_sqlite_classes = ["Pairing"]
 binding = "DB"
 database_name = "mesa-installs"
 database_id = "df55b0bc-37c0-4c9b-a4e0-4bee88c4f260"
+
+# Sealed shares (ADR-0041), in a database of their own that is not made yet. A deploy with an id
+# that does not exist fails whole, so this stays a comment until docs/shares.md is followed; without
+# it the share routes answer not_configured and everything else works.
+# [[d1_databases]]
+# binding = "SHARES"
+# database_name = "mesa-shares"
+# database_id = "<the id wrangler d1 create mesa-shares prints>"
+# migrations_dir = "migrations-shares"

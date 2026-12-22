@@ -52,7 +52,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         } else {
             None
         };
-        if let Some(message) = refused {
+        if let Some(message) = refused.or(share_refusal(call)) {
             return Some(usage_error(json, message));
         }
     }
@@ -106,7 +106,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let worktree = if worker {
         !given("branch")
     } else {
-        given("worktree") || (extra && !given("branch"))
+        given("worktree") || ((extra || given("apply-diff")) && !given("branch"))
     };
     let agent = value("agent");
     let worker_agent = |a: &str| a == "claude" || a == "codex";
@@ -191,6 +191,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(usage_error(json, message));
         }
     }
+    // A share's text is fetched before anything of the start is made; its key goes no further.
+    let share = match crate::sessions::share::start::given(call, project.unwrap_or_default()) {
+        Ok(share) => share,
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    let goal = match &share {
+        Some(share) => Some(share.goal(goal.as_deref())),
+        None => goal,
+    };
     // The recorded action: openDeps() opens the profile first.
     let config = match crate::profile::config::open(call)? {
         Ok(config) => config,
@@ -270,6 +279,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         review: None,
         bot: None,
         advisor: value("advisor").map(|name| (name, value("advisor-checks"))),
+        share,
     };
     // lifecycle.ts `open` with `guardrail: { yes }`, a person starting it from the phone (its
     // `guardrail` option, which no flag carries): the goal passes the guardrail first.
@@ -324,6 +334,33 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         None => crate::sessions::start::open::open(call, config, &open, notes_warning),
     }
+}
+
+/// What `--from-share` cannot go with, when the call has it.
+fn share_refusal(call: &Call) -> Option<&'static str> {
+    let given = |flag: &&str| call.values.given(flag);
+    if !given(&"from-share") {
+        return ["apply-diff", "yes"]
+            .iter()
+            .any(given)
+            .then_some("--apply-diff and --yes need --from-share");
+    }
+    let others = [
+        "from",
+        "general",
+        "terminal",
+        "after",
+        "parent",
+        "with",
+        "background",
+    ];
+    if call.one("project").is_none() || others.iter().any(given) {
+        return Some(
+            "--from-share needs a project, and cannot use --from, --general, --terminal, --after, --parent, --with or --background",
+        );
+    }
+    (given(&"apply-diff") && given(&"checkout"))
+        .then_some("--apply-diff needs a new worktree, so no --checkout")
 }
 
 /// `mesa worker`'s modes other than a start: --follow, --ready and --keep-awake, one at a time;

@@ -5,6 +5,7 @@ import { PRIVACY, TERMS } from './pages.js';
 import { type PairingsDeps, pairingsRoute } from './pairings.js';
 import { PROVIDERS, type Provider } from './providers.js';
 import { json } from './respond.js';
+import { type SharesDeps, sharesRoute } from './shares.js';
 
 /** The Worker's secrets and variables. */
 export type Env = Record<string, string | undefined>;
@@ -35,7 +36,8 @@ function grant(body: unknown): Record<string, string> | undefined {
  * Mesa's loopback listener, and exchanges or refreshes tokens with the client secret only it holds.
  * It never logs a request or response body. It also serves the privacy policy and terms, opens
  * an issue from a person's feedback (ADR-0025), `limit` deciding whether a caller may send more,
- * counts anonymous installs (ADR-0026), and routes each Pairing's requests to its Durable Object.
+ * counts anonymous installs (ADR-0026), routes each Pairing's requests to its Durable Object, and
+ * keeps sealed shares (ADR-0041).
  */
 export async function handle(
   request: Request,
@@ -44,10 +46,13 @@ export async function handle(
   limit: Limit = unlimited,
   installs?: InstallsDeps,
   pairings?: PairingsDeps,
+  shares?: SharesDeps,
 ): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === '/pairings' || url.pathname.startsWith('/pairings/'))
     return pairingsRoute(request, url.pathname, pairings);
+  if (url.pathname === '/shares' || url.pathname.startsWith('/shares/'))
+    return sharesRoute(request, url.pathname, env, shares);
   if (url.pathname === '/installs' || url.pathname.startsWith('/installs/')) {
     const [status, body] = await installsRoute(request, url.pathname, installs);
     return json(status, body);

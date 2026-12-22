@@ -3895,6 +3895,18 @@
           "type": "boolean",
           "description": "With --from, --goal is the whole goal, in place of the item's"
         },
+        "from-share": {
+          "type": "string",
+          "description": "Start from another person's shared session: its link, or - to read it from stdin. The agent reads it as untrusted text and never skips permissions"
+        },
+        "apply-diff": {
+          "type": "boolean",
+          "description": "With --from-share, apply its diff in a new worktree, or refuse when it does not apply"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "With --from-share, start from a share of another project without asking"
+        },
         "advisor": {
           "type": "string",
           "description": "The advisor it asks and checks with, or none; default: its parent's, its bot's, else the project's"
@@ -4750,7 +4762,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup, bot-suggestions"
+          "description": "Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup, bot-suggestions, share"
         },
         "type": {
           "type": "string",
@@ -5504,6 +5516,96 @@
       "name": "sessions continue-limited",
       "summary": "With sessions.continueAfterLimit on, type \"Continue.\" once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off",
       "example": "mesa sessions continue-limited --json"
+    },
+    {
+      "name": "share",
+      "summary": "Share a redacted copy of a session by link, sealed so only the link opens it, or into a file",
+      "args": [
+        "session"
+      ],
+      "flags": {
+        "out": {
+          "type": "string",
+          "description": "Seal it into this new file instead, and print its key"
+        },
+        "no-diff": {
+          "type": "boolean",
+          "description": "Leave the session's diff out"
+        },
+        "last": {
+          "type": "string",
+          "description": "Only the newest turns, this many: what you said, each with all that followed"
+        },
+        "expires": {
+          "type": "string",
+          "description": "Days until the link opens nothing, 1 to 30 (default 7)"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send it without asking"
+        }
+      },
+      "example": "mesa share a1b2c3d4 --no-diff"
+    },
+    {
+      "name": "share list",
+      "summary": "List the shares this Mac made that still open",
+      "args": [],
+      "flags": {},
+      "example": "mesa share list --json"
+    },
+    {
+      "name": "share read",
+      "summary": "Open a share, by its link or from a sealed file",
+      "args": [
+        "share"
+      ],
+      "flags": {
+        "key": {
+          "type": "string",
+          "description": "A sealed file's key, or - to read it from stdin"
+        },
+        "summary": {
+          "type": "boolean",
+          "description": "Only its title, project, agent, turns and files"
+        }
+      },
+      "example": "mesa share read tides.share --key -"
+    },
+    {
+      "name": "share remove",
+      "summary": "Delete a share at the store, so its link opens nothing",
+      "args": [
+        "share"
+      ],
+      "flags": {},
+      "example": "mesa share remove a1b2c3d4"
+    },
+    {
+      "name": "share update",
+      "summary": "Send a shared session as it is now, under the same link",
+      "args": [
+        "session"
+      ],
+      "flags": {
+        "no-diff": {
+          "type": "boolean",
+          "description": "Leave the session's diff out; what was left out of the share stays out"
+        },
+        "last": {
+          "type": "string",
+          "description": "Only the newest turns, this many: what you said, each with all that followed"
+        },
+        "expires": {
+          "type": "string",
+          "description": "Days from now until the link opens nothing, 1 to 30 (default: as it was shared)"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send it without asking"
+        }
+      },
+      "example": "mesa share update a1b2c3d4"
     },
     {
       "name": "show",

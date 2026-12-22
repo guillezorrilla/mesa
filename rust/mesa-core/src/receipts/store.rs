@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 const TYPES: [&str; 4] = ["session", "skill", "decision", "action"];
 /// receipts/policy.ts RECORD_KINDS.
-pub(crate) const KINDS: [&str; 12] = [
+pub(crate) const KINDS: [&str; 13] = [
     "decision",
     "guardrail",
     "vault-change",
@@ -23,6 +23,7 @@ pub(crate) const KINDS: [&str; 12] = [
     "answer",
     "worktree-cleanup",
     "bot-suggestions",
+    "share",
 ];
 const FIELDS: [&str; 16] = [
     "type",
@@ -421,7 +422,7 @@ pub fn meaningful(r: &Receipt) -> bool {
         Some("automation" | "merge") => false,
         Some("capture") => ok,
         _ if ok => match kind {
-            Some("decision" | "vault-change" | "connection" | "phone" | "answer") => true,
+            Some("decision" | "vault-change" | "connection" | "phone" | "answer" | "share") => true,
             Some("guardrail") => ["override", "via", "dangerousFlags", "sandboxOverride"]
                 .iter()
                 .any(|k| outputs.get(*k).is_some_and(Value::is_string)),

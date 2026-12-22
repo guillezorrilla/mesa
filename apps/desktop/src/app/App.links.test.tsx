@@ -169,3 +169,50 @@ test.each([true, false])(
     expect(toastTexts(byTestId)).toEqual([]);
   },
 );
+
+test('a share link shows the share and starts nothing, and no later link replaces it', async () => {
+  let opened: (urls: string[]) => void = () => {};
+  const { bridge, calls } = fakeBridge({
+    'share read': () =>
+      envelope({
+        title: 'Light the cove',
+        project: 'lantern-cove',
+        agent: 'claude',
+        model: null,
+        turns: 4,
+        older: false,
+        files: [],
+        patch: false,
+      }),
+  });
+  const byTestId = await renderWithMesa(
+    <App />,
+    bridge,
+    fakePlatform({
+      deepLinks: {
+        current: async () => null,
+        onOpen: async (handler) => {
+          opened = handler;
+          return () => {};
+        },
+      },
+    }),
+  );
+  const link = (letter: string) => `mesa://share/${letter.repeat(22)}#${'A'.repeat(43)}`;
+  const reads = () => calls.filter((args) => args[1] === 'share');
+  for (const bad of [`${link('a')}&yes=1`, link('a').replace('#', '?store=evil.example#')]) {
+    await act(async () => opened([bad]));
+    expect(guidance()).toContain('Invalid Mesa link');
+    expect(guidance()).not.toContain('AAAA');
+  }
+  expect(reads()).toEqual([]);
+  await act(async () => opened([link('a'), link('b')]));
+  expect(guidance()).toBeUndefined();
+  expect((byTestId('shared-link')[0] as HTMLInputElement).value).toBe(link('a'));
+  expect(byTestId('shared-summary')[0]?.textContent).toContain('Light the cove');
+  expect(reads()).toEqual([['--json', 'share', 'read', '--summary', '--', '-']]);
+  expect(calls.some((args) => args[1] === 'open')).toBe(false);
+  await act(async () => opened([link('c')]));
+  expect((byTestId('shared-link')[0] as HTMLInputElement).value).toBe(link('a'));
+  expect(toastTexts(byTestId).at(-1)).toContain('Close the share that is open');
+});

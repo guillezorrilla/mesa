@@ -6,7 +6,7 @@ use std::io::IsTerminal;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::context;
-use crate::shared::keychain;
+use crate::shared::keychain::{self, asked};
 
 pub(crate) const ACCOUNTS: [&str; 2] = ["app-token", "bot-token"];
 const APP: &str = "xapp-";
@@ -93,13 +93,9 @@ pub(crate) fn parse(given: &str) -> Result<Tokens, Failure> {
     Ok(tokens)
 }
 
-fn answered<T>(read: Option<Result<T, String>>) -> Result<T, Failure> {
-    keychain::answered(read).map_err(Failure::internal)
-}
-
 /// Both tokens; none when either is missing.
 pub(crate) fn read(profile: &str) -> Result<Option<Tokens>, Failure> {
-    let get = |account| answered(keychain::get(&service(profile), account));
+    let get = |account| asked(keychain::get(&service(profile), account));
     let [app, bot] = ACCOUNTS;
     Ok(match (get(app)?, get(bot)?) {
         (Some(app), Some(bot)) => Some(Tokens { app, bot }),
@@ -119,7 +115,7 @@ pub(crate) fn bot(call: &Call) -> Option<String> {
 
 pub(crate) fn write(profile: &str, tokens: &Tokens) -> Result<(), Failure> {
     for (account, token) in ACCOUNTS.into_iter().zip([&tokens.app, &tokens.bot]) {
-        answered(keychain::set(&service(profile), account, token))?;
+        asked(keychain::set(&service(profile), account, token))?;
     }
     Ok(())
 }
@@ -128,7 +124,7 @@ pub(crate) fn write(profile: &str, tokens: &Tokens) -> Result<(), Failure> {
 pub(crate) fn remove(profile: &str) -> Result<bool, Failure> {
     let mut removed = false;
     for account in ACCOUNTS {
-        removed |= answered(keychain::delete(&service(profile), account))?;
+        removed |= asked(keychain::delete(&service(profile), account))?;
     }
     Ok(removed)
 }

@@ -1,7 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, GENERAL_PROJECT, type SidebarTabId } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
-import { warningOf } from '@/components/Toast';
+import { useToast, warningOf } from '@/components/Toast';
 import { BotDialogs } from '@/features/bots/BotDialogs';
 import { BotsTourDialog } from '@/features/bots/tour/BotsTourDialog';
 import { TourReturn } from '@/features/bots/tour/TourReturn';
@@ -23,6 +23,7 @@ import { CommandPalette } from '@/features/search/CommandPalette';
 import { useSearchPalette } from '@/features/search/useSearchPalette';
 import { sidebarGroups } from '@/features/sessions/sidebar/sidebarGroups';
 import { useReorderSessions } from '@/features/sessions/sidebar/useReorderSessions';
+import { SharedSessionDialog } from '@/features/sessions/start/SharedSessionDialog';
 import { useStartSession } from '@/features/sessions/start/useStartSession';
 import { type IdleDeliveryCommand, useIdleDelivery } from '@/features/sessions/useIdleDelivery';
 import { useKeepAwake } from '@/features/sessions/useKeepAwake';
@@ -85,11 +86,14 @@ function AppShell() {
     text: string;
   }>();
   const [cloneLink, setCloneLink] = useState<{ url: string; request: number }>();
+  /** The share a new session starts from: its link, empty until pasted. */
+  const [shareLink, setShareLink] = useState<string>();
   const [projectAdd, setProjectAdd] = useState<ProjectAddRequest>();
   const [openTab, setOpenTab] = useState<{ tab: SidebarTabId; at: number }>();
   const openSidebarTab = (tab: SidebarTabId) => setOpenTab({ tab, at: Date.now() });
   const profileMenu = useRef<HTMLDetailsElement>(null);
   const run = useRun();
+  const toast = useToast();
   const { openVault } = useOpenInObsidian();
   const { act } = useAct();
   const doctor = useCommand('doctor.run');
@@ -195,8 +199,15 @@ function AppShell() {
     clone: (url) => {
       setCloneLink((last) => ({ url, request: (last?.request ?? 0) + 1 }));
     },
-    profileChanged: () =>
-      setView((current) => (current.kind === 'session' ? { kind: 'sessions' } : current)),
+    // One share at a time: a web page must not swap the share under the person's click.
+    share: (link) => {
+      if (shareLink === undefined) setShareLink((open) => open ?? link);
+      else toast('Close the share that is open, then open the link again.');
+    },
+    profileChanged: () => {
+      setShareLink(undefined);
+      setView((current) => (current.kind === 'session' ? { kind: 'sessions' } : current));
+    },
   });
   useNativeNotifications(navigateLatest);
   usePhonePush();
@@ -241,6 +252,7 @@ function AppShell() {
               currentProject={project?.name}
               canStart={canStart}
               onNewSession={requestNewSession}
+              onFromShare={() => setShareLink('')}
               doctor={doctor.data}
               onRecheck={doctor.refresh}
               profileMenu={profileMenu}
@@ -397,6 +409,18 @@ function AppShell() {
                 onCloned={async (name) => {
                   await projects.refresh();
                   navigate({ kind: 'project', name });
+                }}
+              />
+            )}
+            {shareLink !== undefined && (
+              <SharedSessionDialog
+                link={shareLink}
+                projects={projects.data}
+                current={project?.name}
+                onCancel={() => setShareLink(undefined)}
+                onOpened={(id) => {
+                  setShareLink(undefined);
+                  navigateLatest({ kind: 'session', id });
                 }}
               />
             )}

@@ -30,6 +30,7 @@ export function TitleBar(props: {
   currentProject?: string;
   canStart: boolean;
   onNewSession: (preset: SessionPreset) => void;
+  onFromShare: () => void;
   doctor: DoctorReport | undefined;
   onRecheck: () => Promise<void>;
   profileMenu: RefObject<HTMLDetailsElement | null>;
@@ -70,6 +71,7 @@ export function TitleBar(props: {
           current={props.currentProject}
           canStart={props.canStart}
           onStart={props.onNewSession}
+          onFromShare={props.onFromShare}
         />
       </div>
       <nav aria-label="Workspace shortcuts" className="ml-auto flex shrink-0 items-center gap-2">

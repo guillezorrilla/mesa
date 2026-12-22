@@ -49,6 +49,9 @@
     "awayAfter": 5,
     "finished": true
   },
+  "sharing": {
+    "enabled": true
+  },
   "application": {
     "warnBeforeQuit": true,
     "backupOnClose": false

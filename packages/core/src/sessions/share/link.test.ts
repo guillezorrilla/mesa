@@ -1,0 +1,29 @@
+import { expect, test } from 'vitest';
+import { isAppShareLink, isShareLink } from './link.js';
+
+const id = 'a'.repeat(22);
+const key = 'A'.repeat(43);
+
+test('a share link is the page form or the app form, whole', () => {
+  expect(isShareLink(`https://mesa-hq.pages.dev/s/${id}#${key}`)).toBe(true);
+  expect(isShareLink(`mesa://share/${id}#${key}`)).toBe(true);
+  expect(isAppShareLink(`mesa://share/${id}#${key}`)).toBe(true);
+  expect(isAppShareLink(`https://mesa-hq.pages.dev/s/${id}#${key}`)).toBe(false);
+});
+
+test.each([
+  `https://mesa-hq.pages.dev.evil.example/s/${id}#${key}`,
+  `https://mesa-hq.pages.dev@evil.example/s/${id}#${key}`,
+  `http://mesa-hq.pages.dev/s/${id}#${key}`,
+  `mesa://share/evil.example/${id}#${key}`,
+  `mesa://evil.example/share/${id}#${key}`,
+  `mesa://user@share/${id}#${key}`,
+  `mesa://share:80/${id}#${key}`,
+  `mesa://share/${id}?store=evil.example#${key}`,
+  `mesa://share/${id}#${key}&yes=1`,
+  `mesa://share/${id}#${key}\n`,
+  `mesa://share/${id}`,
+  `mesa://share/%61${'a'.repeat(19)}#${key}`,
+])('anything else is no share link: %s', (link) => {
+  expect(isShareLink(link)).toBe(false);
+});

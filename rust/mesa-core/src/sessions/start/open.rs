@@ -56,6 +56,8 @@ pub struct Open<'a> {
     pub bot: Option<&'a str>,
     /// The advisor it gets, or `none`, and what that checks (mesa open --advisor).
     pub advisor: Option<(&'a str, Option<&'a str>)>,
+    /// The share it starts from (mesa open --from-share), whose goal is this one.
+    pub share: Option<crate::sessions::share::start::Shared>,
 }
 
 type Record = Map<String, Value>;
@@ -619,16 +621,32 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     if let Some(why) = probe(&agent) {
         return refuse("agent_unavailable", &why);
     }
-    let permission = bot.map(crate::bots::workers::permission);
+    // What a session started from a share starts asks as much as it does.
+    let above = || {
+        parent
+            .as_deref()
+            .map(|p| find(&ctx, p))
+            .unwrap_or_default()
+            .flatten()
+    };
+    let shared = o.share.is_some()
+        || above().is_some_and(|r| {
+            r.get("permissionMode")
+                .is_some_and(|m| m == permission_modes::SHARED)
+        });
+    let permission = bot
+        .map(crate::bots::workers::permission)
+        .or(shared.then_some(permission_modes::SHARED));
     if let Some(why) = permission_modes::refusal(&agent, permission) {
         return refuse("agent_unavailable", &why);
     }
     let defaults = permission_modes::session_defaults(&ctx.config["agents"], permission);
     if let Some(g) = goal.as_mut().filter(|_| brief && bot.is_some()) {
         g.push_str(&format!("\n\n{}", crate::bots::asks::mark::told()));
-        if agent == "codex" {
-            g.push_str(&format!("\n\n{}", permission_modes::CODEX_SANDBOX_NOTE));
-        }
+    }
+    let sandboxed = shared || (brief && bot.is_some());
+    if let Some(g) = goal.as_mut().filter(|_| sandboxed && agent == "codex") {
+        g.push_str(&format!("\n\n{}", permission_modes::CODEX_SANDBOX_NOTE));
     }
     let plan = o.mode == Some("plan");
     if plan && !agents::supports(&agent, "plan") {
@@ -725,7 +743,10 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     };
     // setupBesideFor: a parallel setup's Setup session is named in the goal the agent is given.
     let beside = match (&o.branch, &selected) {
-        (Some(_), Some((dir, _))) => crate::worktrees::create::beside(&ctx.config, dir)?,
+        // No setup runs beside another person's patch.
+        (Some(_), Some((dir, _))) if !o.share.as_ref().is_some_and(|s| s.apply) => {
+            crate::worktrees::create::beside(&ctx.config, dir)?
+        }
         _ => false,
     };
     let given = match goal.as_deref() {
@@ -805,6 +826,11 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     }
     if let Some(bot) = bot {
         fields.extend(crate::bots::workers::fields(bot));
+    } else if shared {
+        fields.insert("permissionMode".into(), json!(permission_modes::SHARED));
+    }
+    if let Some(share) = &o.share {
+        fields.insert("fromShare".into(), json!(share.id));
     }
     if let Some(p) = &parent {
         fields.insert("parent".into(), json!(p));
@@ -863,6 +889,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
                         if beside {
                             planned.leave_setup();
                         }
+                        planned.patch = o.share.as_ref().and_then(|share| share.patch());
                         Some(planned)
                     }
                     Err(failure) => return Some(Opened::Refused(failure)),
@@ -900,9 +927,30 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
             command: &start_command,
             in_place: false,
         };
-        match crate::sessions::start::launch::launch(&ctx, fields, &start)? {
+        let placed = std::cell::RefCell::new(None);
+        let prepare = |r: Record| {
+            let Some(share) = &o.share else {
+                return Some(r);
+            };
+            *placed.borrow_mut() = Some(r.get("id")?.as_str()?.to_owned());
+            share.place(Path::new(&ctx.sessions), r)
+        };
+        let launched =
+            crate::sessions::start::launch::launch_prepared(&ctx, fields, &start, &prepare)?;
+        match launched {
             Ok(done) => done,
-            Err((code, message)) => return refuse(code, &message),
+            Err((code, message)) => {
+                let refused = start
+                    .worktree
+                    .as_ref()
+                    .is_some_and(|w| w.patch_refused.get());
+                let left = o.share.as_ref().zip(placed.take());
+                let left = left.and_then(|(share, id)| share.unplace(&id, refused));
+                let left = left.map_or(String::new(), |patch| {
+                    format!("; the patch is {}", patch.display())
+                });
+                return refuse(code, &format!("{message}{left}"));
+            }
         }
     };
     let receipt = receipt(&ctx, o, &record)?;
@@ -939,6 +987,9 @@ fn open_inputs(o: &Open, short: Option<&str>) -> Map<String, Value> {
     }
     if let Some(s) = short {
         inputs.insert("goal".into(), json!(s));
+    }
+    if let Some(share) = &o.share {
+        inputs.insert("fromShare".into(), json!(share.id));
     }
     if let Some(p) = o.parent {
         inputs.insert("parent".into(), json!(p));

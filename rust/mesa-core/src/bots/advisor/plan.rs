@@ -26,7 +26,8 @@ pub(crate) fn hooks(record: &Map<String, Value>, me: &[String]) -> Option<Value>
     let plan = checks.and_then(Value::as_array);
     let plan = plan.is_some_and(|checks| checks.is_empty() || checks.contains(&json!("plan")));
     // Only a bot's session has one (bots/workers.rs).
-    if !plan && !record.contains_key("permissionMode") {
+    let mode = record.get("permissionMode");
+    if !plan && mode.is_none_or(|m| *m == crate::agents::permission_modes::SHARED) {
         return None;
     }
     let command = format!(

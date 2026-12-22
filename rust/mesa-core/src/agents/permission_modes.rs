@@ -53,6 +53,18 @@ const BOT_MODES: [BotMode; 3] = [
         codex_reviewer: AUTO_REVIEW,
     },
 ];
+/// The mode of a session started from a share (ADR-0041), which reads another person's words: it asks
+/// the person whatever the profile's launch settings say. No bot has it.
+pub(crate) const SHARED: &str = "shared";
+const SHARED_MODE: BotMode = BotMode {
+    name: SHARED,
+    claude: "manual",
+    codex: "auto",
+    codex_sandbox: "workspace-write",
+    codex_reviewer: "user",
+};
+/// What a session's record may have as its mode: a bot's, or `SHARED`.
+pub(crate) const RECORD_MODE_NAMES: &[&str] = &["ask", "edits", "trust", SHARED];
 /// The names of `BOT_MODES`, in its order.
 pub(crate) const BOT_MODE_NAMES: &[&str] = &["ask", "edits", "trust"];
 pub(crate) const DEFAULT_BOT_MODE: &str = "trust";
@@ -63,19 +75,25 @@ pub(crate) fn bot_mode(name: &str) -> Option<&'static BotMode> {
     BOT_MODES.iter().find(|mode| mode.name == name)
 }
 
+fn session_mode(name: &str) -> Option<&'static BotMode> {
+    bot_mode(name).or((name == SHARED).then_some(&SHARED_MODE))
+}
+
 /// Where `name` is from asking most to asking nobody.
 pub(crate) fn rank(name: &str) -> usize {
     let at = BOT_MODE_NAMES.iter().position(|mode| *mode == name);
     at.unwrap_or(BOT_MODE_NAMES.len())
 }
 
-/// The launch defaults of a session whose record has `permission`: its bot's mode in place of the
+/// The launch defaults of a session whose record has `permission`: that mode in place of the
 /// profile's `agents`, which every other session starts with.
 pub(crate) fn session_defaults(agents: &Value, permission: Option<&str>) -> Value {
-    let Some(mode) = permission.and_then(bot_mode) else {
+    let Some(mode) = permission.and_then(session_mode) else {
         return agents.clone();
     };
     json!({
+        // What it may run unasked follows its mode (agents/command.rs `claude_allow`).
+        "mode": mode.name,
         "claude": {"permissionMode": mode.claude},
         "codex": {
             "approvalPolicy": "on-request",
@@ -91,7 +109,17 @@ pub(crate) const CODEX_SANDBOX_NOTE: &str = "Your sandbox has no network and can
 
 /// Why the installed `agent` cannot start in `permission`, when it cannot.
 pub(crate) fn refusal(agent: &str, permission: Option<&str>) -> Option<String> {
-    let mode = bot_mode(permission?)?;
+    let mode = session_mode(permission?)?;
+    let (whose, sets) = match mode.name {
+        SHARED => (
+            "a session started from a share runs",
+            "a session started from a share needs".to_owned(),
+        ),
+        name => (
+            "a bot's sessions run",
+            format!("the bot's permissionMode {name} starts it with"),
+        ),
+    };
     let (word, needed) = match agent {
         "claude" => (format!("\"{}\"", mode.claude), "Claude Code 2.1.346"),
         "codex" if mode.codex_reviewer == AUTO_REVIEW => {
@@ -100,7 +128,7 @@ pub(crate) fn refusal(agent: &str, permission: Option<&str>) -> Option<String> {
         "codex" => return None,
         _ => {
             return Some(format!(
-                "a bot's sessions run claude or codex, not {agent}: it has no mode for {}",
+                "{whose} claude or codex, not {agent}: it has no mode for {}",
                 mode.name
             ));
         }
@@ -110,8 +138,7 @@ pub(crate) fn refusal(agent: &str, permission: Option<&str>) -> Option<String> {
         return None;
     }
     Some(format!(
-        "the installed {agent} has no {word} mode, which the bot's permissionMode {} starts it with: it needs {needed} or later",
-        mode.name
+        "the installed {agent} has no {word} mode, which {sets}: it needs {needed} or later"
     ))
 }
 
@@ -141,6 +168,8 @@ mod tests {
         let asks = "--ask-for-approval=on-request -c approvals_reviewer=user --sandbox=";
         assert_eq!(flags("codex", "edits"), format!("{asks}workspace-write"));
         assert_eq!(flags("codex", "ask"), format!("{asks}read-only"));
+        assert_eq!(flags("claude", SHARED), "--permission-mode manual");
+        assert_eq!(flags("codex", SHARED), format!("{asks}workspace-write"));
         let profile = json!({"claude": {"skipPermissions": true}});
         assert_eq!(session_defaults(&profile, None), profile);
     }
@@ -168,6 +197,8 @@ mod tests {
             assert!(CLAUDE_PERMISSION_MODES.contains(&mode.claude));
             assert!(CODEX_PRESETS.iter().any(|p| p.0 == mode.codex));
         }
+        assert_eq!(RECORD_MODE_NAMES, [BOT_MODE_NAMES, &[SHARED]].concat());
+        assert!(bot_mode(SHARED).is_none());
         assert!(rank("ask") < rank("edits") && rank("edits") < rank("trust"));
     }
 }

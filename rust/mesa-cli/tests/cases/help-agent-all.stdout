@@ -2157,7 +2157,7 @@ Example: `mesa notifications delivered 2026-09-24T12:00:00.000Z:abc123`
 
 ## open
 
-### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--advisor <string>] [--advisor-checks <string>] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
+### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--from-share <string>] [--apply-diff] [--yes] [--advisor <string>] [--advisor-checks <string>] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
 
 Start an agent session for a project in a new tmux window
 
@@ -2177,6 +2177,9 @@ Start an agent session for a project in a new tmux window
 - `--no-notes`: With --from, import a new item with no import-notes run
 - `--as <string>`: A Jira issue's goal is this Ticket start's prompt: session, investigate, goal
 - `--exact-goal`: With --from, --goal is the whole goal, in place of the item's
+- `--from-share <string>`: Start from another person's shared session: its link, or - to read it from stdin. The agent reads it as untrusted text and never skips permissions
+- `--apply-diff`: With --from-share, apply its diff in a new worktree, or refuse when it does not apply
+- `--yes`: With --from-share, start from a share of another project without asking
 - `--advisor <string>`: The advisor it asks and checks with, or none; default: its parent's, its bot's, else the project's
 - `--advisor-checks <string>`: What that advisor checks: plan, pull-request or both, comma-separated (default both)
 - `--parent <string>`: The session this one is started from; default: the Mesa window this runs in
@@ -2655,7 +2658,7 @@ List meaningful decisions and vault changes, or historical receipts
 - `--limit <string>`: How many to list (default 20)
 - `--session <string>`: Only the receipts of this Mesa session id
 - `--project <string>`: Only the receipts of this project
-- `--kind <string>`: Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup, bot-suggestions
+- `--kind <string>`: Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup, bot-suggestions, share
 - `--type <string>`: Only the receipts of one type: session, skill, decision, action
 
 Example: `mesa receipts --project lantern-cove --kind decision`
@@ -3056,6 +3059,52 @@ List the app sidebar's tabs in order, whether each shows, and the style (sidebar
 - `--order <string>`: The optional tabs in this order, comma-separated (logs,reviews)
 
 Example: `mesa sidebar tabs --hide reviews`
+
+## share
+
+### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--yes]`
+
+Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
+
+- `--out <string>`: Seal it into this new file instead, and print its key
+- `--no-diff`: Leave the session's diff out
+- `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
+- `--expires <string>`: Days until the link opens nothing, 1 to 30 (default 7)
+- `--yes`: Send it without asking
+
+Example: `mesa share a1b2c3d4 --no-diff`
+
+### `mesa share list`
+
+List the shares this Mac made that still open
+
+Example: `mesa share list --json`
+
+### `mesa share read <share> [--key <string>] [--summary]`
+
+Open a share, by its link or from a sealed file
+
+- `--key <string>`: A sealed file's key, or - to read it from stdin
+- `--summary`: Only its title, project, agent, turns and files
+
+Example: `mesa share read tides.share --key -`
+
+### `mesa share remove <share>`
+
+Delete a share at the store, so its link opens nothing
+
+Example: `mesa share remove a1b2c3d4`
+
+### `mesa share update <session> [--no-diff] [--last <string>] [--expires <string>] [--yes]`
+
+Send a shared session as it is now, under the same link
+
+- `--no-diff`: Leave the session's diff out; what was left out of the share stays out
+- `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
+- `--expires <string>`: Days from now until the link opens nothing, 1 to 30 (default: as it was shared)
+- `--yes`: Send it without asking
+
+Example: `mesa share update a1b2c3d4`
 
 ## show
 
