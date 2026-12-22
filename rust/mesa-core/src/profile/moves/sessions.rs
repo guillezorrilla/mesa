@@ -103,11 +103,12 @@ fn verdict(look: &Look, sorted: &Sorted, record: &Record, text: &str) -> Option<
         .collect();
     if !look.chosen(own) {
         if all.iter().any(|p| look.chosen(p)) {
-            return Some(look.ask(&format!("it is on {}", all.join(" and ")), text));
+            return Some(look.ask(&format!("it works on {}", all.join(" and ")), text));
         }
         if own == GENERAL_PROJECT {
             let named = look.names.named(text).ours;
-            return named.then(|| look.ask("it has no project, and names one that moves", text));
+            return named
+                .then(|| look.ask("it has no project, but mentions one that you move", text));
         }
         // Its project was renamed since: the folder is what stayed the same.
         let folder = [
@@ -121,7 +122,7 @@ fn verdict(look: &Look, sorted: &Sorted, record: &Record, text: &str) -> Option<
         let moved = folder
             .iter()
             .any(|f| f.and_then(Value::as_str).is_some_and(within));
-        return moved.then(|| Verdict::Ask(format!("its project was {own}, in the same folder")));
+        return moved.then(|| Verdict::Ask(format!("its folder was the project {own} then")));
     }
     let share = record.get("shared").and_then(|s| s["expiresAt"].as_str());
     if share.is_some_and(|until| until > look.now) {
@@ -131,8 +132,8 @@ fn verdict(look: &Look, sorted: &Sorted, record: &Record, text: &str) -> Option<
     let bot = record.get("bot").and_then(Value::as_str);
     let bot = bot.filter(|bot| !sorted.bots().contains(*bot));
     Some(match (&other[..], bot) {
-        ([_, ..], _) => look.ask(&format!("it is on {} too", other.join(" and ")), text),
-        (_, Some(bot)) => look.ask(&format!("it is of the bot {bot}, which stays"), text),
+        ([_, ..], _) => look.ask(&format!("it works on {} too", other.join(" and ")), text),
+        (_, Some(bot)) => look.ask(&format!("it belongs to the bot {bot}, which stays"), text),
         _ => Verdict::unless(look.others(text)),
     })
 }
@@ -144,7 +145,8 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
     for record in &records {
         let text = |key: &str| record.get(key).and_then(Value::as_str);
         let id = text("id").unwrap_or_default();
-        let mut unit = Unit::new("session", id, &store::label(record));
+        let title = store::title(&Value::Object(record.clone()), &store::label(record));
+        let mut unit = Unit::new("session", id, &title);
         if text("endedAt").is_none() {
             if session_projects(record).iter().any(|p| look.chosen(p)) {
                 sorted.running.push(unit);

@@ -56,7 +56,13 @@ fn what_would_move_is_said_and_nothing_is_changed() {
             .iter()
             .find(|u| u["key"] == "note:wiki/Both.md")
             .unwrap()["why"],
-        "it names quiet-harbor"
+        "it also mentions quiet-harbor"
+    );
+    // A person reads the titles: no brackets of a link, and not the note a Receipt ends in.
+    assert!(
+        said["asks"]
+            .to_string()
+            .contains("\"title\":\"Made bot scout\"")
     );
     assert_eq!(keys(&said, "running"), ["session:e5e5e5e5"]);
     assert_eq!(profile(&live, "default", "vault"), before);

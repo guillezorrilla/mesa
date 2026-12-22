@@ -40,7 +40,7 @@ impl Look<'_> {
     pub fn others(&self, text: &str) -> Option<String> {
         let named = self.names.named(text).others;
         let named: Vec<String> = named.into_iter().collect();
-        (!named.is_empty()).then(|| format!("it names {}", named.join(", ")))
+        (!named.is_empty()).then(|| format!("it also mentions {}", named.join(", ")))
     }
 
     /// Asks because of `why`, and says so when `text` names another project too.

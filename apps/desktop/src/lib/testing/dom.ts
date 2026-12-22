@@ -116,3 +116,9 @@ export const cells = (row: HTMLElement | undefined) =>
 
 /** Lets a terminal attach: the fake pty's open and ready settle. */
 export const attached = () => act(async () => new Promise((done) => setTimeout(done, 20)));
+
+/** A segmented control's option by its words. */
+export const radio = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (own) => own.textContent === words,
+  );

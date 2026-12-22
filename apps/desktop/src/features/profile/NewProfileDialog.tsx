@@ -1,4 +1,4 @@
-import { profileSlug, profileVault, validProfileName } from '@mesa/core/browser';
+import { profileVault } from '@mesa/core/browser';
 import { FolderOpen, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { usePlatform } from '@/lib/MesaRoot';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
+import { newProfileName } from './profileNaming';
 
 /**
  * A new profile: its name (as the slug it becomes), its own vault, new or existing, and whether
@@ -21,7 +22,7 @@ export function NewProfileDialog(props: {
   current: string;
   taken: string[];
   onCancel: () => void;
-  onCreated: (name: string) => Promise<void>;
+  onCreated: (name: string) => Promise<unknown>;
 }) {
   const [label, setLabel] = useState('');
   const [vaultKind, setVaultKind] = useState<'new' | 'existing'>('new');
@@ -31,15 +32,8 @@ export function NewProfileDialog(props: {
   const { pickFolder } = usePlatform();
   const { acting, act } = useAct();
   const run = useRun();
-  const name = profileSlug(label);
-  const problem = !label.trim()
-    ? undefined
-    : !validProfileName(name)
-      ? 'Use letters or digits.'
-      : props.taken.includes(name)
-        ? `A profile named ${name} already exists.`
-        : undefined;
-  const ready = validProfileName(name) && !problem && (vaultKind === 'new' || Boolean(existing));
+  const { name, problem, ready: named } = newProfileName(label, props.taken);
+  const ready = named && (vaultKind === 'new' || Boolean(existing));
   const newVault = choices && name ? profileVault(choices.suggested, name) : undefined;
   return (
     <ActionDialog

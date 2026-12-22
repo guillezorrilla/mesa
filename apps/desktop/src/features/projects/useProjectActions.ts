@@ -1,5 +1,5 @@
 import type { ProjectRow } from '@mesa/core';
-import { ArrowDown, ArrowUp, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, FolderInput, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { warningOf } from '@/components/Toast';
 import type { useAct } from '@/lib/useAct';
@@ -14,7 +14,7 @@ export type ProjectAction = {
 };
 
 /**
- * A project's own actions, rename its label, pin, hide, reorder, or unregister it, for any menu
+ * A project's own actions, rename its label, pin, hide, reorder, move or unregister it, for any menu
  * to list, and the dialog the one it chose opens, for ProjectActionDialog to show.
  */
 export function useProjectActions(props: {
@@ -26,7 +26,7 @@ export function useProjectActions(props: {
   onUnregistered: () => void;
 }) {
   const { project, acting, act } = props;
-  const [dialog, setDialog] = useState<'label' | 'unregister'>();
+  const [dialog, setDialog] = useState<'label' | 'move' | 'unregister'>();
   const run = useRun();
   const update = (patch: {
     label?: string;
@@ -73,6 +73,11 @@ export function useProjectActions(props: {
       disabled: acting,
       onSelect: () => void update({ move: 'down' }),
     },
+    {
+      label: 'Move to another profile',
+      icon: FolderInput,
+      onSelect: () => setDialog('move'),
+    },
     { label: 'Unregister project', destructive: true, onSelect: () => setDialog('unregister') },
   ];
   return {
@@ -81,6 +86,7 @@ export function useProjectActions(props: {
     busy: acting,
     rename: (label: string) => void update({ label }),
     unregister: () => void unregister(),
+    removed: props.onUnregistered,
     close: () => setDialog(undefined),
   };
 }

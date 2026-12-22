@@ -22,7 +22,7 @@ pub(super) fn prompts(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
         let named = look.names.named(&text);
         let verdict = match (named.ours, look.others(&text)) {
             (true, other) => Verdict::unless(other),
-            (false, None) => Verdict::Ask("it names no project".into()),
+            (false, None) => Verdict::Ask("it mentions no project".into()),
             (false, Some(_)) => continue,
         };
         let mut unit = Unit::new("prompt", name, name);
@@ -44,7 +44,7 @@ pub(super) fn automations(look: &Look, sorted: &mut Sorted) -> Result<(), Failur
         }
         let mut unit = Unit::new("automation", name, name);
         let verdict = match (text("bot"), text("session")) {
-            (Some(bot), _) => Verdict::Stays(format!("it is of the bot {bot}, which stays")),
+            (Some(bot), _) => Verdict::Stays(format!("it belongs to the bot {bot}, which stays")),
             (_, Some(id)) if !sorted.has("session", id) => {
                 Verdict::Stays(format!("it writes to the session {id}, which stays"))
             }

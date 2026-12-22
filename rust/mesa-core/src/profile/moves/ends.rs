@@ -17,6 +17,7 @@ use crate::audit::moved::{self, Moved};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::receipts::record_scope::session_projects;
+use crate::sessions::record::store;
 
 type Units<'a> = BTreeMap<&'a str, Vec<&'a Kept>>;
 
@@ -51,7 +52,8 @@ impl<'a> Sorted<'a> {
             let mut stays = why(unit, &kept)?;
             if let Some(name) = unit.strip_prefix("project:") {
                 let left = !sorted.stays.is_empty();
-                let left = left.then(|| "something of the move stays, listed here".to_owned());
+                let left =
+                    left.then(|| "it stays until everything else of the move can go".to_owned());
                 stays = stays.or_else(|| tied(name)).or(left);
             }
             match stays {
@@ -116,16 +118,18 @@ impl Sorted<'_> {
 /// Why the project `name` cannot leave `side` yet: a session is on it.
 fn on_it(side: &Side) -> Result<impl Fn(&str) -> Option<String>, Failure> {
     let (records, _) = super::sessions::records(side)?;
-    let gone = |kept: &serde_json::Map<String, Value>| kept["id"].as_str().map(str::to_owned);
     let on: Vec<(String, bool, Vec<String>)> = records
         .iter()
-        .filter_map(|r| Some((gone(r)?, r.contains_key("endedAt"), session_projects(r))))
+        .map(|r| {
+            let title = store::title(&Value::Object(r.clone()), &store::label(r));
+            (title, r.contains_key("endedAt"), session_projects(r))
+        })
         .collect();
     Ok(move |name: &str| {
         let live = on
             .iter()
             .find(|(_, ended, of)| !ended && of.iter().any(|p| p == name));
-        live.map(|(id, ..)| format!("the session {id} on it has not ended"))
+        live.map(|(title, ..)| format!("its session \"{title}\" still runs: end it first"))
     })
 }
 

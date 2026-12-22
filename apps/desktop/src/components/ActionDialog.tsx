@@ -56,6 +56,12 @@ export function ActionDialog(props: {
           size ? WIDTH[size] : 'sm:max-w-md',
           split && 'gap-0 p-0',
         )}
+        // The first Escape in a search field empties it, as it does everywhere.
+        onEscapeKeyDown={(event) => {
+          const at = event.target;
+          if (at instanceof HTMLInputElement && at.type === 'search' && at.value)
+            event.preventDefault();
+        }}
         onCloseAutoFocus={
           props.returnFocus
             ? (event) => {
@@ -70,7 +76,10 @@ export function ActionDialog(props: {
           <DialogDescription>{props.description}</DialogDescription>
         </DialogHeader>
         <form
-          className={cn('grid min-h-0 grid-rows-[minmax(0,1fr)_auto]', !split && 'gap-4')}
+          className={cn(
+            'grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]',
+            !split && 'gap-4',
+          )}
           onSubmit={(e) => {
             e.preventDefault();
             props.onSubmit(e.currentTarget);
@@ -79,7 +88,7 @@ export function ActionDialog(props: {
           {/* Taller fields scroll here, so the title and the buttons stay in the window. */}
           <div
             className={cn(
-              'grid min-h-0 content-start overflow-y-auto',
+              'grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto',
               !split && '-mx-6 -my-1 gap-4 px-6 py-1',
             )}
           >

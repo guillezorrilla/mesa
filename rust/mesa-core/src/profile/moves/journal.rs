@@ -52,6 +52,9 @@ pub(super) struct Journal {
     /// The whole vault was copied, so the old one stays as it is.
     #[serde(default)]
     pub whole: bool,
+    /// What the person took along, by `Unit::key`: a move that was cut off goes on with the same.
+    #[serde(default)]
+    pub take: Vec<String>,
     pub kept: Vec<Kept>,
 }
 
@@ -70,6 +73,7 @@ impl Journal {
             projects,
             state: State::Copying,
             whole: false,
+            take: Vec::new(),
             kept: Vec::new(),
         })
     }
@@ -138,7 +142,7 @@ impl Journal {
 
     pub fn json(&self) -> Value {
         json!({"id": self.id, "to": self.to, "at": self.at, "projects": self.projects,
-            "state": self.state, "wholeVault": self.whole})
+            "state": self.state, "wholeVault": self.whole, "take": self.take})
     }
 }
 

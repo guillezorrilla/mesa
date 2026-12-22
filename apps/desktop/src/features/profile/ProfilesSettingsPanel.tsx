@@ -1,6 +1,6 @@
 import type { ProfileRow } from '@mesa/core';
 import { profileSlug, validProfileName } from '@mesa/core/browser';
-import { FolderOpen, Pencil, Trash2, UserRound } from 'lucide-react';
+import { FolderInput, FolderOpen, Pencil, Trash2, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
@@ -9,11 +9,13 @@ import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
+import { MoveProjectsDialog } from './move/MoveProjectsDialog';
 import { useProfiles } from './useProfiles';
 
 /** Settings > General's Profiles: each one with Rename, Open folder and Remove. */
 export function ProfilesSettingsPanel() {
   const { profiles, refresh, switchTo } = useProfiles();
+  const [moving, setMoving] = useState(false);
   return (
     <SettingSection
       id="profiles"
@@ -29,6 +31,30 @@ export function ProfilesSettingsPanel() {
           onRenamedCurrent={switchTo}
         />
       ))}
+      <SettingRow
+        icon={FolderInput}
+        title="Move projects"
+        description="Copies projects and what belongs to them to another profile, then lets you remove the original"
+        keywords="profile move copy project vault"
+        control={
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="move-projects-entry"
+            onClick={() => setMoving(true)}
+          >
+            Move projects
+          </Button>
+        }
+      />
+      {moving && (
+        <MoveProjectsDialog
+          onClose={() => {
+            setMoving(false);
+            void refresh();
+          }}
+        />
+      )}
     </SettingSection>
   );
 }
@@ -37,7 +63,7 @@ function ProfileSetting(props: {
   profile: ProfileRow;
   taken: string[];
   onChanged: () => Promise<void>;
-  onRenamedCurrent: (name: string) => Promise<void>;
+  onRenamedCurrent: (name: string) => Promise<unknown>;
 }) {
   const { profile } = props;
   const [editing, setEditing] = useState<'rename' | 'remove'>();

@@ -2813,6 +2813,7 @@ test('a sidebar project right-click offers the project actions, and unregisterin
     'Hide project',
     'Move up',
     'Move down',
+    'Move to another profile',
     'Unregister project',
   ]);
   await click(items.at(-1));

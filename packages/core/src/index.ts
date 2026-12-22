@@ -143,6 +143,13 @@ export type { PushOutcome } from './phone/push.js';
 export type { QueuedEntry } from './phone/serve/queue.js';
 export type { PrEventList, PrEventsDelivered } from './pr-events/pr-event-delivery.js';
 export type { Config } from './profile/config.js';
+export type {
+  MoveEnd,
+  MovePlan,
+  MoveReason,
+  MoveUnit,
+  ProjectMove,
+} from './profile/move.js';
 export type { ProfileInfo } from './profile/profile.js';
 export type { ProfileRow } from './profile/profiles.js';
 export type { Shortcuts } from './profile/shortcuts.js';
