@@ -10,7 +10,8 @@ use crate::library::check;
 use crate::library::content::{self, File};
 use crate::library::desk::{Desk, failed};
 use crate::library::draft::Drafts;
-use crate::library::draft_command::{OwnCopy, of_skill};
+use crate::library::draft::of_skill;
+use crate::library::draft_command::OwnCopy;
 use crate::library::people::Person;
 use crate::library::place::Place;
 use crate::library::proposal::Proposal;
@@ -61,15 +62,17 @@ pub fn propose(call: &Call) -> Said {
         Drafts::of(&place, &desk.state).save(&draft)
     })??;
     // The newer one stands for both.
-    let open = was.filter(|old| {
-        let path = desk.at.path(&format!("/pulls/{old}"));
-        let body = json!({"state": "closed"});
-        let closed = desk.at.host.api(&["-X", "PATCH", &path], Some(&body));
-        closed.is_err()
-    });
+    let open = was.filter(|old| desk.at.close(*old).is_err());
     let open = open.map_or(String::new(), |old| {
         format!("\n! Your older proposal {old} is still open; close it on GitHub.")
     });
+    let items = json!({"items": [format!("skills/{name}")]});
+    crate::library::audit::done(
+        call,
+        "library.proposed",
+        &format!("proposal-{number}"),
+        items,
+    );
     let who = approvers.join(" or ");
     let text = format!("sent as proposal {number}. {who} can approve it.{open}");
     let data = json!({"name": name, "number": number, "url": url, "commit": commit, "approvers": approvers});
@@ -204,22 +207,8 @@ fn sent(desk: &Desk, name: &str, commit: &str, message: &str) -> Result<(u64, St
     let to = format!("refs/heads/{branch}");
     desk.repo.send(url, commit, &to).map_err(unsent)?;
     let (title, why) = message.split_once("\n\n").unwrap_or((message, ""));
-    let body = json!({
-        "title": title, "head": branch, "base": "main",
-        "body": format!("{why}\n\nApprove this in Mesa: an approval on GitHub alone reaches no Mac."),
-    });
-    let asked = desk
-        .at
-        .asked(&["-X", "POST", &desk.at.path("/pulls")], Some(&body));
-    let read = asked.map_err(failed).and_then(|v| {
-        let url = v["html_url"].as_str().unwrap_or_default().to_owned();
-        let number = v["number"].as_u64();
-        number
-            .map(|n| (n, url))
-            .ok_or_else(|| Failure::internal("GitHub's answer does not read"))
-    });
-    read.map_err(|failure| {
+    desk.at.propose(&branch, title, why).map_err(|refusal| {
         desk.repo.unsend(url, &branch);
-        unsent(failure.message)
+        unsent(failed(refusal).message)
     })
 }

@@ -58,7 +58,12 @@ A Receipt that is changed after its line was written gives another line with the
 | `log.failing`, `log.caught_up` | Sending stopped working, with a code as its `reason`; it works again |
 | `log.unreadable` | A record that does not read, so that spoiling a file is seen |
 | `log.dropped` | The file of events on the Mac grew too large and its older half went; `data.events` is how many, those sent before among them |
-| `config.*`, `agent.refused`, `action.refused`, `library.*`, `share.*`, `signin.*` | Reserved for what the managed config, the Company library, sharing and sign-in write. `ACTIONS` in `rust/mesa-core/src/audit/event.rs` is the list |
+| `library.joined`, `library.left` | A profile joined a Company library or left it, its repository as `target` |
+| `library.role_given`, `library.role_confirmed`, `library.role_taken`, `library.owner_changed`, `library.key_accepted` | What the person at this Mac made of the library's people. `target` is the login at the host; `data` has its lasting `id`, and `role` and `parts`, or the `code` of the key |
+| `library.proposed`, `library.sent_back` | The person at this Mac sent a change, or sent one back. `target` is `proposal-<n>`; `data.items` names the Skills |
+| `library.version_approved`, `library.version_taken_back` | The person at this Mac signed the version `approved-<n>`. `data` has the `proposal` and `items`, or the `item` and the version it goes back `to` |
+| `library.version_used`, `library.version_refused` | This Mac uses the version `approved-<n>` from now on, or refused it, or the change of roles `roles-<n>` |
+| `config.*`, `agent.refused`, `action.refused`, `share.*`, `signin.*` | Reserved for what the managed config, sharing and sign-in write. `ACTIONS` in `rust/mesa-core/src/audit/event.rs` is the list |
 
 ## What is never in a line
 

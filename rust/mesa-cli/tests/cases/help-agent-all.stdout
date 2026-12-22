@@ -3120,11 +3120,12 @@ Turn a company Skill on or off for this profile on this Mac
 
 Example: `mesa library skill tide-check --enabled false`
 
-### `mesa library change <skill> [--from <string>]`
+### `mesa library change <skill> [--from <string>] [--at <string>]`
 
 Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this
 
 - `--from <string>`: A folder to take the text from, as for a new Skill (default: the library's text)
+- `--at <string>`: Take the text of this earlier version, to ask for it back
 
 Example: `mesa library change tide-check`
 
@@ -3149,6 +3150,51 @@ Send your copy of a company Skill for someone else to approve, signed with one t
 - `--title <string>`: What it changes, in one line
 
 Example: `mesa library propose tide-check --seen 4b825dc... --why "The harbour asked for more room"`
+
+### `mesa library proposals`
+
+List the changes that wait for an approval: who signed each, their words, and whether you may approve it
+
+Example: `mesa library proposals --json`
+
+### `mesa library proposal <number>`
+
+Show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
+
+Example: `mesa library proposal 12`
+
+### `mesa library approve <number> --seen <string>`
+
+Approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
+
+- `--seen <string>` (required): The id that mesa library proposal shows, for exactly what you read
+
+Example: `mesa library approve 12 --seen 4b825dc...`
+
+### `mesa library send-back <number> --why <string>`
+
+Send a change back to its author with a sentence
+
+- `--why <string>` (required): What to change, in your words
+
+Example: `mesa library send-back 12 --why "Name the harbour, please"`
+
+### `mesa library history [skill] [--at <string>]`
+
+List every version of the library, or of one Skill, with who wrote and who approved it, and each change of roles
+
+- `--at <string>`: Show what this version changed
+
+Example: `mesa library history tide-check`
+
+### `mesa library take-back <skill> --to <string> [--seen <string>]`
+
+Take a Skill back to an earlier approved version, alone and with one touch, on every Mac; without --seen it only shows the difference
+
+- `--to <string>` (required): The version to go back to, as mesa library history shows
+- `--seen <string>`: The id it showed, to do exactly that
+
+Example: `mesa library take-back tide-check --to 3`
 
 ### `mesa library start <company> --name <string> [--repository <string>]`
 
@@ -3193,9 +3239,11 @@ Say yes to someone whom another admin added or gave a role, after you compared t
 
 Example: `mesa library confirm noor-vale --role approver --code 7Q2M-K9TX-4HWB`
 
-### `mesa library remove <login>`
+### `mesa library remove <login> [--anyway]`
 
 Remove someone from the library and from its repository; what they approved before stays
+
+- `--anyway`: Even when a merged change of theirs is not signed yet, after which the library has to be started again
 
 Example: `mesa library remove noor-vale`
 
@@ -3217,13 +3265,14 @@ Show the code of this Mac's key, which signs what you propose and approve after 
 
 Example: `mesa library key --new`
 
-### `mesa library accept-key <login> [--role <string>] [--parts <string>] [--code <string>]`
+### `mesa library accept-key <login> [--role <string>] [--parts <string>] [--code <string>] [--anyway]`
 
 Put the key someone sent into the list of people, after you compared its code with them
 
 - `--role <string>`: The role you mean to say yes to: member, approver or admin
 - `--parts <string>`: What that approver may approve, when it is not all
 - `--code <string>`: The code of their key, as they read it to you
+- `--anyway`: Even when a merged change of theirs is not signed yet, after which the library has to be started again
 
 Example: `mesa library accept-key noor-vale --role member --code 7Q2M-K9TX-4HWB`
 

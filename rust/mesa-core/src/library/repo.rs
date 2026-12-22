@@ -208,6 +208,13 @@ impl Repo {
             let [mode, kind, blob, size] = about[..] else {
                 return Err("its files do not read".into());
             };
+            // It is shown to whoever may approve it.
+            if path.contains(char::is_control) || crate::shared::untrusted::seen(path) != path {
+                return Err(format!(
+                    "it holds a file name that does not show, {}",
+                    path.escape_debug()
+                ));
+            }
             if kind != "blob" || !["100644", "100755"].contains(&mode) {
                 return Err(format!(
                     "it holds a link or a submodule, {}",

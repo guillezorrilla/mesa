@@ -5610,6 +5610,10 @@
         "from": {
           "type": "string",
           "description": "A folder to take the text from, as for a new Skill (default: the library's text)"
+        },
+        "at": {
+          "type": "string",
+          "description": "Take the text of this earlier version, to ask for it back"
         }
       },
       "example": "mesa library change tide-check"
@@ -5655,6 +5659,85 @@
         }
       },
       "example": "mesa library propose tide-check --seen 4b825dc... --why \"The harbour asked for more room\""
+    },
+    {
+      "name": "library proposals",
+      "summary": "List the changes that wait for an approval: who signed each, their words, and whether you may approve it",
+      "args": [],
+      "flags": {},
+      "example": "mesa library proposals --json"
+    },
+    {
+      "name": "library proposal",
+      "summary": "Show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by",
+      "args": [
+        "number"
+      ],
+      "flags": {},
+      "example": "mesa library proposal 12"
+    },
+    {
+      "name": "library approve",
+      "summary": "Approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner",
+      "args": [
+        "number"
+      ],
+      "flags": {
+        "seen": {
+          "type": "string",
+          "description": "The id that mesa library proposal shows, for exactly what you read",
+          "required": true
+        }
+      },
+      "example": "mesa library approve 12 --seen 4b825dc..."
+    },
+    {
+      "name": "library send-back",
+      "summary": "Send a change back to its author with a sentence",
+      "args": [
+        "number"
+      ],
+      "flags": {
+        "why": {
+          "type": "string",
+          "description": "What to change, in your words",
+          "required": true
+        }
+      },
+      "example": "mesa library send-back 12 --why \"Name the harbour, please\""
+    },
+    {
+      "name": "library history",
+      "summary": "List every version of the library, or of one Skill, with who wrote and who approved it, and each change of roles",
+      "args": [
+        "skill?"
+      ],
+      "flags": {
+        "at": {
+          "type": "string",
+          "description": "Show what this version changed"
+        }
+      },
+      "example": "mesa library history tide-check"
+    },
+    {
+      "name": "library take-back",
+      "summary": "Take a Skill back to an earlier approved version, alone and with one touch, on every Mac; without --seen it only shows the difference",
+      "args": [
+        "skill"
+      ],
+      "flags": {
+        "to": {
+          "type": "string",
+          "description": "The version to go back to, as mesa library history shows",
+          "required": true
+        },
+        "seen": {
+          "type": "string",
+          "description": "The id it showed, to do exactly that"
+        }
+      },
+      "example": "mesa library take-back tide-check --to 3"
     },
     {
       "name": "library start",
@@ -5747,7 +5830,12 @@
       "args": [
         "login"
       ],
-      "flags": {},
+      "flags": {
+        "anyway": {
+          "type": "boolean",
+          "description": "Even when a merged change of theirs is not signed yet, after which the library has to be started again"
+        }
+      },
       "example": "mesa library remove noor-vale"
     },
     {
@@ -5802,6 +5890,10 @@
         "code": {
           "type": "string",
           "description": "The code of their key, as they read it to you"
+        },
+        "anyway": {
+          "type": "boolean",
+          "description": "Even when a merged change of theirs is not signed yet, after which the library has to be started again"
         }
       },
       "example": "mesa library accept-key noor-vale --role member --code 7Q2M-K9TX-4HWB"

@@ -7,6 +7,8 @@ pub struct Mark<'a> {
     pub commit: &'a str,
     pub name: &'a str,
     pub message: &'a str,
+    /// When its signer says they made it, in seconds.
+    pub at: Option<i64>,
     signed: &'a str,
     signature: &'a str,
 }
@@ -23,11 +25,13 @@ impl<'a> Mark<'a> {
         let commit = lines.next()?.strip_prefix("object ")?;
         (lines.next()? == "type commit").then_some(())?;
         let name = lines.next()?.strip_prefix("tag ")?;
-        lines.next()?.strip_prefix("tagger ")?;
+        let tagger = lines.next()?.strip_prefix("tagger ")?;
+        let at = tagger.rsplit(' ').nth(1).and_then(|at| at.parse().ok());
         lines.next().is_none().then_some(Mark {
             commit,
             name,
             message,
+            at,
             signed,
             signature,
         })
