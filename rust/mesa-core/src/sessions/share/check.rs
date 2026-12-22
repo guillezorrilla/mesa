@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::bucket::{Bucket, asked};
 use super::link::SITE;
 use super::place::{To, with_file};
+use super::setup::Provider;
 use super::sigv4::Keys;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -15,13 +16,17 @@ use crate::cli::output::{Failure, say_data};
 const TIDES: &[u8] = b"A test of Mesa's share store. It is safe to delete.";
 
 /// One check's name, and what is wrong when it did not pass.
-type Check = (&'static str, Result<(), Failure>);
+pub(super) type Check = (&'static str, Result<(), Failure>);
 
 fn bad(reason: &str, message: String) -> Failure {
     Failure::usage(message).with(json!({"reason": reason}))
 }
 
-fn checks(bucket: &Bucket, keys: &Keys, root: &std::path::Path) -> Result<Vec<Check>, Failure> {
+pub(super) fn checks(
+    bucket: &Bucket,
+    keys: &Keys,
+    root: &std::path::Path,
+) -> Result<Vec<Check>, Failure> {
     let id = super::seal::new_id()?;
     let sent = with_file(root, TIDES, |file| {
         bucket.call(keys, To::Send, &id, Some(file))
@@ -52,6 +57,20 @@ fn checks(bucket: &Bucket, keys: &Keys, root: &std::path::Path) -> Result<Vec<Ch
     checks.extend([("read", read), ("cors", page)]);
     checks.push(("private", private(bucket, keys, &id, root)));
     checks.push(("delete", bucket.call(keys, To::Remove, &id, None)));
+    // Another S3 store may have no way to say less, so nothing is asked of it.
+    if let Some(provider) = Provider::of(bucket) {
+        let can = bucket.excess(keys, provider.narrows())?;
+        let message = format!(
+            "This key can do more than it needs: it can {}.",
+            can.join(" and ")
+        );
+        let done = if can.is_empty() {
+            Ok(())
+        } else {
+            Err(bad("too_much", message))
+        };
+        checks.push(("rights", done));
+    }
     Ok(checks)
 }
 
@@ -87,7 +106,35 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("mesa share store test")?;
     let (bucket, keys) = super::own::opened(call)?;
     let root = crate::profile::context::path_of(call, "root");
-    let checks = checks(&bucket, &keys, std::path::Path::new(&root))?;
+    let mut checks = checks(&bucket, &keys, std::path::Path::new(&root))?;
+    // A key made by hand, before Mesa had steps for one, works as it did.
+    if crate::profile::config::opened(call)?["sharing"]["bucket"]["made"].is_null() {
+        checks.retain(|(check, _)| *check != "rights");
+    }
+    let data = report(&bucket, &checks);
+    let mut lines: Vec<String> = checks
+        .iter()
+        .map(|(check, done)| match done {
+            Ok(()) => format!("ok    {check}"),
+            Err(why) => format!("fail  {check}: {}", why.message),
+        })
+        .collect();
+    if checks
+        .iter()
+        .any(|(check, done)| *check == "cors" && done.is_err())
+    {
+        lines.push(format!("\nThe bucket's CORS rule:\n{}", bucket.cors_rule()));
+    }
+    let said = say_data(call.json, &data, &lines.join("\n"));
+    Ok(if data["passed"] == true {
+        said
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+/// Every check, as `--json` gives it.
+pub(super) fn report(bucket: &Bucket, checks: &[Check]) -> Value {
     let passed = checks.iter().all(|(_, done)| done.is_ok());
     let rows: Vec<Value> = checks
         .iter()
@@ -97,22 +144,5 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 "reason": why.details.as_ref().map(|d| &d["reason"])}),
         })
         .collect();
-    let mut lines: Vec<String> = checks
-        .iter()
-        .map(|(check, done)| match done {
-            Ok(()) => format!("ok    {check}"),
-            Err(why) => format!("fail  {check}: {}", why.message),
-        })
-        .collect();
-    let rule = bucket.cors_rule();
-    if checks
-        .iter()
-        .any(|(check, done)| *check == "cors" && done.is_err())
-    {
-        lines.push(format!("\nThe bucket's CORS rule:\n{rule}"));
-    }
-    let data =
-        json!({"passed": passed, "bucket": bucket.shown(), "checks": rows, "corsRule": rule});
-    let said = say_data(call.json, &data, &lines.join("\n"));
-    Ok(if passed { said } else { ExitCode::FAILURE })
+    json!({"passed": passed, "bucket": bucket.shown(), "checks": rows, "corsRule": bucket.cors_rule()})
 }

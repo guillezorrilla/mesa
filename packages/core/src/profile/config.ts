@@ -157,6 +157,10 @@ const ConfigShape = z.strictObject({
           bucket: z.string(),
           region: z.string(),
           prefix: z.string(),
+          /** What its guided setup chose; one typed in by hand has none. */
+          made: z
+            .strictObject({ place: z.string(), days: z.number().optional(), key: z.string() })
+            .optional(),
         })
         .optional(),
     })

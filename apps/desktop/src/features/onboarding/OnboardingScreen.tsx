@@ -1,10 +1,10 @@
 import type { Config, DoctorReport, ProjectRow } from '@mesa/core';
+import { NamedSteps } from '@/components/NamedSteps';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { useAct } from '@/lib/useAct';
 import { type CommandState, useRun } from '@/lib/useCommand';
-import { cn } from '@/lib/utils';
 import { FirstSessionStep } from './FirstSessionStep';
 import { ProjectsStep } from './ProjectsStep';
 import { RequirementsStep } from './RequirementsStep';
@@ -87,20 +87,7 @@ export function OnboardingScreen(props: {
         title="Set up Mesa"
         description="A few steps and your first session is running."
       />
-      <ol className="flex gap-2 text-xs" aria-label="Steps">
-        {steps.map(({ title }, index) => (
-          <li
-            key={title}
-            aria-current={index === step ? 'step' : undefined}
-            className={cn(
-              'flex-1 border-t-2 pt-1',
-              index <= step ? 'border-primary text-foreground' : 'text-muted-foreground',
-            )}
-          >
-            {index + 1}. {title}
-          </li>
-        ))}
-      </ol>
+      <NamedSteps steps={steps.map(({ title }) => title)} current={step} />
       <Card>
         <CardHeader>
           <CardTitle data-testid="onboarding-step">{steps[step]?.title}</CardTitle>

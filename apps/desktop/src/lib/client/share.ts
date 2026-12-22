@@ -1,6 +1,10 @@
 import type {
   ShareBucket,
+  ShareBucketName,
+  ShareConnected,
   SharedConversation,
+  ShareGuide,
+  ShareProvider,
   ShareRow,
   ShareStore,
   ShareStoreTest,
@@ -17,6 +21,18 @@ export type ShareChoice = {
   store?: 'mesa' | 'own';
   days?: number;
 };
+/** What a person chose for their bucket; the CLI fills in what is left out. */
+export type BucketChoice = {
+  provider: ShareProvider;
+  make: ShareGuide['make'];
+  bucket?: string;
+  place?: string;
+  folder?: string;
+  days?: string;
+  /** No rule that deletes old files. */
+  keepOld?: boolean;
+  key?: string;
+};
 type Shared = Recorded<{ id: string; url: string; expiresAt: string }>;
 
 const choice = ({ session, last, diff, store, days }: ShareChoice) => [
@@ -26,6 +42,16 @@ const choice = ({ session, last, diff, store, days }: ShareChoice) => [
   ...(days ? [`--expires=${days}`] : []),
   '--',
   session,
+];
+
+const bucketChoice = ({ provider, make, keepOld, ...options }: BucketChoice) => [
+  ...(make === 'have' ? ['--have'] : make === 'new' ? [] : [`--only=${make}`]),
+  ...(keepOld ? ['--no-delete'] : []),
+  ...(['bucket', 'place', 'folder', 'days', 'key'] as const).flatMap((name) =>
+    options[name] === undefined ? [] : [`--${name}=${options[name]}`],
+  ),
+  '--',
+  provider,
 ];
 
 /** Sharing sessions by link (CONTEXT.md, Share), and the person's own bucket for them. */
@@ -91,6 +117,20 @@ export const shareCommands = {
       kind,
     ],
     ({ access, secret }) => (access || secret ? `${access}\n${secret}\n` : ''),
+  ),
+  'share.store.guide': commandWith<BucketChoice, ShareGuide>((args) => [
+    'share',
+    'store',
+    'guide',
+    ...bucketChoice(args),
+  ]),
+  'share.store.name': commandWith<{ provider: ShareProvider; name: string }, ShareBucketName>(
+    ({ provider, name }) => ['share', 'store', 'name', '--', provider, name],
+  ),
+  /** The paste has the key, so it goes on stdin; an empty one keeps the key there is. */
+  'share.store.connect': commandWithStdin<{ choice: BucketChoice; paste: string }, ShareConnected>(
+    ({ choice }) => ['share', 'store', 'connect', ...bucketChoice(choice)],
+    ({ paste }) => paste,
   ),
   'share.store.test': command<ShareStoreTest>('share', 'store', 'test'),
 };
