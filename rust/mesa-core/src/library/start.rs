@@ -125,6 +125,7 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
     data["invitation"] = json!(link);
     data["access"] = json!(access);
     data["said"] = json!(asks.1);
+    data["approvalRule"] = json!(approval_rule(host));
     let warning = match (asks.0, &*asks.1) {
         (true, _) => String::new(),
         (false, "") => format!("\n! {}", no_approval(host)),
@@ -138,18 +139,23 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
 
 /// What whoever started a library reads for as long as it is so.
 pub fn no_approval(host: Host) -> String {
-    let how = match host {
+    format!(
+        "{} does not ask for an approval in this repository, so one person alone can change a Skill on every Mac. {}",
+        host.name(),
+        approval_rule(host)
+    )
+}
+
+/// What a person sets at the host so that every change needs an approval.
+pub fn approval_rule(host: Host) -> &'static str {
+    match host {
         Host::GitHub => {
             "Add a rule for the branch main there that requires a pull request with one approval; for a private repository that needs a paid plan."
         }
         Host::Bitbucket => {
-            "In the repository's settings there, for the branch main: let nobody write to it directly, ask for one approval, and prevent a merge with unresolved merge checks. The last needs the Premium plan, and without it Bitbucket only warns."
+            "In the repository's settings there, for the branch main: let nobody write to it directly, ask for one approval, reset approvals when the source branch changes, and prevent a merge with unresolved merge checks. That needs the Premium plan, and without it Bitbucket only warns."
         }
-    };
-    format!(
-        "{} does not ask for an approval in this repository, so one person alone can change a Skill on every Mac. {how}",
-        host.name()
-    )
+    }
 }
 
 /// What a library with signed approvals has before its first version: a repository whose rules, by their

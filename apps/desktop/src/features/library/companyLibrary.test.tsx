@@ -16,6 +16,7 @@ const library: JoinedLibrary = {
   way: 'pull-requests',
   started: false,
   asksApproval: null,
+  approvalRule: 'Add a rule for the branch main.',
   rulesPage: 'https://github.com/lantern-cove/library/settings/rules',
   joinedAt: '2026-12-20T10:00:00.000Z',
   version: {
@@ -182,6 +183,7 @@ test('a library is started at Bitbucket, which says what a person has to set the
         name: 'Lantern Cove',
         invitation: 'mesa://library#abc',
         access: 'https://bitbucket.org/lantern-cove/mesa-library/admin',
+        approvalRule: 'That needs the Premium plan.',
         said: '',
         state: { asksApproval: false },
       }),

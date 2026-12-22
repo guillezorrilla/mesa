@@ -111,7 +111,7 @@ fn a_library_at_bitbucket_is_started_changed_and_taken() {
         json!({"items": [{"ok": true, "data": merged}]}),
     );
     at.says("pull-requests-activity", json!([
-        {"pull_request": {"id": 4}, "update": {"date": "2026-12-22T10:00:00.1+00:00", "source": {"commit": {"hash": "bbb"}}}},
+        {"pull_request": {"id": 4}, "update": {"date": "2026-12-22T10:00:00.1+00:00", "author": who("ada"), "source": {"commit": {"hash": "bbb"}}}},
         {"pull_request": {"id": 4}, "approval": {"date": "2026-12-22T10:10:00.1+00:00", "user": who("cy")}}]));
     let version = company.takes(2)["version"].clone();
     assert_eq!(

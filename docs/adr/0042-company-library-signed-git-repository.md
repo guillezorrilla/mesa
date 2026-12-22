@@ -37,13 +37,13 @@ The owner of the project decided this after the signed way was built. It wins ov
 The default way works at Bitbucket Cloud too, through `twg` (`library/host_bitbucket.rs`). Signed approvals do not: they stand on GitHub's rules for tags, and a signed library there is refused.
 
 - twg reads the rules of a branch and cannot set them, so a person sets the approval there. Mesa says what to set for as long as it is not so.
-- Mesa says that an approval is asked for only when all three are in force for the branch main: nobody writes to it directly, a merge needs an approval, and merge checks are enforced, which is on the Premium plan. Without the last Bitbucket warns and merges all the same. A rule that is not a plain branch name counts as none.
-- Bitbucket gives an approval no commit. An approver is named only when Bitbucket's log of the pull request shows the approval after the last commit arrived and before the merge, by someone other than its author. Bitbucket does not say whether they could have merged.
+- Mesa says that an approval is asked for only when all four are in force for the branch main: nobody writes to it directly, a merge needs an approval, a later push takes the approval away, and merge checks are enforced, which is on the Premium plan. Without the last Bitbucket warns and merges all the same. A rule for a type of branch, and not for a name or a pattern, counts as none, and one that lets someone write counts against it.
+- Bitbucket gives an approval no commit. An approver is named only when Bitbucket's log of the pull request shows the approval after the last commit arrived and before the merge, by someone who neither wrote the pull request nor pushed that commit. Bitbucket has no rule against the last: who pushes to another's branch can approve it, and the merge goes through. Bitbucket does not say whether they could have merged.
 - twg has no call for the pull request of a commit, so the 25 newest merged ones are read. An older one is shown without its approver.
 - A new repository is made each time, and used only when Bitbucket says it is private.
 - Git uses the person's own sign-in there, by HTTPS or else by their SSH key. Commits carry `<account>@bitbucket.invalid`, as Bitbucket has no address that names nobody's mail.
 
-**Not proven:** all of it ran against a fake `twg` made from Atlassian's documents, and not against Bitbucket.
+**Not proven:** all of it ran against a fake `twg` made from Atlassian's documents, and not against Bitbucket. So these are open too: whether the author's own approval counts there, whether an administrator gets round the rules, whether twg lists the newest merged ones first, and whether every answer has the form the documents give it. One that does not read names nobody and claims no rule.
 
 ### Skills, bots and notes: two people, two locks, with signed approvals
 

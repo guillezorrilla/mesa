@@ -1,4 +1,4 @@
-import type { JoinedLibrary, LibraryHost, OwnCopy, ProposalStands } from '@mesa/core';
+import type { JoinedLibrary, OwnCopy, ProposalStands } from '@mesa/core';
 
 const STANDS: Record<ProposalStands, string> = {
   open: 'waits for an approval',
@@ -26,14 +26,6 @@ export const approvedWords = (
       : way === 'signed'
         ? 'approved by its author alone'
         : `${host} names no approver`;
-
-/** What a person sets at the host so that every change needs an approval. */
-export const APPROVAL_RULE: Record<LibraryHost, string> = {
-  GitHub:
-    'Add a rule for the branch main that requires a pull request with one approval. For a private repository that needs a paid plan.',
-  Bitbucket:
-    'For the branch main, let nobody write to it directly, ask for one approval, and prevent a merge with unresolved merge checks. The last needs the Premium plan: without it Bitbucket only warns.',
-};
 
 /** Whether `copy` has to be read before it can be used, written to or sent. */
 export const toRead = (copy: OwnCopy) => copy.unread || copy.behind;

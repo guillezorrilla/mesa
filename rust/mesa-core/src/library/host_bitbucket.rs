@@ -72,18 +72,21 @@ fn moment(at: &Value) -> Option<&str> {
     (at.ends_with("+00:00") || at.ends_with('Z')).then(|| at.get(..19))?
 }
 
-/// Since when the newest commit of `pull` is the one that was merged, by what happened to it.
-fn settled<'a>(pull: &Value, events: &[&'a Value]) -> Option<&'a str> {
+/// Since when the newest commit of `pull` is the one that was merged, and who brought it.
+fn settled<'a>(pull: &Value, events: &[&'a Value]) -> Option<(&'a str, String)> {
     let head = pull["source"]["commit"]["hash"].as_str()?;
     let update = |e: &&'a Value| {
         let update = e.get("update")?;
         let hash = update["source"]["commit"]["hash"].as_str();
-        Some((moment(&update["date"])?, hash?))
+        Some((moment(&update["date"])?, hash?, user(&update["author"])))
     };
-    let mut updates: Vec<(&str, &str)> = events.iter().filter_map(update).collect();
+    let mut updates: Vec<(&str, &str, Option<String>)> = events.iter().filter_map(update).collect();
     updates.sort();
-    let last = updates.iter().rev().take_while(|(_, hash)| *hash == head);
-    last.last().map(|(at, _)| *at)
+    let last = updates
+        .iter()
+        .rev()
+        .take_while(|(_, hash, _)| *hash == head);
+    last.last().and_then(|(at, _, by)| Some((*at, by.clone()?)))
 }
 
 /// Who approved exactly what was merged, before it was: Bitbucket may keep an approval of an older text.
@@ -91,10 +94,11 @@ fn approvers(pull: &Value, events: &[&Value]) -> Vec<String> {
     // Not all that happened is known then.
     let since = Some(events.len()).filter(|n| *n < EVENTS);
     let since = since.and_then(|_| settled(pull, events));
-    let (Some(since), Some(until)) = (since, moment(&pull["closed_on"])) else {
+    let (Some((since, pusher)), Some(until)) = (since, moment(&pull["closed_on"])) else {
         return Vec::new();
     };
-    let author = user(&pull["author"]);
+    // Nor by who wrote it, or pushed the text that was merged.
+    let own = [user(&pull["author"]), Some(pusher)];
     let still = |who: &String| {
         let mut all = pull["participants"].as_array().into_iter().flatten();
         all.any(|p| p["approved"] == true && user(&p["user"]).as_ref() == Some(who))
@@ -105,7 +109,7 @@ fn approvers(pull: &Value, events: &[&Value]) -> Vec<String> {
             continue;
         };
         let name = clean(&approval["user"]["display_name"]);
-        let counts = at > since && at <= until && author.as_ref() != Some(&who) && still(&who);
+        let counts = at > since && at <= until && !own.contains(&Some(who.clone())) && still(&who);
         if counts && !name.is_empty() && !found.contains(&name) {
             found.push(name);
         }
@@ -126,8 +130,8 @@ fn holds_main(pattern: &str) -> bool {
 }
 
 /// Whether `rules` let nothing into the main branch without an approval: nobody writes to it directly,
-/// a merge needs one, and that is enforced, as without it Bitbucket only warns. One that cannot be
-/// told is none.
+/// a merge needs one, a later push takes it away, and that is enforced, as without it Bitbucket only
+/// warns. One that cannot be told is none.
 fn asks(rules: &[Value]) -> bool {
     let main = |kind: &str| {
         let ours = rules.iter().filter(move |r| {
@@ -141,9 +145,17 @@ fn asks(rules: &[Value]) -> bool {
         let none = |who: &str| r[who].as_array().is_some_and(Vec::is_empty);
         none("users") && none("groups")
     };
+    // A rule for a type of branch may be one for main too, and lets in whom it names.
+    let by_type = |r: &&Value| r["kind"] == "push" && r["branch_match_kind"] != "glob";
+    let resets = [
+        "reset_pullrequest_approvals_on_change",
+        "smart_reset_pullrequest_approvals",
+    ];
     let (push, approve) = (main("push"), main("require_approvals_to_merge"));
     !push.is_empty()
         && push.iter().all(nobody)
+        && rules.iter().filter(by_type).all(|r| nobody(&r))
+        && resets.iter().any(|kind| !main(kind).is_empty())
         && approve.iter().any(|r| r["value"].as_u64() >= Some(1))
         && !main("enforce_merge_checks").is_empty()
 }
@@ -273,71 +285,5 @@ impl Place {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn rule(kind: &str, pattern: &str) -> Value {
-        json!({"kind": kind, "branch_match_kind": "glob", "pattern": pattern, "value": 1, "users": [], "groups": []})
-    }
-
-    #[test]
-    fn an_approval_is_asked_for_only_where_nothing_gets_around_it() {
-        let all = ["push", "require_approvals_to_merge", "enforce_merge_checks"];
-        let rules = |pattern: &str| all.map(|kind| rule(kind, pattern)).to_vec();
-        for pattern in ["main", "*", "**", "ma*"] {
-            assert!(asks(&rules(pattern)), "{pattern}");
-        }
-        for pattern in ["mai", "main2", "release/*", ""] {
-            assert!(!asks(&rules(pattern)), "{pattern}");
-        }
-        for (without, kind) in all.into_iter().enumerate() {
-            let mut some = rules("main");
-            some.remove(without);
-            assert!(!asks(&some), "without {kind}");
-        }
-        let changed = |n: usize, key: &str, to: Value| {
-            let mut rules = rules("main");
-            rules[n][key] = to;
-            asks(&rules)
-        };
-        assert!(!changed(0, "users", json!([{"uuid": "{a}"}])));
-        assert!(!changed(0, "groups", json!([{"slug": "all"}])));
-        assert!(!changed(0, "users", Value::Null));
-        assert!(!changed(1, "value", json!(0)));
-        assert!(!changed(1, "branch_match_kind", json!("branching_model")));
-        // One who may write directly by another rule gets around it too.
-        let mut two = rules("main");
-        two.push(rule("push", "*"));
-        two[3]["users"] = json!([{"uuid": "{a}"}]);
-        assert!(!asks(&two));
-    }
-
-    #[test]
-    fn only_an_approval_of_what_was_merged_counts() {
-        let who = |id: &str| json!({"account_id": id, "uuid": id, "display_name": id});
-        let at = |minute: u32| format!("2026-12-22T10:{minute:02}:00.123456+00:00");
-        let pull = json!({"id": 4, "title": "Add more", "state": "MERGED", "author": who("ada"),
-            "source": {"commit": {"hash": "bbb"}}, "destination": {"branch": {"name": "main"}},
-            "merge_commit": {"hash": "0123456789ab"}, "closed_on": at(30),
-            "participants": [{"user": who("cy"), "approved": true}, {"user": who("ada"), "approved": true}, {"user": who("bo"), "approved": false}]});
-        let update = |minute: u32, hash: &str| json!({"pull_request": {"id": 4}, "update": {"date": at(minute), "source": {"commit": {"hash": hash}}}});
-        let yes = |minute: u32, by: &str| json!({"pull_request": {"id": 4}, "approval": {"date": at(minute), "user": who(by)}});
-        let by = |events: Vec<Value>| merge(&pull, &events, |n| n.to_string()).unwrap().approvers;
-        let pushed = || vec![update(1, "aaa"), update(10, "bbb"), update(12, "bbb")];
-        let with = |more: Value| [pushed(), vec![more]].concat();
-        assert_eq!(by(with(yes(11, "cy"))), ["cy"]);
-        for other in [yes(5, "cy"), yes(40, "cy"), yes(11, "ada"), yes(11, "bo")] {
-            assert!(by(with(other.clone())).is_empty(), "{other}");
-        }
-        assert!(by(vec![yes(11, "cy")]).is_empty());
-        let many = (0..EVENTS).map(|_| yes(11, "cy")).collect();
-        assert!(by([pushed(), many].concat()).is_empty());
-        let mut elsewhere = pull.clone();
-        elsewhere["destination"]["branch"]["name"] = json!("next");
-        assert!(merge(&elsewhere, &[], |n| n.to_string()).is_none());
-        let mut short = pull.clone();
-        short["merge_commit"]["hash"] = json!("");
-        assert!(merge(&short, &[], |n| n.to_string()).is_none());
-    }
-}
+#[path = "host_bitbucket_tests.rs"]
+mod tests;

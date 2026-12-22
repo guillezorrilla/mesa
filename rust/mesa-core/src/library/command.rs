@@ -178,6 +178,7 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
     data["skills"] = json!(skills);
     data["drafts"] = json!(drafts);
     data["host"] = json!(Host::of(&state.url).name());
+    data["approvalRule"] = json!(crate::library::start::approval_rule(Host::of(&state.url)));
     data["rulesPage"] = json!(
         crate::library::host::place(&state.url)
             .ok()

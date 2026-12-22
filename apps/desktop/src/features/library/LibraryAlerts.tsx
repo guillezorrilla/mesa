@@ -2,7 +2,6 @@ import type { JoinedLibrary } from '@mesa/core';
 import { TriangleAlert } from 'lucide-react';
 import { ExternalLink } from '@/components/ExternalLink';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { APPROVAL_RULE } from './libraryWords';
 
 /**
  * What is wrong with the library for as long as it is so: a version this Mac refused though the host
@@ -34,7 +33,7 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
           <TriangleAlert aria-hidden />
           <AlertTitle>{library.host} does not ask for an approval</AlertTitle>
           <AlertDescription>
-            <p>One person alone can change a skill on every Mac. {APPROVAL_RULE[library.host]}</p>
+            <p>One person alone can change a skill on every Mac. {library.approvalRule}</p>
             {library.rulesPage && (
               <ExternalLink href={library.rulesPage}>
                 Open the settings on {library.host}

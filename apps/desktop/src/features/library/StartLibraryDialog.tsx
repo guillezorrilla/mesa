@@ -7,7 +7,6 @@ import { Label } from '@/components/ui/label';
 import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
 import { InviteText } from './InviteText';
-import { APPROVAL_RULE } from './libraryWords';
 
 const HOSTS = [
   ['GitHub', 'GitHub'],
@@ -38,7 +37,7 @@ export function StartLibraryDialog(props: { onClose: () => void }) {
         {started.state.asksApproval === false && (
           <p role="alert" className="text-sm text-state-waiting">
             {started.host} does not ask for an approval there, so one person alone can change a
-            skill on every Mac. {APPROVAL_RULE[started.host]} Settings shows this until it is so.
+            skill on every Mac. {started.approvalRule} Settings shows this until it is so.
             {started.said && ` It said: ${started.said}`}
           </p>
         )}
