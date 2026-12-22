@@ -43,7 +43,13 @@ const shared: ShareRow = {
 };
 
 async function dialog(
-  options: { shares?: ShareRow[]; make?: () => unknown; off?: string; key?: boolean } = {},
+  options: {
+    shares?: ShareRow[];
+    preview?: (args: string[]) => unknown;
+    make?: () => unknown;
+    off?: string;
+    key?: boolean;
+  } = {},
 ) {
   let shares = options.shares ?? [];
   const closed: true[] = [];
@@ -68,7 +74,8 @@ async function dialog(
       return envelope({ id: ID });
     },
     share: (args) => {
-      if (!args.includes('--yes')) return preview({ own: args.includes('--store=own') });
+      if (!args.includes('--yes'))
+        return options.preview?.(args) ?? preview({ own: args.includes('--store=own') });
       const made = options.make?.();
       if (made) return made;
       shares = [shared];
@@ -146,6 +153,45 @@ test('a store that refuses says why in words, and nothing is shared', async () =
   expect(byTestId('share-link')).toEqual([]);
 });
 
+test('a session too big to share says so first, with a press that makes it fit', async () => {
+  const { byTestId, calls } = await dialog({
+    preview: (args) =>
+      args.includes('--last=20')
+        ? undefined
+        : failure('too big', 'usage', {
+            reason: 'too_large',
+            bytes: 2_100_000,
+            maxBytes: 1_000_000,
+            allTurns: 60,
+          }),
+  });
+  const text = () => byTestId('share-dialog')[0]?.textContent;
+  expect(text()).toContain('This session is too big to share');
+  expect(text()).toContain('Nothing is shared yet');
+  expect(text()).not.toContain('Anyone with the link can read it');
+  expect(byTestId('share-submit')[0]?.hasAttribute('disabled')).toBe(true);
+  const smaller = [...document.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Share the last 20 turns instead',
+  );
+  await click(smaller);
+  expect(calls.some((args) => args.includes('--last=20'))).toBe(true);
+  expect(byTestId('share-too-big')).toEqual([]);
+  expect(byTestId('share-submit')[0]?.hasAttribute('disabled')).toBe(false);
+});
+
+test.each([
+  [
+    'a few long turns',
+    { bytes: 5_000_000, maxBytes: 1_000_000, allTurns: 4 },
+    'Share the last turn instead',
+  ],
+  ['no sizes', { allTurns: 60 }, 'Share the last 20 turns instead'],
+])('one too big with %s still has each way to make it smaller', async (_, sizes, fewer) => {
+  await dialog({ preview: () => failure('too big', 'usage', { reason: 'too_large', ...sizes }) });
+  const offered = [...document.querySelectorAll('[data-testid=share-too-big] button')];
+  expect(offered.map((button) => button.textContent)).toEqual([fewer, 'Leave the diff out']);
+});
+
 test('a shared session updates under its link and stops', async () => {
   const { byTestId, sent, calls, closed } = await dialog({ shares: [shared] });
   const text = () => byTestId('shared-dialog')[0]?.textContent;
@@ -174,7 +220,7 @@ test('the profile or any of the projects of a session can keep it unshared', () 
   const projects = [{ name: 'lantern-cove', label: 'Lantern Cove', overrides: { sharing: false } }];
   const on = { enabled: true, store: 'mesa' } as const;
   expect(sharingOff(row, { ...on, enabled: false }, [])).toContain('Settings > Sharing');
-  expect(sharingOff(row, on, projects as never)).toContain('Lantern Cove keeps its sessions');
+  expect(sharingOff(row, on, projects as never)).toBe('Sharing is off for Lantern Cove');
   const second = { ...row, project: 'tides', additional: [{ project: 'lantern-cove' }] };
   expect(sharingOff(second as never, on, projects as never)).toContain('Lantern Cove');
   expect(sharingOff({ ...row, project: 'tides' }, on, projects as never)).toBeUndefined();
@@ -183,5 +229,7 @@ test('the profile or any of the projects of a session can keep it unshared', () 
 test('an end is told in days, then by its hour', () => {
   const now = Date.parse('2026-12-20T10:00:00.000Z');
   expect(until('2026-12-27T10:00:00.000Z', now)).toBe('in 7 days');
+  // A share made a moment ago has all its days, not one less.
+  expect(until('2026-12-27T09:59:20.000Z', now)).toBe('in 7 days');
   expect(until('2026-12-20T12:00:00.000Z', now)).toMatch(/^at \d/);
 });

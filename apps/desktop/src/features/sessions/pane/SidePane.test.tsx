@@ -35,20 +35,27 @@ const resizeWindow = (width: number) =>
 let side: ReturnType<typeof useSidePanel>;
 let select: (id: string) => void = () => {};
 let settle: () => void = () => {};
+let toChat: (chat: boolean) => void = () => {};
 
 /** Two sessions of one project, the selected one's composer, and its side pane. */
-function Screen(props: { fill?: boolean; row?: Partial<ManagedRow> }) {
+function Screen(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boolean }) {
   const [selected, setSelected] = useState('aaaaaaaa');
   const [idle, setIdle] = useState(false);
   select = setSelected;
   settle = () => setIdle(true);
+  const [chat, setChat] = useState(props.chat);
+  toChat = setChat;
   const state = { state: idle ? 'idle' : 'working', confidence: 1, at: 'x', source: 'hook' };
   const rows = [
     managedRow('aaaaaaaa', { lastState: state, ...props.row } as never),
     managedRow('bbbbbbbb'),
   ];
   side = useSidePanel(selected);
-  const view = useSidePane({ row: rows.find((row) => row.id === selected), side });
+  const view = useSidePane({
+    row: rows.find((row) => row.id === selected),
+    side,
+    chat,
+  });
   return (
     <section>
       <div ref={view.session} inert={view.covers} data-testid="session">
@@ -90,6 +97,27 @@ const command = (key: string, shiftKey = true) =>
       new KeyboardEvent('keydown', { key, metaKey: true, shiftKey, bubbles: true }),
     );
   });
+
+test('a terminal that goes on from a share opens with the shared conversation beside it, a chat does not', async () => {
+  const shared = { shareFiles: 'aaaaaaaa' } as never;
+  await renderWithMesa(<Screen row={shared} chat />, bridge().bridge);
+  expect(side.open).toBeUndefined();
+  await renderWithMesa(<Screen row={shared} />, bridge().bridge);
+  expect(side.open).toBe('shared');
+  // A chat has it above its messages: the panel is put away until the terminal is back.
+  const shown = () => [...document.querySelectorAll('aside')].at(-1)?.style.display !== 'none';
+  expect(shown()).toBe(true);
+  await act(async () => toChat(true));
+  expect(shown()).toBe(false);
+  await act(async () => toChat(false));
+  expect(shown()).toBe(true);
+  // Closed, it stays closed.
+  await act(async () => side.close());
+  await act(async () => select('bbbbbbbb'));
+  expect(side.open).toBeUndefined();
+  await act(async () => select('aaaaaaaa'));
+  expect(side.open).toBeUndefined();
+});
 
 test("a session's panel stays as it was while another session is selected", async () => {
   const { bridge: mesa, calls } = bridge();

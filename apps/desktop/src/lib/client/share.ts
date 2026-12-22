@@ -1,4 +1,10 @@
-import type { ShareBucket, ShareRow, ShareStore, ShareStoreTest } from '@mesa/core';
+import type {
+  ShareBucket,
+  SharedConversation,
+  ShareRow,
+  ShareStore,
+  ShareStoreTest,
+} from '@mesa/core';
 import { command, commandWith, commandWithStdin, type Recorded } from './spec';
 
 /** What a person picks before a session is shared. */
@@ -38,6 +44,13 @@ export const shareCommands = {
     'share',
     'update',
     '--yes',
+    '--',
+    session,
+  ]),
+  /** The shared conversation a session here goes on from. */
+  'share.show': commandWith<{ session: string }, SharedConversation>(({ session }) => [
+    'share',
+    'show',
     '--',
     session,
   ]),

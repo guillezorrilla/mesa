@@ -1,5 +1,5 @@
 import type { TreeRow } from '@mesa/core';
-import { FIXED_SHORTCUTS, GENERAL_PROJECT } from '@mesa/core/browser';
+import { exited, FIXED_SHORTCUTS, GENERAL_PROJECT } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useBotsTourContext } from '@/features/bots/tour/useBotsTour';
 import { useBotsContext } from '@/features/bots/useBots';
@@ -20,6 +20,8 @@ export function useSidePane(props: {
   row?: TreeRow;
   side: ReturnType<typeof useSidePanel>;
   logs?: LogsActions;
+  /** The session shows as a chat, which has what was shared with it above its messages. */
+  chat?: boolean;
 }) {
   const { row, side, logs } = props;
   const coordinates = useCoordinates(row?.id, row?.lastState.state);
@@ -30,8 +32,12 @@ export function useSidePane(props: {
   const pane = useRef<HTMLElement>(null);
   const bot = useBotsContext()?.ofSession(row?.id);
   const facts = row && { row, coordinates, bot, logs };
-  const open = row && side.open;
-  const available = SIDE_PANELS.filter((panel) => facts && panel.available(facts));
+  // A chat has the shared conversation in it: the panel waits for the terminal.
+  const inChat = (panel?: SidePanelId) => Boolean(props.chat) && panel === 'shared';
+  const open = row && !inChat(side.open) ? side.open : undefined;
+  const available = SIDE_PANELS.filter(
+    (panel) => facts && !inChat(panel.id) && panel.available(facts),
+  );
   /** The switch's panels; the open one stays listed while what it needs is read again. */
   const listed = SIDE_PANELS.filter((panel) => available.includes(panel) || panel.id === open).map(
     (panel) => ({ ...panel, ...(facts && panel.face?.(facts)) }),
@@ -61,6 +67,19 @@ export function useSidePane(props: {
   useEffect(() => {
     if (greets) greet();
   }, [greets]);
+  // So does a terminal that goes on from a share: the shared conversation is nowhere else in it.
+  const shares = Boolean(
+    row?.managed &&
+      row.shareFiles &&
+      !exited(row) &&
+      !props.chat &&
+      !side.current &&
+      !layout.narrow,
+  );
+  const share = useEffectEvent(() => side.show('shared'));
+  useEffect(() => {
+    if (shares) share();
+  }, [shares]);
   // The bots tour is in that panel: it opens there also when the panel was closed before.
   const touring = Boolean(useBotsTourContext()?.stepOf(bot?.name) && row?.managed && row.home);
   useEffect(() => {

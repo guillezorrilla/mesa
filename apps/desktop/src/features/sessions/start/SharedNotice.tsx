@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { CommandError } from '@/lib/useCommand';
+import { reasonOf } from '../share/shareWords';
 
 /** Why a share link opened nothing, in words, and the one thing to do about it. */
 export function SharedNotice(props: {
@@ -18,7 +19,7 @@ export function SharedNotice(props: {
   onAgain: () => void;
   onClose: () => void;
 }) {
-  const reason = (props.error?.details as { reason?: string } | undefined)?.reason;
+  const reason = reasonOf(props.error);
   const [Icon, title, text, next]: [LucideIcon, string, string, [string, () => void]?] =
     reason === 'unknown_share'
       ? [

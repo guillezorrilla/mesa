@@ -180,7 +180,13 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     let cleared = agent == "claude" && event == "SessionStart" && payload["source"] == "clear";
     let moved = held.is_some() && agent_session.as_deref() != held;
     if agent_session.is_some() && moved && !cleared && identity.is_none() {
-        return Ok(said(call, None, ""));
+        // Another conversation in this session's window: Claude Code restarted as a new one, or one
+        // its agent started. The record stays, but neither goes without what a share is.
+        let shared = record
+            .as_ref()
+            .filter(|_| event == "SessionStart")
+            .and_then(|r| crate::sessions::share::start::told(call, r.as_object()?));
+        return Ok(said(call, None, &shared.unwrap_or_default()));
     }
     // The record follows its agent session id: its first, or the one a /clear moved it to.
     let follows = record.is_some()

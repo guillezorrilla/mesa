@@ -26,12 +26,6 @@ impl Cleaner {
         }
     }
 
-    /// The same rules, counting from none.
-    pub(super) fn again(self) -> Cleaner {
-        self.replaced.set(0);
-        self
-    }
-
     /// How many keys were replaced so far.
     pub(super) fn replaced(&self) -> usize {
         self.replaced.get()

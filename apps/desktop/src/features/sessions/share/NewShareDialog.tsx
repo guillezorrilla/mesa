@@ -19,11 +19,11 @@ import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import type { ShareChoice } from '@/lib/client/share';
 import { type CommandError, useCall, useCommand } from '@/lib/useCommand';
 import { ShareFact } from './ShareFact';
-import { day, shareError } from './shareWords';
+import { ShareTooBig } from './ShareTooBig';
+import { day, LAST_TURNS, reasonOf, shareError } from './shareWords';
 import { useSharePreview } from './useSharePreview';
 
 const DAYS = [1, 3, 7, 14, 30];
-const LAST = [1, 2, 3, 5, 10, 20, 50];
 
 /** Before a session is shared: what leaves this Mac, for how long, and to which store. */
 export function NewShareDialog(props: {
@@ -55,7 +55,9 @@ export function NewShareDialog(props: {
   const max = own ? (store.data?.maxDays ?? 7) : 30;
   const end = day(new Date(Date.now() + days * 86_400_000).toISOString());
   const failed = refused ?? error;
-  const noStore = (failed?.details as { reason?: string } | undefined)?.reason === 'no_own_store';
+  const tooBig = !counting && reasonOf(failed) === 'too_large' ? failed : undefined;
+  const noStore = reasonOf(failed) === 'no_own_store';
+  const unknown = counting ? 'Checking...' : 'Not counted';
   const share = async () => {
     setSharing(true);
     setRefused(undefined);
@@ -73,15 +75,22 @@ export function NewShareDialog(props: {
     <ActionDialog
       testId="share-dialog"
       title="Share session"
-      description={`A read-only copy of "${preview?.title ?? sessionTitle(row)}". Anyone with the link can read it until ${end}.`}
+      description={
+        preview
+          ? `A read-only copy of "${preview.title}". Anyone with the link can read it until ${end}.`
+          : `A read-only copy of "${sessionTitle(row)}". Nothing is shared yet.`
+      }
       size="wide"
       note={
-        preview &&
-        !counting && (
-          <>
-            <LockKeyhole aria-hidden className="size-3.5" />
-            {formatBytes(preview.bytes)}, encrypted on this Mac
-          </>
+        counting ? (
+          <span role="status">Checking what will be shared...</span>
+        ) : (
+          preview && (
+            <>
+              <LockKeyhole aria-hidden className="size-3.5" />
+              {formatBytes(preview.bytes)}, encrypted on this Mac
+            </>
+          )
         )
       }
       submit={{
@@ -92,6 +101,15 @@ export function NewShareDialog(props: {
       onSubmit={() => void share()}
       onCancel={() => !sharing && props.onClose()}
     >
+      {tooBig && (
+        <ShareTooBig
+          error={tooBig}
+          turns={last ?? turns}
+          diff={diff}
+          onLast={(n) => choose(() => setLast(n))}
+          onNoDiff={() => choose(() => setDiff(false))}
+        />
+      )}
       <ul className="divide-y rounded-lg border" data-testid="share-leaves">
         <ShareFact
           icon={MessageSquare}
@@ -111,7 +129,7 @@ export function NewShareDialog(props: {
               <NativeSelectOption value="">
                 {turns ? `All ${counted(turns, 'turn')}` : 'All turns'}
               </NativeSelectOption>
-              {LAST.filter((n) => n < (turns ?? 0)).map((n) => (
+              {LAST_TURNS.filter((n) => n < (turns ?? 0)).map((n) => (
                 <NativeSelectOption key={n} value={String(n)}>
                   {n === 1 ? 'Last turn' : `Last ${n} turns`}
                 </NativeSelectOption>
@@ -127,7 +145,7 @@ export function NewShareDialog(props: {
               ? known.steps === 1
                 ? '1 command, read or edit, without its output'
                 : `${known.steps} commands, reads and edits, without their output`
-              : '...'
+              : unknown
           }
         />
         <ShareFact
@@ -141,7 +159,7 @@ export function NewShareDialog(props: {
                 {counted(withDiff.files, 'file')} <Stat {...withDiff} />
               </>
             ) : (
-              '...'
+              unknown
             )
           }
           control={
@@ -223,7 +241,7 @@ export function NewShareDialog(props: {
           sharing.
         </p>
       )}
-      {failed && (
+      {failed && !tooBig && !(counting && !refused) && (
         <div role="alert" data-testid="share-error" className="grid justify-items-start gap-2">
           <p className="text-sm text-destructive">{shareError(failed)}</p>
           {noStore && openSettings && (

@@ -60,22 +60,16 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         crate::profile::context::home(),
         crate::profile::config::secrets(&config),
     );
-    let all: Vec<Value> = chat
-        .messages
-        .iter()
-        .filter_map(|m| message(m, &clean))
-        .collect();
-    if !all.iter().any(|m| m["from"] != "steps") {
+    if !chat.messages.iter().any(|m| m["from"] != "steps") {
         return usage(format!("session {id} has nothing said in it to share"));
     }
-    let from = parts.last.map_or(0, |last| last_turns(&all, last));
-    // Only what leaves is counted.
-    let clean = Cleaner::again(clean);
-    let messages: Vec<Value> = chat
-        .messages
+    // Only what leaves is redacted, and counted: a long session's last turns are quick to measure.
+    let from = parts
+        .last
+        .map_or(0, |last| last_turns(&chat.messages, last));
+    let messages: Vec<Value> = chat.messages[from..]
         .iter()
         .filter_map(|m| message(m, &clean))
-        .skip(from)
         .collect();
     let project =
         crate::sessions::record::store::project_label(text("project").unwrap_or_default());
@@ -116,7 +110,7 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         bundle,
         replaced: clean.replaced(),
         warning,
-        all_turns: self::turns(&all),
+        all_turns: self::turns(&chat.messages),
     })
 }
 
@@ -331,6 +325,19 @@ pub(super) fn summary(bundle: &Value) -> Value {
         "files": files,
         "patch": bundle["diff"]["patch"].as_str().is_some_and(|p| !p.is_empty()),
     })
+}
+
+/// The conversation of a share a session goes on from, for its person to read; its patch stays out,
+/// and `applied` says whether that is in the session's worktree.
+pub(super) fn shown(bundle: &Value, applied: bool) -> Value {
+    let mut shown = summary(bundle);
+    let (added, removed) = lines(bundle);
+    shown["startedAt"] = bundle["startedAt"].clone();
+    shown["messages"] = bundle["messages"].clone();
+    shown["added"] = json!(added);
+    shown["removed"] = json!(removed);
+    shown["applied"] = json!(applied);
+    shown
 }
 
 /// How many commands, reads and edits the bundle names.

@@ -4,6 +4,7 @@ import {
   Bot as BotIcon,
   GitCompareArrows,
   Globe,
+  Link2,
   type LucideIcon,
   MessageSquareQuote,
   ScrollText,
@@ -22,6 +23,7 @@ import { BrowserPanel } from '../review/BrowserPanel';
 import { RepliesPanel } from '../review/RepliesPanel';
 import { type CrewActions, CrewPanel } from '../selected/CrewPanel';
 import { crewStamp } from '../selected/crewPlan';
+import { SharedPanel } from '../share/SharedPanel';
 
 /** What a panel was opened on: the reply to review, the page to load, the bot's item. */
 export type PanelTarget = {
@@ -53,6 +55,8 @@ export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
   openRun?: OpenRun;
   /** The run shown in place of the selected session's chat, by its id. */
   shownRun?: string;
+  /** Shows another panel of the same session. */
+  show: (panel: SidePanelId) => void;
   /** The pane is over the whole session area. */
   full: boolean;
   /** A menu of the pane is open over the content, which a native view would hide. */
@@ -111,6 +115,19 @@ const PANELS = [
           shownRun={shownRun}
         />
       ),
+  },
+  {
+    id: 'shared',
+    label: 'Shared',
+    icon: Link2,
+    shortcut: 'Mod+Shift+S',
+    available: ({ row }) => row.managed && Boolean(row.shareFiles),
+    render: ({ row, show }) => (
+      <SharedPanel
+        sessionId={row.id}
+        onOpenDiff={diffable(row) && projectOf(row) ? () => show('diff') : undefined}
+      />
+    ),
   },
   {
     id: 'diff',
@@ -187,9 +204,9 @@ const PANELS = [
     alert: ({ logs }) => (logs?.watch.dot ? 'a new error' : undefined),
     render: ({ logs }) => <KeptLogs logs={logs} />,
   },
-] as const satisfies readonly Entry[];
+] as const satisfies readonly (Entry & { id: SidePanelId })[];
 
-export type SidePanelId = (typeof PANELS)[number]['id'];
+export type SidePanelId = 'bot' | 'shared' | 'diff' | 'crew' | 'review' | 'browser' | 'logs';
 export type SidePanel = Entry & { id: SidePanelId };
 export const SIDE_PANELS: readonly SidePanel[] = PANELS;
 /** A panel as the switch and the menu list it, by its own name and picture. */

@@ -58,7 +58,7 @@ curl -s -H "authorization: Bearer <SHARES_ADMIN_TOKEN>" https://mesa-broker.guil
 pnpm exec wrangler d1 execute mesa-shares --remote --command "DELETE FROM shares WHERE id = '<id>'"
 ```
 
-A browser that opened it may show it for 5 more minutes, and D1's Time Travel holds the sealed text for 7 days.
+The page says it is gone at once. D1's Time Travel holds the sealed text for 7 days.
 
 ## On this Mac
 

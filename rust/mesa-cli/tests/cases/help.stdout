@@ -354,6 +354,7 @@ Commands:
   share list                                 List the shares this Mac made, with when each link ends
   share read <share>                         Open a share, by its link or from a sealed file
   share remove <share>                       Delete a share at the store, so its link opens nothing
+  share show <session>                       Print the shared conversation that a session here goes on from
   share store set <kind>                     Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain
   share store show                           Show where new shares go, and your own bucket
   share store test                           Put a small object in your own bucket, read it as a browser would, check that strangers cannot, and delete it

@@ -21,6 +21,7 @@ import { CrewChat } from './CrewChat';
 import { CrewStrip } from './CrewStrip';
 import { HeldMessages } from './HeldMessages';
 import { SessionControlsPanel } from './SessionControlsPanel';
+import { SharedPart } from './SharedPart';
 import { type ChatRead, useChat } from './useChat';
 import { useFollowedChat } from './useFollowedChat';
 import { useInterrupt } from './useInterrupt';
@@ -109,6 +110,8 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
   const fromBottom = useRef<number>(undefined);
   const [fresh, setFresh] = useState(false);
   const messages = chat?.messages ?? [];
+  /** It goes on from a share, whose conversation comes before its own first message. */
+  const shared = Boolean(props.row?.managed && props.row.shareFiles) && !props.run;
   const composer = useRef<HTMLTextAreaElement>(null);
   const interrupt = useInterrupt(props.row);
   const focusComposer = useCallback(() => composer.current?.focus(), []);
@@ -184,6 +187,14 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
               </Button>
             </li>
           )}
+          {shared && chat && !chat.more && (
+            <SharedPart
+              sessionId={props.sessionId}
+              terminal={props.terminal}
+              onOpenDiff={props.onOpenDiff}
+              onDrawn={() => atBottom.current && toBottom()}
+            />
+          )}
           <ChatMessages
             sessionId={props.sessionId}
             chat={chat}
@@ -218,7 +229,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
               </li>
             ))}
         </ol>
-        {chat && !messages.length && !sending && !chat.activity?.length && (
+        {chat && !shared && !messages.length && !sending && !chat.activity?.length && (
           <Muted className="p-6 text-center">
             {/* An agent that runs writes its transcript with its first prompt: none is no fault. */}
             {props.row && !exited(props.row)

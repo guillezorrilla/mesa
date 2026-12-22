@@ -8,9 +8,11 @@ const VERSION = 1;
 
 /** Why a share cannot be shown, in words for the person. */
 export class Shut extends Error {
-  constructor(title, detail) {
+  /** `app`: the Mesa app may open what this page cannot. */
+  constructor(title, detail, app = false) {
     super(title);
     this.detail = detail;
+    this.app = app;
   }
 }
 
@@ -82,6 +84,8 @@ async function refused(answer, share) {
 export async function fetched(share, fetcher = fetch) {
   if (share.expires !== undefined && share.expires <= Date.now()) throw GONE();
   const answer = await fetcher(share.fetch, {
+    // What was stopped or changed since the last look shows as it is now.
+    cache: 'no-store',
     credentials: 'omit',
     redirect: 'error',
     referrerPolicy: 'no-referrer',
@@ -92,6 +96,8 @@ export async function fetched(share, fetcher = fetch) {
       share.host
         ? `This share is kept at ${share.host}. Check your network, then reload the page.`
         : 'Check your network, then reload the page.',
+      // A bucket that names no web page still answers the app.
+      share.host !== undefined,
     );
   if (!answer.ok) throw await refused(answer, share);
   const until = Date.parse(answer.headers.get('x-share-expires') ?? '');
@@ -145,6 +151,7 @@ export function bundle(text) {
     throw new Shut(
       'This share was made by a newer Mesa',
       'This page cannot read it yet. Update Mesa and open the link there.',
+      true,
     );
   if (read?.version !== VERSION || !Array.isArray(read.messages)) throw UNREAD();
   return {

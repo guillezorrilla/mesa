@@ -3104,6 +3104,12 @@ Delete a share at the store, so its link opens nothing
 
 Example: `mesa share remove a1b2c3d4`
 
+### `mesa share show <session>`
+
+Print the shared conversation that a session here goes on from
+
+Example: `mesa share show a1b2c3d4`
+
 ### `mesa share store set <kind> [--bucket <string>] [--endpoint <string>] [--region <string>] [--prefix <string>]`
 
 Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain

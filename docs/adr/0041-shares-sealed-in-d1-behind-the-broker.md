@@ -113,7 +113,7 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 
 ## Consequences
 
-- #1371 builds to these numbers, with four changes: `POST /shares` takes no installation ID; its 429 is for the address and the global caps, not an installation; the browser may keep a share for 5 minutes, since a cache on a `workers.dev` Worker saves no request; and redaction also replaces the Guardrail's key shapes.
+- #1371 builds to these numbers, with four changes: `POST /shares` takes no installation ID; its 429 is for the address and the global caps, not an installation; the browser keeps no copy of a share (`no-store`), so that a stopped or updated one shows as it is at the next look, and a cache on a `workers.dev` Worker would save no request; and redaction also replaces the Guardrail's key shapes.
 - #1374 builds without `--public`, and its viewer has a Report button for shares in Mesa's store.
 - The Broker's privacy page must say that sealed shares are kept until they expire, that a keyed hash of the uploader's address is kept for a day, and that D1's backups hold both for 7 days more.
 - A few people acting together can use up a day's uploads. Links already sent still open, and an own bucket still works.

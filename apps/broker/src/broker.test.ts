@@ -821,7 +821,7 @@ test('a share is kept under a random id and served to anyone as the bytes that w
   expect(Object.fromEntries(read.headers)).toEqual({
     'access-control-allow-origin': 'https://mesa-hq.pages.dev',
     'access-control-expose-headers': 'x-share-expires',
-    'cache-control': 'private, max-age=300',
+    'cache-control': 'no-store',
     'content-disposition': 'attachment; filename="mesa-share.bin"',
     'content-type': 'application/octet-stream',
     'cross-origin-resource-policy': 'same-origin',
@@ -868,7 +868,7 @@ test('an expired share is 404 for everyone at once, and the sweep deletes it', a
   const long = await create(sealed(), '/shares?days=30');
   clock.now = new Date('2026-12-22T09:59:00.000Z');
   const last = await send('GET', `/shares/${short.id}`);
-  expect([last.status, last.headers.get('cache-control')]).toEqual([200, 'private, max-age=60']);
+  expect(last.status).toBe(200);
   clock.now = new Date('2026-12-22T10:00:00.000Z');
   expect((await send('GET', `/shares/${short.id}`)).status).toBe(404);
   const revive = { body: sealed(), token: short.ownerToken };

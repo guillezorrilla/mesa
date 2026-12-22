@@ -19,6 +19,7 @@ import { Muted } from '@/components/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { MesasPartField } from '@/features/impact/MesasPartField';
+import { KnowledgeContext } from '@/features/vault/KnowledgeContext';
 import { useCall } from '@/lib/useCommand';
 import { ContextRing } from './ContextRing';
 import { DecisionAssistancePanel } from './DecisionAssistancePanel';
@@ -258,6 +259,11 @@ export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: s
             </Muted>
           )}
           {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+          {opened && (
+            <div className="mt-3 max-h-64 overflow-auto">
+              <KnowledgeContext session={row.id} />
+            </div>
+          )}
         </div>
       </details>
       <ContextRing context={context} />

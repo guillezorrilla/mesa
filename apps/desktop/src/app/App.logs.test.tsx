@@ -68,8 +68,8 @@ test("Logs opens beside a project's session; Send to agent fills its prompt fiel
     );
     const field = document.querySelector<HTMLTextAreaElement>('[aria-label="Prompt for aaaaaaaa"]');
     expect(field?.value).toContain('Source: Docker · harbour-api');
-    // The field is filled where it is, its menu left closed; the toast offers to show it.
-    expect(field?.closest('details')?.open).toBe(false);
+    // The field is filled where it is, its box left closed; the toast offers to show it.
+    expect(field?.closest('section')?.className).toContain('hidden');
     expect(document.body.textContent).toContain('Added the lines to the prompt');
     expect(field?.value).toContain('POST /moorings 500');
     expect(calls.some((argv) => argv[1] === 'send')).toBe(false);

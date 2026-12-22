@@ -9,7 +9,6 @@ import {
   MAX_DAYS,
   SHARE_MAX_BYTES,
   SHARE_MIN_BYTES,
-  VIEW_CACHE_SECONDS,
 } from './shares-limits.js';
 import { hmac, randomToken, sha256 } from './tokens.js';
 
@@ -148,14 +147,14 @@ async function view(request: Request, id: string, deps: SharesDeps) {
     return tooMany('rate_limited', now + 60_000, now);
   const share = await deps.store.read(id, now);
   if (!share) return json(404, { error: 'unknown_share' });
-  const left = Math.floor((share.expiresAt - now) / 1000);
   return new Response(Uint8Array.fromBase64(share.sealed, { alphabet: 'base64url' }), {
     headers: {
       'content-type': 'application/octet-stream',
       'content-disposition': 'attachment; filename="mesa-share.bin"',
       'x-content-type-options': 'nosniff',
       'cross-origin-resource-policy': 'same-origin',
-      'cache-control': `private, max-age=${Math.min(VIEW_CACHE_SECONDS, left)}`,
+      // A share its person stopped or replaced is gone at the next look.
+      'cache-control': 'no-store',
       'x-share-expires': iso(share.expiresAt),
       'access-control-expose-headers': 'x-share-expires',
     },

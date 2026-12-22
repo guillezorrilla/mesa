@@ -68,6 +68,10 @@ test('a newer, a broken and a huge share each say so', async () => {
     );
   };
   expect(await says(JSON.stringify({ version: 2 }))).toContain('newer Mesa');
+  // The app may be new enough where the page is not; for a wrong key it is no help.
+  const newer = sealed(JSON.stringify({ version: 2 }));
+  await expect(opened(newer.bytes, newer.key)).rejects.toMatchObject({ app: true });
+  await expect(opened(newer.bytes, 'A'.repeat(43))).rejects.toMatchObject({ app: false });
   expect(await says('{')).toContain('cannot be read');
   expect(await says('[]')).toContain('cannot be read');
   expect(await says(Buffer.alloc(20_000_001, 32))).toContain('too big');
