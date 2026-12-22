@@ -6,6 +6,9 @@ export type AuditStatus = {
   lastSent: string | null;
   /** Records not sent yet. */
   pending: number;
+  /** Sessions and Receipts moved here from another profile, kept out of the log until the person lets
+   * them in (`mesa audit include`). */
+  held?: number;
   lastError: string | null;
   /** Whom the company says uses this Mac. */
   person: string | null;

@@ -52,6 +52,12 @@ pub(super) fn read(call: &Call, managed: &Managed) -> Option<Sink> {
     })
 }
 
+/// Where the records of the profile of `call` go; none when no company collects them.
+pub(crate) fn collects(call: &Call) -> Result<Option<String>, Failure> {
+    let ours = of(call)?.filter(|sink| sink.ours);
+    Ok(ours.and_then(|sink| sink.seen()["to"].as_str().map(str::to_owned)))
+}
+
 /// Where the company's records go, for `mesa doctor`.
 pub fn address(managed: &Managed) -> Option<String> {
     place::of(managed)?.seen()["to"].as_str().map(str::to_owned)

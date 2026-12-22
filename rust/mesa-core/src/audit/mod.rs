@@ -10,6 +10,7 @@ pub mod event;
 mod export;
 mod forms;
 pub(crate) mod line;
+pub(crate) mod moved;
 mod place;
 mod records;
 mod reduce;
@@ -19,4 +20,5 @@ pub mod status;
 mod verify;
 pub mod who;
 
+pub(crate) use line::sha256;
 pub(crate) use reduce::word;

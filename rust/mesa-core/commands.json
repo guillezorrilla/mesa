@@ -4575,6 +4575,81 @@
       "example": "mesa profile rename work client"
     },
     {
+      "name": "profile move",
+      "summary": "Copy projects, with what belongs to them, to another profile of this Mac and check the copy; the original stays until profile moves finish",
+      "args": [
+        "projects..."
+      ],
+      "flags": {
+        "to": {
+          "type": "string",
+          "required": true,
+          "description": "The profile they go to; made when there is none"
+        },
+        "vault": {
+          "type": "string",
+          "description": "Where the vault of the profile is made, when the profile is new, has none or shares the one of this profile; default for a new one: ~/Documents/Mesa-<name>"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "Every project of this profile"
+        },
+        "whole-vault": {
+          "type": "boolean",
+          "description": "Copy the whole vault, personal notes too, and not only what is of the projects; the old vault then stays as it is, also after profile moves finish"
+        },
+        "take": {
+          "type": "string",
+          "multiple": true,
+          "description": "Take along one thing it asks about, by the name it lists, such as note:wiki/tides.md"
+        },
+        "dry-run": {
+          "type": "boolean",
+          "description": "Copy nothing: show what goes, what stays, what is yours to decide and what to connect again"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa profile move lantern-cove --to work --dry-run"
+    },
+    {
+      "name": "profile moves",
+      "summary": "List the moves of projects from this profile, and how far each is",
+      "args": [],
+      "flags": {},
+      "example": "mesa profile moves --json"
+    },
+    {
+      "name": "profile moves finish",
+      "summary": "Remove the original of a move whose copy was checked; what changed since is kept and listed",
+      "args": [
+        "move"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa profile moves finish 1f0c2a9b"
+    },
+    {
+      "name": "profile moves undo",
+      "summary": "Remove what a move copied, while the original is there; what changed in the target since is kept and listed",
+      "args": [
+        "move"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa profile moves undo 1f0c2a9b"
+    },
+    {
       "name": "profile remove",
       "summary": "Remove a profile: stop its server, forget its projects and keys; the vault is kept",
       "args": [
@@ -5549,6 +5624,18 @@
       "args": [],
       "flags": {},
       "example": "mesa audit status --json"
+    },
+    {
+      "name": "audit include",
+      "summary": "Let the records that came with a move from another profile into this profile's audit log; until then they are held back",
+      "args": [],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa audit include"
     },
     {
       "name": "audit key",

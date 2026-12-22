@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::audit::{export, sink, status, verify};
+use crate::audit::{export, moved, sink, status, verify};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -30,6 +30,19 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             let text = format!("{} lines written to {to}", data["written"]);
             (data, text)
         }
+        "audit include" => {
+            crate::profile::context::person_only("Letting moved records into the audit log")?;
+            let held = moved::read(call)?.count();
+            if held > 0 {
+                included(call, held)?;
+            }
+            let data = moved::include(call)?;
+            let text = match held {
+                0 => "no moved records are held back".to_owned(),
+                _ => format!("{held} moved records go into the audit log from now on"),
+            };
+            (data, text)
+        }
         "audit key" => {
             crate::profile::context::person_only("Giving the audit log's token")?;
             let name = sink::keep_key(call, given)?;
@@ -43,6 +56,22 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
     };
     Ok(say_data(call.json, &data, &text))
+}
+
+/// Asks the person to let `held` records in: `--yes` is their yes, and with no terminal nothing is
+/// done without it.
+fn included(call: &Call, held: usize) -> Result<(), Failure> {
+    let whom = match sink::collects(call)? {
+        Some(to) => format!("They are sent to your company, to {to}, and cannot be taken back."),
+        None => "No company collects this profile now; one that does later gets them.".into(),
+    };
+    let needs = format!(
+        "{held} records were made in another profile, before they were moved here. {whom} Confirm with --yes"
+    );
+    let question =
+        format!("Let {held} sessions and Receipts from before the move into the audit log? {whom}");
+    let none = "they stay out";
+    crate::decisions::guardrail_gate::agreed(call, "", &question, &needs, none)
 }
 
 /// The token, typed at a hidden prompt or piped in. A refusal never repeats it.
@@ -65,6 +94,15 @@ fn given() -> Result<String, Failure> {
 }
 
 fn described(status: &Value) -> String {
+    let held = status["held"].as_u64().unwrap_or(0);
+    let held = (held > 0).then(|| {
+        format!("{held} sessions and Receipts moved here from another profile are held back: mesa audit include")
+    });
+    let lines = [Some(sending(status)), held];
+    lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
+}
+
+fn sending(status: &Value) -> String {
     if status["managed"] != true {
         return "no company collects this Mac's records; mesa audit export writes them to a folder"
             .into();
