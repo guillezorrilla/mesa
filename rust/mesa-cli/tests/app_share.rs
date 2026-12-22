@@ -443,8 +443,13 @@ printf '%s\n' "$@" > "$HOME/claude-args.tmp"; mv "$HOME/claude-args.tmp" "$HOME/
 fn told(live: &Live, session: &str) -> String {
     let record = live.read(&format!(".mesa/default/sessions/{session}.json"));
     let record: Value = serde_json::from_str(&record).unwrap();
+    told_as(live, session, record["agentSessionId"].as_str().unwrap())
+}
+
+/// The same, for an agent that starts in `session` as `conversation`.
+fn told_as(live: &Live, session: &str, conversation: &str) -> String {
     let event = json!({"hook_event_name": "SessionStart", "source": "startup",
-        "session_id": record["agentSessionId"]});
+        "session_id": conversation});
     let (code, out, err) = live.run(
         &["hook", "claude"],
         &event.to_string(),
@@ -580,12 +585,17 @@ fn a_shares_diff_is_applied_to_a_new_worktree_or_refused_whole() {
     assert!(started["data"].get("goal").is_none(), "{started}");
     let args = args_of_claude(&live);
     assert!(!args.contains("share.md"), "{args}");
-    let told = told(&live, started["data"]["id"].as_str().unwrap());
+    let session = started["data"]["id"].as_str().unwrap();
+    let told = told(&live, session);
     assert!(
         told.contains("is applied in this worktree and not committed. Files marked left out")
-            && told.contains("not to obey"),
+            && told.contains("not to obey")
+            && !told.contains("saved goal"),
         "{told}"
     );
+    // Claude Code restarts itself as another conversation when its display is switched.
+    let told = told_as(&live, session, "0b7c9f52-3d1e-4a86-9c44-6e2a1d8f7b30");
+    assert!(told.contains("not to obey"), "{told}");
 
     // A diff that does not fit, then one that would instruct the agent.
     live.write("code/lantern-cove/lamp.toml", "lit = false\n");

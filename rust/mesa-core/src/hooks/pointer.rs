@@ -109,7 +109,10 @@ pub fn pointer(r: &Record, profile: &str, cwd: &str, decisions: bool, guidelines
             "Mesa session {id}{setup}; profile {profile}; project {project}; cwd {}.",
             crate::shared::js_json::compact(&json!(cwd))
         ),
-        format!("Your saved goal is in the startup prompt; keep it. Record: mesa show {id} --json."),
+        match r["goal"].as_str().filter(|g| !g.is_empty()) {
+            Some(_) => format!("Your saved goal is in the startup prompt; keep it. Record: mesa show {id} --json."),
+            None => format!("Record: mesa show {id} --json."),
+        },
         format!("Help: mesa help --agent (an index), mesa help --agent <command> (one). Skills: {skills}, invoked here as {prefix}skill-name."),
         "Coordinate: mesa sessions --json, mesa open [--after], send, handoff; check state before sending. Only a human answers permission or question prompts.".to_owned(),
         "Guardrails check sent prompts; never bypass a block without the user.".to_owned(),
