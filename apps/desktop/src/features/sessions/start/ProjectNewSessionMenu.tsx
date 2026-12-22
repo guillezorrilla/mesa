@@ -7,6 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useSignInContext } from '@/features/organization/useSignIn';
 import type { SessionLocation } from './useStartSession';
 
 /** A project group's + menu: a new session, terminal session, or worktree session in it. */
@@ -15,6 +16,7 @@ export function ProjectNewSessionMenu(props: {
   onNewSession?: (project: string, kind: SessionLocation, parent?: string) => void;
 }) {
   const { project } = props;
+  const signIn = useSignInContext();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -22,6 +24,7 @@ export function ProjectNewSessionMenu(props: {
           variant="ghost"
           size="icon-sm"
           className="size-6"
+          disabled={signIn?.locked}
           aria-label={`New session in ${project.label}`}
         >
           <Plus aria-hidden className="size-3.5" />

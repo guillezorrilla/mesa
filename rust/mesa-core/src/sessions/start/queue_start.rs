@@ -19,6 +19,10 @@ pub struct Due {
 /// `dueToStart` for `after == id`, each prepared: `None` when a record does not read, or a start
 /// could not be prepared.
 pub fn plan(call: &Call, ctx: &Ctx, id: &str) -> Option<Vec<Due>> {
+    // They stay queued until somebody signs in.
+    if crate::signin::may_work().is_err() {
+        return Some(Vec::new());
+    }
     let (records, unreadable) = crate::sessions::record::store::scan(Path::new(&ctx.sessions))?;
     if unreadable > 0 {
         return None;

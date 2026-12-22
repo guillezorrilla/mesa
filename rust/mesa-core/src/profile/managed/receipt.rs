@@ -38,6 +38,11 @@ fn of_agents(key: &str) -> bool {
 /// Notes the refusal that `call` answered, and keeps a blocked Receipt when it was of a start; what
 /// else the company forbids leaves none, as the app asks for some of it again and again.
 pub fn after(call: &Call, answered: Option<ExitCode>) -> Option<ExitCode> {
+    if answered != Some(ExitCode::SUCCESS)
+        && last_failure().is_some_and(|(code, _)| code == crate::signin::LOCKED)
+    {
+        crate::signin::tell(call);
+    }
     let refused = REFUSED.with(|refused| std::mem::take(&mut *refused.borrow_mut()));
     if refused.is_empty() || answered == Some(ExitCode::SUCCESS) {
         return answered;
@@ -58,6 +63,9 @@ pub fn after(call: &Call, answered: Option<ExitCode>) -> Option<ExitCode> {
 /// `after`, for a start that Mesa makes by itself and whose command goes on: a queued one, or an
 /// Automation's. `code` and `message` are what it failed with.
 pub fn unasked(call: &Call, code: &str, message: &str) {
+    if code == crate::signin::LOCKED {
+        crate::signin::tell(call);
+    }
     let refused = REFUSED.with(|refused| refused.borrow().clone());
     let found = refused.iter().find(|(_, said)| said == message);
     if let Some((key, _)) = found.filter(|_| code == BLOCKED) {

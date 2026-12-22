@@ -124,7 +124,7 @@ pub fn deliver_idle(
         }
         Err(Refused::Failed(f)) => {
             let typed_nothing = f.code == "usage"
-                || (f.code == "not_found"
+                || (matches!(f.code, "not_found" | crate::signin::LOCKED)
                     && f.details.as_ref().is_some_and(|d| d["safeNoSend"] == true));
             let status = match f.code {
                 "guardrail_blocked" => "blocked",

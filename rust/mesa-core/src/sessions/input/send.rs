@@ -229,6 +229,10 @@ pub fn sent_with(
         answered,
         resumes,
     } = flags;
+    // Whoever sends: a hook and a delivery come past no gate.
+    if let Err(refused) = crate::signin::may_work() {
+        return Some(Err(Refused::Failed(refused)));
+    }
     // The surface a person sent it from, set by a caller in this process (the phone's listener).
     let via = call.values.value("via");
     let dir = crate::profile::context::path(call, "sessions")?;

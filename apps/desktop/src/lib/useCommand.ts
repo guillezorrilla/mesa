@@ -66,8 +66,7 @@ export function useNewFailureAlert(read: string) {
     (error: CommandError | undefined) => {
       const last = alerted.get(client) ?? new Map<string, string>();
       alerted.set(client, last);
-      // The bar over the workspace says this one, once for every read (ManagedBar).
-      if (error && error.code !== 'managed_invalid' && error.message !== last.get(read))
+      if (error && !SAID_BY_THE_BAR.includes(error.code) && error.message !== last.get(read))
         toast(error.message);
       if (error) last.set(read, error.message);
       else last.delete(read);
@@ -75,6 +74,8 @@ export function useNewFailureAlert(read: string) {
     [toast, client, read],
   );
 }
+/** What the bar over the workspace says, once for every read (ManagedBar, SignInBar). */
+const SAID_BY_THE_BAR: readonly CommandError['code'][] = ['managed_invalid', 'sign_in_required'];
 /** The failure last alerted of each read, per client. */
 const alerted = new WeakMap<Client, Map<string, string>>();
 

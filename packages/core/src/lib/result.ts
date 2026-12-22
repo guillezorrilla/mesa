@@ -19,6 +19,13 @@ export const EXIT_CODES = {
   managed_blocked: 1,
   /** The company's settings cannot be used, so nothing new starts. */
   managed_invalid: 1,
+  /** Nobody is signed in with the company, or the sign-in is too old, so nothing new starts. */
+  sign_in_required: 1,
+  /** A sign-in that kept nobody: Mesa or the provider refused it, or the provider did not answer. */
+  sign_in_refused: 1,
+  sign_in_failed: 1,
+  /** The person ended what waited for them. */
+  cancelled: 1,
 } as const;
 
 export type ErrorCode = Exclude<keyof typeof EXIT_CODES, 'ok'>;

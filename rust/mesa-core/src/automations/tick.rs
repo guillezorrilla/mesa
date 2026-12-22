@@ -384,6 +384,13 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     if before["installed"] != true {
         return Ok(Some(inert()));
     }
+    // Until somebody signs in nothing is observed, queued or started; the notices go on.
+    if let Err(refused) = crate::signin::may_work() {
+        crate::notifications::inbox::deliver(call);
+        let data = json!({"inert": true, "runs": [], "reason": refused.message});
+        let text = format!("inert: true\nruns: []\n{}", refused.message);
+        return Ok(Some(crate::cli::output::say_data(json, &data, &text)));
+    }
     // The board's rows, looked at before the claim as the original does.
     let rows = if enabled.iter().any(|r| r["when"] == "state") {
         match crate::sessions::board::list::empty(call) {

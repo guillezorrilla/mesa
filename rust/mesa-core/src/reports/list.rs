@@ -16,6 +16,10 @@ use crate::reports::ledger;
 /// first, given back when the send typed nothing); busy parents wait, held reports stay pending.
 fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
     let json = call.json;
+    // Before any is claimed.
+    if let Err(refused) = crate::signin::may_work() {
+        return Some(refused.answer(json));
+    }
     let config = match crate::profile::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),

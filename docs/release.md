@@ -62,6 +62,30 @@ The executable carries `CHANGELOG.md` as an asset, so the notes work offline: af
 
 Every script checks each variable it needs before it uses it, and names the missing one with these commands.
 
+### Mesa's clients for company sign-in
+
+A release carries Mesa's own client at Google, and at Microsoft when there is one (ADR-0046). Without them it builds and says so, and `mesa sign-in` needs a client of the company's own. A test build never has them.
+
+1. Mesa needs a home page and a privacy policy on a domain Mesa owns, verified in Google Search Console. A `pages.dev` address is not one.
+2. In [Google Cloud](https://console.cloud.google.com/), in a project for Mesa alone: Google Auth Platform > Branding, with the name Mesa, both pages and the domain; Audience **External**; Data access `openid`, `email` and `profile` alone. Then **Publish app**.
+3. Clients > Create client > **Desktop app**. Google shows the secret once.
+4. Put both in the `release` environment, which deploys from `v*` tags alone. Each command prompts:
+
+   ```sh
+   gh secret set MESA_GOOGLE_CLIENT_ID --env release
+   gh secret set MESA_GOOGLE_CLIENT_SECRET --env release
+   ```
+
+   For releases by hand, the same names in the login Keychain, as above.
+5. Microsoft, when wanted: an app registration for accounts in any organizational directory, platform Mobile and desktop applications, redirect address `http://localhost/callback`, no secret. `gh secret set MESA_MICROSOFT_CLIENT_ID --env release`.
+
+The secret can be read out of any release, so it is not a secret to rely on, and it never goes in the repository: `pnpm check:client-secret` fails on one. `build.sh` gives it to the compile of `mesa` alone and stops if the compile prints it.
+
+**Changing the secret.** A Google client can have two secrets for a while. Add the new one, put it in the environment, release, wait until people have updated, and only then disable the old one. Try this once before the first release that carries a client. After the old one is off, an older Mesa's hourly check answers `invalid_client`: people go on for their grace time (72 hours unless their company says otherwise), then cannot start a session, and the bar tells them to update Mesa. Nobody is signed out.
+
+**If Google suspends the client**, the same happens to everyone who uses it. Appeal in the Cloud console, and tell companies that they can switch to a client of their own at once (docs/company-sign-in.md): their people then sign in again. A new client of Mesa's needs a release, and everyone signs in again.
+
+
 ## Cut a release with CI
 
 1. Open a pull request titled `chore(release): 0.1.0-beta.2` that runs `pnpm release:version 0.1.0-beta.2` (or `0.1.0`, which also deletes the change files), and review its `CHANGELOG.md` section. Right before merging it, run `pnpm release:version` again so the notes hold every pull request merged meanwhile.

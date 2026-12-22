@@ -222,9 +222,30 @@ pub fn run_bytes(
     seconds: u64,
     input: Option<&str>,
 ) -> Option<Option<(bool, Vec<u8>)>> {
+    bytes_of(
+        Command::new(self::program(program)).args(args),
+        seconds,
+        input,
+    )
+}
+
+/// `run_bytes` with nothing of this process's environment.
+pub fn run_bytes_bare(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    input: Option<&str>,
+) -> Option<Option<(bool, Vec<u8>)>> {
     let mut command = Command::new(self::program(program));
-    command.args(args);
-    match launch(&mut command, seconds, input.map(str::as_bytes), SIGKILL)? {
+    bytes_of(command.args(args).env_clear(), seconds, input)
+}
+
+fn bytes_of(
+    command: &mut Command,
+    seconds: u64,
+    input: Option<&str>,
+) -> Option<Option<(bool, Vec<u8>)>> {
+    match launch(command, seconds, input.map(str::as_bytes), SIGKILL)? {
         Launched::Done(status, out, _) => Some(Some((status.success(), out))),
         Launched::TimedOut(_) => Some(None),
         Launched::NoStart(_) => None,

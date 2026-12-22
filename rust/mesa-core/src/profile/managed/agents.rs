@@ -8,11 +8,13 @@ use super::rules::{blocked, on};
 use crate::cli::output::Failure;
 
 /// Refuses to start `agent`, new or again, when the company does not allow it, and any while the
-/// managed config is broken. A plain terminal is no agent.
+/// managed config is broken or the sign-in it requires is missing. A plain terminal is no agent, but
+/// waits for the sign-in too.
 pub fn starts(agent: &str) -> Result<(), Failure> {
     let Some(managed) = current()? else {
         return Ok(());
     };
+    crate::signin::allows(&managed)?;
     let allowed = managed.only("agents.allowed").as_array();
     match allowed.is_some_and(|names| !names.iter().any(|name| name == agent)) {
         true if agent != "terminal" => Err(blocked(
