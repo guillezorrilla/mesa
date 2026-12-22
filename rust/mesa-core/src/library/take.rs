@@ -1,0 +1,152 @@
+//! A joined profile takes the newest approved version by itself: asked by the app every few minutes and
+//! at each session's start, and used only when it passes the checks (check.rs).
+
+use serde_json::{Value, json};
+
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
+use crate::library::check::{self, Checks, Good};
+use crate::library::news;
+use crate::library::place::{Place, Refused, State};
+use crate::library::repo::{APPROVED, ROLES, Repo};
+use crate::library::role_marks::{RoleChange, Roster};
+
+/// The names of the Skills Mesa ships, which no company Skill may take.
+pub(crate) fn shipped() -> Result<Vec<String>, Failure> {
+    crate::skills::service::shipped()
+}
+
+pub(crate) fn copy(place: &Place) -> Result<Repo, Failure> {
+    let open = Repo::open(&place.repo());
+    open.ok_or_else(|| Failure::internal("git could not open the library's copy"))
+}
+
+/// One look: the repository asked, the newest good version taken, and the state as it is then. What
+/// arrived is told once in the Inbox.
+pub fn take(call: &Call) -> Result<State, Failure> {
+    let place = Place::here(call);
+    let asked = place.require()?;
+    let repo = copy(&place)?;
+    // Asked outside the lock, as a slow host must not hold up a person's own change.
+    let reached = repo.fetch(&asked.url);
+    let (state, news) = place.alone(|| {
+        let mut state = place.require()?;
+        if state.url != asked.url {
+            return Ok((state, News::default()));
+        }
+        state.checked_at = crate::shared::state::now_iso();
+        state.problem = reached.err();
+        let news = if state.problem.is_none() {
+            newer(&place, &repo, &mut state)?
+        } else {
+            News::default()
+        };
+        place.save(&state)?;
+        Ok::<_, Failure>((state, news))
+    })??;
+    news::versions(call, &state, &news.good);
+    news::roles(call, &state, &news.roles);
+    Ok(state)
+}
+
+/// What a look brought: the versions and the changes of roles that passed.
+#[derive(Default)]
+struct News {
+    good: Vec<Good>,
+    roles: Vec<RoleChange>,
+}
+
+/// What came after the version in use, the newest good one now in use.
+fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<News, Failure> {
+    let host = crate::library::host::place(&state.url)
+        .map_err(Failure::usage)?
+        .host;
+    let newest = |kind: &str| repo.marks(kind).last().map_or(0, |(n, _)| *n);
+    if newest(APPROVED) <= state.version.number && newest(ROLES) <= state.roles {
+        state.refused.clear();
+        return Ok(News::default());
+    }
+    let roster = match roster(repo, &state.start) {
+        Ok(roster) => roster,
+        Err(why) => {
+            state.problem = Some(why);
+            return Ok(News::default());
+        }
+    };
+    let checks = Checks {
+        repo,
+        host,
+        roster: &roster,
+        shipped: &shipped()?,
+    };
+    let last = (state.version.number, state.version.commit.clone());
+    let walked = checks.walk(last, state.ledger.clone());
+    state.ledger = walked.ledger;
+    if let Some(newest) = walked.good.last() {
+        place.uses(newest)?;
+        state.version = newest.into();
+        place.link_skills(&state.off)?;
+    }
+    let mut refused = walked.refused;
+    refused.retain(|(n, _)| *n > state.version.number);
+    state.refused = Refused::all(refused, &roster.refused);
+    let mut roles = roster.changes;
+    roles.retain(|c| c.number > state.roles);
+    state.roles = roles.last().map_or(state.roles, |c| c.number);
+    Ok(News {
+        good: walked.good,
+        roles,
+    })
+}
+
+/// The people of the library that starts at `start`, with each change of roles since.
+pub(crate) fn roster(repo: &Repo, start: &str) -> Result<Roster, String> {
+    // A Skill Mesa ships since then may have the name of one in use: only new versions answer for it.
+    let first = check::first(repo, start, &[])?;
+    Ok(Roster::read(repo, start, first.number, first.people()?))
+}
+
+/// `take` started beside a session's start, which does not wait for it.
+pub fn beside(profile: &str, profile_root: &str) {
+    if !matches!(Place::of(profile_root).joined(), Ok(Some(_))) {
+        return;
+    }
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let Some(me) = crate::shared::self_path::me() else {
+        return;
+    };
+    // One that does not start is made up for by the app's next look.
+    let _ = Command::new(&me[0])
+        .args(&me[1..])
+        .args(["--profile", profile, "library", "take", "--json"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
+}
+
+/// The library's row in `mesa doctor`, none for a profile that joined none.
+pub fn doctor(profile_root: &str) -> Option<Value> {
+    let row = |ok: bool, hint: String| json!({"name": "company library", "ok": ok, "hint": hint});
+    let state = match Place::of(profile_root).joined() {
+        Ok(state) => state?,
+        Err(failure) => return Some(row(false, failure.message)),
+    };
+    let uses = format!("this Mac uses version {}", state.version.number);
+    if let Some(problem) = &state.problem {
+        return Some(row(
+            false,
+            format!("{} could not be looked at, {uses}: {problem}", state.name),
+        ));
+    }
+    if !state.refused.is_empty() {
+        let why: Vec<String> = state.refused.iter().map(Refused::words).collect();
+        return Some(row(
+            false,
+            format!("{}: {uses} and refused {}", state.name, why.join("; ")),
+        ));
+    }
+    Some(row(true, String::new()))
+}

@@ -349,6 +349,11 @@ Commands:
   sessions model <session> [model]           Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
   sessions mode <session> <mode>             Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
   sessions continue-limited                  With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
+  library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile
+  library status                             Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
+  library take                               Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes
+  library skill <name>                       Turn a company Skill on or off for this profile on this Mac
+  library leave                              Leave the company library: its Skills go from every project of this profile
   share <session>                            Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
   share link <share>                         Print the link of a share this Mac made again
   share list                                 List the shares this Mac made, with when each link ends

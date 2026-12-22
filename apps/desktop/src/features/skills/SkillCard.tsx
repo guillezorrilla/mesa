@@ -1,5 +1,6 @@
 import type { SkillInventoryRow } from '@mesa/core';
 import {
+  Building2,
   FileText,
   FolderGit2,
   Globe,
@@ -15,12 +16,13 @@ const SCOPE_ICONS: Record<SkillInventoryRow['scope'], LucideIcon> = {
   project: FolderGit2,
   plugin: Puzzle,
   mesa: Package,
+  company: Building2,
 };
 
 /** What stops or switches a skill, when anything does; a plain available skill says nothing. */
 export function skillStatus(row: SkillInventoryRow) {
   if (row.invalidReason) return 'Invalid';
-  if (row.source === 'mesa') return row.enabled ? 'Enabled' : 'Off';
+  if (row.source === 'mesa' || row.source === 'company') return row.enabled ? 'Enabled' : 'Off';
   return row.enabled ? undefined : 'Disabled';
 }
 

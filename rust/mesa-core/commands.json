@@ -5522,6 +5522,60 @@
       "example": "mesa sessions continue-limited --json"
     },
     {
+      "name": "library join",
+      "summary": "Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile",
+      "args": [
+        "invitation"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Join; without it, only say what joining means"
+        },
+        "new-owner": {
+          "type": "string",
+          "description": "The new owner's name, to agree to an invitation that replaces the owner of the library you are in"
+        }
+      },
+      "example": "mesa library join 'mesa://library#eyJ2Ijox...' --yes"
+    },
+    {
+      "name": "library status",
+      "summary": "Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why",
+      "args": [],
+      "flags": {},
+      "example": "mesa library status --json"
+    },
+    {
+      "name": "library take",
+      "summary": "Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes",
+      "args": [],
+      "flags": {},
+      "example": "mesa library take --json"
+    },
+    {
+      "name": "library skill",
+      "summary": "Turn a company Skill on or off for this profile on this Mac",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "enabled": {
+          "type": "string",
+          "description": "true or false",
+          "required": true
+        }
+      },
+      "example": "mesa library skill tide-check --enabled false"
+    },
+    {
+      "name": "library leave",
+      "summary": "Leave the company library: its Skills go from every project of this profile",
+      "args": [],
+      "flags": {},
+      "example": "mesa library leave"
+    },
+    {
       "name": "share",
       "summary": "Share a redacted copy of a session by link, sealed so only the link opens it, or into a file",
       "args": [

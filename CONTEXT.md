@@ -864,6 +864,21 @@ Not: vault, backup, Mailbox.
 The address that opens a Share in a browser, with the key after the `#`, a part the browser does not send to a server. Whoever has the link can read the Share, and nobody can take back what was already opened. In Mesa's own store it has two forms and no other: the page's, `https://mesa-hq.pages.dev/s/<id>#<key>`, and the app's, `mesa://share/<id>#<key>`, which opens the Share in Mesa and starts nothing until the person does. Neither names a store. One in a person's own bucket is `https://mesa-hq.pages.dev/b#<key>.<address>` or `mesa://bucket#<key>.<address>`, the address being the bucket's signed URL: Mesa shows its host and asks nothing there before the person agrees to it. ADR-0041.
 Not: session link (`mesa://session/<id>`, which opens the session itself in Mesa).
 
+## Company library
+
+The Skills a company shares, in a private git repository it owns (ADR-0042). A profile is joined to at most one, by an invitation (`mesa library join <mesa://library#...>`, which says whose it is and what joining means, and joins with `--yes`), and a profile that is not joined sees nothing of it. Its approved Skills are on in every project of the profile, for every agent, and arrive by themselves: the app looks every five minutes and each session's start once, without waiting. A new version is used only when it passes the checks on this Mac; one that fails is skipped, the last good one stays, and `mesa library status` and `mesa doctor` say why. What arrived shows once in the Inbox. `mesa library skill <name> --enabled false` turns one off for the profile, and `mesa library leave` turns all off. Each version is a read-only folder under `~/.mesa/<profile>/library/`.
+Not: Mesa's library (the Skills Mesa ships), a registry, a marketplace, the managed config (rules).
+
+## Library role
+
+What a person may do in a Company library: the Owner, exactly one, does all an Admin does and alone removes or lowers an Admin or hands the ownership on; an Admin adds and removes people, changes their roles and the settings, and approves everything; an Approver approves, all of it or only Skills, bots or notes; a Member uses what is shared and proposes. A change of roles is a signed mark of its own, `roles-<n>`, by one person who had the right to it, and the Owner and the Admins are told at once. A role hides nothing: whoever can open the library can read all of it. ADR-0042.
+Not: the rights of an account at the git host, which are set beside it.
+
+## Approval
+
+A second person's yes to a change of the Company library, given by someone whose Library role allows it and never by its author. The repository enforces it, the approver's key signs the version with a touch, and each Mac checks the signature, and that the version is in the main branch, before it uses it. An Approver takes a change back alone, because that only returns to a text that was approved before.
+Not: project trust (one person, for one project's scripts), Guardrail, PR review.
+
 ## Context tab
 
 The project screen's tab for bringing source material into the project: connected Sources, the Picker, a pasted link, and the project's imported items. Import remains the action and CLI command; Context names the section. This is distinct from Project context, the bounded vault overview a session reads.

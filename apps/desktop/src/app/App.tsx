@@ -8,6 +8,7 @@ import { TourReturn } from '@/features/bots/tour/TourReturn';
 import { BotsTourContext, useBotsTour } from '@/features/bots/tour/useBotsTour';
 import { BotsContext, useBots } from '@/features/bots/useBots';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
+import { useLibraryTaking } from '@/features/library/useLibraryTaking';
 import { useNativeNotifications } from '@/features/notifications/useNativeNotifications';
 import { useVisualAlert } from '@/features/notifications/useVisualAlert';
 import { usePhoneListenerOnLaunch } from '@/features/phone/usePhoneListenerOnLaunch';
@@ -186,6 +187,7 @@ function AppShell() {
   // Read with the bar hidden too, so a limit at its warning percent still reaches the Inbox.
   const planLimits = usePlanLimits(PLAN_LIMITS_EVERY_MS);
   useUsagePolling(planLimits.reload);
+  useLibraryTaking();
   const delivery: IdleDeliveryCommand[] = [];
   if (config.data?.sessions?.prEvents) delivery.push('prEvents.deliver');
   if (config.data?.sessions?.childReports) delivery.push('reports.deliver');

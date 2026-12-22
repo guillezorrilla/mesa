@@ -22,6 +22,8 @@ pub mod http;
 pub mod share;
 #[allow(dead_code)]
 pub mod slack;
+#[allow(dead_code)]
+pub mod touch;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

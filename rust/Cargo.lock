@@ -676,6 +676,7 @@ dependencies = [
  "clap",
  "mesa-core",
  "regex",
+ "ring",
  "serde_json",
  "tungstenite",
 ]

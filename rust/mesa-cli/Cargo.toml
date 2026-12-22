@@ -14,6 +14,7 @@ clap = "4"
 mesa-core = { path = "../mesa-core" }
 
 [dev-dependencies]
+ring = "0.17.14"
 # The app cases (tests/common) normalize as rust-anything does, with the crate it uses.
 regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }

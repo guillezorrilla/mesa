@@ -231,6 +231,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
         }
     });
     let home_dir = Path::new(&home);
+    rest.extend(crate::library::take::doctor(&root));
     rest.push(claude_hooks(home_dir, me).unwrap_or_else(|| unread("claude hooks")));
     rest.push(tmux_hook.unwrap_or_else(|| unread("tmux hooks")));
     rest.extend(codex_hooks(home_dir, me).unwrap_or_else(|| vec![unread("codex hooks")]));

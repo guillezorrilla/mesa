@@ -13,6 +13,7 @@ import { impactCommands } from './impact';
 import { importsCommands } from './imports';
 import { installsCommands } from './installs';
 import { instructionsCommands } from './instructions';
+import { libraryCommands } from './library';
 import { logsCommands } from './logs';
 import { notificationsCommands } from './notifications';
 import { phoneCommands } from './phone';
@@ -49,6 +50,7 @@ const COMMANDS = {
   ...decisionsCommands,
   ...sessionsCommands,
   ...shareCommands,
+  ...libraryCommands,
   ...logsCommands,
   ...reviewCommands,
   ...projectsCommands,

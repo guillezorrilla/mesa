@@ -524,6 +524,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let done = crate::slack::command::answer(call);
             Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
         }
+        name if name.starts_with("library ") => {
+            let done = crate::library::command::answer(call);
+            Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
+        }
         name if name == "share" || name.starts_with("share ") => {
             Some(crate::sessions::share::command::answer(call))
         }

@@ -275,7 +275,7 @@ fn candidate(item: &Value) -> Option<Value> {
         "fingerprint",
         "target",
     ];
-    const KINDS: [&str; 9] = [
+    const KINDS: [&str; 10] = [
         "input-required",
         "finished",
         "subagent",
@@ -285,6 +285,7 @@ fn candidate(item: &Value) -> Option<Value> {
         "gate",
         "limit",
         "cleanup",
+        "library",
     ];
     let item = item.as_object()?;
     if !item.keys().all(|k| KEYS.contains(&k.as_str())) {
