@@ -45,6 +45,17 @@ pub struct Entry {
     size: usize,
 }
 
+impl Entry {
+    pub fn new(file: &File, blob: String) -> Entry {
+        Entry {
+            path: file.path.clone(),
+            mode: if file.executable { "100755" } else { "100644" }.into(),
+            blob,
+            size: file.bytes.len(),
+        }
+    }
+}
+
 pub struct Commit {
     pub id: String,
     pub parents: Vec<String>,
@@ -57,6 +68,16 @@ pub(super) fn number(name: &str, kind: &str) -> Option<u32> {
     let number = name.strip_prefix(kind)?;
     let n: u32 = number.parse().ok()?;
     (n.to_string() == number).then_some(n)
+}
+
+/// The name git gives an object of `kind` with these bytes.
+fn named(kind: &str, bytes: &[u8]) -> String {
+    use ring::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY};
+    let mut hash = Context::new(&SHA1_FOR_LEGACY_USE_ONLY);
+    hash.update(format!("{kind} {}\0", bytes.len()).as_bytes());
+    hash.update(bytes);
+    let hash = hash.finish();
+    hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 impl Repo {
@@ -119,6 +140,12 @@ impl Repo {
 
     pub fn tag(&self, object: &str) -> Option<String> {
         self.text(&["cat-file", "tag", object])
+    }
+
+    /// The newest commit of the main branch as the host last had it.
+    pub fn main(&self) -> Option<String> {
+        let id = self.text(&["rev-parse", "--verify", "--quiet", MAIN])?;
+        Some(id.trim().to_owned())
     }
 
     /// Whether `commit` is in the main branch as the host last had it.
@@ -201,7 +228,25 @@ impl Repo {
         Ok(found)
     }
 
-    /// The bytes of `entries`, exactly as committed.
+    /// `tree` of a commit whose own text and whole tree have the names git gave them, for what a person
+    /// signs: git reads an object that someone on this Mac wrote under another one's name.
+    pub fn sure_tree(&self, commit: &str) -> Result<Vec<Entry>, String> {
+        let forged = || "the library's copy on this Mac was changed by something else".to_owned();
+        let text = self.bytes(&["cat-file", "commit", commit], None);
+        let text = text.filter(|text| named("commit", text) == commit);
+        let text = text.ok_or_else(forged)?;
+        let tree = text.strip_prefix(b"tree ").and_then(|t| t.get(..40));
+        let entries = self.tree(commit)?;
+        // A tree's name comes from all that is in it, so the same one made again is the same tree.
+        let again = self.tree_of(&entries).ok_or_else(forged)?;
+        if tree == Some(again.as_bytes()) {
+            Ok(entries)
+        } else {
+            Err(forged())
+        }
+    }
+
+    /// The bytes of `entries`, exactly as committed; none when git has others under their names.
     pub fn files(&self, entries: &[Entry]) -> Option<Vec<File>> {
         let input: String = entries.iter().map(|e| format!("{}\n", e.blob)).collect();
         let out = self.bytes(&["cat-file", "--batch"], Some(&input))?;
@@ -212,6 +257,7 @@ impl Repo {
             rest = rest.strip_prefix(head.as_bytes())?;
             let (bytes, after) = rest.split_at_checked(entry.size)?;
             rest = after.strip_prefix(b"\n")?;
+            (named("blob", bytes) == entry.blob).then_some(())?;
             files.push(File {
                 path: entry.path.clone(),
                 executable: entry.mode == "100755",

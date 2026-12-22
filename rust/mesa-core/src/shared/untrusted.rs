@@ -66,6 +66,39 @@ pub fn typeable(text: &str) -> String {
         .collect()
 }
 
+/// What else shows as nothing, or as a plain space or line: separators, spaces of other widths,
+/// variation selectors, and code points that have no meaning of their own.
+const UNSEEN: [(u32, u32); 12] = [
+    (0xa0, 0xa0),
+    (0x1680, 0x1680),
+    (0x2000, 0x200a),
+    (0x2028, 0x2029),
+    (0x202f, 0x202f),
+    (0x205f, 0x205f),
+    (0x2065, 0x2065),
+    (0x2800, 0x2800),
+    (0x3000, 0x3000),
+    (0xe000, 0xf8ff),
+    (0xfe00, 0xfe0f),
+    (0xe0000, 0x10ffff),
+];
+
+/// One line of `text` with each character that shows as nothing, or as another, written out, as
+/// `<U+200B>`, for a person who has to agree to all of it. A tab stays one.
+pub fn seen(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        let n = c as u32;
+        let mut unseen = DROPPED.iter().chain(&UNSEEN);
+        if unseen.any(|(lo, hi)| (*lo..=*hi).contains(&n)) {
+            out += &format!("<U+{n:04X}>");
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// \p{Cc} and \p{Cf} as node 26's ICU lists them.
 const CONTROL_OR_FORMAT: [(u32, u32); 23] = [
     (0x0, 0x1f),

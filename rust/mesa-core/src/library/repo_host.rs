@@ -1,7 +1,6 @@
 //! What goes between the copy of a Company library's repository (repo.rs) and its host: the main
 //! branch and the marks brought here, and a commit or a mark sent.
 
-use crate::library::host::Account;
 use crate::library::repo::{APPROVED, MAIN, MARKS, ROLES, Repo, SETTINGS, number};
 use crate::shared::process::Ran;
 
@@ -85,31 +84,14 @@ impl Repo {
         said(&ran.ok_or("git took too long")?)
     }
 
-    /// A first commit of `files`, by `account`.
-    pub fn first(&self, files: &[(&str, String)], account: &Account) -> Option<String> {
-        let one = |bytes: Vec<u8>| Some(String::from_utf8(bytes).ok()?.trim().to_owned());
-        let mut tree = String::new();
-        for (path, text) in files {
-            let blob = one(self.bytes(&["hash-object", "-w", "--stdin"], Some(text))?)?;
-            tree += &format!("100644 blob {blob}\t{path}\n");
-        }
-        let tree = one(self.bytes(&["mktree"], Some(&tree))?)?;
-        let name = format!("user.name={}", account.login);
-        let email = format!("user.email={}", account.address());
-        let who = ["-c", &name, "-c", &email, "-c", "commit.gpgSign=false"];
-        let commit = [
-            "commit-tree",
-            "--no-gpg-sign",
-            &tree,
-            "-m",
-            "Start the library",
-        ];
-        one(self.bytes(&[&who[..], &commit[..]].concat(), None)?)
-    }
-
-    /// The object of a tag that says `text`, kept here until it is sent.
-    pub fn keep_tag(&self, text: &str) -> Option<String> {
-        let kept = self.bytes(&["hash-object", "-t", "tag", "-w", "--stdin"], Some(text))?;
-        Some(String::from_utf8(kept).ok()?.trim().to_owned())
+    /// The branch `name` gone at `url`.
+    pub fn unsend(&self, url: &str, name: &str) {
+        let _ = self.reach(&[
+            "push",
+            "-q",
+            "--no-verify",
+            url,
+            &format!(":refs/heads/{name}"),
+        ]);
     }
 }

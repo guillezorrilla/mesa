@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::library::draft::Drafts;
+use crate::library::draft_command::row;
 use crate::library::place::{Place, State};
 use crate::library::take::take;
 use crate::profile::context::person_only;
@@ -36,6 +38,16 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             person_only("Changing a company library's people")?;
             crate::library::staff::answer(call)?
         }
+        "library change" => crate::library::draft_command::change(call)?,
+        "library diff" => crate::library::draft_command::diff(call)?,
+        "library drop" => {
+            person_only("Giving up your copy of a company Skill")?;
+            crate::library::draft_command::drop(call)?
+        }
+        "library propose" => {
+            person_only("Proposing a change to a company library")?;
+            crate::library::propose::propose(call)?
+        }
         "library start" => {
             person_only("Starting a company library")?;
             crate::library::start::start(call)?
@@ -46,9 +58,9 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         // The app asks every few minutes in every profile, so none joined is an answer.
         "library take" if Place::here(call).joined()?.is_none() => none(),
-        "library take" => shown(call, &take(call)?),
+        "library take" => shown(call, &take(call)?)?,
         _ => match Place::here(call).joined()? {
-            Some(state) => shown(call, &state),
+            Some(state) => shown(call, &state)?,
             None => none(),
         },
     };
@@ -60,7 +72,12 @@ fn none() -> (Value, String) {
     (json!({"joined": false}), text.to_owned())
 }
 
-fn shown(call: &Call, state: &State) -> (Value, String) {
+fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
+    let place = Place::here(call);
+    let drafts = Drafts::of(&place, state).all();
+    let repo = crate::library::take::copy(&place)?;
+    let drafts = drafts.iter().map(|d| row(&repo, &place, state, d));
+    let drafts = drafts.collect::<Result<Vec<Value>, Failure>>()?;
     let skills: Vec<Value> = Place::here(call)
         .shared()
         .into_iter()
@@ -69,16 +86,28 @@ fn shown(call: &Call, state: &State) -> (Value, String) {
     let mut data = json!(state);
     data["joined"] = json!(true);
     data["skills"] = json!(skills);
+    data["drafts"] = json!(drafts);
     let v = &state.version;
     let mut lines = vec![format!("{}: version {}, {}", state.name, v.number, v.title)];
     lines.extend(skills.iter().map(|s| {
         let on = if s["on"] == true { "on" } else { "off" };
         format!("  {} {on}", s["name"].as_str().unwrap_or_default())
     }));
+    lines.extend(drafts.iter().map(|d| {
+        let used = if d["used"] == true {
+            "in use"
+        } else {
+            "not in use"
+        };
+        format!(
+            "  your copy of {}, {used}",
+            d["name"].as_str().unwrap_or_default()
+        )
+    }));
     let refused = state.refused.iter();
     lines.extend(refused.map(|r| format!("! refused {}", r.words())));
     lines.extend(state.problem.iter().map(|p| format!("! not reached: {p}")));
-    (data, lines.join("\n"))
+    Ok((data, lines.join("\n")))
 }
 
 /// `mesa library skill <name> --enabled true|false`, for this Mac's profile alone.
@@ -102,7 +131,7 @@ fn switch(call: &Call) -> Result<(Value, String), Failure> {
             state.off.push(name.clone());
         }
         place.save(&state)?;
-        place.link_skills(&state.off)
+        place.link_skills(&state)
     })??;
     let text = format!("{name} is {}", if on { "on" } else { "off" });
     Ok((json!({"name": name, "enabled": on}), text))

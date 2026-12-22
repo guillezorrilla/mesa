@@ -120,7 +120,8 @@ fn path(path: &str) -> Result<(), String> {
     }
 }
 
-fn slug(name: &str) -> bool {
+/// Whether `name` may be a Skill's or a bot's.
+pub fn slug(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('-')
         && name
@@ -142,11 +143,13 @@ fn in_skill(file: &File) -> Result<(), String> {
     if lower.starts_with("agents/") && (lower.ends_with(".yaml") || lower.ends_with(".yml")) {
         return Err(format!("{} could bring a server", file.path));
     }
+    // Nobody could see what they approve.
+    let text = std::str::from_utf8(&file.bytes).ok();
+    let text = text.filter(|text| !text.contains('\0'));
+    let text = text.ok_or_else(|| format!("{} is not text", file.path))?;
     if !lower.ends_with(".md") {
         return Ok(());
     }
-    let text = std::str::from_utf8(&file.bytes);
-    let text = text.map_err(|_| format!("{} is not text", file.path))?;
     // Claude Code fills in placeholders before it reads the rest, and an empty one leaves nothing.
     let filled = without_placeholders(text);
     let either = |bad: fn(&str) -> bool| bad(text) || bad(&filled);
