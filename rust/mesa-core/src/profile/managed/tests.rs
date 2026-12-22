@@ -204,6 +204,32 @@ fn keys_that_need_another_say_so() {
         "signIn.provider oidc needs signIn.clientId"
     );
     assert!(sorted(oidc(json!({"clientId": "mesa", "port": 8765}))).is_ok());
+    let listed = oidc(json!({"clientId": "mesa", "companies": ["tide.example"]}));
+    assert!(why(listed).starts_with("signIn.companies is for"));
+    let sign_in = |sign_in: Value| why(json!({"signIn": sign_in}));
+    assert_eq!(
+        sign_in(json!({"required": true})),
+        "signIn.required needs signIn.provider"
+    );
+    for preset in ["google", "microsoft"] {
+        let said = sign_in(json!({"provider": preset}));
+        assert_eq!(
+            said,
+            format!("signIn.provider {preset} needs signIn.companies")
+        );
+    }
+    let google = json!({"provider": "google", "companies": ["tide.example"]});
+    let with = |key: &str, value: &str| {
+        let mut google = google.clone();
+        google[key] = json!(value);
+        sign_in(google)
+    };
+    assert_eq!(
+        with("clientId", "mesa"),
+        "signIn.clientId of Google needs signIn.clientSecret"
+    );
+    assert!(with("issuer", "https://id.example").starts_with("signIn.issuer is for"));
+    assert!(sorted(json!({"signIn": google})).is_ok());
     let audience = json!({"sharing": {"audience": "company"}});
     assert_eq!(why(audience), "sharing.audience needs sharing.companyKeys");
 }

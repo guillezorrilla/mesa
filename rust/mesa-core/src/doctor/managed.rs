@@ -79,7 +79,10 @@ fn unallowed(call: &Call) -> Vec<Value> {
         .filter(|r| !crate::sessions::start::open::is_over(r));
     let refused = live.filter_map(|r| {
         let refused = managed::agents::session(r).err()?;
-        Some(json!({"session": r.get("id"), "agent": r.get("agent"), "why": refused.message}))
+        // A missing sign-in is said once, not for each session.
+        (refused.code != crate::signin::LOCKED).then(
+            || json!({"session": r.get("id"), "agent": r.get("agent"), "why": refused.message}),
+        )
     });
     refused.collect()
 }
@@ -93,17 +96,12 @@ fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
         said.push("org.person was not filled in, so it names no person".to_owned());
     }
     // A key whose form is known here and which nothing reads yet: a company must not believe otherwise.
-    if managed.sets("signIn.required") {
-        said.push(
-            "signIn.required is not acted on by this version: company sign-in is not asked for"
-                .to_owned(),
-        );
-    }
     if managed.sets("sharing.audience") {
         let what =
             "this version makes no share at all, as it cannot seal one for the company alone";
         said.push(format!("sharing.audience: {what}"));
     }
+    said.extend(crate::signin::warnings(managed));
     said.extend(crate::audit::status::warnings(call, managed));
     said
 }

@@ -103,7 +103,7 @@ jobs:
               -e '^apps/mobile/targets/' \
               -e '^packages/core/src/(update/feeds\.ts|phone/protocol/vectors\.json)$' \
               -e '^rust/mesa-core/src/(release/|cli/ask_secret\.rs|usage/claude_poll\.rs)' \
-              -e '^rust/mesa-core/src/profile/managed/' \
+              -e '^rust/mesa-core/src/(profile/managed|signin)/' \
               -e '^rust/mesa-core/src/shared/(keychain|launch_agent|process|text_file)\.rs' \
               -e '^rust/mesa-core/src/sessions/window/(ports|tmux)\.rs' \
               -e '^(\.github/workflows/ci\.yml|scripts/verify\.sh)$' <<<"$files" || {

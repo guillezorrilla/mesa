@@ -24,6 +24,7 @@ import { reviewCommands } from './review';
 import { sessionsCommands } from './sessions';
 import { settingsCommands } from './settings';
 import { shareCommands } from './share';
+import { signInCommands } from './signIn';
 import { skillsCommands } from './skills';
 import { slackCommands } from './slack';
 import { slashCommandsCommands } from './slash';
@@ -52,6 +53,7 @@ const COMMANDS = {
   ...decisionsCommands,
   ...sessionsCommands,
   ...shareCommands,
+  ...signInCommands,
   ...libraryCommands,
   ...logsCommands,
   ...reviewCommands,

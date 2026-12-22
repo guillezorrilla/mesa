@@ -38,6 +38,15 @@ pub(super) fn rows(config: &Value) -> Vec<Value> {
     };
     let mut rows: Vec<Value> = mesas(config).into_iter().map(row).collect();
     rows.extend(services(config).into_iter().map(row));
+    // Asked for by the company alone, so a Mac without one has no such row.
+    let signs_in = managed.flatten().and_then(crate::signin::address);
+    rows.extend(signs_in.map(|to| {
+        row(Row {
+            what: "Company sign-in".into(),
+            to: Some(to),
+            keys: &["signIn.provider"],
+        })
+    }));
     // No rule stops these: an act of the person, on what they chose.
     for (what, to) in [
         (

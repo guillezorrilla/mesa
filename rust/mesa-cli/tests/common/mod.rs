@@ -23,6 +23,8 @@ pub mod company;
 #[allow(dead_code)]
 pub mod http;
 #[allow(dead_code)]
+pub mod identity;
+#[allow(dead_code)]
 pub mod share;
 #[allow(dead_code)]
 pub mod slack;

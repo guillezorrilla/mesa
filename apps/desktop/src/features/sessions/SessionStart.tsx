@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { unusable } from '@/features/organization/company';
+import { useSignInContext } from '@/features/organization/useSignIn';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
 import type { CommandError } from '@/lib/useCommand';
 import { AdditionalProjectsField } from './fields/AdditionalProjectsField';
@@ -32,6 +33,8 @@ export function SessionStart(props: {
   onOpen: (input: NewSessionInput) => void;
   onAddProject?: (request: ProjectAddRequest) => void;
 }) {
+  const signIn = useSignInContext();
+  const disabled = props.disabled || !!signIn?.locked;
   const [goal, setGoal] = useState('');
   const [chosen, setChosen] = useState('');
   const [extra, setExtra] = useState<string[]>([]);
@@ -71,7 +74,7 @@ export function SessionStart(props: {
           className="w-full max-w-3xl space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!props.disabled && project?.exists)
+            if (!disabled && project?.exists)
               props.onOpen({
                 project: project.name,
                 goal,
@@ -89,7 +92,7 @@ export function SessionStart(props: {
               placeholder="What's the mission? Describe your goal or paste a ticket URL..."
               rows={3}
               value={goal}
-              disabled={props.disabled}
+              disabled={disabled}
               onChange={(event) => setGoal(event.target.value)}
               className="min-h-20 resize-none border-0 bg-transparent px-1 shadow-none focus-visible:ring-0 dark:bg-transparent"
             />
@@ -98,7 +101,7 @@ export function SessionStart(props: {
               size="icon"
               aria-label="Start session"
               data-testid="session-start-submit"
-              disabled={props.disabled || !project?.exists}
+              disabled={disabled || !project?.exists}
             >
               <Send aria-hidden />
             </Button>
@@ -111,7 +114,7 @@ export function SessionStart(props: {
               id="session-start-project"
               projects={projects}
               value={project?.name ?? ''}
-              disabled={props.disabled}
+              disabled={disabled}
               onChange={(event) => {
                 setChosen(event.target.value);
                 setExtra((names) => names.filter((name) => name !== event.target.value));
@@ -123,7 +126,7 @@ export function SessionStart(props: {
               projects={projects}
               value={extra}
               onChange={setExtra}
-              disabled={props.disabled}
+              disabled={disabled}
             />
           </div>
         </form>

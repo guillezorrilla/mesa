@@ -21,6 +21,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 fn deliver(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
+    // Before any is claimed.
+    crate::signin::may_work().map_err(|refused| refused.answer(json))?;
     let config = crate::profile::config::loaded(call)?;
     if config["sessions"]["prEvents"] == false {
         return Err(usage_error(

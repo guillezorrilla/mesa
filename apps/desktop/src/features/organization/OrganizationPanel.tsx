@@ -1,8 +1,6 @@
 import type { AuditStatus } from '@mesa/core';
 import { counted, relativeAgo } from '@mesa/core/browser';
 import { CircleAlert, CircleCheck } from 'lucide-react';
-import { Muted } from '@/components/Muted';
-import { PersonAvatar } from '@/components/PersonAvatar';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { useMatches } from '@/features/settings/useMatches';
@@ -11,11 +9,15 @@ import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import type { Company } from './company';
 import { listedKeys, managedName, managedValue } from './managedWords';
+import { PersonRow } from './PersonRow';
+import { SignInRow } from './SignInRow';
+import { useSignInContext } from './useSignIn';
 
 /** Settings > Organization: the company, whom it knows here, its Audit log, and all it decides. */
 export function OrganizationPanel() {
   const { config, company } = useSettings();
   const status = useCommand('audit.status').data;
+  const signIn = useSignInContext();
   const keys = listedKeys(config.managed ?? []);
   const matches = useMatches(
     `organization company managed set by ${keys.map(managedName).join(' ')}`,
@@ -28,7 +30,14 @@ export function OrganizationPanel() {
         title={company.title}
         description={`${company.title} decides some settings on this Mac.`}
       >
-        {status?.person && <PersonRow person={status.person} />}
+        {signIn && <SignInRow company={company} signIn={signIn} />}
+        {status?.person && !signIn?.status?.person && (
+          <PersonRow
+            avatar={status.person.split('@')[0]}
+            title={status.person}
+            text="Who your work on this Mac is recorded for"
+          />
+        )}
         {status?.sink && <RecordRow company={company} status={status} />}
       </SettingSection>
       <SettingSection
@@ -53,23 +62,6 @@ export function OrganizationPanel() {
         </dl>
       </SettingSection>
     </>
-  );
-}
-
-function PersonRow({ person }: { person: string }) {
-  const matches = useMatches(`person ${person}`);
-  return (
-    <div
-      data-setting-row
-      hidden={!matches}
-      className="flex items-center gap-3 rounded-lg border bg-card/60 px-4 py-3 [&[hidden]]:hidden"
-    >
-      <PersonAvatar name={person.split('@')[0]} className="size-8 text-xs" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm">{person}</p>
-        <Muted size="xs">Who your work on this Mac is recorded for</Muted>
-      </div>
-    </div>
   );
 }
 

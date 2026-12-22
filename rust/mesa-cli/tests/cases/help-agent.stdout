@@ -96,6 +96,8 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - swap
 - skills: list, read, set, sync, write
 - slack: manifest, people, connect, status, serve, askers add, askers remove, askers list, asks, default, reply, disconnect
+- sign-in: status, cancel
+- sign-out
 - sources: connect, list, disconnect, browse
 - statusline
 - sleep

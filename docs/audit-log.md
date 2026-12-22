@@ -20,7 +20,7 @@ Version 1. The fields come in this order, and one with no value is left out.
 | `at` | When it happened, ISO 8601 in UTC |
 | `logged` | When the line was made |
 | `profile`, `project` | The Mesa profile, and the project when there is one |
-| `org`, `person` | `org.id` and `org.person` of the managed config when the line was made. A variable the device management did not fill in names nobody |
+| `org`, `person` | `org.id` and `org.person` of the managed config when the line was made. While a person is signed in with the company ([company-sign-in.md](company-sign-in.md)), `person` is `<issuer>#<id>` of theirs. A variable the device management did not fill in names nobody |
 | `mac` | `audit.mac` of the managed config, else a random name this Mac keeps in `~/.mesa/mac-id`. It is not the id of the anonymous install count |
 | `app` | Mesa's version |
 | `action` | What was done, from the lists below |
@@ -66,7 +66,10 @@ A Receipt that is changed after its line was written gives another line with the
 | `library.proposed`, `library.sent_back` | The person at this Mac sent a change, or sent one back. `target` is `proposal-<n>`; `data.items` names the Skills |
 | `library.version_approved`, `library.version_taken_back` | The person at this Mac signed the version `approved-<n>`. `data` has the `proposal` and `items`, or the `item` and the version it goes back `to` |
 | `library.version_used`, `library.version_refused` | This Mac uses the version `approved-<n>` from now on, or refused it, or the change of roles `roles-<n>` |
-| `signin.*` | Reserved for sign-in. `ACTIONS` in `rust/mesa-core/src/audit/event.rs` is the list |
+| `signin.in` | A person signed in with the company's provider. `target` is `<issuer>#<id>`, as in `person`; `data` has the `provider`, the `company` and the `email` address, which is in no other line of a sign-in |
+| `signin.out` | The sign-in is gone. `reason` is `asked`, or why the hourly check ended it: `invalid_grant`, `admin_policy_enforced`, `no_company`, `company`, `another_person` |
+| `signin.refused` | A sign-in kept nobody. `reason` is the check that failed or the provider's code |
+| `signin.locked` | Something did not start for want of a sign-in. `target` is the command and `reason` why: `nobody`, `company`, `provider_changed`, `grace_over`, `clock_moved_back`, `keychain`. The same again within an hour gives no line |
 
 ## What is never in a line
 
@@ -110,7 +113,7 @@ A listed profile's scheduler cannot be uninstalled. Mesa does not install it by 
 Mesa runs as the person, on a Mac the person uses. So:
 
 - They can stop the log, or change or delete a record before it is sent: hourly, not at once. Mesa sends what it finds.
-- They can write lines of their own, true or not, with the token on the Mac. A right chain proves that lines were not changed after they were made, not that what they say is true. `person` is who the managed config names, not who sat at the keyboard.
+- They can write lines of their own, true or not, with the token on the Mac. A right chain proves that lines were not changed after they were made, not that what they say is true. `person` is who signed in or whom the managed config names, not who sat at the keyboard.
 - They can start a new log, which looks like a new Mac's. Its first line says so when Mesa made it.
 - They can run an agent without Mesa. None of that is here.
 

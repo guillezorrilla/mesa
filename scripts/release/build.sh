@@ -9,6 +9,19 @@ set -eu
 cd "$(dirname "$0")/../.."
 . scripts/release/env.sh
 
+# Mesa's own clients for company sign-in (ADR-0046) go to the compile of `mesa` and to nothing else
+# that runs here, and into no test build.
+google_id=${MESA_GOOGLE_CLIENT_ID:-} google_secret=${MESA_GOOGLE_CLIENT_SECRET:-}
+microsoft_id=${MESA_MICROSOFT_CLIENT_ID:-}
+unset MESA_GOOGLE_CLIENT_ID MESA_GOOGLE_CLIENT_SECRET MESA_MICROSOFT_CLIENT_ID
+[ $adhoc = 0 ] || google_id='' google_secret='' microsoft_id=''
+if [ "${google_id:+set}" != "${google_secret:+set}" ]; then
+  echo "release: set both MESA_GOOGLE_CLIENT_ID and MESA_GOOGLE_CLIENT_SECRET, or neither (docs/release.md)" >&2
+  exit 1
+fi
+[ -n "$google_id" ] ||
+  echo "release: no Google client of Mesa's: sign-in with Google needs a company's own client" >&2
+
 if [ $adhoc = 0 ]; then
   require APPLE_API_KEY APPLE_API_ISSUER TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
   api_key_file
@@ -46,7 +59,24 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
 node scripts/release/licenses.mjs "$work/app-attributions.json"
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   # MESA_BUILD makes it a release: `mesa about` gives this build number and its attributions.
-  MESA_BUILD=$build_number MESA_APP_ATTRIBUTIONS="$PWD/$work/app-attributions.json" cargo build --release --locked --quiet --manifest-path rust/mesa-cli/Cargo.toml --target "$target"
+  built=0
+  MESA_BUILD=$build_number MESA_APP_ATTRIBUTIONS="$PWD/$work/app-attributions.json" \
+    MESA_GOOGLE_CLIENT_ID=$google_id MESA_GOOGLE_CLIENT_SECRET=$google_secret \
+    MESA_MICROSOFT_CLIENT_ID=$microsoft_id \
+    cargo build --release --locked --quiet --manifest-path rust/mesa-cli/Cargo.toml --target "$target" \
+    >"$work/cargo.log" 2>&1 || built=$?
+  # The secret is in the binary and in no log. The pattern goes on stdin, as argv is for all to see.
+  if [ -n "$google_secret" ] && printf %s "$google_secret" | grep -q -F -f - "$work/cargo.log"; then
+    rm -f "$work/cargo.log"
+    echo "release: cargo printed the Google client's secret, so its output is not shown" >&2
+    exit 1
+  fi
+  cat "$work/cargo.log" >&2
+  [ $built = 0 ] || exit $built
+  if [ -n "$google_id" ] && ! printf %s "$google_id" | grep -q -a -F -f - "rust/target/$target/release/mesa"; then
+    echo "release: the $target mesa has no Google client in it" >&2
+    exit 1
+  fi
   cp "rust/target/$target/release/mesa" "$bin-$target"
 done
 lipo -create "$bin-aarch64-apple-darwin" "$bin-x86_64-apple-darwin" -output "$bin-universal-apple-darwin"

@@ -11,8 +11,10 @@ import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
 import { useLibraryTaking } from '@/features/library/useLibraryTaking';
 import { useNativeNotifications } from '@/features/notifications/useNativeNotifications';
 import { useVisualAlert } from '@/features/notifications/useVisualAlert';
-import { unusable } from '@/features/organization/company';
+import { companyOf, unusable } from '@/features/organization/company';
 import { ManagedBar } from '@/features/organization/ManagedBar';
+import { SignInBar } from '@/features/organization/SignInBar';
+import { SignInContext, useSignIn } from '@/features/organization/useSignIn';
 import { usePhoneListenerOnLaunch } from '@/features/phone/usePhoneListenerOnLaunch';
 import { usePhonePush } from '@/features/phone/usePhonePush';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
@@ -106,6 +108,8 @@ function AppShell() {
   const doctor = useCommand('doctor.run');
   const config = useCommand('config.get');
   useEvery(config.refresh, CONFIG_EVERY_MS);
+  const company = companyOf(config.data);
+  const signIn = useSignIn(!!company?.sets('signIn.provider'), sessions);
   const prompts = useCommand('prompts.list');
   const projects = useCommand('projects.list');
   useNewProjects(projects.data, sessions, projects.refresh);
@@ -182,7 +186,9 @@ function AppShell() {
   useAppearance(config.data?.appearance);
   const shortcuts = config.data?.shortcuts ?? DEFAULT_SHORTCUTS;
   const canStart =
-    !unusable(config.error) && (projects.data?.some((entry) => entry.exists) ?? false);
+    !unusable(config.error) &&
+    !signIn.locked &&
+    (projects.data?.some((entry) => entry.exists) ?? false);
   const { starting, requestNewSession } = useStartSession({
     view,
     sessions,
@@ -196,9 +202,11 @@ function AppShell() {
   useUsagePolling(planLimits.reload);
   useLibraryTaking();
   const delivery: IdleDeliveryCommand[] = [];
-  if (config.data?.sessions?.prEvents) delivery.push('prEvents.deliver');
-  if (config.data?.sessions?.childReports) delivery.push('reports.deliver');
-  if (config.data?.sessions?.continueAfterLimit) delivery.push('sessions.continueLimited');
+  // Nothing is sent to a session meanwhile, so what waits is kept.
+  const sends = !signIn.locked;
+  if (sends && config.data?.sessions?.prEvents) delivery.push('prEvents.deliver');
+  if (sends && config.data?.sessions?.childReports) delivery.push('reports.deliver');
+  if (sends && config.data?.sessions?.continueAfterLimit) delivery.push('sessions.continueLimited');
   useIdleDelivery(delivery, sessions);
   const awake = useKeepAwake(config.data?.sessions?.keepAwake, sessions);
   useSleepIdle(
@@ -244,235 +252,240 @@ function AppShell() {
     onToggleUnread: unread.toggleShown,
   });
   return (
-    <OpenSettingsContext value={workspace.openSettings}>
-      <BotsContext value={bots}>
-        <BotsTourContext value={tour}>
-          {!ready && <LoadingScreen />}
-          {/* Mounted while loading, so the session tree it reads loads behind the loading screen. */}
-          {/* Fixed to the window: a focus or a wheel that scrolls the document cannot move the shell. */}
-          <div
-            hidden={!ready}
-            className="fixed inset-0 flex min-h-[480px] flex-col overflow-hidden"
-          >
-            <TitleBar
-              view={view}
-              navigate={navigate}
-              overlay={overlay}
-              onOverlay={setOverlay}
-              onSettings={workspace.openSettings}
-              searchShortcut={shortcuts.search}
-              onSearch={() => search.openSearch()}
-              projects={projects.data}
-              currentProject={project?.name}
-              canStart={canStart}
-              onNewSession={requestNewSession}
-              onFromShare={() => setShareLink('')}
-              doctor={doctor.data}
-              onRecheck={doctor.refresh}
-              profileMenu={profileMenu}
-              awake={awake}
-              hiddenCounts={hiddenCounts}
-              onTab={openSidebarTab}
-            />
-            <ManagedBar
-              error={config.error}
-              busy={config.busy}
-              onCheck={() =>
-                void Promise.all([config.refresh(), doctor.refresh(), projects.refresh()])
-              }
-            />
-            {linkGuidance && (
-              <p role="status" data-testid="mesa-link-guidance" className="px-6 py-2 text-sm">
-                {linkGuidance}
-              </p>
-            )}
-            <PrsContext value={prs}>
-              <div className="flex min-h-0 flex-1">
-                <UnreadContext value={unread}>
-                  <WorkspaceSidebar
-                    view={view}
-                    onView={navigate}
-                    projects={sidebarProjects}
-                    sort={sorted.sort}
-                    onSort={sorted.setSort}
-                    sessions={sessions}
-                    waiting={waiting}
-                    collapsed={sidebarCollapsed}
-                    onCollapse={() => setSidebarCollapsed((value) => !value)}
-                    onAddProject={setProjectAdd}
-                    onProjectsChanged={() => void projects.refresh()}
-                    onReorderSessions={reorderSessions}
-                    onProjectUnregistered={projectUnregistered}
-                    starting={starting}
-                    lastSession={workspace.lastSession}
-                    lastProject={workspace.lastProject}
-                    lastPr={workspace.lastPr}
-                    tabBar={tabBar}
-                    openTab={openTab}
-                    onNewSession={(project, location, parent) =>
-                      requestNewSession({
-                        ...(project === GENERAL_PROJECT ? { general: true } : { project }),
-                        location,
-                        parent,
-                      })
-                    }
-                    onArchiveSession={(id) => {
-                      navigate({ kind: 'session', id });
-                      setArchiveSessionRequest((request) => ({
-                        count: (request?.count ?? 0) + 1,
-                        ids: [id],
-                      }));
-                    }}
-                    onRestoreAll={restore.restoreAll}
-                    restoring={restore.restoring}
-                    onArchiveSessions={(ids) =>
-                      setArchiveSessionRequest((request) => ({
-                        count: (request?.count ?? 0) + 1,
-                        ids,
-                      }))
-                    }
-                    onShareSession={shareSession}
-                    onDependencySession={(id) => {
-                      navigate({ kind: 'session', id });
-                      setDependencySessionRequest((request) => ({
-                        count: (request?.count ?? 0) + 1,
-                        ids: [id],
-                      }));
-                    }}
-                  />
-                </UnreadContext>
-                <NavigateContext value={navigate}>
-                  <WorkspaceMain
-                    view={view}
-                    project={project}
-                    navigate={navigate}
-                    config={config}
-                    projects={projects}
-                    needsProfileSetup={needsProfileSetup}
-                    onProfileInitialised={profileInitialised}
-                    prompts={prompts}
-                    doctor={doctor}
-                    sessions={sessions}
-                    onRowsChange={setSessions}
-                    onSessionsLoaded={onSessionsLoaded}
-                    filesDirty={workspace.filesDirty}
-                    onFilesDirtyChange={workspace.setFilesDirty}
-                    prTabs={workspace.prTabs}
-                    onPrTab={workspace.setPrTab}
-                    onNewSession={requestNewSession}
-                    onAddProject={setProjectAdd}
-                    onProjectUnregistered={projectUnregistered}
-                    onVaultSettings={() => workspace.openSettings('general')}
-                    archiveSessionRequest={archiveSessionRequest}
-                    dependencySessionRequest={dependencySessionRequest}
-                    shareSessionRequest={shareSessionRequest}
-                    promptInsertRequest={promptInsertRequest}
-                  />
-                </NavigateContext>
-              </div>
-            </PrsContext>
-            {config.data?.appearance?.statusBar && (
-              <StatusBar
-                limits={planLimits}
-                appearance={config.data.appearance}
-                onSave={(path, value) =>
-                  void run('config.set', { path, value }).then((saved) => saved && config.refresh())
-                }
-                onUsage={() => navigateLatest({ kind: 'usage' })}
-              />
-            )}
-            <CommandPalette
-              mode={search.mode}
-              onMode={search.openSearch}
-              onClose={search.closeSearch}
-              projects={projects.data ?? []}
-              sessions={sessions}
-              prompts={view.kind === 'session' ? prompts.data : undefined}
-              canShare={view.kind === 'session'}
-              shortcuts={shortcuts}
-              returnFocus={search.returnFocus.current}
-              onSelect={(hit) => {
-                const target = paletteView(hit);
-                if (hit.kind === 'prompt' && view.kind === 'session') {
-                  const saved = prompts.data?.find((prompt) => prompt.name === hit.id);
-                  if (saved) setPromptInsertRequest({ session: view.id, text: saved.text });
-                } else if (target) navigate(target);
-                else if (hit.id === 'new-session') requestNewSession();
-                else if (hit.id === 'share-session') {
-                  if (view.kind === 'session') shareSession(view.id);
-                } else if (hit.id === 'new-bot') bots.openDialog({ kind: 'new' });
-                else if (hit.id === 'reviews') openSidebarTab('reviews');
-                else if (hit.id === 'smarter-decisions') workspace.openSettings('decisions');
-                else if (hit.id === 'open-vault') {
-                  void act(async () => warningOf(await openVault()));
-                } else if (hit.id === 'profile') {
-                  if (profileMenu.current) profileMenu.current.open = true;
-                  profileMenu.current?.querySelector('summary')?.focus();
-                }
-              }}
-            />
-            <WorkspaceOverlays
-              overlay={overlay}
-              onOverlay={setOverlay}
-              settingsCategory={workspace.settingsCategory}
-              config={config}
-              doctor={doctor}
-              onProjectsChanged={() => void projects.refresh()}
-              navigate={navigate}
-              screen={view.kind}
-              onReplayTour={startOnboarding}
-              offerPhoneBeta={settled && !tour.busy}
-              openSettings={workspace.openSettings}
-            />
-            <BotsTourDialog />
-            <TourReturn />
-            <BotDialogs projects={projects.data} project={project?.name} />
-            {cloneLink && (
-              <CloneProjectDialog
-                key={cloneLink.request}
-                url={cloneLink.url}
-                onCancel={() => setCloneLink(undefined)}
-                onCloned={async (name) => {
-                  await projects.refresh();
-                  navigate({ kind: 'project', name });
-                }}
-              />
-            )}
-            {shareLink !== undefined && (
-              <SharedSessionDialog
-                link={shareLink}
+    <SignInContext value={signIn}>
+      <OpenSettingsContext value={workspace.openSettings}>
+        <BotsContext value={bots}>
+          <BotsTourContext value={tour}>
+            {!ready && <LoadingScreen />}
+            {/* Mounted while loading, so the session tree it reads loads behind the loading screen. */}
+            {/* Fixed to the window: a focus or a wheel that scrolls the document cannot move the shell. */}
+            <div
+              hidden={!ready}
+              className="fixed inset-0 flex min-h-[480px] flex-col overflow-hidden"
+            >
+              <TitleBar
+                view={view}
+                navigate={navigate}
+                overlay={overlay}
+                onOverlay={setOverlay}
+                onSettings={workspace.openSettings}
+                searchShortcut={shortcuts.search}
+                onSearch={() => search.openSearch()}
                 projects={projects.data}
-                onCloned={projects.refresh}
-                onCancel={() => setShareLink(undefined)}
-                onOpened={(id) => {
-                  setShareLink(undefined);
-                  navigateLatest({ kind: 'session', id });
+                currentProject={project?.name}
+                canStart={canStart}
+                onNewSession={requestNewSession}
+                onFromShare={() => setShareLink('')}
+                doctor={doctor.data}
+                onRecheck={doctor.refresh}
+                profileMenu={profileMenu}
+                awake={awake}
+                hiddenCounts={hiddenCounts}
+                onTab={openSidebarTab}
+              />
+              <ManagedBar
+                error={config.error}
+                busy={config.busy}
+                onCheck={() =>
+                  void Promise.all([config.refresh(), doctor.refresh(), projects.refresh()])
+                }
+              />
+              <SignInBar signIn={signIn} company={company} />
+              {linkGuidance && (
+                <p role="status" data-testid="mesa-link-guidance" className="px-6 py-2 text-sm">
+                  {linkGuidance}
+                </p>
+              )}
+              <PrsContext value={prs}>
+                <div className="flex min-h-0 flex-1">
+                  <UnreadContext value={unread}>
+                    <WorkspaceSidebar
+                      view={view}
+                      onView={navigate}
+                      projects={sidebarProjects}
+                      sort={sorted.sort}
+                      onSort={sorted.setSort}
+                      sessions={sessions}
+                      waiting={waiting}
+                      collapsed={sidebarCollapsed}
+                      onCollapse={() => setSidebarCollapsed((value) => !value)}
+                      onAddProject={setProjectAdd}
+                      onProjectsChanged={() => void projects.refresh()}
+                      onReorderSessions={reorderSessions}
+                      onProjectUnregistered={projectUnregistered}
+                      starting={starting}
+                      lastSession={workspace.lastSession}
+                      lastProject={workspace.lastProject}
+                      lastPr={workspace.lastPr}
+                      tabBar={tabBar}
+                      openTab={openTab}
+                      onNewSession={(project, location, parent) =>
+                        requestNewSession({
+                          ...(project === GENERAL_PROJECT ? { general: true } : { project }),
+                          location,
+                          parent,
+                        })
+                      }
+                      onArchiveSession={(id) => {
+                        navigate({ kind: 'session', id });
+                        setArchiveSessionRequest((request) => ({
+                          count: (request?.count ?? 0) + 1,
+                          ids: [id],
+                        }));
+                      }}
+                      onRestoreAll={restore.restoreAll}
+                      restoring={restore.restoring}
+                      onArchiveSessions={(ids) =>
+                        setArchiveSessionRequest((request) => ({
+                          count: (request?.count ?? 0) + 1,
+                          ids,
+                        }))
+                      }
+                      onShareSession={shareSession}
+                      onDependencySession={(id) => {
+                        navigate({ kind: 'session', id });
+                        setDependencySessionRequest((request) => ({
+                          count: (request?.count ?? 0) + 1,
+                          ids: [id],
+                        }));
+                      }}
+                    />
+                  </UnreadContext>
+                  <NavigateContext value={navigate}>
+                    <WorkspaceMain
+                      view={view}
+                      project={project}
+                      navigate={navigate}
+                      config={config}
+                      projects={projects}
+                      needsProfileSetup={needsProfileSetup}
+                      onProfileInitialised={profileInitialised}
+                      prompts={prompts}
+                      doctor={doctor}
+                      sessions={sessions}
+                      onRowsChange={setSessions}
+                      onSessionsLoaded={onSessionsLoaded}
+                      filesDirty={workspace.filesDirty}
+                      onFilesDirtyChange={workspace.setFilesDirty}
+                      prTabs={workspace.prTabs}
+                      onPrTab={workspace.setPrTab}
+                      onNewSession={requestNewSession}
+                      onAddProject={setProjectAdd}
+                      onProjectUnregistered={projectUnregistered}
+                      onVaultSettings={() => workspace.openSettings('general')}
+                      archiveSessionRequest={archiveSessionRequest}
+                      dependencySessionRequest={dependencySessionRequest}
+                      shareSessionRequest={shareSessionRequest}
+                      promptInsertRequest={promptInsertRequest}
+                    />
+                  </NavigateContext>
+                </div>
+              </PrsContext>
+              {config.data?.appearance?.statusBar && (
+                <StatusBar
+                  limits={planLimits}
+                  appearance={config.data.appearance}
+                  onSave={(path, value) =>
+                    void run('config.set', { path, value }).then(
+                      (saved) => saved && config.refresh(),
+                    )
+                  }
+                  onUsage={() => navigateLatest({ kind: 'usage' })}
+                />
+              )}
+              <CommandPalette
+                mode={search.mode}
+                onMode={search.openSearch}
+                onClose={search.closeSearch}
+                projects={projects.data ?? []}
+                sessions={sessions}
+                prompts={view.kind === 'session' ? prompts.data : undefined}
+                canShare={view.kind === 'session'}
+                shortcuts={shortcuts}
+                returnFocus={search.returnFocus.current}
+                onSelect={(hit) => {
+                  const target = paletteView(hit);
+                  if (hit.kind === 'prompt' && view.kind === 'session') {
+                    const saved = prompts.data?.find((prompt) => prompt.name === hit.id);
+                    if (saved) setPromptInsertRequest({ session: view.id, text: saved.text });
+                  } else if (target) navigate(target);
+                  else if (hit.id === 'new-session') requestNewSession();
+                  else if (hit.id === 'share-session') {
+                    if (view.kind === 'session') shareSession(view.id);
+                  } else if (hit.id === 'new-bot') bots.openDialog({ kind: 'new' });
+                  else if (hit.id === 'reviews') openSidebarTab('reviews');
+                  else if (hit.id === 'smarter-decisions') workspace.openSettings('decisions');
+                  else if (hit.id === 'open-vault') {
+                    void act(async () => warningOf(await openVault()));
+                  } else if (hit.id === 'profile') {
+                    if (profileMenu.current) profileMenu.current.open = true;
+                    profileMenu.current?.querySelector('summary')?.focus();
+                  }
                 }}
               />
-            )}
-            {projectAdd && (
-              <ProjectAddDialog
-                request={projectAdd}
-                onCancel={closeProjectAdd}
-                onRegistered={projectRegistered}
+              <WorkspaceOverlays
+                overlay={overlay}
+                onOverlay={setOverlay}
+                settingsCategory={workspace.settingsCategory}
+                config={config}
+                doctor={doctor}
+                onProjectsChanged={() => void projects.refresh()}
+                navigate={navigate}
+                screen={view.kind}
+                onReplayTour={startOnboarding}
+                offerPhoneBeta={settled && !tour.busy}
+                openSettings={workspace.openSettings}
               />
-            )}
-            {workspace.pendingView && (
-              <UnsavedFilesDialog
-                onDiscard={workspace.discardPending}
-                onCancel={workspace.cancelPending}
-              />
-            )}
-            {quit.quitOpen && (
-              <QuitDialog
-                closing={quit.closing}
-                onQuit={quit.confirmQuit}
-                onCancel={quit.cancelQuit}
-              />
-            )}
-          </div>
-        </BotsTourContext>
-      </BotsContext>
-    </OpenSettingsContext>
+              <BotsTourDialog />
+              <TourReturn />
+              <BotDialogs projects={projects.data} project={project?.name} />
+              {cloneLink && (
+                <CloneProjectDialog
+                  key={cloneLink.request}
+                  url={cloneLink.url}
+                  onCancel={() => setCloneLink(undefined)}
+                  onCloned={async (name) => {
+                    await projects.refresh();
+                    navigate({ kind: 'project', name });
+                  }}
+                />
+              )}
+              {shareLink !== undefined && (
+                <SharedSessionDialog
+                  link={shareLink}
+                  projects={projects.data}
+                  onCloned={projects.refresh}
+                  onCancel={() => setShareLink(undefined)}
+                  onOpened={(id) => {
+                    setShareLink(undefined);
+                    navigateLatest({ kind: 'session', id });
+                  }}
+                />
+              )}
+              {projectAdd && (
+                <ProjectAddDialog
+                  request={projectAdd}
+                  onCancel={closeProjectAdd}
+                  onRegistered={projectRegistered}
+                />
+              )}
+              {workspace.pendingView && (
+                <UnsavedFilesDialog
+                  onDiscard={workspace.discardPending}
+                  onCancel={workspace.cancelPending}
+                />
+              )}
+              {quit.quitOpen && (
+                <QuitDialog
+                  closing={quit.closing}
+                  onQuit={quit.confirmQuit}
+                  onCancel={quit.cancelQuit}
+                />
+              )}
+            </div>
+          </BotsTourContext>
+        </BotsContext>
+      </OpenSettingsContext>
+    </SignInContext>
   );
 }
