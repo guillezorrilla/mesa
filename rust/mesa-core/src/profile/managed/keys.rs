@@ -218,7 +218,7 @@ pub(super) fn within(dotted: &str, of: &str) -> bool {
 }
 
 /// Whether a managed config may hold `dotted`, so a rule asked by a misspelled key is found in a test.
-pub(super) fn known(dotted: &str) -> bool {
+pub(crate) fn known(dotted: &str) -> bool {
     PROFILE.contains(&dotted) || only().iter().any(|(key, _)| *key == dotted)
 }
 

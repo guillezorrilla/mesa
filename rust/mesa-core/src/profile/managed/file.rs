@@ -7,7 +7,7 @@ use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-use plist::Value as Plist;
+use plist::{Dictionary, Value as Plist};
 use serde_json::{Map, Value, json};
 
 const FOLDER: &str = "/Library/Managed Preferences";
@@ -81,18 +81,35 @@ pub(super) fn read(source: &Source) -> Result<Option<Map<String, Value>>, String
     }
     trusted(&shown_folder, &meta, source.owner)?;
     let bytes = whole(file).map_err(|why| format!("{shown} {why}"))?;
+    let top = top(&bytes).map_err(|why| format!("{shown} {why}"))?;
+    settings(top).map(Some)
+}
+
+/// The property list `bytes`, or what is wrong with it.
+pub(super) fn top(bytes: &[u8]) -> Result<Dictionary, String> {
     let tree = Plist::from_reader(std::io::Cursor::new(bytes))
         // The parser's own words may repeat what it read, a secret too.
-        .map_err(|_| format!("{shown} is not a property list; plutil -lint says where"))?;
+        .map_err(|_| "is not a property list; plutil -lint says where")?;
     let Plist::Dictionary(top) = tree else {
-        return Err(format!("{shown} is not a dictionary of settings"));
+        return Err("is not a dictionary of settings".into());
     };
+    // Every key of a whole one is device management's own, so it would read as no rule at all.
+    if top.contains_key("PayloadContent") {
+        return Err(
+            "is a whole configuration profile: device management delivers only its settings".into(),
+        );
+    }
+    Ok(top)
+}
+
+/// Its keys and values.
+pub(super) fn settings(top: Dictionary) -> Result<Map<String, Value>, String> {
     // Device management's own keys.
     let settings = top
         .into_iter()
         .filter(|(key, _)| !key.starts_with("Payload"));
     let settings = settings.map(|(key, value)| json_of(&key, value).map(|value| (key, value)));
-    settings.collect::<Result<_, _>>().map(Some)
+    settings.collect()
 }
 
 /// Refuses what `meta` is of when another than `owner` has it or could write it.

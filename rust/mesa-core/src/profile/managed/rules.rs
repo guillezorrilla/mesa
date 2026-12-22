@@ -47,6 +47,17 @@ fn turned_off(managed: &Managed, key: &str) -> bool {
     *set == false || *set == "off"
 }
 
+/// What `managed` turns off, by the names people know it by.
+pub(crate) fn turned_off_in(managed: &Managed) -> Vec<&str> {
+    let off = managed.each().map(|(key, _)| key);
+    let off = off.filter(|key| turned_off(managed, key));
+    let words = off.map(|key| (key, named(key)));
+    let words = words.filter(|(key, name)| key != name);
+    words
+        .map(|(_, name)| name.trim_end_matches(" is").trim_end_matches(" are"))
+        .collect()
+}
+
 /// What a switch governs, as a refusal begins.
 fn named(key: &str) -> &str {
     match key {
