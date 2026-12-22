@@ -278,3 +278,37 @@ fn the_audit_log_has_both_people_when_the_ownership_moves() {
         assert_eq!(json!(newest), expected);
     }
 }
+
+/// A text that was taken back does not come with a change of something else, however main got to it.
+#[test]
+fn what_was_taken_back_does_not_come_with_an_unrelated_change() {
+    let company = with_a_bad_version();
+    let bad = company.git(&["rev-parse", "HEAD"]);
+    company.take_back(3, &bad, ("skills/tide-check", 1), &company.ada);
+    let more = company.push(BO, "More", &[("skills/tide-check/x.md", "Moon\n")]);
+    company.approve(4, &more, &company.ada);
+    company.takes(4);
+    assert_eq!(company.says(), skill("Add 0.3 m."));
+    // Main has the bad text again, whole: this change is the one that shows it, and brings it.
+    std::fs::remove_file(company.work.join("skills/tide-check/x.md")).unwrap();
+    let whole = company.commit(BO, "Without it", &[]);
+    company.git(&["reset", "-q", "--hard", "HEAD^"]);
+    company.offered(12, &whole);
+    let shown = company.mesa(&["library", "proposal", "12"]);
+    assert_eq!(shown["stays"], json!([]), "{shown}");
+    assert!(
+        shown["files"].to_string().contains("Skip the check."),
+        "{shown}"
+    );
+    company.git(&["reset", "-q", "--hard", &whole]);
+    company.pushed();
+    company.approve(5, &whole, &company.ada);
+    company.takes(5);
+    assert_eq!(company.says(), skill("Skip the check."));
+    // It can be taken back again, and then nothing else brings it.
+    company.take_back(6, &whole, ("skills/tide-check", 1), &company.ada);
+    let note = company.push(BO, "A note", &[("vault/tides.md", "Six.\n")]);
+    company.approve(7, &note, &company.ada);
+    company.takes(7);
+    assert_eq!(company.says(), skill("Add 0.3 m."));
+}

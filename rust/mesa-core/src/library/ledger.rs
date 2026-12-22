@@ -144,7 +144,10 @@ impl Ledger {
                 if let Some(path) = moved(&bad, &held, (&before, &after), &name) {
                     return Err(format!("{path} is a text that was taken back in {name}"));
                 }
-                if left(&bad, &held, &after, &name) {
+                // Two people put the whole of it in again, and saw it.
+                let new = of(&after, &name);
+                let again = new != of(&before, &name) && new == of(&bad, &name);
+                if !again && left(&bad, &held, &after, &name) {
                     self.held.insert(name.clone(), older.clone());
                 }
             }
@@ -152,7 +155,11 @@ impl Ledger {
         for list in [&mut self.withdrawn, &mut self.passed] {
             for (name, bad) in std::mem::take(list) {
                 let new = of(&after, &name);
-                if new == of(&before, &name) || new != of(&repo.tree(&bad)?, &name) {
+                // What is held is still kept away.
+                if self.held.contains_key(&name)
+                    || new == of(&before, &name)
+                    || new != of(&repo.tree(&bad)?, &name)
+                {
                     list.push((name, bad));
                 }
             }
