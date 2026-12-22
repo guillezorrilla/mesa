@@ -1,17 +1,16 @@
 //! A person's own copy of a company Skill, on this Mac alone: changed here, used here when they say so, and
 //! gone once the library has the same text. It is not in `library/`, which leaving a library removes.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 use crate::cli::output::Failure;
 use crate::library::content::File;
+use crate::library::folder::{self, same, unwritten};
+use crate::library::ledger::item;
 use crate::library::place::{self, Place, State};
-
-const FILES: usize = 1_000;
-const BYTES: u64 = 20 << 20;
+use crate::library::repo::Repo;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -26,6 +25,24 @@ pub struct Draft {
 pub struct Drafts {
     /// The ones of one library, by its start: another one's Skill of the same name is not theirs.
     dir: PathBuf,
+}
+
+/// The library's files of the Skill `name` in the version in use, by their paths in its folder. They come
+/// from git and not from the version's folder, which a session on this Mac could write to.
+pub fn shared(repo: &Repo, state: &State, name: &str) -> Result<Vec<File>, Failure> {
+    let unread =
+        |why: String| Failure::internal(format!("the library's {name} does not read: {why}"));
+    let folder = format!("skills/{name}");
+    let mut entries = state
+        .ledger
+        .files(repo, &state.version.commit)
+        .map_err(unread)?;
+    entries.retain(|e| item(&e.path) == folder);
+    let mut files = repo.files(&entries).ok_or_else(|| unread("git".into()))?;
+    for file in &mut files {
+        file.path = file.path.split_off(folder.len() + 1);
+    }
+    Ok(files)
 }
 
 impl Drafts {
@@ -45,6 +62,11 @@ impl Drafts {
     /// The library's text it was made from; there and empty for a new Skill.
     fn base(&self, name: &str) -> PathBuf {
         self.dir.join(name).join("base")
+    }
+
+    /// What this Mac uses: the text as it was when its person said so, and not what is written after.
+    pub fn in_use(&self, name: &str) -> PathBuf {
+        self.dir.join(name).join("used")
     }
 
     pub fn all(&self) -> Vec<Draft> {
@@ -68,10 +90,11 @@ impl Drafts {
     pub fn put(&self, draft: &Draft, base: &[File], mine: &[File]) -> Result<(), Failure> {
         let id = crate::shared::state::uuid().unwrap_or_default();
         let new = self.dir.join(format!(".new-{id}"));
-        let written = write(&new.join("base"), base).and_then(|()| write(&new.join("mine"), mine));
+        let written = folder::write(&new.join("base"), base)
+            .and_then(|()| folder::write(&new.join("mine"), mine));
         let placed = written.and_then(|()| {
             self.drop(&draft.name)?;
-            std::fs::rename(&new, self.dir.join(&draft.name)).map_err(|e| unkept(&e))
+            std::fs::rename(&new, self.dir.join(&draft.name)).map_err(|e| unwritten(&e))
         });
         if placed.is_err() {
             let _ = std::fs::remove_dir_all(&new);
@@ -79,103 +102,59 @@ impl Drafts {
         placed.and_then(|()| self.save(draft))
     }
 
+    /// `mine`, which was checked, what this Mac uses from now on.
+    pub fn uses(&self, draft: &Draft, mine: &[File]) -> Result<(), Failure> {
+        let at = self.in_use(&draft.name);
+        place::remove(&at)?;
+        place::unpack(&at, mine)?;
+        self.save(draft)
+    }
+
     pub fn drop(&self, name: &str) -> Result<(), Failure> {
-        match std::fs::remove_dir_all(self.dir.join(name)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(unkept(&e)),
-            _ => Ok(()),
-        }
+        place::remove(&self.dir.join(name))
     }
 
     /// Whether the library's text changed since `name` was made from it.
     pub fn behind(&self, name: &str, shared: &[File]) -> Result<bool, Failure> {
-        Ok(!same(&read(&self.base(name))?, shared))
+        Ok(!same(&folder::read(&self.base(name))?, shared))
     }
 
-    /// Without the drafts whose text came into the library since: the version in `current` has it word
-    /// for word. One just made has the same text too, and stays.
-    pub fn settle(&self, current: &Path) {
+    /// Every one out of use, for a person who leaves the library.
+    pub fn pause(&self) -> Result<(), Failure> {
+        let used = self.all().into_iter().filter(|d| d.used);
+        used.map(|d| Draft { used: false, ..d })
+            .try_for_each(|d| self.save(&d))
+    }
+
+    /// The drafts after a look that brought the library from `before` to `after`: one whose text is the
+    /// library's now is gone, and one whose Skill changed is out of use, as what it was made from may
+    /// have been taken back. The names of those.
+    pub fn settle(&self, repo: &Repo, before: &State, after: &State) -> Vec<String> {
+        let mut paused = Vec::new();
         for draft in self.all() {
-            let shared = read(&current.join("skills").join(&draft.name));
-            let mine = read(&self.text(&draft.name));
-            if let (Ok(shared), Ok(mine)) = (shared, mine)
-                && self.behind(&draft.name, &shared).unwrap_or(false)
-                && same(&shared, &mine)
-            {
-                // One that cannot go is only a draft without a difference.
-                let _ = self.drop(&draft.name);
+            let was = shared(repo, before, &draft.name);
+            let now = shared(repo, after, &draft.name);
+            let mine = folder::read(&self.text(&draft.name));
+            if let (Ok(was), Ok(now)) = (&was, &now) {
+                if same(was, now) {
+                    continue;
+                }
+                if mine.is_ok_and(|mine| same(&mine, now)) && self.drop(&draft.name).is_ok() {
+                    continue;
+                }
+            }
+            if draft.used {
+                let name = draft.name.clone();
+                let out = Draft {
+                    used: false,
+                    ..draft
+                };
+                // One that cannot be written stays in use, which its notice would deny.
+                if self.save(&out).is_ok() {
+                    paused.push(name);
+                }
             }
         }
+        paused
     }
-}
-
-fn unkept(e: &std::io::Error) -> Failure {
-    Failure::internal(format!("your copy could not be kept: {e}"))
-}
-
-pub fn same(one: &[File], other: &[File]) -> bool {
-    let has = |all: &[File], f: &File| {
-        let mut all = all.iter();
-        all.any(|g| (&g.path, g.executable, &g.bytes) == (&f.path, f.executable, &f.bytes))
-    };
-    one.len() == other.len() && one.iter().all(|f| has(other, f))
-}
-
-fn write(dir: &Path, files: &[File]) -> Result<(), Failure> {
-    std::fs::create_dir_all(dir).map_err(|e| unkept(&e))?;
-    for file in files {
-        let at = dir.join(&file.path);
-        let mode = if file.executable { 0o755 } else { 0o644 };
-        at.parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&at, &file.bytes))
-            .and_then(|()| std::fs::set_permissions(&at, PermissionsExt::from_mode(mode)))
-            .map_err(|e| unkept(&e))?;
-    }
-    Ok(())
-}
-
-/// Every file in the folder `dir`, by its path there; none when there is no such folder. A link is
-/// refused, as it could bring any file of this Mac.
-pub fn read(dir: &Path) -> Result<Vec<File>, Failure> {
-    let mut found = Vec::new();
-    let mut bytes = 0;
-    let mut folders = vec![(dir.to_path_buf(), String::new())];
-    let unread = |e: std::io::Error| Failure::internal(format!("{}: {e}", dir.display()));
-    while let Some((folder, inside)) = folders.pop() {
-        let entries = match std::fs::read_dir(&folder) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && inside.is_empty() => break,
-            entries => entries.map_err(unread)?,
-        };
-        for entry in entries {
-            let entry = entry.map_err(unread)?;
-            let name = entry.file_name();
-            let odd = || Failure::usage(format!("{inside}{} is no plain file", name.display()));
-            let path = format!("{inside}{}", name.to_str().ok_or_else(odd)?);
-            let kind = entry.file_type().map_err(unread)?;
-            if kind.is_dir() {
-                folders.push((entry.path(), format!("{path}/")));
-                continue;
-            }
-            // Finder's own, which nobody wrote.
-            if name == ".DS_Store" {
-                continue;
-            }
-            if !kind.is_file() {
-                return Err(odd());
-            }
-            let about = entry.metadata().map_err(unread)?;
-            bytes += about.len();
-            if found.len() == FILES || bytes > BYTES {
-                let message = format!("{} is larger than a Skill may be", dir.display());
-                return Err(Failure::usage(message));
-            }
-            found.push(File {
-                path,
-                executable: about.permissions().mode() & 0o100 != 0,
-                bytes: std::fs::read(entry.path()).map_err(unread)?,
-            });
-        }
-    }
-    found.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(found)
 }

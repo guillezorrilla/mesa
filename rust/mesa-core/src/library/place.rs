@@ -174,7 +174,6 @@ impl Place {
     /// person uses their own copy leads there.
     pub fn link_skills(&self, state: &State) -> Result<(), Failure> {
         let drafts = Drafts::of(self, state);
-        drafts.settle(&self.dir.join("current"));
         let dir = self.skills();
         std::fs::create_dir_all(&dir).map_err(|e| failed(&e, "mkdir", &dir))?;
         let mut own = drafts.all();
@@ -190,7 +189,7 @@ impl Place {
         }
         on.iter().try_for_each(|name| {
             let target = if own.iter().any(|d| d.name == *name) {
-                drafts.text(name)
+                drafts.in_use(name)
             } else {
                 Path::new("../current/skills").join(name)
             };
@@ -223,6 +222,10 @@ impl Place {
         // Alone, so a look that is running cannot write it back; and the state goes first: from then
         // on nothing reads the rest.
         self.alone(|| {
+            // Joining again puts no copy of theirs into use unasked.
+            if let Some(state) = self.joined()? {
+                Drafts::of(self, &state).pause()?;
+            }
             let state = self.state();
             std::fs::remove_file(&state).map_err(|e| failed(&e, "unlink", &state))?;
             remove(&self.dir)
@@ -260,7 +263,7 @@ fn link(target: &Path, link: &Path) -> Result<(), Failure> {
 }
 
 /// The files written under `dir`, a new folder, then all of it made read-only.
-fn unpack(dir: &Path, files: &[File]) -> Result<(), Failure> {
+pub(super) fn unpack(dir: &Path, files: &[File]) -> Result<(), Failure> {
     use std::io::Write;
     for file in files {
         let at = dir.join(&file.path);

@@ -43,6 +43,21 @@ pub fn roles(call: &Call, state: &State, changes: &[RoleChange]) {
     }
 }
 
+/// The Skills in `names` changed in the library, so this Mac uses its person's copy no longer.
+pub fn paused(call: &Call, state: &State, names: &[String]) {
+    for name in names {
+        let title = format!(
+            "{} changed {name}, and this Mac uses that again",
+            state.name
+        );
+        let detail = format!(
+            "Your own copy is kept, and out of use. Compare them with: mesa library diff {name}"
+        );
+        let id = format!("{}:{}:{name}", state.start, state.version.number);
+        tell(call, &format!("paused:{id}"), &title, &detail);
+    }
+}
+
 /// A change that a session wrote and nobody has read yet.
 pub fn drafted(call: &Call, name: &str) {
     let title = format!("A session wrote a change to {name} for you to read");

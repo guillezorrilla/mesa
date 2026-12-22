@@ -35,10 +35,11 @@ A company wants its people to share Skills, bots and notes and to improve them f
 
 ### A person's own copy
 
-- `mesa library change <skill>` makes a copy outside `library/`, in `library-drafts/`, and this Mac uses it in place of the library's. A session may write a copy too: it is not in use until a person says so, and the Inbox tells them.
-- `mesa library diff` shows the whole text of each file, with what is taken out and put in. A character that shows as nothing is written out, as `<U+200B>`, and a comparison that does not add up to both texts is refused. It gives the id of exactly that text, and `propose` asks for it: a copy that went on after a person read it is not sent.
+- `mesa library change <skill>` makes a copy outside `library/`, in `library-drafts/`, and this Mac uses it in place of the library's, as it was when its person said so: what is written into it later is not in use until they say so again. A session may write a copy too: it is not in use until a person says so, and the Inbox tells them.
+- `mesa library diff` shows the whole text of each file, with what is taken out and put in. A character that shows as nothing is written out, as `<U+200B>`, and a comparison that does not add up to both texts is refused. The library's side comes from git and not from the version's folder, where a session could write the same line into both sides and so hide it. It gives an id of both sides, and `propose` asks for it: a copy or a library that went on after a person read them is not sent.
 - What every Mac would refuse is refused before it is sent. So is a text that looks like it has a key in it, as whoever can open the library can read it for good, taken back or not. That is a list of known patterns, and a key of another form passes.
-- A copy made from an older text is not sent, as it would take out what others changed since. A copy goes away by itself once the library has its text.
+- A copy made from an older text is not sent, as it would take out what others changed since. A copy goes away by itself once the library has its text, and out of use when the library's text changes otherwise, as what it was made from may have been taken back.
+- Every file of a Skill is text. Nobody could see what they approve in another.
 - When nobody may approve a change, nothing is sent, and Mesa says who could be added.
 
 ### Taking back: one person

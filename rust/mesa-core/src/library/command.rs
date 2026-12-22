@@ -75,7 +75,8 @@ fn none() -> (Value, String) {
 fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
     let place = Place::here(call);
     let drafts = Drafts::of(&place, state).all();
-    let drafts = drafts.iter().map(|d| row(&place, state, d));
+    let repo = crate::library::take::copy(&place)?;
+    let drafts = drafts.iter().map(|d| row(&repo, &place, state, d));
     let drafts = drafts.collect::<Result<Vec<Value>, Failure>>()?;
     let skills: Vec<Value> = Place::here(call)
         .shared()

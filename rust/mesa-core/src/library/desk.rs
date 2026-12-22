@@ -91,7 +91,7 @@ impl Desk {
     }
 
     /// This person, whose key is on this Mac; the words for one who cannot sign here.
-    pub fn ready(&self) -> Result<&Person, Failure> {
+    pub fn signer(&self) -> Result<&Person, Failure> {
         let known = self.key.public()?;
         let mine = self.mine().filter(|p| known.is_some() && p.key == known);
         mine.ok_or_else(|| {
@@ -103,7 +103,7 @@ impl Desk {
     /// `after` the library's people from now on, on this Mac too: what that did, in words.
     pub fn change(&self, call: &Call, after: Vec<Person>) -> Result<Vec<String>, Failure> {
         let after = self.allowed(after).map_err(Failure::usage)?;
-        self.ready()?;
+        self.signer()?;
         let (number, message) = self.roster.next(&self.repo, &after);
         let name = format!("{ROLES}{number}");
         self.mark(&name, &self.state.start, &message)?;

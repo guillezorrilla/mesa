@@ -879,10 +879,15 @@ Not: Mesa's library (the Skills Mesa ships), a registry, a marketplace, the mana
 What a person may do in a Company library: the Owner, exactly one, does all an Admin does and alone removes or lowers an Admin or hands the ownership on; an Admin adds and removes people, changes their roles and the settings, and approves everything; an Approver approves, all of it or only Skills, bots or notes; a Member uses what is shared and proposes. A change of roles is a signed mark of its own, `roles-<n>`, by one person who had the right to it, and the Owner and the Admins are told at once. Someone an Admin makes an Approver or Admin approves nothing and confirms nobody until the Owner or an Admin who did not give the role confirms it. An Admin never approves a change from someone they added or set the key of. `mesa library people` lists everyone with where the rights at the git host do not agree, and `invite`, `role`, `confirm`, `remove` and `owner` change them, each signed with a touch of the person's own key (`mesa library key`), whose code two people compare before it goes into the list. A role hides nothing: whoever can open the library can read all of it. ADR-0042.
 Not: the rights of an account at the git host, which are set beside it.
 
+## Own copy
+
+A person's own text of a company Skill on one Mac, made with `mesa library change` and used there in place of the library's once that person says so. A session may write one, and only a person puts it into use or sends it. It goes out of use when the library's text changes, and away when the library has the same text. ADR-0042.
+Not: a Proposal (what was sent), a project's own Skill (nobody shares it).
+
 ## Proposal
 
-A change to the Company library that one of its people sends for an Approval. Who sends it signs it with a touch, so its author is proven and not only a name on a commit, and the signature counts once and only for exactly that change. It starts as a copy of a Skill on one Mac (`mesa library change`), which only that Mac uses, and `mesa library diff` shows exactly what `mesa library propose` would send. ADR-0042.
-Not: a draft (nobody sent it), a pull request (what carries it at the git host).
+A change to the Company library that one of its people sends for an Approval. Who sends it signs it with a touch, so its author is proven and not only a name on a commit, and the signature counts once and only for exactly that change. It starts as an Own copy, and `mesa library diff` shows exactly what `mesa library propose` would send. ADR-0042.
+Not: an Own copy (nobody sent it), a pull request (what carries it at the git host).
 
 ## Approval
 

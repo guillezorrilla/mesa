@@ -22,7 +22,7 @@ pub(super) const SETTINGS: [&str; 13] = [
     "-c",
     "protocol.ext.allow=never",
 ];
-pub const MAIN: &str = "refs/library/main";
+pub(super) const MAIN: &str = "refs/library/main";
 /// Under tags, where git never replaces one that is here: elsewhere a fetch would, without a `+`.
 pub(super) const MARKS: &str = "refs/tags/";
 /// The two kinds of marks: an approved version, and a change of roles.
@@ -130,6 +130,12 @@ impl Repo {
 
     pub fn tag(&self, object: &str) -> Option<String> {
         self.text(&["cat-file", "tag", object])
+    }
+
+    /// The newest commit of the main branch as the host last had it.
+    pub fn main(&self) -> Option<String> {
+        let id = self.text(&["rev-parse", "--verify", "--quiet", MAIN])?;
+        Some(id.trim().to_owned())
     }
 
     /// Whether `commit` is in the main branch as the host last had it.

@@ -8,6 +8,7 @@ pub(crate) mod content;
 pub(crate) mod desk;
 pub(crate) mod draft;
 pub(crate) mod draft_command;
+pub(crate) mod folder;
 pub(crate) mod host;
 pub(crate) mod host_people;
 pub(crate) mod host_rules;

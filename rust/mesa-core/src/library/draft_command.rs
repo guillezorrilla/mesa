@@ -8,24 +8,66 @@ use crate::cli::output::Failure;
 use crate::library::compare;
 use crate::library::content::{self, File};
 use crate::library::draft::{self, Draft, Drafts};
+use crate::library::folder;
+use crate::library::ledger::item;
 use crate::library::place::{Place, State};
 use crate::library::repo::{Entry, Repo};
 use crate::library::staff::Said;
 use crate::library::take::{copy, shipped};
 
-/// A person's copy, ready to compare or send.
-pub struct Copy {
+/// A person's copy beside the library's text, ready to compare or send.
+pub struct OwnCopy {
     pub draft: Draft,
-    /// The library's files of the Skill in the version in use, and theirs.
-    pub shared: Vec<File>,
-    pub mine: Vec<File>,
+    /// The Skill's files in the commit of the main branch it was compared with, and theirs.
+    pub main: Vec<Entry>,
+    pub mine: Vec<Entry>,
+    /// Whether the version in use changed after it was made.
+    pub behind: bool,
 }
 
-impl Copy {
-    /// The id of exactly this text, by which a person says what they read.
-    pub fn id(&self, repo: &Repo) -> Option<String> {
-        repo.tree_of(&repo.entries(&self.mine)?)
+impl OwnCopy {
+    /// Of the Skill `call` names, beside its text in `commit`.
+    pub fn found(
+        call: &Call,
+        repo: &Repo,
+        state: &State,
+        commit: &str,
+    ) -> Result<OwnCopy, Failure> {
+        let name = skill(call)?;
+        let drafts = Drafts::of(&Place::here(call), state);
+        let draft = drafts.find(name).ok_or_else(|| {
+            let message =
+                format!("you have no copy of {name}; make one with mesa library change {name}");
+            Failure::new("not_found", message)
+        })?;
+        let mine = placed(name, folder::read(&drafts.text(name))?);
+        let mine = repo.entries(&mine);
+        Ok(OwnCopy {
+            behind: drafts.behind(name, &draft::shared(repo, state, name)?)?,
+            main: of_skill(name, &repo.tree(commit).map_err(Failure::internal)?),
+            mine: mine.ok_or_else(|| Failure::internal("git could not keep your copy"))?,
+            draft,
+        })
     }
+
+    /// The id of exactly what a person read: the library's text and theirs.
+    pub fn id(&self, repo: &Repo) -> Option<String> {
+        let side = |side: &str, all: &[Entry]| -> Vec<Entry> {
+            let moved = all.iter().cloned().map(|mut e| {
+                e.path = format!("{side}/{}", e.path);
+                e
+            });
+            moved.collect()
+        };
+        repo.tree_of(&[side("out", &self.main), side("put", &self.mine)].concat())
+    }
+}
+
+/// The entries of `tree` in the folder of the Skill `name`.
+pub fn of_skill(name: &str, tree: &[Entry]) -> Vec<Entry> {
+    let folder = format!("skills/{name}");
+    let all = tree.iter().filter(|e| item(&e.path) == folder);
+    all.cloned().collect()
 }
 
 /// `files` of a Skill's folder as the library has them, with their whole paths.
@@ -34,10 +76,6 @@ fn placed(name: &str, mut files: Vec<File>) -> Vec<File> {
         file.path = format!("skills/{name}/{}", file.path);
     }
     files
-}
-
-fn shared(place: &Place, name: &str) -> Result<Vec<File>, Failure> {
-    draft::read(&place.dir.join("current/skills").join(name))
 }
 
 pub fn skill(call: &Call) -> Result<&str, Failure> {
@@ -50,28 +88,25 @@ pub fn skill(call: &Call) -> Result<&str, Failure> {
     ))
 }
 
-/// The draft of the Skill `call` names.
-pub fn found(call: &Call, place: &Place, state: &State) -> Result<Copy, Failure> {
-    let name = skill(call)?;
-    let drafts = Drafts::of(place, state);
-    let draft = drafts.find(name).ok_or_else(|| {
-        let message =
-            format!("you have no copy of {name}; make one with mesa library change {name}");
-        Failure::new("not_found", message)
-    })?;
-    Ok(Copy {
-        draft,
-        shared: placed(name, shared(place, name)?),
-        mine: placed(name, draft::read(&drafts.text(name))?),
+/// Refuses `mine` where the version in use could not hold it in place of its Skill `name`.
+fn holds(repo: &Repo, state: &State, name: &str, mine: &[File]) -> Result<(), Failure> {
+    let unread = || Failure::internal("the library's files do not read");
+    let mut all = state.ledger.files(repo, &state.version.commit);
+    if let Ok(all) = &mut all {
+        all.retain(|e| item(&e.path) != format!("skills/{name}"));
+    }
+    let mut files = repo
+        .files(&all.map_err(Failure::internal)?)
+        .ok_or_else(unread)?;
+    files.extend(placed(name, mine.to_vec()));
+    let why = if mine.is_empty() {
+        Some(format!("{name} has no file"))
+    } else {
+        content::refusal(&files, &shipped()?)
+    };
+    why.map_or(Ok(()), |why| {
+        Err(Failure::usage(format!("a library cannot hold this: {why}")))
     })
-}
-
-/// Why a library may not hold `mine` in place of its Skill `name`.
-fn refused(place: &Place, name: &str, mine: &[File]) -> Result<Option<String>, Failure> {
-    let mut all = draft::read(&place.dir.join("current"))?;
-    all.retain(|f| !f.path.starts_with(&format!("skills/{name}/")));
-    all.extend(placed(name, mine.to_vec()));
-    Ok(content::refusal(&all, &shipped()?))
 }
 
 pub fn change(call: &Call) -> Said {
@@ -79,7 +114,8 @@ pub fn change(call: &Call) -> Said {
     let from = call.values.value("from");
     let person = crate::profile::context::window_id().is_none();
     let place = Place::here(call);
-    let drafts = place.alone(|| {
+    let repo = copy(&place)?;
+    let (path, off) = place.alone(|| {
         let state = place.require()?;
         let drafts = Drafts::of(&place, &state);
         let old = drafts.find(name);
@@ -89,98 +125,104 @@ pub fn change(call: &Call) -> Said {
             );
             return Err(Failure::usage(message));
         }
+        let shared = draft::shared(&repo, &state, name)?;
+        if shared.is_empty() && old.is_none() && from.is_none() {
+            let message = format!(
+                "{} has no Skill {name}; give the folder of a new one with --from",
+                state.name
+            );
+            return Err(Failure::new("not_found", message));
+        }
+        let mine = match (from, &old) {
+            (Some(dir), _) => folder::read(std::path::Path::new(dir))?,
+            (None, Some(_)) => folder::read(&drafts.text(name))?,
+            (None, None) => shared.clone(),
+        };
+        holds(&repo, &state, name, &mine)?;
         let draft = Draft {
             name: name.into(),
             used: person,
             sent: old.as_ref().and_then(|d| d.sent),
         };
-        let shared = shared(&place, name)?;
-        match (from, &old) {
-            (None, Some(_)) => drafts.save(&draft)?,
-            (None, None) if shared.is_empty() => {
-                let message = format!(
-                    "{} has no Skill {name}; give the folder of a new one with --from",
-                    state.name
-                );
-                return Err(Failure::new("not_found", message));
-            }
-            _ => {
-                let mine = match from {
-                    Some(dir) => draft::read(std::path::Path::new(dir))?,
-                    None => shared.clone(),
-                };
-                if let Some(why) = refused(&place, name, &mine)? {
-                    return Err(Failure::usage(format!("a library cannot hold this: {why}")));
-                }
-                drafts.put(&draft, &shared, &mine)?;
-            }
+        if from.is_some() || old.is_none() {
+            drafts.put(&draft, &shared, &mine)?;
+        }
+        if person {
+            drafts.uses(&draft, &mine)?;
         }
         place.link_skills(&state)?;
-        Ok(drafts)
+        let path = drafts.text(name).display().to_string();
+        Ok((path, state.off.iter().any(|s| s == name)))
     })??;
     if !person {
         crate::library::news::drafted(call, name);
     }
-    let at = drafts.text(name).display().to_string();
-    let used = if person {
-        "This Mac uses it from now on, in place of the library's."
-    } else {
+    let used = if !person {
         "It is not in use until this Mac's person says so, with mesa library change."
-    };
-    let text = format!("your copy of {name}: {at}\n{used} Nothing was sent.");
-    Ok((json!({"name": name, "path": at, "used": person}), text))
-}
-
-pub fn diff(call: &Call) -> Said {
-    let place = Place::here(call);
-    let state = place.require()?;
-    let own = found(call, &place, &state)?;
-    let repo = copy(&place)?;
-    let unread = || Failure::internal("your copy could not be compared");
-    let entries =
-        |files: &[File]| -> Result<Vec<Entry>, Failure> { repo.entries(files).ok_or_else(unread) };
-    let files = compare::shown(&repo, &entries(&own.shared)?, &entries(&own.mine)?);
-    let files = files.map_err(Failure::internal)?;
-    let id = own.id(&repo).ok_or_else(unread)?;
-    let name = &own.draft.name;
-    let mut data = row(&place, &state, &own.draft)?;
-    data["files"] = json!(files);
-    data["id"] = json!(id);
-    let text = if files.is_empty() {
-        format!("your copy of {name} is the library's, word for word")
+    } else if off {
+        "The Skill is switched off on this Mac, your copy too."
     } else {
-        let behind = if data["behind"] == true { BEHIND } else { "" };
-        format!(
-            "{}{behind}\n\nTo send exactly this: mesa library propose {name} --seen {id} --why \"...\"",
-            compare::words(&files)
-        )
+        "This Mac uses it as it is now, in place of the library's. After you edit it, run this again."
     };
-    Ok((data, text))
+    let text = format!("your copy of {name}: {path}\n{used} Nothing was sent.");
+    Ok((json!({"name": name, "path": path, "used": person}), text))
 }
 
 const BEHIND: &str =
     "\n! The library's text changed after you made your copy, and yours would take that out again.";
 
+pub fn diff(call: &Call) -> Said {
+    let place = Place::here(call);
+    let state = place.require()?;
+    let repo = copy(&place)?;
+    let unread = || Failure::internal("your copy could not be compared");
+    let main = repo.main().ok_or_else(unread)?;
+    let own = OwnCopy::found(call, &repo, &state, &main)?;
+    let files = compare::shown(&repo, &own.main, &own.mine).map_err(Failure::internal)?;
+    let id = own.id(&repo).ok_or_else(unread)?;
+    let name = &own.draft.name;
+    let mut data = row(&repo, &place, &state, &own.draft)?;
+    data["files"] = json!(files);
+    data["id"] = json!(id);
+    let text = if files.is_empty() {
+        format!("your copy of {name} is the library's, word for word")
+    } else {
+        format!(
+            "{}{}\n\nTo send exactly this: mesa library propose {name} --seen {id} --why \"...\"\nWhoever can open the library can read it, for good.",
+            compare::words(&files),
+            if own.behind { BEHIND } else { "" },
+        )
+    };
+    Ok((data, text))
+}
+
 /// A draft as the app and `mesa library status` show it.
-pub fn row(place: &Place, state: &State, draft: &Draft) -> Result<Value, Failure> {
-    let shared = shared(place, &draft.name)?;
-    let behind = Drafts::of(place, state).behind(&draft.name, &shared)?;
-    let path = Drafts::of(place, state).text(&draft.name);
+pub fn row(repo: &Repo, place: &Place, state: &State, draft: &Draft) -> Result<Value, Failure> {
+    let shared = draft::shared(repo, state, &draft.name)?;
+    let drafts = Drafts::of(place, state);
     Ok(json!({
-        "name": draft.name, "used": draft.used, "sent": draft.sent, "behind": behind,
-        "new": shared.is_empty(), "path": path,
+        "name": draft.name, "used": draft.used, "sent": draft.sent,
+        "behind": drafts.behind(&draft.name, &shared)?,
+        "new": shared.is_empty(), "path": drafts.text(&draft.name),
     }))
 }
 
 pub fn drop(call: &Call) -> Said {
     let name = skill(call)?;
     let place = Place::here(call);
-    place.alone(|| {
+    let sent = place.alone(|| {
         let state = place.require()?;
-        found(call, &place, &state)?;
-        Drafts::of(&place, &state).drop(name)?;
-        place.link_skills(&state)
+        let drafts = Drafts::of(&place, &state);
+        let draft = drafts
+            .find(name)
+            .ok_or_else(|| Failure::new("not_found", format!("you have no copy of {name}")))?;
+        drafts.drop(name)?;
+        place.link_skills(&state)?;
+        Ok::<_, Failure>(draft.sent)
     })??;
-    let text = format!("your copy of {name} is gone; this Mac uses the library's");
-    Ok((json!({"name": name, "dropped": true}), text))
+    let open = sent.map_or(String::new(), |n| {
+        format!(" Proposal {n} stays with whoever may approve it.")
+    });
+    let text = format!("your copy of {name} is gone; this Mac uses the library's.{open}");
+    Ok((json!({"name": name, "dropped": true, "sent": sent}), text))
 }

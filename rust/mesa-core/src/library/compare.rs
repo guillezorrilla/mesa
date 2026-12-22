@@ -9,15 +9,10 @@ use crate::library::repo::{Entry, Repo};
 /// Each file that differs between the trees of `before` and `after`.
 pub fn shown(repo: &Repo, before: &[Entry], after: &[Entry]) -> Result<Vec<Value>, String> {
     let find = |all: &[Entry], path: &str| all.iter().find(|e| e.path == path).cloned();
-    let mut paths: Vec<&str> = before
-        .iter()
-        .chain(after)
-        .filter(|e| !(before.contains(e) && after.contains(e)))
-        .map(|e| e.path.as_str())
-        .collect();
+    let mut paths = crate::library::check::differing(before, after);
     paths.sort_unstable();
     paths.dedup();
-    let one = |path: &&str| file(repo, path, &find(before, path), &find(after, path));
+    let one = |path: &String| file(repo, path, &find(before, path), &find(after, path));
     paths.iter().map(one).collect()
 }
 
@@ -90,11 +85,8 @@ fn rows(
         &after.blob,
     ];
     let patch = repo.text(&args)?;
-    let lines = patch.strip_suffix('\n')?.split('\n').map(str::to_owned);
-    let start = json!({"old": 0, "new": 0, "inHunk": false});
-    let read = diff_lines::port::diff_lines(lines.collect(), start).ok()?;
-    let read: Vec<(&str, &str)> = read["rows"]
-        .as_array()?
+    let read = crate::git::command::patch_lines(&patch)?;
+    let read: Vec<(&str, &str)> = read
         .iter()
         .filter_map(|row| Some((row["kind"].as_str()?, row["text"].as_str()?)))
         .filter(|(kind, _)| ["add", "del", "context"].contains(kind))

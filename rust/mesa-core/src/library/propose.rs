@@ -10,12 +10,11 @@ use crate::library::check;
 use crate::library::content::{self, File};
 use crate::library::desk::{Desk, failed};
 use crate::library::draft::Drafts;
-use crate::library::draft_command::{Copy, found};
-use crate::library::ledger::item;
+use crate::library::draft_command::{OwnCopy, of_skill};
 use crate::library::people::Person;
 use crate::library::place::Place;
 use crate::library::proposal::Proposal;
-use crate::library::repo::{Entry, MAIN};
+use crate::library::repo::Entry;
 use crate::library::roles::{self, Right, Role};
 use crate::library::staff::Said;
 
@@ -24,33 +23,33 @@ pub fn propose(call: &Call) -> Said {
     // The newest version first, as the change is one to that.
     crate::library::take::take(call)?;
     let desk = Desk::open(call)?;
-    let own = found(call, &place, &desk.state)?;
-    let me = desk.ready()?;
+    let unwritten = || Failure::internal("git could not write your change");
+    // One commit from here on, whatever another process brings.
+    let parent = desk.repo.main().ok_or_else(unwritten)?;
+    let own = OwnCopy::found(call, &desk.repo, &desk.state, &parent)?;
+    let me = desk.signer()?;
     if !me.may(Right::Propose) {
         return Err(Failure::usage(roles::refusal(Right::Propose)));
     }
     let name = &own.draft.name;
     let message = words(call, name)?;
-    checked(call, &place, &desk, &own, &message)?;
+    checked(call, &desk, &own, &message)?;
 
-    let main = desk.repo.tree(MAIN).map_err(Failure::internal)?;
+    let main = desk.repo.tree(&parent).map_err(Failure::internal)?;
     let after = replaced(&desk, &own, &main)?;
     let approvers = approvers(&desk, me, &check::differing(&main, &after))?;
 
-    let unwritten = || Failure::internal("git could not write your change");
     let tree = desk.repo.tree_of(&after).ok_or_else(unwritten)?;
     let start = &desk.state.start;
     let signed = Proposal::write(start, &me.id, &message, (&main, &after), |text, space| {
         desk.key.sign(text, space)
     })?;
-    let parent = desk.repo.commits(None, MAIN).unwrap_or_default();
-    let parent = &parent.first().ok_or_else(unwritten)?.id;
     let commit = desk
         .repo
-        .commit(&tree, Some(parent), &signed, &desk.me)
+        .commit(&tree, Some(&parent), &signed, &desk.me)
         .ok_or_else(unwritten)?;
     // As every Mac will read it.
-    let read = Proposal::read(&desk.repo, start, parent, &commit);
+    let read = Proposal::read(&desk.repo, start, &parent, &commit);
     if !read.is_ok_and(|p| p.signed_by(me)) {
         return Err(unwritten());
     }
@@ -62,13 +61,17 @@ pub fn propose(call: &Call) -> Said {
         Drafts::of(&place, &desk.state).save(&draft)
     })??;
     // The newer one stands for both.
-    if let Some(old) = was {
+    let open = was.filter(|old| {
         let path = desk.at.path(&format!("/pulls/{old}"));
         let body = json!({"state": "closed"});
-        let _ = desk.at.host.api(&["-X", "PATCH", &path], Some(&body));
-    }
+        let closed = desk.at.host.api(&["-X", "PATCH", &path], Some(&body));
+        closed.is_err()
+    });
+    let open = open.map_or(String::new(), |old| {
+        format!("\n! Your older proposal {old} is still open; close it on GitHub.")
+    });
     let who = approvers.join(" or ");
-    let text = format!("sent as proposal {number}. {who} can approve it.");
+    let text = format!("sent as proposal {number}. {who} can approve it.{open}");
     let data = json!({"name": name, "number": number, "url": url, "commit": commit, "approvers": approvers});
     Ok((data, text))
 }
@@ -94,14 +97,23 @@ fn words(call: &Call, name: &str) -> Result<String, Failure> {
 }
 
 /// Refuses what must not leave this Mac, or is not what its person read.
-fn checked(
-    call: &Call,
-    place: &Place,
-    desk: &Desk,
-    own: &Copy,
-    message: &str,
-) -> Result<(), Failure> {
+fn checked(call: &Call, desk: &Desk, own: &OwnCopy, message: &str) -> Result<(), Failure> {
     let name = &own.draft.name;
+    let version = desk.repo.tree(&desk.state.version.commit);
+    if of_skill(name, &version.map_err(Failure::internal)?) != own.main {
+        let message = format!(
+            "a change to {name} was merged and waits for its approver's signature; send yours after that"
+        );
+        return Err(Failure::usage(message));
+    }
+    if own.behind {
+        let drafts = Drafts::of(&Place::here(call), &desk.state);
+        let message = format!(
+            "the library's {name} changed after you made your copy, and yours would take that out again. Put what is new into your copy, and then make it one of the newest text: mesa library change {name} --from {}",
+            drafts.text(name).display()
+        );
+        return Err(Failure::usage(message));
+    }
     let id = own.id(&desk.repo);
     if id.is_none() || id.as_deref() != call.values.value("seen") {
         let message = format!(
@@ -109,24 +121,15 @@ fn checked(
         );
         return Err(Failure::usage(message));
     }
-    let drafts = Drafts::of(place, &desk.state);
-    if crate::library::draft::same(&own.shared, &own.mine) {
-        return Err(Failure::usage(format!(
-            "your copy of {name} is the library's, word for word"
-        )));
-    }
-    let shared = crate::library::draft::read(&place.dir.join("current/skills").join(name))?;
-    if drafts.behind(name, &shared)? {
-        let message = format!(
-            "the library's {name} changed after you made your copy, and yours would take that out again. Put what is new into your copy, and then make it one of the newest text: mesa library change {name} --from {}",
-            drafts.text(name).display()
-        );
+    if check::differing(&own.main, &own.mine).is_empty() {
+        let message = format!("the library's main branch has this text of {name} already");
         return Err(Failure::usage(message));
     }
     let key = |text: &str| crate::decisions::guardrail_patterns::secret(text);
-    let mut kept = own.mine.iter().filter_map(|f| {
-        // A text in wide characters has a zero between each two.
-        let text = String::from_utf8_lossy(&f.bytes).replace('\0', "");
+    let files = desk.repo.files(&own.mine);
+    let files = files.ok_or_else(|| Failure::internal("your copy does not read"))?;
+    let mut kept = files.iter().filter_map(|f| {
+        let text = String::from_utf8_lossy(&f.bytes);
         Some((f.path.as_str(), key(&text).or_else(|| key(&f.path))?))
     });
     let found = key(message).map(|what| ("what you say about it", what));
@@ -140,29 +143,10 @@ fn checked(
 }
 
 /// The main branch's files with the Skill as `own` has it.
-fn replaced(desk: &Desk, own: &Copy, main: &[Entry]) -> Result<Vec<Entry>, Failure> {
-    let name = &own.draft.name;
-    let folder = format!("skills/{name}");
-    let of = |tree: &[Entry]| -> Vec<Entry> {
-        let found = tree.iter().filter(|e| item(&e.path) == folder);
-        found.cloned().collect()
-    };
-    let version = desk.repo.tree(&desk.state.version.commit);
-    if of(&version.map_err(Failure::internal)?) != of(main) {
-        let message = format!(
-            "a change to {name} was merged and waits for its approver's signature; send yours after that"
-        );
-        return Err(Failure::usage(message));
-    }
-    let mine = desk.repo.entries(&own.mine);
-    let mine = mine.ok_or_else(|| Failure::internal("git could not keep your copy"))?;
+fn replaced(desk: &Desk, own: &OwnCopy, main: &[Entry]) -> Result<Vec<Entry>, Failure> {
     let mut after: Vec<Entry> = main.to_vec();
-    after.retain(|e| item(&e.path) != folder);
-    after.extend(mine);
-    if of(&after) == of(main) {
-        let message = format!("the library's main branch has this text of {name} already");
-        return Err(Failure::usage(message));
-    }
+    after.retain(|e| !own.main.contains(e));
+    after.extend(own.mine.iter().cloned());
     let files: Option<Vec<File>> = desk.repo.files(&after);
     let files = files.ok_or_else(|| Failure::internal("your change does not read"))?;
     match content::refusal(&files, &crate::library::take::shipped()?) {
@@ -207,7 +191,7 @@ fn approvers(desk: &Desk, me: &Person, paths: &[String]) -> Result<Vec<String>, 
         format!(" {who} could, once their key is accepted and they are confirmed.")
     };
     let message = format!(
-        "nothing was sent, as nobody may approve it yet: nobody approves their own change, or one by someone they added.{ready} Another approver can be added: ask {ask} to run mesa library invite <GitHub name> --role approver."
+        "nothing was sent, as nobody may approve it yet: nobody approves their own change, or one by someone they added.{ready} Another approver can be added: ask {ask} to run mesa library invite <GitHub name> --role approver, or mesa library role <GitHub name> approver for someone who is in it already."
     );
     Err(Failure::new("no_approver", message))
 }

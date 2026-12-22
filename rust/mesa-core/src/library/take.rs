@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::check::{self, Checks, Good};
+use crate::library::draft::Drafts;
 use crate::library::news;
 use crate::library::place::{Place, Refused, State};
 use crate::library::repo::{APPROVED, ROLES, Repo};
@@ -46,6 +47,7 @@ pub fn take(call: &Call) -> Result<State, Failure> {
     })??;
     news::versions(call, &state, &news.good);
     news::roles(call, &state, &news.roles);
+    news::paused(call, &state, &news.paused);
     Ok(state)
 }
 
@@ -54,6 +56,8 @@ pub fn take(call: &Call) -> Result<State, Failure> {
 struct News {
     good: Vec<Good>,
     roles: Vec<RoleChange>,
+    /// The Skills whose own copy went out of use.
+    paused: Vec<String>,
 }
 
 /// What came after the version in use, the newest good one now in use.
@@ -76,12 +80,15 @@ fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<News, Failure>
         roster: &roster,
         shipped: &shipped()?,
     };
+    let was = state.clone();
     let last = (state.version.number, state.version.commit.clone());
     let walked = checks.walk(last, state.ledger.clone());
     state.ledger = walked.ledger;
+    let mut paused = Vec::new();
     if let Some(newest) = walked.good.last() {
         place.uses(newest)?;
         state.version = newest.into();
+        paused = Drafts::of(place, state).settle(repo, &was, state);
         place.link_skills(state)?;
     }
     let mut refused = walked.refused;
@@ -93,6 +100,7 @@ fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<News, Failure>
     Ok(News {
         good: walked.good,
         roles,
+        paused,
     })
 }
 
