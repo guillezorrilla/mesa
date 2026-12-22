@@ -144,7 +144,8 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
     for record in &records {
         let text = |key: &str| record.get(key).and_then(Value::as_str);
         let id = text("id").unwrap_or_default();
-        let mut unit = Unit::new("session", id, &store::label(record));
+        let title = store::title(&Value::Object(record.clone()), &store::label(record));
+        let mut unit = Unit::new("session", id, &title);
         if text("endedAt").is_none() {
             if session_projects(record).iter().any(|p| look.chosen(p)) {
                 sorted.running.push(unit);

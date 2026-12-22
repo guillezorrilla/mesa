@@ -1,8 +1,17 @@
 import type { DoctorReport } from '@mesa/core';
-import { Check, CircleArrowUp, Plus, RefreshCw, Settings2, UserRound } from 'lucide-react';
+import {
+  Check,
+  CircleArrowUp,
+  FolderInput,
+  Plus,
+  RefreshCw,
+  Settings2,
+  UserRound,
+} from 'lucide-react';
 import { type RefObject, useState } from 'react';
 import { SectionLabel } from '@/components/SectionLabel';
 import { describeUpdate, useUpdate } from '@/features/update/useUpdate';
+import { MoveProjectsDialog } from './move/MoveProjectsDialog';
 import { NewProfileDialog } from './NewProfileDialog';
 import { ProfileSummary } from './ProfileSummary';
 import { useProfiles } from './useProfiles';
@@ -20,6 +29,7 @@ export function ProfileMenu(props: {
   const { status, busy, check } = useUpdate();
   const { profiles, refresh, switchTo } = useProfiles();
   const [creating, setCreating] = useState(false);
+  const [moving, setMoving] = useState(false);
   const current = profiles?.find((profile) => profile.current)?.name;
   const close = () => {
     if (props.ref.current) props.ref.current.open = false;
@@ -81,6 +91,17 @@ export function ProfileMenu(props: {
             >
               <Plus aria-hidden className="size-4" /> New profile
             </button>
+            <button
+              type="button"
+              data-testid="move-projects-entry"
+              className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+              onClick={() => {
+                close();
+                setMoving(true);
+              }}
+            >
+              <FolderInput aria-hidden className="size-4" /> Move projects
+            </button>
           </section>
         ) : null}
         {status?.phase === 'ready' && (
@@ -127,6 +148,7 @@ export function ProfileMenu(props: {
           <Settings2 aria-hidden className="size-4" /> Settings
         </button>
       </div>
+      {moving && <MoveProjectsDialog onClose={() => setMoving(false)} />}
       {creating && (
         <NewProfileDialog
           current={current ?? 'this profile'}

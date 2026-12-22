@@ -8,6 +8,7 @@ import { useSettings } from '@/features/settings/useSettings';
 import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import type { Company } from './company';
+import { HeldRecords } from './HeldRecords';
 import { listedKeys, managedName, managedValue } from './managedWords';
 import { PersonRow } from './PersonRow';
 import { SignInRow } from './SignInRow';
@@ -16,7 +17,8 @@ import { useSignInContext } from './useSignIn';
 /** Settings > Organization: the company, whom it knows here, its Audit log, and all it decides. */
 export function OrganizationPanel() {
   const { config, company } = useSettings();
-  const status = useCommand('audit.status').data;
+  const audit = useCommand('audit.status');
+  const status = audit.data;
   const signIn = useSignInContext();
   const keys = listedKeys(config.managed ?? []);
   const matches = useMatches(
@@ -39,6 +41,9 @@ export function OrganizationPanel() {
           />
         )}
         {status?.sink && <RecordRow company={company} status={status} />}
+        {status?.sends && Boolean(status.held) && (
+          <HeldRecords company={company} held={status.held ?? 0} onSent={audit.refresh} />
+        )}
       </SettingSection>
       {keys.length > 0 && (
         <SettingSection

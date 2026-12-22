@@ -124,6 +124,16 @@ test('a record that is not sent says what waits, why, and that nobody has to act
   expect(words()).toContain('the collector answered 503');
 });
 
+test('records of moved projects are sent only on a yes of their own', async () => {
+  const { byTestId, calls } = await settings('organization', managed(), { held: 3 });
+  expect(words()).toContain('3 older records came with projects from another profile.');
+  await click(byTestId('held-send')[0]);
+  const sent = () => calls.filter((args) => args[2] === 'include');
+  expect(sent()).toEqual([]);
+  await click(byTestId('held-yes')[0]);
+  expect(sent()).toEqual([['--json', 'audit', 'include', '--yes']]);
+});
+
 test('another profile than the ones collected says so', async () => {
   const { byTestId } = await settings('organization', managed(), { sends: false });
   expect(byTestId('audit-state')[0]?.textContent).toBe('Not from this profile');

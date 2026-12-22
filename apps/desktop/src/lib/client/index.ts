@@ -17,6 +17,7 @@ import { instructionsCommands } from './instructions';
 import { libraryCommands } from './library';
 import { libraryBotCommands } from './libraryBots';
 import { logsCommands } from './logs';
+import { movesCommands } from './moves';
 import { notificationsCommands } from './notifications';
 import { phoneCommands } from './phone';
 import { projectsCommands } from './projects';
@@ -48,6 +49,7 @@ export type Bridge = (args: string[], stdin?: string) => Promise<unknown>;
 const COMMANDS = {
   ...aboutCommands,
   ...auditCommands,
+  ...movesCommands,
   ...automationsCommands,
   ...botsCommands,
   ...botWorkCommands,
