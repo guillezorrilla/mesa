@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { useUpdateHooks } from '@/features/hooks/useUpdateHooks';
 import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
+import { useCompany } from '../useSettings';
 import { MODELS } from './models';
 
 type Failure = { code: string; message: string };
@@ -42,6 +43,7 @@ export function ConnectModelDialog(props: {
   const update = useUpdateHooks();
   const id = useId();
   const needsAccount = accountHelp !== undefined;
+  const held = useCompany()?.sets('decisions.cloudflareAccount');
   const connect = () =>
     void act(async () => {
       setFailure(undefined);
@@ -120,6 +122,7 @@ export function ConnectModelDialog(props: {
             spellCheck={false}
             disabled={acting}
             value={account}
+            readOnly={held}
             onChange={(event) => setAccount(event.target.value)}
           />
         </Field>

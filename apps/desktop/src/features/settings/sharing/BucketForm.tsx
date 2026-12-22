@@ -15,7 +15,12 @@ const KEPT = 'Kept in the Keychain';
  * The person's bucket and its access key, saved together: the key goes to the CLI on stdin and into
  * the Keychain, and leaves this form once saved. Test tries the bucket as it is saved.
  */
-export function BucketForm(props: { store: ShareStore; onSaved: () => Promise<void> }) {
+export function BucketForm(props: {
+  store: ShareStore;
+  /** The bucket is the company's, so only the key is asked for. */
+  keyOnly?: boolean;
+  onSaved: () => Promise<void>;
+}) {
   const { store } = props;
   const { bucket } = store;
   const call = useCall();
@@ -98,29 +103,33 @@ export function BucketForm(props: { store: ShareStore; onSaved: () => Promise<vo
       }}
     >
       <div className="grid grid-cols-2 gap-4">
-        <Field id="bucket-provider" label="Provider">
-          <NativeSelect
-            id="bucket-provider"
-            value={provider}
-            disabled={Boolean(doing)}
-            onChange={(event) => setProvider(event.target.value as Provider)}
-          >
-            {Object.entries(PROVIDERS).map(([id, { label }]) => (
-              <NativeSelectOption key={id} value={id}>
-                {label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-        {text('bucket-name', 'Bucket', name, setName, { placeholder: 'my-shares' })}
-        {kind === 's3' &&
-          text('bucket-endpoint', 'Endpoint', endpoint, setEndpoint, {
-            placeholder: PROVIDERS[provider].endpoint,
-          })}
-        {kind === 's3' &&
-          text('bucket-region', 'Region', region, setRegion, {
-            placeholder: PROVIDERS[provider].region,
-          })}
+        {!props.keyOnly && (
+          <>
+            <Field id="bucket-provider" label="Provider">
+              <NativeSelect
+                id="bucket-provider"
+                value={provider}
+                disabled={Boolean(doing)}
+                onChange={(event) => setProvider(event.target.value as Provider)}
+              >
+                {Object.entries(PROVIDERS).map(([id, { label }]) => (
+                  <NativeSelectOption key={id} value={id}>
+                    {label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+            {text('bucket-name', 'Bucket', name, setName, { placeholder: 'my-shares' })}
+            {kind === 's3' &&
+              text('bucket-endpoint', 'Endpoint', endpoint, setEndpoint, {
+                placeholder: PROVIDERS[provider].endpoint,
+              })}
+            {kind === 's3' &&
+              text('bucket-region', 'Region', region, setRegion, {
+                placeholder: PROVIDERS[provider].region,
+              })}
+          </>
+        )}
         {text(
           'bucket-access',
           kind === 'gcs' ? 'HMAC access ID' : 'Access key',

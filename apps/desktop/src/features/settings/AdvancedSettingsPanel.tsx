@@ -56,6 +56,7 @@ export function AdvancedSettingsPanel(props: { onBackup: () => void; onUsage: ()
           control={
             <TextField
               id="decisions-threshold"
+              path="decisions.threshold"
               className="w-20 text-xs"
               value={String(config.decisions.threshold)}
               parse={(text) => {

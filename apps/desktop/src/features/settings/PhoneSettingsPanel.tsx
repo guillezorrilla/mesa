@@ -3,13 +3,16 @@ import { Button } from '@/components/ui/button';
 import { describePairing } from '../phone/describePairing';
 import { PairingCodePanel } from '../phone/PairingCodePanel';
 import { usePhonePairing } from '../phone/usePhonePairing';
+import { SetBy } from './SetBy';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
+import { useCompany } from './useSettings';
 
 /** Settings > Phone: pair the Mesa phone app by QR, see the pairing, and end it (ADR-0027). */
 export function PhoneSettingsPanel() {
   const { status, code, acting, pair, unpair } = usePhonePairing();
   const paired = status?.paired === true;
+  const off = useCompany()?.value('phone.pairing') === false;
   return (
     <SettingSection
       id="pairing"
@@ -22,14 +25,19 @@ export function PhoneSettingsPanel() {
         description={describePairing(status, !!code, Date.now())}
         keywords="phone iphone mobile pair qr push"
         control={
-          <Button
-            size="sm"
-            variant={paired ? 'ghost' : 'secondary'}
-            disabled={acting}
-            onClick={paired ? unpair : pair}
-          >
-            {paired ? 'Unpair' : code ? 'New code' : 'Pair phone'}
-          </Button>
+          // One paired before can still be let go.
+          off && !paired ? (
+            <SetBy value="Off" />
+          ) : (
+            <Button
+              size="sm"
+              variant={paired ? 'ghost' : 'secondary'}
+              disabled={acting}
+              onClick={paired ? unpair : pair}
+            >
+              {paired ? 'Unpair' : code ? 'New code' : 'Pair phone'}
+            </Button>
+          )
         }
       >
         {code && <PairingCodePanel code={code} />}

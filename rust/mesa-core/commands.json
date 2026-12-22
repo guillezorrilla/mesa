@@ -5548,10 +5548,19 @@
     },
     {
       "name": "audit key",
-      "summary": "Keep the token of your company's audit log server in the Keychain; it is asked for, or piped in",
+      "summary": "Keep the token of your company's audit log server, or the access key and secret of its bucket, in the Keychain; asked for, or piped in",
       "args": [],
       "flags": {},
       "example": "mesa audit key"
+    },
+    {
+      "name": "audit verify",
+      "summary": "Check collected audit log files by each line's number and hash: names the first line that was changed, removed or put in, and exits 1 when there is one",
+      "args": [
+        "folder"
+      ],
+      "flags": {},
+      "example": "mesa audit verify ~/audit --json"
     },
     {
       "name": "library join",

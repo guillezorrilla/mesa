@@ -1,5 +1,6 @@
 import type { Result } from '@mesa/core';
 import { aboutCommands } from './about';
+import { auditCommands } from './audit';
 import { automationsCommands } from './automations';
 import { botsCommands } from './bots';
 import { botWorkCommands } from './botWork';
@@ -44,6 +45,7 @@ export type Bridge = (args: string[], stdin?: string) => Promise<unknown>;
 /** Every command the app runs: its mesa argv and the type of its data. The client adds --json. */
 const COMMANDS = {
   ...aboutCommands,
+  ...auditCommands,
   ...automationsCommands,
   ...botsCommands,
   ...botWorkCommands,

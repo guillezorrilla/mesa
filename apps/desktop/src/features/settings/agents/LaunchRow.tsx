@@ -2,6 +2,7 @@ import type { Config } from '@mesa/core';
 import { AGENT_LABELS } from '@mesa/core/browser';
 import type { LucideIcon } from 'lucide-react';
 import { ChoiceField } from '../controls/ChoiceField';
+import { SetBy } from '../SetBy';
 import { SettingRow } from '../SettingRow';
 import { useSettings } from '../useSettings';
 
@@ -22,10 +23,11 @@ export function LaunchRow<A extends keyof Launch>(props: {
   /** A value that turns off the agent's checks, so the row is red while it is set. */
   dangerousValue?: string;
 }) {
-  const { config } = useSettings();
+  const { config, company } = useSettings();
   const current: Record<string, unknown> = config.agents[props.agent];
   const set = current[props.field];
   const id = `launch-${props.agent}-${props.field}`;
+  const held = company?.sets(`agents.${props.agent}.${props.field}`);
   return (
     <SettingRow
       icon={props.icon}
@@ -37,16 +39,20 @@ export function LaunchRow<A extends keyof Launch>(props: {
         props.danger || (set !== undefined && set === props.dangerousValue) ? 'danger' : undefined
       }
       control={
-        <ChoiceField
-          id={id}
-          path={`agents.${props.agent}`}
-          value={set === true ? 'on' : typeof set === 'string' ? set : ''}
-          options={[['', 'Use native config'], ...props.options]}
-          toValue={(option) => {
-            const { [props.field]: _, ...rest } = current;
-            return option === '' ? rest : { ...rest, [props.field]: option === 'on' || option };
-          }}
-        />
+        held ? (
+          <SetBy id={id} value={typeof set === 'boolean' ? (set ? 'On' : 'Off') : String(set)} />
+        ) : (
+          <ChoiceField
+            id={id}
+            path={`agents.${props.agent}`}
+            value={set === true ? 'on' : typeof set === 'string' ? set : ''}
+            options={[['', 'Use native config'], ...props.options]}
+            toValue={(option) => {
+              const { [props.field]: _, ...rest } = current;
+              return option === '' ? rest : { ...rest, [props.field]: option === 'on' || option };
+            }}
+          />
+        )
       }
     />
   );

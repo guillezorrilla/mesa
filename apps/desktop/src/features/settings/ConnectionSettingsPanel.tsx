@@ -6,14 +6,18 @@ import { ConnectButton } from '@/features/sources/ConnectButton';
 import { SOURCE_MARKS } from '@/features/sources/sourceMarks';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
+import { SetBy } from './SetBy';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
+import { useCompany } from './useSettings';
 
 /** The profile's Connections: one row per source, to connect, reconnect, or disconnect it. */
 export function ConnectionSettingsPanel() {
   const list = useCommand('sources.list');
   const run = useRun();
   const { acting, act } = useAct();
+  const allowed = useCompany()?.value('sources.allowed');
+  const refused = (id: string) => Array.isArray(allowed) && !allowed.includes(id);
   const disconnect = (source: SourceRow) =>
     void act(async () => {
       const result = await run('sources.disconnect', { source: source.id });
@@ -35,7 +39,8 @@ export function ConnectionSettingsPanel() {
           keywords="connect sign in oauth jira confluence notion clickup linear github"
           control={
             <span className="flex gap-2">
-              {source.status !== 'connected' && (
+              {refused(source.id) && <SetBy value="Not allowed" />}
+              {source.status !== 'connected' && !refused(source.id) && (
                 <ConnectButton
                   source={source}
                   variant="secondary"

@@ -17,7 +17,8 @@ export function BucketSetup(props: { start: Start; onClose: () => void }) {
     await Promise.all([store.refreshEverywhere(), reload()]);
     props.onClose();
   };
-  const other = setup.provider === 'other' && setup.step === 'which';
+  const { theirs } = props.start;
+  const other = setup.provider === 'other' && (theirs || setup.step === 'which');
   return (
     <div data-setting-row className="space-y-4" data-testid="bucket-setup">
       <div className="flex items-center gap-1">
@@ -27,18 +28,21 @@ export function BucketSetup(props: { start: Start; onClose: () => void }) {
           className="-ml-2"
           onClick={() => (setup.step === 'done' ? void finish() : props.onClose())}
         />
-        <h2 className="text-lg font-medium">Your own bucket</h2>
+        <h2 className="text-lg font-medium">{theirs ? 'Your key' : 'Your own bucket'}</h2>
       </div>
       {other ? (
         <OtherStore
           store={store.data}
+          keyOnly={theirs}
           onSaved={async () => {
-            if (await run('share.store.use', { store: 'own' })) await finish();
+            // The company may have chosen it, and then nobody sets it.
+            const chosen = store.data?.store === 'own';
+            if (chosen || (await run('share.store.use', { store: 'own' }))) await finish();
           }}
         />
       ) : (
         <>
-          <BucketBar step={setup.step} />
+          {!theirs && <BucketBar step={setup.step} />}
           <BucketSteps setup={setup} onDone={() => void finish()} />
         </>
       )}
@@ -46,12 +50,18 @@ export function BucketSetup(props: { start: Start; onClose: () => void }) {
   );
 }
 
-function OtherStore(props: { store?: ShareStore; onSaved: () => Promise<void> }) {
+function OtherStore(props: {
+  store?: ShareStore;
+  keyOnly?: boolean;
+  onSaved: () => Promise<void>;
+}) {
   if (!props.store) return null;
   return (
     <>
-      <h3 className="text-base font-medium">The values of your store</h3>
-      <BucketForm store={props.store} onSaved={props.onSaved} />
+      <h3 className="text-base font-medium">
+        {props.keyOnly ? 'The key you were given' : 'The values of your store'}
+      </h3>
+      <BucketForm store={props.store} keyOnly={props.keyOnly} onSaved={props.onSaved} />
     </>
   );
 }

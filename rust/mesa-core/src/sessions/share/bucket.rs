@@ -225,6 +225,22 @@ impl Bucket {
     }
 }
 
+/// `file` as `path` in the bucket `value` is, whose key is `access` and `secret`, for what is no share.
+pub(crate) fn put(
+    value: &Value,
+    (access, secret): (String, String),
+    path: &str,
+    file: &Path,
+) -> Result<(), Failure> {
+    let bucket = Bucket::of(value).ok_or_else(|| Failure::internal("the bucket does not read"))?;
+    bucket.call(&Keys { access, secret }, To::Send, path, Some(file))
+}
+
+/// The bucket `value` is, in words.
+pub(crate) fn shown(value: &Value) -> Option<String> {
+    Bucket::of(value).map(|bucket| bucket.shown())
+}
+
 /// One request to `host`, answered whatever its status.
 pub(super) fn asked(
     method: &str,

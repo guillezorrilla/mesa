@@ -43,12 +43,13 @@ pub(super) fn bucket() -> Result<Option<Bucket>, Failure> {
     Ok(set.and_then(Bucket::of))
 }
 
-/// Refuses to set up a bucket when the company turned sharing off or chose where shares go. The key of
-/// its own bucket is given with `mesa share store set`.
-pub(crate) fn may_set_up() -> Result<(), Failure> {
+/// Refuses to set up a bucket when the company turned sharing off or chose where shares go. Of its own
+/// bucket a person makes the key alone: `key_of` names the bucket when nothing else is made.
+pub(crate) fn may_set_up(key_of: Option<&str>) -> Result<(), Failure> {
     rules::on("sharing.enabled")?;
     may_use(true)?;
     match bucket()? {
+        Some(theirs) if key_of == Some(theirs.name()) => Ok(()),
         Some(theirs) => {
             let what = format!("A bucket other than {} is not allowed", theirs.shown());
             Err(rules::blocked("sharing.bucket", &what))

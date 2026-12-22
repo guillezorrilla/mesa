@@ -7,7 +7,9 @@ export type Step = 'provider' | 'which' | 'name' | 'make' | 'paste' | 'done';
 
 /** Where the setup starts: from nothing, or at one part of a bucket that is set up. */
 export type Start = {
-  provider?: ShareProvider;
+  provider?: ShareProvider | 'other';
+  /** The company's bucket: only a key for it is made. */
+  theirs?: boolean;
   choice?: Omit<BucketChoice, 'provider'>;
 };
 type Options = Required<Pick<BucketChoice, 'bucket' | 'place' | 'folder' | 'days' | 'key'>>;
