@@ -46,7 +46,7 @@ pub struct Repo {
 pub struct Entry {
     pub path: String,
     mode: String,
-    blob: String,
+    pub blob: String,
     size: usize,
 }
 
@@ -56,6 +56,13 @@ pub struct Commit {
     pub address: String,
     pub name: String,
     pub subject: String,
+}
+
+/// The number in a mark's name, written the one way.
+fn number(name: &str, kind: &str) -> Option<u32> {
+    let number = name.strip_prefix(kind)?;
+    let n: u32 = number.parse().ok()?;
+    (n.to_string() == number).then_some(n)
 }
 
 impl Repo {
@@ -109,12 +116,26 @@ impl Repo {
         }
         // Roles last, so they are never older than the versions they answer for.
         for kind in [APPROVED, ROLES] {
+            self.tidy(kind);
             let ran = run(&format!("refs/tags/{kind}*:{MARKS}{kind}*"));
             if !ran.is_some_and(|ran| ran.ok) && !self.has_all(url, kind) {
                 return Err(format!("not all of its marks {kind}* could be read"));
             }
         }
         Ok(())
+    }
+
+    /// Without what is no mark, as `approved-7/x`, which would keep `approved-7` from arriving.
+    fn tidy(&self, kind: &str) {
+        let refs = self.text(&["for-each-ref", "--format=%(refname)", MARKS]);
+        let refs = refs.unwrap_or_default();
+        let odd = refs.lines().filter(|name| {
+            let name = name.strip_prefix(MARKS).unwrap_or_default();
+            name.starts_with(kind) && number(name, kind).is_none()
+        });
+        for name in odd {
+            let _ = self.text(&["update-ref", "-d", name]);
+        }
     }
 
     /// Whether each mark of a kind at `url` is here by its name, so git refused only moved ones.
@@ -124,8 +145,9 @@ impl Repo {
         let Some(there) = self.text(&list) else {
             return false;
         };
-        there.lines().all(|line| {
-            let name = line.split_once("\trefs/tags/").map_or("", |(_, name)| name);
+        let names = there.lines().filter_map(|l| l.split_once("\trefs/tags/"));
+        let mut names = names.filter(|(_, name)| number(name, kind).is_some());
+        names.all(|(_, name)| {
             let here = format!("{MARKS}{name}");
             self.text(&["show-ref", "--verify", "--quiet", &here])
                 .is_some()
@@ -142,9 +164,7 @@ impl Repo {
             .lines()
             .filter_map(|line| {
                 let (tag, name) = line.split_once(' ')?;
-                let number = name.strip_prefix(MARKS)?.strip_prefix(kind)?;
-                let n: u32 = number.parse().ok()?;
-                (n.to_string() == number).then(|| (n, tag.to_owned()))
+                Some((number(name.strip_prefix(MARKS)?, kind)?, tag.to_owned()))
             })
             .collect();
         found.sort();
@@ -182,7 +202,7 @@ impl Repo {
     /// Whether the library was started again after `start`.
     pub fn started_again(&self, start: &str) -> bool {
         let since = format!("{start}..{MAIN}");
-        let found = self.log(&["--full-history", &since, "--", "people"]);
+        let found = self.log(&["--full-history", "--no-merges", &since, "--", "people"]);
         found.is_none_or(|commits| !commits.is_empty())
     }
 

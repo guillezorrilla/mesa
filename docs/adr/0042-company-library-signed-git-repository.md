@@ -29,7 +29,7 @@ A company wants its people to share Skills, bots and notes and to improve them f
 ### Taking back: one person
 
 - An approver or an admin takes a Skill, bot or note back alone. The mark `approved-<n>` then sits on the last good version's own commit, and its message names the item and an older approved version. It holds no text, so what comes back is byte for byte what was approved.
-- Main still has the text that was taken back. Each Mac holds the item at the older one until two people have changed every file of it that was taken back: an approver sees only what a change does to main, not what was there before. One person alone never brings a text back that was taken back (`library/ledger.rs`).
+- Main still has the text that was taken back. Each Mac holds the item at the older one until nothing of what was taken back is left in it, under any name or mode, and refuses a version that brings such a text in elsewhere. An approver would see only what a change does to main, so Mesa compares a proposal with what the Macs use. One person alone never brings a text back that was taken back (`library/ledger.rs`).
 
 ### Roles: one person, in marks of their own
 
@@ -38,7 +38,7 @@ A company wants its people to share Skills, bots and notes and to improve them f
 - **Such a mark can hold nothing but roles.** It has no files. Its message is the mark it follows, the newest version when it was made, and the whole new list of people, and one line that is anything else refuses it all.
 - Each Mac takes it only when its signer had the right to every line that changed (`library/role_change.rs`). Nobody changes their own role. Everyone may replace their own key.
 - It holds for the versions after the one it names. So what someone approved before they were removed stays, and nothing they sign later counts, under an unused older number either. One that names a version that is not there holds from the change before it.
-- The host's part: only admins and the owner may make `roles-*` tags, only approvers `approved-*` tags, and nobody moves or deletes one. Its limit by folder is a help and not the lock: on GitHub a change to a folder whose only code owner wrote it merged with the approval of someone who does not own the folder.
+- The host's part: only admins and the owner may make `roles-*` tags, only approvers `approved-*` tags, and nobody moves or deletes one, or makes a tag below such a name: `approved-7/x` would keep `approved-7` from being made. Its limit by folder is a help and not the lock: on GitHub a change to a folder whose only code owner wrote it merged with the approval of someone who does not own the folder.
 - The owner and every admin are told at once in the Inbox of each change of roles, with who made it. Where Mesa cannot tell who is signed in, it tells them too.
 - **A role does not hide anything.** Whoever can open the library can read all of it. What only some may see needs a library of its own.
 

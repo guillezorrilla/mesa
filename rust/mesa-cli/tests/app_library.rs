@@ -547,7 +547,11 @@ fn an_invitation_that_replaces_the_owner_is_no_first_one() {
         bo.text(),
         company.cy.text()
     );
-    let again = company.push(CY, "A new start", &[("people", &people)]);
+    company.git(&["checkout", "-q", "-b", "side"]);
+    let again = company.commit(CY, "A new start", &[("people", &people)]);
+    company.git(&["checkout", "-q", "main"]);
+    company.git(&["merge", "-q", "--no-ff", "-m", "both", "side"]);
+    company.git(&["push", "-q", "origin", "main"]);
     let link = company.invitation(&again);
     let asked = company.mesa(&["library", "join", &link]);
     assert_eq!(
@@ -718,6 +722,19 @@ fn an_admin_cannot_take_the_last_number_and_stay() {
 }
 
 #[test]
+fn a_name_that_is_no_mark_keeps_none_away() {
+    let company = Company::new();
+    company.join();
+    let junk = format!("{}:refs/tags/approved-2/x", company.start);
+    company.git(&["push", "-q", "origin", &junk]);
+    company.takes(1);
+    company.git(&["push", "-q", "origin", ":refs/tags/approved-2/x"]);
+    let better = company.push(BO, "Better", &[(SKILL, &skill("Margin."))]);
+    company.approve(2, &better, &company.ada);
+    assert_eq!(company.takes(2)["problem"], Value::Null);
+}
+
+#[test]
 fn nothing_is_taken_while_a_change_of_roles_does_not_arrive() {
     let company = Company::new();
     company.join();
@@ -815,17 +832,32 @@ fn an_approver_takes_a_change_back_alone_to_a_text_approved_before() {
     company.approve(6, &more, &company.cy);
     company.takes(6);
     assert_eq!(company.says(), skill("Add 0.3 m."));
+    // Nor under another mode or name.
+    company.git(&["update-index", "--chmod=+x", SKILL]);
+    company.git(&["commit", "-q", "--author", BO, "-m", "Mode"]);
+    let mode = company.git(&["rev-parse", "HEAD"]);
+    company.git(&["push", "-q", "origin", "main"]);
+    company.git(&["reset", "-q", "--hard"]);
+    company.approve(7, &mode, &company.cy);
+    company.takes(7);
+    assert_eq!(company.says(), skill("Add 0.3 m."));
+    let copy = company.push(BO, "Copy", &[("vault/copy.md", &bad())]);
+    company.approve(8, &copy, &company.cy);
+    let state = company.takes(7);
+    let why = "vault/copy.md is a text that was taken back";
+    assert!(state["refused"].to_string().contains(why), "{state}");
+    std::fs::remove_file(company.work.join("vault/copy.md")).unwrap();
     // Two people do bring it, or a better one.
     let better = company.push(BO, "Better", &[(SKILL, &skill("Margin."))]);
-    company.approve(7, &better, &company.cy);
-    company.takes(7);
+    company.approve(9, &better, &company.cy);
+    company.takes(9);
     assert_eq!(company.says(), skill("Margin."));
     let again = company.push(BO, "Again", &[(SKILL, &bad())]);
-    company.approve(8, &again, &company.cy);
-    company.takes(8);
+    company.approve(10, &again, &company.cy);
+    company.takes(10);
     assert_eq!(company.says(), bad());
     company.mesa(&["library", "leave"]);
-    assert_eq!(company.join()["version"], 8);
+    assert_eq!(company.join()["version"], 10);
     assert_eq!(company.says(), bad());
 }
 

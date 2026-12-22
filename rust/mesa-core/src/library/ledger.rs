@@ -30,12 +30,40 @@ fn of<'a>(tree: &'a [Entry], name: &str) -> Vec<&'a Entry> {
     tree.iter().filter(|e| item(&e.path) == name).collect()
 }
 
-/// Whether `now` has a file of the item `name` as `bad` has it and `good` has not, or lacks one so.
+/// The texts of the item `name` that `bad` has and `good` has not.
+fn texts<'a>(bad: &'a [Entry], good: &[Entry], name: &str) -> Vec<&'a str> {
+    let good = of(good, name);
+    let bad = of(bad, name).into_iter();
+    bad.filter(|e| good.iter().all(|g| g.blob != e.blob))
+        .map(|e| e.blob.as_str())
+        .collect()
+}
+
+/// Whether something of what was taken back is left in the item `name`: a text of `bad` under any
+/// name or mode, or a file of `good` still gone. An item gone as a whole has nothing left.
 fn left(bad: &[Entry], good: &[Entry], now: &[Entry], name: &str) -> bool {
-    let [bad, good, now] = [bad, good, now].map(|tree| of(tree, name));
-    let at = |tree: &[&Entry], path: &str| tree.iter().find(|e| e.path == path).copied().cloned();
-    let mut paths = bad.iter().chain(&good).map(|e| &e.path);
-    paths.any(|p| at(&bad, p) != at(&good, p) && at(&now, p) == at(&bad, p))
+    let (texts, now) = (texts(bad, good, name), of(now, name));
+    let has = |tree: &[&Entry], path: &str| tree.iter().any(|e| e.path == path);
+    let bad = of(bad, name);
+    let gone = |e: &&Entry| !has(&bad, &e.path) && !has(&now, &e.path);
+    !now.is_empty()
+        && (now.iter().any(|e| texts.contains(&e.blob.as_str())) || of(good, name).iter().any(gone))
+}
+
+/// Where a text that was taken back in `name` comes in elsewhere: its approver sees only a new name.
+fn moved<'a>(
+    bad: &[Entry],
+    good: &[Entry],
+    (before, after): (&[Entry], &'a [Entry]),
+    name: &str,
+) -> Option<&'a str> {
+    let texts = texts(bad, good, name);
+    let new = |e: &&Entry| {
+        item(&e.path) != name
+            && texts.contains(&e.blob.as_str())
+            && !before.iter().any(|b| b.path == e.path && b.blob == e.blob)
+    };
+    after.iter().find(new).map(|e| e.path.as_str())
 }
 
 impl Ledger {
@@ -72,7 +100,11 @@ impl Ledger {
         for (name, older) in std::mem::take(&mut self.held) {
             let held = repo.tree(&older)?;
             for (_, bad) in self.withdrawn.iter().filter(|(n, _)| *n == name) {
-                if left(&repo.tree(bad)?, &held, &after, &name) {
+                let bad = repo.tree(bad)?;
+                if let Some(path) = moved(&bad, &held, (&before, &after), &name) {
+                    return Err(format!("{path} is a text that was taken back in {name}"));
+                }
+                if left(&bad, &held, &after, &name) {
                     self.held.insert(name.clone(), older.clone());
                 }
             }
