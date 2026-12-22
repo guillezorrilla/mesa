@@ -152,6 +152,7 @@ pub fn resume(
         "agentSessionId",
         "goal",
         "bot",
+        "reads",
         "parent",
         "worktree",
         "cwd",
@@ -189,6 +190,7 @@ pub fn resume(
         free.then(|| *claimed.borrow_mut() = Some(new))?;
         Some(created)
     };
+    let reads = crate::bots::reads::of(old);
     let launch = agents::Launch {
         defaults: &crate::agents::permission_modes::session_defaults(
             &ctx.config["agents"],
@@ -196,6 +198,7 @@ pub fn resume(
         ),
         model: text("model"),
         effort: text("effort"),
+        reads: reads.as_deref(),
     };
     let mode = text("mode");
     let command = |r: &Map<String, Value>| {

@@ -175,6 +175,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(why) = crate::agents::permission_modes::refusal(&agent, permission.as_deref()) {
         return Some(fail(json, "agent_unavailable", &why));
     }
+    let reads = crate::bots::reads::of(&from);
     let launch = agents::Launch {
         defaults: &crate::agents::permission_modes::session_defaults(
             &ctx.config["agents"],
@@ -182,6 +183,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         ),
         model: of_bot("model"),
         effort: of_bot("effort"),
+        reads: reads.as_deref(),
     };
     let command = |sid: &str, goal: &str| {
         let start = agents::Start {
@@ -226,6 +228,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     }
     if let Some(name) = text("bot") {
         fields.insert("bot".into(), json!(name));
+    }
+    if let Some(reads) = from.get("reads") {
+        fields.insert("reads".into(), reads.clone());
     }
     fields.extend(carried);
     fields.insert("parent".into(), json!(id));

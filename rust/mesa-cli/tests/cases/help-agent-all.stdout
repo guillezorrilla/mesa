@@ -1438,12 +1438,13 @@ Run a checkout's pre-commit hook; when it fails, hand its output to the idle ses
 
 Example: `mesa git fix lantern-cove`
 
-### `mesa git graph <project> [--checkout <string>] [--branch <string>]`
+### `mesa git graph <project> [--checkout <string>] [--branch <string>] [--path <string>]`
 
 Show up to 100 commits in all local branches or one selected branch
 
 - `--checkout <string>`: Select a linked worktree path
 - `--branch <string>`: Filter to one local branch
+- `--path <string>`: Only commits that changed this file, a path in the project
 
 Example: `mesa git graph lantern-cove --branch main`
 

@@ -150,6 +150,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
     })?;
     // The old agent's hooks spoke for it, not for the new one.
     let _ = std::fs::remove_file(events_dir.join(format!("{id}.jsonl")));
+    let reads = crate::bots::reads::of(&found);
     let launch = agents::Launch {
         defaults: &crate::agents::permission_modes::session_defaults(
             &ctx.config["agents"],
@@ -157,6 +158,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
         ),
         model: None,
         effort: None,
+        reads: reads.as_deref(),
     };
     let command = |r: &Map<String, Value>| {
         let start = agents::Start {
