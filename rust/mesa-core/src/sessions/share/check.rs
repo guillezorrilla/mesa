@@ -106,7 +106,11 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("mesa share store test")?;
     let (bucket, keys) = super::own::opened(call)?;
     let root = crate::profile::context::path_of(call, "root");
-    let checks = checks(&bucket, &keys, std::path::Path::new(&root))?;
+    let mut checks = checks(&bucket, &keys, std::path::Path::new(&root))?;
+    // A key made by hand, before Mesa had steps for one, works as it did.
+    if crate::profile::config::opened(call)?["sharing"]["bucket"]["made"].is_null() {
+        checks.retain(|(check, _)| *check != "rights");
+    }
     let data = report(&bucket, &checks);
     let mut lines: Vec<String> = checks
         .iter()

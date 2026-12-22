@@ -1,12 +1,15 @@
 //! Setting up an own bucket in a few steps (ADR-0041): what each provider needs, one command or a few
-//! pages of its own, and the paste that ends it. Settings, the company guide and the CLI all use this.
+//! pages of its own, and the paste that ends it. Settings and the CLI both use this.
 
 mod choice;
 mod connect;
+mod known;
 mod name;
+mod pages;
 mod paste;
 mod places;
 mod provider;
+mod refused;
 mod script;
 mod steps;
 
@@ -15,8 +18,8 @@ use std::process::ExitCode;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
+pub(super) use known::set_up;
 pub(super) use provider::Provider;
-pub(super) use steps::set_up;
 
 pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     match call.name.as_str() {

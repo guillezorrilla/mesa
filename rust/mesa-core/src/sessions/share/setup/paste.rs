@@ -13,8 +13,9 @@ pub(super) struct Pasted {
     pub keys: Option<Keys>,
     /// The bucket, its region, its folder, the days and the key's name, from a command's line.
     pub line: Option<[String; 5]>,
-    /// From Cloudflare's page: the account the bucket is in.
-    pub account: Option<String>,
+    /// From Cloudflare's page: the account the bucket is in, and whether its address is the
+    /// European Union's.
+    pub account: Option<(String, bool)>,
 }
 
 fn bad(message: impl Into<String>) -> Failure {
@@ -111,8 +112,8 @@ fn cloudflare(text: &str) -> Result<Pasted, Failure> {
     let account = words(text).find_map(|word| {
         let (before, _) = word.split_once(".r2.cloudflarestorage.com")?;
         let host = before.rsplit('/').next()?;
-        let account = host.split('.').next()?;
-        is_hex(account, 32).then(|| account.to_owned())
+        let account = host.strip_suffix(".eu").unwrap_or(host);
+        is_hex(account, 32).then(|| (account.to_owned(), account != host))
     });
     let missing = |what: &str| {
         bad(format!(
@@ -197,7 +198,7 @@ mod tests {
         );
         let found = read(Provider::R2, &page).unwrap();
         assert_eq!(found.keys.unwrap().access, id);
-        assert_eq!(found.account.unwrap(), "2c".repeat(16));
+        assert_eq!(found.account.unwrap(), ("2c".repeat(16), true));
         let half = format!("{id} {secret}");
         assert!(no(Provider::R2, &half).contains("r2.cloudflarestorage.com"));
         assert!(no(Provider::R2, &id).contains("Secret Access Key"));

@@ -4,6 +4,7 @@ import { CopyField } from '@/components/CopyField';
 import { ExternalLink } from '@/components/ExternalLink';
 import { Muted } from '@/components/Muted';
 import { buttonVariants } from '@/components/ui/button';
+import { MakesList } from './MakesList';
 import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
 import { WrongNote } from './WrongNote';
@@ -36,6 +37,7 @@ export function PageStep(props: { setup: BucketSetupState; guide: ShareGuide }) 
   };
   return (
     <>
+      {setup.page === 0 && <MakesList guide={guide} />}
       <Muted>
         <Line text={at.opens} />
       </Muted>

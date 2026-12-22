@@ -4,6 +4,7 @@ set -euo pipefail
 export CLOUDSDK_CORE_DISABLE_PROMPTS=1
 
 stop() {
+  finished=no
   printf '\nStopped: %s\n' "$*" >&2
   exit 1
 }
@@ -36,7 +37,8 @@ find_bucket() {
   if [ "$make" = new ]; then
     [ "$found" = none ] && return
     made=$(gcloud storage buckets describe "gs://$name" --format='value(labels.made_by)')
-    [ "$made" = mesa ] || stop "you already have a bucket named $name. Choose another name, or Use one I have."
+    here=$(gcloud storage buckets list --project="$project" --filter="name=$name" --format='value(name)')
+    [ "$made" = mesa ] && [ "$here" = "$name" ] || stop "you already have a bucket named $name. Choose another name, or Use one I have."
     region=$(printf '%s' "$found" | tr '[:upper:]' '[:lower:]')
   else
     [ "$found" != none ] || stop "you have no bucket named $name."
@@ -57,7 +59,9 @@ find_account() {
 make_bucket() {
   [ "$found" = none ] || return 0
   gcloud storage buckets create "gs://$name" --project="$project" --location="$region" \
-    --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0 --labels=made_by=mesa
+    --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0
+  gcloud storage buckets update "gs://$name" --update-labels=made_by=mesa ||
+    stop "$name was made, but Google did not take Mesa's mark on it. In Mesa, go back and choose Use one I have."
 }
 
 # Google keeps one set of rules, and writing it replaces it: only an empty set, or Mesa's own rules, is written.
@@ -104,7 +108,8 @@ make_key() {
     --member="serviceAccount:$email" --role=roles/storage.objectUser \
     --condition="expression=resource.name.startsWith(\"projects/_/buckets/$name/objects/$folder/\"),title=mesa-shares" >/dev/null
   pair=$(gcloud storage hmac create "$email" --project="$project" --format='value[separator=":"](metadata.accessId,secret)') ||
-    stop "Google did not make the key. A company can forbid this kind of key: ask whoever runs its Google Cloud."
+    stop "Google did not make the key, and says why above. A company can forbid this kind of key: ask whoever runs its Google Cloud. A service account can also have too many: delete old ones under Cloud Storage, Settings, Interoperability."
+  case $pair in ?*:?*) ;; *) stop "Google made a key but did not show it. Delete it under Cloud Storage, Settings, Interoperability, then run this again." ;; esac
 }
 
 main() {
@@ -124,6 +129,7 @@ main() {
   if [ -n "$days" ] && [ "$make" != key ]; then make_delete_rule; fi
   if [ "$make" = new ] || [ "$make" = have ]; then make_browser_rule; fi
   if [ "$make" != rule ]; then make_key; fi
+  if [ "$make" = key ]; then days=kept; fi
   printf '\nDone. Copy the next line into Mesa. It holds the key: paste it nowhere else.\n\n'
   printf 'mesa-bucket:gcs:%s:%s:%s:%s:%s:%s:end\n' "$name" "$region" "$folder" "$days" "$key" "$pair"
   finished=yes

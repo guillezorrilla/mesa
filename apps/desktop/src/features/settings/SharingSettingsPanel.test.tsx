@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { ShareGuide, ShareGuideStep, ShareProvider, ShareRow, ShareStore } from '@mesa/core';
+import { act } from 'react';
 import { expect, test } from 'vitest';
 import { click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { SettingsDialog } from './SettingsDialog';
@@ -46,7 +47,6 @@ const guideOf = (provider: ShareProvider): ShareGuide => ({
   options: {
     bucket: 'tide-pool',
     place: 'eu-west-1',
-    placeName: 'Dublin, Ireland',
     folder: 'mesa-shares',
     days: 8,
     key: 'mesa-shares',
@@ -59,7 +59,6 @@ const guideOf = (provider: ShareProvider): ShareGuide => ({
   terminal: provider === 'aws' ? { name: 'AWS CloudShell', url: 'https://cove.example' } : null,
   steps: provider === 'aws' ? [] : [page('bucket', 'Make the bucket'), page('key', 'Make the key')],
   undo: 'Delete the bucket.',
-  pays: 'You pay.',
   alert: { label: 'a spending alert', url: 'https://cove.example' },
 });
 
@@ -99,7 +98,7 @@ async function render(options: { shares?: ShareRow[]; store?: Partial<ShareStore
       return envelope(guideOf(args.at(-1) as ShareProvider));
     },
     'share store name': (args) =>
-      envelope({ name: args.at(-1), state: 'free', message: 'Free to use.', suggestion: null }),
+      envelope({ name: args.at(-1), state: 'taken', message: 'Taken.', suggestion: 'tide-2' }),
     'share store connect': (_, piped) => {
       stdin.push(piped);
       if (piped === 'mesa-bucket:open')
@@ -156,9 +155,9 @@ const SETUP = {
   placeName: 'Dublin, Ireland',
   days: 8,
   key: 'mesa-shares',
-  page: null,
 } as const;
 const LINE = 'mesa-bucket:aws:tide-pool:lantern-secret:end';
+const wait = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
 const next = (byTestId: (id: string) => HTMLElement[]) => click(byTestId('bucket-next')[0]);
 const pick = (id: string) => click(document.getElementById(id) ?? undefined);
 
@@ -184,6 +183,11 @@ test('a new bucket is one command and one paste, whose secret goes on stdin alon
     'aws',
   ]);
   expect(byTestId('bucket-makes')[0]?.textContent).toContain('A private bucket');
+  // Its own name is taken once the command ran, which does not stop anyone who goes back.
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
+  await wait(450);
+  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(false);
+  await next(byTestId);
   await next(byTestId);
   expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
   await fill('bucket-paste', 'mesa-bucket:open');
@@ -224,6 +228,12 @@ test('a refused option opens More options and says why, and another store has th
   const { byTestId, shareCalls } = await render();
   await click(radio('store-own'));
   await next(byTestId);
+  await next(byTestId);
+  await fill('bucket-name', 'lantern');
+  await wait(450);
+  expect(byTestId('bucket-steps')[0]?.textContent).toContain('Try tide-2');
+  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
   await pick('bucket-have');
   await next(byTestId);
   expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);

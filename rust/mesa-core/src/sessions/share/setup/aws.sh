@@ -4,21 +4,22 @@ set -euo pipefail
 export AWS_PAGER=''
 
 stop() {
+  finished=no
   printf '\nStopped: %s\n' "$*" >&2
   exit 1
 }
 
 # Reads with aws; says none when AWS answers with error $1, and stops on any other error.
 read_or_none() {
-  local none=$1 said
+  local none=$1 said errors=$scratch/errors
   shift
-  if said=$(aws "$@" 2>&1); then
+  if said=$(aws "$@" 2>"$errors"); then
     printf '%s' "$said"
   else
-    case $said in
+    case $(cat "$errors") in
       *"($none)"*) printf none ;;
       *'(403)'*) stop "$name belongs to someone else, or you may not open it." ;;
-      *) stop "AWS answered: $said" ;;
+      *) stop "AWS answered: $(cat "$errors")" ;;
     esac
   fi
 }
@@ -57,7 +58,8 @@ make_bucket() {
         --create-bucket-configuration "LocationConstraint=$region" >/dev/null
     fi
     aws s3api put-bucket-tagging --bucket "$name" --expected-bucket-owner "$account" \
-      --tagging 'TagSet=[{Key=made-by,Value=mesa}]'
+      --tagging 'TagSet=[{Key=made-by,Value=mesa}]' ||
+      stop "$name was made, but AWS did not take Mesa's mark on it. In Mesa, go back and choose Use one I have."
   fi
   aws s3api put-public-access-block --bucket "$name" --expected-bucket-owner "$account" \
     --public-access-block-configuration \
@@ -97,11 +99,13 @@ make_key() {
     "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:PutObject\",\"s3:GetObject\",\"s3:DeleteObject\"],\"Resource\":\"arn:aws:s3:::$name/$folder/*\"}]}"
   pair=$(aws iam create-access-key --user-name "$key" \
     --query "join(':', [AccessKey.AccessKeyId, AccessKey.SecretAccessKey])" --output text)
+  case $pair in ?*:?*) ;; *) stop "AWS made a key but did not show it. Delete it under IAM, Users, $key, then run this again." ;; esac
 }
 
 main() {
   pair=: finished=
-  trap '[ -n "$finished" ] || echo "It did not finish. It is safe to paste it again." >&2' EXIT
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"; [ -n "$finished" ] || echo "It did not finish. It is safe to paste it again." >&2' EXIT
   find_bucket
   export AWS_REGION="$region" AWS_DEFAULT_REGION="$region"
   if [ "$make" != rule ]; then find_user; fi
@@ -109,6 +113,7 @@ main() {
   if [ -n "$days" ] && [ "$make" != key ]; then make_delete_rule; fi
   if [ "$make" = new ] || [ "$make" = have ]; then make_browser_rule; fi
   if [ "$make" != rule ]; then make_key; fi
+  if [ "$make" = key ]; then days=kept; fi
   printf '\nDone. Copy the next line into Mesa. It holds the key: paste it nowhere else.\n\n'
   printf 'mesa-bucket:aws:%s:%s:%s:%s:%s:%s:end\n' "$name" "$region" "$folder" "$days" "$key" "$pair"
   finished=yes

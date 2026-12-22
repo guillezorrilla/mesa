@@ -233,8 +233,18 @@ fn a_command_changes_nothing_it_did_not_make() {
             "Choose another name for the key",
         );
     }
+    // One of Mesa's in another project is not this one's to change.
     let cloud = Cloud::new(&live);
     cloud.put("buckets/lantern-cove/region", "EUROPE-WEST3\n");
+    cloud.put("buckets/lantern-cove/tag", "mesa\n");
+    cloud.put("buckets/lantern-cove/elsewhere", "");
+    let ran = cloud.paste(&command(&live, "gcs", &NEW));
+    assert!(
+        !ran.ok && ran.said.contains("already have a bucket"),
+        "{}",
+        ran.said
+    );
+    assert_eq!(changes(&cloud.calls()), Vec::<String>::new());
     cloud.put("buckets/lantern-cove/fine", "");
     let ran = cloud.paste(&command(&live, "gcs", &HAVE));
     assert!(
@@ -326,6 +336,26 @@ fn a_bucket_they_have_keeps_its_rules_and_gets_the_ones_it_has_none_of() {
 }
 
 #[test]
+fn a_bucket_that_could_not_be_marked_says_how_to_go_on() {
+    let live = Live::new();
+    for (provider, fails) in [("aws", "put-bucket-tagging"), ("gcs", "--update-labels")] {
+        let mut cloud = Cloud::new(&live);
+        cloud.fails = fails;
+        let ran = cloud.paste(&command(&live, provider, &NEW));
+        assert!(
+            !ran.ok && ran.said.contains("choose Use one I have"),
+            "{}",
+            ran.said
+        );
+        assert!(!ran.said.contains("safe to paste it again"), "{}", ran.said);
+        cloud.fails = "";
+        let ran = cloud.paste(&command(&live, provider, &HAVE));
+        assert!(ran.ok && ran.line.ends_with(":end"), "{}", ran.said);
+        std::fs::remove_dir_all(live.home.parent().unwrap().join("cloud")).unwrap();
+    }
+}
+
+#[test]
 fn google_makes_the_same_and_says_when_a_company_forbids_the_key() {
     let live = Live::new();
     let mut cloud = Cloud::new(&live);
@@ -405,6 +435,12 @@ fn the_line_connects_the_bucket_with_the_key_in_the_keychain_alone() {
         .replace(":8:", ":30:")
         .replace("AKCOVE1:tide/secret+lantern=", ":");
     let said = connect(&s3, &live, "aws", &[], &rule);
+    assert_eq!(said["data"]["setup"]["days"], 30, "{said}");
+    // A new key made no rule: the days there are stay, also when the command was given others.
+    let key = command(&live, "aws", &["--only=key", "--bucket=lantern-cove"]);
+    let line = cloud.paste(&key).line;
+    assert!(line.contains(":kept:"), "{line}");
+    let said = connect(&s3, &live, "aws", &[], &line);
     assert_eq!(said["data"]["setup"]["days"], 30, "{said}");
     let other = rule.replace("lantern-cove", "lantern-two");
     assert_eq!(
@@ -512,6 +548,9 @@ fn cloudflare_and_backblaze_pages_connect_and_say_where_the_bucket_is() {
         format!("https://{account}.eu.r2.cloudflarestorage.com"),
         "{said}"
     );
+    let page_eu = page.replace(".r2.", ".eu.r2.");
+    let said = connect(&s3, &live, "r2", &NEW, &page_eu);
+    assert_eq!(said["data"]["setup"]["place"], "eu", "{said}");
     // With no paste, the key there is and the new days.
     let days = connect(&s3, &live, "r2", &[&eu[..], &["--days", "12"]].concat(), "");
     assert_eq!(days["data"]["setup"]["days"], 12, "{days}");

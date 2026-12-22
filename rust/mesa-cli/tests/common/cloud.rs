@@ -57,9 +57,17 @@ case "$1 $2 $3" in
       *lifecycle*) [ -e "$b/lifecycle" ] && echo "{ \"lifecycle_config\": $(cat "$b/lifecycle") }" || echo null ;;
       *cors*) [ -e "$b/cors" ] && echo "{ \"cors_config\": $(cat "$b/cors") }" || echo null ;;
     esac ;;
-  "storage buckets create") mkdir "$b" && flag --location "$@" | tr a-z A-Z >"$b/region"; echo mesa >"$b/tag" ;;
+  "storage buckets create")
+    for a in "${@:5}"; do case $a in
+      --project=*|--location=*|--uniform-bucket-level-access|--public-access-prevention|--soft-delete-duration=*) ;;
+      *) no "unrecognized arguments: $a" ;;
+    esac; done
+    mkdir "$b" && flag --location "$@" | tr a-z A-Z >"$b/region" ;;
+  "storage buckets list") n=$(flag --filter "$@"); n=${n#name=}; [ ! -d "$CLOUD/buckets/$n" ] || [ -e "$CLOUD/buckets/$n/elsewhere" ] || echo "$n" ;;
   "storage buckets update")
     l=$(flag --lifecycle-file "$@") c=$(flag --cors-file "$@")
+    m=$(flag --update-labels "$@")
+    [ -z "$m" ] || echo "${m#made_by=}" >"$b/tag"
     [ -z "$l" ] || cp "$l" "$b/lifecycle"
     [ -z "$c" ] || cp "$c" "$b/cors" ;;
   "storage buckets add-iam-policy-binding") flag --condition "$@" >"$b/binding" ;;

@@ -36,7 +36,7 @@ const word = (error: CommandError, key: string) => {
 
 /**
  * Setting up an own bucket, step by step: what was chosen, the provider's guide for it, and the
- * paste that ends it. Settings and the company guide show the same steps over this.
+ * paste that ends it. x
  */
 export function useBucketSetup(start: Start = {}) {
   const call = useCall();

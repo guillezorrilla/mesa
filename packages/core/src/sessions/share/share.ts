@@ -79,7 +79,6 @@ export type ShareBucketSetup = {
   days: number | null;
   /** What the key is called at the provider. */
   key: string | null;
-  page: string | null;
 };
 
 /** A page of the provider's and what to press there; words between ** are names on it. */
@@ -100,7 +99,6 @@ export type ShareGuide = {
   options: {
     bucket: string;
     place: string;
-    placeName: string;
     folder: string;
     days: number | null;
     key: string;
@@ -115,7 +113,6 @@ export type ShareGuide = {
   terminal: { name: string; url: string } | null;
   steps: ShareGuideStep[];
   undo: string;
-  pays: string;
   alert: { label: string; url: string };
 };
 

@@ -6,6 +6,7 @@ import { Muted } from '@/components/Muted';
 import { NumberedStep } from '@/components/NumberedStep';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { usePlatform } from '@/lib/MesaRoot';
+import { MakesList } from './MakesList';
 import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
 
@@ -19,13 +20,7 @@ export function CommandStep(props: { setup: BucketSetupState; guide: ShareGuide 
   if (!command || !terminal) return null;
   return (
     <>
-      <ul className="grid gap-2 rounded-lg border px-4 py-3 text-sm" data-testid="bucket-makes">
-        {guide.makes.map((line) => (
-          <li key={line} className="flex items-start gap-2">
-            <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-state-idle" /> {line}
-          </li>
-        ))}
-      </ul>
+      <MakesList guide={guide} />
       {guide.needs && <Muted size="xs">{guide.needs}</Muted>}
       <ol className="grid gap-4">
         <NumberedStep

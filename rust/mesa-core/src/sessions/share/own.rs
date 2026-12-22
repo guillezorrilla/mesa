@@ -103,8 +103,18 @@ pub(super) fn said(
                 "Your bucket: {} (access key {key})",
                 bucket.shown()
             ));
-            if let Some(days) = data["setup"]["days"].as_u64() {
-                lines.push(format!("Its delete rule: files go after {days} days."));
+            let setup = &data["setup"];
+            if let Some(place) = setup["placeName"].as_str() {
+                lines.push(format!("Where it is kept: {place}"));
+            }
+            if let (Some(key), Some(id)) = (setup["key"].as_str(), setup["provider"].as_str()) {
+                let days = setup["days"].as_u64();
+                lines.push(match days {
+                    Some(days) => format!("Its delete rule: files go after {days} days."),
+                    None => "Its delete rule: none of Mesa's.".to_owned(),
+                });
+                lines.push(format!("Its key's name: {key}"));
+                lines.push(format!("To change the days or the key: mesa share store guide {id} --only rule, or --only key. Another name, place or folder needs a new setup."));
             }
             lines.extend([PAYS.to_owned(), EXPIRY.to_owned()]);
         }

@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::choice::Choice;
+use super::choice::{Choice, Make};
 use super::paste::{self, Pasted};
 use super::provider::Provider;
-use super::steps;
+use super::refused::refused;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::config_set::put;
@@ -19,7 +19,7 @@ use crate::sessions::share::bucket::Bucket;
 use crate::sessions::share::check::{Check, checks, report};
 use crate::sessions::share::own::{self, keep, said};
 use crate::sessions::share::sigv4::Keys;
-use crate::shared::http::request_within;
+use crate::shared::http::{mocked, request_within};
 
 /// How long a new key or rule may take to be known everywhere at its provider.
 const PATIENCE: Duration = Duration::from_secs(75);
@@ -51,7 +51,7 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         .iter()
         .find(|(check, done)| *check != "cors" && done.is_err());
     if let Some((_, Err(why))) = wrong {
-        return Err(steps::refused(provider, bucket.name(), why));
+        return Err(refused(provider, bucket.name(), why));
     }
     if fresh {
         keep(call, &keys)?;
@@ -104,7 +104,13 @@ fn described(
 ) -> Result<(Value, Option<String>), Failure> {
     let chosen = call.values.value("bucket");
     let mut left = None;
-    let (name, place, folder, days, key) = match &pasted.line {
+    // A new key makes no rule, so the one that is known stays known.
+    let before = &config["sharing"]["bucket"];
+    let known = |name: &str| {
+        let made = &before["made"]["days"];
+        made.as_u64().filter(|_| before["bucket"] == name)
+    };
+    let (name, mut place, folder, days, key) = match &pasted.line {
         Some([name, place, folder, days, key]) => {
             if chosen.is_some_and(|chosen| chosen != name) {
                 let message = "This line is for another bucket than the one you chose. Copy the command again, run it, and paste its line.";
@@ -121,7 +127,10 @@ fn described(
                 name.clone(),
                 place.clone(),
                 folder.clone(),
-                days.parse::<u64>().ok(),
+                match days.as_str() {
+                    "kept" => known(name),
+                    days => days.parse().ok(),
+                },
                 key.clone(),
             )
         }
@@ -133,7 +142,11 @@ fn described(
                 return Err(Failure::usage("say which bucket: --bucket <name>"));
             }
             let c = Choice::of(call)?;
-            (c.bucket, c.place, c.folder, c.days, c.key)
+            let days = match c.make {
+                Make::Key => known(&c.bucket),
+                _ => c.days,
+            };
+            (c.bucket, c.place, c.folder, days, c.key)
         }
     };
     let prefix = format!("{folder}/");
@@ -142,7 +155,10 @@ fn described(
         Provider::Gcs => Bucket::google(&name, &prefix),
         Provider::Aws => s3(format!("https://s3.{place}.amazonaws.com"), &place),
         Provider::R2 => match &pasted.account {
-            Some(account) => {
+            Some((account, eu)) => {
+                if *eu {
+                    place = "eu".to_owned();
+                }
                 let part = if place == "eu" { ".eu" } else { "" };
                 s3(
                     format!("https://{account}{part}.r2.cloudflarestorage.com"),
@@ -187,10 +203,7 @@ fn kept(call: &Call, value: &Value, config: &Value) -> Result<Keys, Failure> {
 /// Backblaze says where a key's buckets are, to whoever has the key (b2_authorize_account).
 fn located(value: &mut Value, keys: &Keys) -> Result<(), Failure> {
     let pair = format!("{}:{}", keys.access, keys.secret);
-    let mut pair = crate::shared::base64url::encode(pair.as_bytes())
-        .replace('-', "+")
-        .replace('_', "/");
-    pair.push_str(&"=".repeat((4 - pair.len() % 4) % 4));
+    let pair = crate::shared::base64url::standard(pair.as_bytes());
     let url = "https://api.backblazeb2.com/b2api/v3/b2_authorize_account";
     let answer = request_within(
         "GET",
@@ -205,7 +218,7 @@ fn located(value: &mut Value, keys: &Keys) -> Result<(), Failure> {
     })?;
     if answer.status == 401 {
         let why = Failure::usage("").with(json!({"reason": "credentials"}));
-        return Err(steps::refused(
+        return Err(refused(
             Provider::B2,
             value["bucket"].as_str().unwrap_or_default(),
             &why,
@@ -234,7 +247,6 @@ fn patiently(
     tries: impl Fn() -> Result<Vec<Check>, Failure>,
 ) -> Result<Vec<Check>, Failure> {
     let started = Instant::now();
-    let testing = cfg!(debug_assertions) && std::env::var_os("MESA_TEST_BASE_URL").is_some();
     loop {
         let done = tries()?;
         let reason = |f: &Failure| f.details.as_ref().map(|d| d["reason"].clone());
@@ -242,7 +254,7 @@ fn patiently(
         let new = |f: &Failure| reason(f).is_some_and(|r| waits.iter().any(|w| r == *w));
         let mut wrong = done.iter().filter_map(|(_, d)| d.as_ref().err()).peekable();
         if !fresh
-            || testing
+            || mocked()
             || wrong.peek().is_none()
             || !wrong.all(new)
             || started.elapsed() > PATIENCE

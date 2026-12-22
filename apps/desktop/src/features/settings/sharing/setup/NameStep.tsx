@@ -14,7 +14,9 @@ export function NameStep({ setup }: { setup: BucketSetupState }) {
   const { options, change, guide, make, provider, refusal } = setup;
   const checked = useNameCheck(setup);
   const where = guide?.places.length && (make === 'new' || provider === 'r2');
-  const bad = checked?.state === 'taken' || checked?.state === 'wrong';
+  // Back from the next step, a name that is taken may well be by this person's own new bucket.
+  const mine = guide?.options.bucket === options.bucket.trim();
+  const bad = checked?.state === 'wrong' || (checked?.state === 'taken' && !mine);
   const refused = refusal?.field === 'bucket' ? refusal.message : undefined;
   const label = guide?.label ?? 'the provider';
   const start = make === 'rule' || make === 'key';
@@ -73,7 +75,7 @@ export function NameStep({ setup }: { setup: BucketSetupState }) {
                     {checked?.state === 'free' && (
                       <CircleCheck aria-hidden className="size-3.5 shrink-0 text-state-idle" />
                     )}
-                    {checked?.message ?? guide?.unique}
+                    {(checked?.state !== 'taken' && checked?.message) || guide?.unique}
                   </Muted>
                 )
               )}
