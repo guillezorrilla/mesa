@@ -1,4 +1,4 @@
-//! `mesa library`: join, status, take, leave, invite, and a company Skill switched on or off.
+//! `mesa library`: join, status, take, leave, and a company Skill switched on or off.
 
 use std::process::ExitCode;
 
@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::library::invitation::Invitation;
 use crate::library::place::{Place, State};
 use crate::library::take::take;
 use crate::profile::context::person_only;
@@ -25,18 +24,6 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             place.leave()?;
             let text = format!("left {}'s library; its Skills are off", state.name);
             (json!({"left": true, "name": state.name}), text)
-        }
-        "library invite" => {
-            let state = Place::here(call).require()?;
-            let host = crate::library::host::place(&state.url).map(|p| p.host);
-            let link = Invitation {
-                from: host.ok().and_then(|h| h.me()).map(|(_, login)| login),
-                url: state.url,
-                start: state.start,
-                name: state.name,
-            };
-            let link = link.link();
-            (json!({"invitation": link}), link)
         }
         "library skill" => {
             person_only("Switching a company Skill")?;

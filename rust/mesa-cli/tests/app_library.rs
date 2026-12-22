@@ -184,7 +184,8 @@ impl Company {
     }
 
     fn invitation(&self, start: &str) -> String {
-        let body = json!({"v": 1, "url": URL, "start": start, "name": "Lantern Cove"});
+        let body =
+            json!({"v": 1, "url": URL, "start": start, "name": "Lantern Cove", "from": "cy"});
         let body = base64(body.to_string().as_bytes());
         let body = body
             .trim_end_matches('=')
@@ -310,6 +311,13 @@ fn another_first_version_or_a_changed_host_is_refused() {
     let aside = company.commit(EVE, "Never pushed", &[]);
     company.git(&["push", "-q", "origin", "HEAD:refs/heads/aside"]);
     assert!(refused(&aside));
+    // A later version still names the first people, some of them removed since.
+    company.git(&["reset", "-q", "--hard", &company.start]);
+    assert!(refused(&company.push(
+        BO,
+        "Later",
+        &[("vault/limit.md", "4 m")]
+    )));
     assert_eq!(
         company.mesa(&["library", "status"]),
         json!({"joined": false})
@@ -519,11 +527,18 @@ fn a_session_that_starts_brings_what_is_new() {
 #[test]
 fn an_invitation_that_replaces_the_owner_is_no_first_one() {
     let company = Company::new();
-    company.live.tool("gh", "#!/bin/sh\necho 9 cy\n");
     assert!(company.join().get("replaces").is_none());
-    let link = company.mesa(&["library", "invite"])["invitation"].clone();
-    let same = company.mesa(&["library", "join", link.as_str().unwrap()]);
+    let first = company.invitation(&company.start);
+    let same = company.mesa(&["library", "join", &first]);
     assert!(same.get("replaces").is_none());
+    assert_eq!(same["from"], "cy");
+    let old = company.roles(
+        1,
+        &company.start,
+        (1, &company.start),
+        &company.people(""),
+        &company.cy,
+    );
 
     // Ada has left: Cy starts the library again with Bo as its owner.
     let bo = Touch::new();
@@ -565,6 +580,23 @@ fn an_invitation_that_replaces_the_owner_is_no_first_one() {
         company.mesa(&["library", "status"])["start"],
         again.as_str()
     );
+    // The roles go on from the new list, and the first invitation is worth nothing now.
+    let state = company.takes(1);
+    assert_eq!(
+        (&state["roles"], &state["refused"]),
+        (&json!(0), &json!([]))
+    );
+    let message = format!("after {again}\nat 1 {again}\n{people}5 eve member\n");
+    let sign = |text: &[u8]| bo.sign(text, "git", 1);
+    assert_ne!(
+        company.tag("roles-2", "roles-2", &again, &message, sign),
+        old
+    );
+    assert_eq!(company.takes(1)["roles"], 2);
+    company.mesa(&["library", "leave"]);
+    let args = ["library", "join", first.as_str(), "--yes", "--json"];
+    let said = company.live.said(&args, "", &[]);
+    assert!(said.to_string().contains("started again"), "{said}");
 }
 
 #[test]
@@ -633,35 +665,71 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
         ["Roles in Lantern Cove: cy made di an approver"]
     );
     // Told to Ada, and to nobody who is no admin.
-    company.live.tool("gh", "#!/bin/sh\necho 7 ada\n");
+    company.live.tool("gh", "#!/bin/sh\necho 7\n");
     let mail = with_di.replace("8 bo member", "8 bo approver:notes");
     let second = company.roles(2, &first, (1, &start), &mail, &company.cy);
     let state = company.takes(1);
     assert_eq!(company.told().len(), 2, "{state}");
-    company.live.tool("gh", "#!/bin/sh\necho 8 bo\n");
+    company.live.tool("gh", "#!/bin/sh\necho 8\n");
     let third = company.roles(3, &second, (1, &start), &with_di, &company.cy);
     assert_eq!(company.takes(1)["roles"], 3);
     assert_eq!(company.told().len(), 2);
 
     // Di approves, is removed, and what Di approved before stays; nothing after does.
     let good = company.push(BO, "Good", &[(SKILL, &skill("Margin."))]);
-    company.approve(5, &good, &di);
-    company.takes(5);
+    company.approve(2, &good, &di);
+    company.takes(2);
     company.roles(
         4,
         &third,
-        (5, &good),
+        (2, &good),
         &company.people(BO_LINE),
         &company.ada,
     );
     let late = company.push(BO, "Late", &[(SKILL, &bad())]);
-    company.approve(6, &late, &di);
-    // An old number nobody used is no way round it, for this Mac or one that joins later.
-    company.approve(4, &late, &di);
-    company.takes(5);
+    company.approve(3, &late, &di);
+    company.takes(2);
+    // Nor when the host gives an old number away again, for a Mac that joins later.
+    company.git(&["push", "-q", "origin", ":refs/tags/approved-2"]);
+    company.approve(2, &late, &di);
+    company.takes(2);
     company.mesa(&["library", "leave"]);
-    assert_eq!(company.join()["version"], 5);
-    assert_eq!(company.says(), skill("Margin."));
+    assert_eq!(company.join()["version"], 1);
+    assert_eq!(company.says(), skill("Add 0.3 m."));
+}
+
+#[test]
+fn an_admin_cannot_take_the_last_number_and_stay() {
+    let company = Company::new();
+    company.join();
+    let (start, bo) = (&company.start, company.people(BO_LINE));
+    let fay = format!("{bo}4 fay member\n");
+    company.roles(u32::MAX, start, (1, start), &fay, &company.cy);
+    let state = company.takes(1);
+    assert_eq!(state["roles"], 0);
+    assert!(
+        state["refused"]
+            .to_string()
+            .contains("before it is missing")
+    );
+    let without_cy = format!("7 ada owner {}\n{BO_LINE}", company.ada.text());
+    company.roles(1, start, (1, start), &without_cy, &company.ada);
+    assert_eq!(company.takes(1)["roles"], 1);
+}
+
+#[test]
+fn nothing_is_taken_while_a_change_of_roles_does_not_arrive() {
+    let company = Company::new();
+    company.join();
+    // Git refuses a tree that holds `.git`, and with it the mark.
+    let blob = company.git_in(&["hash-object", "-w", "--stdin"], "x");
+    let tree = company.git_in(&["mktree"], &format!("100644 blob {blob}\t.git\n"));
+    let broken = company.git(&["commit-tree", &tree, "-m", "x"]);
+    company.tag("roles-1", "roles-1", &broken, "x\n", |_| String::new());
+    let better = company.push(BO, "Better", &[(SKILL, &skill("Margin."))]);
+    company.approve(2, &better, &company.ada);
+    let state = company.takes(1);
+    assert!(state["problem"].to_string().contains("roles-"), "{state}");
 }
 
 #[test]
@@ -712,13 +780,6 @@ fn a_change_of_roles_beyond_its_signer_is_refused() {
     refused("does not follow the last change of roles", &|c, _, more| {
         c.roles(2, &c.start, (1, &v1(c).1), &fay(more), &c.cy);
     });
-    // The old roles would hold for every version up to this number.
-    refused(
-        "names a version the library does not have",
-        &|c, last, more| {
-            c.roles(2, last, (4_000_000_000, &v1(c).1), &fay(more), &c.cy);
-        },
-    );
     refused("for another change or library", &|c, last, more| {
         let other = c.push(BO, "Another", &[]);
         let message = format!("after {last}\nat 1 {}\n{}", c.start, fay(more));
@@ -749,17 +810,22 @@ fn an_approver_takes_a_change_back_alone_to_a_text_approved_before() {
     company.take_back(5, &note, (check, 2), &company.cy);
     let state = company.takes(4);
     assert!(state["refused"].to_string().contains("itself taken back"));
+    // Nor does a change of another file of the Skill, whose approver never sees it.
+    let more = company.push(BO, "More", &[("skills/tide-check/notes.md", "Moon")]);
+    company.approve(6, &more, &company.cy);
+    company.takes(6);
+    assert_eq!(company.says(), skill("Add 0.3 m."));
     // Two people do bring it, or a better one.
     let better = company.push(BO, "Better", &[(SKILL, &skill("Margin."))]);
-    company.approve(6, &better, &company.cy);
-    company.takes(6);
+    company.approve(7, &better, &company.cy);
+    company.takes(7);
     assert_eq!(company.says(), skill("Margin."));
     let again = company.push(BO, "Again", &[(SKILL, &bad())]);
-    company.approve(7, &again, &company.cy);
-    company.takes(7);
+    company.approve(8, &again, &company.cy);
+    company.takes(8);
     assert_eq!(company.says(), bad());
     company.mesa(&["library", "leave"]);
-    assert_eq!(company.join()["version"], 7);
+    assert_eq!(company.join()["version"], 8);
     assert_eq!(company.says(), bad());
 }
 
@@ -769,38 +835,42 @@ fn nothing_else_is_taken_back() {
         let company = Company::new();
         company.join();
         let better = company.push(BO, "Better", &[(SKILL, &skill("Margin."))]);
-        company.approve(3, &better, &company.ada);
-        company.takes(3);
+        company.approve(2, &better, &company.ada);
+        company.takes(2);
         attack(&company, &better);
-        let state = company.takes(3);
+        let state = company.takes(2);
         assert!(state["refused"].to_string().contains(why), "{why}: {state}");
         assert_eq!(company.says(), skill("Margin."), "{why}");
     };
     let check = "skills/tide-check";
     refused("not signed by an approver", &|c, last| {
-        c.take_back(4, last, (check, 1), &Touch::new());
+        c.take_back(3, last, (check, 1), &Touch::new());
     });
     refused("a version that was not approved", &|c, last| {
-        c.take_back(4, last, (check, 2), &c.cy);
+        c.take_back(3, last, (check, 9), &c.cy);
     });
     refused("takes nothing back", &|c, last| {
-        c.take_back(4, last, (check, 3), &c.cy);
+        c.take_back(3, last, (check, 2), &c.cy);
     });
     refused("does not say what", &|c, last| {
-        c.take_back(4, last, ("skills/tide-check/SKILL.md", 1), &c.cy);
+        c.take_back(3, last, ("skills/tide-check/SKILL.md", 1), &c.cy);
     });
     refused("more than one thing", &|c, last| {
-        c.take_back(4, last, ("people", 1), &c.cy);
+        c.take_back(3, last, ("people", 1), &c.cy);
     });
     // On a commit of its own, which nobody approved.
     refused("more than one thing", &|c, _| {
         let own = c.push(CY, "x", &[(SKILL, &bad())]);
-        c.take_back(4, &own, (check, 1), &c.cy);
+        c.take_back(3, &own, (check, 1), &c.cy);
+    });
+    // It would leave no number for the versions to come.
+    refused("before it is missing", &|c, last| {
+        c.take_back(u32::MAX, last, (check, 1), &c.cy);
     });
     refused("an approver of skills", &|c, last| {
         let di = Touch::new();
         let line = format!("{BO_LINE}6 di approver:notes {}\n", di.text());
-        c.roles(1, &c.start, (3, last), &c.people(&line), &c.cy);
-        c.take_back(4, last, (check, 1), &di);
+        c.roles(1, &c.start, (2, last), &c.people(&line), &c.cy);
+        c.take_back(3, last, (check, 1), &di);
     });
 }

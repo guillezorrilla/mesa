@@ -5569,13 +5569,6 @@
       "example": "mesa library skill tide-check --enabled false"
     },
     {
-      "name": "library invite",
-      "summary": "Print this library's invitation, for a person who may open its repository",
-      "args": [],
-      "flags": {},
-      "example": "mesa library invite"
-    },
-    {
       "name": "library leave",
       "summary": "Leave the company library: its Skills go from every project of this profile",
       "args": [],

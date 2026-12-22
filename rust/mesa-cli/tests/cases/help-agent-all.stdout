@@ -3092,12 +3092,6 @@ Turn a company Skill on or off for this profile on this Mac
 
 Example: `mesa library skill tide-check --enabled false`
 
-### `mesa library invite`
-
-Print this library's invitation, for a person who may open its repository
-
-Example: `mesa library invite`
-
 ### `mesa library leave`
 
 Leave the company library: its Skills go from every project of this profile

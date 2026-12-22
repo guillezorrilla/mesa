@@ -31,18 +31,33 @@ pub struct Roster {
 }
 
 impl Roster {
-    /// The changes since the first version, `start` with the number `number` and `first` as its
+    /// The changes since the first version, `start` with the number `first_number` and `first` as its
     /// people, each checked against the one before it.
-    pub fn read(repo: &Repo, start: &str, number: u32, first: Vec<Person>) -> Roster {
+    pub fn read(repo: &Repo, start: &str, first_number: u32, first: Vec<Person>) -> Roster {
         let mut roster = Roster {
             first,
             changes: Vec::new(),
             refused: Vec::new(),
         };
         let mut last = start.to_owned();
-        for (n, tag) in repo.marks(ROLES) {
+        let (marks, beyond) = repo.line(ROLES, 0);
+        for (n, tag) in marks {
             let text = repo.tag(&tag).unwrap_or_default();
-            match next(repo, (start, number), &last, roster.now(), n, &text) {
+            // Of the library before it was started again.
+            let older = |m: Mark| m.commit != start && repo.follows(m.commit, start);
+            if Mark::read(&text).is_some_and(older) {
+                continue;
+            }
+            let since = roster.changes.last();
+            let since = since.map_or((first_number, start), |c| (c.at, c.commit.as_str()));
+            match next(
+                repo,
+                (start, first_number, since),
+                &last,
+                roster.now(),
+                n,
+                &text,
+            ) {
                 Ok(change) => {
                     roster.changes.push(change);
                     roster.refused.clear();
@@ -51,6 +66,8 @@ impl Roster {
                 Err(why) => roster.refused.push((n, why)),
             }
         }
+        let missing = |n| (n, "a change of roles before it is missing".to_owned());
+        roster.refused.extend(beyond.into_iter().map(missing));
         roster
     }
 
@@ -75,7 +92,7 @@ impl Roster {
 
 fn next(
     repo: &Repo,
-    (start, first): (&str, u32),
+    (start, first, since): (&str, u32, (u32, &str)),
     last: &str,
     now: &[Person],
     number: u32,
@@ -98,15 +115,14 @@ fn next(
         .and_then(|at| at.split_once(' '))
         .ok_or(odd)?;
     let at: u32 = at.parse().map_err(|_| odd)?;
-    // A number no version has would leave the old roles in force for the ones to come.
+    // One that is not there, or is older than the change before, cannot say from when it holds:
+    // then from as early as that change, so nobody it removes keeps a right meanwhile.
     let version = |(n, tag): &(u32, String)| {
         let text = repo.tag(tag).unwrap_or_default();
         *n == at && Mark::read(&text).is_some_and(|m| m.commit == commit)
     };
-    let known = (at, commit) == (first, start) || repo.marks(APPROVED).iter().any(version);
-    if !known {
-        return Err("it names a version the library does not have".into());
-    }
+    let known = at > since.0 && repo.line(APPROVED, first).0.iter().any(version);
+    let (at, commit) = if known { (at, commit) } else { since };
     let people = people::read(list)?;
     if let Some(why) = role_change::refused(now, &people, &by.id) {
         return Err(why);

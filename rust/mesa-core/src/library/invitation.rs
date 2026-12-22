@@ -2,8 +2,6 @@
 //! and who made it, which is only what it says.
 //! It holds no secret and gives no access, and a stranger can make one too.
 
-use serde_json::json;
-
 const LINK: &str = "mesa://library#";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,8 +14,9 @@ pub struct Invitation {
 }
 
 impl Invitation {
-    pub fn link(&self) -> String {
-        let body = json!({"v": 1, "url": self.url, "start": self.start, "name": self.name, "from": self.from});
+    #[cfg(test)]
+    fn link(&self) -> String {
+        let body = serde_json::json!({"v": 1, "url": self.url, "start": self.start, "name": self.name, "from": self.from});
         let body = crate::shared::base64url::encode(body.to_string().as_bytes());
         format!("{LINK}{body}")
     }

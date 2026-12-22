@@ -45,6 +45,10 @@ pub fn first(repo: &Repo, start: &str, shipped: &[String]) -> Result<Good, Strin
             "the first version this Mac was given is not in the library's main branch".into(),
         );
     }
+    // Every later version holds the first people too, some of them removed since.
+    if commit.parents > 1 || !repo.starts(start) {
+        return Err("no library starts at the version this Mac was given".into());
+    }
     // Its own signed mark says its number. Anyone's unsigned one could name a high number, which would
     // hide every version after it; without a good mark, 1 hides none.
     let good = Good {
@@ -60,7 +64,7 @@ pub fn first(repo: &Repo, start: &str, shipped: &[String]) -> Result<Good, Strin
                 && m.signer(&people).is_some_and(approves)
         })
     };
-    let marks = repo.marks(APPROVED);
+    let (marks, _) = repo.line(APPROVED, 0);
     let number = marks.iter().find(|m| own(m)).map_or(1, |(n, _)| *n);
     Ok(Good { number, ..good })
 }
@@ -97,10 +101,8 @@ impl Checks<'_> {
             refused: Vec::new(),
             ledger,
         };
-        for (n, tag) in self.repo.marks(APPROVED) {
-            if n <= number {
-                continue;
-            }
+        let (marks, beyond) = self.repo.line(APPROVED, number);
+        for (n, tag) in marks {
             match self.next((number, &commit), &walked.ledger, n, &tag) {
                 Ok((good, ledger)) => {
                     (number, commit) = (n, good.commit.clone());
@@ -110,6 +112,8 @@ impl Checks<'_> {
                 Err(why) => walked.refused.push((n, why)),
             }
         }
+        let missing = |n| (n, "a version before it is missing".to_owned());
+        walked.refused.extend(beyond.into_iter().map(missing));
         walked
     }
 

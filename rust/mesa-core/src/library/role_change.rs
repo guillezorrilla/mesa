@@ -38,7 +38,7 @@ pub fn refused(before: &[Person], after: &[Person], signer: &str) -> Option<Stri
     })
 }
 
-/// Whether `after` is `before` with `next` the owner, the old one an admin, and nothing else.
+/// Whether `after` is `before` with `next` the owner, the old one an admin, no other offer left, and nothing else.
 fn takes_over(before: &[Person], after: &[Person], next: &Person) -> bool {
     let expected = before.iter().map(|p| Person {
         role: match p.role {
@@ -46,7 +46,7 @@ fn takes_over(before: &[Person], after: &[Person], next: &Person) -> bool {
             _ if p.id == next.id => Role::Owner,
             other => other,
         },
-        offered: p.offered && p.id != next.id,
+        offered: false,
         ..p.clone()
     });
     changes(&expected.collect::<Vec<_>>(), after).is_empty()
@@ -155,6 +155,11 @@ mod tests {
         assert_eq!(refused(&now, &offer, "7"), None);
         assert!(refused(&offer, &of(&[&taken]), "7").is_some());
         assert_eq!(refused(&offer, &of(&[&taken]), "9"), None);
+        // An offer to another ends with it, else that one could take the ownership later.
+        let fay = "4 fay admin:owner\n";
+        let two = of(&[&ada, &offered, fay]);
+        assert!(refused(&two, &of(&[&taken, fay]), "9").is_some());
+        assert_eq!(refused(&two, &of(&[&taken, "4 fay admin\n"]), "9"), None);
         let more = of(&[&taken, "5 eve admin\n"]);
         assert!(refused(&offer, &more, "9").is_some());
         assert_eq!(

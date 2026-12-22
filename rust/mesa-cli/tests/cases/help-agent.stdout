@@ -89,7 +89,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - panel
 - sessions: view, controls, config, model, mode, continue-limited
 - sidebar: tabs
-- library: join, status, take, skill, invite, leave
+- library: join, status, take, skill, leave
 - share: link, list, read, remove, show, store set, store show, store test, store use, update
 - show
 - swap

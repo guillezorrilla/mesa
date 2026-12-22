@@ -31,7 +31,7 @@ pub fn roles(call: &Call, state: &State, changes: &[RoleChange]) {
     let Some(newest) = changes.last() else { return };
     let host = crate::library::host::place(&state.url).map(|p| p.host);
     let me = host.ok().and_then(|h| h.me());
-    let me = me.and_then(|(id, _)| newest.people.iter().find(|p| p.id == id));
+    let me = me.and_then(|id| newest.people.iter().find(|p| p.id == id));
     if me.is_some_and(|p| !may(p.role, &p.parts, Right::People)) {
         return;
     }

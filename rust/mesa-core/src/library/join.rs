@@ -12,7 +12,7 @@ use crate::library::place::{Place, Refused, State, remove};
 use crate::library::repo::Repo;
 use crate::library::role_marks::Roster;
 use crate::library::roles::Role;
-use crate::library::take::shipped;
+use crate::library::take::{copy, shipped};
 
 const MEANS: &str = "Joining lets this library's approvers send instructions to the agents on this Mac: approved Skills arrive by themselves.";
 
@@ -56,16 +56,20 @@ pub fn join(call: &Call, link: &str) -> Result<(Value, String), Failure> {
             "joined": yes, "name": name, "url": invitation.url, "repository": repository,
             "profile": crate::profile::context::current(call), "version": good.number,
             "owner": owner[0], "admins": admins, "approvers": approvers, "skills": skills, "means": MEANS,
+            "from": invitation.from,
         });
         let replaced = before.as_ref().filter(|s| s.start != invitation.start);
         let warning = replaced.map(|state| {
             let now = replaces(&place, state);
             data["replaces"] = json!({"name": state.name, "owner": now});
-            data["from"] = json!(invitation.from);
-            replacing(state, now.as_deref(), &owner[0], invitation.from.as_deref())
+            replacing(state, now.as_deref(), &owner[0])
         });
+        let from = match &invitation.from {
+            Some(from) => format!("The invitation says it is from {from}. Mesa cannot check that."),
+            None => "The invitation does not say who it is from.".into(),
+        };
         let about = format!(
-            "{}{name}, at {repository}\nowner: {}\nadmins: {}\napprovers: {}\nSkills: {}\n{MEANS}",
+            "{}{name}, at {repository}\n{from}\nowner: {}\nadmins: {}\napprovers: {}\nSkills: {}\n{MEANS}",
             warning.unwrap_or_default(),
             owner[0],
             admins.join(", "),
@@ -122,15 +126,13 @@ fn replaces(place: &Place, state: &State) -> Option<String> {
 
 /// What a person reads before the library they are in gets a new owner: the one invitation that is
 /// worth forging, so it looks like no first one.
-fn replacing(state: &State, old: Option<&str>, new: &str, from: Option<&str>) -> String {
+fn replacing(state: &State, old: Option<&str>, new: &str) -> String {
     let name = &state.name;
     let old = old.unwrap_or("someone this Mac cannot name");
-    let from = from.unwrap_or("nobody");
     format!(
         "THIS REPLACES THE OWNER OF A LIBRARY YOU ARE IN. It is not a first invitation.\n\
          You are in {name}'s library, whose owner is {old}. From now on its owner would be {new}, \
          who decides who may send instructions to the agents on this Mac.\n\
-         The invitation says it is from {from}. Mesa cannot check that.\n\
          If you did not expect this, stop, and ask someone at {name} whom you know, in person or by \
          phone. Do not answer the message it came in.\n\n"
     )
@@ -147,8 +149,7 @@ struct Tried {
 
 fn tried(trial: &Place, invitation: &Invitation) -> Result<Tried, Failure> {
     let shipped = shipped()?;
-    let repo = Repo::open(&trial.repo())
-        .ok_or_else(|| Failure::internal("git could not make the library's copy"))?;
+    let repo = copy(trial)?;
     repo.fetch(&invitation.url).map_err(|why| {
         let message = format!(
             "the library could not be read; are you signed in to GitHub and invited there? {why}"
@@ -157,6 +158,11 @@ fn tried(trial: &Place, invitation: &Invitation) -> Result<Tried, Failure> {
     })?;
     let unusable = |why: String| Failure::usage(format!("this library cannot be used: {why}"));
     let first = check::first(&repo, &invitation.start, &shipped).map_err(unusable)?;
+    // Its people may be the ones the new start was made to be rid of.
+    if repo.started_again(&invitation.start) {
+        let why = "it was started again after this invitation; ask for a new one";
+        return Err(unusable(why.into()));
+    }
     let people = first.people().map_err(unusable)?;
     let roster = Roster::read(&repo, &invitation.start, first.number, people);
     let host = crate::library::host::place(&invitation.url)

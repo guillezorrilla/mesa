@@ -876,7 +876,7 @@ Not: the rights of an account at the git host, which are set beside it.
 
 ## Approval
 
-A second person's yes to a change of the Company library, given by someone whose Library role allows it and never by its author. The repository enforces it, the approver's key signs the version with a touch, and each Mac checks both before it uses the version. An Approver takes a change back alone, because that only returns to a text that was approved before.
+A second person's yes to a change of the Company library, given by someone whose Library role allows it and never by its author. The repository enforces it, the approver's key signs the version with a touch, and each Mac checks the signature, and that the version is in the main branch, before it uses it. An Approver takes a change back alone, because that only returns to a text that was approved before.
 Not: project trust (one person, for one project's scripts), Guardrail, PR review.
 
 ## Context tab

@@ -28,7 +28,8 @@ const GH: [&str; 2] = [
     "credential.https://github.com.helper=!gh auth git-credential",
 ];
 const MAIN: &str = "refs/library/main";
-const MARKS: &str = "refs/library/marks/";
+/// Under tags, where git never replaces one that is here: elsewhere a fetch would, without a `+`.
+const MARKS: &str = "refs/tags/";
 /// The two kinds of marks: an approved version, and a change of roles.
 pub const APPROVED: &str = "approved-";
 pub const ROLES: &str = "roles-";
@@ -106,23 +107,41 @@ impl Repo {
             let said = crate::shared::untrusted::clean(ran.detail().unwrap_or_default());
             return Err(said.chars().take(300).collect());
         }
-        // Its failure is a mark that moved, or no answer: the marks here are checked either way.
+        // Roles last, so they are never older than the versions they answer for.
         for kind in [APPROVED, ROLES] {
-            let _ = run(&format!("refs/tags/{kind}*:{MARKS}{kind}*"));
+            let ran = run(&format!("refs/tags/{kind}*:{MARKS}{kind}*"));
+            if !ran.is_some_and(|ran| ran.ok) && !self.has_all(url, kind) {
+                return Err(format!("not all of its marks {kind}* could be read"));
+            }
         }
         Ok(())
     }
 
-    /// The number and tag object of each mark of a kind, in order. One that is no tag object, or whose number is
-    /// not written the one way, is none.
+    /// Whether each mark of a kind at `url` is here by its name, so git refused only moved ones.
+    fn has_all(&self, url: &str, kind: &str) -> bool {
+        let pattern = format!("refs/tags/{kind}*");
+        let list = [&GH[..], &["ls-remote", "--refs", url, &pattern]].concat();
+        let Some(there) = self.text(&list) else {
+            return false;
+        };
+        there.lines().all(|line| {
+            let name = line.split_once("\trefs/tags/").map_or("", |(_, name)| name);
+            let here = format!("{MARKS}{name}");
+            self.text(&["show-ref", "--verify", "--quiet", &here])
+                .is_some()
+        })
+    }
+
+    /// The number and object of each mark of a kind, in order. One whose number is not written the
+    /// one way is none.
     pub fn marks(&self, kind: &str) -> Vec<(u32, String)> {
-        let format = "--format=%(objecttype) %(objectname) %(refname)";
+        let format = "--format=%(objectname) %(refname)";
         let refs = self.text(&["for-each-ref", format, MARKS]);
         let mut found: Vec<(u32, String)> = refs
             .unwrap_or_default()
             .lines()
             .filter_map(|line| {
-                let (tag, name) = line.strip_prefix("tag ")?.split_once(' ')?;
+                let (tag, name) = line.split_once(' ')?;
                 let number = name.strip_prefix(MARKS)?.strip_prefix(kind)?;
                 let n: u32 = number.parse().ok()?;
                 (n.to_string() == number).then(|| (n, tag.to_owned()))
@@ -132,6 +151,19 @@ impl Repo {
         found
     }
 
+    /// The marks after `last` with every number between them there, and the numbers after the first
+    /// that is missing. As no mark is deleted or moved, nobody can add one behind another, or jump
+    /// ahead to a number that nothing can follow.
+    pub fn line(&self, kind: &str, last: u32) -> (Vec<(u32, String)>, Vec<u32>) {
+        let marks = self.marks(kind).into_iter().filter(|(n, _)| *n > last);
+        let (line, beyond): (Vec<_>, Vec<_>) = (last..)
+            .skip(1)
+            .zip(marks)
+            .partition(|(due, (n, _))| due == n);
+        let line = line.into_iter().map(|(_, mark)| mark).collect();
+        (line, beyond.into_iter().map(|(_, (n, _))| n).collect())
+    }
+
     pub fn tag(&self, object: &str) -> Option<String> {
         self.text(&["cat-file", "tag", object])
     }
@@ -139,6 +171,19 @@ impl Repo {
     /// Whether `commit` is in the main branch as the host last had it.
     pub fn in_main(&self, commit: &str) -> bool {
         self.follows(commit, MAIN)
+    }
+
+    /// Whether `commit` itself holds a list of people that the one before it did not.
+    pub fn starts(&self, commit: &str) -> bool {
+        let last = self.log(&["--full-history", "-1", commit, "--", "people"]);
+        last.is_some_and(|found| found.first().is_some_and(|c| c.id == commit))
+    }
+
+    /// Whether the library was started again after `start`.
+    pub fn started_again(&self, start: &str) -> bool {
+        let since = format!("{start}..{MAIN}");
+        let found = self.log(&["--full-history", &since, "--", "people"]);
+        found.is_none_or(|commits| !commits.is_empty())
     }
 
     pub fn follows(&self, before: &str, after: &str) -> bool {

@@ -21,13 +21,15 @@ A company wants its people to share Skills, bots and notes and to improve them f
 - **The host** lets nothing into the main branch that a second person did not approve, administrators included, and a library is not started where it cannot.
 - **Each Mac** uses a version only when its first version is the one it was given; its mark is signed with the approval key of someone who could approve when it was made; the signature is for its number; it follows the last good version in a straight line; its approver wrote none of it; it is in the main branch; and it holds only what a library may, within the approver's part. Mesa checks the signature itself (`rust/mesa-core/src/library/signature.rs`): only an SSH key that needs a touch counts, and only when the signature says there was one. A check that cannot decide refuses.
 - A version that fails is skipped, the last good one stays, and a later good one covers it. Three things cannot be covered, as the commit stays in the line after the last good version: a merge commit, an author nobody can place, and an author who is not one of the library's people. Mesa never merges such a change. When someone does it outside Mesa, the company sends a new invitation from a good version.
+- Marks of a kind are numbered without a gap, and one after a gap waits. So nobody adds one behind another, or jumps to a last number that no later one can follow. The Mac keeps the marks it has as they are, and takes nothing while one at the host does not arrive.
+- A library starts only at a commit that itself brings a list of people, and at the newest such commit: any other names people who may have been removed since.
 - A Skill may not grant itself tools, run a command as it loads, bring hooks, a plugin or a server, hide a file, or take the name of one Mesa ships.
 - A session or a bot may draft a proposal; a person sends it, and another person approves it.
 
 ### Taking back: one person
 
 - An approver or an admin takes a Skill, bot or note back alone. The mark `approved-<n>` then sits on the last good version's own commit, and its message names the item and an older approved version. It holds no text, so what comes back is byte for byte what was approved.
-- Main still has the text that was taken back. Each Mac holds the item at the older one until a version two people made changes it, and one person alone never brings a text back that was taken back (`library/ledger.rs`).
+- Main still has the text that was taken back. Each Mac holds the item at the older one until two people have changed every file of it that was taken back: an approver sees only what a change does to main, not what was there before. One person alone never brings a text back that was taken back (`library/ledger.rs`).
 
 ### Roles: one person, in marks of their own
 
@@ -35,20 +37,22 @@ A company wants its people to share Skills, bots and notes and to improve them f
 - An admin adds people and makes approvers and admins alone. The host asks two people for everything on main, so roles are not kept there: the first version holds the first list in the file `people`, which no later version may change, and each change of roles is a signed tag `roles-<n>` on the first version.
 - **Such a mark can hold nothing but roles.** It has no files. Its message is the mark it follows, the newest version when it was made, and the whole new list of people, and one line that is anything else refuses it all.
 - Each Mac takes it only when its signer had the right to every line that changed (`library/role_change.rs`). Nobody changes their own role. Everyone may replace their own key.
-- It holds for the versions after the one it names. So what someone approved before they were removed stays, and nothing they sign later counts, under an unused older number either.
+- It holds for the versions after the one it names. So what someone approved before they were removed stays, and nothing they sign later counts, under an unused older number either. One that names a version that is not there holds from the change before it.
 - The host's part: only admins and the owner may make `roles-*` tags, only approvers `approved-*` tags, and nobody moves or deletes one. Its limit by folder is a help and not the lock: on GitHub a change to a folder whose only code owner wrote it merged with the approval of someone who does not own the folder.
 - The owner and every admin are told at once in the Inbox of each change of roles, with who made it. Where Mesa cannot tell who is signed in, it tells them too.
 - **A role does not hide anything.** Whoever can open the library can read all of it. What only some may see needs a library of its own.
 
 ### The owner
 
-- Handing on takes two marks: the owner offers it to an admin, and that admin accepts, by which the old owner becomes an admin.
-- When the owner has left or lost their key, the company starts the library again: a new first version with a new list of people, and a new invitation that each person agrees to once (with device management, a new start in the managed config). No Mac asks the host who runs the company's account. GitHub can probably say so for an organisation; Bitbucket's documents do not say that a member may ask; and it would be a way in for a stolen account.
+- Handing on takes two marks: the owner offers it to an admin, and that admin accepts, by which the old owner becomes an admin and every other offer ends.
+- When the owner has left or lost their key, the company starts the library again: a new first version with a new list of people, in the same repository, and a new invitation that each person agrees to once (with device management, a new start in the managed config). No Mac asks the host who runs the company's account. GitHub can probably say so for an organisation; Bitbucket's documents do not say that a member may ask; and it would be a way in for a stolen account.
 - Such an invitation is the one worth forging. Mesa shows it unlike a first one: it names the library the person is in, its owner now and the new one, says that it cannot check who sent it, and goes on only when the new owner's name is typed.
 
 ### What is left open
 
 - **One admin can add a second account of their own, which then approves that admin's changes.** The notice to the owner and the admins is what stands against it, and it comes no earlier than the change could. Refusing an approval by someone the author added would not close it, as the author's name on a commit can be forged.
+- An admin can also give an approver a new key, their own, and sign as that person. It is the same power, and is told the same way.
+- A Mac that joins later sees only what the host shows it. A host that hides the newest marks shows it an older library, with the people of then.
 - The start with one person is safe: the owner makes admins and approvers alone, and a Skill, bot or note still needs a second person. The owner's account without their key changes nothing on a Mac; with the key it is everything.
 
 ## Consequences

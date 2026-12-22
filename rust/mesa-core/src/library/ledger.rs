@@ -30,6 +30,14 @@ fn of<'a>(tree: &'a [Entry], name: &str) -> Vec<&'a Entry> {
     tree.iter().filter(|e| item(&e.path) == name).collect()
 }
 
+/// Whether `now` has a file of the item `name` as `bad` has it and `good` has not, or lacks one so.
+fn left(bad: &[Entry], good: &[Entry], now: &[Entry], name: &str) -> bool {
+    let [bad, good, now] = [bad, good, now].map(|tree| of(tree, name));
+    let at = |tree: &[&Entry], path: &str| tree.iter().find(|e| e.path == path).copied().cloned();
+    let mut paths = bad.iter().chain(&good).map(|e| &e.path);
+    paths.any(|p| at(&bad, p) != at(&good, p) && at(&now, p) == at(&bad, p))
+}
+
 impl Ledger {
     pub fn start(number: u32, commit: &str) -> Ledger {
         Ledger {
@@ -49,8 +57,9 @@ impl Ledger {
         Ok(tree)
     }
 
-    /// The version `number` at `commit`, which two people made of the one at `last`: what it changes
-    /// is held no longer, and is offered again if it had been taken back.
+    /// The version `number` at `commit`, which two people made of the one at `last`: an item is held
+    /// no longer when nothing of what was taken back is left in it, and a text approved again may be
+    /// gone back to.
     pub fn approved(
         mut self,
         repo: &Repo,
@@ -58,8 +67,16 @@ impl Ledger {
         (number, commit): (u32, &str),
     ) -> Result<Ledger, String> {
         let (before, after) = (repo.tree(last)?, repo.tree(commit)?);
-        self.held
-            .retain(|name, _| of(&before, name) == of(&after, name));
+        // An approver sees only what a change does to main: what main still has of a text that was
+        // taken back stays away until they change that too.
+        for (name, older) in std::mem::take(&mut self.held) {
+            let held = repo.tree(&older)?;
+            for (_, bad) in self.withdrawn.iter().filter(|(n, _)| *n == name) {
+                if left(&repo.tree(bad)?, &held, &after, &name) {
+                    self.held.insert(name.clone(), older.clone());
+                }
+            }
+        }
         let mut withdrawn = Vec::new();
         for (name, bad) in self.withdrawn {
             let new = of(&after, &name);
