@@ -39,6 +39,7 @@ export { daysSince, relativeAgo, shortAgo, timeAgo } from './lib/ago.js';
 export * from './lib/format.js';
 export { wordSlug } from './lib/slug.js';
 export { localClock, localDay, validLocalDay } from './lib/time.js';
+export { isLibraryInvitation } from './library/link.js';
 export { answerParts } from './logs/answer.js';
 export {
   cloudCopyText,

@@ -5623,6 +5623,18 @@
         "at": {
           "type": "string",
           "description": "Take the text of this earlier version, to ask for it back"
+        },
+        "file": {
+          "type": "string",
+          "description": "The file of your copy that --text replaces, such as SKILL.md"
+        },
+        "text": {
+          "type": "string",
+          "description": "That file's whole new text"
+        },
+        "seen": {
+          "type": "string",
+          "description": "The id that mesa library diff --to-use shows, to use exactly what you read"
         }
       },
       "example": "mesa library change tide-check"
@@ -5633,7 +5645,12 @@
       "args": [
         "skill"
       ],
-      "flags": {},
+      "flags": {
+        "to-use": {
+          "type": "boolean",
+          "description": "Compare with the text this Mac uses, to use yours and not to send it"
+        }
+      },
       "example": "mesa library diff tide-check"
     },
     {

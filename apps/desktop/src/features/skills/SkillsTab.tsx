@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { warningOf } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
+import { CompanySkillPanel } from '@/features/library/CompanySkillPanel';
+import { CompanySkillsPanel } from '@/features/library/CompanySkillsPanel';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
@@ -29,6 +31,9 @@ export function SkillsTab(props: {
   const skills = useCommand('skills.list', { project: props.project });
   const config = useCommand('config.get');
   const projects = useCommand('projects.list');
+  const status = useCommand('library.status');
+  const library = status.data?.joined ? status.data : undefined;
+  const refreshLibrary = () => Promise.all([status.refresh(), skills.refresh()]);
   const run = useRun();
   const { acting, act } = useAct();
   const [tab, setTab] = useState<SkillTab>('all');
@@ -58,6 +63,20 @@ export function SkillsTab(props: {
       if (!synced) return undefined;
       return warningOf(synced);
     });
+  if (selected?.source === 'company' && library)
+    return (
+      <section data-testid="skills-workspace">
+        <CompanySkillPanel
+          library={library}
+          project={props.project}
+          row={selected}
+          editor={config.data?.editor ?? DEFAULT_EDITOR}
+          onBack={() => setPicked(undefined)}
+          onChanged={refreshLibrary}
+          onDirtyChange={props.onDirtyChange}
+        />
+      </section>
+    );
   if (selected) {
     const inProfile = config.data?.skills.includes(selected.name);
     const inProject = projects.data
@@ -134,22 +153,24 @@ export function SkillsTab(props: {
       <div className="flex flex-wrap items-center gap-2">
         <fieldset className="flex flex-wrap gap-1">
           <legend className="sr-only">Skill scope</legend>
-          {SKILL_TABS.filter((name) => name === 'all' || inTab(cards, name).length > 0).map(
-            (name) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={tab === name}
-                className={cn(
-                  'rounded-full px-3 py-1 text-sm capitalize text-muted-foreground hover:text-foreground',
-                  'aria-pressed:bg-accent aria-pressed:text-foreground',
-                )}
-                onClick={() => setTab(name)}
-              >
-                {name} ({inTab(cards, name).length})
-              </button>
-            ),
-          )}
+          {SKILL_TABS.filter(
+            (name) =>
+              name === 'all' ||
+              (name === 'company' ? library !== undefined : inTab(cards, name).length > 0),
+          ).map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={tab === name}
+              className={cn(
+                'rounded-full px-3 py-1 text-sm capitalize text-muted-foreground hover:text-foreground',
+                'aria-pressed:bg-accent aria-pressed:text-foreground',
+              )}
+              onClick={() => setTab(name)}
+            >
+              {name === 'company' ? library?.name : name} ({inTab(cards, name).length})
+            </button>
+          ))}
         </fieldset>
         <span className="ml-auto flex gap-2">
           <Button size="sm" variant="ghost" onClick={props.onAgentSettings}>
@@ -172,15 +193,26 @@ export function SkillsTab(props: {
           </Button>
         </span>
       </div>
-      <Muted size="xs">
-        Invoke an enabled skill from the session terminal with your agent's command.
-      </Muted>
-      <div className="grid gap-3 md:grid-cols-2">
-        {visible.map((row) => (
-          <SkillCard key={row.id} row={row} onOpen={() => setPicked(row.id)} />
-        ))}
-      </div>
-      {visible.length === 0 && <Muted>No skills found.</Muted>}
+      {tab === 'company' && library ? (
+        <CompanySkillsPanel
+          library={library}
+          rows={visible}
+          onOpen={setPicked}
+          onChanged={refreshLibrary}
+        />
+      ) : (
+        <>
+          <Muted size="xs">
+            Invoke an enabled skill from the session terminal with your agent's command.
+          </Muted>
+          <div className="grid gap-3 md:grid-cols-2">
+            {visible.map((row) => (
+              <SkillCard key={row.id} row={row} onOpen={() => setPicked(row.id)} />
+            ))}
+          </div>
+          {visible.length === 0 && <Muted>No skills found.</Muted>}
+        </>
+      )}
     </section>
   );
 }

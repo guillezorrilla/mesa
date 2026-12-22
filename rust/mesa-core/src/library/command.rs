@@ -176,6 +176,11 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
     data["joined"] = json!(true);
     data["skills"] = json!(skills);
     data["drafts"] = json!(drafts);
+    data["rulesPage"] = json!(
+        crate::library::host::place(&state.url)
+            .ok()
+            .map(|at| at.rules_page())
+    );
     let v = &state.version;
     let mut lines = vec![format!("{}: version {}, {}", state.name, v.number, v.title)];
     lines.extend(skills.iter().map(|s| {
