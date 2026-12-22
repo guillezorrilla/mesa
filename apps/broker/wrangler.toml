@@ -10,6 +10,8 @@ compatibility_date = "2026-09-01"
 # A variable set in the dashboard outlives a deploy, so SHARING=off stays off.
 keep_vars = true
 
+# A broker of your own: take out workers_dev, [[routes]] and [vars] here, which name Mesa's addresses, or
+# your vendors send people to Mesa's broker (docs/broker.md).
 # The broker's two addresses (docs/broker.md). The first is the old one, on workers.dev, in every Mesa
 # released so far and in every phone paired with one: naming a route turns it off unless this says true.
 workers_dev = true

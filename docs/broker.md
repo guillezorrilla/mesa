@@ -21,7 +21,7 @@ To undo step 1 before step 3: remove `broker.mesaai.dev` under the Worker's Sett
 
 ## The callback at each vendor
 
-A vendor sends a person back only to an address registered with it. The Broker decides which, for every app old and new: `<SOURCE>_CALLBACK` in `wrangler.toml`. All five name the old address. So an app can use either address with no change at a vendor, and there is no hurry with this list. A Broker without the variable, such as a self-hosted one, uses the address it was asked at.
+A vendor sends a person back only to an address registered with it. The Broker decides which, for every app old and new: `<SOURCE>_CALLBACK` in `wrangler.toml`. All five name the old address. So an app can use either address with no change at a vendor, and there is no hurry with this list. A Broker without the variable uses the address it was asked at.
 
 For the owner, one at a time. Add, never replace, and keep the old one first:
 
@@ -42,6 +42,10 @@ Then, for each vendor that has both:
 Someone who is between the sign-in page and Mesa at that moment may have to sign in again. Where a vendor takes only one, leave it at the old address: nothing is lost.
 
 At Atlassian and Notion the privacy link can become `https://mesaai.dev/privacy`; the Broker's own `/privacy` leads there.
+
+## A Broker of your own
+
+`wrangler.toml` names Mesa's addresses. Before you deploy it to another account, take out `workers_dev`, `[[routes]]` and `[vars]`, and put in your own database ids. With the callbacks left in, your vendors would be told to send people to Mesa's Broker, and refuse. `/privacy` leads to Mesa's policy; if your vendor apps are open to others, give them a policy of your own.
 
 ## A Broker on this Mac
 
