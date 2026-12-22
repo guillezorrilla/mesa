@@ -1,4 +1,5 @@
 import type { MovePlan, ProfileRow, ProjectRow } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { Input } from '@/components/ui/input';
@@ -32,8 +33,11 @@ export function ChooseStep(props: {
             placeholder="Find a project"
             value={find}
             onChange={(event) => setFind(event.target.value)}
-            // Enter would go on to the next step.
-            onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+            onKeyDown={(event) => {
+              // Enter would go on to the next step.
+              if (event.key === 'Enter') event.preventDefault();
+              if (event.key === 'Escape') setFind('');
+            }}
           />
         )}
         {shown.length > 0 ? (
@@ -47,6 +51,11 @@ export function ChooseStep(props: {
           />
         ) : (
           <Muted>{wanted ? 'No project has that name.' : 'This profile has no projects.'}</Muted>
+        )}
+        {wanted && draft.projects.length > 0 && (
+          <Muted size="xs" role="status">
+            {counted(draft.projects.length, 'project')} ticked in all.
+          </Muted>
         )}
       </div>
       <div className="space-y-2">

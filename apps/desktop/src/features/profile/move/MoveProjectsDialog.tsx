@@ -3,6 +3,7 @@ import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
 import { Muted } from '@/components/Muted';
+import { RetryAlert } from '@/components/RetryAlert';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/useAct';
 import { useCall, useCommand } from '@/lib/useCommand';
@@ -30,7 +31,7 @@ export function MoveProjectsDialog(props: {
 }) {
   const projects = useCommand('projects.list');
   const moves = useCommand('moves.list');
-  const { profiles, switchTo } = useProfiles();
+  const { profiles, error: unlisted, refresh: relist, switchTo } = useProfiles();
   const others = profiles?.filter((profile) => !profile.current);
   const draft = useMoveDraft(
     props.chosen,
@@ -93,6 +94,7 @@ export function MoveProjectsDialog(props: {
     }
   };
 
+  const unread = projects.error ?? unlisted;
   const problem = failed ?? error;
   const alert = problem && (
     <p role="alert" className="break-words text-sm text-destructive">
@@ -105,8 +107,7 @@ export function MoveProjectsDialog(props: {
         copied={copied}
         onClose={done}
         onOpen={async () => {
-          await switchTo(copied.to);
-          props.onClose();
+          if (await switchTo(copied.to)) props.onClose();
         }}
       />
     );
@@ -182,6 +183,15 @@ export function MoveProjectsDialog(props: {
         />
         {projects.data && others ? (
           <ChooseStep projects={projects.data} profiles={others} draft={draft} plan={plan} />
+        ) : unread ? (
+          <RetryAlert
+            title="Your projects could not be read"
+            message={unread.message}
+            onRetry={() => {
+              void projects.refresh();
+              void relist();
+            }}
+          />
         ) : (
           <Muted role="status">Reading your projects...</Muted>
         )}

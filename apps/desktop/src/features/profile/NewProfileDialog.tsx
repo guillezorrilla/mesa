@@ -22,7 +22,7 @@ export function NewProfileDialog(props: {
   current: string;
   taken: string[];
   onCancel: () => void;
-  onCreated: (name: string) => Promise<void>;
+  onCreated: (name: string) => Promise<unknown>;
 }) {
   const [label, setLabel] = useState('');
   const [vaultKind, setVaultKind] = useState<'new' | 'existing'>('new');

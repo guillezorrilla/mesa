@@ -56,6 +56,12 @@ export function ActionDialog(props: {
           size ? WIDTH[size] : 'sm:max-w-md',
           split && 'gap-0 p-0',
         )}
+        // The first Escape in a search field empties it, as it does everywhere.
+        onEscapeKeyDown={(event) => {
+          const at = event.target;
+          if (at instanceof HTMLInputElement && at.type === 'search' && at.value)
+            event.preventDefault();
+        }}
         onCloseAutoFocus={
           props.returnFocus
             ? (event) => {

@@ -45,14 +45,15 @@ export function PickList(props: {
         </div>
       )}
       <ul aria-label={props.label} className="max-h-72 overflow-y-auto py-1">
-        {items.map(({ key, title, detail, hint, icon: Icon }) => (
+        {items.map(({ key, title, detail, hint, icon: Icon }, at) => (
           <li
             key={key}
             className="flex items-start pl-3 hover:bg-accent/50 has-[:focus-visible]:bg-accent/50"
           >
             <Checkbox
               id={`${id}-${key}`}
-              aria-describedby={detail && `${id}-${key}-why`}
+              // A key may hold a space, which would end the id here.
+              aria-describedby={detail && `${id}-why-${at}`}
               className={detail ? 'mt-2.5' : 'mt-2'}
               checked={picked.includes(key)}
               onCheckedChange={() =>
@@ -76,7 +77,7 @@ export function PickList(props: {
                 <span className="block truncate">{title}</span>
                 {detail && (
                   <span
-                    id={`${id}-${key}-why`}
+                    id={`${id}-why-${at}`}
                     className="block break-words text-xs text-muted-foreground"
                   >
                     {detail}

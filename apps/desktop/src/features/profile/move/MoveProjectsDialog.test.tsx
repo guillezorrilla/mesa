@@ -59,12 +59,17 @@ async function render(
     moves?: ProjectMove[];
     folder?: string;
     copy?: () => unknown;
+    use?: () => unknown;
+    unread?: () => boolean;
   } = {},
 ) {
   const finished = () => calls.some((args) => args.includes('finish'));
   const { bridge, calls } = fakeBridge({
     projects: () =>
-      envelope(PROJECTS.filter((project) => !(finished() && project.name === more.gone))),
+      more.unread?.()
+        ? failure('the list is damaged')
+        : envelope(PROJECTS.filter((project) => !(finished() && project.name === more.gone))),
+    'profile use': () => more.use?.() ?? envelope({}),
     'profile list': () =>
       envelope([
         profileRow('default', { current: true, app: true }),
@@ -336,4 +341,28 @@ test('a copy that fails says why and can be tried again', async () => {
   await click(one('move-copy'));
   expect(runs()).toHaveLength(2);
   expect(one('move-keep')).toBeDefined();
+});
+
+test('a profile that does not open leaves the last step where it is', async () => {
+  const { one, said } = await render({ chosen: first, use: () => failure('it is locked') });
+  await choose(byId('move-to'), 'studio');
+  await settled();
+  await click(one('move-next'));
+  await settled();
+  await click(one('move-copy'));
+  await click(one('move-open-profile'));
+  expect(said).toEqual([]);
+  expect(one('move-finish')).toBeDefined();
+});
+
+test('projects that cannot be read are said, and can be read again', async () => {
+  let unread = true;
+  await render({ unread: () => unread });
+  expect(words()).toContain('the list is damaged');
+  unread = false;
+  const retry = [...document.querySelectorAll('button')].find((own) =>
+    own.textContent?.includes('Retry'),
+  );
+  await click(retry);
+  expect(byId('move-project-all')).toBeDefined();
 });

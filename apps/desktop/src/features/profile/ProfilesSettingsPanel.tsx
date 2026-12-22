@@ -63,7 +63,7 @@ function ProfileSetting(props: {
   profile: ProfileRow;
   taken: string[];
   onChanged: () => Promise<void>;
-  onRenamedCurrent: (name: string) => Promise<void>;
+  onRenamedCurrent: (name: string) => Promise<unknown>;
 }) {
   const { profile } = props;
   const [editing, setEditing] = useState<'rename' | 'remove'>();

@@ -78,9 +78,10 @@ export function CheckStep(props: {
           data-testid="move-company"
           className="rounded-lg bg-state-waiting/10 px-3 py-2.5 text-xs leading-5"
         >
-          <span className="font-medium">Your company sees the activity in {name}</span>: which
-          projects came, sessions, stopped commands and cost. Never your conversations or what your
-          notes say. Older activity is held back until you send it in Settings &gt; Organization.
+          <span className="font-medium">Your company sees the activity in {name}</span>: project
+          names, sessions with their folder and branch, Mesa commands, decisions, cost, and who did
+          it. Never your conversations or what your notes say. Older activity is held back until you
+          send it in Settings &gt; Organization.
           {plan.wholeVault && (
             <span className="block font-medium">
               Your personal notes are copied there too. Mesa does not send them to your company.
