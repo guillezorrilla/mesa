@@ -32,10 +32,10 @@ Change an address in this order, so that no link breaks between two steps:
 
 1. Connect the new address to the Pages project. It serves the site and changes nothing else.
 2. Deploy the Broker that lets both addresses read a share (`pnpm -C apps/broker run deploy`). Check each: `curl -s -o /dev/null -D - -H 'origin: https://mesaai.dev' <Broker>/shares/AAAAAAAAAAAAAAAAAAAAAA` answers 404 with `access-control-allow-origin: https://mesaai.dev`, and the same for the other.
-3. Merge the site. Its pages work at both addresses with the Broker of before and after.
+3. Merge the site. Links with the old address work with the Broker of before and after. One with the new address opens only once step 2 is done, so nobody makes one earlier, a build from `main` included.
 4. Release the app. Only now does it make links with the new address.
 
-**A bucket set up before** lets only `https://mesa-hq.pages.dev` read it. A new link into it opens at mesaai.dev, finds the bucket closed to that page, and goes on at the old address by itself, with the same link. To open it at mesaai.dev, add that origin to the bucket's browser rule; `mesa share store test` passes with either. At Backblaze B2 the console's rule takes one origin, and Mesa gives it `https://mesaai.dev`.
+**A bucket set up before** lets only `https://mesa-hq.pages.dev` read it. A new link into it opens at mesaai.dev, finds the bucket closed to that page, and goes on at the old address by itself, with the same link. If the bucket does not answer there either, the page offers mesaai.dev again. So the old address must serve `/b` itself: a redirect from it would go round. To open it at mesaai.dev, add that origin to the bucket's browser rule; `mesa share store test` passes with either. At Backblaze B2 the console's rule takes one origin, and Mesa gives it `https://mesaai.dev`.
 
 **An older Mesa** reads no link with the new address. The page gives the app's own form of the link, `mesa://share/...`, which has no address in it, and says to update a Mesa that cannot open shared sessions.
 

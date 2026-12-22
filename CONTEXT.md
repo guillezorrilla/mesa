@@ -872,7 +872,7 @@ Not: vault, backup, Mailbox.
 
 ## Share link
 
-The address that opens a Share in a browser, with the key after the `#`, a part the browser does not send to a server. Whoever has the link can read the Share, unless it is for the people of one company alone, and nobody can take back what was already opened. In Mesa's own store it has two forms and no other: the page's, `https://mesaai.dev/s/<id>#<key>`, and the app's, `mesa://share/<id>#<key>`, which opens the Share in Mesa and starts nothing until the person does. Neither names a store. One in a person's own bucket is `https://mesaai.dev/b#<key>.<address>` or `mesa://bucket#<key>.<address>`, the address being the bucket's signed URL: Mesa shows its host and asks nothing there before the person agrees to it. ADR-0041.
+The address that opens a Share in a browser, with the key after the `#`, a part the browser does not send to a server. Whoever has the link can read the Share, unless it is for the people of one company alone, and nobody can take back what was already opened. In Mesa's own store it has two forms and no other: the page's, `https://mesaai.dev/s/<id>#<key>`, and the app's, `mesa://share/<id>#<key>`, which opens the Share in Mesa and starts nothing until the person does. Neither names a store. The site's address from before, `https://mesa-hq.pages.dev`, counts as `https://mesaai.dev` in a link. One in a person's own bucket is `https://mesaai.dev/b#<key>.<address>` or `mesa://bucket#<key>.<address>`, the address being the bucket's signed URL: Mesa shows its host and asks nothing there before the person agrees to it. ADR-0041.
 Not: session link (`mesa://session/<id>`, which opens the session itself in Mesa).
 
 ## Company library

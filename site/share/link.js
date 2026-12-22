@@ -63,11 +63,15 @@ export function shareAt({ pathname, search, hash }) {
 }
 
 /**
- * This page at the site's address from before, for a bucket that does not answer it here: one set up
- * then lets only that address read it.
+ * This page at the site's other address, for a bucket that does not answer it here. One set up before
+ * mesaai.dev lets only the address from before read it, so the page goes there by `itself`. Back is for
+ * the person to choose, for a bucket that names mesaai.dev alone and was away for a moment.
  */
-export const before = ({ origin, pathname, hash }) =>
-  origin === SITE && pathname === '/b' ? `${BEFORE}/b${hash}` : undefined;
+export function elsewhere({ origin, pathname, hash }) {
+  if (pathname !== '/b') return undefined;
+  if (origin === SITE) return { itself: true, url: `${BEFORE}/b${hash}` };
+  return origin === BEFORE ? { itself: false, url: `${SITE}/b${hash}` } : undefined;
+}
 
 /** Where a report goes. */
 export const REPORTS = `${STORE}/feedback`;

@@ -167,16 +167,23 @@ test('an address is a whole share link or none', async () => {
 });
 
 test("a bucket that does not name this page's address is read at the one from before, once", async () => {
-  const { before } = await load('link.js');
+  const { elsewhere } = await load('link.js');
   const { fetched, Unreached } = await load('open.js');
   const away = fetched({ fetch: 'x', host: 'tides.example.com' }, () =>
     Promise.reject(new Error()),
   );
   await expect(away).rejects.toBeInstanceOf(Unreached);
   const { pathname, hash } = own(SIGNED());
-  const at = (origin: string, path = pathname) => before({ origin, pathname: path, hash });
-  expect(at('https://mesaai.dev')).toBe(`https://mesa-hq.pages.dev/b${hash}`);
-  expect(at('https://mesa-hq.pages.dev')).toBeUndefined();
+  const at = (origin: string, path = pathname) => elsewhere({ origin, pathname: path, hash });
+  expect(at('https://mesaai.dev')).toEqual({
+    itself: true,
+    url: `https://mesa-hq.pages.dev/b${hash}`,
+  });
+  // Never back by itself, which would go round.
+  expect(at('https://mesa-hq.pages.dev')).toEqual({
+    itself: false,
+    url: `https://mesaai.dev/b${hash}`,
+  });
   expect(at('http://localhost:8788')).toBeUndefined();
   expect(at('https://mesaai.dev', `/s/${ID}`)).toBeUndefined();
 });

@@ -12,6 +12,7 @@ use super::setup::Provider;
 use super::sigv4::Keys;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::shared::http::Binary;
 
 const TIDES: &[u8] = b"A test of Mesa's share store. It is safe to delete.";
 
@@ -42,14 +43,15 @@ pub(super) fn checks(
         Ok(answer) if answer.status == 200 && answer.body == TIDES => {
             // In a bucket from before mesaai.dev the page's first address alone may read, and the page
             // goes back there by itself (site/share/page.js).
-            let page = SITES.iter().find(|site| {
-                let answer = asked_from(site, "GET", &address.url, &address.host, None);
-                let allowed = answer
-                    .ok()
-                    .and_then(|a| a.header("access-control-allow-origin"));
-                allowed.is_some_and(|allowed| allowed == "*" || allowed == **site)
-            });
-            let page = page.map(|_| ());
+            let lets = |answer: &Binary, site: &str| {
+                let allowed = answer.header("access-control-allow-origin");
+                allowed.is_some_and(|allowed| allowed == "*" || allowed == site)
+            };
+            let [now, before] = SITES;
+            let page = lets(&answer, now)
+                || asked_from(before, "GET", &address.url, &address.host, None)
+                    .is_ok_and(|answer| lets(&answer, before));
+            let page = page.then_some(());
             let message = "the bucket does not let Mesa's page read it: add the CORS rule below";
             (Ok(()), page.ok_or_else(|| bad("cors", message.to_owned())))
         }
