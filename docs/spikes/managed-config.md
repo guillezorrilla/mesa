@@ -271,6 +271,8 @@ Any of them in the file makes it invalid, with "may not be managed". Moving one 
 | `headless.enabled` | `false`: Mesa starts no agent by itself (auto-name, git text, vault capture, Logs Ask). |
 | `sharing.audience: company`, `sharing.companyKeys` | Every new share is for the company only. See Shares. |
 | `signIn.required`, `.provider`, `.companies`, `.offlineGraceHours`, `.issuer`, `.clientId`, `.clientSecret`, `.port` | Company sign-in, #1516. `provider` is `google`, `microsoft` or `oidc`. `companies` is a list: Google's `hd`, Microsoft's `tid`. `offlineGraceHours` is 1 to 720, and 72 when absent. `issuer` and `clientId` are needed for `oidc`; for the other two Mesa ships its own client, and a company may put its own here. `clientSecret` is for its own client at Google, and is never printed; `port` fixes the port of the address a sign-in comes back to, 1024 to 65535. `google` and `microsoft` need `companies`. [docs/company-sign-in.md](../company-sign-in.md) says how to use them. |
+| `library.enabled` | `false`: no Company library is used, joined or started, and the Skills of one that is joined are off, from the app's next look for an agent that Mesa did not start. |
+| `library.invitation`, `library.profiles` | The company's library, as the invitation `mesa library invite` gives, and the profiles that are in it. See below. |
 | `audit.sink`, `audit.profiles`, `audit.projects` | Where the records go, and which ones. See below. |
 
 `slack.enabled`, `bots.enabled`, `logs.cloud`, `sources.allowed`, `forges.enabled`, `tools.install` and `headless.enabled` were in no issue. Without them "turn off what leaves" would miss much of what Mesa sends today.
@@ -286,6 +288,16 @@ Decided by the owner on 2026-12-21: **only work records, never a personal profil
 - `default` is the name of everyone's first profile. A company that lists it gets whatever the person does there, so the administrator's page says to choose another name and have people make that profile.
 - A person's own `mesa audit export` stays possible for any profile. It writes to a folder they choose and sends nothing. The sink keeps a cursor of its own, so such an export never makes the sink skip a line.
 - The sink goes by the profile written in each record and not by the vault it was read from, since two profiles can name one vault.
+
+### The company's library
+
+- `library.invitation` names the repository and the first version. Which way its changes are approved follows from that version (ADR-0042). It is no secret and gives no access: each person still signs in at the host.
+- `library.profiles` lists the profiles that are in it, as `audit.profiles` does, so a company's Skills reach no personal profile by themselves. An invitation without it is an invalid file.
+- A listed profile joins by itself at the app's next look, within five minutes, or beside the next session's start. The Inbox says so once. Its person cannot leave it, and can still switch one Skill off.
+- No profile on the Mac may join another library or start one. A profile that is not listed keeps one it joined before, and may join the company's by hand.
+- With another invitation in the file, a listed profile goes over to it by itself. That is how a company gets a new start when the owner of a signed library is lost, or when someone took the repository over. Until it can be joined the Mac keeps the version it has and takes nothing new from the old one.
+- Why a profile is not in it yet shows in `mesa library status`, `mesa doctor` and Settings. When no profile on the Mac has a listed name, `doctor` says so.
+- **What this trusts:** whoever writes the managed config decides whose instructions reach the agents on every Mac.
 
 ### How the person's value gets into the file
 
@@ -323,6 +335,7 @@ From the code on main at 3b7d26b5.
 | Cloud Logs | Google Cloud, through `gcloud` and two APIs | `logs/` | `logs.cloud: false`; `logs.gcp` |
 | Pull requests and builds | GitHub, Bitbucket and Jira, through `gh` and `twg` | `prs/`, `pr_events/`, `automations/forges.rs`, `bots/advisor/`, `sessions/board/look.rs`, `doctor/run.rs`, `git/` | `forges.enabled: false`, in all of them |
 | `git` fetch, pull, push and clone | the project's remotes | `git/sync.rs`, `projects/clone.rs`, `worktrees/fetch.rs`, `create.rs` and `apply.rs`, `prs/review_start.rs` | `worktrees.fetch` for the fetch before a new worktree; `forges.enabled: false` for a review's. **The rest has no key**: they are acts of the person on a remote the project already has, and the company controls the remote. |
+| The Company library | its repository, at GitHub or Bitbucket | `library/` | `library.enabled: false`; `library.invitation` names the one it may be |
 | Installing a missing tool | Homebrew, through `brew install`, on a click or `mesa doctor install` | `doctor/run.rs` | `tools.install: false` |
 | Agent runs Mesa starts by itself | the agent's provider | `sessions/native/auto_name.rs`, `sessions/run/skill.rs` | `headless.enabled: false`; `vaultCapture`; `agents.allowed` |
 | Bots and automations, which start agents | the agent's provider | `bots/`, `automations/` | `bots.enabled: false`; `agents.allowed` |

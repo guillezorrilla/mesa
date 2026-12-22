@@ -21,7 +21,7 @@ export function LibrarySettingsPanel() {
         ) : library ? (
           <JoinedLibraryRows library={library} onChanged={status.refresh} />
         ) : (
-          <NoLibrary onChanged={status.refresh} />
+          <NoLibrary decided={status.data} onChanged={status.refresh} />
         )}
       </SettingSection>
       {library && library.drafts.length > 0 && (

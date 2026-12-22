@@ -150,6 +150,12 @@ fn only() -> Vec<(&'static str, S)> {
                 5,
             ),
         ),
+        ("library.enabled", Bool),
+        (
+            "library.invitation",
+            Pattern(is_invitation, "must be an invitation Mesa made"),
+        ),
+        ("library.profiles", names()),
         ("signIn.required", Bool),
         ("signIn.provider", Enum(&["google", "microsoft", "oidc"])),
         ("signIn.companies", names()),
@@ -186,6 +192,10 @@ fn is_https(text: &str) -> bool {
             && url.username().is_empty()
             && url.password().is_none()
     })
+}
+
+fn is_invitation(text: &str) -> bool {
+    crate::library::invitation::Invitation::read(text).is_ok()
 }
 
 fn is_company_key(text: &str) -> bool {
@@ -292,6 +302,9 @@ fn together(managed: &Managed) -> Result<(), String> {
     let audience = set("sharing.audience");
     need(audience, "sharing.companyKeys", "sharing.audience")?;
     need(set("audit.sink"), "audit.profiles", "audit.sink")?;
+    // Without a profile nobody would be in it, and nothing would say so.
+    let library = set("library.invitation");
+    need(library, "library.profiles", "library.invitation")?;
     let required = managed.only("signIn.required") == true;
     need(required, "signIn.provider", "signIn.required")?;
     let secret = set("signIn.clientSecret");

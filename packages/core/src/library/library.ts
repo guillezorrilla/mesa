@@ -22,10 +22,18 @@ export type OwnCopy = {
   path: string;
 };
 
+/** What the company's Managed config decides of a profile's library. */
+export type LibraryDecided = {
+  /** That there is none, or which one this profile or another of the Mac is in. */
+  company?: 'off' | 'this-profile' | 'other-profile';
+  /** Why this profile is not in the library its company names yet. */
+  waiting?: string;
+};
+
 /** The Company library of the profile (CONTEXT.md), as `mesa library status` answers. */
 export type CompanyLibrary =
-  | { joined: false }
-  | {
+  | ({ joined: false } & LibraryDecided)
+  | (LibraryDecided & {
       joined: true;
       name: string;
       url: string;
@@ -64,7 +72,7 @@ export type CompanyLibrary =
       checkedAt: string;
       /** Why the last look could not reach the repository. */
       problem?: string;
-    };
+    });
 
 /** A library this profile is in. */
 export type JoinedLibrary = Extract<CompanyLibrary, { joined: true }>;

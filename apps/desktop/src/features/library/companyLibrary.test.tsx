@@ -201,6 +201,33 @@ test('a library is started at Bitbucket, which says what a person has to set the
   expect(text()).toContain('Give them access on Bitbucket');
 });
 
+test('what the company decides of the library is shown and not offered', async () => {
+  const shown = async (status: object) => {
+    const { bridge } = fakeBridge({ 'library status': () => envelope(status) });
+    await renderWithMesa(<LibrarySettingsPanel />, bridge);
+  };
+  await shown({ joined: false, company: 'off' });
+  // A section without a row hides itself.
+  const rows = () => document.querySelectorAll('#settings-library [data-setting-row]').length;
+  expect(rows()).toBe(1);
+  expect(text()).toContain('Shared skills are off');
+  expect(text()).not.toContain('Start a library');
+
+  await shown({ joined: false, company: 'this-profile', waiting: 'Sign in to GitHub first.' });
+  expect(rows()).toBe(1);
+  expect(text()).toContain("not in your company's library yet");
+  expect(text()).toContain('Sign in to GitHub first.');
+  expect(text()).not.toContain('Join your company');
+
+  await shown({ joined: false, company: 'other-profile' });
+  expect(text()).toContain('Join your company');
+  expect(text()).not.toContain('Start a library');
+
+  await shown({ ...library, company: 'this-profile' });
+  expect(text()).toContain('Your company put this profile in its library');
+  expect(text()).not.toContain('Leave...');
+});
+
 test('a copy a session wrote is read before it is used', async () => {
   const { bridge, calls } = fakeBridge({
     'library status': () =>

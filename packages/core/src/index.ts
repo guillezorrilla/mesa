@@ -99,6 +99,7 @@ export * from './lib/result.js';
 export type {
   CompanyLibrary,
   JoinedLibrary,
+  LibraryDecided,
   LibraryFileChange,
   LibraryHost,
   LibraryInvitation,

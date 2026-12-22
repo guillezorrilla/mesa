@@ -23,16 +23,31 @@ const MEANS: &str = "Joining lets this library's approvers send instructions to 
 /// `mesa library join`: without `--yes`, only what joining means.
 pub fn join(call: &Call, link: &str) -> Result<(Value, String), Failure> {
     let invitation = Invitation::read(link).map_err(Failure::usage)?;
-    enter(call, &invitation, call.values.given("yes"))
+    crate::library::company::may_join(&invitation)?;
+    let by = match call.values.given("yes") {
+        true => By::Person,
+        false => By::Looking,
+    };
+    enter(call, &invitation, by)
 }
 
-/// Into the library of `invitation` with `yes`; without it, only what that means.
-pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, String), Failure> {
+/// Who joins: nobody yet, a person who read what it means, or the company by its Managed config, which
+/// may put another library or another start in the place of what is there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum By {
+    Looking,
+    Person,
+    Company,
+}
+
+/// Into the library of `invitation`; for one who is looking, only what that means.
+pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, String), Failure> {
     let at = crate::library::host::place(&invitation.url).map_err(Failure::usage)?;
     let place = Place::here(call);
     let before = place.joined()?;
     if let Some(state) = &before
         && state.url != invitation.url
+        && by != By::Company
     {
         let message = format!(
             "this profile is in {}'s library, and an invitation to another repository cannot replace it",
@@ -43,7 +58,9 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
     // Looked at in a folder of its own, so an invitation that fails leaves what is there.
     let trial = place.trial();
     // The same library again goes on from the version this Mac has.
-    let same = before.as_ref().filter(|s| s.start == invitation.start);
+    let same = before
+        .as_ref()
+        .filter(|s| s.start == invitation.start && s.url == invitation.url);
     let last = same.map(|s| s.version.commit.as_str());
     let done = tried(&trial, invitation, last).and_then(|found| {
         let Tried {
@@ -65,14 +82,17 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
         let repository = format!("{}/{}", at.host.site(), at.repository());
         let skills = crate::library::content::skills(&good.files);
         let mut data = json!({
-            "joined": yes, "name": name, "url": invitation.url, "repository": repository,
+            "joined": by != By::Looking, "name": name, "url": invitation.url, "repository": repository,
             "profile": crate::profile::context::current(call), "version": good.number,
             "owner": signed.then_some(&owner), "admins": admins, "approvers": approvers, "skills": skills, "means": means, "way": way,
             "from": invitation.from,
         });
+        // The library before it, for the notice of a move nobody here asked for.
+        data["instead"] = json!(before.as_ref().map(|s| &s.name));
         let replaced = before.as_ref().filter(|s| s.start != invitation.start);
         if let Some(state) = replaced
             && !signed
+            && by != By::Company
         {
             let message = format!(
                 "this profile is in {}'s library already, from another start. If its people told you to join again, leave it first: mesa library leave",
@@ -103,17 +123,21 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
             warning.unwrap_or_default(),
             skills.join(", "),
         );
-        if !yes {
+        if by == By::Looking {
             let how = match replaced {
                 Some(_) => format!("--yes --new-owner {}", owner),
                 None => "--yes".into(),
             };
             return Ok((data, format!("{about}\nTo go on, run it again with {how}.")));
         }
-        if replaced.is_some() && call.values.value("new-owner") != Some(owner.as_str()) {
+        if by == By::Person && replaced.is_some() && call.values.value("new-owner") != Some(owner.as_str()) {
             let message = format!("{about}\nTo go on, name the new owner with --new-owner");
             return Err(Failure::usage(message));
         }
+        // What this person set stays with the library it was set for.
+        let before = before
+            .clone()
+            .filter(|s| s.url == invitation.url || s.start == invitation.start);
         let now = crate::shared::state::now_iso();
         let state = State {
             url: invitation.url.clone(),
@@ -134,6 +158,7 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
         };
         place.alone(|| {
             remove(&place.repo())?;
+            remove(&place.dir.join("waiting"))?;
             std::fs::rename(trial.repo(), place.repo())
                 .map_err(|e| Failure::internal(format!("the library's copy: {e}")))?;
             place.uses(&good)?;
@@ -141,7 +166,7 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
             place.save(&state)
         })??;
         data["state"] = json!(state);
-        crate::library::audit::done(call, "library.joined", &at.repository(), json!({"start": state.start}));
+        crate::library::audit::done(call, "library.joined", &at.repository(), json!({"start": state.start, "byCompany": by == By::Company}));
         Ok((data, format!("joined {about}")))
     });
     let _ = remove(&trial.dir);

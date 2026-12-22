@@ -32,6 +32,10 @@ The owner of the project decided this after the signed way was built. It wins ov
 - The app shows a refused version, and a missing approval rule, for as long as it is so, in Settings and in the company's tab of the Skills. An invitation that replaces a library's owner is refused in the app and typed in a terminal.
 - What a session wrote into an Own copy is shown whole before a person can use it, beside the text this Mac uses and not beside main, which may hold what this Mac refused. It gives an id of both, and Mesa puts in use only what still has that id. The same goes for what was written into the folder of a copy that is in use already: the app neither saves over it nor takes it along unseen. In a terminal the id is not asked for.
 
+### By the managed config (2026-12-22)
+
+The managed config can name the library, by the same invitation, and the profiles that are in it (`library/company.rs`, ADR-0043). It may do what an invitation alone may not: put another library, or another first version, in the place of the one a profile is in, without its person's yes. Whoever writes that file already decides the rules on the Mac. The new library passes every check first, and one that does not leaves the old version in use, from which nothing new is taken.
+
 ### At Bitbucket (2026-12-22)
 
 The default way works at Bitbucket Cloud too, through `twg` (`library/host_bitbucket.rs`). Signed approvals do not: they stand on GitHub's rules for tags, and a signed library there is refused.
