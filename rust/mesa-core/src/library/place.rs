@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::cli::output::Failure;
 use crate::library::check::Good;
 use crate::library::content::File;
+use crate::library::draft::Drafts;
 
 /// How many versions stay on the disk, the one in use included.
 const KEPT: usize = 3;
@@ -169,23 +170,31 @@ impl Place {
         self.tidy(&name)
     }
 
-    /// The links to the Skills of the version in use, but the ones in `off`.
-    pub fn link_skills(&self, off: &[String]) -> Result<(), Failure> {
+    /// The links to the Skills of the version in use, but the ones switched off; one of which this
+    /// person uses their own copy leads there.
+    pub fn link_skills(&self, state: &State) -> Result<(), Failure> {
+        let drafts = Drafts::of(self, state);
         let dir = self.skills();
         std::fs::create_dir_all(&dir).map_err(|e| failed(&e, "mkdir", &dir))?;
-        let on: Vec<String> = self
-            .shared()
-            .into_iter()
-            .filter(|s| !off.contains(s))
-            .collect();
+        let mut own = drafts.all();
+        own.retain(|d| d.used);
+        let mut on = self.shared();
+        on.extend(own.iter().map(|d| d.name.clone()));
+        on.retain(|s| !state.off.contains(s));
         for name in names(&dir) {
             if !on.contains(&name) {
                 let old = dir.join(&name);
                 std::fs::remove_file(&old).map_err(|e| failed(&e, "unlink", &old))?;
             }
         }
-        on.iter()
-            .try_for_each(|name| link(&Path::new("../current/skills").join(name), &dir.join(name)))
+        on.iter().try_for_each(|name| {
+            let target = if own.iter().any(|d| d.name == *name) {
+                drafts.in_use(name)
+            } else {
+                Path::new("../current/skills").join(name)
+            };
+            link(&target, &dir.join(name))
+        })
     }
 
     /// The names of the Skills in the version in use.
@@ -213,6 +222,10 @@ impl Place {
         // Alone, so a look that is running cannot write it back; and the state goes first: from then
         // on nothing reads the rest.
         self.alone(|| {
+            // Joining again puts no copy of theirs into use unasked.
+            if let Some(state) = self.joined()? {
+                Drafts::of(self, &state).pause()?;
+            }
             let state = self.state();
             std::fs::remove_file(&state).map_err(|e| failed(&e, "unlink", &state))?;
             remove(&self.dir)
@@ -232,7 +245,7 @@ fn failed(e: &std::io::Error, call: &str, path: &Path) -> Failure {
     ))
 }
 
-fn names(dir: &Path) -> Vec<String> {
+pub(super) fn names(dir: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
     let mut names: Vec<String> = entries
         .filter_map(|e| e.file_name().into_string().ok())
@@ -250,7 +263,7 @@ fn link(target: &Path, link: &Path) -> Result<(), Failure> {
 }
 
 /// The files written under `dir`, a new folder, then all of it made read-only.
-fn unpack(dir: &Path, files: &[File]) -> Result<(), Failure> {
+pub(super) fn unpack(dir: &Path, files: &[File]) -> Result<(), Failure> {
     use std::io::Write;
     for file in files {
         let at = dir.join(&file.path);

@@ -22,6 +22,9 @@ export type UsageRecord = {
   /** Set when the usage service reports the row (usage/pricing.ts), so prices apply to history. */
   priceVersion: string | null;
   estimatedCostUsd: number | null;
+  /** Who the Managed config said it was for when it was first read. */
+  org?: string;
+  person?: string;
 };
 
 export type UsageReport = {

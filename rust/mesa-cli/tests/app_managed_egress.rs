@@ -356,10 +356,19 @@ fn doctor_names_where_everything_goes_and_who_decides() {
         json!({"what": "Feedback", "to": "https://broker.tide.example", "managed": true})
     );
 
+    assert_eq!(one(&before, "Your company's audit log")["to"], "off");
+    let sink = json!({"url": "https://log.larkfield.example/mesa", "tokenKey": "larkfield-log"});
+    live.managed(json!({"audit": {"sink": sink, "profiles": ["default"]}}));
+    let log = one(&rows(&live), "Your company's audit log");
+    assert_eq!(log["to"], "https://log.larkfield.example/mesa");
+    assert_eq!(log["managed"], true);
+
     let persons = ["Git fetch, pull, push and clone", "The app's browser"];
     for managed in [all_off(), json!({"instals": false})] {
         live.managed(managed);
-        for row in rows(&live) {
+        // Neither of the two names a place for the log.
+        let all = rows(&live).into_iter();
+        for row in all.filter(|r| r["what"] != "Your company's audit log") {
             let theirs = persons.iter().any(|what| row["what"] == *what);
             assert_eq!(
                 (row["to"] == "off", row["managed"] == true),
@@ -425,4 +434,44 @@ fn the_managed_channel_holds_beside_a_profile_that_does_not_read() {
     let theirs = if own == "beta" { "stable" } else { "beta" };
     live.managed(json!({"update": {"channel": theirs}}));
     assert_eq!(channel(&live)["channel"], theirs);
+}
+
+#[test]
+fn who_someone_is_goes_to_no_service_of_mesas() {
+    let live = Live::new();
+    let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = heard.clone();
+    let base = http::serve(&live, move |request| {
+        let body = String::from_utf8_lossy(&request.body).into_owned();
+        let whole = format!("{}\n{:?}\n{body}", request.line, request.headers);
+        log.lock().unwrap().push(whole);
+        Some((204, String::new(), Vec::new()))
+    });
+    let env = [("MESA_TEST_BASE_URL", &*base), RELEASE];
+    let org = json!({"id": "larkfield", "name": "Larkfield", "person": "ada@larkfield.example"});
+    let audit = json!({"sink": {"dir": live.root}, "profiles": ["default"], "mac": "LANTERN-07"});
+    live.managed(json!({"org": org, "audit": audit}));
+    // Records that name them are there.
+    live.json(
+        &[
+            "vault", "save", "note", "--title", "Tides", "--text", "High", "--json",
+        ],
+        &[],
+    );
+    live.said(&["update", "check", "--json"], "", &env);
+    live.json(&["feedback", "The lantern is out", "--json"], &env);
+    live.said(&["phone", "pair", "--json"], "", &env);
+    live.said(&["sources", "connect", "notion", "--json"], "", &env);
+    let heard = heard.lock().unwrap().clone();
+    for place in ["/installs", "/feedback", "releases"] {
+        assert!(
+            heard.iter().any(|r| r.contains(place)),
+            "{place}: {heard:?}"
+        );
+    }
+    for request in &heard {
+        for word in ["arkfield", "ada@", "LANTERN-07", "mac-"] {
+            assert!(!request.contains(word), "{word}: {request}");
+        }
+    }
 }

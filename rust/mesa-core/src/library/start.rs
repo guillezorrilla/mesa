@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::library::content::File;
 use crate::library::desk::failed;
 use crate::library::host::{Host, Refusal};
 use crate::library::invitation::Invitation;
@@ -55,13 +56,19 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
         key: Some(key),
         ..Person::new(me.clone(), Role::Owner, PARTS.to_vec())
     };
+    let file = |path: &str, text: String| File {
+        path: path.into(),
+        executable: false,
+        bytes: text.into_bytes(),
+    };
     let files = [
-        ("library.yaml", about),
-        ("people", people::written(&[owner])),
+        file("library.yaml", about),
+        file("people", people::written(&[owner])),
     ];
     let trial = Place::here(call).trial();
     let first = crate::library::take::copy(&trial).and_then(|repo| {
-        let commit = repo.first(&files, &me);
+        let tree = repo.entries(&files).and_then(|all| repo.tree_of(&all));
+        let commit = tree.and_then(|tree| repo.commit(&tree, None, "Start the library\n", &me));
         let commit =
             commit.ok_or_else(|| Failure::internal("git could not write the first version"))?;
         repo.send(&url, &commit, "refs/heads/main")

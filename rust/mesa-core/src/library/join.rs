@@ -107,7 +107,7 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
             std::fs::rename(trial.repo(), place.repo())
                 .map_err(|e| Failure::internal(format!("the library's copy: {e}")))?;
             place.uses(&good)?;
-            place.link_skills(&state.off)?;
+            place.link_skills(&state)?;
             place.save(&state)
         })??;
         data["state"] = json!(state);

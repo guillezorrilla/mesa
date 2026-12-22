@@ -6,6 +6,7 @@
 use ring::digest::{SHA256, digest};
 use serde_json::json;
 
+use crate::cli::output::Failure;
 use crate::library::people::Person;
 use crate::library::repo::{Entry, Repo};
 use crate::library::signature;
@@ -41,6 +42,22 @@ impl Proposal {
             text: text(start, by, once, message, change),
             signature: signature::armored(signature),
         })
+    }
+
+    /// The message of the commit by which `by` proposes `change`, signed by `sign`.
+    pub fn write(
+        start: &str,
+        by: &str,
+        message: &str,
+        change: (&[Entry], &[Entry]),
+        sign: impl FnOnce(&str, &str) -> Result<String, Failure>,
+    ) -> Result<String, Failure> {
+        let once = crate::shared::state::uuid();
+        let once = once.ok_or_else(|| Failure::internal("this Mac gave no random number"))?;
+        let message = message.trim_end();
+        let signed = sign(&text(start, by, &once, message, change), NAMESPACE)?;
+        let signature: String = signed.lines().filter(|l| !l.starts_with('-')).collect();
+        Ok(format!("{message}\n{LINE}{by} {once} {signature}\n"))
     }
 
     pub fn signed_by(&self, person: &Person) -> bool {

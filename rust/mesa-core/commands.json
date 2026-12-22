@@ -5527,6 +5527,33 @@
       "example": "mesa sessions continue-limited --json"
     },
     {
+      "name": "audit export",
+      "summary": "Append what is new in this profile's audit log to a folder, one JSON object a line: Receipts, session starts and ends, usage and events, never a prompt or a reply",
+      "args": [],
+      "flags": {
+        "to": {
+          "type": "string",
+          "description": "The folder; each folder has a log of its own",
+          "required": true
+        }
+      },
+      "example": "mesa audit export --to ~/audit --json"
+    },
+    {
+      "name": "audit status",
+      "summary": "Show where your company collects this profile's audit log, when it was last sent and how much waits",
+      "args": [],
+      "flags": {},
+      "example": "mesa audit status --json"
+    },
+    {
+      "name": "audit key",
+      "summary": "Keep the token of your company's audit log server in the Keychain; it is asked for, or piped in",
+      "args": [],
+      "flags": {},
+      "example": "mesa audit key"
+    },
+    {
       "name": "library join",
       "summary": "Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile",
       "args": [
@@ -5572,6 +5599,62 @@
         }
       },
       "example": "mesa library skill tide-check --enabled false"
+    },
+    {
+      "name": "library change",
+      "summary": "Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this",
+      "args": [
+        "skill"
+      ],
+      "flags": {
+        "from": {
+          "type": "string",
+          "description": "A folder to take the text from, as for a new Skill (default: the library's text)"
+        }
+      },
+      "example": "mesa library change tide-check"
+    },
+    {
+      "name": "library diff",
+      "summary": "Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by",
+      "args": [
+        "skill"
+      ],
+      "flags": {},
+      "example": "mesa library diff tide-check"
+    },
+    {
+      "name": "library drop",
+      "summary": "Give up your copy of a company Skill, and use the library's again",
+      "args": [
+        "skill"
+      ],
+      "flags": {},
+      "example": "mesa library drop tide-check"
+    },
+    {
+      "name": "library propose",
+      "summary": "Send your copy of a company Skill for someone else to approve, signed with one touch; a text with a key in it is refused",
+      "args": [
+        "skill"
+      ],
+      "flags": {
+        "seen": {
+          "type": "string",
+          "description": "The id that mesa library diff shows, for exactly what you read",
+          "required": true
+        },
+        "why": {
+          "type": "string",
+          "description": "Why, in your words, for who approves it",
+          "required": true
+        },
+        "title": {
+          "type": "string",
+          "description": "What it changes, in one line"
+        }
+      },
+      "example": "mesa library propose tide-check --seen 4b825dc... --why \"The harbour asked for more room\""
     },
     {
       "name": "library start",

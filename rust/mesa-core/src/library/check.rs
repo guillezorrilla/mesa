@@ -224,7 +224,7 @@ impl Checks<'_> {
 
 /// Whether `by` may approve what `author` wrote: never their own, and only the owner what someone
 /// wrote whom they added or whose key they set, as that could be themselves again.
-fn independent(by: &Person, author: &Person) -> Result<(), String> {
+pub fn independent(by: &Person, author: &Person) -> Result<(), String> {
     if author.id == by.id {
         return Err(format!("{} approved their own change", by.login));
     }
@@ -274,7 +274,7 @@ fn takes_back(
 }
 
 /// Whether `by` may approve a change of `path`.
-fn allowed(by: &Person, path: &str) -> Result<(), String> {
+pub fn allowed(by: &Person, path: &str) -> Result<(), String> {
     let right = roles::needed(path).ok_or("it changes the people, who have marks of their own")?;
     if by.may(right) {
         return Ok(());
@@ -284,7 +284,7 @@ fn allowed(by: &Person, path: &str) -> Result<(), String> {
 }
 
 /// The paths that differ between two versions: added, changed or gone.
-fn differing(before: &[Entry], after: &[Entry]) -> Vec<String> {
+pub fn differing(before: &[Entry], after: &[Entry]) -> Vec<String> {
     let before: HashSet<&Entry> = before.iter().collect();
     let after: HashSet<&Entry> = after.iter().collect();
     let differ = before.symmetric_difference(&after);

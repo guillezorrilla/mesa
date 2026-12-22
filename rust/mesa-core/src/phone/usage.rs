@@ -111,6 +111,8 @@ mod tests {
             tokens: Default::default(),
             price_version: None,
             estimated_cost_usd: cost,
+            org: None,
+            person: None,
         };
         let readings = [
             reading("a", Some(0.1)),

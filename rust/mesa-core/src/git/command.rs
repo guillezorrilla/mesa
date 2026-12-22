@@ -381,20 +381,20 @@ fn commit_mark(line: &str) -> Option<usize> {
     })
 }
 
+/// Each line of `patch` with its kind and its place in both texts.
+pub fn patch_lines(patch: &str) -> Option<Vec<Value>> {
+    let lines = patch.strip_suffix('\n').unwrap_or(patch).split('\n');
+    let start = json!({"old": 0, "new": 0, "inHunk": false});
+    let read = diff_lines::port::diff_lines(lines.map(str::to_owned).collect(), start).ok()?;
+    read["rows"].as_array().cloned()
+}
+
 /// `diffRows` in git/diff.ts: a patch's lines (diff-lines' `diffLines`) aligned side by side.
 pub fn diff_rows(patch: &str) -> Option<Vec<Value>> {
     if patch.is_empty() {
         return Some(Vec::new());
     }
-    let lines: Vec<String> = patch
-        .strip_suffix('\n')
-        .unwrap_or(patch)
-        .split('\n')
-        .map(str::to_owned)
-        .collect();
-    let start = json!({"old": 0, "new": 0, "inHunk": false});
-    let read = diff_lines::port::diff_lines(lines, start).ok()?;
-    let lines = read["rows"].as_array()?;
+    let lines = patch_lines(patch)?;
     let mut rows = Vec::new();
     let mut i = 0;
     while i < lines.len() {
