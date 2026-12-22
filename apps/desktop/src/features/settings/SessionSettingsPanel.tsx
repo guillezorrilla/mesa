@@ -1,4 +1,10 @@
-import { AGENT_LABELS, AGENT_NAMES, KEEP_AWAKE_LABELS, KEEP_AWAKE_MODES } from '@mesa/core/browser';
+import {
+  AGENT_LABELS,
+  AGENT_NAMES,
+  type Agent,
+  KEEP_AWAKE_LABELS,
+  KEEP_AWAKE_MODES,
+} from '@mesa/core/browser';
 import {
   BookMarked,
   Bot,
@@ -60,7 +66,12 @@ const REPORT_HOLD = [
  * agent gets the agent guidelines, when the Mac stays awake, the review voice, and saved prompts.
  */
 export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
-  const { config, save } = useSettings();
+  const { config, save, company } = useSettings();
+  const allowed = company?.value('agents.allowed') as readonly Agent[] | undefined;
+  // The one in use stays listed, so the field says what it is.
+  const agents = AGENT_NAMES.filter(
+    (agent) => !allowed || allowed.includes(agent) || agent === config.defaultAgent,
+  );
   return (
     <>
       <SettingSection
@@ -80,7 +91,7 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
               id="default-agent"
               path="defaultAgent"
               value={config.defaultAgent}
-              options={AGENT_NAMES.map((agent) => [agent, AGENT_LABELS[agent]] as const)}
+              options={agents.map((agent) => [agent, AGENT_LABELS[agent]] as const)}
             />
           }
         />

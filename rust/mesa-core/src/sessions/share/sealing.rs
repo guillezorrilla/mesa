@@ -151,6 +151,27 @@ pub(super) fn project(sessions: &Path, id: &str) -> Option<String> {
     (project != crate::sessions::record::store::GENERAL_PROJECT).then(|| project.to_owned())
 }
 
+/// The Audit log's event of what was done to a share of `session`: its kind and counts, never its id,
+/// link or key.
+pub(super) fn tell(call: &Call, action: &'static str, session: &str, own: bool, share: &Value) {
+    let sessions = crate::profile::context::path_of(call, "sessions");
+    let mut data = json!({"store": if own { "own" } else { "mesa" }, "audience": "link"});
+    for key in ["turns", "files", "bytes", "expiresAt"] {
+        if !share[key].is_null() {
+            data[key] = share[key].clone();
+        }
+    }
+    let project = project(Path::new(&sessions), session);
+    let event = crate::audit::event::Event {
+        action,
+        target: Some(session),
+        project: project.as_deref(),
+        data,
+        ..Default::default()
+    };
+    crate::audit::event::note(call, event);
+}
+
 /// The receipt of what `sealed` was made for: counts and where it went, never the key.
 pub(super) fn receipt(
     call: &Call,

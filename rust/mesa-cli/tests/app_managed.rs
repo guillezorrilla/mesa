@@ -32,6 +32,57 @@ fn check(live: &Live, args: &[&str]) -> Value {
 }
 
 #[test]
+fn what_follows_from_a_managed_value_is_never_saved_as_the_persons_own() {
+    let live = Live::new();
+    let own = "{bypass: true, sandbox: danger-full-access}";
+    live.json(&["config", "set", "agents.codex", own, "--json"], &[]);
+    let set = |key: &str, value: Value| {
+        let said = live.said(
+            &["config", "set", key, &value.to_string(), "--json"],
+            "",
+            &[],
+        );
+        said["ok"] == true
+    };
+    // The bypass is off with a managed policy, and the app saves the section as it is shown.
+    live.managed(json!({"agents": {"codex": {"approvalPolicy": "on-request"}}}));
+    let shown = json!({"approvalPolicy": "on-request", "bypass": false, "sandbox": "read-only"});
+    assert!(set("agents.codex", shown));
+    let kept = live.read(CONFIG);
+    assert!(
+        kept.contains("bypass: true") && kept.contains("sandbox: read-only"),
+        "{kept}"
+    );
+    assert!(!kept.contains("approvalPolicy"), "{kept}");
+    assert!(!set("agents.codex.bypass", json!(true)));
+    // No sandbox is the bypass by another name, so it is refused and not taken back in silence.
+    live.managed(json!({"agents": {"codex": {"bypass": false}}}));
+    assert!(!set("agents.codex.sandbox", json!("danger-full-access")));
+    assert!(!set(
+        "agents.codex",
+        json!({"bypass": false, "sandbox": "danger-full-access"})
+    ));
+    assert!(set(
+        "agents.codex",
+        json!({"bypass": false, "sandbox": "workspace-write"})
+    ));
+    // What is typed below a managed key is no key of the audit log.
+    assert!(!set("agents.codex.bypass.tide-secret", json!(1)));
+    let dir = live.root.join("collected");
+    std::fs::create_dir_all(&dir).unwrap();
+    live.json(
+        &["audit", "export", "--to", dir.to_str().unwrap(), "--json"],
+        &[],
+    );
+    let sent = common::audit::text_in(&dir);
+    assert!(
+        sent.contains("action.refused") || sent.contains("agent.refused"),
+        "{sent}"
+    );
+    assert!(!sent.contains("tide-secret"), "{sent}");
+}
+
+#[test]
 fn a_locked_setting_shows_and_does_not_change() {
     let live = Live::new();
     live.managed(locked());
@@ -50,6 +101,28 @@ fn a_locked_setting_shows_and_does_not_change() {
         assert!(err.contains(&why), "{err}");
     }
     assert_eq!(live.read(CONFIG), before);
+    // Its section set as it is shown changes what is beside it, and keeps the person's own there.
+    live.json(
+        &[
+            "config",
+            "set",
+            "agents.codex.sandbox",
+            "read-only",
+            "--json",
+        ],
+        &[],
+    );
+    let whole = json!({"claude": {"skipPermissions": false}, "codex": {"approvalPolicy": "never"}});
+    live.json(
+        &["config", "set", "agents", &whole.to_string(), "--json"],
+        &[],
+    );
+    let own = live.read(CONFIG);
+    assert!(
+        own.contains("approvalPolicy: never") && !own.contains("read-only"),
+        "{own}"
+    );
+    assert!(!own.contains("skipPermissions"), "{own}");
     // One beside it stays the person's, and their file gets no managed value.
     live.json(
         &["config", "set", "appearance.theme", "dark", "--json"],

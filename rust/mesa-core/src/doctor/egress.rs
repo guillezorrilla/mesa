@@ -131,7 +131,7 @@ fn mesas(config: &Value) -> Vec<Row<'static>> {
         ),
         row(
             "Setting up a bucket of your own",
-            crate::sessions::share::company::may_set_up()
+            crate::sessions::share::company::may_set_up(None)
                 .is_ok()
                 .then(|| "AWS, Google Cloud, Cloudflare or Backblaze, as you choose".to_owned()),
             &["sharing.enabled", "sharing.store", "sharing.bucket"],

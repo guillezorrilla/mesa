@@ -12,6 +12,8 @@ import { JoinLibraryDialog } from '@/features/library/JoinLibraryDialog';
 import { useLibraryTaking } from '@/features/library/useLibraryTaking';
 import { useNativeNotifications } from '@/features/notifications/useNativeNotifications';
 import { useVisualAlert } from '@/features/notifications/useVisualAlert';
+import { unusable } from '@/features/organization/company';
+import { ManagedBar } from '@/features/organization/ManagedBar';
 import { usePhoneListenerOnLaunch } from '@/features/phone/usePhoneListenerOnLaunch';
 import { usePhonePush } from '@/features/phone/usePhonePush';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
@@ -43,6 +45,7 @@ import { cleanupIsOn, useCleanupPass } from '@/features/worktrees/cleanup/useCle
 import { openWorktrees, useWorktreeVisits } from '@/features/worktrees/cleanup/useWorktreeVisits';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
+import { useEvery } from '@/lib/useEvery';
 import { NavigateContext } from '@/lib/useNavigate';
 import { useAppearance } from './hooks/useAppearance';
 import { useAppMenu } from './hooks/useAppMenu';
@@ -64,6 +67,8 @@ import { WorkspaceOverlays } from './WorkspaceOverlays';
 
 /** How often the app reads the plan limits, which also raises their Inbox notice. */
 const PLAN_LIMITS_EVERY_MS = 120_000;
+/** How often the settings are read again, so one the company changes or breaks shows. */
+const CONFIG_EVERY_MS = 60_000;
 
 /** The app, with the add-vault guide around it, so the palette's Open vault has it too. */
 export function App() {
@@ -103,6 +108,7 @@ function AppShell() {
   const { act } = useAct();
   const doctor = useCommand('doctor.run');
   const config = useCommand('config.get');
+  useEvery(config.refresh, CONFIG_EVERY_MS);
   const prompts = useCommand('prompts.list');
   const projects = useCommand('projects.list');
   useNewProjects(projects.data, sessions, projects.refresh);
@@ -178,7 +184,8 @@ function AppShell() {
   const waiting = useVisualAlert(config.data, sessions);
   useAppearance(config.data?.appearance);
   const shortcuts = config.data?.shortcuts ?? DEFAULT_SHORTCUTS;
-  const canStart = projects.data?.some((entry) => entry.exists) ?? false;
+  const canStart =
+    !unusable(config.error) && (projects.data?.some((entry) => entry.exists) ?? false);
   const { starting, requestNewSession } = useStartSession({
     view,
     sessions,
@@ -274,6 +281,13 @@ function AppShell() {
               awake={awake}
               hiddenCounts={hiddenCounts}
               onTab={openSidebarTab}
+            />
+            <ManagedBar
+              error={config.error}
+              busy={config.busy}
+              onCheck={() =>
+                void Promise.all([config.refresh(), doctor.refresh(), projects.refresh()])
+              }
             />
             {linkGuidance && (
               <p role="status" data-testid="mesa-link-guidance" className="px-6 py-2 text-sm">

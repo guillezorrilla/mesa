@@ -14,7 +14,7 @@ use super::link::Link;
 use super::manage::{HOLDS, forget, known, link_of, text};
 use super::place::Place;
 use super::seal::Key;
-use super::sealing::{Sealed, parts, receipt, sealed, switched_on};
+use super::sealing::{Sealed, parts, receipt, sealed, switched_on, tell};
 use super::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -107,6 +107,11 @@ fn said(
     data["own"] = json!(place.is_own());
     data["url"] = json!(link.url());
     data["expiresAt"] = json!(at);
+    let action_of = match did {
+        "Shared" => "share.made",
+        _ => "share.updated",
+    };
+    tell(call, action_of, session, place.is_own(), &data);
     let stays = match place.is_own() {
         true => {
             " The file stays in your bucket after that, until you remove the share or a lifecycle rule of the bucket deletes it. You pay your provider for each download."

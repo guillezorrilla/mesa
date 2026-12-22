@@ -18,6 +18,7 @@ import {
 
 export type SettingsCategory =
   | 'general'
+  | 'organization'
   | 'sessions'
   | 'terminal'
   | 'git'
@@ -50,6 +51,16 @@ export const CATEGORIES: {
       ['terminal-palette', 'Terminal palette'],
       ['accessibility', 'Accessibility'],
       ['doctor', 'Doctor'],
+    ],
+  },
+  // Only with a Managed config (SettingsDialog).
+  {
+    id: 'organization',
+    label: 'Organization',
+    icon: Building2,
+    sections: [
+      ['company', 'Company'],
+      ['set', 'What it sets'],
     ],
   },
   {

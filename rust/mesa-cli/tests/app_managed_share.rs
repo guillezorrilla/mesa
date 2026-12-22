@@ -127,6 +127,50 @@ fn a_share_goes_to_the_companys_bucket_alone_and_an_older_one_can_be_removed() {
 }
 
 #[test]
+fn the_steps_make_a_key_for_the_companys_bucket_and_nothing_else() {
+    let live = Live::new();
+    conversation(&live);
+    let s3 = S3::new(&live);
+    live.managed(company("lantern-company"));
+    let config = live.read(".mesa/default/config.yaml");
+    let steps = |step: &str, flags: &[&str], paste: &str| {
+        let args = [&["share", "store", step, "aws"], flags].concat();
+        s3.say(&live, &args, paste)
+    };
+    let theirs = ["--only=key", "--bucket=lantern-company"];
+    let guide = steps("guide", &theirs, "");
+    assert_eq!(guide["data"]["make"], "key", "{guide}");
+    for flags in [
+        &["--only=rule", "--bucket=lantern-company"][..],
+        &["--only=key", "--bucket=lantern"],
+        &["--bucket=lantern-company"],
+    ] {
+        assert_eq!(
+            key(&steps("guide", flags, "")),
+            "sharing.bucket",
+            "{flags:?}"
+        );
+    }
+    // Where the paste says the bucket is does not move the company's.
+    let line = |name: &str| {
+        format!("mesa-bucket:aws:{name}:eu-west-1:elsewhere:8:mesa-shares:{ACCESS}:{SECRET}:end")
+    };
+    let other = steps("connect", &theirs, &line("lantern"));
+    assert_eq!(
+        other["error"]["details"]["reason"], "other_bucket",
+        "{other}"
+    );
+    let done = steps("connect", &theirs, &line("lantern-company"));
+    assert_eq!(done["data"]["key"], true, "{done}");
+    assert_eq!(
+        done["data"]["bucket"]["endpoint"],
+        format!("https://{HOST}")
+    );
+    assert_eq!(done["data"]["bucket"]["prefix"], "mesa-shares/");
+    assert_eq!(live.read(".mesa/default/config.yaml"), config);
+}
+
+#[test]
 fn a_bucket_key_from_an_older_mesa_belongs_to_the_persons_own_bucket() {
     let live = Live::new();
     conversation(&live);

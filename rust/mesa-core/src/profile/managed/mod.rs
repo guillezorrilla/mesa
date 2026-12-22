@@ -64,24 +64,83 @@ pub fn laid(config: Value) -> Result<Value, Failure> {
     })
 }
 
-/// The answer to setting `dotted`, which the company manages.
-fn held(dotted: &str) -> Failure {
-    Failure::usage(format!(
-        "{dotted} is managed by your company and cannot be changed here"
-    ))
+/// The answer to setting `dotted`, which the company manages by `key`. What was typed below a managed
+/// key is said to the person alone, and the key to the Audit log.
+fn held(dotted: &str, key: &str) -> Failure {
+    let message = format!("{dotted} is managed by your company and cannot be changed here");
+    let known = if keys::within(dotted, key) {
+        key
+    } else {
+        dotted
+    };
+    receipt::note(known, &message);
+    Failure::usage(message)
 }
 
-/// Refuses to set the profile's `dotted` when the company manages it, a part of it or what it is
-/// a part of, and any set while the managed config cannot be used.
-pub fn may_set(dotted: &str) -> Result<(), Failure> {
-    let holds = |managed: Managed| {
-        let mut keys = managed.profile.iter().map(|(key, _)| key);
-        keys.any(|key| keys::within(dotted, key) || keys::within(key, dotted))
+/// What setting the profile's `dotted` to `value` may write, none to remove it. It is refused when the
+/// company manages it, or a part of it that `value` would change, and always while the managed config
+/// cannot be used. A section set whole with the company's values in it, as it is shown, keeps the
+/// person's own from `before` in their place.
+pub fn may_set(
+    dotted: &str,
+    mut value: Option<Value>,
+    before: &Value,
+) -> Result<Option<Value>, Failure> {
+    let Some(managed) = current()? else {
+        return Ok(value);
     };
-    match current()?.is_some_and(holds) {
-        true => Err(held(dotted)),
-        false => Ok(()),
+    let asked = value.clone();
+    let mut keep_own = |key: &str, theirs: &Value| {
+        let inside = key.strip_prefix(dotted).and_then(|k| k.strip_prefix('.'));
+        let given = inside.and_then(|inside| parent(value.as_mut()?, inside));
+        let Some((section, last)) = given.filter(|(s, last)| s.get(*last) == Some(theirs)) else {
+            return false;
+        };
+        let own = at(before, key);
+        match own.is_null() {
+            true => section.shift_remove(last),
+            false => section.insert(last.to_owned(), own.clone()),
+        };
+        true
+    };
+    for (key, theirs) in &managed.profile {
+        let touched = keys::within(dotted, key) || keys::within(key, dotted);
+        if touched && !keep_own(key, theirs) {
+            return Err(held(dotted, key));
+        }
     }
+    for (key, theirs) in managed.follows(&managed.stated(before.clone())) {
+        keep_own(key, &theirs);
+    }
+    // What follows from the company's values would quietly undo it.
+    if let (Some(asked), Some(value)) = (asked, &value) {
+        let mut next = before.clone();
+        put(&mut next, dotted, value.clone());
+        let mut wanted = json!({});
+        put(&mut wanted, dotted, asked);
+        for (key, theirs) in managed.follows(&managed.stated(next)) {
+            let wanted = at(&wanted, key);
+            if !wanted.is_null() && *wanted != theirs {
+                return Err(held(dotted, key));
+            }
+        }
+    }
+    Ok(value)
+}
+
+fn at<'a>(tree: &'a Value, dotted: &str) -> &'a Value {
+    dotted.split('.').fold(tree, |node, key| &node[key])
+}
+
+/// The map that holds `dotted` of `tree`, and its name there.
+fn parent<'a, 'k>(
+    tree: &'a mut Value,
+    dotted: &'k str,
+) -> Option<(&'a mut Map<String, Value>, &'k str)> {
+    let mut keys = dotted.split('.');
+    let last = keys.next_back()?;
+    let section = keys.try_fold(tree, |node, key| node.get_mut(key))?;
+    Some((section.as_object_mut()?, last))
 }
 
 /// What `mesa config --json` says of the Managed config beside the values it laid: `managed`, the
@@ -114,6 +173,12 @@ impl Managed {
         self.names.iter().any(|name| keys::within(name, dotted))
     }
 
+    /// Every key the file sets, dotted, and its value, a secret too.
+    pub(crate) fn each(&self) -> impl Iterator<Item = (&str, &Value)> {
+        let names = self.names.iter().map(String::as_str);
+        names.map(|key| (key, self.profile(key).unwrap_or(self.only(key))))
+    }
+
     /// How many keys the file sets.
     pub fn count(&self) -> usize {
         self.names.len()
@@ -130,16 +195,31 @@ impl Managed {
         dotted.split('.').fold(&self.only, |node, key| &node[key])
     }
 
-    fn over(&self, mut config: Value) -> Value {
+    fn over(&self, config: Value) -> Value {
+        let mut config = self.stated(config);
+        for (key, value) in self.follows(&config) {
+            put(&mut config, key, value);
+        }
+        config
+    }
+
+    /// `config` with the values the file states.
+    fn stated(&self, mut config: Value) -> Value {
         for (key, value) in &self.profile {
             put(&mut config, key, value.clone());
         }
+        config
+    }
+
+    /// What follows from the company's values for `config`, which has them, without the file stating it.
+    fn follows(&self, config: &Value) -> Vec<(&'static str, Value)> {
+        let mut follows = Vec::new();
         // Codex's bypass leaves out its policy and its sandbox, so one the company sets turns it off.
         let sets = |key: &str| self.profile(key).is_some();
         if !sets("agents.codex.bypass")
             && (sets("agents.codex.sandbox") || sets("agents.codex.approvalPolicy"))
         {
-            put(&mut config, "agents.codex.bypass", json!(false));
+            follows.push(("agents.codex.bypass", json!(false)));
         }
         // Codex without a sandbox is its bypass by another name, whatever it asks about.
         if config["agents"]["codex"]["sandbox"] == "danger-full-access"
@@ -147,13 +227,9 @@ impl Managed {
                 .profile("agents.codex.bypass")
                 .is_some_and(|b| b == false)
         {
-            put(
-                &mut config,
-                "agents.codex.sandbox",
-                json!("workspace-write"),
-            );
+            follows.push(("agents.codex.sandbox", json!("workspace-write")));
         }
-        config
+        follows
     }
 }
 

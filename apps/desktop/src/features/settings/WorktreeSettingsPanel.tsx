@@ -14,6 +14,7 @@ import { Switch } from '@/components/ui/switch';
 import { CleanupAfterRow } from './CleanupAfterRow';
 import { TextField } from './controls/TextField';
 import { commaList, lineList } from './controls/textLists';
+import { Held } from './Held';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
 import { useSettings } from './useSettings';
@@ -98,6 +99,7 @@ export function WorktreeSettingsPanel() {
           control={
             <TextField
               id="worktree-base"
+              path="worktrees.base"
               value={worktrees.base ?? ''}
               placeholder="e.g. main"
               parse={(text) => ({ value: text.trim() || undefined })}
@@ -111,12 +113,14 @@ export function WorktreeSettingsPanel() {
           description="Fetch the new branch's base from its remote first, at most every 30 s."
           htmlFor="worktree-fetch"
           control={
-            <Switch
-              id="worktree-fetch"
-              checked={worktrees.fetch}
-              disabled={acting}
-              onCheckedChange={(fetch) => update({ fetch })}
-            />
+            <Held id="worktree-fetch" path="worktrees.fetch" value={worktrees.fetch ? 'On' : 'Off'}>
+              <Switch
+                id="worktree-fetch"
+                checked={worktrees.fetch}
+                disabled={acting}
+                onCheckedChange={(fetch) => update({ fetch })}
+              />
+            </Held>
           }
         />
         <SettingRow
@@ -216,12 +220,18 @@ export function WorktreeSettingsPanel() {
           description='When removing a worktree, pre-check the "also delete branch" option.'
           htmlFor="worktree-delete-branch"
           control={
-            <Switch
+            <Held
               id="worktree-delete-branch"
-              checked={worktrees.deleteBranch}
-              disabled={acting}
-              onCheckedChange={(deleteBranch) => update({ deleteBranch })}
-            />
+              path="worktrees.deleteBranch"
+              value={worktrees.deleteBranch ? 'On' : 'Off'}
+            >
+              <Switch
+                id="worktree-delete-branch"
+                checked={worktrees.deleteBranch}
+                disabled={acting}
+                onCheckedChange={(deleteBranch) => update({ deleteBranch })}
+              />
+            </Held>
           }
         />
       </SettingSection>

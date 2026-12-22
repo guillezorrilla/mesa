@@ -18,6 +18,7 @@ use crate::profile::context::{path_of, person_only};
 use crate::sessions::share::bucket::Bucket;
 use crate::sessions::share::bucket_keys;
 use crate::sessions::share::check::{Check, checks, report};
+use crate::sessions::share::company;
 use crate::sessions::share::own::said;
 use crate::sessions::share::sigv4::Keys;
 use crate::shared::http::{mocked, request_within};
@@ -31,12 +32,17 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let pasted = paste::read(provider, &given(provider)?)?;
     let config = crate::profile::config::opened(call)?;
     let (mut value, left) = described(call, provider, &pasted, &config)?;
+    // The company's bucket is as the company says, whatever the paste says of it.
+    let theirs = company::bucket()?;
+    if let Some(theirs) = &theirs {
+        value = theirs.value();
+    }
     let fresh = pasted.keys.is_some();
     let keys = match pasted.keys {
         Some(keys) => keys,
         None => kept(call, &value, &config)?,
     };
-    if provider == Provider::B2 {
+    if provider == Provider::B2 && theirs.is_none() {
         located(&mut value, &keys)?;
     }
     let bucket = Bucket::of(&value).ok_or_else(|| {
@@ -57,7 +63,9 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     if fresh {
         bucket_keys::keep(call, &bucket, &keys)?;
     }
-    put(call, "sharing.bucket", Some(value))?;
+    if theirs.is_none() {
+        put(call, "sharing.bucket", Some(value))?;
+    }
     // The company may have chosen it already, and then nobody sets it.
     let config = match config["sharing"]["store"] == "own" {
         true => crate::profile::config::opened(call)?,

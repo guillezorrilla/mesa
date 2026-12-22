@@ -167,7 +167,9 @@ fn set_path(
         );
         return Err(Failure::new("invalid_config", message));
     }
-    crate::profile::managed::may_set(&keys.join("."))?;
+    let own = crate::profile::config::own(file).ok().flatten();
+    let own = own.unwrap_or_default();
+    let value = crate::profile::managed::may_set(&keys.join("."), value, &own)?;
     // configIfAny: a config that does not read is none, which this set may repair.
     let before = match crate::profile::config::own(file) {
         Ok(Some(config)) => config,

@@ -14,4 +14,12 @@ export type Check = {
 };
 
 /** Decided here once: `healthy` when tmux and at least one agent answered; `summary` says why not. */
-export type DoctorReport = { healthy: boolean; summary: string; checks: Check[] };
+export type DoctorReport = {
+  healthy: boolean;
+  summary: string;
+  checks: Check[];
+  egress?: Egress[];
+};
+
+/** Something Mesa sends off this Mac: where to (`off` for nowhere), and whether the company decides it. */
+export type Egress = { what: string; to: string; managed: boolean };

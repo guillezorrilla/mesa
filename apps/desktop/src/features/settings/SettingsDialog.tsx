@@ -5,6 +5,8 @@ import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { type Message, warningOf } from '@/components/Toast';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { companyOf, unusable } from '@/features/organization/company';
+import { OrganizationPanel } from '@/features/organization/OrganizationPanel';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
@@ -108,6 +110,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
           }}
         />
       ),
+      organization: <OrganizationPanel />,
       sessions: <SessionSettingsPanel onSavedPrompts={() => go('prompts')} />,
       terminal: <TerminalEditorSettingsPanel onShortcuts={() => go('shortcuts')} />,
       git: <WorktreeSettingsPanel />,
@@ -126,7 +129,19 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
       decisions: <DecisionSettingsPanel />,
       advanced: <AdvancedSettingsPanel onBackup={() => go('backup')} onUsage={() => go('usage')} />,
     })[id];
-  const current = CATEGORIES.find((entry) => entry.id === category) ?? CATEGORIES[0];
+  const known = companyOf(config.data);
+  const company = known && { ...known, show: () => show('organization') };
+  const categories = CATEGORIES.filter(({ id }) => company || id !== 'organization').map(
+    (entry) => ({
+      ...entry,
+      // The company's own store has no section of its own.
+      sections:
+        entry.id === 'sharing' && (known?.sets('sharing.store') || known?.sets('sharing.bucket'))
+          ? entry.sections.filter(([id]) => id !== 'store')
+          : entry.sections,
+    }),
+  );
+  const current = categories.find((entry) => entry.id === category) ?? categories[0];
   return (
     <>
       <div className="flex items-center justify-between border-b px-5 py-3">
@@ -161,7 +176,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
             </label>
           </div>
           <nav aria-label="Settings categories" className="min-h-0 flex-1 overflow-y-auto px-3">
-            {CATEGORIES.map((entry) => {
+            {categories.map((entry) => {
               const open = entry.id === category && !query;
               const Chevron = open ? ChevronDown : ChevronRight;
               return (
@@ -203,8 +218,14 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
           </Muted>
         </aside>
         <div id="settings-content" className="min-h-0 overflow-y-auto">
-          {config.data ? (
-            <SettingsContext value={{ config: config.data, acting, save, saveAll, reload }}>
+          {unusable(config.error) ? (
+            <Muted className="p-6">
+              No setting can be changed until your IT team fixes Mesa's settings on this Mac.
+            </Muted>
+          ) : config.data ? (
+            <SettingsContext
+              value={{ config: config.data, acting, save, saveAll, reload, company }}
+            >
               <SettingsQuery value={query}>
                 <div className="space-y-8 px-6 py-5 [&:not(:has([data-setting-row]:not([hidden])))_[data-empty]]:block">
                   {query ? (
@@ -213,7 +234,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
                       <Muted data-empty className="hidden">
                         No settings match.
                       </Muted>
-                      {CATEGORIES.map((entry) => (
+                      {categories.map((entry) => (
                         <div key={entry.id} className="space-y-8">
                           {page(entry.id)}
                         </div>
@@ -222,7 +243,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
                   ) : (
                     <>
                       <h2 className="text-lg font-medium">{current?.label}</h2>
-                      {page(category)}
+                      {current && page(current.id)}
                     </>
                   )}
                 </div>
