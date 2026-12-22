@@ -94,6 +94,7 @@ export function AgentSettingsPanel(props: { doctor?: DoctorReport }) {
           control={
             <TextField
               id="run-allowed-tools"
+              path="run.allowedTools"
               value={config.run.allowedTools.join(', ')}
               placeholder="e.g. Read, Grep, Bash(git status)"
               parse={commaList}

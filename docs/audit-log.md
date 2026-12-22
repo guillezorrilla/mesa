@@ -58,12 +58,15 @@ A Receipt that is changed after its line was written gives another line with the
 | `log.failing`, `log.caught_up` | Sending stopped working, with a code as its `reason`; it works again |
 | `log.unreadable` | A record that does not read, so that spoiling a file is seen |
 | `log.dropped` | The file of events on the Mac grew too large and its older half went; `data.events` is how many, those sent before among them |
+| `config.read`, `config.changed`, `config.invalid`, `config.removed` | The scheduler saw the managed config for the first time or usable again, changed, not usable, or gone. `data.keys`, or `data.added`, `data.changed` and `data.removed`, are names of keys, never a value; `data.why` is Mesa's own sentence of what is wrong |
+| `agent.refused`, `action.refused` | The rules refused an agent or a flag, or something else a person or an agent asked for, a change of a managed setting included. `target` is the agent or the command, `data.command` the command, `reason` the managed key. The same refusal again within an hour gives no line |
+| `share.made`, `share.updated`, `share.removed` | A session was shared. `target` is the session; `data` has `store` (`mesa` or `own`), `audience` (`link`), `turns`, `files`, `bytes` and `expiresAt`. Not the share's id, link or key |
 | `library.joined`, `library.left` | A profile joined a Company library or left it, its repository as `target` |
 | `library.role_given`, `library.role_confirmed`, `library.role_taken`, `library.owner_changed`, `library.key_accepted` | What the person at this Mac made of the library's people. `target` is the login at the host; `data` has its lasting `id`, and `role` and `parts`, or the `code` of the key |
 | `library.proposed`, `library.sent_back` | The person at this Mac sent a change, or sent one back. `target` is `proposal-<n>`; `data.items` names the Skills |
 | `library.version_approved`, `library.version_taken_back` | The person at this Mac signed the version `approved-<n>`. `data` has the `proposal` and `items`, or the `item` and the version it goes back `to` |
 | `library.version_used`, `library.version_refused` | This Mac uses the version `approved-<n>` from now on, or refused it, or the change of roles `roles-<n>` |
-| `config.*`, `agent.refused`, `action.refused`, `share.*`, `signin.*` | Reserved for what the managed config, sharing and sign-in write. `ACTIONS` in `rust/mesa-core/src/audit/event.rs` is the list |
+| `signin.*` | Reserved for sign-in. `ACTIONS` in `rust/mesa-core/src/audit/event.rs` is the list |
 
 ## What is never in a line
 
@@ -82,12 +85,25 @@ A prompt, a goal, a reply, a session's name, a note, a title, a file's content, 
 | --- | --- |
 | `{dir}` | Appends to `<dir>/<mac>-<start of the log's id>/audit-YYYY-MM-DD.jsonl`, the day being the one it was written on. `dir` itself must be there: Mesa does not make it, as a share that is not mounted would become a folder on the Mac |
 | `{url, tokenKey}` | POSTs up to 1000 lines as `application/x-ndjson`, gzipped, with `Authorization: Bearer <token>`. Only a 2xx is an arrival; it follows no redirect |
+| `{kind: splunk, url, tokenKey}` | The same to Splunk's HTTP Event Collector. A `url` with no path gets `/services/collector/event`. Each line is the `event`, as a string, with `time`, `host`, `source: mesa` and `sourcetype: mesa:audit`; not gzipped. Mesa does not ask for indexer acknowledgement: a 200 counts |
+| `{kind: datadog, url, tokenKey}` | The same to Datadog's log intake. `url` is the intake of your site, such as `https://http-intake.logs.datadoghq.eu`. Each line is the `message`, with `ddsource` and `service` `mesa`. Datadog dates it by its arrival, as it takes nothing over 18 hours old; the time it happened is `at` in the line |
+| `{kind: s3, endpoint, bucket, region, prefix}`, or `kind: gcs` | PUTs each batch as a file of its own, `<prefix><mac>-<start of the log's id>/<number of its first line>.jsonl`, in AWS S3, R2, B2, MinIO or Google Cloud Storage. The key needs to put objects and nothing else. A key that can put can also write over: turn on versioning, or Object Lock, to keep what came first |
 
-The token is in the person's login Keychain, as the password of service `mesa.audit` and account `<tokenKey>`. `mesa audit key` puts it there. The token should be able to write and nothing else, as the person can read it.
+Splunk, Datadog, the buckets and the plain address were tested against fakes on this Mac made from the vendors' documents, and **none was tried against the real service**. Splunk's documents do not say whether its collector unpacks gzip, so Mesa sends it plain.
+
+The token is in the person's login Keychain, as the password of service `mesa.audit` and account `<tokenKey>`. For a bucket it is the access key and its secret, under the bucket's own name. `mesa audit key` puts it there. The token should be able to write and nothing else, as the person can read it.
 
 A batch that did not arrive is sent again with the same bytes and the same `Idempotency-Key`, after 1, 2, 4 minutes and so on up to an hour. A server that took a batch and could not say so gets it twice: keep one of each `log` and `seq`.
 
 A listed profile's scheduler cannot be uninstalled. Mesa does not install it by itself: `mesa automations install` does, and `mesa doctor` warns while it is not there, or when records have waited more than a day.
+
+## Checking what came
+
+`mesa audit verify <folder> --json` reads every `.jsonl` file in a folder and the folders in it, on any Mac, and prints `{intact, first, problems, repeated, logs}`. `first` names the first line that is wrong: `what` is `changed`, `removed` or `put_in`, with its `log`, `seq`, `file` and `line`. It exits 1 when there is one. Lines may be in any order, and a batch that came twice is counted in `repeated` and is no fault.
+
+- The hash of a line is in the next one, so nothing vouches for the last line of a log, nor shows that lines after it are missing. Compare `logs[].last` with the time you expect, or wait for the next line. When Mesa started a new log itself, its first line vouches for the end of the one before.
+- When two lines that follow each other were both changed, the first is named.
+- For Splunk or Datadog, write the `event` or `message` strings to a `.jsonl` file, one a line and unchanged.
 
 ## What the log cannot prove
 

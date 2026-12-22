@@ -22,6 +22,7 @@ import { label, options } from './controls/options';
 import { orInherit } from './controls/orInherit';
 import { TextField } from './controls/TextField';
 import { commaList } from './controls/textLists';
+import { Held } from './Held';
 import { AdvisorSection } from './project/AdvisorSection';
 import { ApproveScriptsDialog, type PendingScripts } from './project/ApproveScriptsDialog';
 import { CheckRow } from './project/CheckRow';
@@ -164,13 +165,19 @@ export function ProjectSettingsPanel(props: { onChanged: () => void }) {
               keywords="project base branch"
               htmlFor="project-worktree-base"
               control={
-                <TextField
+                <Held
                   id="project-worktree-base"
-                  value={worktrees.base ?? ''}
-                  placeholder={profile.base ?? 'e.g. main'}
-                  parse={branch}
-                  onSave={(value) => save('worktrees.base', value)}
-                />
+                  path="worktrees.base"
+                  value={profile.base ?? 'Empty'}
+                >
+                  <TextField
+                    id="project-worktree-base"
+                    value={worktrees.base ?? ''}
+                    placeholder={profile.base ?? 'e.g. main'}
+                    parse={branch}
+                    onSave={(value) => save('worktrees.base', value)}
+                  />
+                </Held>
               }
             />
             <SettingRow
@@ -180,20 +187,26 @@ export function ProjectSettingsPanel(props: { onChanged: () => void }) {
               keywords="project fetch"
               htmlFor="project-worktree-fetch"
               control={
-                <NativeSelect
+                <Held
                   id="project-worktree-fetch"
-                  className="min-w-40"
-                  value={worktrees.fetch === undefined ? '' : String(worktrees.fetch)}
-                  disabled={acting}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    save('worktrees.fetch', value ? value === 'true' : undefined);
-                  }}
+                  path="worktrees.fetch"
+                  value={profile.fetch ? 'On' : 'Off'}
                 >
-                  <NativeSelectOption value="">Use profile setting</NativeSelectOption>
-                  <NativeSelectOption value="true">On</NativeSelectOption>
-                  <NativeSelectOption value="false">Off</NativeSelectOption>
-                </NativeSelect>
+                  <NativeSelect
+                    id="project-worktree-fetch"
+                    className="min-w-40"
+                    value={worktrees.fetch === undefined ? '' : String(worktrees.fetch)}
+                    disabled={acting}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      save('worktrees.fetch', value ? value === 'true' : undefined);
+                    }}
+                  >
+                    <NativeSelectOption value="">Use profile setting</NativeSelectOption>
+                    <NativeSelectOption value="true">On</NativeSelectOption>
+                    <NativeSelectOption value="false">Off</NativeSelectOption>
+                  </NativeSelect>
+                </Held>
               }
             />
             <SettingRow
@@ -234,6 +247,7 @@ export function ProjectSettingsPanel(props: { onChanged: () => void }) {
           >
             <RecipeRow
               id="project-commit-recipe"
+              path="git.commitMessageRecipe"
               title="Commit message recipe"
               names={['stagedPatch', 'stagedFiles', 'branch', 'recentCommits']}
               value={project.overrides.git?.commitMessageRecipe}
@@ -242,6 +256,7 @@ export function ProjectSettingsPanel(props: { onChanged: () => void }) {
             />
             <RecipeRow
               id="project-pr-recipe"
+              path="git.pullRequestRecipe"
               title="Pull request recipe"
               names={['branchPatch', 'commits', 'branch', 'base']}
               value={project.overrides.git?.pullRequestRecipe}

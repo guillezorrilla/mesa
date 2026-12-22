@@ -1,5 +1,6 @@
-//! The Receipt of a start the Managed config refused: `mesa receipts --kind guardrail` shows what was
-//! asked for and which agent it was.
+//! What is kept of an act the Managed config refused: an event of the Audit log for each, and for a
+//! start a Receipt too, so that `mesa receipts --kind guardrail` shows what was asked for and which
+//! agent it was.
 
 use std::cell::RefCell;
 use std::process::ExitCode;
@@ -7,36 +8,49 @@ use std::process::ExitCode;
 use serde_json::json;
 
 use super::rules::BLOCKED;
+use crate::audit::event::{self, Event};
 use crate::cli::dispatch::Call;
 use crate::cli::output::last_failure;
 use crate::receipts::write::Action;
 
 thread_local! {
-    /// The refusals of an agent or its flags in this command, as they are said, each after its key.
+    /// The refusals in this command, as they are said, each after its key.
     static REFUSED: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Notes a refusal under `key`, for the command it ends to keep.
 pub(super) fn note(key: &str, message: &str) {
-    if key.starts_with("agents.") || key.starts_with("run.") {
-        let refusal = (key.to_owned(), message.to_owned());
-        REFUSED.with(|refused| refused.borrow_mut().push(refusal));
-    }
+    let refusal = (key.to_owned(), message.to_owned());
+    REFUSED.with(|refused| {
+        let mut refused = refused.borrow_mut();
+        // A process that lives long is refused the same again and again.
+        if !refused.contains(&refusal) {
+            refused.push(refusal);
+        }
+    });
 }
 
-/// Keeps a blocked Receipt of `call` when a refused start is what it answered; what else the
-/// company forbids leaves none, as the app asks for some of it again and again.
+/// Whether `key` is about an agent or how it starts.
+fn of_agents(key: &str) -> bool {
+    key.starts_with("agents.") || key.starts_with("run.")
+}
+
+/// Notes the refusal that `call` answered, and keeps a blocked Receipt when it was of a start; what
+/// else the company forbids leaves none, as the app asks for some of it again and again.
 pub fn after(call: &Call, answered: Option<ExitCode>) -> Option<ExitCode> {
     let refused = REFUSED.with(|refused| std::mem::take(&mut *refused.borrow_mut()));
     if refused.is_empty() || answered == Some(ExitCode::SUCCESS) {
         return answered;
     }
-    let failed = last_failure().filter(|(code, _)| *code == BLOCKED);
-    if let Some((_, message)) = failed
-        && let Some((key, _)) = refused.iter().find(|(_, said)| *said == message)
+    if let Some((code, message)) = last_failure()
+        // Some callers say more after it.
+        && let Some((key, said)) = refused.iter().find(|(_, said)| message.contains(said))
     {
+        tell(call, key);
         // The refusal stands whether or not it could be kept.
-        let _ = keep(call, key, &message);
+        if code == BLOCKED && of_agents(key) && *said == message {
+            let _ = keep(call, key, &message);
+        }
     }
     answered
 }
@@ -47,8 +61,37 @@ pub fn unasked(call: &Call, code: &str, message: &str) {
     let refused = REFUSED.with(|refused| refused.borrow().clone());
     let found = refused.iter().find(|(_, said)| said == message);
     if let Some((key, _)) = found.filter(|_| code == BLOCKED) {
-        let _ = keep(call, key, message);
+        tell(call, key);
+        if of_agents(key) {
+            let _ = keep(call, key, message);
+        }
     }
+}
+
+fn named(call: &Call, name: &str) -> Option<String> {
+    call.values
+        .value(name)
+        .or(call.one(name))
+        .map(str::to_owned)
+}
+
+/// The event of a refusal under `key`. What stood in the command is in it only when it is one word:
+/// a goal may have been given where a project belongs.
+fn tell(call: &Call, key: &str) {
+    let word = |name: &str| named(call, name).filter(|w| crate::audit::word(w).is_some());
+    let (agent, project) = (word("agent"), word("project"));
+    let event = Event {
+        action: match of_agents(key) {
+            true => "agent.refused",
+            false => "action.refused",
+        },
+        target: agent.as_deref().or(Some(&call.name)),
+        result: "refused",
+        reason: Some(key),
+        project: project.as_deref(),
+        data: json!({"command": call.name}),
+    };
+    event::note(call, event);
 }
 
 fn keep(call: &Call, key: &str, message: &str) -> Option<()> {
@@ -61,19 +104,13 @@ fn keep(call: &Call, key: &str, message: &str) -> Option<()> {
         .iter()
         .map(|word| crate::shared::redact::text(word, &secrets))
         .collect();
-    let named = |name: &str| {
-        call.values
-            .value(name)
-            .or(call.one(name))
-            .map(str::to_owned)
-    };
     let action = Action {
         kind_type: "action",
         kind: "guardrail",
         summary: format!("Could not run mesa {}: {message}", call.name),
-        project: named("project"),
+        project: named(call, "project"),
         session: None,
-        agent: named("agent"),
+        agent: named(call, "agent"),
         actor: crate::profile::context::window_id(),
         status: "blocked",
         inputs: json!({"command": call.name}),

@@ -2,7 +2,12 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { AgentSchema } from '../agents/agents.js';
 import { LaunchDefaultsSchema } from '../agents/launch-flags.js';
-import { CLAUDE_MODEL, CLAUDE_PERMISSION_MODES, DEFAULT_AGENT } from '../agents/names.js';
+import {
+  type Agent,
+  CLAUDE_MODEL,
+  CLAUDE_PERMISSION_MODES,
+  DEFAULT_AGENT,
+} from '../agents/names.js';
 import { DecisionsModelSchema } from '../decisions/types.js';
 import { validExternalArgv } from '../files/external.js';
 import { DEFAULT_COMMIT_RECIPE, DEFAULT_PULL_REQUEST_RECIPE } from '../git/recipes.js';
@@ -401,4 +406,17 @@ const ConfigShape = z.strictObject({
   keys: z.record(z.string(), z.string()).default({}),
 });
 
-export type Config = z.infer<typeof ConfigShape>;
+/** The keys only the Managed config has (CONTEXT.md); of a secret, only that it is there. */
+export type ManagedOnly = {
+  org?: { id?: string; name?: string; person?: string };
+  agents?: { allowed?: Agent[] };
+  sources?: { allowed?: string[] };
+  sharing?: { audience?: 'company'; companyKeys?: number };
+  [section: string]: unknown;
+};
+
+/** `mesa config --json`: the settings, and with a Managed config the keys the company decides. */
+export type Config = z.infer<typeof ConfigShape> & {
+  managed?: string[];
+  managedOnly?: ManagedOnly;
+};

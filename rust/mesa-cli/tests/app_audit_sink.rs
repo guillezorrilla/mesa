@@ -123,6 +123,7 @@ fn a_folder_gets_the_listed_profiles_records_and_never_a_personal_one() {
     assert_eq!(
         actions(&all),
         [
+            "config.read",
             "log.started",
             "receipt.decision",
             "receipt.guardrail",
@@ -186,16 +187,19 @@ fn an_export_by_hand_makes_the_sink_skip_nothing() {
     let by_hand = lines(&text_in(&out)).len();
     tick(&live, &[]);
     only_work(&got(&live));
-    assert_eq!(lines(&got(&live)).len(), by_hand);
+    // And that the rules came, which the scheduler saw first.
+    let sent = lines(&got(&live)).len();
+    assert_eq!(sent, by_hand + 1);
     // Nor does another place, which starts a log that names the one before; a new place gets no old line.
     let other = live.root.join("other");
     std::fs::create_dir_all(&other).unwrap();
     collected(&live, json!({"dir": other}), json!({}));
     tick(&live, &[]);
     let moved = lines(&text_in(&other));
-    assert_eq!(moved.len(), 1);
+    // It, and that the rules changed.
+    assert_eq!(moved.len(), 2);
     assert_eq!(moved[0]["reason"], "place_changed");
-    assert_eq!(moved[0]["data"]["before"]["seq"], by_hand);
+    assert_eq!(moved[0]["data"]["before"]["seq"], sent);
 }
 
 /// A server that answers each request with the next of `answers`, then 200, and what it was sent.
@@ -385,4 +389,139 @@ fn the_scheduler_of_a_listed_profile_stays() {
         .unwrap()
         .to_owned();
     assert!(hint.contains("mesa automations install"), "{hint}");
+}
+
+/// Of each request its line, who sent it and its body.
+type Requests = Arc<Mutex<Vec<(String, String, Vec<u8>)>>>;
+
+/// The lines of `body` as `kind` wraps them.
+fn unwrapped(kind: &str, body: &str) -> String {
+    let read = serde_json::Deserializer::from_str(body).into_iter::<Value>();
+    let all: Vec<Value> = read.map(Result::unwrap).collect();
+    let (each, key) = match kind {
+        "splunk" => (all, "event"),
+        _ => (all[0].as_array().unwrap().clone(), "message"),
+    };
+    let lines: Vec<&str> = each.iter().map(|e| e[key].as_str().unwrap()).collect();
+    lines.join("\n") + "\n"
+}
+
+#[test]
+fn splunk_and_datadog_get_whole_lines_in_their_own_form() {
+    for (kind, host, path) in [
+        (
+            "splunk",
+            "https://hec.larkfield.example:8088",
+            "/services/collector/event",
+        ),
+        (
+            "datadog",
+            "https://http-intake.logs.datadoghq.eu",
+            "/api/v2/logs",
+        ),
+    ] {
+        let live = two_profiles();
+        let heard = Requests::default();
+        let log = heard.clone();
+        let base = http::serve(&live, move |r| {
+            let header = |name: &str| r.header(name).unwrap_or_default().to_owned();
+            let who = format!(
+                "{}|{}|{}",
+                header("authorization"),
+                header("dd-api-key"),
+                header("content-encoding")
+            );
+            if kind == "splunk" {
+                assert_eq!(header("x-splunk-request-channel").len(), 36);
+            }
+            log.lock()
+                .unwrap()
+                .push((r.line.clone(), who, r.body.clone()));
+            Some((202, String::new(), Vec::new()))
+        });
+        collected(
+            &live,
+            json!({"kind": kind, "url": host, "tokenKey": "larkfield-log"}),
+            json!({}),
+        );
+        live.said(&["--profile", "work", "audit", "key", "--json"], TOKEN, &[]);
+        tick(&live, &[("MESA_TEST_BASE_URL", &base)]);
+        let told = status(&live, "work");
+        assert_eq!(
+            (&told["sink"]["kind"], &told["pending"], &told["lastError"]),
+            (&json!(kind), &json!(0), &Value::Null),
+            "{told}"
+        );
+        let heard = heard.lock().unwrap().clone();
+        assert_eq!(heard.len(), 1);
+        let (line, who, body) = &heard[0];
+        assert!(line.starts_with("POST ") && line.contains(path), "{line}");
+        let text = match kind {
+            "splunk" => {
+                assert_eq!(*who, format!("Splunk {TOKEN}||"));
+                String::from_utf8(body.clone()).unwrap()
+            }
+            _ => {
+                assert_eq!(*who, format!("|{TOKEN}|gzip"));
+                unpacked(body)
+            }
+        };
+        only_work(&unwrapped(kind, &text));
+        assert!(!text.contains(TOKEN));
+    }
+}
+
+#[test]
+fn a_bucket_gets_each_batch_as_a_file_of_the_log() {
+    use common::bucket::{ACCESS, HOST, S3, SECRET};
+    let live = two_profiles();
+    let s3 = S3::new(&live);
+    let bucket = json!({"kind": "s3", "endpoint": format!("https://{HOST}"), "bucket": "lantern", "region": "eu-west-1", "prefix": "mesa-log/"});
+    collected(&live, bucket, json!({}));
+    let env = s3.env();
+    tick(&live, &env);
+    assert!(
+        status(&live, "work")["lastError"]
+            .as_str()
+            .unwrap()
+            .contains("mesa audit key")
+    );
+    let kept = live.said(
+        &["--profile", "work", "audit", "key", "--json"],
+        &format!("{ACCESS}\n{SECRET}\n"),
+        &[],
+    );
+    assert_eq!(kept["ok"], true, "{kept}");
+    tick(&live, &env);
+    receipt(
+        &live,
+        "01KDXB00000000000000000009",
+        "work",
+        "kind: share\ncommand: mesa share\n",
+    );
+    tick(&live, &env);
+    assert_eq!(status(&live, "work")["lastError"], Value::Null);
+    let objects = s3.state.lock().unwrap().objects.clone();
+    assert!(objects.len() >= 2, "{:?}", objects.keys());
+    assert!(
+        objects
+            .keys()
+            .all(|k| k.starts_with("lantern/mesa-log/LANTERN-07-") && k.ends_with(".jsonl")),
+        "{:?}",
+        objects.keys()
+    );
+    let text: String = objects
+        .values()
+        .map(|b| String::from_utf8(b.clone()).unwrap())
+        .collect();
+    only_work(&text);
+    // What is taken down from the bucket verifies as a folder does.
+    for (name, bytes) in &objects {
+        live.write(&format!("down/{name}"), std::str::from_utf8(bytes).unwrap());
+    }
+    let down = live.home.join("down");
+    assert_eq!(
+        live.json(&["audit", "verify", down.to_str().unwrap(), "--json"], &[])["data"]["intact"],
+        true
+    );
 }

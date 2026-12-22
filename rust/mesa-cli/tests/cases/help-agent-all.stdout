@@ -3086,9 +3086,15 @@ Example: `mesa audit status --json`
 
 ### `mesa audit key`
 
-Keep the token of your company's audit log server in the Keychain; it is asked for, or piped in
+Keep the token of your company's audit log server, or the access key and secret of its bucket, in the Keychain; asked for, or piped in
 
 Example: `mesa audit key`
+
+### `mesa audit verify <folder>`
+
+Check collected audit log files by each line's number and hash: names the first line that was changed, removed or put in, and exits 1 when there is one
+
+Example: `mesa audit verify ~/audit --json`
 
 ## library
 

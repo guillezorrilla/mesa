@@ -50,14 +50,14 @@ fn fitting<'a>(paths: impl Iterator<Item = &'a str>, cwd: Option<&str>) -> Vec<S
         .collect()
 }
 
-/// The folders the Home `record` was started with, while it asks.
+/// The folders the Home `record` was started with, while it asks: none in one that was started in
+/// another mode, which still reads no secrets.
 pub(crate) fn of(record: &Map<String, Value>) -> Option<Vec<String>> {
-    let folders = record.get("reads")?.as_array()?;
+    record.get("bot")?;
     let asks = record.get("permissionMode").is_some_and(|m| m == "ask");
-    asks.then(|| {
-        let folders = folders.iter().filter_map(Value::as_str);
-        folders.map(str::to_owned).collect()
-    })
+    let folders = record.get("reads").and_then(Value::as_array);
+    let folders = folders.into_iter().flatten().filter_map(Value::as_str);
+    asks.then(|| folders.map(str::to_owned).collect())
 }
 
 /// Claude Code's deny rules of a Home that reads `folders`: no secrets anywhere, and no edit in the
@@ -84,9 +84,13 @@ mod tests {
     }
 
     #[test]
-    fn a_home_in_another_mode_has_none() {
-        let mut home = json!({"permissionMode": "ask", "reads": ["/srv/reef"]});
+    fn only_a_home_that_asks_has_any() {
+        let mut home = json!({"bot": "scout", "permissionMode": "ask", "reads": ["/srv/reef"]});
         assert_eq!(of(home.as_object().unwrap()).unwrap(), ["/srv/reef"]);
+        let switched = json!({"bot": "scout", "permissionMode": "ask"});
+        assert!(of(switched.as_object().unwrap()).unwrap().is_empty());
+        let worker = json!({"permissionMode": "ask"});
+        assert!(of(worker.as_object().unwrap()).is_none());
         home["permissionMode"] = json!("edits");
         assert!(of(home.as_object().unwrap()).is_none());
     }

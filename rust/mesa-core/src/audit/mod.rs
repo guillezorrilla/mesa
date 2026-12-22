@@ -8,9 +8,15 @@ pub mod command;
 mod deliver;
 pub mod event;
 mod export;
+mod forms;
 mod line;
+mod place;
 mod records;
 mod reduce;
+pub mod rules_seen;
 pub mod sink;
 pub mod status;
+mod verify;
 pub mod who;
+
+pub(crate) use reduce::word;

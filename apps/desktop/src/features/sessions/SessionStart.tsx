@@ -6,7 +6,9 @@ import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { unusable } from '@/features/organization/company';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
+import type { CommandError } from '@/lib/useCommand';
 import { AdditionalProjectsField } from './fields/AdditionalProjectsField';
 import { ProjectField } from './fields/ProjectField';
 
@@ -24,7 +26,7 @@ export type NewSessionInput = {
 
 export function SessionStart(props: {
   projects?: readonly ProjectRow[];
-  projectsError?: string;
+  projectsError?: CommandError;
   onRetryProjects?: () => void;
   disabled: boolean;
   onOpen: (input: NewSessionInput) => void;
@@ -43,9 +45,12 @@ export function SessionStart(props: {
   const sent = supportsAgentCapability(agent, 'addDir') ? extra : [];
   return (
     <div data-testid="session-start" className="flex min-h-0 flex-1 items-center justify-center">
-      {!projects && props.projectsError ? (
+      {!projects && unusable(props.projectsError) ? (
+        // The bar above says why, and checks again.
+        <Muted>Choose a running session on the left to go on with it.</Muted>
+      ) : !projects && props.projectsError ? (
         <div className="space-y-3 text-center">
-          <Muted role="alert">{props.projectsError}</Muted>
+          <Muted role="alert">{props.projectsError.message}</Muted>
           <Button variant="outline" onClick={props.onRetryProjects}>
             Retry projects
           </Button>

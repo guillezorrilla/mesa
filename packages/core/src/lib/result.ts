@@ -15,6 +15,10 @@ export const EXIT_CODES = {
   timeout: 9,
   /** A command from a project's own files that this profile has not approved (ADR-0013). */
   needs_approval: 10,
+  /** The company's settings (CONTEXT.md, Managed config) forbid it. */
+  managed_blocked: 1,
+  /** The company's settings cannot be used, so nothing new starts. */
+  managed_invalid: 1,
 } as const;
 
 export type ErrorCode = Exclude<keyof typeof EXIT_CODES, 'ok'>;

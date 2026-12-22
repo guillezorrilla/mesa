@@ -123,7 +123,7 @@ fn with_memory(
             false => "your project",
         };
         format!(
-            "\n- To answer a question, read without asking: the Read, Grep and Glob tools, given full paths, work with no permission prompt in {whose} (mesa projects --json has the folders). For git use mesa git graph <project> [--path <file>] for the log, mesa git compare <project> <commit>^ <commit> for what a commit changed, and mesa git diff, branches or status <project>; for the rest mesa sessions --json, mesa usage --json, mesa tasks and mesa prs show. Run each by itself: cd, git in another folder, pipes and redirects stop for the person's yes. Files that hold secrets are closed to you; do not look for a way around it."
+            "\n- To answer a question, read without asking: the Read, Grep and Glob tools, given full paths, work with no permission prompt in {whose} (mesa projects --json has the folders). For git use mesa git graph <project> [--path <file>] for the log, mesa git compare <project> <commit>^ <commit> for what a commit changed, and mesa git diff or branches <project>; for the rest mesa sessions --json, mesa usage --json, mesa tasks and mesa prs show. Run each by itself: cd, git in another folder, pipes and redirects stop for the person's yes. Files that hold secrets are closed to you; do not look for a way around it."
         )
     } else {
         String::new()

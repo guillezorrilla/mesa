@@ -1,6 +1,11 @@
 import type { Agent, ProjectRow } from '@mesa/core';
-import { FIXED_SHORTCUTS, supportsAgentCapability, supportsPlanStart } from '@mesa/core/browser';
-import { Play, X } from 'lucide-react';
+import {
+  AGENT_LABELS,
+  FIXED_SHORTCUTS,
+  supportsAgentCapability,
+  supportsPlanStart,
+} from '@mesa/core/browser';
+import { Lock, Play, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Kbd } from '@/components/Kbd';
@@ -14,6 +19,7 @@ import { AdvisorField } from '@/features/bots/advisor/AdvisorField';
 import { advisorsOf } from '@/features/bots/advisor/advisors';
 import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
+import { companyOf, unusable } from '@/features/organization/company';
 import { AdditionalProjectsField } from '@/features/sessions/fields/AdditionalProjectsField';
 import { AgentField } from '@/features/sessions/fields/AgentField';
 import { BackgroundField } from '@/features/sessions/fields/BackgroundField';
@@ -62,6 +68,10 @@ export function SessionComposer(props: {
     props.state;
   const { draft, setDraft } = props.state;
   const projects = useCommand('projects.list').data;
+  const config = useCommand('config.get');
+  const company = companyOf(config.data);
+  const allowed = company?.value('agents.allowed') as Agent[] | undefined;
+  const refused = allowed !== undefined && !allowed.includes(selectedAgent);
   const { additional: chosen, setAdditional: setChosen } = props.state;
   // The field is hidden for an agent that cannot add a folder, and sends nothing then.
   const extra = supportsAgentCapability(selectedAgent, 'addDir') ? chosen : [];
@@ -75,7 +85,7 @@ export function SessionComposer(props: {
     if (draft) goalBox.current?.focus();
   }, [draft]);
   const foldOnLeave = useFoldOnLeave(composerOpen, setComposerOpen, props.busy);
-  const canStart = project.exists && !props.busy;
+  const canStart = project.exists && !props.busy && !refused && !unusable(config.error);
   return (
     <form
       {...foldOnLeave}
@@ -208,6 +218,17 @@ export function SessionComposer(props: {
               />
             </Button>
           </div>
+          {refused && (
+            <p
+              role="status"
+              data-testid="agent-refused"
+              className="flex items-center gap-1.5 pt-2 pl-1 text-xs text-muted-foreground"
+            >
+              <Lock aria-hidden className="size-3" />
+              {company?.title} does not allow {AGENT_LABELS[selectedAgent]}. You can start{' '}
+              {allowed.map((agent) => AGENT_LABELS[agent]).join(' or ')}.
+            </p>
+          )}
         </div>
       </div>
     </form>

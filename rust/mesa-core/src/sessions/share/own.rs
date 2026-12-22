@@ -138,6 +138,12 @@ fn given_keys() -> Result<Option<Keys>, Failure> {
     }
 }
 
+/// An access key and its secret as they were given, for a bucket that is not for shares.
+pub(crate) fn given_key() -> Result<(String, String), Failure> {
+    let keys = given_keys()?.ok_or_else(|| Failure::usage("give the access key and its secret"))?;
+    Ok((keys.access, keys.secret))
+}
+
 /// Keeps the key given for `bucket`, or the one this Mac has for it.
 fn save_key(call: &Call, bucket: &Bucket) -> Result<(), Failure> {
     let keys = match given_keys()? {

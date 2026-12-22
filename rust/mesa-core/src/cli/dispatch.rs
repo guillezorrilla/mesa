@@ -158,15 +158,22 @@ pub fn step(args: &[String]) -> Step {
     if let Some(code) = crate::serve::served::refusal(name, |f| values.given(f), json) {
         return Step::Answered(code);
     }
-    if let Err(failure) = crate::profile::managed::gate::check(name) {
-        return Step::Answered(failure.answer(json));
-    }
-    Step::Run(Call {
+    let call = Call {
         name: name.to_owned(),
         args,
         values,
         json,
-    })
+    };
+    if name == "automations tick" {
+        // Before the gate, which a broken file closes: that it broke is to be known.
+        crate::audit::rules_seen::look(&call);
+    }
+    if let Err(failure) = crate::profile::managed::gate::check(name) {
+        let code = failure.answer(json);
+        crate::profile::managed::receipt::after(&call, Some(code));
+        return Step::Answered(code);
+    }
+    Step::Run(call)
 }
 
 /// cli-help's text, said; its error is a table it cannot read, an internal one.
