@@ -3,8 +3,8 @@
 
 use serde_json::{Map, Value, json};
 
-use super::current;
 use super::rules::{blocked, on};
+use super::{Managed, current};
 use crate::cli::output::Failure;
 
 /// Refuses to start `agent`, new or again, when the company does not allow it, and any while the
@@ -15,17 +15,22 @@ pub fn starts(agent: &str) -> Result<(), Failure> {
         return Ok(());
     };
     crate::signin::allows(&managed)?;
-    let allowed = managed.only("agents.allowed").as_array();
-    match allowed.is_some_and(|names| !names.iter().any(|name| name == agent)) {
-        true if agent != "terminal" => Err(blocked(
+    match allowed(&managed, agent) {
+        false => Err(blocked(
             "agents.allowed",
             &format!(
                 "{} ({agent}) is not allowed",
                 crate::agents::command::label(agent)
             ),
         )),
-        _ => Ok(()),
+        true => Ok(()),
     }
+}
+
+/// Whether `managed` lets `agent` start, for one that only looks: `starts` keeps a record of a refusal.
+pub fn allowed(managed: &Managed, agent: &str) -> bool {
+    let allowed = managed.only("agents.allowed").as_array();
+    agent == "terminal" || allowed.is_none_or(|names| names.iter().any(|name| name == agent))
 }
 
 /// How long a sandbox's reach is, from the one that lets Codex do least.
@@ -107,39 +112,37 @@ pub fn mode(agent: &str, mode: &str) -> Result<(), Failure> {
     let Some(managed) = current()? else {
         return Ok(());
     };
-    let label = crate::agents::command::label(agent);
-    let refused = |key: &str| {
-        Err(blocked(
-            key,
-            &format!("{label}'s mode {mode} is turned off"),
-        ))
+    let Some(key) = over(&managed, agent, mode) else {
+        return Ok(());
     };
+    let label = crate::agents::command::label(agent);
+    let what = format!("{label}'s mode {mode} is turned off");
+    Err(blocked(key, &what))
+}
+
+/// The key of `managed` that forbids `agent`'s permission mode `mode`, for one that only looks.
+pub fn over(managed: &Managed, agent: &str, mode: &str) -> Option<&'static str> {
     if agent == "claude" {
         let key = "agents.claude.skipPermissions";
         let off = managed.profile(key).is_some_and(|skips| skips == false);
-        return match mode == "bypassPermissions" && off {
-            true => refused(key),
-            false => Ok(()),
-        };
+        return (mode == "bypassPermissions" && off).then_some(key);
     }
     if agent == "antigravity" {
         let key = "agents.antigravity.mode";
         return match managed.profile(key).and_then(Value::as_str) {
-            Some(most) if freedom(mode) > freedom(most) => refused(key),
-            _ => Ok(()),
+            Some(most) if freedom(mode) > freedom(most) => Some(key),
+            _ => None,
         };
     }
     let presets = crate::agents::permission_modes::CODEX_PRESETS;
-    let Some((_, policy, sandbox)) = presets.into_iter().find(|preset| preset.0 == mode) else {
-        return Ok(());
-    };
+    let (_, policy, sandbox) = presets.into_iter().find(|preset| preset.0 == mode)?;
     let key = "agents.codex.bypass";
     if sandbox == "dangerFullAccess" && managed.profile(key).is_some_and(|b| b == false) {
-        return refused(key);
+        return Some(key);
     }
     let key = "agents.codex.approvalPolicy";
     if managed.profile(key).is_some_and(|p| p != policy) {
-        return refused(key);
+        return Some(key);
     }
     let sandbox = match sandbox {
         "readOnly" => "read-only",
@@ -148,8 +151,8 @@ pub fn mode(agent: &str, mode: &str) -> Result<(), Failure> {
     };
     let key = "agents.codex.sandbox";
     match managed.profile(key).and_then(Value::as_str) {
-        Some(most) if reach(sandbox) > reach(most) => refused(key),
-        _ => Ok(()),
+        Some(most) if reach(sandbox) > reach(most) => Some(key),
+        _ => None,
     }
 }
 

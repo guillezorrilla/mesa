@@ -2536,6 +2536,42 @@ Rename a profile: its folder, tmux server and Keychain items move together
 
 Example: `mesa profile rename work client`
 
+### `mesa profile move [projects...] --to <string> [--vault <string>] [--all] [--whole-vault] [--take <string>] [--dry-run] [--yes]`
+
+Copy projects, with what belongs to them, to another profile of this Mac and check the copy; the original stays until profile moves finish
+
+- `--to <string>` (required): The profile they go to; made when there is none
+- `--vault <string>`: Where the vault of the profile is made, when the profile is new, has none or shares the one of this profile; default for a new one: ~/Documents/Mesa-<name>
+- `--all`: Every project of this profile
+- `--whole-vault`: Copy the whole vault, personal notes too, and not only what is of the projects; the old vault then stays as it is, also after profile moves finish
+- `--take <string>`: Take along one thing it asks about, by the name it lists, such as note:wiki/tides.md
+- `--dry-run`: Copy nothing: show what goes, what stays, what is yours to decide and what to connect again
+- `--yes`: Do not ask
+
+Example: `mesa profile move lantern-cove --to work --dry-run`
+
+### `mesa profile moves`
+
+List the moves of projects from this profile, and how far each is
+
+Example: `mesa profile moves --json`
+
+### `mesa profile moves finish <move> [--yes]`
+
+Remove the original of a move whose copy was checked; what changed since is kept and listed
+
+- `--yes`: Do not ask
+
+Example: `mesa profile moves finish 1f0c2a9b`
+
+### `mesa profile moves undo <move> [--yes]`
+
+Remove what a move copied, while the original is there; what changed in the target since is kept and listed
+
+- `--yes`: Do not ask
+
+Example: `mesa profile moves undo 1f0c2a9b`
+
 ### `mesa profile remove <name> [--delete-vault] [--yes]`
 
 Remove a profile: stop its server, forget its projects and keys; the vault is kept
@@ -3083,6 +3119,14 @@ Example: `mesa audit export --to ~/audit --json`
 Show where your company collects this profile's audit log, when it was last sent and how much waits
 
 Example: `mesa audit status --json`
+
+### `mesa audit include [--yes]`
+
+Let the records that came with a move from another profile into this profile's audit log; until then they are held back
+
+- `--yes`: Do not ask
+
+Example: `mesa audit include`
 
 ### `mesa audit key`
 

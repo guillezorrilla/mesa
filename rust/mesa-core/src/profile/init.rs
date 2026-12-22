@@ -13,7 +13,7 @@ use crate::cli::output::{Failure, say_data, usage_error};
 pub(crate) const HEADER: &str = "Mesa profile config. Edit with `mesa config set <path> <value>`.";
 
 /// `createProfile`: `(created, vaultCreated)`, or the failure core throws.
-fn create(
+pub(crate) fn create(
     paths: &Value,
     vault: &str,
     agent: Option<&str>,
@@ -94,6 +94,11 @@ fn home() -> String {
         .unwrap_or_default()
 }
 
+/// profileVault(vaultChoices(...).suggested, name): where a new profile's vault goes.
+pub(crate) fn suggested_vault(name: &str) -> String {
+    format!("{}/Documents/Mesa-{name}", home())
+}
+
 /// `mesa init --vault <path> [--agent <name>]`.
 pub fn init(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -156,8 +161,7 @@ pub fn profile_create(call: &Call) -> Option<ExitCode> {
             Ok(vault) => vault,
             Err(code) => return Some(code),
         },
-        // profileVault(vaultChoices(...).suggested, name)
-        None => format!("{home}/Documents/Mesa-{name}"),
+        None => suggested_vault(name),
     };
     if new_vault && Path::new(&vault).exists() {
         let message = format!("{vault} already exists; pass --vault {vault} to use it");

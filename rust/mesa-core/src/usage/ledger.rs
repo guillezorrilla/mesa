@@ -134,13 +134,33 @@ pub fn add(
         read(file)?.0
     };
     let next = merge(current, fresh, sources, hooks)?;
+    save(file, &next, stamp)?;
+    Some(next)
+}
+
+/// `ledger` written to `file`, whose lock the caller holds; `stamp` tells how large it was.
+fn save(file: &Path, ledger: &Ledger, stamp: Seen) -> Option<()> {
     let size = stamp.map_or(0, |(size, _)| usize::try_from(size).unwrap_or(0));
     let mut text = Vec::with_capacity(size + (1 << 20));
-    serde_json::to_writer(&mut text, &next).ok()?;
+    serde_json::to_writer(&mut text, ledger).ok()?;
     text.push(b'\n');
     let mode = std::fs::metadata(file).map_or(0o600, |m| m.permissions().mode() & 0o777);
-    crate::shared::state::write_atomic(file, &text, mode)?;
-    Some(next)
+    crate::shared::state::write_atomic(file, &text, mode)
+}
+
+/// Everything of the sessions that `gone` names taken out of the ledger in `file`.
+pub(crate) fn remove(file: &Path, gone: &dyn Fn(&str) -> bool) -> Option<()> {
+    if !file.exists() {
+        return Some(());
+    }
+    let _lock = crate::shared::state::Lock::take_file(file)?;
+    let (mut ledger, stamp) = read(file)?;
+    ledger.rows.retain(|row| !gone(&row.session));
+    ledger
+        .sources
+        .retain(|_, source| !source["session"].as_str().is_some_and(gone));
+    ledger.hooks.retain(|id, _| !gone(id));
+    save(file, &ledger, stamp)
 }
 
 /// Fresh rows over the ledger's by id, sorted by time then id; sources and hook stamps over the old.

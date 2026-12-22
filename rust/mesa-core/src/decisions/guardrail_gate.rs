@@ -114,6 +114,30 @@ pub fn confirm(question: &str) -> bool {
         && yes(&line)
 }
 
+/// The person's yes to `question`, asked after `said`: `--yes` is one. With `--json` or no terminal to ask
+/// on it is refused with `needs`, and a no with `none`.
+pub fn agreed(
+    call: &Call,
+    said: &str,
+    question: &str,
+    needs: &str,
+    none: &str,
+) -> Result<(), crate::cli::output::Failure> {
+    if call.values.given("yes") {
+        return Ok(());
+    }
+    if call.json || !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        return Err(crate::cli::output::Failure::usage(needs));
+    }
+    if !said.is_empty() {
+        eprintln!("{said}\n");
+    }
+    match confirm(question) {
+        true => Ok(()),
+        false => Err(crate::cli::output::Failure::usage(none)),
+    }
+}
+
 /// `/^y(es)?$/i` on the trimmed reply.
 fn yes(reply: &str) -> bool {
     let reply = crate::shared::schema::js_trim(reply).to_ascii_lowercase();

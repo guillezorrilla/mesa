@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::audit::chain::{Chain, State};
+use crate::audit::moved;
 use crate::audit::records::{self, Scope};
 use crate::audit::sink::{self, Sink};
 use crate::cli::dispatch::Call;
@@ -14,7 +15,12 @@ const DAY: i64 = 24 * 60 * 60 * 1000;
 /// `mesa audit status`: the sink, when it last got something, and what waits.
 pub fn status(call: &Call, config: &Value) -> Result<Value, Failure> {
     let mut data = json!({"sink": null, "managed": false, "lastSent": null, "pending": 0,
-        "lastError": null, "person": crate::audit::who::now().person});
+        "lastError": null, "held": 0, "person": crate::audit::who::now().person});
+    match moved::read(call) {
+        Ok(moved) => data["held"] = json!(moved.count()),
+        // Then nothing is sent.
+        Err(broken) => data["lastError"] = json!(broken.message),
+    }
     let sink = match sink::of(call) {
         Ok(Some(sink)) => sink,
         Ok(None) => return Ok(data),
@@ -35,10 +41,18 @@ pub fn status(call: &Call, config: &Value) -> Result<Value, Failure> {
     }
     let waiting = Waiting::of(call, config, &sink);
     data["lastSent"] = json!(waiting.state.last_sent);
-    data["lastError"] = json!(waiting.state.last_error);
+    if data["lastError"].is_null() {
+        data["lastError"] = json!(waiting.state.last_error);
+    }
     data["pending"] = json!(waiting.pending);
     data["scheduler"] = json!(crate::automations::scheduler::installed(call)?);
     Ok(data)
+}
+
+/// How many records of this profile its company's sink has yet to get; none without one.
+pub(crate) fn unsent(call: &Call, config: &Value) -> Result<usize, Failure> {
+    let sink = sink::of(call)?.filter(|sink| sink.ours);
+    Ok(sink.map_or(0, |sink| Waiting::of(call, config, &sink).pending))
 }
 
 /// What has not been sent.

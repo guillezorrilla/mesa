@@ -1,12 +1,16 @@
 Usage: mesa profile [flags]
 
 Subcommands:
-  profile list                List the profiles: vault, projects, live sessions, and which one the app opens
-  profile create <name>       Create a profile with its own vault; its setup guide runs when the app opens it
-  profile rename <old> <new>  Rename a profile: its folder, tmux server and Keychain items move together
-  profile remove <name>       Remove a profile: stop its server, forget its projects and keys; the vault is kept
-  profile use <name>          Make a profile the one the app opens; MESA_PROFILE still wins when set
-  profile open <name>         Show a profile's folder in Finder
+  profile list                 List the profiles: vault, projects, live sessions, and which one the app opens
+  profile create <name>        Create a profile with its own vault; its setup guide runs when the app opens it
+  profile rename <old> <new>   Rename a profile: its folder, tmux server and Keychain items move together
+  profile move [projects...]   Copy projects, with what belongs to them, to another profile of this Mac and check the copy; the original stays until profile moves finish
+  profile moves                List the moves of projects from this profile, and how far each is
+  profile moves finish <move>  Remove the original of a move whose copy was checked; what changed since is kept and listed
+  profile moves undo <move>    Remove what a move copied, while the original is there; what changed in the target since is kept and listed
+  profile remove <name>        Remove a profile: stop its server, forget its projects and keys; the vault is kept
+  profile use <name>           Make a profile the one the app opens; MESA_PROFILE still wins when set
+  profile open <name>          Show a profile's folder in Finder
 
 Show the active profile and its directory
 

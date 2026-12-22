@@ -381,6 +381,35 @@ fn only_a_joined_profile_finds_them_and_only_while_it_is() {
     gone(&company);
 }
 
+/// Moving a project (ADR-0047) copies the person's vault, and nothing of the company's.
+#[cfg(debug_assertions)]
+#[test]
+fn a_move_to_another_profile_carries_no_company_note() {
+    let company = joined();
+    let live = &company.live;
+    let mine = "---\nproject: lantern-cove\n---\nMy berth rule, see [[neap-gauge]].\n";
+    own(&company, "wiki/berths.md", mine);
+    let there = live.home.join("work-vault");
+    let at = there.display().to_string();
+    let go = [
+        "profile",
+        "move",
+        "lantern-cove",
+        "--to",
+        "work",
+        "--vault",
+        &at,
+        "--yes",
+    ];
+    company.mesa(&go);
+    assert!(there.join("wiki/berths.md").exists());
+    let listed = company.mesa(&["vault", "list", "--profile", "work"]);
+    assert!(!listed.to_string().contains("neap"), "{listed}");
+    let found = company.mesa(&["vault", "search", "neap", "--profile", "work"]);
+    assert_eq!(paths(&found), ["wiki/berths.md"]);
+    assert!(!live.home.join(".mesa/work/library").exists());
+}
+
 #[test]
 fn a_library_that_does_not_read_leaves_the_person_s_own_search_alone() {
     let company = joined();
