@@ -140,6 +140,7 @@ test('offline for too long: the bar asks to go online, and checks again', async 
   status = { ...status, lastError: 'invalid_client' };
   await click(button('Check again'));
   expect(bar()?.textContent).toContain('Update Mesa, or ask your IT team.');
+  expect(bar()?.textContent).not.toContain('Go online');
   status = IN;
   await click(button('Check again'));
   expect(calls).toBeDefined();

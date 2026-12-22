@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useBotsContext } from '@/features/bots/useBots';
+import { useSignInContext } from '@/features/organization/useSignIn';
 import type { SessionPreset } from './useStartSession';
 
 /**
@@ -26,6 +27,7 @@ export function NewSessionMenu(props: {
 }) {
   const { projects, onStart } = props;
   const bots = useBotsContext();
+  const signIn = useSignInContext();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -38,7 +40,11 @@ export function NewSessionMenu(props: {
         {projects
           ?.filter((entry) => entry.exists)
           .map((entry) => (
-            <DropdownMenuItem key={entry.name} onSelect={() => onStart({ project: entry.name })}>
+            <DropdownMenuItem
+              key={entry.name}
+              disabled={signIn?.locked}
+              onSelect={() => onStart({ project: entry.name })}
+            >
               {entry.label}
             </DropdownMenuItem>
           ))}
@@ -72,6 +78,7 @@ export function NewSessionMenu(props: {
         )}
         <DropdownMenuItem
           className="flex-col items-start gap-0"
+          disabled={signIn?.locked}
           onSelect={() => onStart({ general: true })}
         >
           General Session <span className="text-xs text-muted-foreground">No project context</span>

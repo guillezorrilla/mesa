@@ -17,14 +17,15 @@ function lockedWords(
   switch (status.locked?.reason) {
     case 'grace_over': {
       const { lastError } = status;
+      const online = !!lastError && lastError !== 'offline';
       return {
-        title: 'Go online to start a session.',
+        title: `${online ? 'Have your sign-in checked' : 'Go online'} to start a session.`,
         text: `Mesa has to check your ${company.name} sign-in. ${RUNNING}`,
         // Online already, so going online is not what mends it.
         detail:
           lastError === 'invalid_client'
             ? 'The provider does not accept this version of Mesa. Update Mesa, or ask your IT team.'
-            : lastError && lastError !== 'offline'
+            : online
               ? `The last check did not work: ${lastError}`
               : null,
       };
