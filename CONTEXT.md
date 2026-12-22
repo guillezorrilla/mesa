@@ -871,8 +871,13 @@ Not: Mesa's library (the Skills Mesa ships), a registry, a marketplace, the mana
 
 ## Library role
 
-What a person may do in a Company library: the Owner, exactly one, does all an Admin does and alone removes or lowers an Admin or hands the ownership on; an Admin adds and removes people, changes their roles and the settings, and approves everything; an Approver approves, all of it or only Skills, bots or notes; a Member uses what is shared and proposes. A change of roles is a signed mark of its own, `roles-<n>`, by one person who had the right to it, and the Owner and the Admins are told at once. Someone an Admin makes an Approver or Admin approves nothing and confirms nobody until the Owner or an Admin who did not give the role confirms it. A role hides nothing: whoever can open the library can read all of it. ADR-0042.
+What a person may do in a Company library: the Owner, exactly one, does all an Admin does and alone removes or lowers an Admin or hands the ownership on; an Admin adds and removes people, changes their roles and the settings, and approves everything; an Approver approves, all of it or only Skills, bots or notes; a Member uses what is shared and proposes. A change of roles is a signed mark of its own, `roles-<n>`, by one person who had the right to it, and the Owner and the Admins are told at once. Someone an Admin makes an Approver or Admin approves nothing and confirms nobody until the Owner or an Admin who did not give the role confirms it. An Admin never approves a change from someone they added or set the key of. A role hides nothing: whoever can open the library can read all of it. ADR-0042.
 Not: the rights of an account at the git host, which are set beside it.
+
+## Proposal
+
+A change to the Company library that one of its people sends for an Approval. Who sends it signs it with a touch, so its author is proven and not only a name on a commit, and the signature counts once and only for exactly that change. ADR-0042.
+Not: a draft (nobody sent it), a pull request (what carries it at the git host).
 
 ## Approval
 

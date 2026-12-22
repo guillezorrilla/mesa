@@ -64,7 +64,7 @@ impl Company {
     /// Ada, the owner, Cy, an admin, and `more`.
     fn people(&self, more: &str) -> String {
         format!(
-            "7 ada owner {}\n9 cy admin {}\n{more}",
+            "7 ada owner {}\n9 cy admin+7 {}\n{more}",
             self.ada.text(),
             self.cy.text()
         )
@@ -72,7 +72,7 @@ impl Company {
 
     /// Bo, a member.
     fn bo_line(&self) -> String {
-        format!("8 bo member {}\n", self.bo.text())
+        format!("8 bo member+7 {}\n", self.bo.text())
     }
 
     fn git_in(&self, args: &[&str], input: &str) -> String {
@@ -485,6 +485,12 @@ fn a_change_is_by_who_signed_it() {
             c.approve(2, &c.pushed(), &c.cy);
         });
     }
+    // The name on the commit is nobody's proof: Cy signed this, and Mesa goes by that.
+    stopped("cy approved their own change", |c| {
+        c.commit(CY, "x", &[(SKILL, &bad())]);
+        c.git(&["commit", "-q", "--amend", "--no-edit", "--author", BO]);
+        c.approve(2, &c.pushed(), &c.cy);
+    });
     // Altered after it was signed: a file, or the words.
     stopped("bo did not sign what it changes", |c| {
         c.commit(BO, "x", &[(SKILL, &skill("Margin."))]);
@@ -529,34 +535,42 @@ fn nobody_approves_who_they_added_but_the_owner() {
     };
     // A second account, added as a plain member.
     stopped("cy added eve or set their key", |c| {
-        let people = c.people(&format!("{}{}", c.bo_line(), line("?9")));
+        let people = c.people(&format!("{}{}", c.bo_line(), line("?9+9")));
         c.roles(1, &c.start, (1, &c.start), &people, &c.cy);
         c.approve(2, &proposes(c, EVE), &c.cy);
     });
     // A colleague's account with a key of Cy's own.
     stopped("cy added bo or set their key", |c| {
-        let people = c.people(&format!("8 bo member?9 {}\n", eve.text()));
+        let people = c.people(&format!("8 bo member?9+7,9 {}\n", eve.text()));
         c.roles(1, &c.start, (1, &c.start), &people, &c.cy);
         c.approve(2, &proposes(c, BO), &c.cy);
+    });
+    // Ada's yes to the account is none to what Cy approves of it.
+    stopped("cy added eve or set their key", |c| {
+        let people = |given| c.people(&format!("{}{}", c.bo_line(), line(given)));
+        let start = (1, c.start.as_str());
+        let last = c.roles(1, start.1, start, &people("?9+9"), &c.cy);
+        c.roles(2, &last, start, &people("+9"), &c.ada);
+        c.approve(2, &proposes(c, EVE), &c.cy);
     });
     // Removed and added again by another admin, who has to say that Cy added her first.
     let fay = Touch::new();
     let company = Company::new();
     company.join();
     let start = (1, company.start.as_str());
-    let staff = format!("{}4 fay admin {}\n", company.bo_line(), fay.text());
+    let staff = format!("{}4 fay admin+7 {}\n", company.bo_line(), fay.text());
     let staff = company.people(&staff);
     let with = |given: &str| format!("{staff}{}", line(given));
     let one = company.roles(1, start.1, start, &staff, &company.ada);
-    let two = company.roles(2, &one, start, &with("?9"), &company.cy);
+    let two = company.roles(2, &one, start, &with("?9+9"), &company.cy);
     let three = company.roles(3, &two, start, &staff, &fay);
-    company.roles(4, &three, start, &with("?4"), &fay);
+    company.roles(4, &three, start, &with("?4+4"), &fay);
     let state = company.takes(1);
     assert!(
         state["refused"].to_string().contains("still confirm eve"),
         "{state}"
     );
-    company.roles(5, &three, start, &with("?9,4"), &fay);
+    company.roles(5, &three, start, &with("?9,4+9,4"), &fay);
     let commit = proposes(&company, EVE);
     company.approve(2, &commit, &company.cy);
     company.approve(3, &commit, &fay);
@@ -567,12 +581,13 @@ fn nobody_approves_who_they_added_but_the_owner() {
         assert!(state["refused"].to_string().contains(&why), "{state}");
     }
     company.approve(4, &commit, &company.ada);
-    company.takes(4);
+    let state = company.takes(4);
+    assert_eq!(state["version"]["author"], "eve, not confirmed yet");
 
     // The owner may, when it was the owner who added her.
     let company = Company::new();
     company.join();
-    let people = company.people(&format!("{}{}", company.bo_line(), line("")));
+    let people = company.people(&format!("{}{}", company.bo_line(), line("+7")));
     let start = (1, company.start.as_str());
     company.roles(1, start.1, start, &people, &company.ada);
     company.approve(2, &proposes(&company, EVE), &company.ada);
@@ -696,7 +711,7 @@ fn an_invitation_that_replaces_the_owner_is_no_first_one() {
     // Ada has left: Cy starts the library again with Bo as its owner.
     let bo = Touch::new();
     let people = format!(
-        "8 bo owner {}\n9 cy admin {}\n",
+        "8 bo owner {}\n9 cy admin+8 {}\n",
         bo.text(),
         company.cy.text()
     );
@@ -743,7 +758,7 @@ fn an_invitation_that_replaces_the_owner_is_no_first_one() {
         (&state["roles"], &state["refused"]),
         (&json!(0), &json!([]))
     );
-    let message = format!("after {again}\nat 1 {again}\n{people}5 eve member\n");
+    let message = format!("after {again}\nat 1 {again}\n{people}5 eve member+8\n");
     let sign = |text: &[u8]| bo.sign(text, "git", 1);
     assert_ne!(
         company.tag("roles-2", "roles-2", &again, &message, sign),
@@ -784,7 +799,7 @@ fn a_version_is_by_and_for_who_may() {
     });
     let di = Touch::new();
     let approver = |c: &Company| {
-        let line = format!("{}6 di approver:notes {}\n", c.bo_line(), di.text());
+        let line = format!("{}6 di approver:notes+7 {}\n", c.bo_line(), di.text());
         c.roles(1, &c.start, (1, &c.start), &c.people(&line), &c.ada);
     };
     stopped("an approver of skills", |c| {
@@ -811,7 +826,7 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
     company.join();
     let (di, start) = (Touch::new(), company.start.clone());
     let with_di = company.people(&format!(
-        "{}6 di approver?9 {}\n",
+        "{}6 di approver?9+9 {}\n",
         company.bo_line(),
         di.text()
     ));
@@ -891,7 +906,7 @@ fn an_admin_cannot_take_the_last_number_and_stay() {
     let company = Company::new();
     company.join();
     let (start, bo) = (&company.start, company.people(&company.bo_line()));
-    let fay = format!("{bo}4 fay member\n");
+    let fay = format!("{bo}4 fay member?9+9\n");
     company.roles(u32::MAX, start, (1, start), &fay, &company.cy);
     let state = company.takes(1);
     assert_eq!(state["roles"], 0);
@@ -942,7 +957,7 @@ fn a_change_of_roles_beyond_its_signer_is_refused() {
         company.join();
         let start = &company.start;
         let more = company.people(&format!(
-            "{}5 eve admin?9 {}\n",
+            "{}5 eve admin?9+9 {}\n",
             company.bo_line(),
             eve.text()
         ));
@@ -955,7 +970,7 @@ fn a_change_of_roles_beyond_its_signer_is_refused() {
         assert!(doctor(&company).unwrap().contains(why));
     };
     let v1 = |c: &Company| (1, c.start.clone());
-    let fay = |more: &str| format!("{more}4 fay member\n");
+    let fay = |more: &str| format!("{more}4 fay member?9+9\n");
     refused(
         "not signed by one of the library's people",
         &|c, last, more| {
@@ -1088,7 +1103,7 @@ fn nothing_else_is_taken_back() {
     });
     refused("an approver of skills", &|c, last| {
         let di = Touch::new();
-        let line = format!("{}6 di approver:notes {}\n", c.bo_line(), di.text());
+        let line = format!("{}6 di approver:notes+7 {}\n", c.bo_line(), di.text());
         c.roles(1, &c.start, (2, last), &c.people(&line), &c.ada);
         c.take_back(3, last, (check, 1), &di);
     });

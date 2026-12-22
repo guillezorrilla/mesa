@@ -86,7 +86,7 @@ On each Mac, each approved version is a read-only folder in the profile, `librar
 2. The mark has an SSH signature of someone in `approvers` **as the last good version had it**, so a change cannot let its own author in. No other kind of signature counts.
 3. The signature is for this number, and not an old one used again.
 4. It comes after the last good version in a straight line.
-5. Its approver is the author of none of the commits since then.
+5. Its approver is the author of none of the commits since then. Since #1526 each of them is signed by who proposed it, and nobody but the owner approves a change from someone they added (ADR-0042).
 6. It is in the repository's main branch, so lock one also let it through.
 7. It holds only what a library may hold (below), looked at in the files as unpacked and not as committed.
 

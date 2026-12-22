@@ -5,8 +5,8 @@ use crate::library::roles::{self, PARTS, Right, Role};
 
 /// Why the account `signer` may not change `before` into `after`: an admin adds people, removes and
 /// changes members and approvers, and makes admins; only the owner changes an admin; nobody their
-/// own role, but the admin who takes the ownership the owner offered them. A role that an admin gives
-/// waits until the owner or another admin confirms it.
+/// own role, but the admin who takes the ownership the owner offered them. Whom an admin adds, or
+/// gives a role or a key, waits until the owner or another admin confirms them.
 pub fn refused(
     (before, gone): (&[Person], &[Person]),
     after: &[Person],
@@ -42,8 +42,14 @@ pub fn refused(
         }
         let is = is?;
         let earlier = was.or(gone.iter().find(|p| p.id == is.id));
-        (is.unconfirmed != waits((was, earlier), is, by))
-            .then(|| format!("it does not say who must still confirm {}", is.login))
+        if is.unconfirmed != waits((was, earlier), is, by) {
+            return Some(format!(
+                "it does not say who must still confirm {}",
+                is.login
+            ));
+        }
+        (is.added != added((was, earlier), is, by))
+            .then(|| format!("it does not say who added {} or set their key", is.login))
     })
 }
 
@@ -106,13 +112,31 @@ fn waits(
     }
     let mut all = earlier.map_or(Vec::new(), |p| p.unconfirmed.clone());
     if given {
-        for id in std::iter::once(&by.id).chain(&by.unconfirmed) {
-            if !all.contains(id) {
-                all.push(id.clone());
-            }
-        }
+        join(&mut all, by);
     }
     all
+}
+
+/// Who ever added `is` or set their key, now that `by` made it of `was`: nobody leaves this list.
+fn added(
+    (was, earlier): (Option<&Person>, Option<&Person>),
+    is: &Person,
+    by: &Person,
+) -> Vec<String> {
+    let mut all = earlier.map_or(Vec::new(), |p| p.added.clone());
+    if was.is_none_or(|was| was.key != is.key) {
+        join(&mut all, by);
+    }
+    all
+}
+
+/// `by`, and who gave `by` a role that still waits, put into `all` once.
+fn join(all: &mut Vec<String>, by: &Person) {
+    for id in std::iter::once(&by.id).chain(&by.unconfirmed) {
+        if !all.contains(id) {
+            all.push(id.clone());
+        }
+    }
 }
 
 /// Whether `after` is `before` with `next` the owner, the old one an admin, no other offer left, and
@@ -164,7 +188,7 @@ pub fn told(before: &[Person], after: &[Person], signer: &str) -> Vec<String> {
             if was.key == is.key {
                 format!("{signer} changed the entry of {}", is.login)
             } else {
-                format!("{signer} changed the approval key of {}", is.login)
+                format!("{signer} changed the key of {}", is.login)
             }
         }
         (_, Some(is)) => format!("{signer} made {} {}", is.login, a(is)),
@@ -190,6 +214,26 @@ mod tests {
     use super::*;
     use crate::library::people::read;
     use crate::library::people::tests::line;
+    use crate::library::signature::touch::Touch;
+
+    /// `super::refused` for a list that says rightly who added everyone, as most cases are about
+    /// another rule.
+    fn refused(
+        (before, gone): (&[Person], &[Person]),
+        after: &[Person],
+        signer: &str,
+    ) -> Option<String> {
+        let of = |all: &'_ [Person], id: &str| all.iter().find(|p| p.id == id).cloned();
+        let mut after = after.to_vec();
+        if let Some(by) = of(before, signer) {
+            for is in after.iter_mut().filter(|p| p.id != signer) {
+                let was = of(before, &is.id);
+                let earlier = was.clone().or(of(gone, &is.id));
+                is.added = added((was.as_ref(), earlier.as_ref()), is, &by);
+            }
+        }
+        super::refused((before, gone), &after, signer)
+    }
 
     #[test]
     fn an_admin_makes_admins_and_only_the_owner_unmakes_them() {
@@ -306,10 +350,36 @@ mod tests {
         let [was, swapped] = [(); 2].map(|()| given(&line("5", "eve", "approver"), "9"));
         assert_eq!(
             told(&list(&[&was]), &list(&[&swapped]), "cy"),
-            [
-                "cy changed the approval key of eve, who approves nothing until someone else confirms it"
-            ]
+            ["cy changed the key of eve, who approves nothing until someone else confirms it"]
         );
+    }
+
+    #[test]
+    fn who_added_someone_stays_in_the_list() {
+        let staff = [
+            line("7", "ada", "owner"),
+            line("9", "cy", "admin+7"),
+            line("4", "fay", "admin+7"),
+        ];
+        let list = |more: &str| read(&format!("{}{more}", staff.concat())).unwrap();
+        let step = |was: &str, is: &str, by: &str| super::refused((&list(was), &[]), &list(is), by);
+        let key = Touch::new().text();
+        let eve = |given: &str| format!("5 eve member{given} {key}\n");
+        assert_eq!(step("", &eve("?9+9"), "9"), None);
+        for given in ["?9", "?9+4"] {
+            assert!(step("", &eve(given), "9").unwrap().contains("who added"));
+        }
+        assert!(step("", &eve(""), "7").is_some());
+        assert_eq!(step("", &eve("+7"), "7"), None);
+        // A yes ends the waiting and not this.
+        assert_eq!(step(&eve("?9+9"), &eve("+9"), "4"), None);
+        assert!(step(&eve("?9+9"), &eve(""), "4").is_some());
+        // Another's key, and one's own.
+        let new = |given: &str| line("5", "eve", &format!("member{given}"));
+        assert!(step(&eve("+7"), &new("?9+7"), "9").is_some());
+        assert_eq!(step(&eve("+7"), &new("?9+7,9"), "9"), None);
+        assert_eq!(step(&eve("+9"), &new("+9"), "5"), None);
+        assert!(step(&eve("+9"), &new(""), "5").is_some());
     }
 
     #[test]

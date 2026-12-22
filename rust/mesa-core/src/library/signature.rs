@@ -12,7 +12,7 @@ const END: &str = "-----END SSH SIGNATURE-----";
 /// The authenticator's flag that a person was there (PROTOCOL.u2f, SSH_SK_USER_PRESENCE_REQD).
 const TOUCHED: u8 = 1;
 
-/// A public key that may approve: its line's `<type> <base64>`, and the bytes a signature names.
+/// A public key that signs with a touch: its line's `<type> <base64>`, and the bytes a signature names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Key {
     pub text: String,
