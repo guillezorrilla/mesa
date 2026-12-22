@@ -31,8 +31,13 @@ fn main_rules(enforcement: &str) -> Value {
 }
 
 impl Place {
+    /// `<owner>/<name>`.
+    pub fn repository(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
+
     pub(super) fn path(&self, rest: &str) -> String {
-        format!("repos/{}/{}{rest}", self.owner, self.name)
+        format!("repos/{}{rest}", self.repository())
     }
 
     pub(super) fn asked(&self, args: &[&str], body: Option<&Value>) -> Result<Value, Refusal> {

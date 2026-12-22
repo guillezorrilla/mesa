@@ -7,6 +7,7 @@ use crate::audit::event::{Event, note};
 use crate::cli::dispatch::Call;
 use crate::library::people::Person;
 use crate::library::place::{Refused, State};
+use crate::library::repo::APPROVED;
 use crate::library::roles::Role;
 
 pub fn done(call: &Call, action: &'static str, target: &str, data: Value) {
@@ -29,7 +30,7 @@ pub fn looked(call: &Call, state: &State, brought: bool, before: &[Refused]) {
         done(
             call,
             "library.version_used",
-            &format!("approved-{}", state.version.number),
+            &format!("{APPROVED}{}", state.version.number),
             data,
         );
     }
@@ -39,12 +40,7 @@ pub fn looked(call: &Call, state: &State, brought: bool, before: &[Refused]) {
             .any(|b| (&b.kind, b.number) == (&r.kind, r.number))
     };
     for refused in state.refused.iter().filter(|r| !known(r)) {
-        let kind = if refused.kind == "roles" {
-            "roles"
-        } else {
-            "approved"
-        };
-        let target = format!("{kind}-{}", refused.number);
+        let target = refused.mark();
         note(
             call,
             Event {
@@ -67,9 +63,8 @@ pub fn roles(call: &Call, before: &[Person], after: &[Person]) {
         let was = before.iter().find(|p| p.id == is.id);
         let changed = was.is_none_or(|was| (was.role, &was.parts) != (is.role, &is.parts));
         if is.role == Role::Owner && changed {
-            return done(call, "library.owner_changed", &is.login, role(is));
-        }
-        if changed {
+            done(call, "library.owner_changed", &is.login, role(is));
+        } else if changed {
             done(call, "library.role_given", &is.login, role(is));
         }
         let Some(was) = was else { continue };

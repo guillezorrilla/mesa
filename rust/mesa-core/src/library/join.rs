@@ -51,7 +51,7 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
             of.map(|p| p.login.clone()).collect()
         };
         let [owner, admins, approvers] = [Role::Owner, Role::Admin, Role::Approver].map(who);
-        let repository = format!("github.com/{}/{}", at.owner, at.name);
+        let repository = format!("github.com/{}", at.repository());
         let skills = crate::library::content::skills(&good.files);
         let mut data = json!({
             "joined": yes, "name": name, "url": invitation.url, "repository": repository,
@@ -112,8 +112,7 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
             place.save(&state)
         })??;
         data["state"] = json!(state);
-        let repository = format!("{}/{}", at.owner, at.name);
-        crate::library::audit::done(call, "library.joined", &repository, json!({"start": state.start}));
+        crate::library::audit::done(call, "library.joined", &at.repository(), json!({"start": state.start}));
         Ok((data, format!("joined {about}")))
     });
     let _ = remove(&trial.dir);

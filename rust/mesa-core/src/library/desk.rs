@@ -142,6 +142,13 @@ impl Desk {
         }
     }
 
+    /// This person, when the library has them.
+    pub fn one_of(&self) -> Result<&Person, Failure> {
+        self.mine().ok_or_else(|| {
+            Failure::usage(format!("you are not one of {}'s people", self.state.name))
+        })
+    }
+
     /// This person, whose key is on this Mac; the words for one who cannot sign here.
     pub fn signer(&self) -> Result<&Person, Failure> {
         let known = self.key.public()?;

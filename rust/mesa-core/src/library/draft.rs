@@ -40,7 +40,7 @@ pub fn shared(repo: &Repo, state: &State, name: &str) -> Result<Vec<File>, Failu
 
 /// The same as the version `number` was approved with, none when there is no such version.
 pub fn earlier(repo: &Repo, state: &State, number: u32, name: &str) -> Result<Vec<File>, Failure> {
-    let commit = state.ledger.commit(number);
+    let commit = state.ledger.source(&format!("skills/{name}"), number);
     let entries = commit.map_or(Ok(Vec::new()), |commit| repo.sure_tree(commit));
     in_skill(repo, entries.map_err(|why| unread(name, &why))?, name)
 }
@@ -49,10 +49,16 @@ fn unread(name: &str, why: &str) -> Failure {
     Failure::internal(format!("the library's {name} does not read: {why}"))
 }
 
-fn in_skill(repo: &Repo, mut entries: Vec<Entry>, name: &str) -> Result<Vec<File>, Failure> {
+/// The files of `tree` in the Skill `name`.
+pub fn of_skill(name: &str, tree: &[Entry]) -> Vec<Entry> {
     let folder = format!("skills/{name}");
-    entries.retain(|e| item(&e.path) == folder);
-    let files = repo.files(&entries);
+    let all = tree.iter().filter(|e| item(&e.path) == folder);
+    all.cloned().collect()
+}
+
+fn in_skill(repo: &Repo, tree: Vec<Entry>, name: &str) -> Result<Vec<File>, Failure> {
+    let folder = format!("skills/{name}");
+    let files = repo.files(&of_skill(name, &tree));
     let mut files = files.ok_or_else(|| unread(name, "git has other files under their names"))?;
     for file in &mut files {
         file.path = file.path.split_off(folder.len() + 1);

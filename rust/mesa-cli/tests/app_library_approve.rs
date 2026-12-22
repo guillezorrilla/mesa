@@ -16,13 +16,8 @@ const REPO: &str = "repos/lantern-cove/library";
 fn at_cys() -> Company {
     let company = Company::new();
     company.join();
-    at(&company, 9, "cy", &company.cy);
+    company.at(9, "cy", &company.cy);
     company
-}
-
-fn at(company: &Company, id: u64, login: &str, touch: &Touch) {
-    company.sits(id, login, touch);
-    company.has_key(touch);
 }
 
 /// A change of `author`, open at GitHub as proposal 12: its commit.
@@ -142,7 +137,7 @@ fn who_may_not_approve_changes_nothing() {
             .unwrap()
             .contains("a person's to do")
     );
-    at(&company, 8, "bo", &company.bo);
+    company.at(8, "bo", &company.bo);
     let why = company.refuses(&approve(&id));
     assert!(
         why.contains("their own change") || why.contains("only the owner"),
@@ -158,7 +153,7 @@ fn a_change_no_mac_would_take_cannot_be_approved() {
     let company = at_cys();
     let eve = Touch::new();
     company.sits(5, "eve", &eve);
-    at(&company, 9, "cy", &company.cy);
+    company.at(9, "cy", &company.cy);
     company.mesa(&["library", "invite", "eve"]);
     offer(&company, EVE, "Add 0.5 m.");
     let all = company.mesa(&["library", "proposals"]);
@@ -235,7 +230,7 @@ fn a_change_of_text_that_changed_since_is_sent_again_by_its_author() {
 #[test]
 fn a_change_goes_back_with_a_sentence() {
     let company = at_cys();
-    at(&company, 8, "bo", &company.bo);
+    company.at(8, "bo", &company.bo);
     let made = company.mesa(&["library", "change", "tide-check"]);
     let file = format!("{}/SKILL.md", made["path"].as_str().unwrap());
     std::fs::write(file, skill("Add 0.5 m.")).unwrap();
@@ -268,7 +263,7 @@ fn a_change_goes_back_with_a_sentence() {
     ];
     let why = company.refuses(&back);
     assert!(why.contains("may approve Skills"), "{why}");
-    at(&company, 9, "cy", &company.cy);
+    company.at(9, "cy", &company.cy);
     company.refuses(&["library", "send-back", "12", "--why", " "]);
     assert!(!acted(&company.asked()));
     company.mesa(&back);
@@ -280,7 +275,7 @@ fn a_change_goes_back_with_a_sentence() {
     );
 
     // On the author's Mac.
-    at(&company, 8, "bo", &company.bo);
+    company.at(8, "bo", &company.bo);
     let closed = json!({"number": 12, "head": {"sha": commit}, "state": "closed", "merged_at": null, "base": {"ref": "main"}});
     company.answers(&format!("GET {REPO}/pulls/12"), &closed.to_string());
     company.answers(&format!("GET {REPO}/pulls?per_page=100"), "");
@@ -336,7 +331,7 @@ fn nobody_approves_who_they_added_but_the_owner() {
             assert!(!acted(&company.asked()));
         }
         // Ada, the owner, may both times.
-        at(&company, 7, "ada", &company.ada);
+        company.at(7, "ada", &company.ada);
         company.mesa(&approve(&seen(&company)));
         company.takes(2);
     }
@@ -348,7 +343,7 @@ fn a_refusal_says_which_role_may() {
     let start = (1, company.start.as_str());
     let bo = |role: &str| company.people(&format!("8 bo {role}+7 {}\n", company.bo.text()));
     offer(&company, CY, "Add 0.5 m.");
-    at(&company, 8, "bo", &company.bo);
+    company.at(8, "bo", &company.bo);
     let why = |company: &Company| {
         let id = seen(company);
         company.asked();

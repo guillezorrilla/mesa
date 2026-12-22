@@ -11,16 +11,26 @@ use crate::library::repo::{Entry, Repo};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Ledger {
-    /// Each good version, its number and commit.
-    versions: Vec<(u32, String)>,
+    versions: Vec<Version>,
     /// The items held at an older text, each with the commit that has it.
     held: BTreeMap<String, String>,
     /// The texts that were taken back, by item and a commit that has them: one person alone does not
     /// bring one again.
     withdrawn: Vec<(String, String)>,
+    /// The texts between those and what was gone back to, which one person alone does not bring again
+    /// either: the harm may have been in them already.
+    passed: Vec<(String, String)>,
     /// The proposals in the good versions, each of which counts once.
     #[serde(default)]
     proposals: Vec<String>,
+}
+
+/// A good version, and what was held at an older text in it: its commit has another text of that.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Version {
+    number: u32,
+    commit: String,
+    held: BTreeMap<String, String>,
 }
 
 /// What `path` is a part of: a Skill's whole folder, else the file alone.
@@ -72,15 +82,27 @@ fn moved<'a>(
 impl Ledger {
     pub fn start(number: u32, commit: &str) -> Ledger {
         Ledger {
-            versions: vec![(number, commit.into())],
+            versions: vec![Version {
+                number,
+                commit: commit.into(),
+                held: BTreeMap::new(),
+            }],
             ..Ledger::default()
         }
     }
 
-    /// The commit of the good version `number`.
-    pub fn commit(&self, number: u32) -> Option<&str> {
-        let found = self.versions.iter().find(|(n, _)| *n == number);
-        found.map(|(_, commit)| commit.as_str())
+    /// The commit that has the item `name` as every Mac used it in the version `number`.
+    pub fn source(&self, name: &str, number: u32) -> Option<&str> {
+        let version = self.versions.iter().find(|v| v.number == number)?;
+        Some(version.held.get(name).unwrap_or(&version.commit))
+    }
+
+    fn add(&mut self, number: u32, commit: &str) {
+        self.versions.push(Version {
+            number,
+            commit: commit.into(),
+            held: self.held.clone(),
+        });
     }
 
     pub fn has(&self, proposal: &str) -> bool {
@@ -127,15 +149,15 @@ impl Ledger {
                 }
             }
         }
-        let mut withdrawn = Vec::new();
-        for (name, bad) in self.withdrawn {
-            let new = of(&after, &name);
-            if new == of(&before, &name) || new != of(&repo.tree(&bad)?, &name) {
-                withdrawn.push((name, bad));
+        for list in [&mut self.withdrawn, &mut self.passed] {
+            for (name, bad) in std::mem::take(list) {
+                let new = of(&after, &name);
+                if new == of(&before, &name) || new != of(&repo.tree(&bad)?, &name) {
+                    list.push((name, bad));
+                }
             }
         }
-        self.withdrawn = withdrawn;
-        self.versions.push((number, commit.into()));
+        self.add(number, commit);
         Ok(self)
     }
 
@@ -147,7 +169,7 @@ impl Ledger {
         number: u32,
         (name, to): (&str, u32),
     ) -> Result<Ledger, String> {
-        let older = self.commit(to);
+        let older = self.source(name, to);
         let older = older.ok_or("it goes back to a version that was not approved")?;
         let older = older.to_owned();
         let now = self.held.get(name).map_or(last, String::as_str).to_owned();
@@ -156,14 +178,21 @@ impl Ledger {
         if text == of(&repo.tree(&now)?, name) {
             return Err("it takes nothing back".into());
         }
-        for (_, bad) in self.withdrawn.iter().filter(|(n, _)| n == name) {
+        let taken = self.withdrawn.iter().chain(&self.passed);
+        for (_, bad) in taken.filter(|(n, _)| n == name) {
             if text == of(&repo.tree(bad)?, name) {
                 return Err("it goes back to a text that was itself taken back".into());
             }
         }
+        for version in self.versions.iter().filter(|v| v.number > to) {
+            let between = version.held.get(name).unwrap_or(&version.commit);
+            if text != of(&repo.tree(between)?, name) {
+                self.passed.push((name.into(), between.clone()));
+            }
+        }
         self.withdrawn.push((name.into(), now));
         self.held.insert(name.into(), older);
-        self.versions.push((number, last.into()));
+        self.add(number, last);
         Ok(self)
     }
 }

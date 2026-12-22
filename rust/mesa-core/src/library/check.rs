@@ -71,7 +71,14 @@ pub fn first(repo: &Repo, start: &str, shipped: &[String]) -> Result<Good, Strin
     };
     let (marks, _) = repo.line(APPROVED, 0);
     let number = marks.iter().find(|m| own(m)).map_or(1, |(n, _)| *n);
-    Ok(Good { number, ..good })
+    // The commit's own name proves nothing; the list it holds is what the invitation names.
+    let owner = people.iter().find(|p| p.role == Role::Owner);
+    let author = owner.map(|p| p.login.clone()).unwrap_or_default();
+    Ok(Good {
+        number,
+        author,
+        ..good
+    })
 }
 
 /// Whether `person` may approve at least a part.
@@ -218,7 +225,7 @@ impl Checks<'_> {
             return Err(after());
         }
         // 5. Each part of it signed by one of the library's people, who is not whoever approves it.
-        let (mut said, mut proposals) = (None, Vec::new());
+        let (mut authors, mut titles, mut proposals) = (Vec::new(), Vec::new(), Vec::new());
         for commit in commits.iter().rev() {
             let proposal = Proposal::read(repo, self.start, &commit.parents[0], &commit.id)?;
             let author = self.proposer(&proposal, number)?;
@@ -232,17 +239,20 @@ impl Checks<'_> {
             // Another may have set the key that signed it.
             let waits = !author.unconfirmed.is_empty();
             let note = if waits { ", not confirmed yet" } else { "" };
-            said = Some((format!("{}{note}", author.login), short(title)));
+            let author = format!("{}{note}", author.login);
+            if !authors.contains(&author) {
+                authors.push(author);
+            }
+            titles.push(title.to_owned());
         }
-        let (author, title) = said.ok_or_else(after)?;
         // 7. Only what this approver may approve.
         for path in differing(&repo.tree(last.1)?, &repo.tree(commit)?) {
             allowed(by, &path)?;
         }
         let good = Good {
             approver: Some(by.login.clone()),
-            author,
-            title,
+            author: authors.join(" and "),
+            title: short(&titles.join("; ")),
             ..described(number, &commits[0])
         };
         Ok((good, proposals))

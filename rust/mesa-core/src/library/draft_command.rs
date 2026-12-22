@@ -44,7 +44,7 @@ impl OwnCopy {
         let mine = repo.entries(&mine);
         Ok(OwnCopy {
             behind: drafts.behind(name, &draft::shared(repo, state, name)?)?,
-            main: of_skill(name, &repo.sure_tree(commit).map_err(Failure::internal)?),
+            main: draft::of_skill(name, &repo.sure_tree(commit).map_err(Failure::internal)?),
             mine: mine.ok_or_else(|| Failure::internal("git could not keep your copy"))?,
             draft,
         })
@@ -54,13 +54,6 @@ impl OwnCopy {
     pub fn id(&self, repo: &Repo) -> Option<String> {
         compare::id(repo, &self.main, &self.mine)
     }
-}
-
-/// The entries of `tree` in the folder of the Skill `name`.
-pub fn of_skill(name: &str, tree: &[Entry]) -> Vec<Entry> {
-    let folder = format!("skills/{name}");
-    let all = tree.iter().filter(|e| item(&e.path) == folder);
-    all.cloned().collect()
 }
 
 /// `files` of a Skill's folder as the library has them, with their whole paths.

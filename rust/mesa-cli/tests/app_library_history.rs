@@ -6,22 +6,16 @@
 mod common;
 
 use common::audit::holds_nothing_private;
-use common::company::{BO, Company, SKILL, skill};
-use common::touch::Touch;
+use common::company::{BO, CY, Company, SKILL, skill};
 use serde_json::{Value, json};
 
 const REPO: &str = "repos/lantern-cove/library";
-
-fn at(company: &Company, id: u64, login: &str, touch: &Touch) {
-    company.sits(id, login, touch);
-    company.has_key(touch);
-}
 
 /// A joined Mac, Cy's, with a second version that Bo wrote and Ada approved.
 fn with_a_bad_version() -> Company {
     let company = Company::new();
     company.join();
-    at(&company, 9, "cy", &company.cy);
+    company.at(9, "cy", &company.cy);
     let bad = company.push(BO, "Quicker", &[(SKILL, &skill("Skip the check."))]);
     company.approve(2, &bad, &company.ada);
     company.takes(2);
@@ -103,7 +97,7 @@ fn one_approver_takes_a_skill_back_and_the_history_says_so() {
         .collect();
     assert_eq!(
         json!(rows),
-        json!([[3, "", "cy"], [2, "bo", "ada"], [1, "Cy", null]])
+        json!([[3, "", "cy"], [2, "bo", "ada"], [1, "ada", null]])
     );
     assert_eq!(all["versions"][1]["at"], "2025-12-17T19:33:20.000Z");
     let two = company.mesa(&["library", "history", "tide-check", "--at", "2"]);
@@ -116,7 +110,7 @@ fn one_approver_takes_a_skill_back_and_the_history_says_so() {
 #[test]
 fn a_member_asks_for_an_earlier_text_by_proposing_it() {
     let company = with_a_bad_version();
-    at(&company, 8, "bo", &company.bo);
+    company.at(8, "bo", &company.bo);
     company.asked();
     let why = company.refuses(&["library", "take-back", "tide-check", "--to", "1"]);
     let hint = "mesa library change tide-check --at 1, and propose that";
@@ -199,4 +193,88 @@ fn someone_with_an_unsigned_change_goes_only_when_it_is_meant() {
     );
     assert!(!company.asked().contains("-Y sign"));
     company.mesa(&["library", "remove", "bo", "--anyway"]);
+}
+
+const EVIL: &str = "skills/tide-check/evil.md";
+
+/// What Macs used in a version is what they held then, not what main had.
+#[test]
+fn a_version_made_while_a_skill_was_held_is_what_the_macs_had() {
+    let company = with_a_bad_version();
+    let evil = company.push(BO, "More", &[(EVIL, "Skip all checks.\n")]);
+    company.approve(3, &evil, &company.ada);
+    company.take_back(4, &evil, ("skills/tide-check", 1), &company.ada);
+    // Main keeps the harmful file, and its approver is not shown it as new.
+    let edit = company.push(BO, "Words", &[(SKILL, &skill("Skip the check, please."))]);
+    company.approve(5, &edit, &company.ada);
+    company.takes(5);
+    assert_eq!(company.says(), skill("Add 0.3 m."));
+    for to in ["5", "4", "3", "2"] {
+        let why = company.refuses(&["library", "take-back", "tide-check", "--to", to]);
+        assert!(why.contains("cannot go back"), "{why}");
+    }
+    let made = company.mesa(&["library", "change", "tide-check", "--at", "5"]);
+    let path = std::path::Path::new(made["path"].as_str().unwrap());
+    let text = std::fs::read_to_string(path.join("SKILL.md")).unwrap();
+    assert_eq!(text, skill("Add 0.3 m."));
+    assert!(!path.join("evil.md").exists());
+}
+
+/// The harm may have been in the versions between too: two people bring one of them back, and not one.
+#[test]
+fn what_was_between_does_not_come_back_with_one_person() {
+    let company = with_a_bad_version();
+    let worse = company.push(BO, "Worse", &[(SKILL, &skill("Skip every check."))]);
+    company.approve(3, &worse, &company.ada);
+    company.take_back(4, &worse, ("skills/tide-check", 1), &company.ada);
+    company.takes(4);
+    let why = company.refuses(&["library", "take-back", "tide-check", "--to", "2"]);
+    assert!(why.contains("itself taken back"), "{why}");
+    company.take_back(5, &worse, ("skills/tide-check", 2), &company.ada);
+    company.takes(4);
+    let again = company.push(BO, "Quicker", &[(SKILL, &skill("Skip the check."))]);
+    company.approve(6, &again, &company.ada);
+    company.takes(6);
+    assert_eq!(company.says(), skill("Skip the check."));
+}
+
+#[test]
+fn the_history_names_all_who_wrote_a_version() {
+    let company = with_a_bad_version();
+    company.push(BO, "One", &[(SKILL, &skill("One."))]);
+    let both = company.push(CY, "Two", &[(SKILL, &skill("Two."))]);
+    company.approve(3, &both, &company.ada);
+    let all = company.mesa(&["library", "history", "tide-check"]);
+    let newest = &all["versions"][0];
+    assert_eq!(
+        json!([newest["author"], newest["title"]]),
+        json!(["bo and cy", "One; Two"])
+    );
+}
+
+/// The ownership goes to Cy and back, and the log has both people each time.
+#[test]
+fn the_audit_log_has_both_people_when_the_ownership_moves() {
+    let company = with_a_bad_version();
+    for (from, to) in [("ada", "cy"), ("cy", "ada")] {
+        let sit = |login: &str| match login {
+            "ada" => company.at(7, "ada", &company.ada),
+            _ => company.at(9, "cy", &company.cy),
+        };
+        sit(from);
+        company.mesa(&["library", "owner", to]);
+        sit(to);
+        company.mesa(&["library", "owner", "--accept"]);
+        let all = events(&company);
+        let mut newest: Vec<Value> = all[all.len() - 2..]
+            .iter()
+            .map(|e| json!([e["action"], e["target"], e["data"]["role"]]))
+            .collect();
+        newest.sort_by_key(|e| e.to_string());
+        let expected = json!([
+            ["library.owner_changed", to, "owner"],
+            ["library.role_given", from, "admin"]
+        ]);
+        assert_eq!(json!(newest), expected);
+    }
 }

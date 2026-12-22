@@ -26,9 +26,8 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             let state = place.require()?;
             place.leave()?;
             if let Ok(at) = crate::library::host::place(&state.url) {
-                let repository = format!("{}/{}", at.owner, at.name);
                 let data = json!({"start": state.start});
-                crate::library::audit::done(call, "library.left", &repository, data);
+                crate::library::audit::done(call, "library.left", &at.repository(), data);
             }
             let text = format!("left {}'s library; its Skills are off", state.name);
             (json!({"left": true, "name": state.name}), text)

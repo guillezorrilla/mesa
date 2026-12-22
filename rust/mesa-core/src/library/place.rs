@@ -11,6 +11,7 @@ use crate::cli::output::Failure;
 use crate::library::check::Good;
 use crate::library::content::File;
 use crate::library::draft::Drafts;
+use crate::library::repo::{APPROVED, ROLES};
 
 /// How many versions stay on the disk, the one in use included.
 const KEPT: usize = 3;
@@ -73,6 +74,16 @@ impl Refused {
         let versions = versions.into_iter().map(|r| one("version", r));
         let roles = roles.iter().cloned().map(|r| one("roles", r));
         versions.chain(roles).collect()
+    }
+
+    /// The name of its mark.
+    pub fn mark(&self) -> String {
+        let kind = if self.kind == "roles" {
+            ROLES
+        } else {
+            APPROVED
+        };
+        format!("{kind}{}", self.number)
     }
 
     /// "version 3: why", or "roles 2: why".

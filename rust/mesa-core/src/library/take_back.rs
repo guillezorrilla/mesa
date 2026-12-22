@@ -5,11 +5,12 @@ use serde_json::json;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::library::check;
 use crate::library::compare;
 use crate::library::desk::Desk;
-use crate::library::draft_command::{of_skill, skill};
+use crate::library::draft::of_skill;
+use crate::library::draft_command::skill;
 use crate::library::repo::APPROVED;
-use crate::library::roles::{self, Part, Right};
 use crate::library::staff::Said;
 
 /// The version number in the flag `flag`.
@@ -28,12 +29,10 @@ pub fn take_back(call: &Call) -> Said {
     let name = skill(call)?;
     let to = version(call, "to")?.unwrap_or_default();
     let desk = Desk::open(call)?;
-    let right = Right::Approve(Part::Skills);
-    let me = desk.mine().filter(|p| p.may(right)).ok_or_else(|| {
-        let message = format!(
-            "{}. Ask for it: mesa library change {name} --at {to}, and propose that",
-            roles::refusal(right)
-        );
+    let me = desk.one_of()?;
+    check::allowed(me, &format!("skills/{name}")).map_err(|why| {
+        let message =
+            format!("{why}. Ask for it: mesa library change {name} --at {to}, and propose that");
         Failure::usage(message)
     })?;
     let at = desk.standing()?;

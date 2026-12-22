@@ -147,6 +147,13 @@ fn unsigned(number: u64, why: &str) -> Failure {
 fn merged(desk: &Desk, review: &Review) -> Result<String, Failure> {
     let number = review.pull.number;
     let commit = desk.at.merge(&review.pull).map_err(|refusal| {
+        let pull = desk.at.pull(number);
+        if pull.is_ok_and(|p| p.merged.is_some()) {
+            let message = format!(
+                "someone else merged proposal {number} in the same moment, and may have signed it. Look again with mesa library proposals."
+            );
+            return Failure::new("not_merged", message);
+        }
         let message = format!(
             "GitHub did not merge proposal {number}, and it reached no Mac: {}. Look at it again with mesa library proposal {number}.",
             refusal.said
@@ -173,9 +180,7 @@ fn merged(desk: &Desk, review: &Review) -> Result<String, Failure> {
 
 pub fn send_back(call: &Call) -> Said {
     let desk = Desk::open(call)?;
-    let me = desk.mine().ok_or_else(|| {
-        Failure::usage(format!("you are not one of {}'s people", desk.state.name))
-    })?;
+    let me = desk.one_of()?;
     let why = crate::shared::untrusted::typeable(call.values.value("why").unwrap_or_default());
     let why = why.trim();
     if why.is_empty() || crate::decisions::guardrail_patterns::secret(why).is_some() {

@@ -378,6 +378,12 @@ impl Company {
         std::fs::write(self.fakes().join(when), line).unwrap();
     }
 
+    /// This Mac is `login`'s, whose key it made already.
+    pub fn at(&self, id: u64, login: &str, touch: &Touch) {
+        self.sits(id, login, touch);
+        self.has_key(touch);
+    }
+
     /// The key this Mac already made.
     pub fn has_key(&self, touch: &Touch) {
         let at = |name: &str| format!(".mesa/default/library-key/{name}");
