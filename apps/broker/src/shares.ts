@@ -43,8 +43,9 @@ export type ShareStore = {
 /** What the routes need on a broker that keeps shares. */
 export type SharesDeps = { store: ShareStore; uploads: Limit; views: Limit; now: () => Date };
 
+export const SITE = 'https://mesaai.dev';
 /** The addresses of the site whose page reads shares: `SITES` in rust/mesa-core's link.rs. */
-const VIEWER_ORIGINS = ['https://mesaai.dev', 'https://mesa-hq.pages.dev'];
+const VIEWER_ORIGINS = [SITE, 'https://mesa-hq.pages.dev'];
 
 /** Lets the page that asked read `answer`, when it is Mesa's, or the one SHARE_VIEWER_ORIGIN names. */
 export function letViewerRead(answer: Response, request: Request, env: Env) {

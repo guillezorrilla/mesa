@@ -51,7 +51,7 @@ the second for a local broker under `wrangler dev`. The broker relays the callba
 ## Setup (human, once)
 
 1. The GitHub App Mesa for Tickets (`mesa-for-tickets`) exists, with the callback URLs above, "Expire user authorization tokens" on, "Request user authorization (OAuth) during installation" off, the webhook off, and Repository permissions Issues read and write (Metadata read is added by GitHub).
-2. Copy its client id and a client secret into the broker: `pnpm -C apps/broker exec wrangler secret put GITHUB_CLIENT_ID`, then `GITHUB_CLIENT_SECRET`, and deploy with `pnpm -C apps/broker deploy`. For a local broker, put them in `apps/broker/.dev.vars` (git-ignored) and run `pnpm -C apps/broker exec wrangler dev --port 8787`, with `MESA_BROKER_URL=http://localhost:8787` in Mesa's environment.
+2. Copy its client id and a client secret into the broker: `pnpm -C apps/broker exec wrangler secret put GITHUB_CLIENT_ID`, then `GITHUB_CLIENT_SECRET`, and deploy with `pnpm -C apps/broker deploy`. For a local broker, put them in `apps/broker/.dev.vars` (git-ignored) with `GITHUB_CALLBACK=http://localhost:8787/callback/github` ([docs/broker.md](../broker.md)) and run `pnpm -C apps/broker exec wrangler dev --port 8787`, with `MESA_BROKER_URL=http://localhost:8787` in Mesa's environment.
 3. The installation page Mesa opens is the app's own (`GITHUB_INSTALL_URL` in `packages/core/src/sources/github.ts`); a self-hosted broker with its own GitHub App changes it there.
 
 Not yet run live: the live check waits for the client id and secret in the broker.

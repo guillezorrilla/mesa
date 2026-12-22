@@ -10,6 +10,23 @@ compatibility_date = "2026-09-01"
 # A variable set in the dashboard outlives a deploy, so SHARING=off stays off.
 keep_vars = true
 
+# The broker's two addresses (docs/broker.md). The first is the old one, on workers.dev, in every Mesa
+# released so far and in every phone paired with one: naming a route turns it off unless this says true.
+workers_dev = true
+
+[[routes]]
+pattern = "broker.mesaai.dev"
+custom_domain = true
+
+# Where each vendor sends people back to, whichever address the app asked at. Change one only once the
+# vendor has the new one registered (docs/broker.md).
+[vars]
+ATLASSIAN_CALLBACK = "https://mesa-broker.guillecoto94.workers.dev/callback/atlassian"
+NOTION_CALLBACK = "https://mesa-broker.guillecoto94.workers.dev/callback/notion"
+CLICKUP_CALLBACK = "https://mesa-broker.guillecoto94.workers.dev/callback/clickup"
+LINEAR_CALLBACK = "https://mesa-broker.guillecoto94.workers.dev/callback/linear"
+GITHUB_CALLBACK = "https://mesa-broker.guillecoto94.workers.dev/callback/github"
+
 # No request is logged, so no share's id is ever beside an address.
 [observability]
 enabled = false

@@ -341,17 +341,40 @@ test('a token request that is not one of the two grants is 400', async () => {
   expect(calls).toEqual([]);
 });
 
-test('the privacy policy and terms are static pages', async () => {
-  for (const path of ['/privacy', '/terms']) {
-    const answer = await get(path);
-    expect(answer.status).toBe(200);
-    expect(answer.headers.get('content-type')).toBe('text/html; charset=utf-8');
-    expect(await answer.text()).toContain('guillezorrilla');
+test("the terms are a static page, and the privacy policy is the site's", async () => {
+  const terms = await get('/terms');
+  expect(terms.status).toBe(200);
+  expect(terms.headers.get('content-type')).toBe('text/html; charset=utf-8');
+  expect(await terms.text()).toContain('guillezorrilla');
+  const privacy = await get('/privacy');
+  expect(privacy.status).toBe(302);
+  expect(privacy.headers.get('location')).toBe('https://mesaai.dev/privacy');
+});
+
+test('a vendor sends people back to the callback set for it, whichever address the app asked at', async () => {
+  const callback = 'https://before.example.test/callback/github';
+  const env = { ...ENV, GITHUB_CALLBACK: callback };
+  for (const at of ['https://before.example.test', 'https://now.example.test']) {
+    const { upstream, calls } = vendor();
+    const ask = (path: string, init?: RequestInit) =>
+      handle(new Request(`${at}${path}`, init), env, upstream);
+    const redirectOf = async (source: string) => {
+      const answer = await ask(`/authorize/${source}?state=n1.49152`);
+      return new URL(answer.headers.get('location') ?? '').searchParams.get('redirect_uri');
+    };
+    expect(await redirectOf('github')).toBe(callback);
+    // One with none set goes back to the address asked, as a self-hosted broker's does.
+    expect(await redirectOf('linear')).toBe(`${at}/callback/linear`);
+    // The vendor takes the code only with the callback the sign-in named.
+    const body = JSON.stringify({ grant_type: 'authorization_code', code: 'c1' });
+    await ask('/token/github', { method: 'POST', body });
+    expect(calls[0]?.body).toMatchObject({ code: 'c1', redirect_uri: callback });
+    // Either address relays the answer to Mesa.
+    const back = await ask('/callback/github?code=c1&state=n1.49152');
+    expect(back.headers.get('location')).toBe(
+      'http://127.0.0.1:49152/callback?code=c1&state=n1.49152',
+    );
   }
-  // The policy says what the install count keeps and how to turn it off and erase it.
-  const privacy = await (await get('/privacy')).text();
-  expect(privacy).toContain('anonymous install ID');
-  expect(privacy).toContain('mesa installs off');
 });
 
 afterEach(() => vi.restoreAllMocks());
