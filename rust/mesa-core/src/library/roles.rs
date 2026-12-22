@@ -24,6 +24,8 @@ pub enum Right {
     Approve(Part),
     /// Invite and remove people, and make them approvers or admins.
     People,
+    /// Say yes to an approver or admin whom another admin made one.
+    Confirm,
     /// Remove or lower an admin, and hand the ownership on.
     Admins,
     Settings,
@@ -33,7 +35,7 @@ use Role::{Admin, Approver, Member, Owner};
 
 pub const PARTS: [Part; 3] = [Part::Skills, Part::Bots, Part::Notes];
 /// The table: each right, in words, and the roles that have it.
-const TABLE: [(Right, &str, &[Role]); 8] = [
+const TABLE: [(Right, &str, &[Role]); 9] = [
     (
         Right::Use,
         "use what is shared",
@@ -62,6 +64,11 @@ const TABLE: [(Right, &str, &[Role]); 8] = [
     (
         Right::People,
         "invite or remove people and change their roles",
+        &[Owner, Admin],
+    ),
+    (
+        Right::Confirm,
+        "confirm an approver or admin",
         &[Owner, Admin],
     ),
     (

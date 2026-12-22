@@ -5,7 +5,7 @@ use crate::cli::dispatch::Call;
 use crate::library::check::Good;
 use crate::library::place::State;
 use crate::library::role_marks::RoleChange;
-use crate::library::roles::{Right, may};
+use crate::library::roles::Right;
 
 /// One notice for all of `good`, in the proposers' words.
 pub fn versions(call: &Call, state: &State, good: &[Good]) {
@@ -32,7 +32,7 @@ pub fn roles(call: &Call, state: &State, changes: &[RoleChange]) {
     let host = crate::library::host::place(&state.url).map(|p| p.host);
     let me = host.ok().and_then(|h| h.me());
     let me = me.and_then(|id| newest.people.iter().find(|p| p.id == id));
-    if me.is_some_and(|p| !may(p.role, &p.parts, Right::People)) {
+    if me.is_some_and(|p| !p.may(Right::People)) {
         return;
     }
     for change in changes {

@@ -1,11 +1,12 @@
 //! Whether one person may turn one list of people into another, and what that did, in words.
 
 use crate::library::people::Person;
-use crate::library::roles::{self, Right, Role};
+use crate::library::roles::{self, PARTS, Right, Role};
 
 /// Why the account `signer` may not change `before` into `after`: an admin adds people, removes and
 /// changes members and approvers, and makes admins; only the owner changes an admin; nobody their
-/// own role, but the admin who takes the ownership the owner offered them.
+/// own role, but the admin who takes the ownership the owner offered them. A role that an admin gives
+/// waits until the owner or another admin confirms it.
 pub fn refused(before: &[Person], after: &[Person], signer: &str) -> Option<String> {
     let changes = changes(before, after);
     let by = before.iter().find(|p| p.id == signer);
@@ -18,27 +19,92 @@ pub fn refused(before: &[Person], after: &[Person], signer: &str) -> Option<Stri
     if by.offered && takes_over(before, after, by) {
         return None;
     }
-    changes.into_iter().find_map(|change| {
-        let own = change.0.or(change.1).is_some_and(|p| p.id == by.id);
-        let right = match change {
-            (Some(was), Some(is)) if own => {
-                let only_the_key = Person {
-                    key: is.key.clone(),
-                    ..was.clone()
-                };
-                let fine = *is == only_the_key && is.key.is_some();
-                return (!fine).then(|| format!("{} changed their own role", by.login));
-            }
-            _ if own => return Some(format!("{} changed their own role", by.login)),
+    changes.into_iter().find_map(|(was, is)| {
+        if was.or(is).is_some_and(|p| p.id == by.id) {
+            return own(was, is);
+        }
+        if let (Some(was), Some(is)) = (was, is)
+            && confirms(was, is)
+        {
+            return unconfirmable(was, by);
+        }
+        let right = match (was, is) {
             (Some(was), _) if matches!(was.role, Role::Owner | Role::Admin) => Right::Admins,
             (_, Some(is)) if is.offered || is.role == Role::Owner => Right::Admins,
             _ => Right::People,
         };
-        (!roles::may(by.role, &by.parts, right)).then(|| roles::refusal(right))
+        if !by.may(right) {
+            return Some(roles::refusal(right));
+        }
+        let is = is?;
+        (is.unconfirmed != waits(was, is, by))
+            .then(|| format!("it does not say who must still confirm {}", is.login))
     })
 }
 
-/// Whether `after` is `before` with `next` the owner, the old one an admin, no other offer left, and nothing else.
+/// Why someone may not make this change to themselves: only a new key is theirs to set.
+fn own(was: Option<&Person>, is: Option<&Person>) -> Option<String> {
+    let new_key = |was: &Person, is: &Person| {
+        let key = is.key.clone();
+        *is == Person { key, ..was.clone() } && is.key.is_some()
+    };
+    let fine = was.zip(is).is_some_and(|(was, is)| new_key(was, is));
+    let login = &was.or(is)?.login;
+    (!fine).then(|| format!("{login} changed their own role"))
+}
+
+/// Whether `is` is `was` confirmed, and nothing else.
+fn confirms(was: &Person, is: &Person) -> bool {
+    let unconfirmed = Vec::new();
+    !was.unconfirmed.is_empty()
+        && *is
+            == Person {
+                unconfirmed,
+                ..was.clone()
+            }
+}
+
+fn unconfirmable(who: &Person, by: &Person) -> Option<String> {
+    if !by.may(Right::Confirm) {
+        return Some(if by.unconfirmed.is_empty() {
+            roles::refusal(Right::Confirm)
+        } else {
+            format!("{} is not confirmed and confirms nobody", by.login)
+        });
+    }
+    let gave = by.role != Role::Owner && who.unconfirmed.contains(&by.id);
+    gave.then(|| {
+        format!(
+            "{} gave {} that role and cannot confirm it",
+            by.login, who.login
+        )
+    })
+}
+
+/// Who may not confirm `is` after `by` made it of `was`: when an admin gave a right to approve or the
+/// key it is used with, that admin, and whoever gave the admin a role that still waits.
+fn waits(was: Option<&Person>, is: &Person, by: &Person) -> Vec<String> {
+    let approves =
+        |p: &Person| PARTS.map(|part| roles::may(p.role, &p.parts, Right::Approve(part)));
+    let before = was.map_or([false; 3], approves);
+    if approves(is) == [false; 3] || by.role == Role::Owner {
+        return Vec::new();
+    }
+    let more = approves(is).iter().zip(before).any(|(is, was)| *is && !was);
+    let raised = is.role == Role::Admin && was.is_none_or(|was| was.role != Role::Admin);
+    let mut all = was.map_or(Vec::new(), |was| was.unconfirmed.clone());
+    if more || raised || was.is_some_and(|was| was.key != is.key) {
+        for id in std::iter::once(&by.id).chain(&by.unconfirmed) {
+            if !all.contains(id) {
+                all.push(id.clone());
+            }
+        }
+    }
+    all
+}
+
+/// Whether `after` is `before` with `next` the owner, the old one an admin, no other offer left, and
+/// nothing else.
 fn takes_over(before: &[Person], after: &[Person], next: &Person) -> bool {
     let expected = before.iter().map(|p| Person {
         role: match p.role {
@@ -78,6 +144,9 @@ pub fn told(before: &[Person], after: &[Person], signer: &str) -> Vec<String> {
         Role::Approver => "an approver".to_owned(),
     };
     let one = |change: Change| match change {
+        (Some(was), Some(is)) if confirms(was, is) => {
+            format!("{signer} confirmed {} as {}", is.login, a(is))
+        }
         (_, Some(is)) if is.offered => format!("{signer} offered {} the ownership", is.login),
         (Some(was), Some(is)) if was.role == is.role && was.parts == is.parts => {
             if was.key == is.key {
@@ -90,7 +159,13 @@ pub fn told(before: &[Person], after: &[Person], signer: &str) -> Vec<String> {
         (Some(was), None) => format!("{signer} removed {}", was.login),
         (None, None) => String::new(),
     };
-    changes(before, after).into_iter().map(one).collect()
+    let waits = |change: Change| {
+        let (was, is) = (change.0, change.1?);
+        let new = !is.unconfirmed.is_empty() && was.is_none_or(|w| w.unconfirmed != is.unconfirmed);
+        new.then_some(", who approves nothing until someone else confirms it")
+    };
+    let line = |change| format!("{}{}", one(change), waits(change).unwrap_or_default());
+    changes(before, after).into_iter().map(line).collect()
 }
 
 #[cfg(test)]
@@ -110,8 +185,9 @@ mod tests {
         let fine = |lines: &[&str], by: &str| assert_eq!(after(lines, by), None, "{lines:?}");
         let no = |lines: &[&str], by: &str| assert!(after(lines, by).is_some(), "{lines:?} {by}");
         for by in ["7", "9"] {
-            fine(&[&ada, &cy, &di, bo, &fay], by);
-            fine(&[&ada, &cy, &di, "8 bo admin\n"], by);
+            let by_cy = if by == "9" { "admin?9" } else { "admin" };
+            fine(&[&ada, &cy, &di, bo, &fay.replace("admin", by_cy)], by);
+            fine(&[&ada, &cy, &di, &format!("8 bo {by_cy}\n")], by);
             fine(
                 &[&ada, &cy, &di.replace("approver", "approver:notes"), bo],
                 by,
@@ -140,6 +216,60 @@ mod tests {
         fine(&[&ada, &cy, &line("6", "di", "approver"), bo], "6");
         no(&[&ada, &cy, &line("6", "di", "admin"), bo], "6");
         no(&[&ada, &cy, &di, bo], "7");
+    }
+
+    #[test]
+    fn a_role_an_admin_gives_waits_for_someone_who_did_not_give_it() {
+        let ada = line("7", "ada", "owner");
+        let (cy, fay) = (line("9", "cy", "admin"), line("4", "fay", "admin"));
+        let staff = [ada.as_str(), &cy, &fay].concat();
+        let list = |more: &[&str]| read(&format!("{staff}{}", more.concat())).unwrap();
+        let step = |was: &[&str], is: &[&str], by: &str| refused(&list(was), &list(is), by);
+        let fine = |was: &[&str], is: &[&str], by: &str| assert_eq!(step(was, is, by), None);
+        let no = |was: &[&str], is: &[&str], by: &str| {
+            assert!(step(was, is, by).is_some(), "{was:?} to {is:?} by {by}");
+        };
+        let eve = line("5", "eve", "admin");
+        let given = |who: &str, by: &str| {
+            who.replace("admin", &format!("admin?{by}"))
+                .replace("approver", &format!("approver?{by}"))
+        };
+        let waiting = given(&eve, "9");
+        // Said by Cy, and by nobody in Cy's place; the owner's needs no other yes.
+        fine(&[], &[&waiting], "9");
+        no(&[], &[&eve], "9");
+        no(&[], &[&given(&eve, "4")], "9");
+        no(&["5 eve member\n"], &[&eve], "9");
+        fine(&[], &[&eve], "7");
+        // Confirmed by the owner or Fay, not by Cy or Eve.
+        for by in ["7", "4"] {
+            fine(&[&waiting], &[&eve], by);
+        }
+        for by in ["9", "5"] {
+            no(&[&waiting], &[&eve], by);
+        }
+        // Eve waits: she gives roles, and neither she nor Cy confirms one of those or any other.
+        let di = line("6", "di", "approver");
+        fine(&[&waiting], &[&waiting, &given(&di, "5,9")], "5");
+        no(&[&waiting], &[&waiting, &given(&di, "5")], "5");
+        no(&[&waiting, &given(&di, "5,9")], &[&waiting, &di], "9");
+        no(&[&waiting, &given(&di, "4")], &[&waiting, &di], "5");
+        fine(&[&waiting, &given(&di, "5,9")], &[&waiting, &di], "4");
+        // Cy cannot shed it by less, by more, or by a key of Cy's own.
+        let notes = di.replace("approver", "approver:notes");
+        fine(&[&given(&di, "9")], &["6 di member\n"], "9");
+        fine(&["6 di member\n"], &[&given(&di, "9")], "9");
+        no(&[&given(&di, "9")], &[&notes], "9");
+        fine(&[&notes], &[&given(&di, "9")], "9");
+        no(&[&notes], &[&di], "9");
+        let stolen = line("6", "di", "approver");
+        no(&[&di], &[&stolen], "9");
+        fine(&[&di], &[&given(&stolen, "9")], "9");
+        fine(&[&di], &[&stolen], "6");
+        assert_eq!(
+            told(&list(&[&waiting]), &list(&[&eve]), "fay"),
+            ["fay confirmed eve as an admin"]
+        );
     }
 
     #[test]

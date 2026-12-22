@@ -632,7 +632,7 @@ fn a_version_is_by_and_for_who_may() {
     let di = Touch::new();
     let approver = |c: &Company| {
         let line = format!("{BO_LINE}6 di approver:notes {}\n", di.text());
-        c.roles(1, &c.start, (1, &c.start), &c.people(&line), &c.cy);
+        c.roles(1, &c.start, (1, &c.start), &c.people(&line), &c.ada);
     };
     stopped("an approver of skills", |c| {
         approver(c);
@@ -657,7 +657,7 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
     let company = Company::new();
     company.join();
     let (di, start) = (Touch::new(), company.start.clone());
-    let with_di = company.people(&format!("{BO_LINE}6 di approver {}\n", di.text()));
+    let with_di = company.people(&format!("{BO_LINE}6 di approver?9 {}\n", di.text()));
     let first = company.roles(1, &start, (1, &start), &with_di, &company.cy);
     let state = company.takes(1);
     assert_eq!(
@@ -666,11 +666,13 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
     );
     assert_eq!(
         company.told(),
-        ["Roles in Lantern Cove: cy made di an approver"]
+        [
+            "Roles in Lantern Cove: cy made di an approver, who approves nothing until someone else confirms it"
+        ]
     );
     // Told to Ada, and to nobody who is no admin.
     company.live.tool("gh", "#!/bin/sh\necho 7\n");
-    let mail = with_di.replace("8 bo member", "8 bo approver:notes");
+    let mail = with_di.replace("8 bo member", "8 bo approver:notes?9");
     let second = company.roles(2, &first, (1, &start), &mail, &company.cy);
     let state = company.takes(1);
     assert_eq!(company.told().len(), 2, "{state}");
@@ -679,24 +681,43 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
     assert_eq!(company.takes(1)["roles"], 3);
     assert_eq!(company.told().len(), 2);
 
+    // What Di approves before someone else than Cy confirms it does not count, nor does it later.
+    let early = company.push(BO, "Early", &[("vault/limit.md", "4 m")]);
+    company.approve(2, &early, &di);
+    assert_eq!(company.takes(1)["refused"][0]["number"], 2);
+    let confirmed = with_di.replace("?9", "");
+    let own = company.roles(4, &third, (2, &early), &confirmed, &company.cy);
+    let state = company.takes(1);
+    assert!(
+        state["refused"].to_string().contains("cannot confirm it"),
+        "{state}"
+    );
+    let by_ada = company.roles(5, &third, (2, &early), &confirmed, &company.ada);
+    assert_ne!(by_ada, own);
+    let state = company.takes(1);
+    assert_eq!(
+        (&state["roles"], &state["refused"][0]["number"]),
+        (&json!(5), &json!(2))
+    );
+
     // Di approves, is removed, and what Di approved before stays; nothing after does.
     let good = company.push(BO, "Good", &[(SKILL, &skill("Margin."))]);
-    company.approve(2, &good, &di);
-    company.takes(2);
+    company.approve(3, &good, &di);
+    company.takes(3);
     company.roles(
-        4,
-        &third,
-        (2, &good),
+        6,
+        &by_ada,
+        (3, &good),
         &company.people(BO_LINE),
         &company.ada,
     );
     let late = company.push(BO, "Late", &[(SKILL, &bad())]);
-    company.approve(3, &late, &di);
-    company.takes(2);
+    company.approve(4, &late, &di);
+    company.takes(3);
     // Nor when the host gives an old number away again, for a Mac that joins later.
-    company.git(&["push", "-q", "origin", ":refs/tags/approved-2"]);
-    company.approve(2, &late, &di);
-    company.takes(2);
+    company.git(&["push", "-q", "origin", ":refs/tags/approved-3"]);
+    company.approve(3, &late, &di);
+    company.takes(3);
     company.mesa(&["library", "leave"]);
     assert_eq!(company.join()["version"], 1);
     assert_eq!(company.says(), skill("Add 0.3 m."));
@@ -757,7 +778,7 @@ fn a_change_of_roles_beyond_its_signer_is_refused() {
         let company = Company::new();
         company.join();
         let start = &company.start;
-        let more = company.people(&format!("{BO_LINE}5 eve admin {}\n", eve.text()));
+        let more = company.people(&format!("{BO_LINE}5 eve admin?9 {}\n", eve.text()));
         let last = company.roles(1, start, (1, start), &more, &company.cy);
         attack(&company, &last, &more);
         let state = company.takes(1);
@@ -781,13 +802,13 @@ fn a_change_of_roles_beyond_its_signer_is_refused() {
         },
     );
     refused("cy changed their own role", &|c, last, more| {
-        let up = more.replace("9 cy admin", "9 cy member");
+        let up = more.replace("9 cy admin", "9 cy approver");
         c.roles(2, last, (1, &v1(c).1), &up, &c.cy);
     });
     refused("only the owner may", &|c, last, more| {
         let up = more
             .replace("ada owner", "ada admin")
-            .replace("eve admin", "eve owner");
+            .replace("eve admin?9", "eve owner");
         c.roles(2, last, (1, &v1(c).1), &up, &c.cy);
     });
     refused("does not read", &|c, last, more| {
@@ -902,7 +923,7 @@ fn nothing_else_is_taken_back() {
     refused("an approver of skills", &|c, last| {
         let di = Touch::new();
         let line = format!("{BO_LINE}6 di approver:notes {}\n", di.text());
-        c.roles(1, &c.start, (2, last), &c.people(&line), &c.cy);
+        c.roles(1, &c.start, (2, last), &c.people(&line), &c.ada);
         c.take_back(3, last, (check, 1), &di);
     });
 }
