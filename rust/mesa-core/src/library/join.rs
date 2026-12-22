@@ -5,17 +5,20 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::check::{self, Good};
+use crate::library::check::{self, Checks, Good};
 use crate::library::invitation::Invitation;
-use crate::library::place::{Place, State, remove};
+use crate::library::ledger::Ledger;
+use crate::library::place::{Place, Refused, State, remove};
 use crate::library::repo::Repo;
+use crate::library::role_marks::Roster;
 use crate::library::roles::Role;
 use crate::library::take::shipped;
 
 const MEANS: &str = "Joining lets this library's approvers send instructions to the agents on this Mac: approved Skills arrive by themselves.";
 
-/// `mesa library join`: without `yes`, only what joining means.
-pub fn join(call: &Call, link: &str, yes: bool) -> Result<(Value, String), Failure> {
+/// `mesa library join`: without `--yes`, only what joining means.
+pub fn join(call: &Call, link: &str) -> Result<(Value, String), Failure> {
+    let yes = call.values.given("yes");
     let invitation = Invitation::read(link).map_err(Failure::usage)?;
     let at = crate::library::host::place(&invitation.url).map_err(Failure::usage)?;
     let place = Place::here(call);
@@ -24,7 +27,7 @@ pub fn join(call: &Call, link: &str, yes: bool) -> Result<(Value, String), Failu
         && state.url != invitation.url
     {
         let message = format!(
-            "this profile is in {}'s library; leave it first",
+            "this profile is in {}'s library, and an invitation to another repository cannot replace it",
             state.name
         );
         return Err(Failure::usage(message));
@@ -34,38 +37,51 @@ pub fn join(call: &Call, link: &str, yes: bool) -> Result<(Value, String), Failu
     let trial = Place {
         dir: place.dir.with_file_name(format!("library-{id}")),
     };
-    let done = tried(&trial, &invitation).and_then(|(good, refused)| {
+    let done = tried(&trial, &invitation).and_then(|found| {
+        let Tried {
+            good,
+            ledger,
+            roster,
+            refused,
+        } = found;
         let name = company(&good)?;
         let who = |role: Role| -> Vec<String> {
-            let of = good.people.iter().filter(|p| p.role == role);
+            let of = roster.now().iter().filter(|p| p.role == role);
             of.map(|p| p.login.clone()).collect()
         };
-        let (admins, approvers) = (who(Role::Admin), who(Role::Approver));
+        let [owner, admins, approvers] = [Role::Owner, Role::Admin, Role::Approver].map(who);
+        let repository = format!("github.com/{}/{}", at.owner, at.name);
         let skills = crate::library::content::skills(&good.files);
         let mut data = json!({
-            "joined": yes, "name": name, "url": invitation.url, "owner": at.owner,
+            "joined": yes, "name": name, "url": invitation.url, "repository": repository,
             "profile": crate::profile::context::current(call), "version": good.number,
-            "admins": admins, "approvers": approvers, "skills": skills, "means": MEANS,
+            "owner": owner[0], "admins": admins, "approvers": approvers, "skills": skills, "means": MEANS,
         });
-        // A new first version for a library already joined: what a company does after a theft, and what
-        // a thief would send.
-        let restarts = before.as_ref().is_some_and(|s| s.start != invitation.start);
-        data["restarts"] = json!(restarts);
-        let warning = if restarts {
-            "\nThis Mac is in this library already. The invitation starts it again from another version, with the people below: go on only if your company told you to."
-        } else {
-            ""
-        };
+        let replaced = before.as_ref().filter(|s| s.start != invitation.start);
+        let warning = replaced.map(|state| {
+            let now = replaces(&place, state);
+            data["replaces"] = json!({"name": state.name, "owner": now});
+            data["from"] = json!(invitation.from);
+            replacing(state, now.as_deref(), &owner[0], invitation.from.as_deref())
+        });
         let about = format!(
-            "{name}, at github.com/{}/{}{warning}\nadmins: {}\napprovers: {}\nSkills: {}\n{MEANS}",
-            at.owner,
-            at.name,
+            "{}{name}, at {repository}\nowner: {}\nadmins: {}\napprovers: {}\nSkills: {}\n{MEANS}",
+            warning.unwrap_or_default(),
+            owner[0],
             admins.join(", "),
             approvers.join(", "),
             skills.join(", "),
         );
         if !yes {
-            return Ok((data, format!("{about}\nRun it again with --yes to join.")));
+            let how = match replaced {
+                Some(_) => format!("--yes --new-owner {}", owner[0]),
+                None => "--yes".into(),
+            };
+            return Ok((data, format!("{about}\nTo go on, run it again with {how}.")));
+        }
+        if replaced.is_some() && call.values.value("new-owner") != Some(owner[0].as_str()) {
+            let message = format!("{about}\nTo go on, name the new owner with --new-owner");
+            return Err(Failure::usage(message));
         }
         let now = crate::shared::state::now_iso();
         let state = State {
@@ -74,7 +90,9 @@ pub fn join(call: &Call, link: &str, yes: bool) -> Result<(Value, String), Failu
             name,
             joined_at: before.as_ref().map_or(now.clone(), |s| s.joined_at.clone()),
             version: (&good).into(),
+            ledger,
             off: before.map(|s| s.off).unwrap_or_default(),
+            roles: roster.changes.last().map_or(0, |c| c.number),
             refused,
             checked_at: now,
             problem: None,
@@ -94,9 +112,39 @@ pub fn join(call: &Call, link: &str, yes: bool) -> Result<(Value, String), Failu
     done
 }
 
-type Tried = (Good, Vec<crate::library::place::Refused>);
+/// The owner of the library this profile is in, as its own copy has it.
+fn replaces(place: &Place, state: &State) -> Option<String> {
+    let repo = Repo::open(&place.repo())?;
+    let roster = crate::library::take::roster(&repo, &state.start).ok()?;
+    let owner = roster.now().iter().find(|p| p.role == Role::Owner)?;
+    Some(owner.login.clone())
+}
 
-/// The newest good version of the library `invitation` names, fetched into `trial`.
+/// What a person reads before the library they are in gets a new owner: the one invitation that is
+/// worth forging, so it looks like no first one.
+fn replacing(state: &State, old: Option<&str>, new: &str, from: Option<&str>) -> String {
+    let name = &state.name;
+    let old = old.unwrap_or("someone this Mac cannot name");
+    let from = from.unwrap_or("nobody");
+    format!(
+        "THIS REPLACES THE OWNER OF A LIBRARY YOU ARE IN. It is not a first invitation.\n\
+         You are in {name}'s library, whose owner is {old}. From now on its owner would be {new}, \
+         who decides who may send instructions to the agents on this Mac.\n\
+         The invitation says it is from {from}. Mesa cannot check that.\n\
+         If you did not expect this, stop, and ask someone at {name} whom you know, in person or by \
+         phone. Do not answer the message it came in.\n\n"
+    )
+}
+
+/// The newest good version of the library `invitation` names, fetched into `trial`, its people, and
+/// every mark that was refused.
+struct Tried {
+    good: Good,
+    ledger: Ledger,
+    roster: Roster,
+    refused: Vec<Refused>,
+}
+
 fn tried(trial: &Place, invitation: &Invitation) -> Result<Tried, Failure> {
     let shipped = shipped()?;
     let repo = Repo::open(&trial.repo())
@@ -107,17 +155,29 @@ fn tried(trial: &Place, invitation: &Invitation) -> Result<Tried, Failure> {
         );
         Failure::internal(message)
     })?;
-    let first = check::first(&repo, &invitation.start, &shipped)
-        .map_err(|why| Failure::usage(format!("this library cannot be used: {why}")))?;
+    let unusable = |why: String| Failure::usage(format!("this library cannot be used: {why}"));
+    let first = check::first(&repo, &invitation.start, &shipped).map_err(unusable)?;
+    let people = first.people().map_err(unusable)?;
+    let roster = Roster::read(&repo, &invitation.start, first.number, people);
     let host = crate::library::host::place(&invitation.url)
         .map_err(Failure::usage)?
         .host;
-    let mut walked = check::walk(&repo, host, first.clone(), &shipped);
+    let checks = Checks {
+        repo: &repo,
+        host,
+        roster: &roster,
+        shipped: &shipped,
+    };
+    let start = Ledger::start(first.number, &first.commit);
+    let mut walked = checks.walk((first.number, first.commit.clone()), start);
     let good = walked.good.pop().unwrap_or(first);
-    let later = walked.refused.into_iter().filter(|(n, _)| *n > good.number);
-    let refused = later.map(|(number, why)| crate::library::place::Refused { number, why });
-    let refused = refused.collect();
-    Ok((good, refused))
+    walked.refused.retain(|(n, _)| *n > good.number);
+    Ok(Tried {
+        refused: Refused::all(walked.refused, &roster.refused),
+        good,
+        ledger: walked.ledger,
+        roster,
+    })
 }
 
 /// The company's name as its library says it.

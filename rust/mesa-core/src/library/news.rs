@@ -1,0 +1,54 @@
+//! What a look at the Company library brought, told in the Inbox: new versions to everyone, and each
+//! change of roles to the owner and the admins, as one admin can make another alone.
+
+use crate::cli::dispatch::Call;
+use crate::library::check::Good;
+use crate::library::place::State;
+use crate::library::role_marks::RoleChange;
+use crate::library::roles::{Right, may};
+
+/// One notice for all of `good`, in the proposers' words.
+pub fn versions(call: &Call, state: &State, good: &[Good]) {
+    let Some(newest) = good.last() else { return };
+    let line = |g: &Good| {
+        let by = g.approver.as_deref().unwrap_or_default();
+        let title = g.title.trim_end_matches('.');
+        if g.author.is_empty() {
+            return format!("{title}. Taken back by {by}.");
+        }
+        format!("{title}. From {}, approved by {by}.", g.author)
+    };
+    let title = format!("New in {}: {}", state.name, newest.title);
+    let detail: Vec<String> = good.iter().rev().map(line).collect();
+    // By its number: a version that takes something back has the commit of the one before.
+    let id = format!("{}:{}", state.start, newest.number);
+    tell(call, &id, &title, &detail.join("\n"));
+}
+
+/// A notice for each change in `changes`, unless this Mac's person is known to be neither the owner
+/// nor an admin.
+pub fn roles(call: &Call, state: &State, changes: &[RoleChange]) {
+    let Some(newest) = changes.last() else { return };
+    let host = crate::library::host::place(&state.url).map(|p| p.host);
+    let me = host.ok().and_then(|h| h.me());
+    let me = me.and_then(|(id, _)| newest.people.iter().find(|p| p.id == id));
+    if me.is_some_and(|p| !may(p.role, &p.parts, Right::People)) {
+        return;
+    }
+    for change in changes {
+        let title = format!("Roles in {}: {}", state.name, change.told.join(", "));
+        let id = format!("{}:roles-{}", state.start, change.number);
+        let detail = "If you did not expect this, ask them now. The owner can undo it.";
+        tell(call, &id, &title, detail);
+    }
+}
+
+fn tell(call: &Call, id: &str, title: &str, detail: &str) {
+    // What it tells is in force whether or not the Inbox takes the notice.
+    let _ = crate::notifications::inbox::library_notice(
+        call,
+        &format!("library:{id}"),
+        &crate::notifications::inbox::title(title),
+        detail,
+    );
+}

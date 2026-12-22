@@ -5531,6 +5531,10 @@
         "yes": {
           "type": "boolean",
           "description": "Join; without it, only say what joining means"
+        },
+        "new-owner": {
+          "type": "string",
+          "description": "The new owner's name, to agree to an invitation that replaces the owner of the library you are in"
         }
       },
       "example": "mesa library join 'mesa://library#eyJ2Ijox...' --yes"

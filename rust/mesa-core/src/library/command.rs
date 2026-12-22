@@ -16,7 +16,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let (data, text) = match call.name.as_str() {
         "library join" => {
             person_only("Joining a company library")?;
-            crate::library::join::join(call, call.arg("invitation"), call.values.given("yes"))?
+            crate::library::join::join(call, call.arg("invitation"))?
         }
         "library leave" => {
             person_only("Leaving a company library")?;
@@ -28,8 +28,14 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         "library invite" => {
             let state = Place::here(call).require()?;
-            let (url, start, name) = (state.url, state.start, state.name);
-            let link = Invitation { url, start, name }.link();
+            let host = crate::library::host::place(&state.url).map(|p| p.host);
+            let link = Invitation {
+                from: host.ok().and_then(|h| h.me()).map(|(_, login)| login),
+                url: state.url,
+                start: state.start,
+                name: state.name,
+            };
+            let link = link.link();
             (json!({"invitation": link}), link)
         }
         "library skill" => {
@@ -68,7 +74,7 @@ fn shown(call: &Call, state: &State) -> (Value, String) {
         format!("  {} {on}", s["name"].as_str().unwrap_or_default())
     }));
     let refused = state.refused.iter();
-    lines.extend(refused.map(|r| format!("! version {} refused: {}", r.number, r.why)));
+    lines.extend(refused.map(|r| format!("! refused {}", r.words())));
     lines.extend(state.problem.iter().map(|p| format!("! not reached: {p}")));
     (data, lines.join("\n"))
 }

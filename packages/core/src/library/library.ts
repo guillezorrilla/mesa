@@ -12,14 +12,17 @@ export type CompanyLibrary =
         number: number;
         commit: string;
         title: string;
+        /** Empty when the approver took something back alone. */
         author: string;
         /** None for the first version. */
         approver: string | null;
       };
       skills: { name: string; on: boolean }[];
       off: string[];
-      /** The versions after the one in use that this Mac refused. */
-      refused: { number: number; why: string }[];
+      /** The number of the last change of roles this Mac took. */
+      roles: number;
+      /** The versions and changes of roles after the good ones that this Mac refused. */
+      refused: { kind: 'version' | 'roles'; number: number; why: string }[];
       checkedAt: string;
       /** Why the last look could not reach the repository. */
       problem?: string;

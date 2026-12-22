@@ -29,6 +29,9 @@ const GH: [&str; 2] = [
 ];
 const MAIN: &str = "refs/library/main";
 const MARKS: &str = "refs/library/marks/";
+/// The two kinds of marks: an approved version, and a change of roles.
+pub const APPROVED: &str = "approved-";
+pub const ROLES: &str = "roles-";
 const FILES: usize = 5_000;
 const FILE_BYTES: usize = 10 << 20;
 const ALL_BYTES: usize = 50 << 20;
@@ -104,13 +107,15 @@ impl Repo {
             return Err(said.chars().take(300).collect());
         }
         // Its failure is a mark that moved, or no answer: the marks here are checked either way.
-        let _ = run(&format!("refs/tags/approved-*:{MARKS}approved-*"));
+        for kind in [APPROVED, ROLES] {
+            let _ = run(&format!("refs/tags/{kind}*:{MARKS}{kind}*"));
+        }
         Ok(())
     }
 
-    /// Each mark's number and tag object, in order. One that is no tag object, or whose number is
+    /// The number and tag object of each mark of a kind, in order. One that is no tag object, or whose number is
     /// not written the one way, is none.
-    pub fn marks(&self) -> Vec<(u32, String)> {
+    pub fn marks(&self, kind: &str) -> Vec<(u32, String)> {
         let format = "--format=%(objecttype) %(objectname) %(refname)";
         let refs = self.text(&["for-each-ref", format, MARKS]);
         let mut found: Vec<(u32, String)> = refs
@@ -118,7 +123,7 @@ impl Repo {
             .lines()
             .filter_map(|line| {
                 let (tag, name) = line.strip_prefix("tag ")?.split_once(' ')?;
-                let number = name.strip_prefix(MARKS)?.strip_prefix("approved-")?;
+                let number = name.strip_prefix(MARKS)?.strip_prefix(kind)?;
                 let n: u32 = number.parse().ok()?;
                 (n.to_string() == number).then(|| (n, tag.to_owned()))
             })
@@ -145,11 +150,6 @@ impl Repo {
     pub fn commits(&self, from: Option<&str>, to: &str) -> Option<Vec<Commit>> {
         let range = from.map_or(to.to_owned(), |from| format!("{from}..{to}"));
         self.log(&[&range, "--"])
-    }
-
-    /// Those after `from` up to `to` that changed the file `path`.
-    pub fn commits_of(&self, path: &str, from: &str, to: &str) -> Option<Vec<Commit>> {
-        self.log(&["--full-history", &format!("{from}..{to}"), "--", path])
     }
 
     fn log(&self, of: &[&str]) -> Option<Vec<Commit>> {

@@ -38,6 +38,18 @@ pub fn place(url: &str) -> Result<Place, String> {
 }
 
 impl Host {
+    /// The id and the name of the account this Mac is signed in to; none when that cannot be told.
+    pub fn me(self) -> Option<(String, String)> {
+        let Host::GitHub = self;
+        let ran = crate::shared::process::run(
+            "gh",
+            &["api", "user", "--jq", r#""\(.id) \(.login)""#],
+            10,
+        )?;
+        let (id, login) = ran.stdout.trim().split_once(' ').filter(|_| ran.ok)?;
+        Some((id.to_owned(), login.to_owned()))
+    }
+
     /// The account id in a commit's author address, as Mesa writes it for a proposal; `None` for
     /// any other address, as nobody can say whose that is.
     pub fn author(self, address: &str) -> Option<String> {

@@ -871,12 +871,12 @@ Not: Mesa's library (the Skills Mesa ships), a registry, a marketplace, the mana
 
 ## Library role
 
-What a person may do in a Company library: an Admin changes people, roles and settings and approves everything; an Approver approves, all of it or only Skills, bots or notes; a Member uses what is shared and proposes. The `people` file of the library holds them, and each Mac takes them only from an approved version. A role hides nothing: whoever can open the library can read all of it.
+What a person may do in a Company library: the Owner, exactly one, does all an Admin does and alone removes or lowers an Admin or hands the ownership on; an Admin adds and removes people, changes their roles and the settings, and approves everything; an Approver approves, all of it or only Skills, bots or notes; a Member uses what is shared and proposes. A change of roles is a signed mark of its own, `roles-<n>`, by one person who had the right to it, and the Owner and the Admins are told at once. A role hides nothing: whoever can open the library can read all of it. ADR-0042.
 Not: the rights of an account at the git host, which are set beside it.
 
 ## Approval
 
-A second person's yes to a change of the Company library, given by someone whose Library role allows it and never by its author. The repository enforces it, the approver's key signs the version with a touch, and each Mac checks both before it uses the version.
+A second person's yes to a change of the Company library, given by someone whose Library role allows it and never by its author. The repository enforces it, the approver's key signs the version with a touch, and each Mac checks both before it uses the version. An Approver takes a change back alone, because that only returns to a text that was approved before.
 Not: project trust (one person, for one project's scripts), Guardrail, PR review.
 
 ## Context tab

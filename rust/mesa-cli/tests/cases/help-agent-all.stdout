@@ -3063,11 +3063,12 @@ Example: `mesa sidebar tabs --hide reviews`
 
 ## library
 
-### `mesa library join <invitation> [--yes]`
+### `mesa library join <invitation> [--yes] [--new-owner <string>]`
 
 Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile
 
 - `--yes`: Join; without it, only say what joining means
+- `--new-owner <string>`: The new owner's name, to agree to an invitation that replaces the owner of the library you are in
 
 Example: `mesa library join 'mesa://library#eyJ2Ijox...' --yes`
 

@@ -265,7 +265,7 @@ pub(crate) mod tests {
     }
 
     fn why(more: &[(&str, &str)]) -> String {
-        let people = crate::library::people::tests::line("7", "ada", "admin");
+        let people = crate::library::people::tests::line("7", "ada", "owner");
         let mut files = vec![
             file("library.yaml", "version: 1\nname: Lantern Cove\n"),
             file("people", &people),

@@ -23,10 +23,15 @@ pub struct State {
     pub name: String,
     pub joined_at: String,
     pub version: Version,
+    /// The good versions so far, and what was taken back.
+    pub ledger: crate::library::ledger::Ledger,
     /// The company Skills this person switched off.
     #[serde(default)]
     pub off: Vec<String>,
-    /// The versions after the one in use that were refused, each with why.
+    /// The number of the last change of roles this Mac took.
+    #[serde(default)]
+    pub roles: u32,
+    /// The marks after the last good ones that were refused, each with why.
     #[serde(default)]
     pub refused: Vec<Refused>,
     pub checked_at: String,
@@ -46,8 +51,29 @@ pub struct Version {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Refused {
+    /// `version` or `roles`.
+    pub kind: String,
     pub number: u32,
     pub why: String,
+}
+
+impl Refused {
+    /// Every refused version and change of roles.
+    pub fn all(versions: Vec<(u32, String)>, roles: &[(u32, String)]) -> Vec<Refused> {
+        let one = |kind: &str, (number, why): (u32, String)| Refused {
+            kind: kind.into(),
+            number,
+            why,
+        };
+        let versions = versions.into_iter().map(|r| one("version", r));
+        let roles = roles.iter().cloned().map(|r| one("roles", r));
+        versions.chain(roles).collect()
+    }
+
+    /// "version 3: why", or "roles 2: why".
+    pub fn words(&self) -> String {
+        format!("{} {}: {}", self.kind, self.number, self.why)
+    }
 }
 
 impl From<&Good> for Version {

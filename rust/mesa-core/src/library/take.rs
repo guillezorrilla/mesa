@@ -5,9 +5,11 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::check::{self, Good};
+use crate::library::check::{self, Checks, Good};
+use crate::library::news;
 use crate::library::place::{Place, Refused, State};
-use crate::library::repo::Repo;
+use crate::library::repo::{APPROVED, ROLES, Repo};
+use crate::library::role_marks::{RoleChange, Roster};
 
 /// The names of the Skills Mesa ships, which no company Skill may take.
 pub(crate) fn shipped() -> Result<Vec<String>, Failure> {
@@ -27,83 +29,81 @@ pub fn take(call: &Call) -> Result<State, Failure> {
     let repo = copy(&place)?;
     // Asked outside the lock, as a slow host must not hold up a person's own change.
     let reached = repo.fetch(&asked.url);
-    let (state, good) = place.alone(|| {
+    let (state, news) = place.alone(|| {
         let mut state = place.require()?;
         if state.url != asked.url {
-            return Ok((state, Vec::new()));
+            return Ok((state, News::default()));
         }
         state.checked_at = crate::shared::state::now_iso();
         state.problem = reached.err();
-        let good = if state.problem.is_none() {
+        let news = if state.problem.is_none() {
             newer(&place, &repo, &mut state)?
         } else {
-            Vec::new()
+            News::default()
         };
         place.save(&state)?;
-        Ok::<_, Failure>((state, good))
+        Ok::<_, Failure>((state, news))
     })??;
-    if let Some(newest) = good.last() {
-        tell(call, &state, newest, &good);
-    }
+    news::versions(call, &state, &news.good);
+    news::roles(call, &state, &news.roles);
     Ok(state)
 }
 
-/// The versions after the one in use that passed, the newest now in use.
-fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<Vec<Good>, Failure> {
-    let shipped = shipped()?;
+/// What a look brought: the versions and the changes of roles that passed.
+#[derive(Default)]
+struct News {
+    good: Vec<Good>,
+    roles: Vec<RoleChange>,
+}
+
+/// What came after the version in use, the newest good one now in use.
+fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<News, Failure> {
     let host = crate::library::host::place(&state.url)
         .map_err(Failure::usage)?
         .host;
-    if repo
-        .marks()
-        .last()
-        .is_none_or(|(n, _)| *n <= state.version.number)
-    {
+    let newest = |kind: &str| repo.marks(kind).last().map_or(0, |(n, _)| *n);
+    if newest(APPROVED) <= state.version.number && newest(ROLES) <= state.roles {
         state.refused.clear();
-        return Ok(Vec::new());
+        return Ok(News::default());
     }
-    // A Skill Mesa ships since then may have the name of one in use: only new versions answer for it.
-    let last = check::current(repo, state.version.number, &state.version.commit, &[]);
-    let last = match last {
-        Ok(last) => last,
+    let roster = match roster(repo, &state.start) {
+        Ok(roster) => roster,
         Err(why) => {
             state.problem = Some(why);
-            return Ok(Vec::new());
+            return Ok(News::default());
         }
     };
-    let walked = check::walk(repo, host, last, &shipped);
+    let checks = Checks {
+        repo,
+        host,
+        roster: &roster,
+        shipped: &shipped()?,
+    };
+    let last = (state.version.number, state.version.commit.clone());
+    let walked = checks.walk(last, state.ledger.clone());
+    state.ledger = walked.ledger;
     if let Some(newest) = walked.good.last() {
         place.uses(newest)?;
         state.version = newest.into();
         place.link_skills(&state.off)?;
     }
-    state.refused = walked
-        .refused
-        .into_iter()
-        .filter(|(n, _)| *n > state.version.number)
-        .map(|(number, why)| Refused { number, why })
-        .collect();
-    Ok(walked.good)
+    let mut refused = walked.refused;
+    refused.retain(|(n, _)| *n > state.version.number);
+    state.refused = Refused::all(refused, &roster.refused);
+    let mut roles = roster.changes;
+    roles.retain(|c| c.number > state.roles);
+    state.roles = roles.last().map_or(state.roles, |c| c.number);
+    Ok(News {
+        good: walked.good,
+        roles,
+    })
 }
 
-fn tell(call: &Call, state: &State, newest: &Good, good: &[Good]) {
-    let line = |g: &Good| {
-        let by = g.approver.as_deref().unwrap_or_default();
-        format!(
-            "{}. From {}, approved by {by}.",
-            g.title.trim_end_matches('.'),
-            g.author
-        )
-    };
-    let title = format!("New in {}: {}", state.name, newest.title);
-    let detail: Vec<String> = good.iter().rev().map(line).collect();
-    // The version is in use whether or not the Inbox takes the notice; the library lists it too.
-    let _ = crate::notifications::inbox::library_notice(
-        call,
-        &format!("library:{}", newest.commit),
-        &crate::notifications::inbox::title(&title),
-        &detail.join("\n"),
-    );
+/// The people of the library that starts at `start`, with each change of roles since.
+pub(crate) fn roster(repo: &Repo, start: &str) -> Result<Roster, String> {
+    // A Skill Mesa ships since then may have the name of one in use: only new versions answer for it.
+    let first = check::first(repo, start, &[])?;
+    Ok(Roster::read(repo, start, first.number, first.people()?))
 }
 
 /// `take` started beside a session's start, which does not wait for it.
@@ -142,11 +142,7 @@ pub fn doctor(profile_root: &str) -> Option<Value> {
         ));
     }
     if !state.refused.is_empty() {
-        let why: Vec<String> = state
-            .refused
-            .iter()
-            .map(|r| format!("version {}: {}", r.number, r.why))
-            .collect();
+        let why: Vec<String> = state.refused.iter().map(Refused::words).collect();
         return Some(row(
             false,
             format!("{}: {uses} and refused {}", state.name, why.join("; ")),

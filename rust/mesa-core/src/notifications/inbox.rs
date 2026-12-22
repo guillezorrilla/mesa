@@ -394,12 +394,12 @@ impl Store<'_> {
             distinct.push(entry);
         }
         // One notice per session, its newest; a coordinator's allow keeps its own beside it, and
-        // each plan limit's window and each cleanup its own.
+        // each plan limit's window, cleanup and arrival in the Company library its own.
         let key = |e: &Value| {
             let session = e["session"].as_str().unwrap_or_default();
             match e["kind"].as_str() {
                 Some("coordinator") => format!("{session}:coordinator"),
-                Some(kind @ ("limit" | "cleanup")) => {
+                Some(kind @ ("limit" | "cleanup" | "library")) => {
                     format!("{kind}:{}", e["fingerprint"].as_str().unwrap_or_default())
                 }
                 _ => session.to_owned(),

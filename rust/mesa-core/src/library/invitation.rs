@@ -1,4 +1,5 @@
-//! `mesa://library#...`: the repository's address, the first version's commit id and the company's name.
+//! `mesa://library#...`: the repository's address, the first version's commit id, the company's name
+//! and who made it, which is only what it says.
 //! It holds no secret and gives no access, and a stranger can make one too.
 
 use serde_json::json;
@@ -10,11 +11,13 @@ pub struct Invitation {
     pub url: String,
     pub start: String,
     pub name: String,
+    /// Who it says it is from.
+    pub from: Option<String>,
 }
 
 impl Invitation {
     pub fn link(&self) -> String {
-        let body = json!({"v": 1, "url": self.url, "start": self.start, "name": self.name});
+        let body = json!({"v": 1, "url": self.url, "start": self.start, "name": self.name, "from": self.from});
         let body = crate::shared::base64url::encode(body.to_string().as_bytes());
         format!("{LINK}{body}")
     }
@@ -37,11 +40,15 @@ impl Invitation {
         if !commit {
             return Err(bad.into());
         }
-        let name = crate::shared::untrusted::clean(&text("name"));
+        let short = |key: &str| -> String {
+            let text = crate::shared::untrusted::clean(&text(key));
+            text.chars().take(60).collect()
+        };
         Ok(Invitation {
             url,
             start,
-            name: name.chars().take(60).collect(),
+            name: short("name"),
+            from: Some(short("from")).filter(|f| !f.is_empty()),
         })
     }
 }
@@ -56,6 +63,7 @@ mod tests {
             url: "https://github.com/lantern-cove/library".into(),
             start: "a".repeat(40),
             name: "Lantern Cove".into(),
+            from: Some("cy".into()),
         };
         assert_eq!(Invitation::read(&invitation.link()), Ok(invitation.clone()));
         for bad in [
