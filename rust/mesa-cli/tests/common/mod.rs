@@ -513,13 +513,6 @@ fn fake_tools(bin: &Path, root: &Path) {
     tools.extend(
         scripted.map(|(tool, answers)| program(tool, format!("{answers}{}", refuse(tool)))),
     );
-    for path in READERS {
-        let name = Path::new(path).file_name().unwrap();
-        std::os::unix::fs::symlink(path, bin.join(name)).unwrap();
-    }
-    if let Some(git) = on_path("git") {
-        std::os::unix::fs::symlink(git, bin.join("git")).unwrap();
-    }
     let tmux = match on_path("tmux") {
         None => "echo 'app case: no tmux on PATH' >&2\nexit 1\n".to_owned(),
         // rust's tmux-safe guard: this case's TMUX_TMPDIR only, and no -S outside the case.
@@ -547,7 +540,15 @@ fn fake_tools(bin: &Path, root: &Path) {
         ),
     };
     tools.push(program("tmux", tmux));
+    // Before the links, so that none is written through.
     programs(&tools);
+    for path in READERS {
+        let name = Path::new(path).file_name().unwrap();
+        std::os::unix::fs::symlink(path, bin.join(name)).unwrap();
+    }
+    if let Some(git) = on_path("git") {
+        std::os::unix::fs::symlink(git, bin.join("git")).unwrap();
+    }
 }
 
 /// A tool on the test's own PATH (not the case's): git and tmux.
@@ -888,9 +889,9 @@ fn script(path: &Path, body: &str) {
     programs(&[(path.to_owned(), format!("#!/bin/sh\n{body}"))]);
 }
 
-/// Each file written with its text, to be run. A shell writes them: cases run on threads, and one
-/// that starts a process while this one had such a file open would hand it on, still open for
-/// writing, and Linux runs no file that is ("Text file busy").
+/// Each file written with its text, to be run. A shell writes them: a child that another test's
+/// thread starts would inherit this process's open file, and Linux runs no file that is still open
+/// for writing ("Text file busy").
 fn programs(files: &[(PathBuf, String)]) {
     let each = "while [ $# -gt 0 ]; do printf %s \"$2\" > \"$1\" && chmod 755 \"$1\" || exit 1; shift 2; done";
     let mut shell = Command::new("/bin/sh");
