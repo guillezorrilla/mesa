@@ -428,7 +428,7 @@ Not tried: a Mac without Touch ID, and whether the prompt also takes the Mac's p
 | Unproven | What shows it | If it is not so |
 | --- | --- | --- |
 | The same rules hold in a private repository on a paid plan, and in an organisation | A private test repository there. The owner's to allow. | Mesa's check before it starts a library refuses there |
-| An approval key that needs a touch works with git's SSH signatures | A key in the Secure Enclave or a security key, on one Mac | Mesa signs by itself with a small helper |
+| A Mac without Touch ID can hold such a key | The same trial there, or with a security key | That person needs a security key to propose or approve |
 | Codex and Antigravity use a company Skill | The same question in each | They read the same links as today's Skills, so little is expected |
 | A session that is already running takes a changed Skill when it loads it next | A long session across an update | The notice says "from your next session" |
 | The company notes in the app: `mesa vault read` still gave an `obsidian://` address that names the wrong vault | Seen in the run | An `org:` note has no such address |
