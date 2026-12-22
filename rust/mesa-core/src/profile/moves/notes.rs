@@ -29,11 +29,43 @@ fn str_of<'a>(item: &'a Listed, key: &str) -> &'a str {
     item.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
+fn read(look: &Look, path: &str) -> String {
+    let bytes = std::fs::read(look.from.vault.join(path)).unwrap_or_default();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 struct Note {
     path: String,
     kind: &'static str,
     text: String,
     verdict: Verdict,
+}
+
+impl Note {
+    /// Whether it goes along, by itself or as the person said.
+    fn goes(&self, look: &Look) -> bool {
+        let taken = || {
+            look.take
+                .contains(&Unit::new(self.kind, &self.path, "").key())
+        };
+        match self.verdict {
+            Verdict::Goes => true,
+            Verdict::Ask(_) => taken(),
+            Verdict::Stays(_) => false,
+        }
+    }
+}
+
+/// What the note or canvas at `path` leads to, and whether it shows it.
+fn leads(known: &Index, path: &str, text: &str) -> Vec<(String, bool)> {
+    if path.ends_with(".canvas") {
+        let canvas: Value = serde_json::from_str(text).unwrap_or_default();
+        let nodes = canvas["nodes"].as_array().into_iter().flatten();
+        let files = nodes.filter_map(|node| node["file"].as_str());
+        return files.map(|file| (file.to_owned(), true)).collect();
+    }
+    let links = links(known, path, text).into_iter();
+    links.map(|(to, link)| (to, link.embed)).collect()
 }
 
 /// The notes a note links, and the link's place in its body.
@@ -73,12 +105,11 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
             continue;
         }
         let whole = ["markdown", "canvas", "base"].contains(&str_of(item, "kind"));
-        if !whole {
+        if !whole && !chosen {
             rest.insert(path.to_owned(), Vec::new());
             continue;
         }
-        let bytes = std::fs::read(look.from.vault.join(path)).unwrap_or_default();
-        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let text = read(look, path);
         let said = format!("{path}\n{text}");
         if category == "daily" {
             days += usize::from(look.names.named(&said).ours);
@@ -119,47 +150,52 @@ fn linked(
     notes: &mut Vec<Note>,
     mut rest: BTreeMap<String, Vec<String>>,
 ) {
-    let going = |note: &Note| {
-        let taken = look.take.contains(&format!("{}:{}", note.kind, note.path));
-        matches!(note.verdict, Verdict::Goes) || taken
-    };
     let mut also: BTreeSet<String> = BTreeSet::new();
     for note in notes.iter() {
-        for (to, link) in links(known, &note.path, &note.text) {
+        for (to, shown) in leads(known, &note.path, &note.text) {
             if let Some(from) = rest.get_mut(&to) {
                 from.push(note.path.clone());
-                if link.embed && !to.ends_with(".md") && going(note) {
+                if shown && !to.ends_with(".md") && note.goes(look) {
                     also.insert(to);
                 }
             }
         }
     }
     let everyone = items.iter().map(|i| str_of(i, "path"));
-    let everyone: Vec<&str> = everyone.filter(|p| p.ends_with(".md")).collect();
+    let everyone: Vec<&str> = everyone
+        .filter(|p| [".md", ".canvas"].iter().any(|end| p.ends_with(end)))
+        .collect();
     let ours: BTreeSet<&str> = notes
         .iter()
-        .filter(|n| going(n))
+        .filter(|n| n.goes(look))
         .map(|n| n.path.as_str())
         .collect();
     // Who else shows a picture.
     let mut shared: BTreeSet<String> = BTreeSet::new();
     if !also.is_empty() {
         for path in everyone.iter().filter(|p| !ours.contains(*p)) {
-            let text = std::fs::read_to_string(look.from.vault.join(path)).unwrap_or_default();
-            shared.extend(links(known, path, &text).into_iter().map(|(to, _)| to));
+            let text = read(look, path);
+            shared.extend(leads(known, path, &text).into_iter().map(|(to, _)| to));
         }
     }
     let mut added = Vec::new();
-    for (path, from) in rest.into_iter().filter(|(_, from)| !from.is_empty()) {
-        let alone = also.contains(&path) && !shared.contains(&path);
-        let text = match path.ends_with(".md") {
-            true => std::fs::read_to_string(look.from.vault.join(&path)).unwrap_or_default(),
-            false => String::new(),
+    for (path, from) in rest {
+        // What is in it counts as well: a table or a drawing is text too.
+        let said = || format!("{path}\n{}", read(look, &path));
+        let verdict = match from.first() {
+            Some(_) if also.contains(&path) && !shared.contains(&path) => {
+                Verdict::unless(look.others(&said()))
+            }
+            Some(from) => look.ask(&format!("{from} links it, and no project owns it"), &said()),
+            None if look.names.named(&path).ours => look.ask(
+                "no project owns it, and its name has one that moves",
+                &said(),
+            ),
+            None => continue,
         };
-        let why = format!("{} links it, and no project owns it", from[0]);
-        let verdict = match alone {
-            true => Verdict::unless(look.others(&path)),
-            false => look.ask(&why, &format!("{path}\n{text}")),
+        let text = match path.ends_with(".md") {
+            true => read(look, &path),
+            false => String::new(),
         };
         added.push(Note {
             path,
@@ -173,15 +209,8 @@ fn linked(
 
 fn place(look: &Look, sorted: &mut Sorted, known: &Index, notes: Vec<Note>) -> Result<(), Failure> {
     let lines = index_lines::by_note(look.from)?;
-    let going: BTreeSet<String> = notes
-        .iter()
-        .filter(|n| match n.verdict {
-            Verdict::Goes => true,
-            Verdict::Ask(_) => look.take.contains(&format!("{}:{}", n.kind, n.path)),
-            Verdict::Stays(_) => false,
-        })
-        .map(|n| n.path.clone())
-        .collect();
+    let going = notes.iter().filter(|n| n.goes(look));
+    let going: BTreeSet<String> = going.map(|n| n.path.clone()).collect();
     let there = index_lines::paths(look.to)?;
     let after: BTreeSet<&str> = there.iter().chain(&going).map(String::as_str).collect();
     let after = index(&after.into_iter().collect::<Vec<&str>>());
@@ -189,7 +218,7 @@ fn place(look: &Look, sorted: &mut Sorted, known: &Index, notes: Vec<Note>) -> R
     for note in notes {
         let title = note.path.rsplit('/').next().unwrap_or_default();
         let mut unit = Unit::new(note.kind, &note.path, title.trim_end_matches(".md"));
-        let next = relinked(known, &after, &note).map(String::into_bytes);
+        let next = relinked(known, &after, &going, &note).map(String::into_bytes);
         if going.contains(&note.path) {
             let own = links(known, &note.path, &note.text).into_iter();
             let lost = own.filter(|(to, _)| !going.contains(to) && !there.contains(to));
@@ -216,9 +245,14 @@ fn place(look: &Look, sorted: &mut Sorted, known: &Index, notes: Vec<Note>) -> R
     Ok(())
 }
 
-/// The note with each link that would lead to another note in the target written with its whole path;
-/// none when all lead where they did.
-fn relinked(before: &Index, after: &Index, note: &Note) -> Option<String> {
+/// The note with each link to one that goes along, and would lead to another in the target, written with
+/// its whole path; none when all lead where they did. The path of a note that stays is not written.
+fn relinked(
+    before: &Index,
+    after: &Index,
+    going: &BTreeSet<String>,
+    note: &Note,
+) -> Option<String> {
     let body = crate::vault::list::parse_note(&note.text).map_or(&*note.text, |(_, body)| body);
     let start = note.text.len() - body.len();
     let now = resolve_links(after, &note.path, body)?;
@@ -235,7 +269,7 @@ fn relinked(before: &Index, after: &Index, note: &Note) -> Option<String> {
                     Resolution::Ambiguous(_) => true,
                     Resolution::Broken => false,
                 });
-        if !lost || link.markdown {
+        if !lost || link.markdown || !going.contains(&to) {
             continue;
         }
         let path = to.strip_suffix(".md").unwrap_or(&to);

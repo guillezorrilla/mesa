@@ -25,6 +25,8 @@ pub(super) struct Look<'a> {
     /// What the person said goes along, by `Unit::key`.
     pub take: &'a BTreeSet<String>,
     pub now: &'a str,
+    /// The units the target has another one of, by `Unit::key`, and which.
+    pub clashes: &'a BTreeMap<String, String>,
 }
 
 impl Look<'_> {
@@ -77,20 +79,16 @@ pub(super) struct Sorted {
 }
 
 impl Sorted {
-    pub fn put(&mut self, look: &Look, unit: Unit, verdict: Verdict) -> bool {
+    pub fn put(&mut self, look: &Look, unit: Unit, verdict: Verdict) {
+        let taken = look.take.contains(&unit.key());
         match verdict {
-            Verdict::Goes => self.goes.push(unit),
-            Verdict::Ask(_) if look.take.contains(&unit.key()) => self.goes.push(unit),
-            Verdict::Ask(why) => {
-                self.asks.push((unit, why));
-                return false;
-            }
-            Verdict::Stays(why) => {
-                self.stays.push((unit, why));
-                return false;
-            }
+            Verdict::Ask(why) if !taken => self.asks.push((unit, why)),
+            Verdict::Stays(why) => self.stays.push((unit, why)),
+            _ => match look.clashes.get(&unit.key()) {
+                Some(why) => self.clashes.push((unit, why.clone())),
+                None => self.goes.push(unit),
+            },
         }
-        true
     }
 
     pub fn has(&self, kind: &str, id: &str) -> bool {
@@ -126,6 +124,14 @@ pub(super) fn sorted(look: &Look) -> Result<Sorted, Failure> {
     Ok(sorted)
 }
 
+/// What a person may call the project of a registry's `entry`: its name, its label and its folder's name.
+pub(super) fn called(entry: &Value) -> impl Iterator<Item = &str> {
+    let folder = entry["path"].as_str().unwrap_or_default();
+    let folder = folder.rsplit('/').find(|part| !part.is_empty());
+    let all = [entry["name"].as_str(), entry["label"].as_str(), folder];
+    all.into_iter().flatten()
+}
+
 /// Every other project's names: how it is registered, the folder it is in, and any a record or a note
 /// says it is of.
 pub(super) fn others(
@@ -140,12 +146,7 @@ pub(super) fn others(
         .filter(|e| !ours.contains(e["name"].as_str().unwrap_or("")))
     {
         let name = entry["name"].as_str().unwrap_or_default();
-        let folder = entry["path"].as_str().unwrap_or_default();
-        let folder = folder.rsplit('/').find(|part| !part.is_empty());
-        for own in [Some(name), entry["label"].as_str(), folder]
-            .into_iter()
-            .flatten()
-        {
+        for own in called(entry) {
             found.insert(own.to_owned(), name.to_owned());
         }
     }

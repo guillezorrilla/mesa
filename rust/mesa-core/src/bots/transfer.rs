@@ -1,7 +1,7 @@
 //! `mesa bots export` and `mesa bots import`: a bot written to a file for another person, and made
 //! from one with everything that acts switched off. Both show what is in the file first.
 
-use std::io::{IsTerminal, Read};
+use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -22,18 +22,8 @@ const BYTES: u64 = 512 * 1024;
 /// Asks the person whether to go on after `said`, what the file holds: `--yes` is their yes, and
 /// with no terminal to ask on nothing is done without it.
 fn agreed(call: &Call, said: &str, question: &str) -> Result<(), Failure> {
-    if call.values.given("yes") {
-        return Ok(());
-    }
-    if call.json || !std::io::stdin().is_terminal() {
-        let message = "look at what is in the file with --check, then confirm with --yes";
-        return Err(Failure::usage(message));
-    }
-    eprintln!("{said}\n");
-    if crate::decisions::guardrail_gate::confirm(question) {
-        return Ok(());
-    }
-    Err(Failure::usage("nothing was written"))
+    let needs = "look at what is in the file with --check, then confirm with --yes";
+    crate::decisions::guardrail_gate::agreed(call, said, question, needs, "nothing was written")
 }
 
 /// The text of the file at `path`.

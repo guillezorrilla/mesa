@@ -11,7 +11,7 @@ use super::files;
 use super::item::Shelf;
 use super::journal::{Journal, Kept, State};
 use super::lists::{self, List};
-use super::side::Side;
+use super::side::{self, Side};
 use crate::audit::event::{self, Event};
 use crate::audit::moved::{self, Moved};
 use crate::cli::dispatch::Call;
@@ -144,6 +144,7 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
             State::Undone => return Err(Failure::usage("this move was taken back")),
         }
         let to = Side::there(call, &journal.to)?;
+        side::apart(&from, &to)?;
         let unsent = crate::audit::status::unsent(&from.call, &from.config)?;
         if unsent > 0 {
             let message = format!(
@@ -155,7 +156,13 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
         let (mut here, mut there) = (Shelves::of(&from), Shelves::of(&to));
         let why = |unit: &str, kept: &[&Kept]| -> Result<Option<String>, Failure> {
             for kept in kept {
+                if !kept.checked {
+                    let why = "its copy was not made: run the move again to see why";
+                    return Ok(Some(why.into()));
+                }
                 let copy = match &kept.shelf {
+                    // The line is made again when its note changes.
+                    Shelf::List(List::Index, _) => continue,
                     // A session that went on there has its readings under the new one.
                     Shelf::List(List::Usage, id) => Shelf::Profile(format!("sessions/{id}.json")),
                     shelf => shelf.clone(),
@@ -213,6 +220,7 @@ pub(super) fn undo(call: &Call, id: &str) -> Result<Value, Failure> {
             }
         }
         let to = Side::there(call, &journal.to)?;
+        side::apart(&from, &to)?;
         let (mut here, mut there) = (Shelves::of(&from), Shelves::of(&to));
         let why = |unit: &str, kept: &[&Kept]| -> Result<Option<String>, Failure> {
             for kept in kept {
@@ -232,7 +240,7 @@ pub(super) fn undo(call: &Call, id: &str) -> Result<Value, Failure> {
         };
         let sorted = Sorted::of(units(&journal, |k| k.ours), why, on_it(&to)?)?;
         sorted.remove(&to, |kept| kept.becomes.clone())?;
-        moved::forget(&to.call, &records(&sorted.goes))?;
+        moved::forget(&to.call, &records(&to, &sorted.goes)?)?;
         // The log has said that they came, and nothing is taken out of a log.
         sorted.say(&to);
         let said = json!({"move": id, "removed": sorted.units, "stays": sorted.stays});
@@ -244,15 +252,21 @@ pub(super) fn undo(call: &Call, id: &str) -> Result<Value, Failure> {
     })
 }
 
-/// The records among `kept`, as the Audit log holds them.
-fn records(kept: &[&Kept]) -> Moved {
+/// The records of `kept` that are gone from `side`. One whose record was there before stays held, though
+/// a later file of it was this move's.
+fn records(side: &Side, kept: &[&Kept]) -> Result<Moved, Failure> {
     let mut gone = Moved::default();
     for kept in kept {
         if let Some(id) = kept.unit.strip_prefix("session:") {
-            gone.sessions.insert(id.to_owned(), String::new());
-        } else if let Some(id) = kept.unit.strip_prefix("receipt:") {
+            let record = Shelf::Profile(format!("sessions/{id}.json"));
+            if files::print_at(side, &record)?.is_none() {
+                gone.sessions.insert(id.to_owned(), String::new());
+            }
+        } else if let Some(id) = kept.unit.strip_prefix("receipt:")
+            && files::print_at(side, &kept.shelf)?.is_none()
+        {
             gone.receipts.insert(id.to_owned());
         }
     }
-    gone
+    Ok(gone)
 }

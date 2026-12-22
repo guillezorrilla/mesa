@@ -1,6 +1,5 @@
 //! `mesa profile move` and `mesa profile moves`.
 
-use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -61,24 +60,11 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
 
 /// Asks the person after `said`: `--yes` is their yes, and with no terminal nothing is done without it.
 fn agreed(call: &Call, said: &str, question: &str) -> Result<(), Failure> {
-    if call.values.given("yes") {
-        return Ok(());
-    }
-    if call.json || !std::io::stdin().is_terminal() {
-        let look = if call.name == "profile move" {
-            "look at what it does with --dry-run, then "
-        } else {
-            ""
-        };
-        return Err(Failure::usage(format!("{look}confirm with --yes")));
-    }
-    if !said.is_empty() {
-        eprintln!("{said}\n");
-    }
-    match crate::decisions::guardrail_gate::confirm(question) {
-        true => Ok(()),
-        false => Err(Failure::usage("nothing was changed")),
-    }
+    let needs = match call.name.as_str() {
+        "profile move" => "look at what it does with --dry-run, then confirm with --yes",
+        _ => "confirm with --yes",
+    };
+    crate::decisions::guardrail_gate::agreed(call, said, question, needs, "nothing was changed")
 }
 
 fn moved(call: &Call) -> Result<(Value, String), Failure> {

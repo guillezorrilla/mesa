@@ -24,8 +24,10 @@ pub(super) enum List {
     Tasks,
     Automations,
     Bots,
-    /// A project's trackers, views and prompts.
+    /// The names of the views a project follows, its tracker and its prompt.
     Tickets,
+    /// The views themselves.
+    Views,
     Registry,
 }
 
@@ -42,6 +44,7 @@ impl List {
             List::Automations => "automation",
             List::Bots => "bot",
             List::Tickets => "tickets of",
+            List::Views => "ticket view",
             List::Registry => "project",
         }
     }
@@ -68,11 +71,19 @@ fn sorted(value: &Value) -> Value {
     }
 }
 
-/// The print of `entry`. A project is the same one when its name and folder are: how often it was
-/// visited changes by itself.
+/// What changes in a project's entry by itself, or is this profile's alone.
+const PASSING: [&str; 4] = ["visits", "visitedAt", "sessionOrder", "approved"];
+
+/// The print of `entry`; a project's without what changes by itself.
 pub(super) fn print(list: List, entry: &Value) -> String {
     let what = match list {
-        List::Registry => json!([entry["name"], entry["path"]]),
+        List::Registry => {
+            let mut own = entry.clone();
+            if let Some(own) = own.as_object_mut() {
+                own.retain(|key, _| !PASSING.contains(&key.as_str()));
+            }
+            sorted(&own)
+        }
         List::Usage => usage::rows(entry),
         _ => sorted(entry),
     };
@@ -90,6 +101,7 @@ pub(super) fn all(side: &Side, list: List) -> Result<BTreeMap<String, Value>, Fa
         List::Automations => named(crate::automations::rules::rules(&side.path("automations"))?),
         List::Bots => named(crate::bots::store::list(&side.call)?),
         List::Tickets => tickets::all(side)?,
+        List::Views => tickets::all_views(side)?,
         List::Registry => named(crate::projects::registry::registry_read(
             &side.path("registry"),
         )?),
@@ -110,12 +122,16 @@ pub(super) fn prints(side: &Side, list: List) -> Result<BTreeMap<String, String>
 fn tasks(file: &Path) -> Result<BTreeMap<String, Value>, Failure> {
     let read = crate::tasks::file::read(file);
     let (tasks, gates) = read.unwrap_or_else(|| Err(crate::profile::fresh::unread(file)))?;
-    let whole = |task: Value| {
+    Ok(with_gates(tasks, &gates).collect())
+}
+
+/// Each Task by its id, with its gates.
+fn with_gates(tasks: Vec<Value>, gates: &[Value]) -> impl Iterator<Item = (String, Value)> {
+    tasks.into_iter().map(|task| {
         let id = task["id"].as_str().unwrap_or_default().to_owned();
         let own: Vec<&Value> = gates.iter().filter(|g| g["task"] == task["id"]).collect();
         (id, json!({"task": task, "gates": own}))
-    };
-    Ok(tasks.into_iter().map(whole).collect())
+    })
 }
 
 fn taken(list: List, key: &str) -> Failure {
@@ -140,6 +156,7 @@ pub(super) fn put(side: &Side, list: List, new: Vec<Entry>) -> Result<(), Failur
         List::Usage => usage::put(side, new),
         List::Index => index::put(side, &new),
         List::Tickets => tickets::put(side, new),
+        List::Views => tickets::put_views(side, new),
         List::Tasks => change_tasks(side, |all| {
             for (id, entry, over) in new {
                 match all.get(&id) {
@@ -165,6 +182,7 @@ pub(super) fn take(side: &Side, list: List, gone: &[(String, String)]) -> Result
         List::Usage => usage::take(side, gone),
         List::Index => index::take(side, gone),
         List::Tickets => tickets::take(side, gone),
+        List::Views => tickets::take_views(side, gone),
         List::Tasks => change_tasks(side, |all| {
             all.retain(|id, entry| !goes(id, entry));
             Ok(())
@@ -188,7 +206,12 @@ fn change_named(
         }
         List::Automations => crate::automations::rules::update(&side.path("automations"), change),
         List::Bots => crate::bots::store::update(&side.call, change),
-        _ => crate::projects::registry::change_registry(&side.path("registry"), change)?,
+        List::Registry => {
+            crate::projects::registry::change_registry(&side.path("registry"), change)?
+        }
+        List::Usage | List::Index | List::Tasks | List::Tickets | List::Views => {
+            Err(Failure::internal("not a list of named entries"))
+        }
     }
 }
 
@@ -202,12 +225,7 @@ fn change_tasks(
         let Some((tasks, gates)) = crate::tasks::file::valid(current) else {
             return Change::Fail(crate::profile::fresh::unread(&file));
         };
-        let mut all = serde_json::Map::new();
-        for task in tasks {
-            let id = task["id"].as_str().unwrap_or_default().to_owned();
-            let own: Vec<&Value> = gates.iter().filter(|g| g["task"] == task["id"]).collect();
-            all.insert(id, json!({"task": task, "gates": own}));
-        }
+        let mut all = with_gates(tasks, &gates).collect();
         if let Err(failure) = change(&mut all) {
             return Change::Fail(failure);
         }

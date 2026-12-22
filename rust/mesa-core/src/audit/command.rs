@@ -61,25 +61,17 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
 /// Asks the person to let `held` records in: `--yes` is their yes, and with no terminal nothing is
 /// done without it.
 fn included(call: &Call, held: usize) -> Result<(), Failure> {
-    if call.values.given("yes") {
-        return Ok(());
-    }
     let whom = match sink::collects(call)? {
         Some(to) => format!("They are sent to your company, to {to}, and cannot be taken back."),
         None => "No company collects this profile now; one that does later gets them.".into(),
     };
-    if call.json || !std::io::stdin().is_terminal() {
-        let message = format!(
-            "{held} records were made in another profile, before they were moved here. {whom} Confirm with --yes"
-        );
-        return Err(Failure::usage(message));
-    }
+    let needs = format!(
+        "{held} records were made in another profile, before they were moved here. {whom} Confirm with --yes"
+    );
     let question =
         format!("Let {held} sessions and Receipts from before the move into the audit log? {whom}");
-    match crate::decisions::guardrail_gate::confirm(&question) {
-        true => Ok(()),
-        false => Err(Failure::usage("they stay out")),
-    }
+    let none = "they stay out";
+    crate::decisions::guardrail_gate::agreed(call, "", &question, &needs, none)
 }
 
 /// The token, typed at a hidden prompt or piped in. A refusal never repeats it.

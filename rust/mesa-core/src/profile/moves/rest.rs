@@ -105,7 +105,7 @@ pub(super) fn tasks(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
 /// Each project's entry, without the scripts this profile approved: the target asks again.
 pub(super) fn projects(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
     let going = sorted.sessions();
-    let all = tickets::all(look.from)?;
+    let (all, views) = (tickets::all(look.from)?, tickets::all_views(look.from)?);
     for project in look.projects {
         let name = &project.name;
         let mut next = project.entry.clone();
@@ -113,6 +113,14 @@ pub(super) fn projects(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> 
             entry.shift_remove("approved");
             if let Some(order) = entry.get_mut("sessionOrder").and_then(Value::as_array_mut) {
                 order.retain(|id| id.as_str().is_some_and(|id| going.contains(id)));
+            }
+            if let Some(files) = entry.get_mut("logFiles").and_then(Value::as_array_mut) {
+                let all = files.len();
+                files.retain(|file| look.others(file.as_str().unwrap_or_default()).is_none());
+                if files.len() < all {
+                    let message = format!("Log files of {name} that name other projects stay out");
+                    sorted.notes.push(message);
+                }
             }
         }
         let title = project.entry["label"].as_str().unwrap_or(name);
@@ -123,23 +131,20 @@ pub(super) fn projects(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> 
             &project.entry,
             &next,
         );
-        sorted.goes.push(unit);
-        if let Some(other) = look.others(&project.path) {
-            let message = format!("The folder of {name} is {}: {other}", project.path);
+        sorted.put(look, unit, Verdict::Goes);
+        if let Some(other) = look.others(&format!("{} {title}", project.path)) {
+            let message = format!("{name} arrives as {title} in {}: {other}", project.path);
             sorted.notes.push(message);
         }
         let Some(entry) = all.get(name) else { continue };
         let mut unit = Unit::new("tickets", name, &format!("Tickets of {name}"));
-        let verdict = Verdict::unless(look.others(&entry.to_string()));
+        let mut said = entry.to_string();
         unit.entry(List::Tickets, name, entry, entry);
-        let views = tickets::clashes(look.to, entry)?;
-        if let Some(view) = views.first() {
-            sorted
-                .clashes
-                .push((unit, format!("the view {view} is another one there")));
-            continue;
+        for (key, view) in tickets::followed(entry).filter_map(|key| views.get_key_value(&key)) {
+            said.push_str(&view.to_string());
+            unit.entry(List::Views, key, view, view);
         }
-        sorted.put(look, unit, verdict);
+        sorted.put(look, unit, Verdict::unless(look.others(&said)));
     }
     Ok(())
 }

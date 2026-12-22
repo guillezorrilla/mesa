@@ -34,6 +34,12 @@ pub(super) struct Kept {
     pub becomes: String,
     /// This move put it there; else the target had the same already.
     pub ours: bool,
+    /// The prints of the copies of earlier runs that this one takes the place of.
+    #[serde(default)]
+    pub over: Vec<String>,
+    /// The copy was read again and is as it should be. Only then may the original go.
+    #[serde(default)]
+    pub checked: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

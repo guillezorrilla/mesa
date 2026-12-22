@@ -22,7 +22,11 @@ pub(super) enum Step {
     Renew,
     /// It is there: put by an earlier run, or the target's own and the same.
     There,
+    /// The copy of an earlier run, and what the target made of it since is the target's.
+    Left,
 }
+
+type Steps = (Vec<Vec<Step>>, BTreeMap<String, String>);
 
 pub(super) struct Plan {
     pub from: Side,
@@ -47,9 +51,13 @@ fn step(item: &Item, there: Option<&str>, before: Option<&Kept>) -> Option<Step>
     let before = before.filter(|b| b.ours);
     match before {
         _ if there == item.becomes => Some(Step::There),
-        // What the target made of it since is the target's.
-        Some(before) if before.was == item.was => Some(Step::There),
-        Some(before) if there == before.becomes => Some(Step::Renew),
+        // One that was cut off before it was checked may have found another thing there.
+        Some(before) if before.was == item.was && (before.checked || there == before.becomes) => {
+            Some(Step::Left)
+        }
+        Some(before) if there == before.becomes || before.over.iter().any(|over| over == there) => {
+            Some(Step::Renew)
+        }
         _ if merges => Some(Step::Place),
         _ => None,
     }
@@ -89,15 +97,8 @@ fn chosen(
 }
 
 fn names_of(projects: &[Project]) -> BTreeSet<String> {
-    let of = |p: &Project| {
-        let folder = p.path.rsplit('/').find(|part| !part.is_empty());
-        let own = [Some(&*p.name), p.entry["label"].as_str(), folder];
-        own.into_iter()
-            .flatten()
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    };
-    projects.iter().flat_map(of).collect()
+    let all = projects.iter().flat_map(|p| sort::called(&p.entry));
+    all.map(str::to_owned).collect()
 }
 
 impl Plan {
@@ -117,21 +118,30 @@ impl Plan {
             .iter()
             .map(|t| (*t).to_owned())
             .collect();
-        let mut sorted = match projects.is_empty() {
-            true => Sorted::default(),
-            false => sort::sorted(&Look {
-                from: &from,
-                to: &to,
-                projects: &projects,
-                names: &names,
-                take: &take,
-                now: &now,
-            })?,
-        };
-        sorted.clashes.splice(0..0, clashes);
         let own: Vec<String> = projects.iter().map(|p| p.name.clone()).collect();
         let journal = Journal::open(&from, &to.name, &own)?;
-        let steps = steps(&to, &mut sorted, journal.as_ref())?;
+        // What clashes stays, so what hangs on it, as a bot's sessions do, is sorted again.
+        let mut found = BTreeMap::new();
+        let (mut sorted, steps) = loop {
+            let sorted = match projects.is_empty() {
+                true => Sorted::default(),
+                false => sort::sorted(&Look {
+                    from: &from,
+                    to: &to,
+                    projects: &projects,
+                    names: &names,
+                    take: &take,
+                    now: &now,
+                    clashes: &found,
+                })?,
+            };
+            let (steps, new) = steps(&to, &sorted, journal.as_ref())?;
+            if new.is_empty() {
+                break (sorted, steps);
+            }
+            found.extend(new);
+        };
+        sorted.clashes.splice(0..0, clashes);
         let known = |key: &String| {
             let asked = sorted
                 .asks
@@ -167,7 +177,7 @@ impl Plan {
     pub fn json(&self) -> Value {
         let to = json!({"profile": self.to.name, "vault": self.to.vault, "new": self.to.is_new()});
         let projects: Vec<&String> = self.projects.iter().map(|p| &p.name).collect();
-        let there = |steps: &Vec<Step>| steps.iter().all(|s| *s == Step::There);
+        let there = |steps: &Vec<Step>| steps.iter().all(|s| matches!(s, Step::There | Step::Left));
         let goes = self
             .sorted
             .goes
@@ -196,40 +206,27 @@ impl Plan {
     }
 }
 
-/// The step of each item that goes. A unit of which the target has another version is a clash and stays
-/// whole.
-fn steps(
-    to: &Side,
-    sorted: &mut Sorted,
-    before: Option<&Journal>,
-) -> Result<Vec<Vec<Step>>, Failure> {
-    let kept: BTreeMap<&Shelf, &Kept> = before
-        .into_iter()
-        .flat_map(|j| &j.kept)
-        .map(|kept| (&kept.shelf, kept))
-        .collect();
+/// The steps of each unit that goes, and the units with an item the target has another version of.
+fn steps(to: &Side, sorted: &Sorted, before: Option<&Journal>) -> Result<Steps, Failure> {
+    let kept = before.into_iter().flat_map(|j| &j.kept);
+    let kept: BTreeMap<&Shelf, &Kept> = kept.map(|kept| (&kept.shelf, kept)).collect();
     let mut shelves = Shelves::of(to);
-    let (mut all, mut goes) = (Vec::new(), Vec::new());
-    for unit in std::mem::take(&mut sorted.goes) {
+    let (mut all, mut clashes) = (Vec::new(), BTreeMap::new());
+    for unit in &sorted.goes {
         let mut steps = Vec::new();
-        let mut clash = None;
         for item in &unit.items {
             let there = shelves.print(&item.shelf)?;
             match step(item, there.as_deref(), kept.get(&item.shelf).copied()) {
                 Some(step) => steps.push(step),
-                None => clash = Some(item.shelf.shown()),
+                None => {
+                    let why = format!("there is another {} already", item.shelf.shown());
+                    clashes.insert(unit.key(), why);
+                }
             }
         }
-        if let Some(shown) = clash {
-            let why = format!("there is another {shown} already");
-            sorted.clashes.push((unit, why));
-        } else {
-            goes.push(unit);
-            all.push(steps);
-        }
+        all.push(steps);
     }
-    sorted.goes = goes;
-    Ok(all)
+    Ok((all, clashes))
 }
 
 #[cfg(test)]
@@ -251,6 +248,8 @@ mod tests {
             was: was.into(),
             becomes: becomes.into(),
             ours,
+            over: Vec::new(),
+            checked: true,
         };
         assert_eq!(step(&item("1", "1"), None, None), Some(Step::Place));
         assert_eq!(step(&item("1", "1"), Some("1"), None), Some(Step::There));
@@ -263,9 +262,18 @@ mod tests {
         );
         assert_eq!(
             step(&item("1", "1"), Some("x"), Some(&ours)),
-            Some(Step::There)
+            Some(Step::Left)
         );
         assert_eq!(step(&item("2", "2"), Some("x"), Some(&ours)), None);
+        // Cut off while it renewed, and before it placed what someone else then put there.
+        let mut cut = kept("2", "2", true);
+        cut.checked = false;
+        cut.over = vec!["1".into()];
+        assert_eq!(
+            step(&item("2", "2"), Some("1"), Some(&cut)),
+            Some(Step::Renew)
+        );
+        assert_eq!(step(&item("2", "2"), Some("x"), Some(&cut)), None);
         let theirs = kept("1", "1", false);
         assert_eq!(step(&item("2", "2"), Some("1"), Some(&theirs)), None);
     }

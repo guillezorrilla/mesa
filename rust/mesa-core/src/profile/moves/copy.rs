@@ -67,6 +67,11 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     if cut || plan.steps.iter().flatten().any(|s| *s == Step::Place) {
         said(&plan, &new);
     }
+    let there: BTreeSet<&Shelf> = items(&plan).map(|(item, _)| &item.shelf).collect();
+    for kept in journal.kept.iter_mut().filter(|k| there.contains(&k.shelf)) {
+        kept.checked = true;
+        kept.over.clear();
+    }
     journal.state = State::Copied;
     journal.save(&plan.from)?;
     Ok(journal)
@@ -96,18 +101,24 @@ fn note(journal: &mut Journal, plan: &Plan) {
         .collect();
     for (unit, steps) in plan.sorted.goes.iter().zip(&plan.steps) {
         for (item, step) in unit.items.iter().zip(steps) {
-            let ours = kept.get(&item.shelf).is_some_and(|k| k.ours);
-            if *step == Step::There && ours {
+            if *step == Step::Left {
                 continue;
             }
-            let own = Kept {
+            let before = kept.remove(&item.shelf).filter(|k| k.ours);
+            let mut own = Kept {
                 unit: unit.key(),
                 title: unit.title.clone(),
                 shelf: item.shelf.clone(),
                 was: item.was.clone(),
                 becomes: item.becomes.clone(),
-                ours: *step != Step::There,
+                ours: *step != Step::There || before.is_some(),
+                over: Vec::new(),
+                checked: false,
             };
+            if let Some(before) = before.filter(|_| *step == Step::Renew) {
+                own.over = before.over;
+                own.over.push(before.becomes);
+            }
             kept.insert(item.shelf.clone(), own);
         }
     }
@@ -137,7 +148,7 @@ fn hold(plan: &Plan) -> Result<Moved, Failure> {
 fn place(plan: &Plan) -> Result<(), Failure> {
     let mut entries: BTreeMap<List, Vec<Entry>> = BTreeMap::new();
     let mut shelves = Shelves::of(&plan.to);
-    for (item, step) in items(plan).filter(|(_, step)| *step != Step::There) {
+    for (item, step) in items(plan).filter(|(_, step)| matches!(step, Step::Place | Step::Renew)) {
         let Shelf::List(list, key) = &item.shelf else {
             files::place(&plan.from, &plan.to, item, step == Step::Renew)?;
             continue;
@@ -159,7 +170,7 @@ fn place(plan: &Plan) -> Result<(), Failure> {
 /// Reads all that was put there again.
 fn check(plan: &Plan) -> Result<(), Failure> {
     let mut shelves = Shelves::of(&plan.to);
-    for (item, step) in items(plan).filter(|(_, step)| *step != Step::There) {
+    for (item, step) in items(plan).filter(|(_, step)| matches!(step, Step::Place | Step::Renew)) {
         // Those lists check what is added to them.
         if matches!(item.shelf, Shelf::List(list, _) if list.merges()) {
             continue;
