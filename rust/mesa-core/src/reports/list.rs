@@ -107,6 +107,18 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     continue;
                 }
             };
+            let asked = crate::reports::delivery::asked(&events, parent);
+            if asked.as_ref().is_some_and(|a| a.waits) {
+                deliveries.push(json!({
+                    "session": parent,
+                    "reports": ids,
+                    "status": "waiting",
+                    "state": row["lastState"]["state"],
+                    "confidence": row["lastState"]["confidence"],
+                    "reason": "the parent asked the person a question; its news waits for the answer, 15 minutes at most",
+                }));
+                continue;
+            }
             let claimed = match ledger::change(&file, |state| ledger::claim(state, &ids)) {
                 Some(Ok(claimed)) => claimed,
                 Some(Err(message)) => return Some(fail(json, "invalid_config", &message)),
@@ -134,7 +146,11 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     claimed.len()
                 ),
                 inputs: json!({"session": parent, "reports": claimed_ids}),
-                prompt: crate::reports::delivery::prompt(&claimed).unwrap_or_default(),
+                prompt: match asked {
+                    Some(_) => crate::reports::delivery::prompt_after_question(&claimed),
+                    None => crate::reports::delivery::prompt(&claimed),
+                }
+                .unwrap_or_default(),
                 outputs,
             };
             // A send refused as it said so itself (a view that could not open) typed nothing.
