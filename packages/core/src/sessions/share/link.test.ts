@@ -11,6 +11,11 @@ test('a share link is the page form or the app form, whole', () => {
   expect(isAppShareLink(`https://mesa-hq.pages.dev/s/${id}#${key}`)).toBe(false);
 });
 
+test("a link into someone else's bucket has its address after the key", () => {
+  expect(isShareLink(`https://mesa-hq.pages.dev/b#${key}.aHR0cHM`)).toBe(true);
+  expect(isAppShareLink(`mesa://bucket#${key}.aHR0cHM`)).toBe(true);
+});
+
 test.each([
   `https://mesa-hq.pages.dev.evil.example/s/${id}#${key}`,
   `https://mesa-hq.pages.dev@evil.example/s/${id}#${key}`,
@@ -24,6 +29,10 @@ test.each([
   `mesa://share/${id}#${key}\n`,
   `mesa://share/${id}`,
   `mesa://share/%61${'a'.repeat(19)}#${key}`,
+  `mesa://bucket#${key}`,
+  `mesa://bucket/x#${key}.aHR0cHM`,
+  `mesa://bucket#${key}.https://evil.example`,
+  `https://mesa-hq.pages.dev/b?x#${key}.aHR0cHM`,
 ])('anything else is no share link: %s', (link) => {
   expect(isShareLink(link)).toBe(false);
 });

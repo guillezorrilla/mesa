@@ -38,7 +38,7 @@ pub(crate) fn given(call: &Call, project: &str) -> Result<Option<Shared>, Failur
     };
     crate::profile::context::person_only("mesa open --from-share")?;
     let link = given_link(link)?;
-    let bundle = fetched(&link)?;
+    let bundle = fetched(call, &link)?;
     let patch = bundle["diff"]["patch"].as_str().unwrap_or_default();
     let apply = call.values.given("apply-diff");
     if apply && patch.is_empty() {
@@ -69,7 +69,7 @@ pub(crate) fn given(call: &Call, project: &str) -> Result<Option<Shared>, Failur
             .is_some_and(|files| files.iter().any(|f| f["leftOut"] == true)),
         apply,
         folder: folder(call),
-        id: link.id,
+        id: link.id().to_owned(),
     }))
 }
 

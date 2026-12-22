@@ -1,0 +1,120 @@
+//! `mesa share store test`: a small object put into the person's bucket, read back as a browser would,
+//! asked for as a stranger would, and deleted. Each check says what is wrong.
+
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use super::bucket::{Bucket, To, VIEWER, asked};
+use super::sigv4::Keys;
+use super::store::with_file;
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data};
+
+const TIDES: &[u8] = b"A test of Mesa's share store. It is safe to delete.";
+
+/// One check's name, and what is wrong when it did not pass.
+type Check = (&'static str, Result<(), Failure>);
+
+fn bad(reason: &str, message: String) -> Failure {
+    Failure::usage(message).with(json!({"reason": reason}))
+}
+
+fn checks(bucket: &Bucket, keys: &Keys, root: &std::path::Path) -> Result<Vec<Check>, Failure> {
+    let id = super::seal::new_id()?;
+    let sent = with_file(root, TIDES, |file| {
+        bucket.call(keys, To::Send, &id, Some(file))
+    });
+    if sent.is_err() {
+        return Ok(vec![("upload", sent)]);
+    }
+    let mut checks = vec![("upload", sent)];
+    let (address, _) = bucket.address(keys, &id, 1)?;
+    let read = asked("GET", &address.url, &address.host, None);
+    let (read, page) = match read {
+        Ok(answer) if answer.status == 200 && answer.body == TIDES => {
+            let allowed = answer.header("access-control-allow-origin");
+            let page = matches!(allowed.as_deref(), Some("*" | VIEWER)).then_some(());
+            let message = "the bucket does not let Mesa's page read it: add the CORS rule below";
+            (Ok(()), page.ok_or_else(|| bad("cors", message.to_owned())))
+        }
+        Ok(answer) => {
+            let message = format!(
+                "a signed link does not read the object (the bucket answered {}): let the access key get objects under the prefix",
+                answer.status
+            );
+            let unread = || bad("cors", "not checked, as the object did not read".to_owned());
+            (Err(bad("permission", message)), Err(unread()))
+        }
+        Err(failure) => {
+            let unread = bad("cors", "not checked, as the object did not read".to_owned());
+            (Err(failure), Err(unread))
+        }
+    };
+    checks.extend([("read", read), ("cors", page)]);
+    checks.push(("private", private(bucket, keys, &id, root)));
+    checks.push(("delete", bucket.call(keys, To::Remove, &id, None)));
+    Ok(checks)
+}
+
+/// Whether a stranger can read, list or write the bucket.
+fn private(bucket: &Bucket, keys: &Keys, id: &str, root: &std::path::Path) -> Result<(), Failure> {
+    let host = bucket.shown();
+    let open = |method: &str, id: Option<&str>, file: Option<&std::path::Path>| {
+        asked(method, &bucket.unsigned(id), &host, file).map(|a| (200..300).contains(&a.status))
+    };
+    let mut can = Vec::new();
+    if open("GET", Some(id), None)? {
+        can.push("read");
+    }
+    if open("GET", None, None)? {
+        can.push("list");
+    }
+    let other = super::seal::new_id()?;
+    if with_file(root, TIDES, |file| open("PUT", Some(&other), Some(file)))? {
+        can.push("write");
+        bucket.call(keys, To::Remove, &other, None)?;
+    }
+    if can.is_empty() {
+        return Ok(());
+    }
+    let message = format!(
+        "anyone can {} this bucket: turn its public access off",
+        can.join(" and ")
+    );
+    Err(bad("public", message))
+}
+
+pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
+    crate::profile::context::person_only("mesa share store test")?;
+    let (bucket, keys) = super::own::opened(call)?;
+    let root = crate::profile::context::path_of(call, "root");
+    let checks = checks(&bucket, &keys, std::path::Path::new(&root))?;
+    let passed = checks.iter().all(|(_, done)| done.is_ok());
+    let rows: Vec<Value> = checks
+        .iter()
+        .map(|(check, done)| match done {
+            Ok(()) => json!({"check": check, "ok": true}),
+            Err(why) => json!({"check": check, "ok": false, "message": why.message,
+                "reason": why.details.as_ref().map(|d| &d["reason"])}),
+        })
+        .collect();
+    let mut lines: Vec<String> = checks
+        .iter()
+        .map(|(check, done)| match done {
+            Ok(()) => format!("ok    {check}"),
+            Err(why) => format!("fail  {check}: {}", why.message),
+        })
+        .collect();
+    let rule = bucket.cors_rule();
+    if checks
+        .iter()
+        .any(|(check, done)| *check == "cors" && done.is_err())
+    {
+        lines.push(format!("\nThe bucket's CORS rule:\n{rule}"));
+    }
+    let data =
+        json!({"passed": passed, "bucket": bucket.shown(), "checks": rows, "corsRule": rule});
+    let said = say_data(call.json, &data, &lines.join("\n"));
+    Ok(if passed { said } else { ExitCode::FAILURE })
+}

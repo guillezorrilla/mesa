@@ -340,10 +340,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 fn share_refusal(call: &Call) -> Option<&'static str> {
     let given = |flag: &&str| call.values.given(flag);
     if !given(&"from-share") {
-        return ["apply-diff", "yes"]
+        return ["apply-diff", "yes", "from-host"]
             .iter()
             .any(given)
-            .then_some("--apply-diff and --yes need --from-share");
+            .then_some("--apply-diff, --yes and --from-host need --from-share");
     }
     let others = [
         "from",

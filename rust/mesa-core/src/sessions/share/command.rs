@@ -1,13 +1,14 @@
-//! `mesa share`: a session sealed, into a file or for Mesa's store (publish.rs), and a sealed share
-//! read again.
+//! `mesa share`: a session sealed, into a file or for a store (publish.rs), and a sealed share read
+//! again.
 
+use std::io::IsTerminal;
 use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
 use super::bundle::{self, Made, Parts};
-use super::link::Link;
+use super::link::{Address, At, Link};
 use super::seal::{self, Key, SEALED_MAX};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -19,8 +20,12 @@ pub fn answer(call: &Call) -> ExitCode {
     let done = match call.name.as_str() {
         "share read" => read(call),
         "share list" => super::publish::list(call),
+        "share link" => super::publish::link(call),
         "share update" => super::publish::update(call),
         "share remove" => super::publish::remove(call),
+        name if name.starts_with("share store ") => {
+            super::own::answer(call).map_err(|failure| failure.answer(call.json))
+        }
         _ => share(call),
     };
     done.unwrap_or_else(|code| code)
@@ -87,8 +92,9 @@ pub(super) fn parts(call: &Call) -> Result<Parts, Failure> {
     })
 }
 
-/// Refuses to share a session when the profile or one of its projects says not to.
-pub(super) fn switched_on(call: &Call, id: &str) -> Result<(), Failure> {
+/// Refuses to share a session when the profile or one of its projects says not to; else the project
+/// that shares to the person's own store alone, if one does.
+pub(super) fn switched_on(call: &Call, id: &str) -> Result<Option<String>, Failure> {
     let config = crate::profile::config::opened(call)?;
     if config["sharing"]["enabled"] == false {
         let message =
@@ -101,21 +107,29 @@ pub(super) fn switched_on(call: &Call, id: &str) -> Result<(), Failure> {
     let registry = crate::projects::registry::registry_read(Path::new(&registry))?;
     let additional = record.get("additional").and_then(Value::as_array);
     let additional = additional.into_iter().flatten().map(|a| &a["project"]);
+    let mut pinned = None;
     for name in record.get("project").into_iter().chain(additional) {
         let Some(entry) = registry.iter().find(|e| e["name"] == *name) else {
             continue;
         };
         let file = Path::new(entry["path"].as_str().unwrap_or_default()).join("mesa.yaml");
+        if !file.exists() {
+            continue;
+        }
         // One that does not read may say no.
-        if file.exists() && crate::projects::registry::load(&file, true)?["sharing"] == false {
-            let name = name.as_str().unwrap_or_default();
+        let sharing = &crate::projects::registry::load(&file, true)?["sharing"];
+        let name = name.as_str().unwrap_or_default();
+        if sharing["store"] == "own" {
+            pinned = Some(name.to_owned());
+        }
+        if *sharing == false {
             let message = format!(
                 "project {name} keeps its sessions unshared: its mesa.yaml says sharing: false"
             );
             return Err(Failure::usage(message));
         }
     }
-    Ok(())
+    Ok(pinned)
 }
 
 /// Session `id` without what `parts` leaves out, sealed with `key`.
@@ -170,12 +184,12 @@ fn share(call: &Call) -> Result<ExitCode, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
     crate::profile::context::person_only("mesa share").map_err(refuse)?;
     let id = call.arg("session");
-    switched_on(call, id).map_err(refuse)?;
+    let pinned = switched_on(call, id).map_err(refuse)?;
     let Some(out) = call.values.value("out") else {
-        return super::publish::share(call);
+        return super::publish::share(call, pinned.as_deref());
     };
-    if call.values.given("expires") {
-        let message = "a file does not expire: --expires is for a share by link";
+    if call.values.given("expires") || call.values.given("store") {
+        let message = "--expires and --store are for a share by link, not a file";
         return Err(refuse(Failure::usage(message)));
     }
     let file = crate::shared::state::absolute(out).map_err(refuse)?;
@@ -237,7 +251,7 @@ fn opened(call: &Call) -> Result<Value, Failure> {
                 "a share link has its key in it: leave --key out",
             ));
         }
-        return fetched(&given_link(from)?);
+        return fetched(call, &given_link(from)?);
     }
     // The refusals never repeat what was given.
     let key = match key {
@@ -263,15 +277,42 @@ pub(super) fn given_link(given: &str) -> Result<Link, Failure> {
     };
     Link::parse(given.trim()).ok_or_else(|| {
         Failure::usage(
-            "that is not a Mesa share link: one is https://mesa-hq.pages.dev/s/<id>#<key>, whole",
+            "that is not a whole Mesa share link: one starts with https://mesa-hq.pages.dev/s/ or, from someone's own store, https://mesa-hq.pages.dev/b#",
         )
     })
 }
 
-/// The share `link` names, from Mesa's store.
-pub(super) fn fetched(link: &Link) -> Result<Value, Failure> {
-    let sealed = super::store::fetch(&crate::sources::fetch::broker(), &link.id)?;
+/// The share `link` names, from Mesa's store, or from someone's bucket once a person agreed to its
+/// host.
+pub(super) fn fetched(call: &Call, link: &Link) -> Result<Value, Failure> {
+    let sealed = match &link.at {
+        At::Mesa(id) => super::store::fetch(&crate::sources::fetch::broker(), id)?,
+        At::Bucket(address) => {
+            host_agreed(call, address)?;
+            super::bucket::fetch(address)?
+        }
+    };
     bundle::read(&seal::open(&link.key, &sealed)?)
+}
+
+/// A link into someone's own bucket names a host that whoever wrote it chose: nothing is asked there
+/// before the person has seen it, at a terminal or as `--from-host`.
+fn host_agreed(call: &Call, address: &Address) -> Result<(), Failure> {
+    let host = &address.host;
+    let says = format!("This share is not in Mesa's store but in someone's own, at {host}.");
+    match call.values.value("from-host") {
+        Some(given) if given == host => return Ok(()),
+        None if !call.json && std::io::stdin().is_terminal() => {
+            let question = format!("{says} Read it from there?");
+            return match crate::decisions::guardrail_gate::confirm(&question) {
+                true => Ok(()),
+                false => Err(Failure::usage("not read")),
+            };
+        }
+        _ => {}
+    }
+    let message = format!("{says} Pass --from-host {host} to read it from there");
+    Err(Failure::usage(message).with(json!({"reason": "own_bucket", "host": host})))
 }
 
 fn piped(what: &str) -> Result<String, Failure> {

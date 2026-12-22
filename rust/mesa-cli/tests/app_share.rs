@@ -5,7 +5,9 @@
 mod common;
 
 use common::Live;
-use common::share::{EXPIRES, ID, KEYS, Store, conversation, no_key_in, owner_of};
+use common::share::{
+    EXPIRES, ID, KEYS, Store, conversation, no_key_in, nowhere_but_the_keychain, owner_of,
+};
 use serde_json::{Value, json};
 
 fn refused(live: &Live, args: &[&str], code: i32) -> String {
@@ -187,26 +189,6 @@ fn what_has_no_conversation_or_is_too_big_is_refused() {
     let big = refused(&live, &["share", ID, "--out", "x"], 2);
     assert!(big.contains("--no-diff") && big.contains("--last"), "{big}");
     assert!(!live.cwd.join("x").exists());
-}
-
-/// No file of the case's home but the Keychain's holds `secret`.
-fn nowhere_but_the_keychain(live: &Live, secret: &str) {
-    let mut folders = vec![live.home.clone(), live.cwd.clone()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).unwrap().flatten() {
-            let path = entry.path();
-            if path.ends_with("keychain") || path.is_symlink() {
-                continue;
-            }
-            if path.is_dir() {
-                folders.push(path);
-            } else {
-                let bytes = std::fs::read(&path).unwrap();
-                let found = bytes.windows(secret.len()).any(|w| w == secret.as_bytes());
-                assert!(!found, "{} holds the secret", path.display());
-            }
-        }
-    }
 }
 
 #[test]
@@ -632,7 +614,7 @@ fn a_link_that_is_not_right_starts_nothing() {
     for (link, says) in [
         (&wrong, "does not open"),
         (&gone, "expired or was removed"),
-        (&host, "not a Mesa share link"),
+        (&host, "not a whole Mesa share link"),
     ] {
         let refused = opened(&live, &store, link, &[]);
         let message = refused["error"]["message"].as_str().unwrap();

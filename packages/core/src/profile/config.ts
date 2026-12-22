@@ -144,8 +144,23 @@ const ConfigShape = z.strictObject({
       finished: PHONE_PUSH_FIELDS.finished.default(true),
     })
     .prefault({}),
-  /** Whether sessions of this profile may be shared (CONTEXT.md, Share). */
-  sharing: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
+  /** Whether sessions of this profile may be shared, and where (CONTEXT.md, Share and Share store). */
+  sharing: z
+    .strictObject({
+      enabled: z.boolean().default(true),
+      store: z.enum(['mesa', 'own']).default('mesa'),
+      // Where the person's own store is; the Rust schema checks its words.
+      bucket: z
+        .strictObject({
+          kind: z.enum(['s3', 'gcs']),
+          endpoint: z.string(),
+          bucket: z.string(),
+          region: z.string(),
+          prefix: z.string(),
+        })
+        .optional(),
+    })
+    .prefault({}),
   application: z
     .strictObject({
       warnBeforeQuit: z.boolean().default(true),

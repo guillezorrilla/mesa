@@ -317,7 +317,10 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
                 .iter()
                 .map(|account| (slack.clone(), *account)),
         )
-        .chain([(shares, crate::sessions::share::kept::ACCOUNT)])
+        .chain([
+            (shares.clone(), crate::sessions::share::kept::ACCOUNT),
+            (shares, crate::sessions::share::own::ACCOUNT),
+        ])
         .collect()
 }
 
@@ -359,7 +362,8 @@ fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
     if let Some(tokens) = crate::slack::tokens::read(from).map_err(|f| f.message)? {
         crate::slack::tokens::write(to, &tokens).map_err(|f| f.message)?;
     }
-    crate::sessions::share::kept::copy(from, to)
+    crate::sessions::share::kept::copy(from, to)?;
+    crate::sessions::share::own::copy(from, to)
 }
 
 /// `profile rename`: the folder, its tmux server and its Keychain items moved to the new name,

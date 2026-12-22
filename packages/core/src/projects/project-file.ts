@@ -29,8 +29,8 @@ const ProjectSchema = z.strictObject({
   terminal: z.strictObject({ theme: z.enum(PROJECT_TERMINAL_THEMES).optional() }).optional(),
   /** Whether its sessions show the Logs panel's button (CONTEXT.md, Logs panel). */
   logs: z.strictObject({ panel: z.boolean().optional() }).optional(),
-  // Whether its sessions may be shared (CONTEXT.md, Share).
-  sharing: z.boolean().optional(),
+  // Whether its sessions may be shared, or only to the person's own store (CONTEXT.md, Share).
+  sharing: z.union([z.boolean(), z.strictObject({ store: z.literal('own') })]).optional(),
   /**
    * The advisor of its new sessions, what that checks (both when it does not say), and the paths
    * one never signs off by itself (CONTEXT.md, Advisor).

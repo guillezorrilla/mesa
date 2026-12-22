@@ -3,9 +3,14 @@
  * Links come from anywhere, so one with any other part (a host, a port, a query) is no link.
  */
 const LINK = /^(https:\/\/mesa-hq\.pages\.dev\/s\/|mesa:\/\/share\/)[\w-]{22}#[\w-]{43}$/;
+/** One into someone's own bucket: the key, then the bucket's signed address in base64url. */
+const OWN = /^(https:\/\/mesa-hq\.pages\.dev\/b|mesa:\/\/bucket)#[\w-]{43}\.[\w-]{1,2731}$/;
 
-/** Whether `text` is a whole share link; the CLI checks it again before it reads one. */
-export const isShareLink = (text: string): boolean => LINK.test(text);
+/**
+ * Whether `text` has the form of a whole share link. The CLI checks it again before it reads one, and
+ * says the host of a bucket's before it asks anything there.
+ */
+export const isShareLink = (text: string): boolean => LINK.test(text) || OWN.test(text);
 
 /** Whether `url` is a share link macOS opens Mesa with. */
 export const isAppShareLink = (url: string): boolean => url.startsWith('mesa:') && isShareLink(url);

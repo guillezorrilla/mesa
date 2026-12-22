@@ -50,7 +50,8 @@
     "finished": true
   },
   "sharing": {
-    "enabled": true
+    "enabled": true,
+    "store": "mesa"
   },
   "application": {
     "warnBeforeQuit": true,

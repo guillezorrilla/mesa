@@ -26,6 +26,11 @@ fn random<const N: usize>() -> Result<[u8; N], Failure> {
     Ok(bytes)
 }
 
+/// A new share's id, where this Mac makes it and not the store.
+pub(super) fn new_id() -> Result<String, Failure> {
+    random::<16>().map(|bytes| base64url::encode(&bytes))
+}
+
 impl Key {
     pub(crate) fn new() -> Result<Key, Failure> {
         loop {

@@ -849,19 +849,19 @@ Not: scheduler, Inbox delivery.
 
 ## Share
 
-A redacted, sealed copy of one session that its person sends as a Share link: the prompts and replies, the steps, the Session diff and a few facts. It is a snapshot: the sharer can update or remove it, and it never follows the session live. It is sealed on the Mac, and in Mesa's own store it has a size cap and an expiry (ADR-0041). To its reader it is untrusted text. `mesa share <session>` makes one after showing what leaves the Mac (`--out <file>` keeps it in a file instead), `mesa share list`, `update` and `remove` manage them, and `mesa share read <link>` prints one. A profile turns sharing off with `sharing.enabled`, a project with `sharing: false` in its `mesa.yaml`.
+A redacted, sealed copy of one session that its person sends as a Share link: the prompts and replies, the steps, the Session diff and a few facts. It is a snapshot: the sharer can update or remove it, and it never follows the session live. It is sealed on the Mac, and in Mesa's own store it has a size cap and an expiry (ADR-0041). To its reader it is untrusted text. `mesa share <session>` makes one after showing what leaves the Mac (`--out <file>` keeps it in a file instead), `mesa share list`, `update` and `remove` manage them, and `mesa share read <link>` prints one. `mesa share link` prints a share's link again. A profile turns sharing off with `sharing.enabled`, a project with `sharing: false` in its `mesa.yaml`; `sharing: { store: own }` there keeps the project's shares to the person's own store.
 
 A session starts from one with `mesa open <project> --from-share <link>`, or New session, From a share link, in the app: Mesa writes the conversation and the diff into files of that session under `~/.mesa/<profile>/shared/<session>/`, fenced as untrusted text, and the goal names them. `--apply-diff` also puts the changes in the session's new worktree, uncommitted. The session never skips permissions, whatever the profile says, and neither do its children, forks and successors (the record's permission mode is `shared`); the record keeps the share's id as `fromShare`, never its key.
 Not: export, handoff (a session's work passed to its successor), live view.
 
 ## Share store
 
-Where a Share is kept: Mesa's own, a D1 database that only the Broker reaches and whose shares it cannot read, or the person's own S3-compatible or Google Cloud Storage bucket, which stays private and is read through signed links of at most 7 days. ADR-0041.
+Where a Share is kept: Mesa's own, a D1 database that only the Broker reaches and whose shares it cannot read, or the person's own S3-compatible or Google Cloud Storage bucket, which stays private and is read through signed links of at most 7 days. `mesa share store set s3|gcs` saves the bucket, with its access key in the Keychain alone; `mesa share store use mesa|own` chooses where new shares go (`sharing.store`), `test` checks the bucket and `show` prints what is set. Mesa deletes nothing in a bucket by itself, and its owner pays for downloads. ADR-0041.
 Not: vault, backup, Mailbox.
 
 ## Share link
 
-The address that opens a Share in a browser, with the key after the `#`, a part the browser does not send to a server. Whoever has the link can read the Share, and nobody can take back what was already opened. It has two forms and no other: the page's, `https://mesa-hq.pages.dev/s/<id>#<key>`, and the app's, `mesa://share/<id>#<key>`, which opens Mesa on New session with the Share shown and starts nothing until the person does. Neither names a store. ADR-0041.
+The address that opens a Share in a browser, with the key after the `#`, a part the browser does not send to a server. Whoever has the link can read the Share, and nobody can take back what was already opened. In Mesa's own store it has two forms and no other: the page's, `https://mesa-hq.pages.dev/s/<id>#<key>`, and the app's, `mesa://share/<id>#<key>`, which opens Mesa on New session with the Share shown and starts nothing until the person does. Neither names a store. One in a person's own bucket is `https://mesa-hq.pages.dev/b#<key>.<address>` or `mesa://bucket#<key>.<address>`, the address being the bucket's signed URL: Mesa shows its host and asks nothing there before the person agrees to it. ADR-0041.
 Not: session link (`mesa://session/<id>`, which opens the session itself in Mesa).
 
 ## Context tab

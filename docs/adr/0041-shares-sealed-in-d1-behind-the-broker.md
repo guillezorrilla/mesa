@@ -28,7 +28,7 @@ Links outlive the version of Mesa that made them, so the store, the seal and the
 ### The link
 
 - The page's link is `https://mesa-hq.pages.dev/s/<id>#<key>` and the app's is `mesa://share/<id>#<key>`: an id of 22 base64url characters and a key of 43, compared whole. A link with anything else in it (another host, a port, a user, a query, a second fragment) is no share link.
-- Any web page can hand the app a `mesa://` link, so a link never names a store. Mesa reads the share from its own configured Broker, always.
+- Any web page can hand the app a `mesa://` link, so these two never name a store. Mesa reads such a share from its own configured Broker, always. A share in someone's own bucket has forms of its own, below.
 - The app's link opens New session with the share shown (title, project, agent, turns, files). Nothing starts before the person presses Start session, and a second link does not replace a share that is on screen.
 - The key goes to the CLI on stdin (`--from-share -`, `mesa share read -`), never in argv, and is in no record, receipt, log or cache.
 
@@ -86,6 +86,14 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 
 - One S3-compatible client serves AWS S3, R2, Backblaze B2, MinIO and Google Cloud Storage, the last through its XML API with an HMAC key. No Google client is written.
 - **Signed links only**, 7 days at most. The bucket stays private. #1374's `--public` is dropped.
+- **Its link** (2026-12-21, #1374) is `https://mesa-hq.pages.dev/b#<key>.<address>` for the page and `mesa://bucket#<key>.<address>` for the app. The address is the signed GET URL of the sealed bytes in unpadded base64url, in its one spelling. Both parts are after the `#`, so neither Mesa's site nor Cloudflare learns the key, the bucket or that there is one.
+- The address is read whole or not at all, by one rule in `link.rs` and `site/share/link.js`: `https`, a dotted DNS name in lower case (no address by number, no `localhost`, no user), an optional port, folders, an id of 22 characters, then exactly the six `X-Amz-` fields of a Signature Version 4 query in their signed order, with `host` the one signed header and at most 604,800 seconds; 2,048 characters at most.
+- **Its host is whoever wrote the link's choice, so it is hostile until a person says otherwise.** The app and the CLI show the host and ask nothing of it before the person agrees: at a terminal by a question, else by `--from-host <host>`, which must be that very host. The request is one GET with no credential, no cookie and no redirect, and at most 1,000,000 bytes back, which open only with the link's key. What is left: the host learns the reader's network address, and a name can point inside the reader's network, where only a TLS server with a certificate for that name is answered.
+- The page for it, `/b`, has a content security policy of its own, whose `connect-src` is `https:`, since a header cannot know the bucket. Before it asks for anything the page narrows that to the link's one host with a second policy. Everything else in it is as strict as `/s`.
+- An update puts new bytes under the same address, so the link and its end stay. A later end needs a new signature and so a new link: remove the share, and share again.
+- When a link ends, the file is still in the bucket. Mesa keeps such a share in its list, marked ended, until the person removes it, and says that deleting old files by itself is a lifecycle rule of the bucket.
+- One signer serves every request (upload, read, delete): a presigned URL with an unsigned body, checked against Amazon's published examples. Endpoints are `https` with a name; the access key goes to the bucket it was given for and no other.
+- A project's `mesa.yaml` may say `sharing: { store: own }`: its sessions are then shared to the person's bucket whatever the profile says, and refused when none is set.
 - The key may put, get and delete objects under one prefix, and not list, where the provider can say so (R2 cannot). It stays in the Keychain. Mesa says that the bucket's owner pays for downloads and that it cannot cap them.
 
 ## Not chosen
