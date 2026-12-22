@@ -3,7 +3,7 @@
 import type { BotSuggestions, BotTemplate } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { beforeEach, expect, test } from 'vitest';
-import { choose, click, fill, PROJECTS, testBot } from '@/lib/testing';
+import { choose, chooseModel, click, fill, PROJECTS, testBot } from '@/lib/testing';
 import { envelope, failure } from '@/lib/testing/replies';
 import { button, named, settled, show } from './botsFixture';
 
@@ -365,7 +365,7 @@ test('a goal alone makes a bot, named from it with one avatar throughout, and op
   await fill('new-bot-name', '');
   // Typing a name or a goal never draws another animal.
   expect(asked('bots avatars')).toHaveLength(1);
-  await choose(named('Agent and model'), 'claude opus');
+  await chooseModel(button('Default (Opus 9.1)'), 'Opus 9.1', 'Claude Code');
   await click(create());
   expect(asked('bots create')).toEqual([
     [

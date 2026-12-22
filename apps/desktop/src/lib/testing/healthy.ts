@@ -1,4 +1,5 @@
 import type {
+  AgentModelsReport,
   Config,
   DecisionStatus,
   DoctorReport,
@@ -17,8 +18,46 @@ import type {
 import { DEFAULT_SHORTCUTS, DEFAULT_TERMINAL_PREFERENCES } from '@mesa/core/browser';
 import { envelope } from './replies';
 
+/** What `mesa agents models` gives: invented versions, so no release makes a test stale. */
+const AGENT_MODELS: AgentModelsReport = {
+  claude: {
+    default: 'opus',
+    models: [
+      {
+        id: 'opus',
+        name: 'Opus 9.1',
+        resolved: 'claude-opus-9-1',
+        hint: 'Hard work',
+        context: 1_000_000,
+      },
+      {
+        id: 'sonnet',
+        name: 'Sonnet 9.1',
+        resolved: 'claude-sonnet-9-1',
+        hint: 'Simpler tasks',
+        context: 1_000_000,
+      },
+      {
+        id: 'haiku',
+        name: 'Haiku 9.1',
+        resolved: 'claude-haiku-9-1',
+        hint: 'Quick answers',
+        context: 200_000,
+      },
+    ],
+  },
+  codex: {
+    default: 'gpt-9-tern',
+    models: [
+      { id: 'gpt-9-gull', name: 'GPT-9-Gull', hint: 'Most capable', context: 272_000 },
+      { id: 'gpt-9-tern', name: 'GPT-9-Tern', hint: 'Fast and cheap', context: 272_000 },
+    ],
+  },
+};
+
 /** A healthy, initialised profile with no projects: each test overrides what it varies. */
 export const HEALTHY: Record<string, (args: string[]) => unknown> = {
+  'agents models': () => envelope(AGENT_MODELS),
   'review notes': () => envelope([]),
   tasks: () => envelope({ tasks: [] }),
   gates: () => envelope({ gates: [] }),

@@ -3,6 +3,7 @@ export {
   attached,
   cells,
   choose,
+  chooseModel,
   click,
   fill,
   layoutWidth,

@@ -97,12 +97,10 @@ impl Cloud {
         // Beside the home: the fakes hold the secret they hand out.
         let dir = live.home.parent().unwrap().join("cloud");
         std::fs::create_dir_all(dir.join("bin")).unwrap();
-        for (name, text) in [("aws", AWS), ("gcloud", GCLOUD), ("sleep", "#!/bin/sh\n")] {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::write(dir.join("bin").join(name), text).unwrap();
-            let mode = std::fs::Permissions::from_mode(0o755);
-            std::fs::set_permissions(dir.join("bin").join(name), mode).unwrap();
-        }
+        let programs = [("aws", AWS), ("gcloud", GCLOUD), ("sleep", "#!/bin/sh\n")];
+        super::programs(
+            &programs.map(|(name, text)| (dir.join("bin").join(name), text.to_owned())),
+        );
         for folder in ["buckets", "users"] {
             std::fs::create_dir_all(dir.join(folder)).unwrap();
         }

@@ -6,6 +6,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useOptional } from '@/lib/useCommand';
 import { ControlMenu, ControlMenuItem } from './ControlMenu';
 
 /** Whether choice `id` named `label` is the model the agent runs: by its alias, id or name. */
@@ -26,9 +27,10 @@ export function ModelPicker(props: {
   onReturnFocus?: () => void;
 }) {
   const { controls } = props;
-  const choices = controlChoices(controls);
+  const offered = useOptional('agents.models').data?.[controls.agent];
+  const choices = controlChoices(controls, offered);
   const model = controls.model;
-  const name = model ? modelChoiceLabel(controls, model) : 'Model';
+  const name = model ? modelChoiceLabel(controls, model, offered) : 'Model';
   const shown = model && name === model ? modelLabel(model) : name;
   const effort = controls.effortQueued ?? controls.effort;
   return (
