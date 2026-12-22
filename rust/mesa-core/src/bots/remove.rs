@@ -76,7 +76,7 @@ pub(crate) fn stop(call: &Call, record: &Value) -> Result<(), Failure> {
     let id = record["id"].as_str().unwrap_or_default();
     let refused = |why: String| Failure::internal(format!("could not stop session {id}: {why}"));
     crate::sessions::end::stop::stoppable(call, record)
-        .ok_or_else(|| refused("tmux does not answer".into()))?;
+        .map_err(|failed| refused(failed.message))?;
     crate::sessions::end::stop::stop_session(call, &crew::sessions(call), record, false)
         .map(|_| ())
         .map_err(|failed| refused(failed.message))

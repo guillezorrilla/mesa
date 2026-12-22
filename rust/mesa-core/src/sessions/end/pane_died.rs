@@ -48,9 +48,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if !ours || !shown || recorded(&found) || background {
         return none();
     }
-    let Some(pane) = crate::sessions::window::tmux::find_window(call, &found) else {
-        let message = "tmux did not answer within 5 s";
-        return Some(crate::cli::output::fail(json, "tmux_unavailable", message));
+    let pane = match crate::sessions::window::tmux::found_window(call, &found) {
+        Ok(pane) => pane,
+        Err(failed) => return Some(failed.print(json)),
     };
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return none();
