@@ -29,10 +29,11 @@ export const offeredModel = (offered: AgentModels | undefined, id: string) =>
 
 /** A model as a person reads it, also one that is not offered, or before the list is read. */
 export function offeredName(offered: AgentModels | undefined, id: string) {
+  const known = offeredModel(offered, id)?.name;
+  if (known) return known;
   const name = plain(id);
-  if (/^(?:opus|sonnet|haiku|fable)$/.test(name))
-    return offeredModel(offered, id)?.name ?? `${name[0]?.toUpperCase()}${name.slice(1)}`;
-  return offeredModel(offered, id)?.name ?? modelLabel(name);
+  // An alias is one word: `opus`.
+  return /^[a-z]+$/.test(name) ? `${name[0]?.toUpperCase()}${name.slice(1)}` : modelLabel(name);
 }
 
 /** The default as a person reads it, with the model it is now: `Default (Opus 5.6)`. */

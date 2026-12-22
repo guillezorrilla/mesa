@@ -14,7 +14,7 @@ use crate::cli::output::say_data;
 use crate::shared::line_process::LineProcess;
 
 /// How long an agent may take to list its models, its start included.
-const LIST_S: u64 = 5;
+const LIST_S: u64 = 10;
 
 /// Claude Code's aliases, for one that does not answer: each is always the newest of its family,
 /// so no version here goes stale.
@@ -171,10 +171,10 @@ fn codex_rows(catalogue: &Value) -> Vec<Offered> {
             .into_iter()
             .map(|m| {
                 let id = text(m, "slug").to_owned();
-                // `gpt-6.2-sol` is a Sol; `gpt-7` is its own.
+                // `gpt-6.2-sol` is a Sol; `gpt-7` and `gpt-6.2` are versions of one.
                 let family = match id.rsplit_once('-') {
                     Some((_, word)) if word.bytes().all(|b| b.is_ascii_alphabetic()) => word,
-                    _ => &id,
+                    _ => id.split(|c: char| c.is_ascii_digit()).next().unwrap_or(&id),
                 };
                 let name = match text(m, "display_name") {
                     "" => &id,
@@ -221,14 +221,8 @@ fn listed(rows: &[Offered], default: Option<&str>) -> Value {
 
 /// `mesa agents models`.
 pub fn answer(call: &Call) -> ExitCode {
-    let config = match crate::profile::config::opened(call) {
-        Ok(config) => config,
-        Err(failure) => return failure.answer(call.json),
-    };
     let home = crate::profile::context::home();
     let home = Path::new(&home);
-    // The profile's own launch default, then the agent's setting, then what the agent recommends.
-    let profile = |agent: &str| config["agents"][agent]["model"].as_str().map(str::to_owned);
 
     let (claude, recommended) = ask_claude(home)
         .map(|models| claude_rows(&models))
@@ -246,7 +240,9 @@ pub fn answer(call: &Call) -> ExitCode {
         });
     let set = crate::agents::config_values::values(&["model".into()], home, home);
     let set = set["model"].as_str().filter(|m| *m != "default");
-    let claude_default = profile("claude").or(set.map(str::to_owned)).or(recommended);
+    // The person's own setting, else what the agent recommends.
+    // shortcut: a project's own .claude/settings.json model is not read; take a project when a picker shows a wrong default.
+    let claude_default = set.map(str::to_owned).or(recommended);
 
     let codex_home = crate::hooks::codex::home(home);
     let codex = codex_models(&codex_home);
@@ -254,9 +250,7 @@ pub fn answer(call: &Call) -> ExitCode {
         .ok()
         .and_then(|text| crate::shared::toml::parse(&text))
         .and_then(|config| config["model"].as_str().map(str::to_owned));
-    let codex_default = profile("codex")
-        .or(set)
-        .or(codex.first().map(|o| o.id.clone()));
+    let codex_default = set.or(codex.first().map(|o| o.id.clone()));
 
     let mut data = Map::new();
     let mut lines = Vec::new();
@@ -340,6 +334,7 @@ mod tests {
             hidden,
             left,
             model("gpt-9", 2),
+            model("gpt-8.4", 4),
         ];
         let rows = codex_rows(&json!({"models": models}));
         assert_eq!(ids(&rows), ["gpt-9-tern", "gpt-9"]);

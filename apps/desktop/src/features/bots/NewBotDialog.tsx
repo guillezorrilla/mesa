@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button';
 import { SchedulerStep } from '@/features/automations/SchedulerStep';
 import { useScheduler } from '@/features/automations/useScheduler';
 import { ModelField, type RunsWith } from '@/features/models/ModelField';
+import { useDefaultAgent } from '@/features/models/useDefaultAgent';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/useAct';
-import { useOptional, useRun } from '@/lib/useCommand';
+import { useRun } from '@/lib/useCommand';
 import { BotDialogFrame } from './BotDialogFrame';
 import { ScratchPanel } from './new/ScratchPanel';
 import { SessionsPanel } from './new/SessionsPanel';
@@ -41,10 +42,7 @@ export function NewBotDialog(props: {
   const bot = useNewBot({ ...props, guided: guided ? { connected: tour.connected } : undefined });
   const { choice, template, suggestion, project } = bot;
   const [runsWith, setRunsWith] = useState<RunsWith>({ agent: '', model: '' });
-  const { data: config } = useOptional('config.get');
-  /** What `mesa bots create` takes with no agent given; an advisor gets another than its authors'. */
-  const own = props.projects?.find(({ name }) => name === project)?.agent ?? config?.defaultAgent;
-  const defaultAgent = own === 'codex' ? 'codex' : config && 'claude';
+  const defaultAgent = useDefaultAgent(project);
   /** A look at the sessions: there is no bot to set up until one it found is opened. */
   const looks = choice?.kind === 'sessions';
   /** A rule switched on needs the scheduler, which Create installs first. */
@@ -117,6 +115,7 @@ export function NewBotDialog(props: {
               />
               <ModelField
                 agents
+                // An advisor gets another agent than its authors'.
                 defaultAgent={template?.id === ADVISOR ? undefined : defaultAgent}
                 label="Agent and model"
                 value={runsWith}

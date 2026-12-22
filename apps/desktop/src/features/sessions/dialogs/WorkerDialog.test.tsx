@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
 import type { SessionModel } from '@mesa/core';
 import { expect, test } from 'vitest';
-import { choose, chooseModel, click, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
+import {
+  choose,
+  chooseModel,
+  click,
+  envelope,
+  fakeBridge,
+  fill,
+  renderWithMesa,
+} from '@/lib/testing';
 import { WorkerDialog } from './WorkerDialog';
 
 const render = (started: [string, SessionModel][]) =>
@@ -32,4 +40,19 @@ test('New worker passes the chosen model and effort, and neither when left at De
     ['Rename tideTable', {}],
     ['Rename tideTable', { model: 'sonnet', effort: 'low' }],
   ]);
+});
+
+test('New worker offers the models of the agent its project runs on', async () => {
+  const project = { name: 'lantern-cove', path: '/work/lantern-cove', agent: 'codex' };
+  await renderWithMesa(
+    <WorkerDialog
+      sessionId="lead0001"
+      project="lantern-cove"
+      disabled={false}
+      onStart={() => {}}
+      onCancel={() => {}}
+    />,
+    fakeBridge({ projects: () => envelope([project]) }).bridge,
+  );
+  expect(document.getElementById('worker-model')?.textContent).toBe('Default (GPT-9-Tern)');
 });

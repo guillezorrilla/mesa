@@ -217,9 +217,9 @@ test("typing /model opens the footer's model menu, not a card: a number key pick
   expect(sent(calls)).toEqual([]);
   const menu = document.querySelector<HTMLElement>('[role="menu"]');
   const items = [...(menu?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])];
-  expect(items.map((item) => item.textContent)).toEqual(['Sonnet 9.11', 'Haiku 9.12']);
-  expect(items[1]?.getAttribute('aria-checked')).toBe('true');
-  await press(menu ?? undefined, '1');
+  expect(items.map((item) => item.textContent)).toEqual(['Opus 9.11', 'Sonnet 9.12', 'Haiku 9.13']);
+  expect(items[2]?.getAttribute('aria-checked')).toBe('true');
+  await press(menu ?? undefined, '2');
   expect(calls).toContainEqual(['--json', 'sessions', 'model', '--', 'eeeeeeee', 'sonnet']);
   expect(document.querySelector('[role="menu"]')).toBeNull();
   expect(document.activeElement).toBe(field);

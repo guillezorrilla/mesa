@@ -78,10 +78,9 @@ export function modeChoice(agent: 'claude' | 'codex', id: string): ControlChoice
 export function controlChoices(controls: Controls, offered?: AgentModels) {
   const named = (id: string) => ({ id, label: modelChoiceLabel(controls, id, offered) });
   const claude = controls.agent === 'claude';
-  // Until the list is read, the aliases the session names itself.
-  const families = offered?.models.map(({ id }) => id) ?? ['opus', 'fable', 'sonnet', 'haiku'];
   const main = claude
-    ? families.filter((id) => controls.models.includes(id))
+    ? // Until the list is read, the aliases the session names itself.
+      (offered?.models.map(({ id }) => id) ?? controls.models)
     : controls.models.slice(0, 4);
   const more = claude ? CLAUDE_MORE_MODELS : controls.models.slice(4).map(named);
   return {
