@@ -103,9 +103,9 @@ pub fn quit_agent(
     })
 }
 
-/// tmux asked about `r`'s window: `None` when it does not answer.
-pub fn stoppable(call: &Call, r: &Value) -> Option<()> {
-    crate::sessions::window::tmux::find_window(call, r).map(|_| ())
+/// tmux asked about `r`'s window, before anything is stopped: why, when the lookup fails.
+pub fn stoppable(call: &Call, r: &Value) -> Result<(), Failed> {
+    found_window(call, r).map(|_| ())
 }
 
 /// A stop's record, its outcome, and its warnings.
@@ -309,7 +309,9 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
         (found, "already-ended")
     } else {
         let found = Value::Object(found);
-        stoppable(call, &found)?;
+        if let Err(failed) = stoppable(call, &found) {
+            return Some(failed.print(json));
+        }
         match stop_session(call, dir, &found, call.values.given("force")) {
             Ok((record, outcome, warning)) => {
                 stop_warning = warning;
@@ -343,7 +345,7 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
 }
 
 /// `stopDescendants`: the confirmed subtree stopped, children first, each item's outcome and
-/// receipt (none: a stop keeps no receipt); `None` when tmux does not answer.
+/// receipt (none: a stop keeps no receipt).
 pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
     let id = call.arg("session");
     let dir = crate::profile::context::path_of(call, "sessions");
@@ -362,8 +364,10 @@ pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
         ));
     }
     for (r, _) in &ordered {
-        if !truthy(&r["endedAt"]) {
-            stoppable(call, r)?;
+        if !truthy(&r["endedAt"])
+            && let Err(failed) = stoppable(call, r)
+        {
+            return Some(failed.print(call.json));
         }
     }
     let force = call.values.given("force");
@@ -494,16 +498,9 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
         return Some(crate::profile::fresh::unlisted(dir).answer(json));
     };
     let socket = crate::sessions::window::tmux::socket(call).unwrap_or_default();
-    let windows = match crate::sessions::window::tmux::list_windows(&socket, None) {
-        Some(crate::sessions::window::tmux::Listed::Rows(windows)) => windows,
-        Some(crate::sessions::window::tmux::Listed::Missing) => {
-            let message = "tmux not found on PATH; install with `brew install tmux`";
-            return Some(crate::cli::output::fail(json, "tmux_unavailable", message));
-        }
-        None => {
-            let message = "tmux did not answer within 5 s";
-            return Some(crate::cli::output::fail(json, "tmux_unavailable", message));
-        }
+    let windows = match crate::sessions::window::tmux::windows(&socket, None) {
+        Ok(windows) => windows,
+        Err(failed) => return Some(failed.print(json)),
     };
     let running: Vec<String> = windows
         .iter()

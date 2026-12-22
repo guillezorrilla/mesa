@@ -256,9 +256,7 @@ pub(crate) fn archived(
     let found = crate::sessions::record::store::record(Path::new(&dir), id)?;
     if found.get("archivedAt").is_none() && found.get("endedAt").is_none() {
         let live = Value::Object(found);
-        if crate::sessions::end::stop::stoppable(call, &live).is_none() {
-            return Err(crate::cli::output::Failure::internal("tmux did not answer"));
-        }
+        crate::sessions::end::stop::stoppable(call, &live)?;
         crate::sessions::end::stop::stop_session(call, Path::new(&dir), &live, true)?;
     }
     let now = crate::shared::state::now_iso();

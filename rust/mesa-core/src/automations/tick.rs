@@ -344,7 +344,7 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
             && !crate::sessions::start::open::is_over(&r)
         {
             let r = Value::Object(r);
-            crate::sessions::end::stop::stoppable(call, &r)?;
+            crate::sessions::end::stop::stoppable(call, &r).ok()?;
             stops.push(r);
         }
     }
