@@ -1,14 +1,14 @@
 # Spike: a company library in a git repository the company owns
 
-Date: 2026-12-21. Issue: #1388, epic #1378. No code shipped: the prototype lived in a scratch copy of main at a99181f8. Every name in the examples is invented (Lantern Cove; Ada, Bo, Cy and Eve).
+Date: 2026-12-21. Issue: #1388, epic #1378. No code shipped: the prototype lived in a scratch copy of main at a99181f8. Every name in the examples is invented (Lantern Cove; Ada, Bo, Cy and Eve). "The library" here is the Company library, not the Skills Mesa ships.
 
 ## Outcome
 
 - **The term is Company library**: the Skills, the list of bots and the notes a company shares, in a private git repository it owns. It is optional, and nothing of it shows until someone starts or joins one. People see Propose, Approve and What is new, never git.
 - **Skills reach everyone by themselves.** A person proposes a change in Mesa, a colleague approves it in Mesa, and each Mac takes it within minutes. No new Mesa, nothing to press.
-- **The approval is the safety gate, and it has two locks.** The repository lets nothing into its main branch that a second person did not approve, and the approver's Mac signs the exact version. Every Mac checks both before it uses anything, so a stolen push right alone changes nothing.
+- **The approval is the safety gate, and it has two locks.** The repository lets nothing into its main branch that a second person did not approve, and the approver's Mac signs the exact version. Every Mac checks both before it uses anything, so a stolen push right alone changes nothing. Lock one needs a paid GitHub plan for a private repository, so Mesa starts a library only where the host has those rules.
 - **Bots are a list**, some suggested. A person installs the ones they want, and none runs by itself until its person switches it on.
-- **One mechanism with or without device management.** A Mac needs two values: the repository's address and the id of its first version. They come from the managed config or from an invitation link.
+- **One mechanism with or without device management.** A Mac needs two values: the repository's address and the id of its first version. They come from the managed config or from an invitation link. (`managed-config.md` expected a pinned commit there alone; the pin is now the first version, and an invitation may carry it too.)
 - **A company needs Skills first, then bots, then notes.** Guardrail patterns and Automations are better left out of the repository.
 - **Git is the right base**, with one real cost: everyone needs an account at the company's git host.
 - **Not proven:** a real GitHub repository with its rules, and an approval key behind Touch ID. Both are at the end, and the first proposed issue tries them.
@@ -52,6 +52,7 @@ The folder wins on one point, files a person cannot edit. That matters for rules
 ```text
 library.yaml                    version, the company's name, suggested: [tide-watch]
 approvers                       who may approve: a name and a public key on each line
+CODEOWNERS                      the same people by their GitHub name, for GitHub's rule; Mesa writes both together
 skills/<name>/SKILL.md          a Skill, as everywhere
 bots/<name>.json                a bot, the file mesa bots export writes
 vault/                          company notes, in the vault's own layout
@@ -63,31 +64,32 @@ On each Mac, each approved version is a read-only folder in the profile, `librar
 
 ## Who may approve, and how it is checked
 
-**Who.** The people in `approvers`. Nobody approves their own change. Adding or removing an approver is a change like any other, so a present approver approves it. Everyone who can propose is whoever the company gives write access to; the main branch and the approval marks stay closed to them.
+**Who.** The people in `approvers`. Nobody approves their own change. Adding or removing an approver is a change like any other: one person proposes it and a present approver approves it. Everyone who can propose is whoever the company gives write access to; the main branch and the approval marks stay closed to them.
 
 **What Approve does.** Ada opens Bo's proposal in Mesa and sees who sent it, why, and the difference in full, with hidden characters shown. She presses Approve. Behind that, Mesa:
 
 1. approves the pull request at the host as Ada, and merges it as one commit;
-2. signs a mark, `approved-<n>`, on that commit with Ada's approval key, and pushes it.
+2. compares the result with the last approved version. If it holds anything Ada was not shown, Mesa shows the whole difference and asks again;
+3. signs a mark, `approved-<n>`, on it with Ada's approval key, and pushes it.
 
 **Lock one, the repository.** On GitHub, Mesa sets these when it creates the repository:
 
 - Changes to main only by a pull request with one approval from a code owner (the approvers), with old approvals dropped when it changes, and approval by someone other than the last person to push. GitHub does not let an author approve their own pull request ([docs](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews)).
 - No bypass, administrators included. By default a branch protection rule does not apply to administrators ([docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)).
 - Only approvers may create `approved-*` tags, and nobody may move or delete one.
-- For a private repository these need a paid GitHub plan ([docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)). On a free one the guide says that only lock two holds.
+- For a private repository these need a paid GitHub plan ([docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)). Without them one approver could put another's name on their own change and approve it, and no Mac could tell. So Mesa checks the plan first and does not start a library there.
 
-**Lock two, each Mac.** Mesa takes a version only when all of this is true, one version at a time from the last one it has:
+**Lock two, each Mac.** Mesa takes a version only when all of this is true:
 
 1. The first version is the one the Mac was given, by its commit id.
-2. The mark is signed by someone in `approvers` **as the version before had it**, so a change cannot let its own author in.
+2. The mark has an SSH signature of someone in `approvers` **as the last good version had it**, so a change cannot let its own author in. No other kind of signature counts.
 3. The signature is for this number, and not an old one used again.
-4. It is exactly one commit on top of the version before, so nothing rides along unseen.
-5. Its author is not its approver.
+4. It comes after the last good version in a straight line.
+5. Its approver is the author of none of the commits since then.
 6. It is in the repository's main branch, so lock one also let it through.
-7. It holds only what a library may hold: see below.
+7. It holds only what a library may hold (below), looked at in the files as unpacked and not as committed.
 
-If one check fails, the Mac stays on the version it has, and `doctor` and the library's screen say why. It uses only the last good version of several, not each on the way.
+A version that fails is skipped, the Mac stays on the last good one, and `doctor` and the library's screen say why. A later good version covers it, so a mistake is mended by one more change and a bad mark does not stop the ones after it. Mesa uses only the newest good version, not each on the way.
 
 ### Which trust, and why not the others
 
@@ -104,8 +106,8 @@ If Guardrail patterns or Automations are ever added, they follow the same rule. 
 For a Skill, nothing stops: a notice says what is new after it arrives. The approver's look was the check. So a shared Skill may hold less than one's own, and Mesa refuses a library version when a Skill has:
 
 - frontmatter other than `name`, `description`, `license`, `compatibility` and `metadata`. Claude Code's `allowed-tools` lets a Skill skip permission prompts, also "in a folder you've never trusted", and `hooks` run commands ([docs](https://code.claude.com/docs/en/skills));
-- a line that runs a command while the Skill loads (`!` and backticks);
-- a plugin or a server of its own (`.claude-plugin/`, `.mcp.json`), a link, or a submodule;
+- a command that runs while the Skill loads: `!` before backticks, or a block that opens with three backticks and `!`;
+- a hidden file, such as `.claude-plugin/`, `.mcp.json` or `.gitattributes`, a link, or a submodule;
 - the name of a Skill that Mesa ships.
 
 A script in a Skill is allowed, and shown in full to the approver. The agent runs it under the person's own permission settings. This is not a wall: **a Skill is instructions, and an agent that skips permissions does what they say.** An approver should read one as they read code.
@@ -114,14 +116,14 @@ A script in a Skill is allowed, and shown in full to the approver. The agent run
 
 | Stolen | Result |
 | --- | --- |
-| A right to push | Can open proposals. Main refuses the push, and a mark not signed by an approver is refused by each Mac. If the host's rules are off, they can also jam updates with a bad mark; everyone stays on the last good version. |
+| A right to push | Can open proposals. Main refuses the push, and a mark not signed by an approver is refused by each Mac. Bad marks are skipped. |
 | An approver's account at the host | Can approve there, but cannot sign. Nothing reaches a Mac. |
-| An approver's key alone | Cannot get anything into main. Nothing reaches a Mac. |
+| An approver's key, with a right to push | Cannot get anything into main while the host's rules are on. If an administrator turned them off, it can approve anything, with a forged author. |
 | An approver's key and their account | Can approve a proposal that someone else's account opened. With two accounts, everything: instructions on every Mac in minutes. |
-| An administrator of the repository | Can switch off lock one. Still needs a key. |
+| An administrator's account | Can switch off lock one. Still needs a key. |
 | The author's name on a commit | Is a claim and not proof, which is why check 6 is there beside check 5. |
 
-After a theft, another approver removes the key from `approvers`. If the thief was quicker, the administrator gives out a new first version, and each Mac starts again from it. A company that wants more can ask for two approvals; that is left out until one asks.
+After a theft, one person proposes to remove the key and another approver approves. If the thief was quicker, the administrator picks a good version as the new first one: in the managed config, or in a new invitation that each person opens again. A company that wants more can ask for two approvals; that is left out until one asks.
 
 **An agent runs as the person**, so on an approver's Mac it could use a key that lies in a file. The approval key must need a touch (Touch ID or a security key), or the second person is only a second Mac. This is not proven.
 
@@ -133,7 +135,7 @@ After a theft, another approver removes the key from `approvers`. If the thief w
 
 **Approve, or answer.** Approvers get an Inbox notice. They approve, or send back with a sentence that reaches the proposer's Inbox.
 
-**Everyone gets it.** While the app is open it asks the repository every five minutes, and once at each start of a session without waiting for the answer. A new session has the change. In a running session, the agent has it the next time it loads the Skill, and a new Skill appears at the next start.
+**Everyone gets it.** While the app is open it asks the repository every five minutes, and once at each start of a session without waiting for the answer. So with the app open everyone has the change within minutes. With it closed, the first session may still start on the version before. A session that is already running should have the change the next time it loads the Skill, and a new Skill appears at the next start.
 
 **Take back** is a proposal with the old text, made with one press and approved the same way. Meanwhile anyone can switch a Skill off on their own Mac at once.
 
@@ -162,7 +164,7 @@ After a theft, another approver removes the key from `approvers`. If the thief w
 | Purpose, goals, a rule's words, lessons | Changes by itself, from the bot's next session, with a notice | Stays theirs; the notice offers the new one |
 | What makes it run more, reach more or cost more: a new rule, when a rule runs, check-ins, a Skill, agent, model, effort | Waits for the person's yes. A new rule arrives off. | Stays theirs |
 
-**More rights than before.** A file cannot ask for a permission mode, so rights never come with an update. The second row is all that can widen a bot, and it always waits. Memory is never touched, apart from lessons.
+**More rights than before.** A file cannot ask for a permission mode, so rights never come with an update, and the second row always waits for a yes. New words can still make a rule that is switched on do something else, with the access its person gave it. They pass the same approval as a Skill the bot uses, whose words also change by themselves, so asking for one and not the other would protect little. Mesa shows the change, and the owner may choose to ask instead (see the choices). Memory is never touched, apart from lessons.
 
 **When the company removes a bot** from the list, installed ones stay and are the person's own.
 
@@ -181,9 +183,9 @@ After a theft, another approver removes the key from `approvers`. If the thief w
 
 ## Which profiles
 
-- **Rules hold in every profile.** They are in the managed config. The library holds no rule, so it needs no reach into a personal profile.
+- **Rules hold in every profile.** They are in the managed config. The Company library holds no rule, so it needs no reach into a personal profile.
 - **The library is seen only in the profiles it is joined to**: `library.profiles` in the managed config, the same names as `audit.profiles`, or the one a person picks when they accept an invitation. Its Skills, bots and notes are not in any other profile.
-- So a company Skill is used, and its use recorded, only in the work profile, which is where the company's records come from.
+- So where a managed config names the profile, a company Skill is used, and its use recorded, only in the work profile, which is where the company's records come from. An invitation cannot join another profile there. Without a managed config there is no audit log, so an invitation may join any profile, and the screen suggests one for work.
 - A person may switch a single company Skill off for themselves. It is help, not a rule.
 
 ## Reading the company's notes
@@ -203,16 +205,17 @@ ADR-0011 and ADR-0012 gave each session a vault server. Since ADR-0031 a session
 
 | Step | What Mesa does |
 | --- | --- |
-| 1. Press Start a library, type its name, pick the GitHub organisation. | Checks the GitHub sign-in, makes a private repository with a first version, sets the rules of lock one, and makes their approval key. |
-| 2. Name at least one more approver and the people, by GitHub name. | Invites them at GitHub. **Until a second approver has joined, nothing new can be approved**, and the screen says so. |
+| 1. Press Start a library, type its name, pick the GitHub organisation. | Installs `gh` and opens GitHub's sign-in if they are missing, checks that the plan has the rules, makes a private repository with a first version, sets the rules of lock one, and makes their approval key. |
+| 2. Name at least one more approver and the people, by GitHub name. | Invites them at GitHub. **With one approver, that person's own changes wait for a second**, and the screen says so. |
 | 3. With device management: copy three values (`library.url`, `library.start`, `library.profiles`) into the managed config. Without: copy the invitation and send it. | Makes both texts. |
 
 **A person:**
 
 | With device management | By invitation |
 | --- | --- |
-| 1. Accept GitHub's invitation, if they are not in the organisation yet. | 1. The same. |
-| Nothing else. | 2. Open the link in Mesa, see whose library it is, who approves, and that approved Skills will arrive by themselves. Pick the profile and press Join. |
+| 1. Accept GitHub's invitation, if they are not in the organisation yet. This needs a GitHub account. | 1. The same. |
+| 2. Sign in to GitHub in Mesa, once, if `gh` is not signed in. Mesa installs `gh` when it is missing. | 2. The same. |
+| Nothing else. | 3. Open the link in Mesa, see whose library it is, who approves, and that approved Skills will arrive by themselves. Pick the profile and press Join. |
 
 - The invitation is `mesa://library#...` with the address, the first version's id and the name. It holds no secret and gives no access. **A stranger can make one too**, so the screen shows the repository's owner and says that joining lets its approvers send instructions to this Mac's agents.
 - An approver makes their key on their own Mac with one press, which sends a proposal to add it.
@@ -223,43 +226,55 @@ ADR-0011 and ADR-0012 gave each session a vault server. Since ADR-0031 a session
 
 The "host" is a bare local repository, and each Mac is a folder with its own `HOME` and profile `work`. Ada and Cy are approvers. `$M` is the prototype's debug binary, about 60 lines over main: search, read and context also look in a second vault, and Skills in a second folder, both named by a test variable. Proposals and approvals were plain git, as below. The keys were files. `take.sh` is what Mesa would do every few minutes:
 
-```sh
+````sh
 #!/bin/sh
-# take <mac>: move this Mac to the newest approved version, one checked step at a time.
+# take <mac>: move this Mac to the newest approved version that passes every check.
 set -eu
 mac=$1; clone=$mac/clone; org=$mac/org
 start=$(cat "$mac/start")   # from the managed config or the invitation
-git="git -C $clone -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=$mac/approvers"
-$git fetch -q origin main 'refs/tags/approved-*:refs/tags/approved-*' 2>/dev/null || echo "  (offline, or a tag was changed: staying on what is here)"
+# Only SSH signatures count: git would take an OpenPGP one too.
+git="git -C $clone -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=$mac/approvers -c gpg.program=false -c gpg.x509.program=false"
+$git fetch -q origin main 2>/dev/null || echo "  (offline)"
+$git fetch -q origin 'refs/tags/approved-*:refs/tags/approved-*' 2>/dev/null || echo "  (a mark was changed; the ones here stay)"
 at=$(readlink "$org/current" 2>/dev/null || echo 0)
-no() { echo "  approved-$n refused: $1; staying on $at"; exit 1; }
-while n=$((at + 1)); $git rev-parse -q --verify "refs/tags/approved-$n" >/dev/null; do
+check() {
+  tag=approved-$1; new=$org/$1.new
   if [ "$at" = 0 ]; then
-    [ "$($git rev-parse "approved-1^{commit}")" = "$start" ] || no "it is not the start this Mac was given"
+    [ "$($git rev-parse "$tag^{commit}")" = "$start" ] || { why="it is not the start this Mac was given"; return 1; }
     by="the start this Mac was given"
   else
     $git show "approved-$at:approvers" > "$mac/approvers"   # the list as last approved
-    said=$($git verify-tag "approved-$n" 2>&1) || no "not signed by an approver"
-    by=$(echo "$said" | sed -n 's/^Good "git" signature for \([^ ]*\) .*/\1/p')
-    [ "$($git cat-file tag "approved-$n" | sed -n 's/^tag //p')" = "approved-$n" ] || no "the signature is for another version"
-    [ "$($git rev-parse "approved-$n^@")" = "$($git rev-parse "approved-$at^{commit}")" ] || no "it is not one change on top of approved-$at"
-    [ "$($git log -1 --format=%ae "approved-$n")" != "$by" ] || no "$by approved their own change"
+    by=$($git verify-tag "$tag" 2>&1 | sed -n 's/^Good "git" signature for \([^ ]*\) with .*/\1/p')
+    [ -n "$by" ] || { why="not signed by an approver"; return 1; }
+    [ "$($git cat-file tag "$tag" | sed -n 's/^tag //p')" = "$tag" ] || { why="the signature is for another version"; return 1; }
+    since="approved-$at..$tag"
+    $git merge-base --is-ancestor "approved-$at" "$tag" && [ -n "$($git rev-list "$since")" ] && [ -z "$($git rev-list --merges "$since")" ] ||
+      { why="it does not follow approved-$at"; return 1; }
+    ! $git log --format=%ae "$since" | grep -qxF "$by" || { why="$by approved their own change"; return 1; }
   fi
-  $git merge-base --is-ancestor "approved-$n" origin/main || no "it did not go through the company's repository"
-  $git ls-tree -r "approved-$n" | grep -Eq '^(120000|160000)' && no "it holds a link or a submodule"
-  bad=$($git grep -lE '^(allowed-tools|hooks|context|agent|shell):|!`' "approved-$n" -- 'skills/*/SKILL.md' || true)
-  bad=$bad$($git ls-tree -r --name-only "approved-$n" | grep -E '/(\.claude-plugin/|\.mcp\.json$)' || true)
-  [ -z "$bad" ] || no "a Skill would run something by itself"
-  mkdir -p "$org/$n.new" && $git archive "approved-$n" | tar x -C "$org/$n.new"
+  $git merge-base --is-ancestor "$tag" origin/main || { why="it did not go through the company's repository"; return 1; }
+  ! $git ls-tree -r "$tag" | grep -Eq '^(120000|160000)' || { why="it holds a link or a submodule"; return 1; }
+  ! $git ls-tree -r --name-only "$tag" | grep -Eq '(^|/)\.' || { why="it holds a hidden file"; return 1; }
+  mkdir -p "$new" && $git archive "$tag" | tar x -C "$new"
+  for skill in "$new"/skills/*/; do                        # the files as unpacked, not as committed
+    file=$skill/SKILL.md
+    [ "$(ls "$skill" | grep -ix 'skill.md')" = SKILL.md ] || { why="a Skill has no SKILL.md"; return 1; }
+    ! sed '1d;/^---$/,$d' "$file" | grep -Eqv '^(name|description|license|compatibility|metadata):|^[ #]|^$' &&
+      ! grep -Eq '!`|^ *```+ *!' "$file" || { why="a Skill would run something by itself"; return 1; }
+  done
+}
+for n in $($git tag -l 'approved-*' | sed 's/approved-//' | sort -n); do
+  [ "$n" -gt "$at" ] || continue
+  if ! check "$n"; then echo "  approved-$n refused: $why"; rm -rf "$org/$n.new"; [ "$at" != 0 ] || break; continue; fi
   chmod -R a-w "$org/$n.new" && mv "$org/$n.new" "$org/$n"
   ln -sfn "$n" "$org/next" && mv -fh "$org/next" "$org/current"
   echo "  approved-$n: $($git log -1 --format='%s (%an)' "approved-$n"), approved by $by"
   at=$n
 done
 echo "  this Mac uses approved-$at"
-```
+````
 
-It moves over each version on the way, where Mesa would use only the last, and it looks for the bad frontmatter where Mesa would allow only the good.
+It moves over each version on the way, where Mesa would use only the last. It does not look for the name of a Skill that Mesa ships.
 
 ### Start, and a session that uses both
 
@@ -348,23 +363,31 @@ Applied with `mesa automations edit` and `mesa bots remember`, `mesa bots show` 
 
 ### Trying to get round the approval
 
-Each was pushed to the host, which here had no rules of its own, so only the Mac's checks stood in the way. Each time the Mac stayed on the version it had:
+Each was pushed to the host, which here had no rules of its own, so only the Mac's checks stood in the way. Each time the Mac stayed on `approved-7`:
 
-| Tried | `take.sh bo` |
+| Tried as `approved-8` | `take.sh bo` |
 | --- | --- |
-| A push to main, no approval | `this Mac uses approved-5` |
-| Eve signs `approved-6` herself, or does not sign it | `not signed by an approver` |
-| Eve adds herself to `approvers` and signs | `not signed by an approver` |
-| Ada approves Ada's own change | `ada@lantern.example approved their own change` |
-| A second, hidden commit under one approval | `it is not one change on top of approved-5` |
-| An old approval under a new number | `the signature is for another version` |
-| An old mark moved to another commit | the fetch refuses it: `this Mac uses approved-5` |
+| A push to main, no mark | `this Mac uses approved-7` |
+| Eve signs the mark, or nobody does | `not signed by an approver` |
+| Eve adds Eve to `approvers` and signs | `not signed by an approver` |
+| Ada approves Ada's own change, or one that lies under Bo's | `ada@lantern.example approved their own change` |
 | Ada signs a change with Bo's name forged on it, not in main | `it did not go through the company's repository` |
-| A Skill with `allowed-tools: Bash(*)`, or with a `.claude-plugin` | `a Skill would run something by itself` |
+| An old approval under a new number | `the signature is for another version` |
+| A Skill with `"allowed-tools": Bash(*)`, or a command in either form | `a Skill would run something by itself` |
+| A `.claude-plugin`, or a `.gitattributes` that turns harmless text into a command as it unpacks | `it holds a hidden file` |
 | A note that is a link to `/etc/hosts` | `it holds a link or a submodule` |
-| A Mac given another first version | `it is not the start this Mac was given` |
 
-Then the right way: Ada approved Bo's proposal to become an approver (`approved-6`), and Bo approved a note of Ada's (`approved-7`). A Mac that joined after all this went through all seven versions. With the host gone, a Mac stayed on what it had. A look with nothing new took 0.05 s against the local host.
+An old mark moved to another commit was refused by the fetch, and a Mac given another first version took nothing. The `.gitattributes` one got through the first form of the script, which looked at the files as committed: that is why check 7 looks at them as unpacked. An OpenPGP signature was not tried, as `gpg` is not on this Mac; the script turns it off.
+
+A mistake is mended going forward: Ada approved a Skill with a command in it, and then Bo's change that takes it out.
+
+```console
+  approved-8 refused: a Skill would run something by itself
+  approved-9: Take the command out (Bo), approved by ada@lantern.example
+  this Mac uses approved-9
+```
+
+Before that, the right way in: Ada approved Bo's proposal to become an approver (`approved-6`), and Bo approved a note of Ada's (`approved-7`). A Mac that joined after all this went through all seven versions. With the host gone, a Mac stayed on what it had. A look with nothing new took 0.05 s against the local host.
 
 ## Not proven
 
@@ -414,7 +437,7 @@ Then the right way: Ada approved Bo's proposal to become an approver (`approved-
 >
 > - The library is a private git repository the company owns. Rules are not in it: they are in the managed config and hold in every profile.
 > - A Mac is given the address and the first version's commit id, by the managed config or an invitation. Everything after is checked from there.
-> - A version is used only when it is one commit on top of the last one, in the repository's main branch, signed by an approver whom the version before names, who is not its author. The host enforces a second person on its side.
+> - A version is used only when it follows the last good one, is in the repository's main branch, and is signed by an approver whom the last good one names and who wrote none of it. The host enforces a second person on its side, and a library is not started where it cannot.
 > - A library version may hold no Skill that grants itself tools, runs a command as it loads, or brings hooks, a plugin or a server.
 > - Skills arrive by themselves. Bots are installed by a person, start switched off, and wait for a yes to anything that makes them run, reach or cost more.
 > - A profile still owns one vault, the only one Mesa writes to. A joined library adds a read-only one under `org:`. Work and personal stay two profiles.
@@ -423,9 +446,9 @@ Then the right way: Ada approved Bo's proposal to become an approver (`approved-
 >
 > ## Consequences
 >
-> - A stolen push right, or a stolen approval key, changes nothing by itself. An approver's key together with accounts at the host changes everything.
-> - Everyone needs an account at the git host.
-> - Two approvers at least: with one, nothing can be approved.
+> - A stolen push right, or a stolen approval key, changes nothing while the host's rules are on. An approver's key together with accounts at the host changes everything.
+> - Everyone needs an account at the git host, and the company a plan whose private repositories have rules.
+> - Two approvers at least: with one, that person's own changes cannot be approved.
 > - A Skill is instructions. An approved bad one reaches every Mac within minutes, and taking it back takes as long.
 
 ## The owner's choices
@@ -436,6 +459,7 @@ Then the right way: Ada approved Bo's proposal to become an approver (`approved-
 | How many approve | One, not the author | Two: safer, slower, and a small company gets stuck |
 | Does an approval need a touch | Yes | A key in a file: simpler, and an agent on the approver's Mac could approve |
 | Do an installed bot's words change by themselves | Yes, when the person had not changed them; anything that widens it waits | Always ask: quieter for the careful, and most bots stay old |
+| Where the host has no rules (a free GitHub plan) | No library | Start one with a warning: an approver could then approve their own change under another name |
 | Is use counted | No | A count of each Skill, without names, that each person agrees to send: later, if a company asks |
 | Taking back | The same way, a second person | One approver alone: quicker in an emergency, and an exception to both locks |
 | Which git host | GitHub first | Bitbucket as well: about one more issue for each part that proposes or approves |
