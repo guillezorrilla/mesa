@@ -12,7 +12,7 @@ use crate::vault::links::{Resolution, index, resolve_links};
 
 const FILE: &str = "index.md";
 
-fn text(side: &Side) -> Result<String, Failure> {
+pub(super) fn text(side: &Side) -> Result<String, Failure> {
     let file = side.vault.join(FILE);
     match std::fs::read_to_string(&file) {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(String::new()),

@@ -207,3 +207,45 @@ fn taking_a_second_move_back_lets_no_record_of_the_first_out() {
     assert!(after.contains_key("sessions/a1a1a1a1.json"));
     assert_eq!(held(&live), first);
 }
+
+#[test]
+fn a_second_run_follows_what_changed_and_keeps_what_the_target_set() {
+    let live = four_projects();
+    target(&live);
+    let tickets =
+        |prompts: Value| json!({"follows": {"lantern-cove": []}, "prompts": prompts}).to_string();
+    let file = ".mesa/default/tickets.yaml";
+    live.write(file, &tickets(json!({"lantern-cove": "trim"})));
+    go(&live);
+    assert!(live.read(".mesa/work/tickets.yaml").contains("trim"));
+    live.write(file, &tickets(json!({})));
+    let label = |profile: &str, more: &str| {
+        let path = format!(".mesa/{profile}/registry.yaml");
+        let own = live.home.join("code/lantern-cove").display().to_string();
+        let text = live
+            .read(&path)
+            .replace(&own, &format!("{own}\n    {more}"));
+        live.write(&path, &text);
+    };
+    label("work", "visits: 7");
+    label("default", "label: The Cove");
+    let said = go(&live);
+    assert!(!live.read(".mesa/work/tickets.yaml").contains("trim"));
+    let registry = live.read(".mesa/work/registry.yaml");
+    assert!(
+        registry.contains("visits: 7") && registry.contains("The Cove"),
+        "{registry}"
+    );
+    // A file and an item that are new since keep the session and the bot here.
+    live.write(".mesa/default/handoffs/a1a1a1a1.md", "Written since\n");
+    let item = [
+        "bots", "items", "add", "scout", "New", "--done", "It is.", "--json",
+    ];
+    live.json(&item, &[]);
+    let id = said["move"].as_str().unwrap();
+    let done = live.json(&["profile", "moves", "finish", id, "--yes", "--json"], &[]);
+    let stays = keys(&done["data"], "stays");
+    for key in ["session:a1a1a1a1", "bot:scout", "project:lantern-cove"] {
+        assert!(stays.contains(&key.to_owned()), "{done:#}");
+    }
+}

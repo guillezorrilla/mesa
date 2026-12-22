@@ -44,9 +44,13 @@ impl<'a> Shelves<'a> {
 /// Makes the target profile when there is none, copies and checks. The journal says `copied` only when
 /// every item reads as it should.
 pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
-    if plan.to.is_new() {
-        create(&plan)?;
+    if plan.to.fresh.is_some() {
+        match plan.to.is_new() {
+            true => create(&plan)?,
+            false => give_vault(&plan.to)?,
+        }
         plan.to = Side::there(&plan.to.call, &plan.to.name)?;
+        super::side::apart(&plan.from, &plan.to)?;
     }
     let projects = plan.projects.iter().map(|p| p.name.clone()).collect();
     // One that was cut off has not said yet that anything came.
@@ -59,6 +63,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         None => Journal::new(&plan.to.name, &plan.now, projects)?,
     };
     note(&mut journal, &plan);
+    journal.whole = plan.whole;
     journal.state = State::Copying;
     journal.save(&plan.from)?;
     let new = hold(&plan)?;
@@ -85,6 +90,22 @@ fn create(plan: &Plan) -> Result<(), Failure> {
     let agent = plan.from.config["defaultAgent"].as_str();
     let vault = to.vault.display().to_string();
     crate::profile::init::create(&paths, &vault, agent, None).map(drop)
+}
+
+/// Makes the vault of a profile that is there, and has its config name it.
+fn give_vault(to: &Side) -> Result<(), Failure> {
+    // Its Receipts are in the old one.
+    let unsent = crate::audit::status::unsent(&to.call, &to.config)?;
+    if unsent > 0 {
+        let message = format!(
+            "{unsent} records of {} are still to be sent to your company's audit log: they go within the hour (mesa audit status), then move",
+            to.name
+        );
+        return Err(Failure::usage(message));
+    }
+    crate::vault::layout::initialised(&to.vault, false)?;
+    let vault = json!(to.vault);
+    crate::profile::config_set::put(&to.call, "vault", Some(vault)).map(drop)
 }
 
 /// Every item with its step.

@@ -2536,12 +2536,14 @@ Rename a profile: its folder, tmux server and Keychain items move together
 
 Example: `mesa profile rename work client`
 
-### `mesa profile move [projects...] --to <string> [--vault <string>] [--take <string>] [--dry-run] [--yes]`
+### `mesa profile move [projects...] --to <string> [--vault <string>] [--all] [--whole-vault] [--take <string>] [--dry-run] [--yes]`
 
 Copy projects, with what belongs to them, to another profile of this Mac and check the copy; the original stays until profile moves finish
 
 - `--to <string>` (required): The profile they go to; made when there is none
-- `--vault <string>`: The vault of a new profile; default: ~/Documents/Mesa-<name>
+- `--vault <string>`: Where the vault of the profile is made, when the profile is new, has none or shares the one of this profile; default for a new one: ~/Documents/Mesa-<name>
+- `--all`: Every project of this profile
+- `--whole-vault`: Copy the whole vault, personal notes too, and not only what is of the projects; the old vault then stays as it is, also after profile moves finish
 - `--take <string>`: Take along one thing it asks about, by the name it lists, such as note:wiki/tides.md
 - `--dry-run`: Copy nothing: show what goes, what stays, what is yours to decide and what to connect again
 - `--yes`: Do not ask

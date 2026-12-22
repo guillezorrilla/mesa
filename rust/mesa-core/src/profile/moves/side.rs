@@ -17,6 +17,20 @@ pub(super) struct Side {
     pub vault: PathBuf,
     /// Null for a profile that is not there yet.
     pub config: Value,
+    /// Set when `vault` is one to be made for this profile.
+    pub fresh: Option<Fresh>,
+}
+
+/// Why a profile gets a vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Fresh {
+    /// The profile is made too.
+    New,
+    /// The folder its config names is not there.
+    Missing,
+    /// It is the one of the profile the projects come from.
+    Shared,
 }
 
 impl Side {
@@ -44,6 +58,7 @@ impl Side {
             root,
             vault,
             config,
+            fresh: None,
         }))
     }
 
@@ -57,40 +72,80 @@ impl Side {
         Side::open(call, name)?.ok_or_else(none)
     }
 
-    /// The profile `name`, as it will be when there is none: with `vault`, else the suggested one. One
-    /// that is there keeps its vault, and `vault` may only name that one, as a second run does.
-    pub fn target(call: &Call, name: &str, vault: Option<&str>) -> Result<Side, Failure> {
+    /// The profile `name` as it will be: one that is not there, that has no vault or that shares the one
+    /// of `from` gets `vault`, else a suggested one. A vault that is there stays, and `vault` may only
+    /// name that one, as a second run does.
+    pub fn target(
+        call: &Call,
+        from: &Side,
+        name: &str,
+        vault: Option<&str>,
+    ) -> Result<Side, Failure> {
         if !profiles::valid(name) {
             let message =
                 format!("{name:?} is not a profile name: use 1 to 64 letters, digits, - or _");
             return Err(Failure::usage(message));
         }
-        if let Some(there) = Side::open(call, name)? {
-            let same = |vault: &str| -> Result<bool, Failure> {
-                let given = crate::shared::state::absolute(vault)?;
-                Ok(real(Path::new(&given)) == real(&there.vault))
-            };
-            return match vault.map(same).transpose()? {
-                Some(false) => Err(Failure::usage(format!(
-                    "profile {name} has a vault already: leave out --vault"
-                ))),
-                _ => Ok(there),
-            };
-        }
-        let vault = match vault {
-            Some(vault) => crate::shared::state::absolute(vault)?,
-            None => crate::profile::init::suggested_vault(name),
-        };
+        let vault = vault.map(crate::shared::state::absolute).transpose()?;
         let mut own = call.clone();
         own.values = own.values.with("profile", name);
-        Ok(Side {
+        let mut side = Side::open(call, name)?.unwrap_or_else(|| Side {
             name: name.to_owned(),
             root: PathBuf::from(context::path_of(&own, "root")),
             call: own,
-            vault: PathBuf::from(vault),
+            vault: PathBuf::new(),
             config: Value::Null,
-        })
+            fresh: Some(Fresh::New),
+        });
+        if real(&from.root) == real(&side.root) {
+            let message = format!("the projects are in {name} already");
+            return Err(Failure::usage(message));
+        }
+        if !side.is_new() {
+            side.fresh = match () {
+                _ if overlap(&from.vault, &side.vault) => Some(Fresh::Shared),
+                _ if !side.vault.is_dir() => Some(Fresh::Missing),
+                _ => None,
+            };
+        }
+        if side.fresh.is_none() {
+            let other = vault.is_some_and(|v| real(Path::new(&v)) != real(&side.vault));
+            return match other {
+                true => Err(Failure::usage(format!(
+                    "profile {name} has a vault already: leave out --vault"
+                ))),
+                false => Ok(side),
+            };
+        }
+        side.vault = match vault {
+            Some(vault) => PathBuf::from(vault),
+            None => suggested(name),
+        };
+        for (other, there) in profiles::vaults(call) {
+            if other != name && overlap(&there, &side.vault) {
+                return Err(Failure::usage(format!(
+                    "{} is the vault of the profile {other}: each profile has a vault of its own",
+                    side.vault.display()
+                )));
+            }
+        }
+        Ok(side)
     }
+}
+
+/// Where a new vault goes: the usual place, or the first one beside it that is free.
+fn suggested(name: &str) -> PathBuf {
+    let usual = crate::profile::init::suggested_vault(name);
+    let more = (2..100).map(|n| format!("{usual}-{n}"));
+    let mut all = std::iter::once(usual.clone()).chain(more);
+    let free = all.find(|path| std::fs::symlink_metadata(path).is_err());
+    PathBuf::from(free.unwrap_or(usual))
+}
+
+/// Whether one folder is the other or is in it, whatever their paths are called.
+fn overlap(a: &Path, b: &Path) -> bool {
+    let (a, b) = (real(a), real(b));
+    a.starts_with(&b) || b.starts_with(&a)
 }
 
 /// `path` with its links followed as far as it is there.
@@ -104,22 +159,16 @@ fn real(path: &Path) -> PathBuf {
     }
 }
 
-/// Refuses two profiles that are one, or that share a vault: what is copied would be there already,
-/// and removing the original would remove the copy.
+/// Refuses two profiles that share a vault: removing the original would remove the copy.
 pub(super) fn apart(from: &Side, to: &Side) -> Result<(), Failure> {
-    if real(&from.root) == real(&to.root) {
-        let message = format!("the projects are in {} already", to.name);
-        return Err(Failure::usage(message));
-    }
-    let (a, b) = (real(&from.vault), real(&to.vault));
-    if a.starts_with(&b) || b.starts_with(&a) {
-        return Err(Failure::usage(format!(
+    match overlap(&from.vault, &to.vault) {
+        false => Ok(()),
+        true => Err(Failure::usage(format!(
             "{} and {} share the vault {}: give {} a vault of its own first",
             from.name,
             to.name,
             from.vault.display(),
             to.name
-        )));
+        ))),
     }
-    Ok(())
 }

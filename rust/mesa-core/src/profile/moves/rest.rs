@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use super::bots::off;
-use super::item::Unit;
+use super::item::{Shelf, Unit};
 use super::lists::{self, List};
+use super::side::Side;
 use super::sort::{Look, Sorted, Verdict};
 use super::tickets;
 use crate::cli::output::Failure;
@@ -100,6 +101,13 @@ pub(super) fn tasks(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
         sorted.put(look, unit, verdict);
     }
     Ok(())
+}
+
+/// The shelves of the Tasks of `graph`.
+pub(super) fn graph(side: &Side, graph: &str) -> Result<Vec<Shelf>, Failure> {
+    let all = lists::all(side, List::Tasks)?.into_iter();
+    let own = all.filter(|(_, e)| e["task"]["graph"] == graph);
+    Ok(own.map(|(id, _)| Shelf::List(List::Tasks, id)).collect())
 }
 
 /// Each project's entry, without the scripts this profile approved: the target asks again.

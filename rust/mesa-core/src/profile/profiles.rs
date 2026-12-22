@@ -326,6 +326,17 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
         .collect()
 }
 
+/// Every profile and the vault its config names; one whose config does not read has none here.
+pub(crate) fn vaults(call: &Call) -> Vec<(String, std::path::PathBuf)> {
+    let home = crate::profile::context::home();
+    let names = names(call.json, &home).unwrap_or_default();
+    let vault = |name: String| {
+        let vault = vault_of(&paths(&home, &name)).as_str()?.to_owned();
+        Some((name, vault.into()))
+    };
+    names.into_iter().filter_map(vault).collect()
+}
+
 /// What profile `name` is signed in to, by the name people know it by: only whether a key is there, never
 /// the key.
 pub(crate) fn signed_in(name: &str) -> Result<Vec<String>, String> {

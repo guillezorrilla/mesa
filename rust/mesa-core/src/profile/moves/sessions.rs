@@ -63,6 +63,12 @@ fn files(side: &Side) -> BTreeMap<String, Vec<String>> {
     found
 }
 
+/// The shelves of the files of session `id`.
+pub(super) fn shelves(side: &Side, id: &str) -> Vec<Shelf> {
+    let own = files(side).remove(id).unwrap_or_default();
+    own.into_iter().map(Shelf::Profile).collect()
+}
+
 /// The files or the folders in `dir`; links are neither.
 fn names(dir: &Path, files: bool) -> Vec<String> {
     let all = std::fs::read_dir(dir).into_iter().flatten().flatten();

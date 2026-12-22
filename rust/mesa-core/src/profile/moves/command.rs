@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::journal::{self, Journal};
 use super::plan::Plan;
-use super::side::Side;
+use super::side::{Fresh, Side};
 use super::{copy, ends};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -68,11 +68,6 @@ fn agreed(call: &Call, said: &str, question: &str) -> Result<(), Failure> {
 }
 
 fn moved(call: &Call) -> Result<(Value, String), Failure> {
-    if call.rest("projects").is_empty() {
-        return Err(Failure::usage(
-            "name the projects to move; see mesa projects",
-        ));
-    }
     let plan = Plan::of(call)?;
     let mut data = plan.json();
     let text = described(&data);
@@ -83,6 +78,20 @@ fn moved(call: &Call) -> Result<(Value, String), Failure> {
     if plan.projects.is_empty() {
         let why = data["clashes"][0]["why"].as_str().unwrap_or_default();
         return Err(Failure::usage(format!("nothing can be moved: {why}")));
+    }
+    // A profile that is there gets another vault only where the person said.
+    if matches!(plan.to.fresh, Some(Fresh::Missing | Fresh::Shared))
+        && call.values.value("vault").is_none()
+    {
+        let why = match plan.to.fresh {
+            Some(Fresh::Shared) => format!("shares the vault of {}", plan.from.name),
+            _ => "has no vault".to_owned(),
+        };
+        return Err(Failure::usage(format!(
+            "{} {why}, and each profile has a vault of its own: make one with --vault {}",
+            plan.to.name,
+            plan.to.vault.display()
+        )));
     }
     agreed(call, &text, &format!("Copy this to {}?", plan.to.name))?;
     drop(plan);
@@ -125,6 +134,14 @@ fn described(data: &Value) -> String {
     if data["to"]["new"] == true {
         let vault = text_of(&data["to"], "vault");
         lines.push(format!("Makes the profile {to} with the vault {vault}."));
+    }
+    let vault = text_of(&data["to"], "vault");
+    match data["to"]["vaultFor"].as_str() {
+        Some("missing") => lines.push(format!("Makes a vault for {to}: {vault}.")),
+        Some("shared") => lines.push(format!(
+            "{to} uses the vault of {from} now, and each profile has a vault of its own. It gets a new one, {vault}. What {to} wrote in the old one stays there, unless the whole vault goes along."
+        )),
+        _ => {}
     }
     let mut counts: Vec<(&str, usize)> = Vec::new();
     for unit in list(data, "goes") {
@@ -188,6 +205,17 @@ fn described(data: &Value) -> String {
             "! {}: your company sets {} in place of the project's own",
             text_of(project, "project"),
             keys.join(", ")
+        ));
+    }
+    if data["wholeVault"] == true {
+        let more = match company["sends"].is_string() {
+            true => format!(
+                " Your company collects {to}: this puts your personal notes in a work profile."
+            ),
+            false => String::new(),
+        };
+        lines.push(format!(
+            "The whole vault is copied, with personal notes and those of projects that stay.{more} The vault of {from} stays as it is, also after moves finish."
         ));
     }
     let notes = list(data, "notes").iter().filter_map(Value::as_str);

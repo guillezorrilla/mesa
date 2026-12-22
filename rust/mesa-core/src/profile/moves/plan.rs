@@ -38,6 +38,7 @@ pub(super) struct Plan {
     pub steps: Vec<Vec<Step>>,
     /// The move this goes on with.
     pub journal: Option<Journal>,
+    pub whole: bool,
     said: Value,
 }
 
@@ -60,6 +61,23 @@ fn step(item: &Item, there: Option<&str>, before: Option<&Kept>) -> Option<Step>
         }
         _ if merges => Some(Step::Place),
         _ => None,
+    }
+}
+
+/// The names of the projects the person chose, all of them with `--all`.
+fn asked(call: &Call, registry: &[Value]) -> Result<Vec<String>, Failure> {
+    let given = call.rest("projects");
+    match (call.values.given("all"), given.is_empty()) {
+        (true, true) if registry.is_empty() => Err(Failure::usage("this profile has no projects")),
+        (true, true) => {
+            let names = registry.iter().filter_map(|e| e["name"].as_str());
+            Ok(names.map(str::to_owned).collect())
+        }
+        (false, false) => Ok(given.to_vec()),
+        _ => {
+            let message = "name the projects to move, or pass --all; see mesa projects";
+            Err(Failure::usage(message))
+        }
     }
 }
 
@@ -104,12 +122,12 @@ fn names_of(projects: &[Project]) -> BTreeSet<String> {
 impl Plan {
     pub fn of(call: &Call) -> Result<Plan, Failure> {
         let from = Side::here(call)?;
-        let to = Side::target(call, call.flag("to"), call.values.value("vault"))?;
+        let to = Side::target(call, &from, call.flag("to"), call.values.value("vault"))?;
         side::apart(&from, &to)?;
         let now = crate::shared::state::now_iso();
         let registry: Vec<Value> = lists::all(&from, List::Registry)?.into_values().collect();
         let there = lists::all(&to, List::Registry)?;
-        let (projects, clashes) = chosen(call.rest("projects"), &registry, &there)?;
+        let (projects, clashes) = chosen(&asked(call, &registry)?, &registry, &there)?;
         let others = sort::others(&from, &registry, &projects)?;
         let names = Names::new(&names_of(&projects), &others);
         let take = call
@@ -120,6 +138,8 @@ impl Plan {
             .collect();
         let own: Vec<String> = projects.iter().map(|p| p.name.clone()).collect();
         let journal = Journal::open(&from, &to.name, &own)?;
+        // Once the whole vault went along, the old one is to stay.
+        let whole = call.values.given("whole-vault") || journal.as_ref().is_some_and(|j| j.whole);
         // What clashes stays, so what hangs on it, as a bot's sessions do, is sorted again.
         let mut found = BTreeMap::new();
         let (mut sorted, steps) = loop {
@@ -132,6 +152,7 @@ impl Plan {
                     names: &names,
                     take: &take,
                     now: &now,
+                    whole,
                     clashes: &found,
                 })?,
             };
@@ -169,13 +190,20 @@ impl Plan {
             sorted,
             steps,
             journal,
+            whole,
             said,
         })
     }
 
-    /// `{from, to, projects, moves, asks, stays, running, clashes, connect, company, notes, move}`.
+    /// `{from, to, projects, wholeVault, goes, asks, stays, running, clashes, connect, company, notes, move}`.
     pub fn json(&self) -> Value {
-        let to = json!({"profile": self.to.name, "vault": self.to.vault, "new": self.to.is_new()});
+        let to = json!({
+            "profile": self.to.name,
+            "vault": self.to.vault,
+            "new": self.to.is_new(),
+            // `new`, `missing` or `shared` when that vault is one to be made.
+            "vaultFor": self.to.fresh,
+        });
         let projects: Vec<&String> = self.projects.iter().map(|p| &p.name).collect();
         let there = |steps: &Vec<Step>| steps.iter().all(|s| matches!(s, Step::There | Step::Left));
         let goes = self
@@ -193,6 +221,7 @@ impl Plan {
             "from": self.from.name,
             "to": to,
             "projects": projects,
+            "wholeVault": self.whole,
             "goes": goes.collect::<Vec<_>>(),
             "asks": sort::listed(&self.sorted.asks),
             "stays": sort::listed(&self.sorted.stays),

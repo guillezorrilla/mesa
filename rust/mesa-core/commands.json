@@ -4588,7 +4588,15 @@
         },
         "vault": {
           "type": "string",
-          "description": "The vault of a new profile; default: ~/Documents/Mesa-<name>"
+          "description": "Where the vault of the profile is made, when the profile is new, has none or shares the one of this profile; default for a new one: ~/Documents/Mesa-<name>"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "Every project of this profile"
+        },
+        "whole-vault": {
+          "type": "boolean",
+          "description": "Copy the whole vault, personal notes too, and not only what is of the projects; the old vault then stays as it is, also after profile moves finish"
         },
         "take": {
           "type": "string",

@@ -49,6 +49,9 @@ pub(super) struct Journal {
     pub at: String,
     pub projects: Vec<String>,
     pub state: State,
+    /// The whole vault was copied, so the old one stays as it is.
+    #[serde(default)]
+    pub whole: bool,
     pub kept: Vec<Kept>,
 }
 
@@ -66,6 +69,7 @@ impl Journal {
             at: at.to_owned(),
             projects,
             state: State::Copying,
+            whole: false,
             kept: Vec::new(),
         })
     }
@@ -128,7 +132,7 @@ impl Journal {
 
     pub fn json(&self) -> Value {
         json!({"id": self.id, "to": self.to, "at": self.at, "projects": self.projects,
-            "state": self.state})
+            "state": self.state, "wholeVault": self.whole})
     }
 }
 

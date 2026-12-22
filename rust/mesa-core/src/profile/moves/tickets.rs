@@ -78,8 +78,11 @@ pub(super) fn put(side: &Side, new: Vec<Entry>) -> Result<(), Failure> {
                 return false;
             }
             for part in OWN {
-                if let Some(value) = own.get(part) {
-                    tickets[part][&project] = value.clone();
+                match (own.get(part), tickets[part].as_object_mut()) {
+                    (Some(value), _) => tickets[part][&project] = value.clone(),
+                    // One that is gone since an earlier run goes from its copy too.
+                    (None, Some(all)) => _ = all.shift_remove(&project),
+                    _ => {}
                 }
             }
         }

@@ -50,7 +50,7 @@ impl Note {
         };
         match self.verdict {
             Verdict::Goes => true,
-            Verdict::Ask(_) => taken(),
+            Verdict::Ask(_) => look.whole || taken(),
             Verdict::Stays(_) => false,
         }
     }
@@ -132,13 +132,15 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
             verdict,
         });
     }
-    if days > 0 {
+    if days > 0 && !look.whole {
         let message =
             format!("{days} daily notes name them and stay: each is one day of everything");
         sorted.notes.push(message);
     }
     linked(look, &items, &known, &mut notes, rest);
-    place(look, sorted, &known, notes)
+    // With the whole vault every note a link leads to goes along.
+    let all: Vec<&str> = if look.whole { paths } else { Vec::new() };
+    place(look, sorted, &known, notes, &all)
 }
 
 /// Adds what the notes that move link and no project owns: a picture only they show goes along, any
@@ -207,10 +209,21 @@ fn linked(
     notes.extend(added);
 }
 
-fn place(look: &Look, sorted: &mut Sorted, known: &Index, notes: Vec<Note>) -> Result<(), Failure> {
-    let lines = index_lines::by_note(look.from)?;
+fn place(
+    look: &Look,
+    sorted: &mut Sorted,
+    known: &Index,
+    notes: Vec<Note>,
+    all: &[&str],
+) -> Result<(), Failure> {
+    let lines = match look.whole {
+        // Then index.md goes in one piece, in its own order.
+        true => BTreeMap::new(),
+        false => index_lines::by_note(look.from)?,
+    };
     let going = notes.iter().filter(|n| n.goes(look));
-    let going: BTreeSet<String> = going.map(|n| n.path.clone()).collect();
+    let going = going.map(|n| n.path.clone());
+    let going: BTreeSet<String> = going.chain(all.iter().map(|p| (*p).to_owned())).collect();
     let there = index_lines::paths(look.to)?;
     let after: BTreeSet<&str> = there.iter().chain(&going).map(String::as_str).collect();
     let after = index(&after.into_iter().collect::<Vec<&str>>());

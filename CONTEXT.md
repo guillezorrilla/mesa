@@ -108,7 +108,7 @@ Not: Receipt (the note it is made from), session event (what an agent's hook sai
 
 ## Project move
 
-Chosen projects copied, with what belongs to them, from one Profile to another on the same Mac by `mesa profile move` (`rust/mesa-core/src/profile/moves/`, ADR-0046). It sorts everything into what goes, what the person decides (`--take`), what stays and what clashes, copies, checks the copy and keeps the original until `mesa profile moves finish <id>`; `mesa profile moves undo <id>` removes the copy. Only a person runs it. The records that came are held back from the target's Audit log until `mesa audit include`.
+Chosen projects copied, with what belongs to them, from one Profile to another on the same Mac by `mesa profile move` (`rust/mesa-core/src/profile/moves/`, ADR-0046). It sorts everything into what goes, what the person decides (`--take`), what stays and what clashes, copies, checks the copy and keeps the original until `mesa profile moves finish <id>`; `mesa profile moves undo <id>` removes the copy. The target always has a vault of its own; with `--whole-vault` everything in the vault is copied and the old one stays for good. Only a person runs it. The records that came are held back from the target's Audit log until `mesa audit include`.
 Not: move branch (a session's branch), handoff, rename, backup.
 
 ## Registry

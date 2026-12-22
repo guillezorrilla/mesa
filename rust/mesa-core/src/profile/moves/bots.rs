@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::item::{Shelf, Unit};
 use super::lists::{self, List};
+use super::side::Side;
 use super::sort::{Look, Sorted, Verdict};
 use crate::cli::output::Failure;
 use crate::receipts::record_scope::session_projects;
@@ -114,6 +115,23 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
         sorted.put(look, unit, verdict);
     }
     Ok(())
+}
+
+/// The shelves of all that is of the bot `name`.
+pub(super) fn shelves(side: &Side, name: &str) -> Result<Vec<Shelf>, Failure> {
+    let rules = crate::automations::rules::rules(&side.path("automations"))?;
+    let rules = rules.iter().filter(|r| r["bot"] == name);
+    let mut all: Vec<Shelf> = rules
+        .map(|r| Shelf::List(List::Automations, lists::key(r)))
+        .collect();
+    let bots = crate::bots::store::list(&side.call)?;
+    if let Some(bot) = bots.iter().find(|b| b["name"] == name) {
+        all.extend(super::rest::graph(side, &crate::bots::items::graph(bot))?);
+    }
+    let folder = format!("bots/{name}/");
+    let notes = super::index::paths(side)?.into_iter();
+    all.extend(notes.filter(|p| p.starts_with(&folder)).map(Shelf::Vault));
+    Ok(all)
 }
 
 /// `rule` turned off: the original still runs, and the person turns this one on.

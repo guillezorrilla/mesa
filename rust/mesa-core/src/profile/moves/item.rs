@@ -21,6 +21,10 @@ pub(super) enum Shelf {
 }
 
 impl Shelf {
+    pub fn of_vault(&self) -> bool {
+        matches!(self, Shelf::Vault(_) | Shelf::List(List::Index, _))
+    }
+
     pub fn shown(&self) -> String {
         match self {
             Shelf::Profile(path) | Shelf::Vault(path) => path.clone(),
@@ -42,8 +46,8 @@ pub(super) struct Item {
 /// One thing a person knows by its name.
 #[derive(Clone, Debug)]
 pub(super) struct Unit {
-    /// `project`, `note`, `import`, `receipt`, `session`, `prompt`, `automation`, `bot`, `tasks` or
-    /// `tickets`.
+    /// `project`, `note`, `import`, `receipt`, `session`, `prompt`, `automation`, `bot`, `tasks`,
+    /// `tickets`, or `vault` for what comes along only with the whole vault.
     pub kind: &'static str,
     pub id: String,
     pub title: String,
@@ -63,6 +67,11 @@ impl Unit {
     /// What `--take` names it by.
     pub fn key(&self) -> String {
         format!("{}:{}", self.kind, self.id)
+    }
+
+    /// Whether all of it is in the vault.
+    pub fn of_vault(&self) -> bool {
+        !self.items.is_empty() && self.items.iter().all(|item| item.shelf.of_vault())
     }
 
     pub fn json(&self) -> Value {

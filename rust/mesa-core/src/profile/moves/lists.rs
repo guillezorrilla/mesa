@@ -141,10 +141,21 @@ fn taken(list: List, key: &str) -> Failure {
 
 /// `new` put among the named entries `all`; refused when another entry has a name by now.
 fn put_named(list: List, all: &mut Vec<Value>, new: Vec<Entry>) -> Result<(), Failure> {
-    for (name, entry, over) in new {
+    for (name, mut entry, over) in new {
         match all.iter().position(|e| key(e) == name) {
             None => all.push(entry),
-            Some(at) if over.as_ref() == Some(&print(list, &all[at])) => all[at] = entry,
+            Some(at) if over.as_ref() == Some(&print(list, &all[at])) => {
+                if list == List::Registry {
+                    // Those are the target's own.
+                    for part in PASSING {
+                        match all[at].get(part) {
+                            Some(own) => entry[part] = own.clone(),
+                            None => _ = entry.as_object_mut().and_then(|e| e.shift_remove(part)),
+                        }
+                    }
+                }
+                all[at] = entry;
+            }
             Some(_) => return Err(taken(list, &name)),
         }
     }

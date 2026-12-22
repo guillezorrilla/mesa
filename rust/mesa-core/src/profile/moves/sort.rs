@@ -25,6 +25,8 @@ pub(super) struct Look<'a> {
     /// What the person said goes along, by `Unit::key`.
     pub take: &'a BTreeSet<String>,
     pub now: &'a str,
+    /// Everything in the vault goes along, as the person said.
+    pub whole: bool,
     /// The units the target has another one of, by `Unit::key`, and which.
     pub clashes: &'a BTreeMap<String, String>,
 }
@@ -80,7 +82,7 @@ pub(super) struct Sorted {
 
 impl Sorted {
     pub fn put(&mut self, look: &Look, unit: Unit, verdict: Verdict) {
-        let taken = look.take.contains(&unit.key());
+        let taken = look.take.contains(&unit.key()) || look.whole && unit.of_vault();
         match verdict {
             Verdict::Ask(why) if !taken => self.asks.push((unit, why)),
             Verdict::Stays(why) => self.stays.push((unit, why)),
@@ -121,6 +123,9 @@ pub(super) fn sorted(look: &Look) -> Result<Sorted, Failure> {
     super::rest::automations(look, &mut sorted)?;
     super::rest::tasks(look, &mut sorted)?;
     super::rest::projects(look, &mut sorted)?;
+    if look.whole {
+        super::whole::sort(look, &mut sorted)?;
+    }
     Ok(sorted)
 }
 

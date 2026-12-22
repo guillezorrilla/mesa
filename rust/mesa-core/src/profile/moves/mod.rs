@@ -23,3 +23,4 @@ mod side;
 mod sort;
 mod tickets;
 mod usage;
+mod whole;

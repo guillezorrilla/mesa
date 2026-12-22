@@ -153,6 +153,8 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
             );
             return Err(Failure::usage(message));
         }
+        // A vault that was copied whole stays whole.
+        let goes = |kept: &Kept| !(journal.whole && kept.shelf.of_vault());
         let (mut here, mut there) = (Shelves::of(&from), Shelves::of(&to));
         let why = |unit: &str, kept: &[&Kept]| -> Result<Option<String>, Failure> {
             for kept in kept {
@@ -175,11 +177,19 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
                     return Ok(Some(why.into()));
                 }
             }
+            if shelves(&from, unit)?.iter().any(|shelf| {
+                let stays = journal.whole && shelf.of_vault();
+                !stays && kept.iter().all(|k| k.shelf != *shelf)
+            }) {
+                let why =
+                    "more of it is new since it was copied: run the move again to copy that too";
+                return Ok(Some(why.into()));
+            }
             Ok(unit
                 .strip_prefix("bot:")
                 .and_then(|name| working(&from, name)))
         };
-        let sorted = Sorted::of(units(&journal, |_| true), why, on_it(&from)?)?;
+        let sorted = Sorted::of(units(&journal, goes), why, on_it(&from)?)?;
         sorted.remove(&from, |kept| kept.was.clone())?;
         sorted.say(&from);
         let said = json!({"move": id, "removed": sorted.units, "stays": sorted.stays});
@@ -189,6 +199,16 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
         }
         Ok(said)
     })
+}
+
+/// What of `unit` is in `side` now, where a unit can grow.
+fn shelves(side: &Side, unit: &str) -> Result<Vec<Shelf>, Failure> {
+    match unit.split_once(':') {
+        Some(("session", id)) => Ok(super::sessions::shelves(side, id)),
+        Some(("bot", name)) => super::bots::shelves(side, name),
+        Some(("tasks", graph)) => super::rest::graph(side, graph),
+        _ => Ok(Vec::new()),
+    }
 }
 
 /// Why the bot `name` is not to be removed: a session of it runs.
