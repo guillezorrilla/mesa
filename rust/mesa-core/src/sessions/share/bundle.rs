@@ -102,6 +102,7 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         "version": VERSION,
         "title": clean.cut(&title),
         "project": clean.text(project),
+        "repository": repository(call, text("project"), &clean),
         "agent": text("agent"),
         "model": model,
         "startedAt": text("startedAt"),
@@ -117,6 +118,14 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         warning,
         all_turns: self::turns(&all),
     })
+}
+
+/// The address of `project`'s repository, when it has one and no key is in it.
+fn repository(call: &Call, project: Option<&str>, clean: &Cleaner) -> Option<String> {
+    let registry = crate::profile::context::path_of(call, "registry");
+    let registry = crate::projects::registry::registry(Path::new(&registry))?;
+    let entry = registry.iter().find(|e| e["name"].as_str() == project)?;
+    crate::git::remote::address(entry["path"].as_str()?).filter(|a| clean.text(a) == *a)
 }
 
 /// One chat item as a share has it: who said what and when, or a run of steps by their lines and the
@@ -248,6 +257,7 @@ fn schema() -> S {
         ("version", Any),
         ("title", text()),
         ("project", text()),
+        ("repository", opt(or_null(text()))),
         ("agent", or_null(text())),
         ("model", or_null(text())),
         ("startedAt", or_null(text())),
@@ -274,6 +284,10 @@ pub(super) fn read(plain: &[u8]) -> Result<Value, Failure> {
     let mut bundle = parse(&schema(), Some(&value))
         .flatten()
         .ok_or_else(broken)?;
+    // An address is only ever one Mesa could have written.
+    let address = bundle["repository"].as_str();
+    let address = address.filter(|a| crate::git::remote::is_address(a));
+    bundle["repository"] = json!(address);
     let messages = bundle["messages"].as_array().map_or(&[][..], Vec::as_slice);
     bundle["turns"] = json!(turns(messages));
     if bundle["diff"].is_object() {
@@ -412,6 +426,15 @@ mod tests {
         let read = read_it(&bundle).unwrap();
         assert_eq!(read["turns"], 1);
         assert!(read.get("hook").is_none() && read["messages"][0].get("run").is_none());
+        assert!(read["repository"].is_null());
+        for (given, kept) in [
+            (json!("git.example.com/tide/cove"), true),
+            (json!("ada:key@git.example.com/tide/cove"), false),
+        ] {
+            bundle["repository"] = given.clone();
+            let read = read_it(&bundle).unwrap()["repository"].clone();
+            assert_eq!(read, if kept { given } else { Value::Null });
+        }
         bundle["messages"][0]["from"] = json!("system");
         assert!(read_it(&bundle).is_err());
         bundle["version"] = json!(2);

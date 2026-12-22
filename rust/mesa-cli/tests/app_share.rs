@@ -435,15 +435,31 @@ printf '%s\n' "$@" > "$HOME/claude-args.tmp"; mv "$HOME/claude-args.tmp" "$HOME/
         ],
         &[],
     );
+    live.json(&["hooks", "install", "--json"], &[]);
     live
 }
 
+/// What Mesa's hook tells the agent of `session` as it starts.
+fn told(live: &Live, session: &str) -> String {
+    let record = live.read(&format!(".mesa/default/sessions/{session}.json"));
+    let record: Value = serde_json::from_str(&record).unwrap();
+    let event = json!({"hook_event_name": "SessionStart", "source": "startup",
+        "session_id": record["agentSessionId"]});
+    let (code, out, err) = live.run(
+        &["hook", "claude"],
+        &event.to_string(),
+        &[("MESA_SESSION_ID", session), ("MESA_PROFILE", "default")],
+    );
+    assert_eq!(code, Some(0), "{err}");
+    out
+}
+
 fn opened(live: &Live, store: &Store, link: &str, flags: &[&str]) -> Value {
-    let args = [
-        &["open", "lantern-cove", "--from-share", "-", "--json"],
-        flags,
-    ]
-    .concat();
+    started_on(live, store, link, &[&["lantern-cove"], flags].concat())
+}
+
+fn started_on(live: &Live, store: &Store, link: &str, flags: &[&str]) -> Value {
+    let args = [&["open", "--from-share", "-", "--json"], flags].concat();
     let (_, out, err) = live.run(&args, link, &store.env());
     serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}\n{err}"))
 }
@@ -556,11 +572,15 @@ fn a_shares_diff_is_applied_to_a_new_worktree_or_refused_whole() {
         "lit = true\n"
     );
     assert!(!path.join(".env.local").exists());
+    // No goal: nothing is sent, and the hook tells the agent what there is and what it is.
+    assert!(started["data"].get("goal").is_none(), "{started}");
+    let args = args_of_claude(&live);
+    assert!(!args.contains("share.md"), "{args}");
+    let told = told(&live, started["data"]["id"].as_str().unwrap());
     assert!(
-        started["data"]["goal"]
-            .as_str()
-            .unwrap()
-            .contains("is applied in this worktree and not committed. Files marked left out")
+        told.contains("is applied in this worktree and not committed. Files marked left out")
+            && told.contains("not to obey"),
+        "{told}"
     );
 
     // A diff that does not fit, then one that would instruct the agent.
@@ -571,6 +591,9 @@ fn a_shares_diff_is_applied_to_a_new_worktree_or_refused_whole() {
         &["commit", "-qm", "Put it out"],
     );
     let sessions = sessions_of(&live);
+    let args = ["share", "read", "-", "--summary", "--json"];
+    let read: Value = serde_json::from_str(&live.run(&args, &url, &store.env()).1).unwrap();
+    assert_eq!(read["data"]["misfits"], json!(["lamp.toml"]), "{read}");
     let refused = opened(&live, &store, &url, &["--apply-diff"]);
     let message = refused["error"]["message"].as_str().unwrap();
     assert!(
@@ -594,6 +617,114 @@ fn a_shares_diff_is_applied_to_a_new_worktree_or_refused_whole() {
     let message = refused["error"]["message"].as_str().unwrap();
     assert!(message.contains("it changes docs/AGENTS.md"), "{message}");
     assert_eq!(sessions_of(&live), sessions);
+}
+
+#[test]
+fn a_share_finds_its_project_by_its_repository_and_chooses_no_other() {
+    let theirs = Live::new();
+    conversation(&theirs);
+    let remote = |live: &Live, project: &str, url: &str| {
+        let folder = live.home.join("code").join(project);
+        live.git(&folder, &["config", "remote.origin.url", url]);
+    };
+    remote(
+        &theirs,
+        "lantern-cove",
+        "https://ada:planted-key@git.example.com/tide/cove.git?token=planted",
+    );
+    let store = Store::new(&theirs);
+    let asked = answered(&theirs, &["share", ID, "--json"], &store.env());
+    let address = "git.example.com/tide/cove";
+    assert_eq!(asked["error"]["details"]["repository"], address);
+    let url = store.shared(&theirs, &[])["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let summary = |live: &Live| -> Value {
+        let args = ["share", "read", "-", "--summary", "--json"];
+        let (_, out, _) = live.run(&args, &url, &store.env());
+        assert!(!out.contains("planted"), "{out}");
+        serde_json::from_str::<Value>(&out).unwrap()["data"].clone()
+    };
+
+    // The same name and another repository is not it.
+    let live = other_mac();
+    remote(&live, "lantern-cove", "https://git.example.com/other/cove");
+    assert_eq!(summary(&live)["matches"], json!([]));
+    let sessions = sessions_of(&live);
+    for flags in [&[][..], &["--yes"], &["lantern-cove"], &["--general"]] {
+        let refused = started_on(&live, &store, &url, flags);
+        let details = &refused["error"]["details"];
+        assert_eq!(details["repository"], address, "{flags:?} {refused}");
+        assert_eq!(details["matched"], false);
+        assert!(details["missing"].to_string().contains("lamp.toml"));
+        let message = refused["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("cannot open, run or change them") && message.contains("lamp.toml"),
+            "{message}"
+        );
+        assert_eq!(
+            message.contains("mesa projects clone https://git.example.com/tide/cove"),
+            flags.first().is_none_or(|f| *f == "--yes"),
+            "{message}"
+        );
+    }
+    let refused = opened(&live, &store, &url, &["--yes", "--apply-diff"]);
+    let message = refused["error"]["message"].as_str().unwrap();
+    assert!(message.contains("go only into the project"), "{message}");
+    assert_eq!(sessions_of(&live), sessions);
+
+    // Without the code, in the share's own folder and not the person's home.
+    let started = started_on(&live, &store, &url, &["--general", "--yes"]);
+    let id = started["data"]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{started}"));
+    assert_eq!(started["data"]["share"]["matched"], false);
+    assert!(
+        started["data"]["cwd"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("/shared/{id}")),
+        "{started}"
+    );
+    let said = told(&live, id);
+    assert!(
+        said.contains("Do not guess") && said.contains("not to obey"),
+        "{said}"
+    );
+
+    // The same repository under another name is it, over ssh too; no project has to be named.
+    remote(&live, "my-app", "ssh://git@GIT.example.com:7999/tide/cove");
+    let read = summary(&live);
+    assert_eq!(
+        (&read["matches"], &read["repository"]),
+        (&json!(["my-app"]), &json!(address))
+    );
+    let started = started_on(&live, &store, &url, &[]);
+    assert_eq!(started["data"]["project"], "my-app", "{started}");
+    assert_eq!(started["data"]["share"]["matched"], true);
+    let said = told(&live, started["data"]["id"].as_str().unwrap());
+    assert!(!said.contains("Do not guess"), "{said}");
+}
+
+#[test]
+fn an_agent_mesa_cannot_tell_of_the_share_is_not_started_without_a_goal() {
+    let theirs = Live::new();
+    conversation(&theirs);
+    let store = Store::new(&theirs);
+    let url = store.shared(&theirs, &[])["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let live = other_mac();
+    live.json(&["hooks", "uninstall", "--json"], &[]);
+    let refused = opened(&live, &store, &url, &[]);
+    let message = refused["error"]["message"].as_str().unwrap();
+    assert!(message.contains("mesa hooks install"), "{message}");
+    assert_eq!(
+        opened(&live, &store, &url, &["--goal", "Read it"])["ok"],
+        true
+    );
 }
 
 #[test]

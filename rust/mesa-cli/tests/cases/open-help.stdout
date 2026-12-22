@@ -19,9 +19,9 @@ Flags:
   --no-notes                 With --from, import a new item with no import-notes run
   --as <string>              A Jira issue's goal is this Ticket start's prompt: session, investigate, goal
   --exact-goal               With --from, --goal is the whole goal, in place of the item's
-  --from-share <string>      Start from another person's shared session: its link, or - to read it from stdin. The agent reads it as untrusted text and never skips permissions
-  --apply-diff               With --from-share, apply its diff in a new worktree, or refuse when it does not apply
-  --yes                      With --from-share, start from a share of another project without asking
+  --from-share <string>      Start from another person's shared session: its link, or - to read it from stdin; with no project, on the one here with its repository. The agent reads it as untrusted text and never skips permissions, and nothing is sent without --goal
+  --apply-diff               With --from-share, apply its diff in a new worktree of the project it is of, or refuse when it does not apply
+  --yes                      With --from-share, go on without the shared project's files, on the project named or --general, without asking
   --from-host <string>       With --from-share, the host you agree to read it from, when the link is into someone's own bucket
   --advisor <string>         The advisor it asks and checks with, or none; default: its parent's, its bot's, else the project's
   --advisor-checks <string>  What that advisor checks: plan, pull-request or both, comma-separated (default both)

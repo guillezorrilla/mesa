@@ -333,11 +333,14 @@ fn answered(
     call: &Call,
     natural: bool,
     o: &Open,
-    record: Record,
+    mut record: Record,
     agent_reads: bool,
     receipt: Value,
     warning: Option<String>,
 ) -> ExitCode {
+    if let Some(share) = &o.share {
+        record.insert("share".into(), share.data.clone());
+    }
     if o.worker && !call.values.given("full") {
         let (data, text) = worker_receipt(&record, None, &[("warning", warning)]);
         return say_data(call.json, &data, &text);
@@ -647,6 +650,16 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     let sandboxed = shared || (brief && bot.is_some());
     if let Some(g) = goal.as_mut().filter(|_| sandboxed && agent == "codex") {
         g.push_str(&format!("\n\n{}", permission_modes::CODEX_SANDBOX_NOTE));
+    }
+    // With no goal to say it in, the agent hears of the share from Mesa's hook alone.
+    if o.share.is_some()
+        && goal.is_none()
+        && let Some(why) = crate::sessions::show::untold(&agent, Path::new(&ctx.home), &ctx.me)
+    {
+        let message = format!(
+            "{agent} would not be told of the share, as Mesa's hook tells it. {why}, or pass --goal"
+        );
+        return refuse("agent_unavailable", &message);
     }
     let plan = o.mode == Some("plan");
     if plan && !agents::supports(&agent, "plan") {

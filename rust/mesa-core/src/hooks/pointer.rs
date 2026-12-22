@@ -64,6 +64,10 @@ pub(crate) fn started_pointer(
     let profile = crate::profile::context::current(call);
     let mut said = pointer(started, &profile, cwd, decisions, guidelines);
     let id = started["id"].as_str()?;
+    if let Some(told) = crate::sessions::share::start::told(call, id) {
+        said.push('\n');
+        said.push_str(&told);
+    }
     let link = crate::bots::crew::Crew::load(call)
         .and_then(|crew| crate::bots::advisor::link::of_session(call, &crew, id));
     if let Ok(Some(link)) = link {

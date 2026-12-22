@@ -9,6 +9,7 @@ use std::process::ExitCode;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, usage_error};
+use crate::sessions::record::store::GENERAL_PROJECT;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -118,7 +119,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else if given("checkout") && (worktree || given("branch") || extra || general || set("after"))
     {
         Some("--checkout cannot use --worktree, --branch, --with, --general, or --after".into())
-    } else if project.is_some() == general {
+    } else if project.is_some() == general && (general || !given("from-share")) {
         Some("pass a project or --general, not both".into())
     } else if extra && (general || terminal) {
         Some(
@@ -192,14 +193,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
     }
     // A share's text is fetched before anything of the start is made; its key goes no further.
-    let share = match crate::sessions::share::start::given(call, project.unwrap_or_default()) {
+    let asked = project.or(general.then_some(GENERAL_PROJECT));
+    let share = match crate::sessions::share::start::given(call, asked) {
         Ok(share) => share,
         Err(failure) => return Some(failure.answer(json)),
     };
     let goal = match &share {
-        Some(share) => Some(share.goal(goal.as_deref())),
+        Some(share) => goal.map(|own| share.goal(&own)),
         None => goal,
     };
+    let own = share.as_ref().map(|share| share.project.clone());
+    let general = general || own.as_deref() == Some(GENERAL_PROJECT);
+    let project = project.or(own.as_deref()).filter(|_| !general);
+    if share.is_some() && general && (worktree || given("branch") || given("checkout")) {
+        return Some(usage_error(json, "a General session has no worktree"));
+    }
     // The recorded action: openDeps() opens the profile first.
     let config = match crate::profile::config::open(call)? {
         Ok(config) => config,
@@ -345,19 +353,14 @@ fn share_refusal(call: &Call) -> Option<&'static str> {
             .any(given)
             .then_some("--apply-diff, --yes and --from-host need --from-share");
     }
-    let others = [
-        "from",
-        "general",
-        "terminal",
-        "after",
-        "parent",
-        "with",
-        "background",
-    ];
-    if call.one("project").is_none() || others.iter().any(given) {
+    let others = ["from", "terminal", "after", "parent", "with", "background"];
+    if others.iter().any(given) {
         return Some(
-            "--from-share needs a project, and cannot use --from, --general, --terminal, --after, --parent, --with or --background",
+            "--from-share cannot use --from, --terminal, --after, --parent, --with or --background",
         );
+    }
+    if given(&"apply-diff") && given(&"general") {
+        return Some("--apply-diff needs the project the share is of, not --general");
     }
     (given(&"apply-diff") && given(&"checkout"))
         .then_some("--apply-diff needs a new worktree, so no --checkout")

@@ -96,23 +96,11 @@ pub fn provider_of(remote: &str) -> Option<(&'static str, String)> {
         {
             return None;
         }
-        alias => {
-            // shortcut: an ssh past 5 s or not UTF-8 reads as no host, as a failed run does.
-            let config =
-                crate::shared::process::run("ssh", &["-G", "--", alias], 5).filter(|r| r.ok);
-            let host = config.and_then(|c| {
-                c.stdout
-                    .split('\n')
-                    .find_map(|l| l.strip_prefix("hostname "))
-                    .filter(|h| !h.is_empty() && !h.contains(char::is_whitespace))
-                    .map(str::to_lowercase)
-            });
-            match host.as_deref() {
-                Some("github.com") => "github",
-                Some("bitbucket.org" | "ssh.bitbucket.org") => "bitbucket",
-                _ => return None,
-            }
-        }
+        alias => match crate::git::remote::ssh_host(alias).as_deref() {
+            Some("github.com") => "github",
+            Some("bitbucket.org" | "ssh.bitbucket.org") => "bitbucket",
+            _ => return None,
+        },
     };
     Some((provider, repo))
 }

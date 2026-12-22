@@ -92,8 +92,8 @@ fn odd_mode(patch: &str) -> bool {
     })
 }
 
-/// Why `patch` cannot go into the checkout at `path`, when it cannot.
-pub(crate) fn check(path: &str, patch: &str) -> Result<(), String> {
+/// Why `patch` may not go into the checkout at `path`, whether it fits there or not.
+fn safe(path: &str, patch: &str) -> Result<(), String> {
     let link = || Err("it makes or changes a symbolic link or a submodule".to_owned());
     if odd_mode(patch) {
         return link();
@@ -113,7 +113,49 @@ pub(crate) fn check(path: &str, patch: &str) -> Result<(), String> {
             return link();
         }
     }
+    Ok(())
+}
+
+/// Why `patch` cannot go into the checkout at `path`, when it cannot.
+pub(crate) fn check(path: &str, patch: &str) -> Result<(), String> {
+    safe(path, patch)?;
     git_apply(path, patch, &["--check"]).map(drop)
+}
+
+/// The files of `patch` that are different at `commit` of the repository at `path`, so that it does not
+/// fit there; `Err` when it may not go in at all. Read in an index of its own: no checkout changes.
+pub(crate) fn misfits(path: &str, commit: &str, patch: &str) -> Result<Vec<String>, String> {
+    safe(path, patch)?;
+    let name = crate::shared::state::uuid().ok_or("this Mac gave no random bytes")?;
+    let index = std::env::temp_dir().join(format!("mesa-index-{name}"));
+    let env = [("GIT_INDEX_FILE", index.to_str().unwrap_or_default())];
+    let git = |args: &[&str], input: &str| -> Result<(), String> {
+        let args = [&["-C", path], args].concat();
+        let ran = crate::shared::process::run_input_env("git", &args, 60, input.as_bytes(), &env);
+        let ran = ran.ok_or("git did not answer within 60 s")?;
+        match ran.ok {
+            true => Ok(()),
+            false => Err(ran.detail().unwrap_or_default().to_owned()),
+        }
+    };
+    let fits = |patch: &str| git(&["apply", "--cached", "--check", "-"], patch);
+    let read = || {
+        git(&["read-tree", commit], "")?;
+        let Err(why) = fits(patch) else {
+            return Ok(Vec::new());
+        };
+        let parts = crate::phone::changes::patch_files(patch).into_iter();
+        let parts = parts.map(|part| part.lines.join("\n") + "\n");
+        let bad: Vec<String> = parts
+            .filter(|part| fits(part).is_err())
+            .flat_map(|part| changed(&part).unwrap_or_default())
+            .map(|(path, _, _)| path)
+            .collect();
+        if bad.is_empty() { Err(why) } else { Ok(bad) }
+    };
+    let found = read();
+    let _ = std::fs::remove_file(&index);
+    found
 }
 
 /// `patch` applied, unstaged, to the checkout at `path`, checked again: its setup ran since.
@@ -178,6 +220,27 @@ mod tests {
         assert_eq!(check(at, plain), Ok(()));
         // The files a person is shown are git's reading, with or without a `diff --git` line.
         assert_eq!(changed(plain), Some(vec![("cove.rs".to_owned(), 1, 0)]));
+        // Against a commit, whatever the checkout has now.
+        let git = |args: &[&str]| {
+            let who = [
+                "-C",
+                at,
+                "-c",
+                "user.name=Ada",
+                "-c",
+                "user.email=ada@example.com",
+            ];
+            let ran = crate::shared::process::run("git", &[&who, args].concat(), 5);
+            assert!(ran.unwrap().ok, "{args:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["add", "cove.rs"]);
+        git(&["commit", "-qm", "Tide"]);
+        std::fs::write(root.join("cove.rs"), "ebb\n").unwrap();
+        let two = "diff --git a/cove.rs b/cove.rs\n--- a/cove.rs\n+++ b/cove.rs\n@@ -1 +1,2 @@\n tide\n+lamp\ndiff --git a/reef.rs b/reef.rs\n--- a/reef.rs\n+++ b/reef.rs\n@@ -1 +1 @@\n-old\n+new\n";
+        assert_eq!(misfits(at, "HEAD", plain), Ok(vec![]));
+        assert_eq!(misfits(at, "HEAD", two), Ok(vec!["reef.rs".to_owned()]));
+        assert!(misfits(at, "HEAD", moved).is_err());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

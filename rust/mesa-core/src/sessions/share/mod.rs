@@ -11,6 +11,7 @@ pub(crate) mod own;
 mod own_test;
 mod place;
 mod publish;
+mod reader;
 mod seal;
 mod sigv4;
 pub(crate) mod start;

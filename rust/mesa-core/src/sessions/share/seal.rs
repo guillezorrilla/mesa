@@ -78,7 +78,10 @@ pub(crate) fn seal(key: &Key, plain: &[u8]) -> Result<Vec<u8>, Failure> {
 
 /// What `sealed` holds; refused for another key, a changed byte, or more than UNPACKED_MAX.
 pub(crate) fn open(key: &Key, sealed: &[u8]) -> Result<Vec<u8>, Failure> {
-    let shut = || Failure::usage("this share does not open: the key is wrong, or it was changed");
+    let shut = || {
+        Failure::usage("this share does not open: the key is wrong, or it was changed")
+            .with(serde_json::json!({"reason": "wrong_key"}))
+    };
     let (nonce, packed) = sealed.split_first_chunk().ok_or_else(shut)?;
     let mut packed = packed.to_vec();
     let packed = key

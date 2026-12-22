@@ -64,14 +64,20 @@ impl Sealed {
             1 => "1 key in it was replaced by ***".to_owned(),
             n => format!("{n} keys in it were replaced by ***"),
         };
+        let address = self.made.bundle["repository"].as_str();
+        let named = address.map_or(String::new(), |a| {
+            format!("\nIt names its repository, {a}, so that a reader's Mesa finds the project")
+        });
         let warning = self.made.warning.as_ref();
-        warning.map_or(keys.clone(), |w| format!("{keys}\nwarning: {w}"))
+        let warning = warning.map_or(String::new(), |w| format!("\nwarning: {w}"));
+        format!("{keys}{named}{warning}")
     }
 
     /// The same for `--json`.
     pub(super) fn data(&self) -> Value {
         let (added, removed) = bundle::lines(&self.made.bundle);
-        let mut data = json!({"title": self.made.bundle["title"], "bytes": self.bytes.len(),
+        let mut data = json!({"title": self.made.bundle["title"],
+            "repository": self.made.bundle["repository"], "bytes": self.bytes.len(),
             "turns": self.turns(), "allTurns": self.made.all_turns,
             "steps": bundle::steps(&self.made.bundle), "files": self.files(),
             "added": added, "removed": removed, "replaced": self.made.replaced});
@@ -231,15 +237,27 @@ fn share(call: &Call) -> Result<ExitCode, ExitCode> {
 fn read(call: &Call) -> Result<ExitCode, ExitCode> {
     let bundle = opened(call).map_err(|failure| failure.answer(call.json))?;
     if call.values.given("summary") {
-        let said = bundle::summary(&bundle);
+        let mut said = bundle::summary(&bundle);
+        let here = super::reader::summary(call, &bundle);
+        let here = here.map_err(|failure| failure.answer(call.json))?;
+        for (key, value) in here.as_object().into_iter().flatten() {
+            said[key] = value.clone();
+        }
         let text = |k: &str| said[k].as_str().unwrap_or("unknown").to_owned();
         let files = bundle::files(&bundle);
         let line = format!(
-            "{}\n{}, {}: {} turns, {files} files",
+            "{}\n{}, {}: {} turns, {files} files\n{}",
             text("title"),
             text("project"),
             text("agent"),
-            said["turns"]
+            said["turns"],
+            match said["matches"][0].as_str() {
+                Some(own) => format!(
+                    "Its project here is {}",
+                    crate::sessions::record::store::project_label(own)
+                ),
+                None => "This Mac does not have its project".to_owned(),
+            }
         );
         return Ok(say_data(call.json, &said, &line));
     }

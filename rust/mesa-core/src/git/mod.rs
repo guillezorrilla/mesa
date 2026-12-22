@@ -9,6 +9,7 @@ pub mod hook_fix;
 pub mod insight;
 pub mod pull_requests;
 pub mod recipes;
+pub mod remote;
 pub mod resolve;
 pub mod stash;
 pub mod sync;

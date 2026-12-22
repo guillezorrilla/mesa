@@ -34,11 +34,8 @@ function shut(title, detail) {
   page.replaceChildren(el('main', { class: 'notice', role: 'alert' }, said));
 }
 
-/** The project's name when a shell reads it as one word, else a word to replace. */
-const project = (name) => (/^\w[\w.-]{0,63}$/.test(name) ? name : 'your-project');
-
-function continueView(share, bundle) {
-  const command = `mesa open ${project(bundle.project)} --from-share "${share.page}"`;
+function continueView(share) {
+  const command = `mesa open --from-share "${share.page}"`;
   const auto = el('input', { type: 'checkbox', checked: byItself() });
   auto.addEventListener('change', () => setByItself(auto.checked));
   const again = { type: 'button', class: 'btn', on: { click: () => hand(share.app) } };
@@ -49,7 +46,7 @@ function continueView(share, bundle) {
     el(
       'p',
       {},
-      'Starts a new session on your Mac that has read this one. Nothing goes back to the person who shared it.',
+      'Opens a new session on your Mac with this one as its context, in your copy of its project if you have one. Nothing goes back to the person who shared it.',
     ),
     el(
       'div',
@@ -142,7 +139,7 @@ function draw(share, bundle, expires) {
       tabList(views),
     ),
     ...views.map((v) => v.panel),
-    continueView(share, bundle),
+    continueView(share),
   );
   continues.hidden = false;
   continues.onclick = () => {

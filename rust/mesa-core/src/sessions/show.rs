@@ -69,6 +69,12 @@ fn instructions(agent: &str, hooks: &Result<Value, String>) -> Value {
     }
 }
 
+/// Why Mesa cannot tell a new session of `agent` anything as it starts, when it cannot.
+pub(crate) fn untold(agent: &str, home: &Path, me: &[String]) -> Option<String> {
+    let said = instructions(agent, &hooks(agent, home, me)?);
+    (said["state"] != "configured").then(|| said["reason"].as_str().unwrap_or_default().to_owned())
+}
+
 /// `decisionStatus`: the decision tool and automatic advice, each with when it was last seen.
 fn decisions(
     r: &Value,

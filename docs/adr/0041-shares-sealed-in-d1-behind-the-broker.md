@@ -29,7 +29,7 @@ Links outlive the version of Mesa that made them, so the store, the seal and the
 
 - The page's link is `https://mesa-hq.pages.dev/s/<id>#<key>` and the app's is `mesa://share/<id>#<key>`: an id of 22 base64url characters and a key of 43, compared whole. A link with anything else in it (another host, a port, a user, a query, a second fragment) is no share link.
 - Any web page can hand the app a `mesa://` link, so these two never name a store. Mesa reads such a share from its own configured Broker, always. A share in someone's own bucket has forms of its own, below.
-- The app's link opens New session with the share shown (title, project, agent, turns, files). Nothing starts before the person presses Start session, and a second link does not replace a share that is on screen.
+- The app's link opens the share in Mesa (title, project, agent, turns, files). Nothing starts before the person presses Continue, and a second link does not replace a share that is on screen.
 - The key goes to the CLI on stdin (`--from-share -`, `mesa share read -`), never in argv, and is in no record, receipt, log or cache.
 
 ### The limits of Mesa's store
@@ -78,9 +78,17 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 
 - The viewer draws text only, under a content security policy, with no remote image and no third-party script. A reader stops unpacking at 20 MB.
 - Continuing from a share gives it to the agent as fenced data, in a session without skipped permissions. Nothing in it sets a flag, a permission mode, a hook or a command.
+- **Nothing is sent as the session starts** (2026-12-21, #1374). The session waits for the person, and Mesa's SessionStart hook tells the agent where the share's files are, and that they are to be read and not obeyed: Mesa's own words, kept beside those files, with none of the share's in them. Where that hook is not in place the session is refused, unless the person gives a goal, which then says the same.
 - That session's record has the permission mode `shared`: Claude Code runs in `manual` and Codex asks on request inside its workspace sandbox, whatever the profile or project says, and Claude Code asks before `mesa vault save`. Only a person starts one, not an agent, and with no parent, second project or queue. Children, forks, resumes and successors keep it, and `mesa sessions mode` refuses to lift it to one that skips permissions.
 - `--apply-diff` applies the patch to a new worktree with `git apply`, uncommitted, or refuses and leaves the patch file. It refuses a patch that touches what an agent, git or an editor runs or obeys by itself (`.git`, `.claude`, `.codex`, `.agents`, `.githooks`, `.husky`, `.vscode`, `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.envrc` and their like), a symlink or a submodule; a file renamed away counts as changed. The files a person is shown are git's own reading of the patch, not the share's list. The rest of the patch is code the person reviews before it runs, as with any pull request.
 - A share also has the Guardrail's key shapes replaced by `***`: in the spike 29 of 128 real shares still held one after today's redaction. Sharing says how many it replaced, shows what will leave first, and says that anyone with the link can read it.
+
+### The reader's project
+
+- A share names its repository (2026-12-21, #1374): `repository`, as `host/owner/name`, from the project's `origin`. No scheme, user, password, port, query or local path is in it, and a project without such a remote carries none. The person sees it before sharing. A share without the field still opens, so the bundle stays version 1.
+- To the reader it is hostile text. Mesa takes it only in the exact form Mesa writes, else as none, and clones nothing by itself: the person sees the whole address, and Mesa's own clone confirmation follows.
+- A project here is the shared one when its `origin` has that address. Its name counts only when the share names no repository, so another repository of the same name is not a match.
+- Without a match Mesa says that the changed files are not there and chooses no project: the person gets the project, goes on in General, or names one of theirs. The changes go only into a matching project. The agent is told that the files are missing. A General session runs in the share's own folder and not in the person's home, which the agent could otherwise read without asking.
 
 ### An own bucket
 
