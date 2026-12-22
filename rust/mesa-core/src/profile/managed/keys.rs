@@ -161,11 +161,19 @@ fn only() -> Vec<(&'static str, S)> {
         ("signIn.port", int(1024.0, 65535.0)),
         (
             "audit.sink",
+            // A bucket's own kind is its sink's.
             Union(vec![
-                obj(vec![("dir", AbsPath)]),
-                obj(vec![("url", https()), ("tokenKey", filled(200))]),
+                obj(vec![("kind", opt(Enum(&["folder"]))), ("dir", AbsPath)]),
+                obj(vec![
+                    ("kind", opt(Enum(&["https", "splunk", "datadog"]))),
+                    ("url", https()),
+                    ("tokenKey", filled(200)),
+                ]),
+                crate::profile::config::bucket_shape(),
             ]),
         ),
+        // What the company calls this Mac.
+        ("audit.mac", name()),
         ("audit.profiles", names()),
         ("audit.projects", names()),
     ]
@@ -251,6 +259,22 @@ pub(super) fn sorted(tree: Map<String, Value>) -> Result<Managed, String> {
 
 /// What a single key's check does not see.
 fn together(managed: &Managed) -> Result<(), String> {
+    let is = |key: &str, value: Value| managed.profile(key) == Some(&value);
+    if is("agents.codex.bypass", json!(false))
+        && is("agents.codex.sandbox", json!("danger-full-access"))
+    {
+        return Err(
+            "agents.codex.bypass false allows no agents.codex.sandbox danger-full-access".into(),
+        );
+    }
+    if is("agents.claude.skipPermissions", json!(false))
+        && is("run.permissionMode", json!("bypassPermissions"))
+    {
+        return Err(
+            "agents.claude.skipPermissions false allows no run.permissionMode bypassPermissions"
+                .into(),
+        );
+    }
     let set = |key: &str| !managed.only(key).is_null();
     let need = |given: bool, key: &str, why: &str| match given && !set(key) {
         true => Err(format!("{why} needs {key}")),

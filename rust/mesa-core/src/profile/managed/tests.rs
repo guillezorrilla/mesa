@@ -209,6 +209,48 @@ fn keys_that_need_another_say_so() {
 }
 
 #[test]
+fn an_audit_sink_is_of_a_known_kind() {
+    let sink =
+        |sink: Value| json!({"audit": {"profiles": ["work"], "mac": "Tide 4", "sink": sink}});
+    let to =
+        |kind: &str| json!({"kind": kind, "url": "https://log.example/in", "tokenKey": "tide-log"});
+    let bucket = json!({"kind": "s3", "endpoint": "https://s3.example", "bucket": "tide-log", "region": "eu-1", "prefix": "mesa/"});
+    for good in [
+        json!({"dir": "/Volumes/log"}),
+        json!({"kind": "folder", "dir": "/Volumes/log"}),
+        json!({"url": "https://log.example/in", "tokenKey": "tide-log"}),
+        to("https"),
+        to("splunk"),
+        to("datadog"),
+        bucket.clone(),
+    ] {
+        assert_eq!(sorted(sink(good)).err(), None);
+    }
+    let mut keyed = bucket;
+    keyed["secretAccessKey"] = json!("k");
+    for wrong in [
+        to("folder"),
+        to("syslog"),
+        json!({"kind": "splunk", "dir": "/Volumes/log"}),
+        json!({"url": "http://log.example", "tokenKey": "k"}),
+        json!({"url": "https://log.example"}),
+        keyed,
+    ] {
+        assert!(why(sink(wrong)).starts_with("audit.sink"));
+    }
+    let bare = json!({"audit": {"sink": {"dir": "/Volumes/log"}}});
+    assert_eq!(why(bare), "audit.sink needs audit.profiles");
+}
+
+#[test]
+fn what_turns_the_checks_off_does_not_stand_beside_a_no() {
+    let codex = json!({"agents": {"codex": {"bypass": false, "sandbox": "danger-full-access"}}});
+    assert!(why(codex).contains("danger-full-access"));
+    let claude = json!({"agents": {"claude": {"skipPermissions": false}}, "run": {"permissionMode": "bypassPermissions"}});
+    assert!(why(claude).contains("bypassPermissions"));
+}
+
+#[test]
 fn a_secret_is_never_said() {
     let secret = "tide-secret";
     let sign_in = |more: Value| {

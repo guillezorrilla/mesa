@@ -235,6 +235,14 @@ fn start(
     if let Some(why) = crate::sessions::start::open::probe(&agent) {
         return Some(Err(why));
     }
+    let mode = ctx.config["run"]["permissionMode"].as_str();
+    if agent == "claude"
+        && !TEXT_ONLY.contains(&skill)
+        && skill != "cloud-logs"
+        && let Err(refused) = crate::profile::managed::rules::mode(&agent, mode.unwrap_or_default())
+    {
+        return Some(Err(refused));
+    }
     let secrets = crate::decisions::guardrail::secrets(Some(&ctx.config))?;
     let given = match &about {
         _ if input.input.is_some() => input.input.clone(),
@@ -657,15 +665,21 @@ fn headless(
     };
     let prompt_word = shell_word(prompt);
     match agent {
-        "codex" => format!(
-            "{env}codex exec --json -C {} -c approval_policy=never -c sandbox_mode={} {prompt_word}",
-            shell_word(folder),
-            if text_only {
-                "read-only"
-            } else {
-                "workspace-write"
-            }
-        ),
+        "codex" => {
+            let managed = |key: &str| crate::profile::managed::rules::value(key);
+            let policy = managed("agents.codex.approvalPolicy");
+            // A run that only writes text needs no more, whatever the company allows.
+            let sandbox = managed("agents.codex.sandbox").filter(|_| !text_only);
+            format!(
+                "{env}codex exec --json -C {} -c approval_policy={} -c sandbox_mode={} {prompt_word}",
+                shell_word(folder),
+                policy.as_deref().unwrap_or("never"),
+                sandbox.as_deref().unwrap_or(match text_only {
+                    true => "read-only",
+                    false => "workspace-write",
+                })
+            )
+        }
         "antigravity" => format!(
             "{env}agy --log-file {} --print {prompt_word} --output-format json",
             shell_word(&format!("{}/{id}.agy.log", ctx.logs))

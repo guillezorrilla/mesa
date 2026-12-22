@@ -132,7 +132,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
                 return Some(Err(("queued", message)));
             }
             if let Ok(vault) = &vault {
-                let blocked = failure.code == "guardrail_blocked";
+                let blocked = ["guardrail_blocked", "managed_blocked"].contains(&failure.code);
                 let status = if blocked { "blocked" } else { "failed" };
                 let error = json!({"error": {"code": failure.code, "message": message}});
                 let a = receipt(

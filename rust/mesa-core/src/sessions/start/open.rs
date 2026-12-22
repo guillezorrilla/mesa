@@ -697,6 +697,11 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         let message = "the bot's permissionMode ask keeps codex read-only, so no --with";
         return refuse("usage", message);
     }
+    if !folders.is_empty()
+        && let Err(refused) = crate::profile::managed::rules::more_folders(&agent)
+    {
+        return Some(Opened::Refused(refused));
+    }
     // Every --with checked before the first git write.
     if let (false, Some(primary)) = (o.with.is_empty(), o.project)
         && let Err(code) = crate::sessions::start::additional::check(call, primary, &o.with)?

@@ -26,10 +26,16 @@ pub(super) fn check(call: &Call) -> (Value, bool) {
                 let text = |key: &str| o[key].as_str().unwrap_or_default().to_owned();
                 format!("{}'s {} is not applied", text("project"), text("key"))
             });
-            let hint: Vec<String> = warned.iter().cloned().chain(above).collect();
+            let live = unallowed(call);
+            let running = live.iter().map(|s| {
+                let text = |key: &str| s[key].as_str().unwrap_or_default();
+                format!("session {} goes on: {}", text("session"), text("why"))
+            });
+            let hint: Vec<String> = warned.iter().cloned().chain(above).chain(running).collect();
             let mut row = row(warned.is_empty(), "active", &hint.join("; "));
             row["keys"] = json!(managed.count());
             row["overrides"] = json!(over);
+            row["sessions"] = json!(live);
             (row, false)
         }
     }
@@ -51,6 +57,21 @@ fn overridden(call: &Call, managed: &Managed) -> Vec<Value> {
         }
     }
     found
+}
+
+/// The sessions that go on though their agent could not be started now.
+fn unallowed(call: &Call) -> Vec<Value> {
+    let dir = crate::profile::context::path_of(call, "sessions");
+    let records = crate::sessions::record::store::readable(Path::new(&dir)).unwrap_or_default();
+    let live = records
+        .iter()
+        .filter(|r| !crate::sessions::start::open::is_over(r));
+    let refused = live.filter_map(|r| {
+        let agent = r.get("agent").and_then(Value::as_str)?;
+        let refused = managed::rules::starts(agent).err()?;
+        Some(json!({"session": r.get("id"), "agent": agent, "why": refused.message}))
+    });
+    refused.collect()
 }
 
 /// What holds but does not do what the administrator meant.

@@ -15,6 +15,26 @@ use crate::cli::output::Failure;
 use crate::sessions::share::bucket;
 use crate::shared::schema::*;
 
+/// Where a bucket is, all five or none; its access key is never beside it.
+pub(crate) fn bucket_shape() -> S {
+    obj(vec![
+        ("kind", Enum(&["s3", "gcs"])),
+        (
+            "endpoint",
+            Pattern(bucket::is_endpoint, "must be https:// and a host"),
+        ),
+        (
+            "bucket",
+            Pattern(bucket::is_name, "must be a bucket's name"),
+        ),
+        ("region", Pattern(bucket::is_region, "must be a region")),
+        (
+            "prefix",
+            Pattern(bucket::is_prefix, "must be a folder ending in /"),
+        ),
+    ])
+}
+
 pub const AGENTS: &[&str] = &["claude", "codex", "antigravity"];
 const NOTIFY: &[&str] = &["off", "silent", "sound"];
 pub const TERMINAL_THEMES: &[&str] = &[
@@ -209,22 +229,7 @@ fn shape() -> S {
                 (
                     // Where the person's own store is; its access key is in the Keychain.
                     "bucket",
-                    opt(obj(vec![
-                        ("kind", Enum(&["s3", "gcs"])),
-                        (
-                            "endpoint",
-                            Pattern(bucket::is_endpoint, "must be https:// and a host"),
-                        ),
-                        (
-                            "bucket",
-                            Pattern(bucket::is_name, "must be a bucket's name"),
-                        ),
-                        ("region", Pattern(bucket::is_region, "must be a region")),
-                        (
-                            "prefix",
-                            Pattern(bucket::is_prefix, "must be a folder ending in /"),
-                        ),
-                    ])),
+                    opt(bucket_shape()),
                 ),
             ])),
         ),

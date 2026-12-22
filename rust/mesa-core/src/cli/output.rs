@@ -161,7 +161,12 @@ fn in_sandbox<'a>(code: &str, message: &'a str) -> std::borrow::Cow<'a, str> {
     let sandboxed = std::env::var_os("CODEX_SANDBOX").is_some_and(|name| !name.is_empty());
     let its_own = matches!(
         code,
-        "usage" | "not_found" | "guardrail_blocked" | "needs_approval"
+        "usage"
+            | "not_found"
+            | "guardrail_blocked"
+            | "needs_approval"
+            | "managed_blocked"
+            | "managed_invalid"
     );
     if !sandboxed || its_own {
         return message.into();

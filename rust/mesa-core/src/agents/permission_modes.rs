@@ -86,12 +86,13 @@ pub(crate) fn rank(name: &str) -> usize {
 }
 
 /// The launch defaults of a session whose record has `permission`: that mode in place of the
-/// profile's `agents`, which every other session starts with.
+/// profile's `agents`, which every other session starts with, and what the company manages over both.
 pub(crate) fn session_defaults(agents: &Value, permission: Option<&str>) -> Value {
+    use crate::profile::managed::rules::launched;
     let Some(mode) = permission.and_then(session_mode) else {
-        return agents.clone();
+        return launched(agents.clone(), false);
     };
-    json!({
+    let agents = json!({
         // What it may run unasked follows its mode (agents/command.rs `claude_allow`).
         "mode": mode.name,
         "claude": {"permissionMode": mode.claude},
@@ -100,7 +101,8 @@ pub(crate) fn session_defaults(agents: &Value, permission: Option<&str>) -> Valu
             "sandbox": mode.codex_sandbox,
             "reviewer": mode.codex_reviewer,
         },
-    })
+    });
+    launched(agents, true)
 }
 
 /// What a bot's Codex session is told: its sandbox blocks these until Codex asks for more, which

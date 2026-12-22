@@ -147,6 +147,9 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             &format!("session {id} has no Claude session id"),
         ));
     }
+    if let Err(refused) = crate::profile::managed::rules::starts(&agent) {
+        return Some(refused.answer(json));
+    }
     // shortcut: Codex's listing reads rollouts, not processes, so only a second host is refused
     // for it (the socket); a codex TUI on the thread outside Mesa is not seen.
     if claude {
@@ -250,6 +253,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         show(&s);
     });
     let (on_status, on_session, on_runner) = (status.clone(), session.clone(), runner.clone());
+    let asked_of = agent.clone();
     crate::sessions::host::client::answer_each(listener, move |request| {
         let kind = request["type"].as_str().unwrap_or_default();
         if kind == "ping" {
@@ -257,6 +261,13 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         }
         let mut s = lock(&on_status);
         let text = |k: &str| request[k].as_str();
+        // Asked again here: anything on this Mac can write to the socket.
+        let mode = text("mode").filter(|_| kind == "mode");
+        if let Some(mode) = mode
+            && let Err(refused) = crate::profile::managed::rules::mode(&asked_of, mode)
+        {
+            return json!({"ok": false, "error": refused.message});
+        }
         let reply = if kind == "send" {
             let queued = send(
                 &mut s,

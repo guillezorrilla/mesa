@@ -8,6 +8,7 @@ mod file;
 pub mod gate;
 mod keys;
 pub mod overrides;
+pub mod receipt;
 pub mod rules;
 
 use serde_json::{Map, Value, json};
@@ -124,6 +125,18 @@ impl Managed {
     fn over(&self, mut config: Value) -> Value {
         for (key, value) in &self.profile {
             put(&mut config, key, value.clone());
+        }
+        // Codex without a sandbox is its bypass by another name, whatever it asks about.
+        if config["agents"]["codex"]["sandbox"] == "danger-full-access"
+            && self
+                .profile("agents.codex.bypass")
+                .is_some_and(|b| b == false)
+        {
+            put(
+                &mut config,
+                "agents.codex.sandbox",
+                json!("workspace-write"),
+            );
         }
         config
     }

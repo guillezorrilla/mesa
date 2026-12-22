@@ -15,9 +15,8 @@ pub fn run(_command: &str) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     match dispatch::argv().and_then(|args| dispatch::prelude(&args)) {
         Some(Step::Answered(code)) => code,
-        Some(Step::Run(call)) => {
-            answer(&call).unwrap_or_else(|| crate::cli::unanswered::run(&argv))
-        }
+        Some(Step::Run(call)) => crate::profile::managed::receipt::after(&call, answer(&call))
+            .unwrap_or_else(|| crate::cli::unanswered::run(&argv)),
         None => crate::cli::unanswered::run(&argv),
     }
 }
