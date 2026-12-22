@@ -18,9 +18,6 @@ export const EVERYONE_DAY = { uploads: 1000, chars: 40_000_000 };
 /** What the store holds at once, in characters, under D1's 500 MB for one free database. */
 export const HELD_MAX_CHARS = 400_000_000;
 
-/** How long a browser may keep a share it opened. */
-export const VIEW_CACHE_SECONDS = 300;
-
 /** The daily sweep's minute past 00:00 UTC: wrangler.toml's cron says the same. */
 const SWEEP_MS = 5 * 60_000;
 

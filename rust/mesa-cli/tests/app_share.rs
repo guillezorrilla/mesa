@@ -827,6 +827,26 @@ fn a_link_that_is_not_right_starts_nothing() {
 }
 
 #[test]
+fn a_shared_session_opens_in_the_persons_default_view() {
+    let theirs = Live::new();
+    conversation(&theirs);
+    let store = Store::new(&theirs);
+    let url = store.shared(&theirs, &[])["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let live = other_mac();
+    assert_ne!(
+        opened(&live, &store, &url, &[])["data"]["view"],
+        "structured"
+    );
+    let set = ["config", "set", "terminal.sessionView", "structured"];
+    live.json(&[&set[..], &["--json"]].concat(), &[]);
+    let chat = opened(&live, &store, &url, &[]);
+    assert_eq!(chat["data"]["view"], "structured", "{chat}");
+}
+
+#[test]
 fn what_goes_on_from_a_shared_session_is_told_of_it_too() {
     let theirs = Live::new();
     conversation(&theirs);

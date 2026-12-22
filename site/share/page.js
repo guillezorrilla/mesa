@@ -163,13 +163,20 @@ async function start() {
       'Part of it is missing or changed. Copy the whole link again, up to its last character.',
     );
   if (share.host) fetchOnlyFrom(share.host);
-  if (onMac() && byItself() && !backAgain()) hand(share.app);
+  /** The app is offered only a link that opens: a browser asks the person before each hand over. */
+  const offer = () => onMac() && byItself() && !backAgain() && hand(share.app);
   try {
     const { sealed, expires } = await fetched(share);
     draw(share, await opened(sealed, share.key), expires);
+    offer();
   } catch (why) {
-    if (why instanceof Shut) shut(why.message, why.detail);
-    else shut('This page could not show the session', 'Reload the page, or open the link in Mesa.');
+    if (!(why instanceof Shut))
+      return shut(
+        'This page could not show the session',
+        'Reload the page, or open the link in Mesa.',
+      );
+    shut(why.message, why.detail);
+    if (why.app) offer();
   }
 }
 

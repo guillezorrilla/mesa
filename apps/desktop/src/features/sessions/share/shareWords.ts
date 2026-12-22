@@ -31,6 +31,13 @@ export function until(at: string, now = Date.now()): string {
 const hour = (at: string) =>
   new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
+/** How many of a session's newest turns a person can choose to share. */
+export const LAST_TURNS = [1, 2, 3, 5, 10, 20, 50];
+
+/** Why the CLI refused, as its details name it. */
+export const reasonOf = (error: CommandError | undefined) =>
+  (error?.details as { reason?: string } | undefined)?.reason;
+
 /** A share's refusal as the app says it: the CLI's own words name its flags. */
 export function shareError(error: CommandError): string {
   const { reason, resetsAt, bytes, maxBytes } = (error.details ?? {}) as Record<string, unknown>;
