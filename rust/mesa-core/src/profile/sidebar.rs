@@ -36,7 +36,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     if given == 1 {
-        let tabs = tabs(&config);
+        // What the company manages shows here and is never written to the profile.
+        let own = match crate::profile::config::opened_own(call) {
+            Ok(own) => own,
+            Err(failure) => return Some(failure.answer(call.json)),
+        };
+        let tabs = tabs(&own);
         let next = match (call.values.value("order"), call.values.value("show")) {
             (Some(order), _) => with_order(&tabs, &order.split(',').collect::<Vec<_>>()),
             (None, Some(id)) => with_shown(&tabs, id, true),

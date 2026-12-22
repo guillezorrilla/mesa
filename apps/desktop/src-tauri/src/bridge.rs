@@ -7,10 +7,20 @@ use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
+/// `mesa_command` for the mesa this app runs. A debug build takes another from `MESA_CLI`; a release
+/// build does not know the variable, which would get past the Managed config (ADR-0043).
+pub fn mesa() -> Result<Command, String> {
+    #[cfg(debug_assertions)]
+    let cli = std::env::var_os("MESA_CLI");
+    #[cfg(not(debug_assertions))]
+    let cli = None;
+    mesa_command(cli)
+}
+
 /// Builds the command that runs the mesa CLI: `cli` if given (the `MESA_CLI` override), else in a
 /// release build the `mesa` executable beside the app's (Contents/MacOS/mesa, ADR-0017), else this
 /// workspace's debug build of the Rust mesa (ADR-0035).
-pub fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
+pub(crate) fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
     let mut cmd = if let Some(cli) = cli {
         Command::new(cli)
     } else if !cfg!(debug_assertions) {
@@ -34,7 +44,7 @@ pub fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
 /// `stdin`, when given, is written to mesa's stdin: how a secret (a model's key) reaches the CLI,
 /// never in argv.
 pub fn run(args: &[String], stdin: Option<&str>) -> Result<Value, String> {
-    let mut cmd = mesa_command(std::env::var_os("MESA_CLI"))?;
+    let mut cmd = mesa()?;
     cmd.args(args);
     output_of(cmd, stdin)
 }

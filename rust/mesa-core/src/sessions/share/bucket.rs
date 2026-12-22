@@ -96,9 +96,9 @@ impl Bucket {
         json!({"kind": "gcs", "endpoint": GCS, "bucket": name, "region": "auto", "prefix": prefix})
     }
 
-    /// Whether `other` is asked at the same host for the same bucket, so its keys are the same.
-    pub(super) fn beside(&self, other: &Bucket) -> bool {
-        (&self.host, &self.name) == (&other.host, &other.name)
+    /// What one access key is for: the bucket at its host, whatever the folder.
+    pub(super) fn place(&self) -> String {
+        format!("{}/{}", self.host, self.name)
     }
 
     pub(super) fn host(&self) -> &str {

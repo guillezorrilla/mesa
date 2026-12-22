@@ -32,10 +32,15 @@ pub(super) fn text<'a>(share: &'a Value, key: &str) -> &'a str {
 
 /// Share `id` of `session` dropped here, and the session's mark when it is of this share.
 pub(super) fn forget(call: &Call, id: &str, session: &str) -> Result<(), Failure> {
+    let mut own = false;
     kept::change(call, |kept| {
-        kept.remove(id);
+        own = kept.remove(id).is_some_and(|share| kept::is_own(&share));
         Ok(())
     })?;
+    if own {
+        // A key left behind goes with the next share that does.
+        let _ = super::bucket_keys::sweep(call);
+    }
     let sessions = path_of(call, "sessions");
     crate::sessions::record::store::update(Path::new(&sessions), session, |record| {
         let this = record

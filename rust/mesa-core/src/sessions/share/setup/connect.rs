@@ -16,8 +16,9 @@ use crate::cli::output::Failure;
 use crate::profile::config_set::put;
 use crate::profile::context::{path_of, person_only};
 use crate::sessions::share::bucket::Bucket;
+use crate::sessions::share::bucket_keys;
 use crate::sessions::share::check::{Check, checks, report};
-use crate::sessions::share::own::{self, keep, said};
+use crate::sessions::share::own::said;
 use crate::sessions::share::sigv4::Keys;
 use crate::shared::http::{mocked, request_within};
 
@@ -54,10 +55,14 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         return Err(refused(provider, bucket.name(), why));
     }
     if fresh {
-        keep(call, &keys)?;
+        bucket_keys::keep(call, &bucket, &keys)?;
     }
     put(call, "sharing.bucket", Some(value))?;
-    let config = put(call, "sharing.store", Some(json!("own")))?;
+    // The company may have chosen it already, and then nobody sets it.
+    let config = match config["sharing"]["store"] == "own" {
+        true => crate::profile::config::opened(call)?,
+        false => put(call, "sharing.store", Some(json!("own")))?,
+    };
     let mut tested = report(&bucket, &tried);
     tested["deleteRule"] = json!(left);
     let mut did = vec!["Your bucket works.".to_owned()];
@@ -196,7 +201,10 @@ fn kept(call: &Call, value: &Value, config: &Value) -> Result<Keys, Failure> {
     let before = &config["sharing"]["bucket"];
     let is_it = before["bucket"] == value["bucket"]
         && (value["endpoint"] == "" || before["endpoint"] == value["endpoint"]);
-    let keys = if is_it { own::keys(call)? } else { None };
+    let keys = match Bucket::of(before).filter(|_| is_it) {
+        Some(bucket) => bucket_keys::of(call, &bucket)?,
+        None => None,
+    };
     keys.ok_or_else(no_key)
 }
 

@@ -167,8 +167,9 @@ fn set_path(
         );
         return Err(Failure::new("invalid_config", message));
     }
+    crate::profile::managed::may_set(&keys.join("."))?;
     // configIfAny: a config that does not read is none, which this set may repair.
-    let before = match crate::profile::config::read(file) {
+    let before = match crate::profile::config::own(file) {
         Ok(Some(config)) => config,
         Ok(None) => {
             return Err(Failure::new(
@@ -190,7 +191,7 @@ fn set_path(
             Ok(Err(Failure::internal(message)))
         });
     match done {
-        Ok(Ok(next)) => Ok((next, before)),
+        Ok(Ok(next)) => Ok((crate::profile::managed::laid(next)?, before)),
         Ok(Err(failure)) => Err(failure),
         // withFileLock: config.yaml held by another mesa through its wait.
         Err(()) => Err(crate::shared::state::locked_by(

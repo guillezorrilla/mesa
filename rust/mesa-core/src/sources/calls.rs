@@ -10,7 +10,7 @@ use crate::tickets::jira::{self, got, read_json};
 pub const GITHUB_API: &str = "https://api.github.com";
 pub const LINEAR_API: &str = "https://api.linear.app/graphql";
 pub const CLICKUP_API: &str = "https://api.clickup.com/api";
-const NOTION_API: &str = "https://api.notion.com/v1";
+pub const NOTION_API: &str = "https://api.notion.com/v1";
 const NOTION_VERSION: &str = "2026-03-11";
 
 pub fn text_of(v: &Value, k: &str) -> bool {

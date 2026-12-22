@@ -166,7 +166,7 @@ pub fn run(args: &[String], stdin: Option<&str>) -> Result<Value, String> {
     static SERVER: OnceLock<Server> = OnceLock::new();
     let server = SERVER.get_or_init(|| {
         Server::new(|| {
-            let mut cmd = crate::bridge::mesa_command(std::env::var_os("MESA_CLI"))?;
+            let mut cmd = crate::bridge::mesa()?;
             cmd.arg("serve");
             Ok(cmd)
         })

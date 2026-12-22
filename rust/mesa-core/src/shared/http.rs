@@ -211,8 +211,7 @@ pub fn binary(
     config.push(format!("max-filesize = {max}"));
     config.push(format!("max-time = {seconds}"));
     let input = config.join("\n") + "\n";
-    let ran = crate::shared::process::run_bytes(CURL, &["-K", "-"], seconds + 5, Some(&input))?;
-    let (true, out) = ran? else {
+    let (true, out) = curl(&input, seconds + 5)?.ok()?? else {
         return None;
     };
     let (status, headers, body) = parts(&out)??;
@@ -222,6 +221,21 @@ pub fn binary(
         headers,
         body: body.to_vec(),
     })
+}
+
+/// Whether curl exited well, and its output; none past its time.
+type Exit = Option<(bool, Vec<u8>)>;
+
+/// curl run with `options` on its stdin, for at most `seconds`. While there is a Managed config the
+/// person's ~/.curlrc is not read, as it can name a proxy or turn certificate checks off; while that
+/// config is broken nothing is sent, and the error says why.
+fn curl(options: &str, seconds: u64) -> Option<Result<Exit, String>> {
+    let args: &[&str] = match crate::profile::managed::current() {
+        Ok(None) => &["-K", "-"],
+        Ok(Some(_)) => &["-q", "-K", "-"],
+        Err(broken) => return Some(Err(broken.message)),
+    };
+    crate::shared::process::run_bytes(CURL, args, seconds, Some(options)).map(Ok)
 }
 
 /// What the text requests share.
@@ -244,7 +258,10 @@ fn sent(
     }
     let input = config.join("\n") + "\n";
     // undici gives up on a server silent for 300 s (headersTimeout, bodyTimeout): fetch failed.
-    let ran = crate::shared::process::run_bytes(CURL, &["-K", "-"], 300, Some(&input))?;
+    let ran = match curl(&input, 300)? {
+        Ok(ran) => ran,
+        Err(why) => return Some(Err(why)),
+    };
     let Some((true, out)) = ran else {
         let late = seconds.is_some_and(|s| started.elapsed().as_secs() >= s);
         return Some(Err(if late { TIMED_OUT } else { FETCH_FAILED }.to_owned()));

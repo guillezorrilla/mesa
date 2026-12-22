@@ -9,6 +9,8 @@ use common::bucket::{ACCESS, HOST, S3, SECRET};
 use common::share::{ID, Store, conversation, no_key_in, nowhere_but_the_keychain};
 use serde_json::{Value, json};
 
+const BUCKET_KEYS: &str = "keychain/mesa.default.shares.bucket";
+
 fn message(said: &Value) -> &str {
     said["error"]["message"]
         .as_str()
@@ -180,11 +182,16 @@ fn a_session_is_shared_from_the_persons_bucket_updated_and_removed() {
     );
     assert!(!list.to_string().contains(key) && !list.to_string().contains("X-Amz"));
 
-    // Its key is asked of no other bucket.
-    s3.set(&live, "lantern-two", ACCESS);
+    // Its bucket's key stays with it once another bucket is set, and goes to no other.
+    s3.set(&live, "lantern-two", "AKCOVE2");
+    let bucket = live.read(BUCKET_KEYS);
+    live.write(
+        BUCKET_KEYS,
+        &json!({"access": ACCESS, "secret": SECRET, "of": "elsewhere"}).to_string(),
+    );
     let other = s3.say(&live, &["share", "remove", ID], "");
-    assert!(message(&other).contains("lantern-two"), "{other}");
-    s3.set(&live, "lantern", ACCESS);
+    assert!(message(&other).contains("not in the Keychain"), "{other}");
+    live.write(BUCKET_KEYS, &bucket);
     assert_eq!(
         s3.say(&live, &["share", "remove", ID], "")["data"]["removed"],
         true
@@ -227,14 +234,14 @@ fn a_share_whose_link_ended_stays_to_be_removed_from_the_bucket() {
     assert!(record.contains(again["data"]["id"].as_str().unwrap()));
     assert_eq!(s3.state.lock().unwrap().objects.len(), 1);
 
-    // One whose bucket is no longer set leaves the list once it ended, and says what stays.
+    // One whose bucket's key is gone leaves the list once it ended, and says what stays.
     let kept = live.read("keychain/mesa.default.shares.shares");
     let until = again["data"]["expiresAt"].as_str().unwrap();
     live.write(
         "keychain/mesa.default.shares.shares",
         &kept.replace(until, "2026-01-02T00:00:00.000Z"),
     );
-    s3.set(&live, "lantern-two", ACCESS);
+    live.write(BUCKET_KEYS, "{}");
     let id = again["data"]["id"].as_str().unwrap();
     let removed = s3.say(&live, &["share", "remove", id], "");
     assert_eq!(removed["data"]["left"], true, "{removed}");

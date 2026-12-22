@@ -263,7 +263,13 @@ pub fn project_full(dir: &str) -> Result<Value, Failure> {
 
 /// `readProjectFile`: `readYaml(file, ProjectSchema)`, or its not_found for a missing file,
 /// Node's read error, or its invalid_config. Unless `full`, scripts and paths are the original's.
+/// What the company manages is left out of it (profile/managed/overrides.rs).
 pub fn load(file: &Path, full: bool) -> Result<Value, Failure> {
+    own(file, full).and_then(crate::profile::managed::overrides::applied)
+}
+
+/// `load`, with the overrides the Managed config stands above still in it.
+pub fn own(file: &Path, full: bool) -> Result<Value, Failure> {
     if !file.exists() {
         let dir = file.parent().unwrap_or(Path::new("")).display();
         let message = format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");

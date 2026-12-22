@@ -109,6 +109,12 @@ fn source_of(call: &Call, r: &Map<String, Value>) -> Option<Vec<String>> {
     })
 }
 
+/// Refuses to ask Claude for a name when the company does not let Mesa.
+fn allowed() -> Result<(), crate::cli::output::Failure> {
+    crate::profile::managed::rules::on("headless.enabled")?;
+    crate::profile::managed::agents::starts("claude")
+}
+
 /// `askHaiku`: Haiku's reply through Claude Code's print mode, settings, hooks, MCP servers and
 /// tools off, no transcript kept, the Mesa session id cleared; none when it fails.
 fn ask_haiku(prompt: &str) -> Option<String> {
@@ -136,6 +142,9 @@ fn ask_haiku(prompt: &str) -> Option<String> {
 /// `mesa rename <session> --auto` (inspect.ts `autoName`): the record, named when it could
 /// be, with a receipt when its name changed.
 pub fn answer(call: &Call, id: &str) -> Option<ExitCode> {
+    if let Err(refused) = allowed() {
+        return Some(refused.answer(call.json));
+    }
     if let Some(code) = crate::sessions::record::lookups::session(call, id) {
         return Some(code);
     }
@@ -195,6 +204,9 @@ fn name(
     id: &str,
     found: &Map<String, Value>,
 ) -> Option<Map<String, Value>> {
+    if allowed().is_err() {
+        return Some(found.clone());
+    }
     let ask = name_ask(found);
     let mut claimed = false;
     let record = crate::sessions::record::store::edit(dir, id, |current| {

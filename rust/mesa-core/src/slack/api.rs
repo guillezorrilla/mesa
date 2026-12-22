@@ -7,6 +7,8 @@ const SECONDS: u64 = 15;
 /// No answer came: offline, or past SECONDS.
 pub(crate) const UNREACHABLE: &str = "unreachable";
 pub(crate) const RATE_LIMITED: &str = "ratelimited";
+/// The company's rules let nothing be asked of Slack.
+pub(crate) const TURNED_OFF: &str = "managed_blocked";
 /// Slack's codes for a token that no longer works, which no retry mends.
 const REFUSED_TOKEN: &[&str] = &[
     "account_inactive",
@@ -45,6 +47,9 @@ pub(crate) fn refuses_token(code: &str) -> bool {
 /// `method` called with `token`. Its arguments go as a form, which every method reads; not all read
 /// JSON.
 pub(crate) fn call(method: &str, token: &str, args: &[(&str, &str)]) -> Result<Value, Refused> {
+    if crate::profile::managed::rules::on("slack.enabled").is_err() {
+        return Err(Refused::new(TURNED_OFF));
+    }
     let form: Vec<String> = args
         .iter()
         .map(|(key, value)| format!("{key}={}", crate::shared::http::form_encode(value)))

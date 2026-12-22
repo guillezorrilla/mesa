@@ -155,10 +155,11 @@ pub struct Launch<'a> {
     pub effort: Option<&'a str>,
 }
 
-/// `codexSandbox`: workspace-write for extra folders unless danger-full-access is configured.
+/// `codexSandbox`: workspace-write for extra folders unless danger-full-access is configured, or the
+/// company chose the sandbox.
 fn codex_sandbox<'a>(codex: &'a Value, dirs: &[String]) -> Option<&'a str> {
     let sandbox = codex["sandbox"].as_str();
-    if !dirs.is_empty() && sandbox != Some("danger-full-access") {
+    if codex["managed"] != true && !dirs.is_empty() && sandbox != Some("danger-full-access") {
         Some("workspace-write")
     } else {
         sandbox
@@ -205,19 +206,20 @@ pub fn launch_flags(
                 flags.push("--dangerously-bypass-approvals-and-sandbox".into());
             } else {
                 let reviewer = codex["reviewer"].as_str();
-                if reviewer == Some(AUTO_REVIEW) {
+                // --approve-for-me has a policy and a sandbox of its own, so the managed ones are
+                // given one by one.
+                let own = reviewer == Some(AUTO_REVIEW) && codex["managed"] != true;
+                if own {
                     flags.push("--approve-for-me".into());
                 } else if let Some(policy) = codex["approvalPolicy"].as_str() {
                     flags.push(format!("--ask-for-approval={policy}"));
                 }
                 // The person's own Codex settings may name the other reviewer.
-                if let Some(reviewer) = reviewer.filter(|r| *r != AUTO_REVIEW) {
+                if let Some(reviewer) = reviewer.filter(|_| !own) {
                     flags.extend(["-c".into(), format!("approvals_reviewer={reviewer}")]);
                 }
                 // --approve-for-me brings workspace-write, and Codex refuses --sandbox beside it.
-                if let Some(sandbox) =
-                    codex_sandbox(codex, dirs).filter(|_| reviewer != Some(AUTO_REVIEW))
-                {
+                if let Some(sandbox) = codex_sandbox(codex, dirs).filter(|_| !own) {
                     flags.push(format!("--sandbox={sandbox}"));
                 }
             }
@@ -480,7 +482,11 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
                 flags(s.mode),
                 shell_word(&claude_allow(launch)),
                 add_dirs(agent, s.dirs),
-                goal_word(s.goal)
+                // Never a flag: it would get round what the settings and the company allow.
+                match s.goal {
+                    Some(goal) if goal.starts_with('-') => format!(" --{}", goal_word(s.goal)),
+                    _ => goal_word(s.goal),
+                }
             )
         }
     })
@@ -647,6 +653,12 @@ mod tests {
         let c = start_command("claude", &launch, &s).unwrap();
         assert!(c.starts_with("claude --session-id u --dangerously-skip-permissions --model opus '--allowedTools=Bash(mesa vault context:*),"));
         assert!(c.ends_with(" 'it'\\''s'"));
+        let goal = Some("--dangerously-skip-permissions");
+        let c = start_command("claude", &launch, &Start { goal, ..s }).unwrap();
+        assert!(
+            c.ends_with(" -- --dangerously-skip-permissions")
+                || c.ends_with(" -- '--dangerously-skip-permissions'")
+        );
     }
 
     #[test]

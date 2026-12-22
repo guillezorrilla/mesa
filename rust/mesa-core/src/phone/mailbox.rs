@@ -157,7 +157,7 @@ impl Mailbox {
         state.dialed += 1;
         let mine = state.dialed;
         let weak: Weak<Shared> = Arc::downgrade(&self.0);
-        let socket = ws::connect(&self.url(), move |event| {
+        let socket = ws::connect(&self.url(), "phone.pairing", move |event| {
             if let Some(shared) = weak.upgrade() {
                 Mailbox(shared).socket_event(mine, event);
             }

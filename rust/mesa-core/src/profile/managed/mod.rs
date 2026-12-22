@@ -1,0 +1,173 @@
+//! The Managed config (CONTEXT.md, ADR-0043): the company's settings for Mesa on this Mac, which its
+//! device management delivers as one property list that only root writes. Its values stand above
+//! the project's and the profile's, in every profile. It is read again at each question, so a
+//! process that lives long is never behind it, and a file that cannot be trusted is an error that
+//! every caller has to answer: `managed_invalid`, never "nothing set".
+
+pub mod agents;
+mod file;
+pub mod gate;
+mod keys;
+pub mod overrides;
+pub mod receipt;
+pub mod rules;
+
+use serde_json::{Map, Value, json};
+
+use crate::cli::output::Failure;
+
+pub use file::{Source, user_channel};
+pub(crate) use keys::WEB;
+
+/// A Managed config that holds: what it sets over the profile, and the keys only it has. It has no
+/// `Debug`, as it holds secrets.
+pub struct Managed {
+    /// By dotted key, as `config.yaml` names it, the value as the config's schema reads it.
+    profile: Vec<(String, Value)>,
+    /// The keys only the managed file has, in the file's own shape; never laid over a profile.
+    only: Value,
+    /// Every key the file sets, dotted.
+    names: Vec<String>,
+}
+
+/// The Managed config of this Mac, none when device management delivered none; `managed_invalid`
+/// for one Mesa cannot trust or does not understand.
+pub fn current() -> Result<Option<Managed>, Failure> {
+    read(&Source::here())
+}
+
+/// `current`, from `source`.
+pub fn read(source: &Source) -> Result<Option<Managed>, Failure> {
+    let read = file::read(source).and_then(|tree| tree.map(keys::sorted).transpose());
+    read.map_err(|why| {
+        Failure::new(
+            "managed_invalid",
+            format!("the managed config cannot be used: {why}"),
+        )
+    })
+}
+
+/// `current` for a reader of settings: while the file is broken, none for the few commands that
+/// still answer (managed/gate.rs), and an error for everything else.
+fn for_reader() -> Result<Option<Managed>, Failure> {
+    match current() {
+        Err(_) if gate::answers_anyway() => Ok(None),
+        read => read,
+    }
+}
+
+/// `config`, a profile's own, with the managed values over it.
+pub fn laid(config: Value) -> Result<Value, Failure> {
+    Ok(match for_reader()? {
+        Some(managed) => managed.over(config),
+        None => config,
+    })
+}
+
+/// The answer to setting `dotted`, which the company manages.
+fn held(dotted: &str) -> Failure {
+    Failure::usage(format!(
+        "{dotted} is managed by your company and cannot be changed here"
+    ))
+}
+
+/// Refuses to set the profile's `dotted` when the company manages it, a part of it or what it is
+/// a part of, and any set while the managed config cannot be used.
+pub fn may_set(dotted: &str) -> Result<(), Failure> {
+    let holds = |managed: Managed| {
+        let mut keys = managed.profile.iter().map(|(key, _)| key);
+        keys.any(|key| keys::within(dotted, key) || keys::within(key, dotted))
+    };
+    match current()?.is_some_and(holds) {
+        true => Err(held(dotted)),
+        false => Ok(()),
+    }
+}
+
+/// What `mesa config --json` says of the Managed config beside the values it laid: `managed`, the
+/// keys it sets, and `managedOnly`, the ones no profile has, a secret said only to be there.
+/// Nothing without one.
+pub fn shown(config: &mut Value) -> Result<(), Failure> {
+    let Some(managed) = for_reader()? else {
+        return Ok(());
+    };
+    config["managed"] = json!(managed.names);
+    config["managedOnly"] = managed.seen();
+    Ok(())
+}
+
+impl Managed {
+    /// The keys only the managed file has as they may be shown: of a secret only that it is there.
+    fn seen(&self) -> Value {
+        let mut only = self.only.clone();
+        if let Some(keys) = only.pointer_mut("/sharing/companyKeys") {
+            *keys = json!(keys.as_array().map_or(0, Vec::len));
+        }
+        if let Some(secret) = only.pointer_mut("/signIn/clientSecret") {
+            *secret = json!(true);
+        }
+        only
+    }
+
+    /// Whether the file sets `dotted`, or a part of it.
+    pub fn sets(&self, dotted: &str) -> bool {
+        self.names.iter().any(|name| keys::within(name, dotted))
+    }
+
+    /// How many keys the file sets.
+    pub fn count(&self) -> usize {
+        self.names.len()
+    }
+
+    /// The managed value of the profile's `dotted`.
+    pub fn profile(&self, dotted: &str) -> Option<&Value> {
+        let mut found = self.profile.iter();
+        found.find(|(key, _)| key == dotted).map(|(_, value)| value)
+    }
+
+    /// The value of `dotted`, a key only the managed file has; null when it does not set it.
+    pub fn only(&self, dotted: &str) -> &Value {
+        dotted.split('.').fold(&self.only, |node, key| &node[key])
+    }
+
+    fn over(&self, mut config: Value) -> Value {
+        for (key, value) in &self.profile {
+            put(&mut config, key, value.clone());
+        }
+        // Codex's bypass leaves out its policy and its sandbox, so one the company sets turns it off.
+        let sets = |key: &str| self.profile(key).is_some();
+        if !sets("agents.codex.bypass")
+            && (sets("agents.codex.sandbox") || sets("agents.codex.approvalPolicy"))
+        {
+            put(&mut config, "agents.codex.bypass", json!(false));
+        }
+        // Codex without a sandbox is its bypass by another name, whatever it asks about.
+        if config["agents"]["codex"]["sandbox"] == "danger-full-access"
+            && self
+                .profile("agents.codex.bypass")
+                .is_some_and(|b| b == false)
+        {
+            put(
+                &mut config,
+                "agents.codex.sandbox",
+                json!("workspace-write"),
+            );
+        }
+        config
+    }
+}
+
+/// `value` at `dotted` in `tree`, the maps on the way made.
+fn put(tree: &mut Value, dotted: &str, value: Value) {
+    let mut node = tree;
+    for key in dotted.split('.') {
+        if !node.is_object() {
+            *node = Value::Object(Map::new());
+        }
+        node = &mut node[key];
+    }
+    *node = value;
+}
+
+#[cfg(test)]
+mod tests;

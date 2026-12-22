@@ -215,13 +215,15 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
     if let Some(name) = &name {
         fields.insert("name".into(), json!(name));
     }
+    // One only recorded starts nothing yet, and is no less a session of that agent.
+    crate::profile::managed::agents::starts(agent)?;
     if a.no_resume {
         let record = crate::sessions::start::launch::create_record(ctx, fields)
             .ok_or_else(|| unsure("the new session's record"))?;
         return Ok((record, project.to_owned(), Some(WARNING.to_owned())));
     }
     if let Some(why) = crate::sessions::start::open::probe(agent) {
-        return Err(Failure::new("agent_unavailable", why));
+        return Err(why);
     }
     let launch = crate::agents::command::Launch {
         defaults: &ctx.config["agents"],

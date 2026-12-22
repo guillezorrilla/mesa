@@ -62,7 +62,7 @@ pub fn resume(
         return usage(already(&by));
     }
     if let Some(why) = crate::sessions::start::open::probe(&agent) {
-        return Some(Err(("agent_unavailable", why)));
+        return Some(Err((why.code, why.message)));
     }
     let dir = match crate::sessions::start::launch::project_dir(call, &project)? {
         Ok(dir) => dir,

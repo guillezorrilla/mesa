@@ -320,6 +320,14 @@ fn start_session(
     start: &Start,
     made: &Made,
 ) -> Option<Started> {
+    // Every start comes here, one a process that lives long makes too. A new window on a background
+    // job starts nothing: the job runs.
+    let runs = record
+        .get("backgroundId")
+        .is_some_and(crate::shared::js_json::truthy);
+    if !runs && let Err(refused) = crate::profile::managed::agents::session(&record) {
+        return Some(Err((refused.code, refused.message)));
+    }
     // sessionWorktree: made, then its setup run, or left to a Setup session; one whose setup
     // fails stays, out of `made`.
     let mut warnings: Vec<String> = Vec::new();

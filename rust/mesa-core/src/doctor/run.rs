@@ -130,7 +130,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut lines = crate::cli::columns::columns(&rows);
     let healthy = report["healthy"] == true;
     if !healthy {
-        lines.push(format!("doctor: {REQUIREMENT}"));
+        let why = report["summary"].as_str().unwrap_or_default();
+        lines.push(format!("doctor: {why}"));
     }
     if let Some(stopped) = stopped {
         let line = format!(
@@ -252,8 +253,18 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
         check["status"] = json!(status_of(ok, false));
         checks.push(check);
     }
-    let summary = if healthy { "ready" } else { REQUIREMENT };
-    let report = json!({"healthy": healthy, "summary": summary, "checks": checks});
+    let (mut managed, broken) = super::managed::check(call);
+    managed["status"] = json!(status_of(managed["ok"] == true, broken));
+    let summary = match (healthy, broken) {
+        (false, _) => REQUIREMENT.to_owned(),
+        (true, true) => managed["hint"].as_str().unwrap_or_default().to_owned(),
+        (true, false) => "ready".to_owned(),
+    };
+    let healthy = healthy && !broken;
+    checks.push(managed);
+    let egress = super::egress::rows(config.as_ref().unwrap_or(&Value::Null));
+    let report =
+        json!({"healthy": healthy, "summary": summary, "checks": checks, "egress": egress});
     // A profile that was never initialised has no inbox: doctor must not create its folder.
     if config.is_some() {
         let file = crate::profile::context::path_of(call, "notifications");

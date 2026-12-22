@@ -111,6 +111,12 @@ pub fn run_text(
     input: &RunInput,
     on_start: &dyn Fn(&str) -> Option<()>,
 ) -> Option<Result<Map<String, Value>, Failure>> {
+    // An automation is the person's own rule; every other caller is Mesa starting an agent by itself.
+    if input.automation.is_none()
+        && let Err(refused) = crate::profile::managed::rules::on("headless.enabled")
+    {
+        return Some(Err(refused));
+    }
     let ctx = Ctx::new(call, config)?;
     let started = match start(call, &ctx, input, false)? {
         Ok(started) => started,
@@ -233,7 +239,16 @@ fn start(
         return Some(Err(Failure::new("agent_unavailable", message)));
     }
     if let Some(why) = crate::sessions::start::open::probe(&agent) {
-        return Some(Err(Failure::new("agent_unavailable", why)));
+        return Some(Err(why));
+    }
+    let mode = ctx.config["run"]["permissionMode"].as_str();
+    if agent == "claude"
+        && !TEXT_ONLY.contains(&skill)
+        && skill != "cloud-logs"
+        && let Err(refused) =
+            crate::profile::managed::agents::mode(&agent, mode.unwrap_or_default())
+    {
+        return Some(Err(refused));
     }
     let secrets = crate::decisions::guardrail::secrets(Some(&ctx.config))?;
     let given = match &about {
@@ -657,15 +672,21 @@ fn headless(
     };
     let prompt_word = shell_word(prompt);
     match agent {
-        "codex" => format!(
-            "{env}codex exec --json -C {} -c approval_policy=never -c sandbox_mode={} {prompt_word}",
-            shell_word(folder),
-            if text_only {
-                "read-only"
-            } else {
-                "workspace-write"
-            }
-        ),
+        "codex" => {
+            let managed = |key: &str| crate::profile::managed::agents::value(key);
+            let policy = managed("agents.codex.approvalPolicy");
+            // A run that only writes text needs no more, whatever the company allows.
+            let sandbox = managed("agents.codex.sandbox").filter(|_| !text_only);
+            format!(
+                "{env}codex exec --json -C {} -c approval_policy={} -c sandbox_mode={} {prompt_word}",
+                shell_word(folder),
+                policy.as_deref().unwrap_or("never"),
+                sandbox.as_deref().unwrap_or(match text_only {
+                    true => "read-only",
+                    false => "workspace-write",
+                })
+            )
+        }
         "antigravity" => format!(
             "{env}agy --log-file {} --print {prompt_word} --output-format json",
             shell_word(&format!("{}/{id}.agy.log", ctx.logs))

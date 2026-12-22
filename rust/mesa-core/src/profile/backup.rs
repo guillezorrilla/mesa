@@ -17,10 +17,11 @@ use crate::cli::output::{Failure, say_data};
 const RETAIN: usize = 5;
 
 pub fn create(call: &Call) -> Option<ExitCode> {
-    let mut settings = match crate::profile::config::loaded(call) {
-        Ok(config) => config,
-        Err(code) => return Some(code),
-    };
+    let mut settings =
+        match crate::profile::config::opened_own(call).map_err(|f| f.answer(call.json)) {
+            Ok(config) => config,
+            Err(code) => return Some(code),
+        };
     // portableSettings: everything but the vault and the keys, in the schema's order.
     if let Some(fields) = settings.as_object_mut() {
         // shift_remove: `remove` would swap the last field into the gap.

@@ -9,15 +9,15 @@ use std::process::ExitCode;
 
 use crate::cli::dispatch::{self, Call, Step};
 use crate::cli::output::{fail, say_data, usage_error};
+use crate::profile::managed::receipt;
 use serde_json::{Value, json};
 
 pub fn run(_command: &str) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     match dispatch::argv().and_then(|args| dispatch::prelude(&args)) {
         Some(Step::Answered(code)) => code,
-        Some(Step::Run(call)) => {
-            answer(&call).unwrap_or_else(|| crate::cli::unanswered::run(&argv))
-        }
+        Some(Step::Run(call)) => receipt::after(&call, answer(&call))
+            .unwrap_or_else(|| crate::cli::unanswered::run(&argv)),
         None => crate::cli::unanswered::run(&argv),
     }
 }
@@ -33,11 +33,12 @@ pub fn captured(args: &[String], extra: &[(&str, &str)]) -> Option<Value> {
                 call.values = call.values.with(name, value);
             }
             // The units the front door routes by first word (mod.rs dispatch).
-            match call.name.split(' ').next() {
+            let answered = match call.name.split(' ').next() {
                 Some("git") => crate::git::commands::answer(&call),
                 Some("tasks" | "gates") => crate::tasks::commands::answer(&call),
                 _ => answer(&call),
-            }
+            };
+            receipt::after(&call, answered)
         }
     })
 }
@@ -119,7 +120,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "config" => match crate::profile::config::loaded(call) {
             Err(code) => Some(code),
             Ok(config) => {
-                let data = crate::profile::config::redacted(config);
+                let mut data = crate::profile::config::redacted(config);
+                if let Err(failure) = crate::profile::managed::shown(&mut data) {
+                    return Some(failure.answer(json));
+                }
                 let text = crate::shared::yaml::write(&data, None);
                 Some(say_data(json, &data, text.trim_end()))
             }

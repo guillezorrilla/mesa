@@ -13,7 +13,7 @@ use crate::cli::output::{fail, say_data, usage_error};
 use crate::release::semver::{compare, parse};
 
 /// feeds.ts RELEASES_PAGE, FEEDS, REVOKED_LIST and UPDATE_LINK.
-const RELEASES_PAGE: &str = "https://github.com/guillezorrilla/mesa/releases";
+pub(crate) const RELEASES_PAGE: &str = "https://github.com/guillezorrilla/mesa/releases";
 const STABLE_FEED: &str =
     "https://github.com/guillezorrilla/mesa/releases/latest/download/latest.json";
 const BETA_FEED: &str = "https://github.com/guillezorrilla/mesa/releases/download/beta/latest.json";
@@ -82,8 +82,12 @@ fn channel_command(call: &Call) -> ExitCode {
 }
 
 /// `channel()`: the config's, else one that follows the running version; a config that is
-/// missing or does not read (`configIfAny`) gives the default.
+/// missing or does not read (`configIfAny`) gives the default. The company's stands above both; while
+/// its file is broken no update command answers (managed/gate.rs).
 fn channel(call: &Call) -> String {
+    if let Some(theirs) = crate::profile::managed::agents::value("update.channel") {
+        return theirs;
+    }
     let file = crate::profile::context::path_of(call, "config");
     let config = crate::profile::config::read(std::path::Path::new(&file))
         .ok()

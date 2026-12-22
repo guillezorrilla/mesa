@@ -11,6 +11,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
 pub(super) fn opened(call: &Call) -> Result<Value, Failure> {
+    crate::profile::managed::rules::on("sharing.enabled")?;
     let (from, key) = (call.arg("share"), call.values.value("key"));
     if from == "-" || from.contains("://") {
         if key.is_some() {
@@ -52,6 +53,7 @@ pub(super) fn given_link(given: &str) -> Result<Link, Failure> {
 /// The share `link` names, from Mesa's store, or from someone's bucket once a person agreed to its
 /// host.
 pub(super) fn fetched(call: &Call, link: &Link) -> Result<Value, Failure> {
+    crate::profile::managed::rules::on("sharing.enabled")?;
     let sealed = match &link.at {
         At::Mesa(id) => super::store::fetch(&crate::sources::fetch::broker(), id)?,
         At::Bucket(address) => {

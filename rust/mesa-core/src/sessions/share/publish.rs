@@ -8,6 +8,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use super::bundle::Parts;
+use super::company;
 use super::kept::{self, Shares};
 use super::link::Link;
 use super::manage::{HOLDS, forget, known, link_of, text};
@@ -195,6 +196,13 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
     let days = expires(call).map_err(refuse)?;
     let (id, was) = known(call, session).map_err(refuse)?;
     let session = text(&was, "session");
+    company::may_keep(&was).map_err(|failure| {
+        let message = format!(
+            "{}: mesa share remove {id}, then make a new one",
+            failure.message
+        );
+        refuse(Failure { message, ..failure })
+    })?;
     let place = Place::of(call, &was).map_err(refuse)?;
     let again = |message: &str| {
         let message = format!("{message}: mesa share remove {id}, then share it again");

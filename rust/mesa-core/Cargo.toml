@@ -30,6 +30,8 @@ notify = "=8.2.2"
 defuddle = { path = "../crates/defuddle" }
 flate2 = "1"
 ring = "0.17.14"
+plist = { version = "1.11.0", default-features = false }
+libc = "0.2"
 
 [build-dependencies]
 # build.rs reads cargo metadata for the attributions; already in the lock.

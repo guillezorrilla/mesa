@@ -471,8 +471,12 @@ pub fn worker_brief(parent: &str) -> String {
     )
 }
 
-/// `readyAgent`'s probe: `<binary> --version` within 2 s; the refusal when it does not answer.
-pub(crate) fn probe(agent: &str) -> Option<String> {
+/// Why `agent` cannot start: the Managed config's refusal, else `readyAgent`'s probe,
+/// `<binary> --version` within 2 s. Asked before anything is stopped or written.
+pub(crate) fn probe(agent: &str) -> Option<crate::cli::output::Failure> {
+    if let Err(refused) = crate::profile::managed::agents::starts(agent) {
+        return Some(refused);
+    }
     let (binary, install) = agents::binary(agent)?;
     let install = if install.starts_with("https://") {
         format!("see {install} to install")
@@ -491,7 +495,11 @@ pub(crate) fn probe(agent: &str) -> Option<String> {
             None => format!("`{binary} --version` did not answer within 2 s"),
         }
     };
-    Some(format!("{agent} {why}; {install}"))
+    let message = format!("{agent} {why}; {install}");
+    Some(crate::cli::output::Failure::new(
+        "agent_unavailable",
+        message,
+    ))
 }
 
 /// `project_failure` said, for callers that take an Option; always `Some`.
@@ -622,7 +630,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         );
     }
     if let Some(why) = probe(&agent) {
-        return refuse("agent_unavailable", &why);
+        return refuse(why.code, &why.message);
     }
     // What a session started from a share starts asks as much as it does.
     let above = || {
@@ -688,6 +696,11 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     if bot.is_some() && agents::sandbox_override(&agent, &defaults, &folders) {
         let message = "the bot's permissionMode ask keeps codex read-only, so no --with";
         return refuse("usage", message);
+    }
+    if !folders.is_empty()
+        && let Err(refused) = crate::profile::managed::agents::more_folders(&agent)
+    {
+        return Some(Opened::Refused(refused));
     }
     // Every --with checked before the first git write.
     if let (false, Some(primary)) = (o.with.is_empty(), o.project)

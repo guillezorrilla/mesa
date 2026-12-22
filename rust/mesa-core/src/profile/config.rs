@@ -15,6 +15,30 @@ use crate::cli::output::Failure;
 use crate::sessions::share::bucket;
 use crate::shared::schema::*;
 
+/// Where a bucket is, all five or none; its access key is never beside it.
+pub(crate) fn bucket_shape() -> S {
+    obj(bucket_fields())
+}
+
+fn bucket_fields() -> Vec<(&'static str, S)> {
+    vec![
+        ("kind", Enum(&["s3", "gcs"])),
+        (
+            "endpoint",
+            Pattern(bucket::is_endpoint, "must be https:// and a host"),
+        ),
+        (
+            "bucket",
+            Pattern(bucket::is_name, "must be a bucket's name"),
+        ),
+        ("region", Pattern(bucket::is_region, "must be a region")),
+        (
+            "prefix",
+            Pattern(bucket::is_prefix, "must be a folder ending in /"),
+        ),
+    ]
+}
+
 pub const AGENTS: &[&str] = &["claude", "codex", "antigravity"];
 const NOTIFY: &[&str] = &["off", "silent", "sound"];
 pub const TERMINAL_THEMES: &[&str] = &[
@@ -209,22 +233,9 @@ fn shape() -> S {
                 (
                     // Where the person's own store is; its access key is in the Keychain.
                     "bucket",
-                    opt(obj(vec![
-                        ("kind", Enum(&["s3", "gcs"])),
-                        (
-                            "endpoint",
-                            Pattern(bucket::is_endpoint, "must be https:// and a host"),
-                        ),
-                        (
-                            "bucket",
-                            Pattern(bucket::is_name, "must be a bucket's name"),
-                        ),
-                        ("region", Pattern(bucket::is_region, "must be a region")),
-                        (
-                            "prefix",
-                            Pattern(bucket::is_prefix, "must be a folder ending in /"),
-                        ),
-                        (
+                    opt(obj(bucket_fields()
+                        .into_iter()
+                        .chain([(
                             // What its setup chose, to read later (mesa share store guide).
                             "made",
                             opt(obj(vec![
@@ -232,8 +243,8 @@ fn shape() -> S {
                                 ("days", opt(int(1.0, 3650.0))),
                                 ("key", text()),
                             ])),
-                        ),
-                    ])),
+                        )])
+                        .collect())),
                 ),
             ])),
         ),
@@ -722,10 +733,17 @@ fn claude_model(value: &str) -> bool {
         })
 }
 
-/// `readConfig`: the config in `file` (`None` when there is none, core's not_found) with the keys
-/// this Mesa does not know left out, as `readKnownYaml` drops them, or parseWith's invalid_config.
-/// readDocument's invalid_config for text that is not YAML, or readFileSync's error.
+/// The config in `file` as Mesa acts on it: `own` with the Managed config (profile/managed) over it,
+/// or `managed_invalid` for one that cannot be used.
 pub fn read(file: &Path) -> Result<Option<Value>, Failure> {
+    own(file)?.map(super::managed::laid).transpose()
+}
+
+/// `readConfig`: the profile's own config in `file` (`None` when there is none, core's not_found) with
+/// the keys this Mesa does not know left out, as `readKnownYaml` drops them, or parseWith's
+/// invalid_config. readDocument's invalid_config for text that is not YAML, or readFileSync's error.
+/// For what is written back to a profile; everything else reads `read`.
+pub fn own(file: &Path) -> Result<Option<Value>, Failure> {
     if !file.exists() {
         return Ok(None);
     }
@@ -811,6 +829,19 @@ pub fn open(call: &crate::cli::dispatch::Call) -> Option<Result<Value, std::proc
 
 /// `loaded`'s config, or its failure unprinted.
 pub fn opened(call: &crate::cli::dispatch::Call) -> Result<Value, Failure> {
+    found(call, read)
+}
+
+/// `opened` without the Managed config, for a caller that writes what it reads into a profile or a
+/// backup.
+pub fn opened_own(call: &crate::cli::dispatch::Call) -> Result<Value, Failure> {
+    found(call, own)
+}
+
+fn found(
+    call: &crate::cli::dispatch::Call,
+    read: fn(&Path) -> Result<Option<Value>, Failure>,
+) -> Result<Value, Failure> {
     let file = crate::profile::context::path_of(call, "config");
     let file = Path::new(&file);
     match read(file) {

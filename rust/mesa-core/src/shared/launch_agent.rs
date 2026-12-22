@@ -278,7 +278,7 @@ impl Agent {
             ("PATH", path),
             ("MESA_SESSION_ID", String::new()),
         ];
-        if let Some(broker) = var("MESA_BROKER_URL") {
+        if let Some(broker) = crate::sources::fetch::own_broker() {
             env.push(("MESA_BROKER_URL", broker));
         }
         if let Some(helper) = var("MESA_NOTIFICATION_HELPER") {
