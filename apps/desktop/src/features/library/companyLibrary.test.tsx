@@ -207,10 +207,14 @@ test('what the company decides of the library is shown and not offered', async (
     await renderWithMesa(<LibrarySettingsPanel />, bridge);
   };
   await shown({ joined: false, company: 'off' });
-  expect(text()).toContain('Your company turned shared skills off');
+  // A section without a row hides itself.
+  const rows = () => document.querySelectorAll('#settings-library [data-setting-row]').length;
+  expect(rows()).toBe(1);
+  expect(text()).toContain('Shared skills are off');
   expect(text()).not.toContain('Start a library');
 
   await shown({ joined: false, company: 'this-profile', waiting: 'Sign in to GitHub first.' });
+  expect(rows()).toBe(1);
   expect(text()).toContain("not in your company's library yet");
   expect(text()).toContain('Sign in to GitHub first.');
   expect(text()).not.toContain('Join your company');

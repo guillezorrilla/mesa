@@ -4,7 +4,7 @@ import { ExternalLink } from '@/components/ExternalLink';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 /** Why this profile is not in the library its company names yet. */
-export function WaitingAlert({ why }: { why: string | undefined }) {
+function WaitingAlert({ why }: { why: string | undefined }) {
   if (!why) return null;
   return (
     <Alert className="[&>svg]:text-state-waiting" data-testid="library-waiting">
