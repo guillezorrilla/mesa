@@ -118,7 +118,11 @@ fn refusal(answer: &Binary, to: To) -> Failure {
             format!("the share store answered {status}: try again later"),
         ),
     };
-    Failure::new(code, message).with(json!({"reason": reason}))
+    let mut details = json!({"reason": reason});
+    if let Some(at) = resets {
+        details["resetsAt"] = json!(at);
+    }
+    Failure::new(code, message).with(details)
 }
 
 /// Whether a failure is the store saying it has no such share.

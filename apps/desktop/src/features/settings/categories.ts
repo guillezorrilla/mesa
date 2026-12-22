@@ -8,6 +8,7 @@ import {
   Keyboard,
   type LucideIcon,
   Settings,
+  Share2,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
@@ -24,6 +25,7 @@ export type SettingsCategory =
   | 'agents'
   | 'connections'
   | 'phone'
+  | 'sharing'
   | 'decisions'
   | 'advanced';
 
@@ -123,6 +125,16 @@ export const CATEGORIES: {
     sections: [
       ['pairing', 'Pairing'],
       ['pushes', 'Pushes'],
+    ],
+  },
+  {
+    id: 'sharing',
+    label: 'Sharing',
+    icon: Share2,
+    sections: [
+      ['sharing', 'Sharing'],
+      ['store', 'Store'],
+      ['shares', 'Shared sessions'],
     ],
   },
   {

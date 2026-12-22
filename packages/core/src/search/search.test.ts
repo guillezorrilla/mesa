@@ -243,3 +243,10 @@ test('the sidebar tabs that can hide, Reviews and Logs, are destinations', () =>
     searchWorkspace(projects, [], 'reviews').find((hit) => hit.id === 'reviews'),
   ).toMatchObject({ kind: 'navigation', label: 'Reviews' });
 });
+
+test('Share session is offered while a session is in view', () => {
+  const share = (canShare: boolean) =>
+    searchWorkspace(projects, [], 'share', { canShare }).find((hit) => hit.id === 'share-session');
+  expect(share(true)?.disabled).toBeUndefined();
+  expect(share(false)).toMatchObject({ disabled: true, detail: 'Open a session first' });
+});

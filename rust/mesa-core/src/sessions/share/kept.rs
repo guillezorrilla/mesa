@@ -12,8 +12,8 @@ use crate::shared::keychain::{self, asked};
 
 pub(crate) const ACCOUNT: &str = "shares";
 
-/// By id: `{session, at, expiresAt, store, bytes, days, diff, last, key}`, with `owner` in Mesa's
-/// store, or `bucket` and `address` in the person's own.
+/// By id: `{session, at, expiresAt, store, days, diff, last, key}` and what it holds (`HOLDS`), with
+/// `owner` in Mesa's store, or `bucket` and `address` in the person's own.
 pub(super) type Shares = Map<String, Value>;
 
 pub(crate) fn service(profile: &str) -> String {

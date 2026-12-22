@@ -1,0 +1,187 @@
+// @vitest-environment happy-dom
+import type { ManagedRow, SharePreview, ShareRow } from '@mesa/core';
+import { expect, test } from 'vitest';
+import {
+  choose,
+  click,
+  envelope,
+  failure,
+  fakeBridge,
+  managedRow,
+  renderWithMesa,
+} from '@/lib/testing';
+import { ShareDialog } from './ShareDialog';
+import { sharingOff, until } from './shareWords';
+
+const ID = 's'.repeat(22);
+const URL = `https://mesa-hq.pages.dev/s/${ID}#${'K'.repeat(43)}`;
+const row = managedRow('aaaaaaaa') as ManagedRow;
+const holds = { bytes: 48_000, turns: 6, allTurns: 6, files: 4, added: 96, removed: 21 };
+const preview = (over: Partial<SharePreview> = {}) =>
+  failure('Nothing was sent: pass --yes to send it', 'usage', {
+    ...holds,
+    reason: 'not_agreed',
+    title: 'Light the cove',
+    steps: 23,
+    replaced: 2,
+    own: false,
+    days: 7,
+    ...over,
+  });
+const shared: ShareRow = {
+  ...holds,
+  id: ID,
+  session: row.id,
+  at: '2026-12-18T10:00:00.000Z',
+  expiresAt: '2999-01-01T00:00:00.000Z',
+  store: 'https://broker.example',
+  own: false,
+  ended: false,
+  diff: true,
+  title: 'Light the cove',
+  project: 'lantern-cove',
+};
+
+async function dialog(
+  options: { shares?: ShareRow[]; make?: () => unknown; off?: string; key?: boolean } = {},
+) {
+  let shares = options.shares ?? [];
+  const closed: true[] = [];
+  const { bridge, calls } = fakeBridge({
+    'share list': () => envelope(shares),
+    'share link': () => envelope({ url: URL }),
+    'share store show': () =>
+      envelope({
+        store: 'mesa',
+        bucket: options.key ? { kind: 'gcs' } : null,
+        key: options.key ?? false,
+        maxDays: 7,
+        corsRule: null,
+      }),
+    'share update': (args) => {
+      if (!args.includes('--yes')) return preview({ allTurns: 8, turns: 8 });
+      shares = [{ ...shared, allTurns: 8 }];
+      return envelope({ id: ID, url: URL });
+    },
+    'share remove': () => {
+      shares = [];
+      return envelope({ id: ID });
+    },
+    share: (args) => {
+      if (!args.includes('--yes')) return preview({ own: args.includes('--store=own') });
+      const made = options.make?.();
+      if (made) return made;
+      shares = [shared];
+      return envelope({ id: ID, url: URL });
+    },
+  });
+  const byTestId = await renderWithMesa(
+    <ShareDialog
+      row={row}
+      off={options.off}
+      onChanged={() => {}}
+      onClose={() => closed.push(true)}
+    />,
+    bridge,
+  );
+  return { byTestId, calls, closed, sent: () => calls.filter((args) => args.includes('--yes')) };
+}
+
+test('Share says what leaves, sends only on Share, then shows the link', async () => {
+  const { byTestId, sent } = await dialog();
+  const leaves = byTestId('share-leaves')[0]?.textContent;
+  for (const said of ['All 6 turns', '23 commands', '4 files +96 -21', '2 secrets found'])
+    expect(leaves).toContain(said);
+  expect(document.body.textContent).toContain('48.0 KB, encrypted on this Mac');
+  await choose(
+    document.querySelector<HTMLElement>('[aria-label="Turns to share"]') ?? undefined,
+    '2',
+  );
+  await click(byTestId('share-diff')[0]);
+  await choose(byTestId('share-days')[0], '30');
+  expect(sent()).toEqual([]);
+  await click(byTestId('share-submit')[0]);
+  expect(sent()).toEqual([
+    ['--json', 'share', '--yes', '--last=2', '--no-diff', '--expires=30', '--', row.id],
+  ]);
+  expect(byTestId('share-link')[0]?.textContent).toBe(URL);
+});
+
+test('your own bucket is offered once it is set up, for 7 days at most', async () => {
+  const none = await dialog();
+  const option = (byId: typeof none.byTestId) =>
+    byId('share-store')[0]?.querySelector<HTMLOptionElement>('option[value=own]');
+  expect(option(none.byTestId)?.disabled).toBe(true);
+  const { byTestId, sent } = await dialog({ key: true });
+  await choose(byTestId('share-days')[0], '30');
+  await choose(byTestId('share-store')[0], 'own');
+  expect(
+    [...(byTestId('share-days')[0]?.querySelectorAll('option') ?? [])].map((o) => o.value),
+  ).toEqual(['1', '3', '7']);
+  expect(document.body.textContent).toContain('You pay your provider for each download');
+  await click(byTestId('share-submit')[0]);
+  expect(sent()[0]).toEqual([
+    '--json',
+    'share',
+    '--yes',
+    '--store=own',
+    '--expires=7',
+    '--',
+    row.id,
+  ]);
+});
+
+test('a store that refuses says why in words, and nothing is shared', async () => {
+  const { byTestId } = await dialog({
+    make: () =>
+      failure('this network has sent ... mesa share --out', 'internal', {
+        reason: 'daily_limit',
+        resetsAt: '2026-12-22T00:00:00.000Z',
+      }),
+  });
+  await click(byTestId('share-submit')[0]);
+  const said = byTestId('share-error')[0]?.textContent;
+  expect(said).toContain('used up. Try again after');
+  expect(said).not.toContain('--out');
+  expect(byTestId('share-link')).toEqual([]);
+});
+
+test('a shared session updates under its link and stops', async () => {
+  const { byTestId, sent, calls, closed } = await dialog({ shares: [shared] });
+  const text = () => byTestId('shared-dialog')[0]?.textContent;
+  expect(text()).toContain('2 turns since you shared');
+  expect(text()).toContain('6 turns, 4 files +96 -21, 48.0 KB');
+  await click(byTestId('share-update')[0]);
+  expect(sent()).toEqual([['--json', 'share', 'update', '--yes', '--', row.id]]);
+  expect(text()).toContain('No new turns since you shared');
+  await click(byTestId('share-stop')[0]);
+  expect(calls).toContainEqual(['--json', 'share', 'remove', '--', ID]);
+  expect(closed).toEqual([true]);
+  expect(JSON.stringify(calls)).not.toContain('KKKK');
+});
+
+test('where sharing is off nothing is counted or sent, and a share made before can be stopped', async () => {
+  const off = 'Sharing is off in Settings > Sharing';
+  const none = await dialog({ off });
+  expect(none.byTestId('share-dialog')[0]?.textContent).toContain(off);
+  expect(none.calls.filter((args) => args[1] === 'share' && args[2] !== 'list')).toEqual([]);
+  const { byTestId } = await dialog({ off, shares: [shared] });
+  expect(byTestId('share-update')).toEqual([]);
+  expect(byTestId('share-stop')).toHaveLength(1);
+});
+
+test('the profile or any of the projects of a session can keep it unshared', () => {
+  const projects = [{ name: 'lantern-cove', label: 'Lantern Cove', overrides: { sharing: false } }];
+  const on = { enabled: true, store: 'mesa' } as const;
+  expect(sharingOff(row, { ...on, enabled: false }, [])).toContain('Settings > Sharing');
+  expect(sharingOff(row, on, projects as never)).toContain('Lantern Cove keeps its sessions');
+  const second = { ...row, project: 'tides', additional: [{ project: 'lantern-cove' }] };
+  expect(sharingOff(second as never, on, projects as never)).toContain('Lantern Cove');
+  expect(sharingOff({ ...row, project: 'tides' }, on, projects as never)).toBeUndefined();
+});
+
+test('an end is told in days, then by its hour', () => {
+  const now = Date.parse('2026-12-20T10:00:00.000Z');
+  expect(until('2026-12-27T10:00:00.000Z', now)).toBe('in 7 days');
+  expect(until('2026-12-20T12:00:00.000Z', now)).toMatch(/^at \d/);
+});

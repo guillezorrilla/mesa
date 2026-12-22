@@ -402,8 +402,15 @@ export const sessionsCommands = {
     ],
   ),
   /** What a share holds, to show before a session starts from it. Its link has its key: on stdin. */
-  'share.read': commandWithStdin<{ link: string }, SharedSummary>(
-    () => ['share', 'read', '--summary', '--', '-'],
+  'share.read': commandWithStdin<{ link: string; host?: string }, SharedSummary>(
+    ({ host }) => [
+      'share',
+      'read',
+      '--summary',
+      ...(host ? [`--from-host=${host}`] : []),
+      '--',
+      '-',
+    ],
     ({ link }) => link,
   ),
   /** A session started from a share (`mesa open --from-share`), its link on stdin. */
@@ -411,6 +418,8 @@ export const sessionsCommands = {
     {
       project: string;
       link: string;
+      /** The host the person agreed to read it from, when it is in someone's own bucket. */
+      host?: string;
       goal: string;
       applyDiff: boolean;
       /** The person agreed to start on another project than the share's. */
@@ -418,10 +427,11 @@ export const sessionsCommands = {
     },
     Recorded<SessionRecord>
   >(
-    ({ project, goal, applyDiff, otherProject }) => [
+    ({ project, host, goal, applyDiff, otherProject }) => [
       'open',
       '--no-parent',
       '--from-share=-',
+      ...(host ? [`--from-host=${host}`] : []),
       ...(goal.trim() ? [`--goal=${goal}`] : []),
       ...(applyDiff ? ['--apply-diff'] : []),
       ...(otherProject ? ['--yes'] : []),

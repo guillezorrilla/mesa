@@ -63,6 +63,7 @@ fn agreed(
         details["store"] = json!(store);
         details["own"] = json!(place.is_own());
         details["days"] = json!(days);
+        details["reason"] = json!("not_agreed");
         let message = format!("{leaves}\nNothing was sent: pass --yes to send it");
         return Err(Failure::usage(message).with(details));
     }
@@ -145,8 +146,8 @@ pub(super) fn share(call: &Call, pinned: Option<&str>) -> Result<ExitCode, ExitC
         .map_err(refuse)?;
     let at = now_iso();
     let mut share = json!({"session": id, "at": at, "expiresAt": placed.expires_at,
-        "bytes": sealed.bytes.len(), "days": days, "diff": parts.diff, "last": parts.last,
-        "key": key.text()});
+        "days": days, "diff": parts.diff, "last": parts.last, "key": key.text()});
+    holds(&mut share, &sealed);
     for (name, value) in place.kept(&placed).as_object().into_iter().flatten() {
         share[name] = value.clone();
     }
@@ -183,6 +184,16 @@ fn known(call: &Call, named: &str) -> Result<(String, Value), Failure> {
     let (id, share) =
         kept::find(&kept, named).ok_or_else(|| Failure::new("not_found", message()))?;
     Ok((id.clone(), share.clone()))
+}
+
+/// What a share holds, as `mesa share list` says it.
+const HOLDS: [&str; 6] = ["bytes", "turns", "allTurns", "files", "added", "removed"];
+
+fn holds(share: &mut Value, sealed: &Sealed) {
+    let data = sealed.data();
+    for key in HOLDS {
+        share[key] = data[key].clone();
+    }
 }
 
 fn text<'a>(share: &'a Value, key: &str) -> &'a str {
@@ -257,7 +268,7 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
     kept::change(call, |kept| {
         if let Some(share) = kept.get_mut(&id) {
             share["expiresAt"] = json!(expires_at);
-            share["bytes"] = json!(sealed.bytes.len());
+            holds(share, &sealed);
             share["days"] = json!(days);
             share["diff"] = json!(parts.diff);
             share["last"] = json!(parts.last);
@@ -324,7 +335,8 @@ pub(super) fn list(call: &Call) -> Result<ExitCode, ExitCode> {
     let sessions = Path::new(&sessions);
     let row = |(id, share): (&String, &Value)| {
         let mut row = Map::from_iter([("id".to_owned(), json!(id))]);
-        for key in ["session", "at", "expiresAt", "store", "bytes"] {
+        let facts = ["session", "at", "expiresAt", "store", "diff"];
+        for key in facts.into_iter().chain(HOLDS) {
             row.insert(key.to_owned(), share[key].clone());
         }
         row.insert("own".to_owned(), json!(!share["bucket"].is_null()));

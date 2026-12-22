@@ -321,7 +321,9 @@ pub fn rows_read(registry: &[Value], config: &Value) -> Result<Vec<Value>, Failu
             } else {
                 let p = load(&Path::new(path).join("mesa.yaml"), false)?;
                 let mut overrides = serde_json::Map::new();
-                for key in ["worktrees", "git", "terminal", "logs", "advisor", "check"] {
+                for key in [
+                    "worktrees", "git", "terminal", "logs", "advisor", "check", "sharing",
+                ] {
                     if let Some(v) = p.get(key) {
                         overrides.insert(key.into(), v.clone());
                     }

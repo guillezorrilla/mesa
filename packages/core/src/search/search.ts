@@ -35,6 +35,7 @@ export type CommandId =
   | 'help'
   | 'new-session'
   | 'new-bot'
+  | 'share-session'
   | 'switch-session'
   | 'shortcuts'
   | 'open-vault'
@@ -45,7 +46,7 @@ export type CommandId =
   | 'smarter-decisions';
 
 /** Places to go, things to do, and settings, with the profile's keys on the hits that have one. */
-function commands(shortcuts: Shortcuts, canStart: boolean): SearchHit[] {
+function commands(shortcuts: Shortcuts, canStart: boolean, canShare: boolean): SearchHit[] {
   return [
     {
       kind: 'navigation',
@@ -106,6 +107,13 @@ function commands(shortcuts: Shortcuts, canStart: boolean): SearchHit[] {
       id: 'new-bot',
       label: 'New bot',
       detail: 'Make a named agent you can keep',
+    },
+    {
+      kind: 'action',
+      id: 'share-session',
+      label: 'Share session',
+      detail: canShare ? 'Make a link to a copy of this session' : 'Open a session first',
+      ...(canShare ? {} : { disabled: true }),
     },
     {
       kind: 'action',
@@ -197,6 +205,8 @@ export type SearchOptions = {
   prompts?: readonly SavedPrompt[];
   /** The profile's keys, shown on the hits they trigger. */
   shortcuts?: Shortcuts;
+  /** A session is in view, for Share session. */
+  canShare?: boolean;
   /** Only session hits: the session switcher. */
   sessionsOnly?: boolean;
 };
@@ -245,6 +255,7 @@ export function searchWorkspace(
         ...commands(
           options.shortcuts ?? DEFAULT_SHORTCUTS,
           projects.some((project) => project.exists),
+          options.canShare ?? false,
         ),
         ...projects.map(
           (project): SearchHit => ({

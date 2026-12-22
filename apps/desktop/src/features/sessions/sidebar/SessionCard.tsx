@@ -16,6 +16,7 @@ import {
   Hourglass,
   Moon,
   Plus,
+  Share2,
   TerminalSquare,
   X,
 } from 'lucide-react';
@@ -47,7 +48,7 @@ const PR_TONE = {
  * not compact its branch with the lines its work added and removed, its state line, its agent's
  * progress line until it ends (when it was set in its tooltip), and its agent's last reply in one line (the whole stored reply in its tooltip); its branch's pull request
  * in its corner (on a compact card, on its title row, left of the hover actions while they show), a link that opens
- * it and never selects the card; while unread, filled green with a dot and a bold title.
+ * it and never selects the card, beside the mark of a shared session, which opens Share; while unread, filled green with a dot and a bold title.
  * Its children's rows (`crew`) sit inside its frame, below its own lines.
  * On hover, a child session, compact, archive, and More actions. Its keys: Arrows step to the
  * next card, Shift+Arrow ranges to it, Option+Arrow moves it within its project, and Shift+Enter or
@@ -77,6 +78,8 @@ export function SessionCard(props: {
   onNewSession?: (project: string, kind: SessionLocation, parent?: string) => void;
   onArchiveSession?: (id: string) => void;
   onDependencySession?: (id: string) => void;
+  /** Opens Share on a session, from its Shared mark. */
+  onShareSession?: (id: string) => void;
   /** Its children's rows (WorkerRows), inside its frame below its own lines. */
   crew?: ReactNode;
 }) {
@@ -87,7 +90,11 @@ export function SessionCard(props: {
   const reply = session.managed ? session.lastReply : undefined;
   const progress = session.managed && !session.endedAt ? session.progress : undefined;
   const pr = session.managed ? session.pr : undefined;
+  const shared =
+    session.managed && session.shared && Date.parse(session.shared.expiresAt) > Date.now();
   const run = useRun();
+  /** Keeps the card's last line off its corner's marks. */
+  const clear = pr ? (shared ? 'pr-18' : 'pr-12') : shared && 'pr-6';
   // The frame's border, which a card with children shares with its rows below; its fill marks
   // the session alone, so a child row keeps its own colours while the parent is selected.
   const frame = cn(
@@ -139,7 +146,9 @@ export function SessionCard(props: {
             className={cn(
               'flex w-full min-w-0 items-center gap-2 font-medium group-focus-within:pr-17 group-hover:pr-17',
               // Clears a compact card's pull request too, which sits on this row, left of the hover actions while they show.
-              compact && pr && 'pr-14 group-focus-within:pr-30 group-hover:pr-30',
+              compact && pr && !shared && 'pr-14 group-focus-within:pr-30 group-hover:pr-30',
+              compact && shared && !pr && 'pr-7 group-focus-within:pr-23 group-hover:pr-23',
+              compact && shared && pr && 'pr-20 group-focus-within:pr-36 group-hover:pr-36',
             )}
           >
             {unread ? (
@@ -225,7 +234,7 @@ export function SessionCard(props: {
                 <span
                   data-testid="session-progress"
                   title={`Set ${new Date(progress.at).toLocaleString()}`}
-                  className={cn('truncate pl-5.5 text-[11px]', pr && !reply && 'pr-12')}
+                  className={cn('truncate pl-5.5 text-[11px]', !reply && clear)}
                 >
                   {progress.text}
                 </span>
@@ -234,7 +243,7 @@ export function SessionCard(props: {
                 <span
                   data-testid="session-reply"
                   title={reply.text}
-                  className={cn('truncate pl-5.5 text-[11px] text-muted-foreground', pr && 'pr-12')}
+                  className={cn('truncate pl-5.5 text-[11px] text-muted-foreground', clear)}
                 >
                   {plainLine(reply.text)}
                 </span>
@@ -244,25 +253,45 @@ export function SessionCard(props: {
           {compact && unread && <span className="sr-only">, unread</span>}
           {chosen && <span className="sr-only">, selected</span>}
         </button>
-        {pr && (
-          <button
-            type="button"
-            data-testid="session-pr"
-            data-state={pr.state}
-            aria-label={`Open pull request #${pr.number} (${pr.state})`}
-            title={`Pull request #${pr.number}, ${pr.state}`}
+        {(pr || shared) && (
+          <div
             className={cn(
-              'absolute right-2 flex items-center gap-0.5 rounded px-1 font-mono text-[10px] hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
-              // A compact card's one row: it moves left of the hover actions while they show, still a link.
+              'absolute right-2 flex items-center gap-1',
+              // A compact card's one row: it moves left of the hover actions while they show, still links.
               compact
                 ? 'top-1/2 -translate-y-1/2 group-focus-within:right-19 group-hover:right-19'
                 : 'bottom-1.5',
-              PR_TONE[pr.state],
             )}
-            onClick={() => void run('browser.external', { url: pr.url })}
           >
-            <GitPullRequest aria-hidden className="size-3" />#{pr.number}
-          </button>
+            {shared && (
+              <button
+                type="button"
+                data-testid="session-shared"
+                aria-label={`${sessionTitle(session)} is shared: open its link`}
+                title="Shared by link"
+                className="rounded p-0.5 text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={() => props.onShareSession?.(session.id)}
+              >
+                <Share2 aria-hidden className="size-3" />
+              </button>
+            )}
+            {pr && (
+              <button
+                type="button"
+                data-testid="session-pr"
+                data-state={pr.state}
+                aria-label={`Open pull request #${pr.number} (${pr.state})`}
+                title={`Pull request #${pr.number}, ${pr.state}`}
+                className={cn(
+                  'flex items-center gap-0.5 rounded px-1 font-mono text-[10px] hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
+                  PR_TONE[pr.state],
+                )}
+                onClick={() => void run('browser.external', { url: pr.url })}
+              >
+                <GitPullRequest aria-hidden className="size-3" />#{pr.number}
+              </button>
+            )}
+          </div>
         )}
       </div>
       {crew && (

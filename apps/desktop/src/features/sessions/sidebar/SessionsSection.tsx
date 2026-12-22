@@ -51,6 +51,8 @@ export function SessionsSection(props: {
   onNewSession?: (project: string, kind: SessionLocation, parent?: string) => void;
   onArchiveSession?: (id: string) => void;
   onDependencySession?: (id: string) => void;
+  /** Opens Share on a session, from its Shared mark. */
+  onShareSession?: (id: string) => void;
   /** Saves a project's cards in a new order. */
   onReorder?: (project: string, ids: string[]) => void;
 }) {
@@ -108,6 +110,7 @@ export function SessionsSection(props: {
           onNewSession={props.onNewSession}
           onArchiveSession={props.onArchiveSession}
           onDependencySession={props.onDependencySession}
+          onShareSession={props.onShareSession}
           crew={
             (rows.length > 0 || failedSetupsOf(session.id).length > 0) && (
               <WorkerRows

@@ -33,6 +33,8 @@ pub(super) struct Made {
     pub replaced: usize,
     /// Why the Session diff is not in it, when it was wanted.
     pub warning: Option<String>,
+    /// How many turns the session has, with those `--last` leaves out.
+    pub all_turns: usize,
 }
 
 /// The bundle of session `id`; `Err` when refused, printed.
@@ -113,6 +115,7 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         bundle,
         replaced: clean.replaced(),
         warning,
+        all_turns: self::turns(&all),
     })
 }
 
@@ -313,6 +316,23 @@ pub(super) fn summary(bundle: &Value) -> Value {
         "older": bundle["older"],
         "files": files,
         "patch": bundle["diff"]["patch"].as_str().is_some_and(|p| !p.is_empty()),
+    })
+}
+
+/// How many commands, reads and edits the bundle names.
+pub(super) fn steps(bundle: &Value) -> usize {
+    let messages = bundle["messages"].as_array().into_iter().flatten();
+    messages
+        .filter_map(|m| m["steps"].as_array().map(Vec::len))
+        .sum()
+}
+
+/// The lines the bundle's diff adds and removes.
+pub(super) fn lines(bundle: &Value) -> (u64, u64) {
+    let files = bundle["diff"]["files"].as_array().into_iter().flatten();
+    files.fold((0, 0), |(added, removed), f| {
+        let of = |key: &str| f[key].as_u64().unwrap_or_default();
+        (added + of("added"), removed + of("removed"))
     })
 }
 

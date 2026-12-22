@@ -188,6 +188,13 @@ export type { SessionRecord, SessionReview, View } from './sessions/record/recor
 export type { SessionState } from './sessions/record/states.js';
 export type { SessionMerge } from './sessions/service/merge.js';
 export type { SharedSummary } from './sessions/share/link.js';
+export type {
+  ShareBucket,
+  SharePreview,
+  ShareRow,
+  ShareStore,
+  ShareStoreTest,
+} from './sessions/share/share.js';
 export type { ActivityKind } from './sessions/signals/activity.js';
 export type { Supervision } from './sessions/signals/placements.js';
 export type { DiscoveryAdoption } from './sessions/start/discovery-adopt.js';

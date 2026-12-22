@@ -2962,7 +2962,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       continueAfterLimit: false,
       botView: 'structured',
     },
-    sharing: { enabled: true },
+    sharing: { enabled: true, store: 'mesa' },
     usage: {
       dailyAlertUsd: 0,
       weeklyAlertUsd: 0,

@@ -70,8 +70,11 @@ impl Sealed {
 
     /// The same for `--json`.
     pub(super) fn data(&self) -> Value {
-        let mut data = json!({"bytes": self.bytes.len(), "turns": self.turns(),
-            "files": self.files(), "replaced": self.made.replaced});
+        let (added, removed) = bundle::lines(&self.made.bundle);
+        let mut data = json!({"title": self.made.bundle["title"], "bytes": self.bytes.len(),
+            "turns": self.turns(), "allTurns": self.made.all_turns,
+            "steps": bundle::steps(&self.made.bundle), "files": self.files(),
+            "added": added, "removed": removed, "replaced": self.made.replaced});
         if let Some(warning) = &self.made.warning {
             data["withoutDiff"] = json!(warning);
         }
@@ -145,7 +148,8 @@ pub(super) fn sealed(call: &Call, id: &str, key: &Key, parts: &Parts) -> Result<
             plain.len(),
             seal::UNPACKED_MAX,
         );
-        let details = json!({"bytes": bytes.len(), "maxBytes": SEALED_MAX});
+        let details = json!({"reason": "too_large", "bytes": bytes.len(), "maxBytes": SEALED_MAX,
+            "allTurns": made.all_turns});
         return Err(refuse(Failure::usage(message).with(details)));
     }
     Ok(Sealed { made, bytes })

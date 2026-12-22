@@ -36,12 +36,19 @@ const shared = (over: Partial<SharedSummary> = {}): SharedSummary => ({
   ...over,
 });
 
-async function dialog(options: { link?: string; read?: unknown; open?: () => unknown } = {}) {
+async function dialog(
+  options: {
+    link?: string;
+    read?: unknown | ((args: string[]) => unknown);
+    open?: () => unknown;
+  } = {},
+) {
   const stdins: (string | undefined)[] = [];
   const opened: string[] = [];
   const { bridge, calls } = fakeBridge({
-    'share read': (_, stdin) => {
+    'share read': (args, stdin) => {
       stdins.push(stdin);
+      if (typeof options.read === 'function') return options.read(args);
       return options.read ?? envelope(shared());
     },
     open: (_, stdin) => {
@@ -129,4 +136,22 @@ test('a share that cannot be read starts nothing, and a refused start says why',
   await click(refused.start());
   expect(refused.byTestId('shared-refused')[0]?.textContent).toBe('the diff does not apply');
   expect(refused.opened).toEqual([]);
+});
+
+test("a share in someone's own bucket is read only from the host the person agreed to", async () => {
+  const link = `mesa://bucket#${KEY}.aHR0cHM`;
+  const { byTestId, calls, start, opens } = await dialog({
+    link,
+    read: (args: string[]) =>
+      args.includes('--from-host=s3.cove.example')
+        ? envelope(shared())
+        : failure('not in the store', 'usage', { reason: 'own_bucket', host: 's3.cove.example' }),
+  });
+  expect(byTestId('shared-host')[0]?.textContent).toContain('s3.cove.example');
+  expect(start().disabled).toBe(true);
+  expect(calls).toHaveLength(1);
+  await click(byTestId('shared-host')[0]?.querySelector('button') ?? undefined);
+  expect(byTestId('shared-summary')).toHaveLength(1);
+  await click(start());
+  expect(opens()[0]).toContain('--from-host=s3.cove.example');
 });

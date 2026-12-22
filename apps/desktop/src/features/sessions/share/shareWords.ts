@@ -1,0 +1,61 @@
+import type { Config, ProjectRow, SessionRow } from '@mesa/core';
+import { formatBytes } from '@mesa/core/browser';
+import type { CommandError } from '@/lib/useCommand';
+
+/** Why a session of `row` cannot be shared, when its profile or one of its projects says so. */
+export function sharingOff(
+  row: SessionRow,
+  sharing: Config['sharing'] | undefined,
+  projects: readonly ProjectRow[] | undefined,
+): string | undefined {
+  if (sharing?.enabled === false) return 'Sharing is off in Settings > Sharing';
+  const names = [row.project, ...((row.managed && row.additional) || []).map((a) => a.project)];
+  const off = projects?.find((p) => names.includes(p.name) && p.overrides.sharing === false);
+  return off && `${off.label} keeps its sessions unshared: its mesa.yaml says sharing: false`;
+}
+
+/** Whether `row` has a conversation to share: no skill run, and no plain terminal. */
+export const shareable = (row: SessionRow) =>
+  row.managed && row.kind === 'interactive' && row.agent !== 'terminal';
+
+export const day = (at: string) =>
+  new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+/** How long until `at`: "in 6 days", or its hour on the last day. */
+export function until(at: string, now = Date.now()): string {
+  const days = Math.floor((Date.parse(at) - now) / 86_400_000);
+  if (days > 0) return `in ${days} day${days === 1 ? '' : 's'}`;
+  return `at ${hour(at)}`;
+}
+
+const hour = (at: string) =>
+  new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+/** A share's refusal as the app says it: the CLI's own words name its flags. */
+export function shareError(error: CommandError): string {
+  const { reason, resetsAt, bytes, maxBytes } = (error.details ?? {}) as Record<string, unknown>;
+  const again =
+    typeof resetsAt === 'string' ? `Try again after ${hour(resetsAt)}` : 'Try again later';
+  switch (reason) {
+    case 'too_large':
+      return `${
+        typeof bytes === 'number' && typeof maxBytes === 'number'
+          ? `This share is ${formatBytes(bytes)}, and the most a share may have is ${formatBytes(maxBytes)}.`
+          : 'This share is too big for the store.'
+      } Leave the diff out or share fewer turns.`;
+    case 'daily_limit':
+      return `Today's shares to Mesa's store are used up. ${again}, or use your own bucket.`;
+    case 'store_full':
+      return `Mesa's store is full. ${again}, or use your own bucket.`;
+    case 'rate_limited':
+      return 'Too many requests to the store. Try again in a minute.';
+    case 'unreachable':
+      return 'The store cannot be reached. Check the network and try again.';
+    case 'sharing_off':
+      return "Mesa's store takes no shares for now. Try again later, or use your own bucket.";
+    case 'not_open':
+      return "Mesa's store is not open yet. You can share to your own bucket.";
+    default:
+      return error.message;
+  }
+}
