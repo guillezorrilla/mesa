@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::library::host::{Place, Refusal};
+use crate::library::host::{Host, Place, Refusal};
 
 /// A commit of the main branch that a pull request brought.
 #[derive(Clone, Debug)]
@@ -66,8 +66,8 @@ fn approvals(pull: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// Who approved, for a person to read. No one is said to have, where the host does not say so.
-pub fn approval(approver: Option<&str>) -> String {
-    approver.map_or("GitHub names no approver for it".into(), |by| {
+pub fn approval(host: Host, approver: Option<&str>) -> String {
+    approver.map_or(format!("{} names no approver for it", host.name()), |by| {
         format!("approved by {by}")
     })
 }
@@ -82,6 +82,9 @@ impl Place {
 
     /// What brought each of the newest commits, where that was a pull request.
     pub fn merges(&self) -> Result<Vec<Merge>, Refusal> {
+        if self.host == Host::Bitbucket {
+            return self.merges_at_bitbucket();
+        }
         let clean = |v: &Value| crate::shared::untrusted::clean(v.as_str().unwrap_or_default());
         let one = |commit: &Value| {
             let mut pulls = commit["associatedPullRequests"]["nodes"].as_array()?.iter();
@@ -111,25 +114,38 @@ impl Place {
 
     /// A page of this repository, as a person opens it.
     fn page(&self, path: &str) -> String {
-        format!("https://github.com/{}{path}", self.repository())
+        format!("https://{}/{}{path}", self.host.site(), self.repository())
     }
 
     /// Where people are given access to it.
     pub fn access_page(&self) -> String {
-        self.page("/settings/access")
+        self.page(match self.host {
+            Host::GitHub => "/settings/access",
+            Host::Bitbucket => "/admin",
+        })
     }
 
     /// Where its rules for the main branch are set.
     pub fn rules_page(&self) -> String {
-        self.page("/settings/rules")
+        self.page(match self.host {
+            Host::GitHub => "/settings/rules",
+            Host::Bitbucket => "/admin",
+        })
     }
 
     /// The page of the pull request `number`.
     pub fn pull_page(&self, number: u64) -> String {
-        self.page(&format!("/pull/{number}"))
+        let pulls = match self.host {
+            Host::GitHub => "pull",
+            Host::Bitbucket => "pull-requests",
+        };
+        self.page(&format!("/{pulls}/{number}"))
     }
 
     pub fn stands(&self, number: u64) -> Result<Stands, Refusal> {
+        if self.host == Host::Bitbucket {
+            return self.stands_at_bitbucket(number);
+        }
         let answer = self.query(ONE, Some(number))?;
         let pull = &answer["pullRequest"];
         let any = |state| reviews(pull, state).next().is_some();
@@ -150,6 +166,9 @@ impl Place {
 
     /// Whether the host asks for an approval before anything is merged into the main branch.
     pub fn asks_approval(&self) -> Result<bool, Refusal> {
+        if self.host == Host::Bitbucket {
+            return self.asks_approval_at_bitbucket();
+        }
         let count = |p: &Value| p["required_approving_review_count"].as_u64() >= Some(1);
         let rules = match self.asked(&[&self.path("/rules/branches/main")], None) {
             Ok(rules) => rules,

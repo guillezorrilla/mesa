@@ -59,7 +59,7 @@ export function useCompanySkill(props: {
       <ActionDialog
         testId="library-drop"
         title={`Use ${library.name}'s ${skill} again?`}
-        description="Your own version is deleted from this Mac. A pull request you opened stays open on GitHub."
+        description={`Your own version is deleted from this Mac. A pull request you opened stays open on ${library.host}.`}
         submit={{
           label: 'Delete my version',
           testId: 'library-drop-yes',

@@ -43,7 +43,7 @@ impl Standing {
 
 /// The host's own words for what it did not do.
 pub fn failed(refusal: Refusal) -> Failure {
-    Failure::internal(format!("GitHub: {}", refusal.said))
+    Failure::internal(format!("{}: {}", refusal.host.name(), refusal.said))
 }
 
 impl Desk {

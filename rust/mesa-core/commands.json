@@ -5771,7 +5771,7 @@
     },
     {
       "name": "library start",
-      "summary": "Start a company library: a private repository on GitHub, where each change is a pull request and what is merged reaches every Mac; Mesa asks GitHub to require one approval and says so when it does not",
+      "summary": "Start a company library: a private repository on GitHub or Bitbucket, where each change is a pull request and what is merged reaches every Mac; Mesa says so when no approval is required there, and asks GitHub to require one",
       "args": [
         "company"
       ],
@@ -5784,6 +5784,10 @@
         "repository": {
           "type": "string",
           "description": "The repository's name (default mesa-library)"
+        },
+        "host": {
+          "type": "string",
+          "description": "github (default) or bitbucket, through twg"
         },
         "signed": {
           "type": "boolean",

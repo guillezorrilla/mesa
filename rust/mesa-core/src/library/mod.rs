@@ -13,6 +13,7 @@ pub(crate) mod draft_command;
 pub(crate) mod folder;
 pub(crate) mod history;
 pub(crate) mod host;
+pub(crate) mod host_bitbucket;
 pub(crate) mod host_merges;
 pub(crate) mod host_people;
 pub(crate) mod host_proposals;

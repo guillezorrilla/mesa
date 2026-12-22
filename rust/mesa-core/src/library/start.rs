@@ -33,14 +33,27 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
         Failure::usage("--name is the company's name, in at most 60 plain characters")
     })?;
     let repository = call.values.value("repository").unwrap_or(NAME);
-    let url = format!("https://github.com/{}/{repository}", call.arg("company"));
+    let host = match call.values.value("host") {
+        None | Some("github") => Host::GitHub,
+        Some("bitbucket") => Host::Bitbucket,
+        Some(_) => return Err(Failure::usage("--host is github or bitbucket")),
+    };
+    let url = format!(
+        "https://{}/{}/{repository}",
+        host.site(),
+        call.arg("company")
+    );
     let at = crate::library::host::place(&url).map_err(Failure::usage)?;
-    let me = Host::GitHub.me().map_err(failed)?;
     let way = if call.values.given("signed") {
+        if host != Host::GitHub {
+            let message = "signed approvals are for a library at GitHub; leave --signed out";
+            return Err(Failure::usage(message));
+        }
         Way::Signed
     } else {
         Way::PullRequests
     };
+    let me = host.me().map_err(failed)?;
     let (rules, people) = match way {
         Way::PullRequests => {
             at.repository_for(&me, way).map_err(Failure::usage)?;
@@ -92,7 +105,7 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
     let (mut joined, _) = crate::library::join::enter(call, &invitation, true)?;
     let (link, repository, access) = (invitation.link(), at.repository(), at.access_page());
     let mut data = json!({
-        "started": true, "repository": joined["repository"], "name": joined["name"],
+        "started": true, "host": host.name(), "repository": joined["repository"], "name": joined["name"],
         "way": way, "owner": joined["owner"], "state": joined["state"].take(),
     });
     if way == Way::Signed {
@@ -112,10 +125,11 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
     data["invitation"] = json!(link);
     data["access"] = json!(access);
     data["said"] = json!(asks.1);
+    data["approvalRule"] = json!(approval_rule(host));
     let warning = match (asks.0, &*asks.1) {
         (true, _) => String::new(),
-        (false, "") => format!("\n! {NO_APPROVAL}"),
-        (false, said) => format!("\n! {NO_APPROVAL} GitHub said: {said}"),
+        (false, "") => format!("\n! {}", no_approval(host)),
+        (false, said) => format!("\n! {} GitHub said: {said}", no_approval(host)),
     };
     let text = format!(
         "{name}'s library is ready, in the private repository {repository}. A change is a pull request there, and what is merged reaches every Mac.{warning}\nNext: give people access at {access}, and send them this:\n{link}"
@@ -124,7 +138,25 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
 }
 
 /// What whoever started a library reads for as long as it is so.
-pub const NO_APPROVAL: &str = "GitHub does not ask for an approval in this repository, so one person alone can change a Skill on every Mac. Add a rule for the branch main there that requires a pull request with one approval; for a private repository that needs a paid plan.";
+pub fn no_approval(host: Host) -> String {
+    format!(
+        "{} does not ask for an approval in this repository, so one person alone can change a Skill on every Mac. {}",
+        host.name(),
+        approval_rule(host)
+    )
+}
+
+/// What a person sets at the host so that every change needs an approval.
+pub fn approval_rule(host: Host) -> &'static str {
+    match host {
+        Host::GitHub => {
+            "Add a rule for the branch main there that requires a pull request with one approval; for a private repository that needs a paid plan."
+        }
+        Host::Bitbucket => {
+            "In the repository's settings there, for the branch main: let nobody write to it directly, ask for one approval, reset approvals when the source branch changes, and prevent a merge with unresolved merge checks. That needs the Premium plan, and without it Bitbucket only warns."
+        }
+    }
+}
 
 /// What a library with signed approvals has before its first version: a repository whose rules, by their
 /// id not in force yet, ask for a second person, and its owner with their key. Nothing is started where

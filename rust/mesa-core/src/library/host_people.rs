@@ -72,7 +72,11 @@ impl Place {
                 v["login"].as_str()?.to_owned(),
             );
             Some(Access {
-                account: Account { id, login },
+                account: Account {
+                    host: self.host,
+                    id,
+                    login,
+                },
                 can,
                 invitation,
             })
@@ -92,6 +96,7 @@ impl Place {
         if admin && self.asked(&[&self.path("")], None)?["owner"]["type"] == "User" {
             let said = "a repository of a personal account has no administrator but that account, so nobody else can invite people there";
             return Err(Refusal {
+                host: self.host,
                 status: None,
                 said: said.into(),
             });
@@ -118,7 +123,7 @@ impl Place {
                 "{login} still has the right to {} there, by a team or by the organisation's own settings",
                 a.can.word()
             );
-            Err(Refusal { status: None, said })
+            Err(Refusal { host: self.host, status: None, said })
         })
     }
 

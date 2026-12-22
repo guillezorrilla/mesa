@@ -16,7 +16,7 @@ export const standsWords = (copy: OwnCopy) =>
 
 /** Who approved `version`, as the host says it. */
 export const approvedWords = (
-  way: JoinedLibrary['way'],
+  { way, host }: Pick<JoinedLibrary, 'way' | 'host'>,
   version: { number: number; approver: string | null },
 ) =>
   version.approver
@@ -25,7 +25,7 @@ export const approvedWords = (
       ? 'the first version'
       : way === 'signed'
         ? 'approved by its author alone'
-        : 'GitHub names no approver';
+        : `${host} names no approver`;
 
 /** Whether `copy` has to be read before it can be used, written to or sent. */
 export const toRead = (copy: OwnCopy) => copy.unread || copy.behind;

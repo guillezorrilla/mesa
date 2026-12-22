@@ -46,7 +46,7 @@ export function HistoryDialog(props: {
                   <p className="break-words text-sm font-medium">{version.title}</p>
                   <Muted size="xs">
                     {version.author},{' '}
-                    {approvedWords(library.way, { ...version, number: version.version })}
+                    {approvedWords(library, { ...version, number: version.version })}
                     {version.at && `, ${timeAgo(version.at, Date.now())}`}
                     {version.url && (
                       <>
