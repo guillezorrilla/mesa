@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
-use crate::sessions::window::tmux::Failed;
+use crate::sessions::window::tmux::{Failed, found_window};
 use crate::shared::js_json::truthy;
 
 const POLITE_WAIT_MS: u64 = 5000;
@@ -20,17 +20,11 @@ const POLL_MS: u64 = 250;
 /// Lets a lone Escape land before more keys.
 const ESCAPE_SETTLE_MS: u64 = 300;
 
-/// A window lookup after the first effect: no answer from tmux is core's error, not a fallback.
-fn pane(call: &Call, r: &Value) -> Result<Option<Value>, Failed> {
-    crate::sessions::window::tmux::find_window(call, r)
-        .ok_or_else(|| Failed::new("tmux_unavailable", "tmux did not answer within 5 s"))
-}
-
 /// Up to POLITE_WAIT_MS for the pane to die or vanish.
 fn until_dead(call: &Call, r: &Value) -> Result<(), Failed> {
     let mut waited = 0;
     while waited < POLITE_WAIT_MS {
-        if pane(call, r)?.is_none_or(|p| p["dead"] == true) {
+        if found_window(call, r)?.is_none_or(|p| p["dead"] == true) {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(POLL_MS));
@@ -53,7 +47,7 @@ pub fn quit_agent(
         r["tmux"]["session"].as_str().unwrap_or_default(),
         r["tmux"]["window"].as_str().unwrap_or_default(),
     );
-    let first = pane(call, r)?;
+    let first = found_window(call, r)?;
     if let Some(job) = r["backgroundId"].as_str() {
         crate::agents::claude_background::stopped(job)?;
         if first.is_some() {
@@ -84,7 +78,7 @@ pub fn quit_agent(
         if force {
             until_dead(call, r)?;
         }
-        let left = pane(call, r)?;
+        let left = found_window(call, r)?;
         if left.as_ref().is_some_and(|p| p["dead"] != true) {
             crate::sessions::window::tmux::end_pane(&socket, target)?;
         }
@@ -94,7 +88,7 @@ pub fn quit_agent(
             "killed"
         });
     }
-    let last = pane(call, r)?;
+    let last = found_window(call, r)?;
     if last.is_some() {
         // killIfThere: a window gone since is the goal.
         match crate::sessions::window::tmux::on_window(&socket, target, "kill-window", &[]) {
@@ -109,9 +103,9 @@ pub fn quit_agent(
     })
 }
 
-/// tmux asked about `r`'s window: `None` when it does not answer.
-pub fn stoppable(call: &Call, r: &Value) -> Option<()> {
-    crate::sessions::window::tmux::find_window(call, r).map(|_| ())
+/// tmux asked about `r`'s window, before anything is stopped: why, when the lookup fails.
+pub fn stoppable(call: &Call, r: &Value) -> Result<(), Failed> {
+    found_window(call, r).map(|_| ())
 }
 
 /// A stop's record, its outcome, and its warnings.
@@ -147,7 +141,7 @@ pub fn stop_session(call: &Call, dir: &Path, r: &Value, force: bool) -> Result<S
 fn end_run(call: &Call, r: &Value) -> Result<Stopped, Failed> {
     let id = r["id"].as_str().unwrap_or_default();
     let lost = || Failed::new("internal", format!("Could not stop session {id}"));
-    let pane = pane(call, r)?;
+    let pane = found_window(call, r)?;
     let dead = pane.as_ref().is_some_and(|p| p["dead"] == true);
     let config = crate::profile::config::loaded(call).map_err(|_| lost())?;
     let ctx = crate::sessions::start::launch::Ctx::new(call, config).ok_or_else(lost)?;
@@ -315,7 +309,9 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
         (found, "already-ended")
     } else {
         let found = Value::Object(found);
-        stoppable(call, &found)?;
+        if let Err(failed) = stoppable(call, &found) {
+            return Some(failed.print(json));
+        }
         match stop_session(call, dir, &found, call.values.given("force")) {
             Ok((record, outcome, warning)) => {
                 stop_warning = warning;
@@ -349,7 +345,7 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
 }
 
 /// `stopDescendants`: the confirmed subtree stopped, children first, each item's outcome and
-/// receipt (none: a stop keeps no receipt); `None` when tmux does not answer.
+/// receipt (none: a stop keeps no receipt).
 pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
     let id = call.arg("session");
     let dir = crate::profile::context::path_of(call, "sessions");
@@ -368,8 +364,10 @@ pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
         ));
     }
     for (r, _) in &ordered {
-        if !truthy(&r["endedAt"]) {
-            stoppable(call, r)?;
+        if !truthy(&r["endedAt"])
+            && let Err(failed) = stoppable(call, r)
+        {
+            return Some(failed.print(call.json));
         }
     }
     let force = call.values.given("force");
@@ -500,16 +498,9 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
         return Some(crate::profile::fresh::unlisted(dir).answer(json));
     };
     let socket = crate::sessions::window::tmux::socket(call).unwrap_or_default();
-    let windows = match crate::sessions::window::tmux::list_windows(&socket, None) {
-        Some(crate::sessions::window::tmux::Listed::Rows(windows)) => windows,
-        Some(crate::sessions::window::tmux::Listed::Missing) => {
-            let message = "tmux not found on PATH; install with `brew install tmux`";
-            return Some(crate::cli::output::fail(json, "tmux_unavailable", message));
-        }
-        None => {
-            let message = "tmux did not answer within 5 s";
-            return Some(crate::cli::output::fail(json, "tmux_unavailable", message));
-        }
+    let windows = match crate::sessions::window::tmux::windows(&socket, None) {
+        Ok(windows) => windows,
+        Err(failed) => return Some(failed.print(json)),
     };
     let running: Vec<String> = windows
         .iter()

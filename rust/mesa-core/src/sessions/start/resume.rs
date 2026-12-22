@@ -98,10 +98,10 @@ pub fn resume(
             taken["holder"].as_str()?
         ));
     }
-    let Some(left) = crate::sessions::window::tmux::find_window(call, &Value::Object(old.clone()))
-    else {
-        let message = "tmux did not answer within 5 s".to_owned();
-        return Some(Err(("tmux_unavailable", message)));
+    let left = match crate::sessions::window::tmux::found_window(call, &Value::Object(old.clone()))
+    {
+        Ok(left) => left,
+        Err(failed) => return Some(Err((failed.code, failed.message))),
     };
     if let Some(pane) = &left {
         if pane["dead"] != true {

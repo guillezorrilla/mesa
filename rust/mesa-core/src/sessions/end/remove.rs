@@ -213,8 +213,7 @@ fn remove(call: &Call, ctx: &Ctx, id: &str, flags: Flags) -> Result<Value, Faile
             "session {id} is queued: mesa stop {id} cancels it first"
         ));
     }
-    let pane = crate::sessions::window::tmux::find_window(call, &r)
-        .ok_or_else(|| Failed::new("tmux_unavailable", "tmux did not answer within 5 s"))?;
+    let pane = crate::sessions::window::tmux::found_window(call, &r)?;
     let background = r["backgroundId"]
         .as_str()
         .filter(|b| !b.is_empty() && !truthy(&r["endedAt"]));
