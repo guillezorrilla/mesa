@@ -11,7 +11,7 @@ import type { Company } from '@/features/organization/company';
 import { useCommand } from '@/lib/useCommand';
 import { NewShareDialog } from './NewShareDialog';
 import { SharedDialog } from './SharedDialog';
-import { keepsIn } from './shareWords';
+import { companyOnly } from './shareWords';
 
 /**
  * Share on a session: what would leave this Mac and where to, or, once it is shared, its link with
@@ -41,7 +41,7 @@ export function ShareDialog(props: {
         company={company}
         off={
           off ??
-          (share.audience === 'link' && keepsIn(company)
+          (share.audience === 'link' && companyOnly(company)
             ? `${company?.title} now allows only shares for its own people`
             : undefined)
         }

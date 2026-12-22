@@ -1,5 +1,6 @@
 import { Archive, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { companyOnly, readers } from '@/features/sessions/share/shareWords';
 import { useCommand } from '@/lib/useCommand';
 import { SetBy } from '../SetBy';
 import { SettingRow } from '../SettingRow';
@@ -33,13 +34,13 @@ export function CompanyStore(props: { onSetUp: (start: Start) => void }) {
   };
   return (
     <>
-      {company.value('sharing.audience') === 'company' && (
+      {companyOnly(company) && (
         <SettingRow
           icon={Users}
           title="Who can open a link"
           description="They open it in Mesa on their work Mac."
           keywords="share audience company"
-          control={<SetBy value={`People at ${company.name}`} />}
+          control={<SetBy value={readers('company', company)} />}
         />
       )}
       {(company.sets('sharing.store') || company.sets('sharing.bucket')) && (

@@ -22,7 +22,7 @@ import { type CommandError, useCall, useCommand } from '@/lib/useCommand';
 import { AudienceFact } from './AudienceFact';
 import { ShareFact } from './ShareFact';
 import { ShareTooBig } from './ShareTooBig';
-import { canKeepIn, day, LAST_TURNS, readers, reasonOf, shareError } from './shareWords';
+import { day, hasCompanyKey, LAST_TURNS, readers, reasonOf, shareError } from './shareWords';
 import { useSharePreview } from './useSharePreview';
 
 const DAYS = [1, 3, 7, 14, 30];
@@ -56,7 +56,7 @@ export function NewShareDialog(props: {
   // A project can keep its shares to the person's own bucket, whatever was picked.
   const own = preview?.own ?? (picked ?? store.data?.store) === 'own';
   const hasOwn = Boolean(store.data?.bucket && store.data.key);
-  const audience = asked ?? preview?.audience ?? (canKeepIn(company) ? 'company' : 'link');
+  const audience = asked ?? preview?.audience ?? (hasCompanyKey(company) ? 'company' : 'link');
   const max = own ? (store.data?.maxDays ?? 7) : 30;
   const end = day(new Date(Date.now() + days * 86_400_000).toISOString());
   const failed = refused ?? error;
@@ -120,7 +120,7 @@ export function NewShareDialog(props: {
         />
       )}
       <ul className="divide-y rounded-lg border" data-testid="share-leaves">
-        {company && canKeepIn(company) && (
+        {company && hasCompanyKey(company) && (
           <AudienceFact
             company={company}
             audience={audience}

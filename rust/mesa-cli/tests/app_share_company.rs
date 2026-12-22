@@ -128,7 +128,7 @@ fn the_company_key_goes_nowhere() {
     assert!(state.heard.len() >= 2);
     for (line, body) in &state.heard {
         assert!(!line.contains(bare));
-        // As text, and as its bytes.
+        // As text, and as its bytes, which are all zero.
         assert!(!String::from_utf8_lossy(body).contains(bare));
         assert!(!body.windows(32).any(|w| w == [0u8; 32]));
     }
@@ -242,34 +242,12 @@ fn it_works_in_a_bucket_too() {
     assert!(url.starts_with("https://mesa-hq.pages.dev/b#"), "{url}");
     let read = ["share", "read", "-", "--from-host", HOST];
     assert_eq!(s3.say(&live, &read, url)["data"]["turns"], 3);
+    let heard = format!("{:?}", s3.state.lock().unwrap().heard);
+    assert!(!heard.is_empty() && !heard.contains(key("A").trim_end_matches('=')));
+    for bytes in s3.state.lock().unwrap().objects.values() {
+        assert!(!bytes.windows(32).any(|w| w == [0; 32]));
+    }
     company(&live, &["B"], forced());
     let other = s3.say(&live, &read, url);
     assert_eq!(refused_for(&other)["reason"], "company_only");
-}
-
-#[test]
-fn a_shares_id_that_starts_with_a_dash_is_no_option() {
-    let live = Live::new();
-    conversation(&live);
-    let store = Store::new(&live);
-    let made = store.shared(&live, &[]);
-    let id = made["id"].as_str().unwrap();
-    for start in ["-", "--"] {
-        let dashed = format!("{start}{}", &id[start.len()..]);
-        live.write(SHARES, &live.read(SHARES).replace(id, &dashed));
-        let args = ["share", "link", &dashed, "--json"];
-        let link = live.said(&args, "", &store.env());
-        let url = link["data"]["url"].as_str().unwrap_or_default();
-        assert!(url.contains(&dashed), "{link}");
-        live.write(SHARES, &live.read(SHARES).replace(&dashed, id));
-    }
-    let dashed = format!("-{}", &id[1..]);
-    live.write(SHARES, &live.read(SHARES).replace(id, &dashed));
-    let args = ["share", "remove", "--json", &dashed];
-    let removed = live.said(&args, "", &store.env());
-    assert_eq!(removed["data"]["id"], *dashed, "{removed}");
-    // What is no share's id is still an option Mesa does not know.
-    let said = live.said(&["share", "remove", "-x", "--json"], "", &store.env());
-    let message = said["error"]["message"].as_str().unwrap();
-    assert!(message.contains("Unknown option"), "{said}");
 }

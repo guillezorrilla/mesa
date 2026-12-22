@@ -34,7 +34,7 @@ const UNREAD = () =>
   new Shut('This share cannot be read', 'It opened, but what is in it is no session Mesa knows.');
 
 /** The maker of the share wrote `name`: only its first words, as text. */
-const COMPANYS = (name) => {
+const forCompany = (name) => {
   const who = [...words(name).replace(/\s+/g, ' ').trim()].slice(0, 80).join('');
   return new Shut(
     who ? `This session is for people at ${who}` : 'This session is for people in one company',
@@ -160,7 +160,7 @@ export function bundle(text) {
     throw UNREAD();
   }
   // Its session is sealed again, with a key that this page cannot have.
-  if (read?.version === COMPANY && typeof read.company === 'string') throw COMPANYS(read.name);
+  if (read?.version === COMPANY && typeof read.company === 'string') throw forCompany(read.name);
   if (typeof read?.version === 'number' && read.version > VERSION)
     throw new Shut(
       'This share was made by a newer Mesa',

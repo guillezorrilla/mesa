@@ -4,7 +4,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { Company } from '@/features/organization/company';
 import { SetByLine } from '@/features/settings/SetBy';
 import { ShareFact } from './ShareFact';
-import { keepsIn, readers } from './shareWords';
+import { companyOnly, readers } from './shareWords';
 
 /** Who can open a share: a menu, or who decided it. Only for a Mac whose company has a key. */
 export function AudienceFact(props: {
@@ -16,7 +16,7 @@ export function AudienceFact(props: {
   onShow: () => void;
 }) {
   const { company, audience } = props;
-  if (keepsIn(company))
+  if (companyOnly(company))
     return (
       <ShareFact
         icon={Users}

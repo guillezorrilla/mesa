@@ -21,11 +21,11 @@ export function sharingOff(
 }
 
 /** Whether this Mac can make a share for the people of its `company` alone. */
-export const canKeepIn = (company: Company | undefined) =>
+export const hasCompanyKey = (company: Company | undefined) =>
   Number(company?.value('sharing.companyKeys') ?? 0) > 0;
 
 /** Whether `company` allows no other share. */
-export const keepsIn = (company: Company | undefined) =>
+export const companyOnly = (company: Company | undefined) =>
   company?.value('sharing.audience') === 'company';
 
 /** Who can read a share, as a sentence begins. */
