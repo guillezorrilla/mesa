@@ -19,7 +19,7 @@ A successor starts with your goal and your note, in your folder and worktree, so
 
 2. **Reach a stable point** at or over the threshold: finish the step in hand, so tests pass or the change is committed.
 
-3. **Write the note** to a file, such as `/tmp/handoff-$MESA_SESSION_ID.md`, in four sections:
+3. **Write the note** to a file in your scratchpad, or another temp folder of your own, in four sections:
 
    - **Verified:** each claim with the command you ran and its result.
    - **Assumed:** what you did not verify, said plainly.
@@ -31,7 +31,7 @@ A successor starts with your goal and your note, in your folder and worktree, so
 4. **Hand off:**
 
    ```sh
-   mesa handoff $MESA_SESSION_ID --note /tmp/handoff-$MESA_SESSION_ID.md
+   mesa handoff $MESA_SESSION_ID --note <note-file>
    ```
 
    It starts your successor and stops your session a moment later.
