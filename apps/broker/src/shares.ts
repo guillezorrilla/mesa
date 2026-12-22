@@ -46,6 +46,7 @@ export type SharesDeps = { store: ShareStore; uploads: Limit; views: Limit; now:
 
 /** The site whose page reads shares, unless the Worker's SHARE_VIEWER_ORIGIN names another. */
 const VIEWER_ORIGIN = 'https://mesa-hq.pages.dev';
+export const viewerOrigin = (env: Env) => env.SHARE_VIEWER_ORIGIN || VIEWER_ORIGIN;
 const ID = /^[\w-]{22}$/;
 
 /** The request's bytes, or undefined past `max`, which stops reading there. */
@@ -212,6 +213,6 @@ export async function sharesRoute(
     json(500, { error: 'store_failed' }),
   );
   if (request.method === 'GET')
-    answer.headers.set('access-control-allow-origin', env.SHARE_VIEWER_ORIGIN || VIEWER_ORIGIN);
+    answer.headers.set('access-control-allow-origin', viewerOrigin(env));
   return answer;
 }

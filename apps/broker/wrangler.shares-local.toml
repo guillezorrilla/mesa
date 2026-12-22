@@ -7,6 +7,8 @@ compatibility_date = "2026-09-01"
 [vars]
 SHARES_ADDRESS_KEY = "local-only"
 SHARES_ADMIN_TOKEN = "local-only"
+# The site on this Mac (docs/shares.md, On this Mac).
+SHARE_VIEWER_ORIGIN = "http://localhost:8788"
 
 [[ratelimits]]
 name = "SHARE_UPLOAD_LIMIT"

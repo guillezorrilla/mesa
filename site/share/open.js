@@ -1,0 +1,168 @@
+// A share fetched and opened in the browser: Web Crypto and the browser's gunzip, no code of ours.
+
+/** core's SEALED_MAX and UNPACKED_MAX (rust/mesa-core/src/sessions/share/seal.rs). */
+const SEALED_MAX = 1_000_000;
+const UNPACKED_MAX = 20_000_000;
+const AAD = new TextEncoder().encode('mesa-share-v1');
+const VERSION = 1;
+
+/** Why a share cannot be shown, in words for the person. */
+export class Shut extends Error {
+  constructor(title, detail) {
+    super(title);
+    this.detail = detail;
+  }
+}
+
+const CHANGED = () =>
+  new Shut(
+    'This link does not open the session',
+    'The end of the link is its key, and this one does not fit. Copy the whole link again, or ask for a new one.',
+  );
+const TOO_BIG = () =>
+  new Shut('This share is too big to open', 'Mesa does not make shares this big.');
+const GONE = () =>
+  new Shut(
+    'This share is gone',
+    'It expired, or the person who shared it took it back. Ask them for a new link.',
+  );
+const UNREAD = () =>
+  new Shut('This share cannot be read', 'It opened, but what is in it is no session Mesa knows.');
+
+/** The bytes of `stream`, given up on past `max`. */
+async function bytes(stream, max) {
+  const parts = [];
+  let size = 0;
+  for (const reader = stream.getReader(); ; ) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      reader.cancel().catch(() => {});
+      throw TOO_BIG();
+    }
+    parts.push(value);
+  }
+  const whole = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    whole.set(part, at);
+    at += part.length;
+  }
+  return whole;
+}
+
+/** What the store's refusal means. */
+async function refused(answer, share) {
+  if (share.host) {
+    if (answer.status === 403 || answer.status === 404) return GONE();
+    return new Shut(
+      'The bucket did not answer',
+      `${share.host} said ${answer.status}. Try again later.`,
+    );
+  }
+  const { error } = await answer.json().catch(() => ({}));
+  if (error === 'unknown_share') return GONE();
+  if (error === 'sharing_off')
+    return new Shut(
+      'Sharing is turned off for now',
+      "Shares in Mesa's store cannot be opened. Try again later.",
+    );
+  if (error === 'not_configured' || error === 'not_found')
+    return new Shut(
+      'Sharing is not open yet',
+      "Mesa's share store has not opened. Try again later.",
+    );
+  if (answer.status === 429)
+    return new Shut('Too many requests', 'Wait a minute, then reload the page.');
+  return new Shut('The share store did not answer', `It said ${answer.status}. Try again later.`);
+}
+
+/** The sealed bytes of `share` and when the store lets it go. */
+export async function fetched(share, fetcher = fetch) {
+  if (share.expires !== undefined && share.expires <= Date.now()) throw GONE();
+  const answer = await fetcher(share.fetch, {
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+  }).catch(() => undefined);
+  if (!answer)
+    throw new Shut(
+      share.host ? 'The bucket cannot be reached' : 'The share store cannot be reached',
+      share.host
+        ? `This share is kept at ${share.host}. Check your network, then reload the page.`
+        : 'Check your network, then reload the page.',
+    );
+  if (!answer.ok) throw await refused(answer, share);
+  const until = Date.parse(answer.headers.get('x-share-expires') ?? '');
+  return {
+    sealed: await bytes(answer.body, SEALED_MAX),
+    expires: share.expires ?? (Number.isNaN(until) ? undefined : until),
+  };
+}
+
+/** The bytes `key` opens in `sealed`: a nonce, the ciphertext and its tag. */
+async function unsealed(sealed, key) {
+  const raw = Uint8Array.from(atob(`${key.replaceAll('-', '+').replaceAll('_', '/')}=`), (c) =>
+    c.charCodeAt(0),
+  );
+  const opener = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  const how = { name: 'AES-GCM', iv: sealed.subarray(0, 12), additionalData: AAD };
+  return crypto.subtle.decrypt(how, opener, sealed.subarray(12));
+}
+
+/** The session `key` opens in `sealed`. */
+export async function opened(sealed, key) {
+  const packed = await unsealed(sealed, key).catch(() => {
+    throw CHANGED();
+  });
+  const unpacked = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const text = await bytes(unpacked, UNPACKED_MAX).catch((why) => {
+    throw why instanceof Shut ? why : UNREAD();
+  });
+  return bundle(new TextDecoder().decode(text));
+}
+
+const words = (v) => (typeof v === 'string' ? v : '');
+const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
+const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'object' && x !== null) : []);
+const file = (f) => ({
+  path: words(f.path),
+  added: count(f.added),
+  removed: count(f.removed),
+  leftOut: f.leftOut === true,
+});
+
+/** The bundle in `text`, which anyone may have written: every field of its own type, and no other field. */
+export function bundle(text) {
+  let read;
+  try {
+    read = JSON.parse(text);
+  } catch {
+    throw UNREAD();
+  }
+  if (typeof read?.version === 'number' && read.version > VERSION)
+    throw new Shut(
+      'This share was made by a newer Mesa',
+      'This page cannot read it yet. Update Mesa and open the link there.',
+    );
+  if (read?.version !== VERSION || !Array.isArray(read.messages)) throw UNREAD();
+  return {
+    title: words(read.title),
+    project: words(read.project),
+    agent: words(read.agent),
+    model: words(read.model),
+    startedAt: words(read.startedAt),
+    endedAt: words(read.endedAt),
+    older: read.older === true,
+    messages: list(read.messages).map((m) => ({
+      from: words(m.from),
+      text: words(m.text),
+      output: words(m.output),
+      steps: list(m.steps).map((s) => ({ line: words(s.line), status: words(s.status) })),
+      edits: list(m.edits).map(file),
+    })),
+    files: list(read.diff?.files).map(file),
+    patch: words(read.diff?.patch),
+  };
+}

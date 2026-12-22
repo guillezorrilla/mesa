@@ -15,6 +15,15 @@ Nothing here is deployed yet: until it is, `mesa share` says that Mesa's store i
 7. Check the CPU at the size cap, below. If it is not inside 10 ms, set `SHARING=off`, lower `SHARE_MAX_BYTES` and core's `SEALED_MAX`, and deploy again.
 8. Commit the `wrangler.toml` with the id, which is no secret.
 
+### Then the page
+
+The viewer is `site/s.html` (Mesa's store) and `site/b.html` (an own bucket) over `site/share/`. Cloudflare Pages publishes `site/` by itself on every push to `main` that touches it, so merging puts the page live. Do that only after the steps above, or links open a page that says the store cannot be reached. Then, with a share of an invented session:
+
+1. Open its link. The conversation and the diff show. Change one character after the `#`: the page says the link does not open the session.
+2. `curl -sI https://mesa-hq.pages.dev/s/AAAAAAAAAAAAAAAAAAAAAA` answers 200 with `content-security-policy`, `referrer-policy: no-referrer`, `x-content-type-options: nosniff` and `cache-control: no-cache, no-transform`.
+3. The project has Web Analytics on, whose beacon Pages can put into the HTML by itself. With the page's developer tools open, check under Network that nothing goes to `cloudflareinsights.com`, and under Console that a beacon, if one was put in, is reported as blocked by the content security policy. If it was not blocked, turn Web Analytics off for the project before sending a link to anyone.
+4. Press Report this page once and check that the issue arrives with the share's id and no key.
+
 A deploy with an id that does not exist fails whole and leaves the running broker as it was. A deploy with the block still a comment works, with sharing `not_configured`.
 
 ### The CPU check
@@ -59,4 +68,12 @@ A browser that opened it may show it for 5 more minutes, and D1's Time Travel ho
 pnpm exec wrangler d1 migrations apply mesa-shares --local -c wrangler.shares-local.toml
 pnpm exec wrangler dev -c wrangler.shares-local.toml --port 8787
 MESA_BROKER_URL=http://localhost:8787 mesa --profile <throwaway> share <session>
+```
+
+The page reads Mesa's real store, so serve a copy of the site that names the local one, from the repo's root, then open the share's link with `http://localhost:8788` in place of `https://mesa-hq.pages.dev`:
+
+```sh
+cp -R site /tmp/site-local
+grep -rl mesa-broker.guillecoto94 /tmp/site-local | xargs sed -i '' 's#https://mesa-broker.guillecoto94.workers.dev#http://localhost:8787#g'
+cd apps/broker && pnpm exec wrangler pages dev /tmp/site-local --port 8788 --compatibility-date 2026-09-01
 ```

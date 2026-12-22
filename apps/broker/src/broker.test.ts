@@ -414,6 +414,15 @@ test('feedback opens an issue in the private repo and answers only that it did',
   });
 });
 
+test('the share page alone may read whether its report arrived, sent as plain text', async () => {
+  const gh = github();
+  const report = { message: 'Reported share: x', version: 'web', build: 'web', from: 'share page' };
+  const answer = await sendFeedback(report, gh.upstream);
+  expect(answer.status).toBe(201);
+  expect(answer.headers.get('access-control-allow-origin')).toBe('https://mesa-hq.pages.dev');
+  expect(gh.calls[0]?.body).toMatchObject({ title: 'Reported share: x' });
+});
+
 test('feedback goes to FEEDBACK_REPO when set, and its title is cut to 70 characters', async () => {
   const gh = github();
   const long = 'x'.repeat(90);

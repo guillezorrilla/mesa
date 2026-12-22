@@ -116,7 +116,8 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
     })
 }
 
-/// One chat item as a share has it: who said what and when, or a run of steps by their lines.
+/// One chat item as a share has it: who said what and when, or a run of steps by their lines and the
+/// files they edited.
 fn message(m: &Value, clean: &Cleaner) -> Option<Value> {
     let from = m["from"].as_str()?;
     let mut out = json!({
@@ -134,6 +135,15 @@ fn message(m: &Value, clean: &Cleaner) -> Option<Value> {
             .map(|s| {
                 let line = clean.cut(s["line"].as_str().unwrap_or_default());
                 json!({"line": line, "status": s["status"]})
+            })
+            .collect();
+    }
+    if let Some(edits) = m["edits"].as_array() {
+        out["edits"] = edits
+            .iter()
+            .map(|e| {
+                let path = clean.text(e["path"].as_str().unwrap_or_default());
+                json!({"path": path, "added": e["added"], "removed": e["removed"]})
             })
             .collect();
     }
@@ -209,23 +219,26 @@ fn schema() -> S {
     let or_null = |s| Nullable(Box::new(s));
     let count = || int(0.0, 9_007_199_254_740_991.0);
     let step = Strip(vec![("line", text()), ("status", text())]);
+    let file = || {
+        Strip(vec![
+            ("path", text()),
+            ("added", count()),
+            ("removed", count()),
+            ("leftOut", opt(Bool)),
+        ])
+    };
     let message = Strip(vec![
         ("from", Enum(&["you", "agent", "command", "steps"])),
         ("at", or_null(text())),
         ("text", text()),
         ("output", opt(text())),
         ("steps", opt(list(step))),
-    ]);
-    let file = Strip(vec![
-        ("path", text()),
-        ("added", count()),
-        ("removed", count()),
-        ("leftOut", opt(Bool)),
+        ("edits", opt(list(file()))),
     ]);
     let diff = Strip(vec![
         ("base", or_null(text())),
         ("branch", or_null(text())),
-        ("files", list(file)),
+        ("files", list(file())),
         ("patch", text()),
     ]);
     Strip(vec![
@@ -356,6 +369,17 @@ mod tests {
         assert_eq!(
             diff["files"][1],
             json!({"path": "cove.rs", "added": 1, "removed": 1})
+        );
+    }
+
+    #[test]
+    fn a_run_of_steps_names_the_files_it_edited() {
+        let steps = json!({"from": "steps", "at": null, "text": "", "steps": [],
+            "edits": [{"path": "/Users/ada/cove.rs", "added": 2, "removed": 1, "patch": "+lit"}]});
+        let clean = Cleaner::new("/Users/ada".to_owned(), Vec::new());
+        assert_eq!(
+            message(&steps, &clean).unwrap()["edits"],
+            json!([{"path": "~/cove.rs", "added": 2, "removed": 1}])
         );
     }
 
