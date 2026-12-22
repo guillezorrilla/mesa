@@ -213,6 +213,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         ),
         model: None,
         effort: None,
+        reads: None,
     };
     let command = |r: &Map<String, Value>| -> Option<String> {
         let dirs = crate::sessions::start::additional::dirs(r);

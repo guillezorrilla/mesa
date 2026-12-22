@@ -294,10 +294,12 @@ pub fn stashes(checkout: Value) -> Option<Value> {
 }
 
 /// `readGitGraph`: git's graph columns and up to 100 commits of every local branch, or of
-/// `branch`, which must be a local branch: else core's refusal, its code and message.
+/// `branch`, which must be a local branch: else core's refusal, its code and message. With `file`,
+/// only those that changed it.
 pub fn graph(
     checkout: Value,
     branch: Option<&str>,
+    file: Option<&str>,
 ) -> Option<Result<Value, (&'static str, String)>> {
     let path = checkout["path"].as_str()?.to_owned();
     let reference = match branch {
@@ -317,7 +319,8 @@ pub fn graph(
         }
     };
     let format = "--format=%H%x00%P%x00%s%x00%an%x00%aI%x00%D";
-    let args = [
+    let mut args = vec![
+        "--literal-pathspecs",
         "log",
         "--graph",
         "--color=never",
@@ -325,7 +328,9 @@ pub fn graph(
         "--max-count=100",
         format,
         &reference,
+        "--",
     ];
+    args.extend(file);
     let out = git_within(checkout["path"].as_str()?, &args, 15)?.ok()?;
     let rows: Vec<Value> = out
         .trim_end()

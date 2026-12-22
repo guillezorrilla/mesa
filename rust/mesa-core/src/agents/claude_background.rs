@@ -25,6 +25,7 @@ pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result
         ),
         model: text("model"),
         effort: text("effort"),
+        reads: None,
     };
     let mut binding = json!({"env": {"MESA_SESSION_ID": text("id")?, "MESA_PROFILE": ctx.profile}});
     if let Some(hooks) = crate::bots::advisor::plan::hooks(record, &ctx.me) {

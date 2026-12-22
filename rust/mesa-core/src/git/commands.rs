@@ -162,8 +162,12 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
         return Ok(say_data(json, &diff, &text));
     }
     if call.name == "git graph" {
-        let graph = crate::git::command::graph(checkout, call.values.value("branch"))
-            .ok_or_else(|| in_checkout("the commit graph"))?;
+        let graph = crate::git::command::graph(
+            checkout,
+            call.values.value("branch"),
+            call.values.value("path"),
+        )
+        .ok_or_else(|| in_checkout("the commit graph"))?;
         let graph = graph.map_err(|(code, message)| fail(json, code, &message))?;
         let lines: Vec<String> = list(&graph["rows"])
             .iter()

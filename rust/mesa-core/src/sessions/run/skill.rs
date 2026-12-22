@@ -808,7 +808,7 @@ fn lean_profile(skill: &str) -> Option<(&'static str, bool, Option<&'static str>
 }
 
 /// library.ts `SECRET_FILES`: files of a project a read-only run never reads.
-const SECRET_FILES: [&str; 15] = [
+pub(crate) const SECRET_FILES: [&str; 15] = [
     ".env*",
     "*.pem",
     "*.key",
