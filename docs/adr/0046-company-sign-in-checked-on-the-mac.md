@@ -30,7 +30,7 @@ A company wants to require that whoever starts agents with Mesa is one of its pe
 
 **While locked**
 
-- Nothing starts, resumes, forks, queues or is sent through Mesa: `sign_in_required`, from the app, the CLI, `mesa serve`, automations and bots. What starts an agent and what sends to one each ask for themselves (`signin::allows`), so a hook or a new command is refused too; the gate asks before anything is written. A queued session stays queued, child reports and PR events stay pending, and an automation's last missed time runs once somebody signs in.
+- Nothing starts, resumes, forks, queues or is sent through Mesa: `sign_in_required`, from the app, the CLI, `mesa serve`, automations and bots. Starting an agent and sending a prompt each ask for themselves (`signin::allows`), so a hook or a new command that does either is refused too. The gate asks before a command writes anything, and alone for `answer`, `type` and `keys`, which only a command reaches. A queued session stays queued, child reports and PR events stay pending, and an automation's last missed time runs once somebody signs in.
 - Sessions that run keep running, and can be watched, stopped, and answered in their own terminal. Answering through Mesa is sending, so it is refused; a Structured session, which has no terminal, waits.
 - Reading an agent's plan limits starts that agent, so those readings pause too.
 - A managed config that is there and cannot be read locks Mesa, and so does a Keychain that does not answer. With no managed config nothing is asked, and nothing changes.

@@ -133,7 +133,7 @@ test('while the browser is open the bar has the link, and cancelling says nothin
 
 test('offline for too long: the bar asks to go online, and checks again', async () => {
   let status: SignInStatus = { ...IN, locked: { reason: 'grace_over', message: 'go online' } };
-  const calls = await show(() => status);
+  await show(() => status);
   expect(bar()?.textContent).toContain('Go online to start a session.');
   expect(bar()?.textContent).toContain('Mesa has to check your Larkfield sign-in.');
   expect(canStart()).toBe(false);
@@ -143,7 +143,7 @@ test('offline for too long: the bar asks to go online, and checks again', async 
   expect(bar()?.textContent).not.toContain('Go online');
   status = IN;
   await click(button('Check again'));
-  expect(calls).toBeDefined();
+  expect(bar()).toBeNull();
   expect(bar()).toBeNull();
 });
 
@@ -169,7 +169,7 @@ test('signing out says what stops and what goes on', async () => {
 test('a provider nobody tried says so, and one that cannot work is for the IT team', async () => {
   const microsoft = { id: 'microsoft', name: 'Microsoft', tested: false } as const;
   await show(() => ({ ...OUT, provider: microsoft }));
-  expect(button('Sign in with Microsoft (untested)')).toBeDefined();
+  expect(bar()?.textContent).toContain('Sign in with Microsoft (untested)');
   document.body.replaceChildren();
   await show(() => ({ ...OUT, problem: 'this build of Mesa has no Google client of its own' }));
   expect(bar()?.textContent).toContain('Ask your IT team to fix the sign-in.');

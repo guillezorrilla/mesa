@@ -121,8 +121,9 @@ pub(super) const SWITCHED: &[(&str, &[&str])] = &[
 ];
 
 /// What starts an agent, sends to one or queues work for one: refused while the sign-in the company
-/// requires is missing, before anything is written. Each asks for itself too, as a hook or a queued start
-/// comes past no gate. What answers an agent's prompt is here, so a session goes on in its own terminal.
+/// requires is missing, before anything is written. A start and a send ask for themselves too, as a hook
+/// or a queued start comes past no gate. `answer`, `type` and `keys` are only commands, so they are asked
+/// here alone; a session goes on in its own terminal.
 const WORKS: &[&str] = &[
     "open",
     "worker",
