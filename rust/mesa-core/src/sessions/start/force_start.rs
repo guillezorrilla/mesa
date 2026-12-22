@@ -105,6 +105,12 @@ pub fn start_queued(
     expected_after: Option<&str>,
     prepared: Result<Prepared, Refusal>,
 ) -> Option<Result<Option<Woke>, Refusal>> {
+    // It stays queued while the Managed config is broken: nobody's work ends for that.
+    if let Err(refusal) = &prepared
+        && refusal.0 == "managed_invalid"
+    {
+        return Some(Err(refusal.clone()));
+    }
     let now = crate::shared::state::now_ms();
     let at = crate::shared::state::iso(now);
     // INFALLIBLE: a UUID only needs /dev/urandom.
@@ -294,7 +300,7 @@ pub fn prepare(
         }
     }
     if let Some(why) = crate::sessions::start::open::probe(agent) {
-        return Some(Err(("agent_unavailable", why)));
+        return Some(Err((why.code, why.message)));
     }
     let pending = queued.get("pending").unwrap_or(&Value::Null);
     let worktree = match pending["branch"].as_str() {

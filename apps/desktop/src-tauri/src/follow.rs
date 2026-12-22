@@ -194,7 +194,7 @@ pub fn follow_open(
         keep_following(
             &follow,
             || {
-                let mut cmd = bridge::mesa_command(std::env::var_os("MESA_CLI"))?;
+                let mut cmd = bridge::mesa()?;
                 cmd.args(&args);
                 Ok(cmd)
             },

@@ -207,6 +207,8 @@ impl Live {
             ("PATH", path.into()),
             ("MESA_TEST_BIN", self.bin.clone().into()),
             ("TMUX_TMPDIR", self.tmux.clone().into()),
+            // The case's own, never this Mac's: no file until `managed` writes one.
+            ("MESA_TEST_MANAGED_CONFIG", self.managed_file().into()),
             ("NO_COLOR", "1".into()),
             ("TZ", "UTC".into()),
         ]
@@ -249,6 +251,18 @@ impl Live {
         let path = self.bin.join(name);
         let _ = std::fs::remove_file(&path);
         script(&path, body);
+    }
+
+    pub fn managed_file(&self) -> PathBuf {
+        self.root.join("managed/com.guillezorrilla.mesa.plist")
+    }
+
+    /// The Managed config the device management of the case's Mac delivers.
+    pub fn managed(&self, settings: Value) {
+        let file = self.managed_file();
+        write(&file, &plist(&settings));
+        chmod(&file, 0o644);
+        chmod(file.parent().unwrap(), 0o755);
     }
 
     /// A file under the home.
@@ -336,6 +350,33 @@ impl Drop for Live {
         stop_tmux(&self.bin, &self.tmux);
         let _ = std::fs::remove_dir_all(&self.root);
     }
+}
+
+/// `settings` as the property list a profile's payload becomes.
+fn plist(settings: &Value) -> String {
+    fn of(value: &Value) -> String {
+        let text = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;");
+        match value {
+            Value::Bool(b) => format!("<{b}/>"),
+            Value::Number(n) if n.is_f64() => format!("<real>{n}</real>"),
+            Value::Number(n) => format!("<integer>{n}</integer>"),
+            Value::String(s) => format!("<string>{}</string>", text(s)),
+            Value::Array(all) => {
+                format!("<array>{}</array>", all.iter().map(of).collect::<String>())
+            }
+            Value::Object(all) => {
+                let one = |(key, value): (&String, &Value)| {
+                    format!("<key>{}</key>{}", text(key), of(value))
+                };
+                format!("<dict>{}</dict>", all.iter().map(one).collect::<String>())
+            }
+            Value::Null => unreachable!("a property list has no null"),
+        }
+    }
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\">{}</plist>",
+        of(settings)
+    )
 }
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);

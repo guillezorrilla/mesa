@@ -221,7 +221,7 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
         return Ok((record, project.to_owned(), Some(WARNING.to_owned())));
     }
     if let Some(why) = crate::sessions::start::open::probe(agent) {
-        return Err(Failure::new("agent_unavailable", why));
+        return Err(why);
     }
     let launch = crate::agents::command::Launch {
         defaults: &ctx.config["agents"],

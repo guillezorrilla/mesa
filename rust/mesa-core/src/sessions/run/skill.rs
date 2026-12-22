@@ -233,7 +233,7 @@ fn start(
         return Some(Err(Failure::new("agent_unavailable", message)));
     }
     if let Some(why) = crate::sessions::start::open::probe(&agent) {
-        return Some(Err(Failure::new("agent_unavailable", why)));
+        return Some(Err(why));
     }
     let secrets = crate::decisions::guardrail::secrets(Some(&ctx.config))?;
     let given = match &about {

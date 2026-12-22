@@ -81,6 +81,8 @@ fn switch(
     if view == to {
         return Ok((found, false, None));
     }
+    // Before the agent is stopped: its start again would be refused.
+    crate::profile::managed::rules::starts(&agent)?;
     let r = Value::Object(found.clone());
     if truthy(&r["endedAt"]) || truthy(&r["sleeping"]) || r["lastState"]["state"] == "queued" {
         return Err(refuse(&format!(

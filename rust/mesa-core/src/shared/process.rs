@@ -64,6 +64,15 @@ enum Launched {
     Done(std::process::ExitStatus, Vec<u8>, Vec<u8>),
 }
 
+/// Refuses a program the Managed config keeps Mesa from running (profile/managed/rules.rs).
+fn allowed(command: &Command) -> std::io::Result<()> {
+    let words = std::iter::once(command.get_program()).chain(command.get_args());
+    let words: Vec<_> = words.map(|word| word.to_string_lossy()).collect();
+    let words: Vec<&str> = words.iter().map(|word| &**word).collect();
+    crate::profile::managed::rules::program(words[0], &words[1..])
+        .map_err(|refused| std::io::Error::other(refused.message))
+}
+
 /// The command run to its end or its timeout, then killed with `signal`; its output kept whole.
 fn launch(
     command: &mut Command,
@@ -71,6 +80,9 @@ fn launch(
     input: Option<&[u8]>,
     signal: i32,
 ) -> Option<Launched> {
+    if let Err(refused) = allowed(command) {
+        return Some(Launched::NoStart(refused));
+    }
     let spawned = command
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -264,6 +276,7 @@ pub fn exec_at(
     }
     Some(
         match launch(&mut cmd, seconds, input.map(str::as_bytes), SIGTERM)? {
+            Launched::NoStart(e) if e.raw_os_error().is_none() => Outcome::Failed(e.to_string()),
             Launched::NoStart(e) => {
                 let code = match e.raw_os_error() {
                     Some(2) => "ENOENT",
@@ -344,6 +357,12 @@ fn replace_with(argv: &[String]) -> std::io::Error {
     use std::io::Write;
     use std::os::unix::process::CommandExt;
     let _ = std::io::stdout().flush();
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
+    if let Some((program, args)) = words.split_first()
+        && let Err(refused) = crate::profile::managed::rules::program(program, args)
+    {
+        return std::io::Error::other(refused.message);
+    }
     Command::new("/usr/bin/env").arg0("env").args(argv).exec()
 }
 

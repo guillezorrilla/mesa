@@ -159,7 +159,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     if let Some(why) = crate::sessions::start::open::probe(&agent) {
-        return Some(fail(json, "agent_unavailable", &why));
+        return Some(why.answer(json));
     }
     // INFALLIBLE: a UUID only needs /dev/urandom.
     let agent_session_id =

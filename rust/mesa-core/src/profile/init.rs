@@ -164,10 +164,10 @@ pub fn profile_create(call: &Call) -> Option<ExitCode> {
         return Some(usage_error(json, &message));
     }
     let settings = if call.values.given("copy-settings") {
-        let mut config = match crate::profile::config::loaded(call) {
+        let mut config = match crate::profile::config::opened_own(call) {
             // A loaded config is a map (ConfigSchema is an object).
             Ok(config) => config.as_object().cloned().unwrap_or_default(),
-            Err(code) => return Some(code),
+            Err(failure) => return Some(failure.answer(json)),
         };
         config.shift_remove("vault");
         config.shift_remove("keys");

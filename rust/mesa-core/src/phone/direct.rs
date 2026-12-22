@@ -25,7 +25,11 @@ pub fn listen(mailbox: &Mailbox) -> Option<crate::shared::ws::Server> {
 
 fn listen_on(mailbox: &Mailbox, on: &str) -> Option<crate::shared::ws::Server> {
     let mailbox = mailbox.clone();
-    crate::shared::ws::serve(on, FRAME_MAX, nearby, move |peer| mailbox.accept(peer)).ok()
+    let rule = "phone.pairing";
+    crate::shared::ws::serve(on, rule, FRAME_MAX, nearby, move |peer| {
+        mailbox.accept(peer)
+    })
+    .ok()
 }
 
 /// `isNearby`: loopback, a LAN's private ranges, link-local and a tailnet; an IPv4 peer of the

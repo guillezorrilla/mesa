@@ -45,30 +45,50 @@ impl Socket {
 /// How long a read waits before the thread looks for sends.
 const POLL: Duration = Duration::from_millis(20);
 
+/// How often an open socket asks whether the Managed config still allows it.
+const ASK: Duration = Duration::from_secs(1);
+
 /// `new WebSocket(url)` with its handlers: a socket that does not open is a close, as the
-/// runtime's `onclose` after its `onerror`.
-pub fn connect(url: &str, on: impl FnMut(Event) + Send + 'static) -> Socket {
-    opened(url, None, on)
+/// runtime's `onclose` after its `onerror`. `rule` is the managed key that turns off what it is for:
+/// then, and while the managed config is broken, it does not open, and closes when it is open.
+pub fn connect(url: &str, rule: &'static str, on: impl FnMut(Event) + Send + 'static) -> Socket {
+    opened(url, rule, None, on)
 }
 
 /// `connect` to a peer that may die without a close: after `quiet` with no frame of any kind it is
 /// pinged, and after as long again with no answer it is closed.
 pub fn connect_watched(
     url: &str,
+    rule: &'static str,
     quiet: Duration,
     on: impl FnMut(Event) + Send + 'static,
 ) -> Socket {
-    opened(url, Some(quiet), on)
+    opened(url, rule, Some(quiet), on)
 }
 
-fn opened(url: &str, quiet: Option<Duration>, on: impl FnMut(Event) + Send + 'static) -> Socket {
+fn opened(
+    url: &str,
+    rule: &'static str,
+    quiet: Option<Duration>,
+    on: impl FnMut(Event) + Send + 'static,
+) -> Socket {
     let (out, sends) = channel();
     let url = url.to_owned();
-    std::thread::spawn(move || run(&url, quiet, sends, on));
+    std::thread::spawn(move || run(&url, rule, quiet, sends, on));
     Socket { out }
 }
 
-fn run(url: &str, quiet: Option<Duration>, sends: Receiver<Out>, mut on: impl FnMut(Event)) {
+fn run(
+    url: &str,
+    rule: &str,
+    quiet: Option<Duration>,
+    sends: Receiver<Out>,
+    mut on: impl FnMut(Event),
+) {
+    let refused = || crate::profile::managed::rules::on(rule).is_err();
+    if refused() {
+        return on(Event::Close);
+    }
     let Ok((mut socket, _)) = tungstenite::connect(url) else {
         return on(Event::Close);
     };
@@ -82,7 +102,14 @@ fn run(url: &str, quiet: Option<Duration>, sends: Receiver<Out>, mut on: impl Fn
     }
     on(Event::Open);
     let (mut heard, mut pinged) = (Instant::now(), false);
+    let mut asked = Instant::now();
     loop {
+        if asked.elapsed() > ASK {
+            if refused() {
+                return on(Event::Close);
+            }
+            asked = Instant::now();
+        }
         let pumped = pump(&mut socket, &sends);
         match (&pumped, quiet) {
             (Pumped::Going(_), _) => (heard, pinged) = (Instant::now(), false),
@@ -129,10 +156,11 @@ impl Drop for Server {
 }
 
 /// A WebSocket server on a free port at `on` (`[::]:0`: every interface, IPv4 peers too), refusing a peer
-/// `admit` does not and any message over `max` bytes; each socket a peer opens goes to `accept`,
+/// `admit` does not, all of them once the managed `rule` turns it off, and any message over `max` bytes; each socket a peer opens goes to `accept`,
 /// which gives the handler of its events (each text frame, its close), run on its own thread.
 pub fn serve(
     on: &str,
+    rule: &'static str,
     max: usize,
     admit: fn(IpAddr) -> bool,
     accept: impl Fn(Socket) -> Box<dyn FnMut(Event) + Send> + Send + 'static,
@@ -144,7 +172,17 @@ pub fn serve(
     let peers: Arc<Mutex<Vec<Socket>>> = Arc::default();
     let (stopped, held) = (stop.clone(), peers.clone());
     std::thread::spawn(move || {
+        let mut asked = Instant::now();
         while !stopped.load(Ordering::SeqCst) {
+            if asked.elapsed() > ASK {
+                if crate::profile::managed::rules::on(rule).is_err() {
+                    for peer in held.lock().map(|p| p.clone()).unwrap_or_default() {
+                        peer.close();
+                    }
+                    return;
+                }
+                asked = Instant::now();
+            }
             let Ok((tcp, from)) = listener.accept() else {
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
@@ -244,7 +282,7 @@ mod tests {
         let (events, heard) = channel();
         // Long enough that a busy machine answers the ping in time.
         let quiet = Duration::from_secs(1);
-        let _socket = connect_watched(&url, quiet, move |event| {
+        let _socket = connect_watched(&url, "slack.enabled", quiet, move |event| {
             let _ = events.send(matches!(event, Event::Close));
         });
         let mut peer = tungstenite::accept(listener.accept().unwrap().0).unwrap();

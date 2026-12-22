@@ -119,7 +119,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "config" => match crate::profile::config::loaded(call) {
             Err(code) => Some(code),
             Ok(config) => {
-                let data = crate::profile::config::redacted(config);
+                let mut data = crate::profile::config::redacted(config);
+                if let Err(failure) = crate::profile::managed::shown(&mut data) {
+                    return Some(failure.answer(json));
+                }
                 let text = crate::shared::yaml::write(&data, None);
                 Some(say_data(json, &data, text.trim_end()))
             }

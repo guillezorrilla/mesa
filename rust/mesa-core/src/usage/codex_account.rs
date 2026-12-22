@@ -93,6 +93,8 @@ fn answer(codex: &LineProcess, id: i64, method: &str) -> Result<Value, NoResult>
 
 /// `initialize`, `initialized`, then `method` with `params`: its result, or why there is none.
 fn ask(method: &str, params: Value) -> Result<Value, NoResult> {
+    crate::profile::managed::rules::starts("codex")
+        .map_err(|refused| not_asked(("unavailable", refused.message)))?;
     let mut command = Command::new("codex");
     command
         .args(ARGS)

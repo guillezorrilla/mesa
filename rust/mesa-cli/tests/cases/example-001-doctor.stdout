@@ -24,4 +24,5 @@ warn  codex hooks SessionEnd                  [..]/.codex/hooks.json  not instal
 warn  antigravity hooks                       [..]/.gemini/config/hooks.json  not installed: run `mesa hooks install`
 ok    antigravity mcp                         [..]/.gemini/config/mcp_config.json
 ok    tmux servers
+ok    managed
 doctor: tmux and at least one agent (claude or codex or antigravity) are required

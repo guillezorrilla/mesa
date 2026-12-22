@@ -112,6 +112,7 @@ fn source_of(call: &Call, r: &Map<String, Value>) -> Option<Vec<String>> {
 /// `askHaiku`: Haiku's reply through Claude Code's print mode, settings, hooks, MCP servers and
 /// tools off, no transcript kept, the Mesa session id cleared; none when it fails.
 fn ask_haiku(prompt: &str) -> Option<String> {
+    crate::profile::managed::rules::starts("claude").ok()?;
     let args = [
         "-p",
         "--model",

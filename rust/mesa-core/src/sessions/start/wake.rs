@@ -100,7 +100,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         return Some(Err(("not_found", message)));
     }
     if let Some(why) = crate::sessions::start::open::probe(&agent) {
-        return Some(Err(("agent_unavailable", why)));
+        return Some(Err((why.code, why.message)));
     }
     // resumeCommand: a background job's id, else the conversation's; its window attaches to a job.
     let Some(conversation) = text("backgroundId")

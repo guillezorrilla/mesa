@@ -68,6 +68,7 @@ cp "$BUNDLE/dmg/$dmg" "$DIST/"
 # --- Smoke checks: the bundled mesa's slices run and report this version --------------------
 mesa="$BUNDLE/macos/Mesa.app/Contents/MacOS/mesa"
 [ "$(lipo -archs "$mesa")" = "x86_64 arm64" ] || { echo "release: $mesa is not universal" >&2; exit 1; }
+sh scripts/release/no-test-names.sh "$mesa"
 # The x86_64 slice runs under Rosetta, and on a person's Mac that makes macOS warn that "Mesa"
 # will not open in its next major release; CI's runner checks it, a local build only arm64.
 arches=arm64

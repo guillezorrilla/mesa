@@ -121,7 +121,7 @@ impl Links<'_> {
         self.asking = false;
         self.last += 1;
         let (id, words) = (self.last, self.words.clone());
-        let socket = ws::connect_watched(url, QUIET, move |event| {
+        let socket = ws::connect_watched(url, "slack.enabled", QUIET, move |event| {
             let _ = words.send(Word::Said(id, event));
         });
         self.held.push(Link {

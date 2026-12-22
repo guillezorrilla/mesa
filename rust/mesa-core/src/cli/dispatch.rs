@@ -158,6 +158,9 @@ pub fn step(args: &[String]) -> Step {
     if let Some(code) = crate::serve::served::refusal(name, |f| values.given(f), json) {
         return Step::Answered(code);
     }
+    if let Err(failure) = crate::profile::managed::gate::check(name) {
+        return Step::Answered(failure.answer(json));
+    }
     Step::Run(Call {
         name: name.to_owned(),
         args,

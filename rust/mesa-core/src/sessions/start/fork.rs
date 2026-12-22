@@ -110,7 +110,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         return Err(Failure::new("not_found", message));
     }
     if let Some(why) = crate::sessions::start::open::probe(&agent) {
-        return Err(Failure::new("agent_unavailable", why));
+        return Err(why);
     }
     let mode = text("mode").map(str::to_owned);
     // A fork of a review keeps its guard; it drafts, as a resume does (carriedReview).

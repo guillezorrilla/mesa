@@ -713,10 +713,17 @@ fn claude_model(value: &str) -> bool {
         })
 }
 
-/// `readConfig`: the config in `file` (`None` when there is none, core's not_found) with the keys
-/// this Mesa does not know left out, as `readKnownYaml` drops them, or parseWith's invalid_config.
-/// readDocument's invalid_config for text that is not YAML, or readFileSync's error.
+/// The config in `file` as Mesa acts on it: `own` with the Managed config (profile/managed) over it,
+/// or `managed_invalid` for one that cannot be used.
 pub fn read(file: &Path) -> Result<Option<Value>, Failure> {
+    own(file)?.map(super::managed::laid).transpose()
+}
+
+/// `readConfig`: the profile's own config in `file` (`None` when there is none, core's not_found) with
+/// the keys this Mesa does not know left out, as `readKnownYaml` drops them, or parseWith's
+/// invalid_config. readDocument's invalid_config for text that is not YAML, or readFileSync's error.
+/// For what is written back to a profile; everything else reads `read`.
+pub fn own(file: &Path) -> Result<Option<Value>, Failure> {
     if !file.exists() {
         return Ok(None);
     }
@@ -802,6 +809,19 @@ pub fn open(call: &crate::cli::dispatch::Call) -> Option<Result<Value, std::proc
 
 /// `loaded`'s config, or its failure unprinted.
 pub fn opened(call: &crate::cli::dispatch::Call) -> Result<Value, Failure> {
+    found(call, read)
+}
+
+/// `opened` without the Managed config, for a caller that writes what it reads into a profile or a
+/// backup.
+pub fn opened_own(call: &crate::cli::dispatch::Call) -> Result<Value, Failure> {
+    found(call, own)
+}
+
+fn found(
+    call: &crate::cli::dispatch::Call,
+    read: fn(&Path) -> Result<Option<Value>, Failure>,
+) -> Result<Value, Failure> {
     let file = crate::profile::context::path_of(call, "config");
     let file = Path::new(&file);
     match read(file) {
