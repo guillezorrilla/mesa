@@ -282,6 +282,15 @@ test('a turn is what the person said with all that follows it', async () => {
   ]);
 });
 
+test('the privacy policy runs no script, the visit counter included', () => {
+  const headers = readFileSync(join(SITE, '_headers'), 'utf8');
+  const policy = headers.match(/^\/privacy\n {2}Content-Security-Policy: (.+)$/m)?.[1] ?? '';
+  expect(policy).toContain("default-src 'none';");
+  expect(policy).not.toContain('script-src');
+  const page = readFileSync(join(SITE, 'privacy.html'), 'utf8');
+  expect(page).not.toMatch(/<script|(?:src|href)="(?!\/|#|mailto:|https:\/\/mesaai\.dev\/)/);
+});
+
 test("the pages run and fetch only what is Mesa's, by header and by tag", () => {
   const headers = readFileSync(join(SITE, '_headers'), 'utf8');
   for (const [file, path] of [

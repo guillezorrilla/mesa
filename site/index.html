@@ -15,9 +15,6 @@
 <meta property="og:description" content="Mesa is the Mac app above Claude Code, Codex and Gemini: one shared memory of your projects, your tickets and pull requests in one place, proof of what it changed, and an iPhone app to answer and steer every session away from your desk.">
 <meta property="og:image" content="https://mesaai.dev/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
 <script>document.documentElement.classList.add('js')</script>
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -276,7 +273,7 @@
   </section>
 
   <section class="wrap" id="privacy">
-    <div class="head center rv"><h2>Your work stays on your Mac.</h2><p>The app has no account, no usage analytics, and no server holding your sessions or your notes. All it sends us is an anonymous install count, which you can turn off. What reaches your phone is sealed on your Mac.</p></div>
+    <div class="head center rv"><h2>Your work stays on your Mac.</h2><p>The app has no account, no usage analytics, and no server that can read your sessions or your notes. Until you connect a source or a phone, or share or send something, all it sends us is an anonymous install count, which you can turn off. What you share or read on your phone is sealed on your Mac first. <a href="/privacy" style="text-decoration:underline;text-underline-offset:3px">Read the privacy policy</a></p></div>
     <div class="trio">
       <div class="rv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><h3>Local by default</h3><p>Profiles, session records, receipts and the vault live on your Mac.</p></div>
       <div class="rv" style="--d:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><h3>Agents run as you</h3><p>Your agents use your own sign-in. Mesa reads Claude Code's only to ask Anthropic for your plan limits, never keeps it, and you can turn that off.</p></div>
@@ -294,7 +291,7 @@
       <details class="rv"><summary>Do I need an API key?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>No. Your agents run as their own terminal apps with your own subscriptions. The decision model is optional: CLEF on a free Cloudflare account, or Jev with a TypeSafe key, kept in the macOS Keychain.</p></details>
       <details class="rv"><summary>Which agents does it support?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Claude Code, Codex, and Gemini through Antigravity CLI. You can swap a fresh session's agent and hand work from one agent to another.</p></details>
       <details class="rv"><summary>What do I need installed?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>macOS 14 or later, tmux, and at least one agent signed in. The first run installs tmux, Obsidian and the session hooks with a click each.</p></details>
-      <details class="rv"><summary>Does my code leave my Mac?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Mesa never uploads your code. Your agents talk to their own providers as always. On its own, Mesa sends only an anonymous install count and asks your agents&#39; providers for your plan limits, and you can turn both off. A bot connected to Slack posts its answers there. With a decision model connected, Mesa sends that provider short, capped excerpts for each decision, and you can turn it off per session.</p></details>
+      <details class="rv"><summary>Does my code leave my Mac?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Not to us in a form we can read. Your agents talk to their own providers as always, and a session you share or open on your phone is sealed on your Mac first. On its own, Mesa sends an anonymous install count, looks for updates on GitHub, asks Claude to name a session that has no name, has your agent save a session&#39;s decisions to your notes, and asks your agents&#39; providers for your plan limits; you can turn the count, the notes and the limits off. A bot connected to Slack posts its answers there. With a decision model connected, Mesa sends that provider short, capped excerpts for each decision, and you can turn it off per session.</p></details>
     </div>
   </section>
 
@@ -313,7 +310,7 @@
   <footer class="wrap">
     <a class="logo" href="#top" style="font-size:16px"><img src="img/mark.png" alt="" width="22" height="22" style="width:22px;height:22px">Mesa</a>
     <span>The Mac app above your coding agents</span>
-    <nav aria-label="Footer"><a href="#iphone">iPhone</a><a href="#memory">Memory</a><a href="#proof">Proof</a><a href="#bots">Bots</a><a href="#workday">Tickets and reviews</a><a href="#faq">FAQ</a><a href="#download">Download</a></nav>
+    <nav aria-label="Footer"><a href="#iphone">iPhone</a><a href="#memory">Memory</a><a href="#proof">Proof</a><a href="#bots">Bots</a><a href="#workday">Tickets and reviews</a><a href="#faq">FAQ</a><a href="#download">Download</a><a href="/privacy">Privacy</a></nav>
   </footer>
 </main>
 
