@@ -3114,6 +3114,83 @@ Turn a company Skill on or off for this profile on this Mac
 
 Example: `mesa library skill tide-check --enabled false`
 
+### `mesa library start <company> --name <string> [--repository <string>]`
+
+Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that
+
+- `--name <string>` (required): The company's name, as people will read it
+- `--repository <string>`: The repository's name (default mesa-library)
+
+Example: `mesa library start lantern-cove --name "Lantern Cove"`
+
+### `mesa library people`
+
+Show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
+
+Example: `mesa library people --json`
+
+### `mesa library invite <login> [--role <string>] [--parts <string>]`
+
+Add a GitHub account to the library and make the link they join with; they can read everything in it
+
+- `--role <string>`: member (default), approver or admin
+- `--parts <string>`: What an approver may approve: skills, bots, notes, with commas between (default all)
+
+Example: `mesa library invite noor-vale --role approver --parts skills`
+
+### `mesa library role <login> <role> [--parts <string>] [--code <string>]`
+
+Change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything
+
+- `--parts <string>`: What an approver may approve: skills, bots, notes, with commas between (default all)
+- `--code <string>`: The code of their key, when your change is a yes to someone who waits for one
+
+Example: `mesa library role noor-vale approver`
+
+### `mesa library confirm <login> [--role <string>] [--parts <string>] [--code <string>]`
+
+Say yes to someone whom another admin added or gave a role, after you compared the code of their key with them
+
+- `--role <string>`: The role you mean to say yes to: member, approver or admin
+- `--parts <string>`: What that approver may approve, when it is not all
+- `--code <string>`: The code of their key, as they read it to you
+
+Example: `mesa library confirm noor-vale --role approver --code 7Q2M-K9TX-4HWB`
+
+### `mesa library remove <login>`
+
+Remove someone from the library and from its repository; what they approved before stays
+
+Example: `mesa library remove noor-vale`
+
+### `mesa library owner [login] [--accept] [--decline] [--cancel]`
+
+Offer the ownership to an admin, or answer such an offer; the old owner becomes an admin
+
+- `--accept`: Become the owner
+- `--decline`: Stay an admin
+- `--cancel`: Take the offer back
+
+Example: `mesa library owner cy-reed`
+
+### `mesa library key [--new]`
+
+Show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
+
+- `--new`: Make a key when this Mac has none, and send its public part
+
+Example: `mesa library key --new`
+
+### `mesa library accept-key <login> [--role <string>] [--parts <string>] [--code <string>]`
+
+Put the key someone sent into the list of people, after you compared its code with them
+
+- `--role <string>`: The role you mean to say yes to: member, approver or admin
+- `--parts <string>`: What that approver may approve, when it is not all
+- `--code <string>`: The code of their key, as they read it to you
+
+Example: `mesa library accept-key noor-vale --role member --code 7Q2M-K9TX-4HWB`
+
 ### `mesa library leave`
 
 Leave the company library: its Skills go from every project of this profile

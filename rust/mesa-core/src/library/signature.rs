@@ -12,11 +12,24 @@ const END: &str = "-----END SSH SIGNATURE-----";
 /// The authenticator's flag that a person was there (PROTOCOL.u2f, SSH_SK_USER_PRESENCE_REQD).
 const TOUCHED: u8 = 1;
 
-/// A public key that may approve: its line's `<type> <base64>`, and the bytes a signature names.
+/// A public key that signs with a touch: its line's `<type> <base64>`, and the bytes a signature names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Key {
     pub text: String,
     blob: Vec<u8>,
+}
+
+impl Key {
+    /// A short code two people can compare, `7Q2M-K9TX-4HWB`: 60 bits, so nobody finds another key
+    /// with the same one.
+    pub fn code(&self) -> String {
+        const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        let hash = digest(&SHA256, &self.blob);
+        let letter = |b: &u8| LETTERS[usize::from(b % 32)] as char;
+        let code: Vec<char> = hash.as_ref()[..12].iter().map(letter).collect();
+        let four = |part: &[char]| part.iter().collect::<String>();
+        code.chunks(4).map(four).collect::<Vec<_>>().join("-")
+    }
 }
 
 /// SSH's wire format, read from the front.
@@ -79,6 +92,11 @@ pub fn key(kind: &str, encoded: &str) -> Option<Key> {
         text: format!("{kind} {encoded}"),
         blob,
     })
+}
+
+/// A signature kept in one line, as `signer` reads it.
+pub fn armored(line: &str) -> String {
+    format!("{BEGIN}{line}\n{END}\n")
 }
 
 /// The one of `keys` that signed `message` for `namespace` with a touch, by its place.

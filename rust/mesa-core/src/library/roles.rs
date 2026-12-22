@@ -24,7 +24,7 @@ pub enum Right {
     Approve(Part),
     /// Invite and remove people, and make them approvers or admins.
     People,
-    /// Say yes to an approver or admin whom another admin made one.
+    /// Say yes to someone whom another admin added, gave a role or set the key of.
     Confirm,
     /// Remove or lower an admin, and hand the ownership on.
     Admins,
@@ -68,7 +68,7 @@ const TABLE: [(Right, &str, &[Role]); 9] = [
     ),
     (
         Right::Confirm,
-        "confirm an approver or admin",
+        "confirm someone an admin added",
         &[Owner, Admin],
     ),
     (

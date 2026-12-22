@@ -58,9 +58,6 @@ struct News {
 
 /// What came after the version in use, the newest good one now in use.
 fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<News, Failure> {
-    let host = crate::library::host::place(&state.url)
-        .map_err(Failure::usage)?
-        .host;
     let newest = |kind: &str| repo.marks(kind).last().map_or(0, |(n, _)| *n);
     if newest(APPROVED) <= state.version.number && newest(ROLES) <= state.roles {
         state.refused.clear();
@@ -75,7 +72,7 @@ fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<News, Failure>
     };
     let checks = Checks {
         repo,
-        host,
+        start: &state.start,
         roster: &roster,
         shipped: &shipped()?,
     };

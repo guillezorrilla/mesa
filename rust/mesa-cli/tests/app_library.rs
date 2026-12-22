@@ -5,209 +5,9 @@
 #[allow(dead_code)]
 mod common;
 
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
-
-use common::Live;
-use common::touch::{Touch, base64};
+use common::company::{ADA, BO, CY, Company, EVE, GH_ME, SKILL, skill};
+use common::touch::Touch;
 use serde_json::{Value, json};
-
-const URL: &str = "https://github.com/lantern-cove/library";
-const SKILL: &str = "skills/tide-check/SKILL.md";
-const ADA: &str = "Ada <7+ada@users.noreply.github.com>";
-const BO: &str = "Bo <8+bo@users.noreply.github.com>";
-const CY: &str = "Cy <9+cy@users.noreply.github.com>";
-
-/// The company's repository, and a clone that the people of the tests share.
-struct Company {
-    live: Live,
-    work: PathBuf,
-    ada: Touch,
-    cy: Touch,
-    start: String,
-}
-
-fn skill(body: &str) -> String {
-    format!("---\nname: tide-check\ndescription: Says whether a tide is safe\n---\n{body}\n")
-}
-
-impl Company {
-    fn new() -> Company {
-        let live = Live::new();
-        let (host, work) = (live.root.join("host.git"), live.root.join("work"));
-        let rewrite = format!("[url \"{}\"]\n\tinsteadOf = {URL}\n", host.display());
-        live.write(".gitconfig", &rewrite);
-        let mut company = Company {
-            live,
-            work,
-            ada: Touch::new(),
-            cy: Touch::new(),
-            start: String::new(),
-        };
-        std::fs::create_dir_all(&company.work).unwrap();
-        company.git(&["init", "-q", "--bare", "-b", "main", host.to_str().unwrap()]);
-        company.git(&["init", "-q", "-b", "main"]);
-        company.git(&["remote", "add", "origin", URL]);
-        let people = company.people(BO_LINE);
-        let start = [
-            ("library.yaml", "version: 1\nname: Lantern Cove\n"),
-            ("people", people.as_str()),
-            (SKILL, &skill("Add 0.3 m.")),
-        ];
-        company.start = company.push(CY, "Start the library", &start);
-        company
-    }
-
-    /// Ada, the owner, Cy, an admin, and `more`.
-    fn people(&self, more: &str) -> String {
-        format!(
-            "7 ada owner {}\n9 cy admin {}\n{more}",
-            self.ada.text(),
-            self.cy.text()
-        )
-    }
-
-    fn git_in(&self, args: &[&str], input: &str) -> String {
-        let mut child = Command::new("git")
-            .args(args)
-            .current_dir(&self.work)
-            .env_clear()
-            .envs(self.live.env())
-            .envs([
-                ("GIT_AUTHOR_NAME", "Host"),
-                ("GIT_AUTHOR_EMAIL", "host@lantern.example"),
-                ("GIT_COMMITTER_NAME", "Host"),
-                ("GIT_COMMITTER_EMAIL", "host@lantern.example"),
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut stdin = child.stdin.take().unwrap();
-        stdin.write_all(input.as_bytes()).unwrap();
-        drop(stdin);
-        let out = child.wait_with_output().unwrap();
-        assert!(out.status.success(), "git {args:?}: {out:?}");
-        String::from_utf8(out.stdout).unwrap().trim().to_owned()
-    }
-
-    fn git(&self, args: &[&str]) -> String {
-        self.git_in(args, "")
-    }
-
-    /// One commit of `files` by `author`, not pushed.
-    fn commit(&self, author: &str, title: &str, files: &[(&str, &str)]) -> String {
-        for (path, text) in files {
-            let at = self.work.join(path);
-            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-            std::fs::write(at, text).unwrap();
-        }
-        self.git(&["add", "-A", "-f"]);
-        self.git(&[
-            "commit",
-            "-q",
-            "--allow-empty",
-            "--author",
-            author,
-            "-m",
-            title,
-        ]);
-        self.git(&["rev-parse", "HEAD"])
-    }
-
-    fn push(&self, author: &str, title: &str, files: &[(&str, &str)]) -> String {
-        let commit = self.commit(author, title, files);
-        self.git(&["push", "-q", "origin", "main"]);
-        commit
-    }
-
-    /// `commit` marked `approved-<n>` in a mark that says `named`, signed by `sign`.
-    fn mark(&self, n: u32, named: u32, commit: &str, sign: impl Fn(&[u8]) -> String) {
-        let (tag, named) = (format!("approved-{n}"), format!("approved-{named}"));
-        self.tag(&tag, &named, commit, "Yes\n", sign);
-    }
-
-    /// The tag `name` pushed, whose object says `named`, `commit` and `message`: the object's id.
-    fn tag(
-        &self,
-        name: &str,
-        named: &str,
-        commit: &str,
-        message: &str,
-        sign: impl Fn(&[u8]) -> String,
-    ) -> String {
-        let tagger = "A <a@lantern.example> 1766000000 +0000";
-        let text =
-            format!("object {commit}\ntype commit\ntag {named}\ntagger {tagger}\n\n{message}");
-        let text = format!("{text}{}", sign(text.as_bytes()));
-        let tag = self.git_in(&["hash-object", "-t", "tag", "-w", "--stdin"], &text);
-        self.git(&["push", "-q", "origin", &format!("{tag}:refs/tags/{name}")]);
-        tag
-    }
-
-    /// The change of roles `n` to `people`, made when `at` was the newest version: its mark's id.
-    fn roles(&self, n: u32, after: &str, at: (u32, &str), people: &str, by: &Touch) -> String {
-        let name = format!("roles-{n}");
-        let message = format!("after {after}\nat {} {}\n{people}", at.0, at.1);
-        self.tag(&name, &name, &self.start, &message, |text| {
-            by.sign(text, "git", 1)
-        })
-    }
-
-    /// The mark `n` by which `by` takes `what` back to the version `to`.
-    fn take_back(&self, n: u32, last: &str, (what, to): (&str, u32), by: &Touch) {
-        let name = format!("approved-{n}");
-        let message = format!("take back {what}\nto {to}\n");
-        self.tag(&name, &name, last, &message, |text| by.sign(text, "git", 1));
-    }
-
-    /// This Mac's state after a look, whose version must be `number`.
-    fn takes(&self, number: u32) -> Value {
-        let state = self.mesa(&["library", "take"]);
-        assert_eq!(state["version"]["number"], number, "{state}");
-        state
-    }
-
-    /// The titles of the library's notices in the Inbox, the newest first.
-    fn told(&self) -> Vec<String> {
-        let all = self.mesa(&["notifications"]);
-        let all = all.as_array().unwrap().iter();
-        all.filter(|n| n["kind"] == "library")
-            .map(|n| n["title"].as_str().unwrap().to_owned())
-            .collect()
-    }
-
-    fn approve(&self, n: u32, commit: &str, by: &Touch) {
-        self.mark(n, n, commit, |text| by.sign(text, "git", 1));
-    }
-
-    fn invitation(&self, start: &str) -> String {
-        let body =
-            json!({"v": 1, "url": URL, "start": start, "name": "Lantern Cove", "from": "cy"});
-        let body = base64(body.to_string().as_bytes());
-        let body = body
-            .trim_end_matches('=')
-            .replace('+', "-")
-            .replace('/', "_");
-        format!("mesa://library#{body}")
-    }
-
-    fn mesa(&self, args: &[&str]) -> Value {
-        self.live.json(&[args, &["--json"]].concat(), &[])["data"].clone()
-    }
-
-    fn join(&self) -> Value {
-        self.mesa(&["library", "join", &self.invitation(&self.start), "--yes"])
-    }
-
-    /// What this Mac's Skill says now.
-    fn says(&self) -> String {
-        self.live
-            .read(".mesa/default/library/skills/tide-check/SKILL.md")
-    }
-}
 
 #[test]
 fn a_profile_joins_takes_what_is_approved_and_leaves() {
@@ -269,7 +69,7 @@ fn a_profile_joins_takes_what_is_approved_and_leaves() {
     );
     assert_eq!(
         told[0]["detail"],
-        "Tide check: say the margin. From Bo, approved by ada."
+        "Tide check: say the margin. From bo, approved by ada."
     );
 
     company.mesa(&["library", "skill", "tide-check", "--enabled", "false"]);
@@ -338,10 +138,6 @@ fn another_first_version_or_a_changed_host_is_refused() {
     assert!(doctor(&company).unwrap().contains("could not be looked at"));
 }
 
-/// The people of the first version beside Ada and Cy.
-const BO_LINE: &str = "8 bo member\n";
-const EVE: &str = "Eve <5+eve@users.noreply.github.com>";
-
 /// The library's row in doctor when it is not well.
 fn doctor(company: &Company) -> Option<String> {
     // Not healthy as a whole: the fixture home has no agent.
@@ -388,7 +184,7 @@ fn nothing_unsigned_or_signed_by_a_stranger_is_used() {
     });
     stopped("not signed by an approver", |c| {
         let eve = Touch::new();
-        let people = c.people(&format!("8 bo member\n5 eve admin {}\n", eve.text()));
+        let people = c.people(&format!("{}5 eve admin {}\n", c.bo_line(), eve.text()));
         let commit = c.push(BO, "x", &[(SKILL, &bad()), ("people", &people)]);
         c.approve(2, &commit, &eve);
     });
@@ -420,10 +216,131 @@ fn nobody_approves_their_own_change() {
         let commit = c.push(BO, "y", &[("vault/a.md", "4.1 m")]);
         c.approve(2, &commit, &c.ada);
     });
-    stopped("nobody can tell whose change it is", |c| {
-        let commit = c.push("Bo <bo@lantern.example>", "x", &[(SKILL, &bad())]);
-        c.approve(2, &commit, &c.ada);
+}
+
+#[test]
+fn a_change_is_by_who_signed_it() {
+    // A name on a commit is only a claim, a colleague's too.
+    stopped("nobody signed what it changes", |c| {
+        c.push(BO, "x", &[(SKILL, &bad())]);
+        c.git(&["commit", "-q", "--amend", "-m", "x"]);
+        c.approve(2, &c.pushed(), &c.ada);
     });
+    for own in [true, false] {
+        stopped("bo did not sign what it changes", |c| {
+            c.write(&[(SKILL, &bad())]);
+            let stranger = Touch::new();
+            c.sign(BO, if own { &c.cy } else { &stranger }, "x");
+            c.approve(2, &c.pushed(), &c.cy);
+        });
+    }
+    // The name on the commit is nobody's proof: Cy signed this, and Mesa goes by that.
+    stopped("cy approved their own change", |c| {
+        c.commit(CY, "x", &[(SKILL, &bad())]);
+        c.git(&["commit", "-q", "--amend", "--no-edit", "--author", BO]);
+        c.approve(2, &c.pushed(), &c.cy);
+    });
+    // Altered after it was signed: a file, or the words.
+    stopped("bo did not sign what it changes", |c| {
+        c.commit(BO, "x", &[(SKILL, &skill("Margin."))]);
+        c.write(&[(SKILL, &bad())]);
+        c.git(&["commit", "-q", "--amend", "--no-edit"]);
+        c.approve(2, &c.pushed(), &c.ada);
+    });
+    stopped("bo did not sign what it changes", |c| {
+        c.commit(BO, "Harmful", &[(SKILL, &bad())]);
+        let said = c.git(&["log", "-1", "--format=%B"]);
+        let said = said.replace("Harmful", "Harmless");
+        c.git(&["commit", "-q", "--amend", "-m", &said]);
+        c.approve(2, &c.pushed(), &c.ada);
+    });
+    // Once approved, a signature is used up.
+    let company = Company::new();
+    company.join();
+    let harmful = company.push(BO, "Harmful", &[(SKILL, &bad())]);
+    company.approve(2, &harmful, &company.ada);
+    let mended = company.push(BO, "Mended", &[(SKILL, &skill("Add 0.3 m."))]);
+    company.approve(3, &mended, &company.ada);
+    company.takes(3);
+    company.git(&["cherry-pick", &harmful]);
+    company.approve(4, &company.pushed(), &company.ada);
+    let state = company.takes(3);
+    assert!(
+        state["refused"]
+            .to_string()
+            .contains("approved once before"),
+        "{state}"
+    );
+}
+
+#[test]
+fn nobody_approves_who_they_added_but_the_owner() {
+    let eve = Touch::new();
+    let line = |given: &str| format!("5 eve member{given} {}\n", eve.text());
+    let proposes = |c: &Company, author: &str| {
+        c.write(&[(SKILL, &bad())]);
+        c.sign(author, &eve, "x");
+        c.pushed()
+    };
+    // A second account, added as a plain member.
+    stopped("cy added eve or set their key", |c| {
+        let people = c.people(&format!("{}{}", c.bo_line(), line("?9+9")));
+        c.roles(1, &c.start, (1, &c.start), &people, &c.cy);
+        c.approve(2, &proposes(c, EVE), &c.cy);
+    });
+    // A colleague's account with a key of Cy's own.
+    stopped("cy added bo or set their key", |c| {
+        let people = c.people(&format!("8 bo member?9+7,9 {}\n", eve.text()));
+        c.roles(1, &c.start, (1, &c.start), &people, &c.cy);
+        c.approve(2, &proposes(c, BO), &c.cy);
+    });
+    // Ada's yes to the account is none to what Cy approves of it.
+    stopped("cy added eve or set their key", |c| {
+        let people = |given| c.people(&format!("{}{}", c.bo_line(), line(given)));
+        let start = (1, c.start.as_str());
+        let last = c.roles(1, start.1, start, &people("?9+9"), &c.cy);
+        c.roles(2, &last, start, &people("+9"), &c.ada);
+        c.approve(2, &proposes(c, EVE), &c.cy);
+    });
+    // Removed and added again by another admin, who has to say that Cy added her first.
+    let fay = Touch::new();
+    let company = Company::new();
+    company.join();
+    let start = (1, company.start.as_str());
+    let staff = format!("{}4 fay admin+7 {}\n", company.bo_line(), fay.text());
+    let staff = company.people(&staff);
+    let with = |given: &str| format!("{staff}{}", line(given));
+    let one = company.roles(1, start.1, start, &staff, &company.ada);
+    let two = company.roles(2, &one, start, &with("?9+9"), &company.cy);
+    let three = company.roles(3, &two, start, &staff, &fay);
+    company.roles(4, &three, start, &with("?4+4"), &fay);
+    let state = company.takes(1);
+    assert!(
+        state["refused"].to_string().contains("still confirm eve"),
+        "{state}"
+    );
+    company.roles(5, &three, start, &with("?9,4+9,4"), &fay);
+    let commit = proposes(&company, EVE);
+    company.approve(2, &commit, &company.cy);
+    company.approve(3, &commit, &fay);
+    let state = company.takes(1);
+    assert_eq!(state["roles"], 5);
+    for by in ["cy", "fay"] {
+        let why = format!("{by} added eve or set their key");
+        assert!(state["refused"].to_string().contains(&why), "{state}");
+    }
+    company.approve(4, &commit, &company.ada);
+    let state = company.takes(4);
+    assert_eq!(state["version"]["author"], "eve, not confirmed yet");
+
+    // The owner may, when it was the owner who added her.
+    let company = Company::new();
+    company.join();
+    let people = company.people(&format!("{}{}", company.bo_line(), line("+7")));
+    let start = (1, company.start.as_str());
+    company.roles(1, start.1, start, &people, &company.ada);
+    company.approve(2, &proposes(&company, EVE), &company.ada);
+    company.takes(2);
 }
 
 #[test]
@@ -543,7 +460,7 @@ fn an_invitation_that_replaces_the_owner_is_no_first_one() {
     // Ada has left: Cy starts the library again with Bo as its owner.
     let bo = Touch::new();
     let people = format!(
-        "8 bo owner {}\n9 cy admin {}\n",
+        "8 bo owner {}\n9 cy admin+8 {}\n",
         bo.text(),
         company.cy.text()
     );
@@ -590,7 +507,7 @@ fn an_invitation_that_replaces_the_owner_is_no_first_one() {
         (&state["roles"], &state["refused"]),
         (&json!(0), &json!([]))
     );
-    let message = format!("after {again}\nat 1 {again}\n{people}5 eve member\n");
+    let message = format!("after {again}\nat 1 {again}\n{people}5 eve member+8\n");
     let sign = |text: &[u8]| bo.sign(text, "git", 1);
     assert_ne!(
         company.tag("roles-2", "roles-2", &again, &message, sign),
@@ -631,7 +548,7 @@ fn a_version_is_by_and_for_who_may() {
     });
     let di = Touch::new();
     let approver = |c: &Company| {
-        let line = format!("{BO_LINE}6 di approver:notes {}\n", di.text());
+        let line = format!("{}6 di approver:notes+7 {}\n", c.bo_line(), di.text());
         c.roles(1, &c.start, (1, &c.start), &c.people(&line), &c.ada);
     };
     stopped("an approver of skills", |c| {
@@ -657,7 +574,11 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
     let company = Company::new();
     company.join();
     let (di, start) = (Touch::new(), company.start.clone());
-    let with_di = company.people(&format!("{BO_LINE}6 di approver?9 {}\n", di.text()));
+    let with_di = company.people(&format!(
+        "{}6 di approver?9+9 {}\n",
+        company.bo_line(),
+        di.text()
+    ));
     let first = company.roles(1, &start, (1, &start), &with_di, &company.cy);
     let state = company.takes(1);
     assert_eq!(
@@ -671,13 +592,19 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
         ]
     );
     // Told to Ada, and to nobody who is no admin.
-    company.live.tool("gh", "#!/bin/sh\necho 7\n");
+    company.live.tool("gh", &GH_ME.replace("[me]", "7"));
     let mail = with_di.replace("8 bo member", "8 bo approver:notes?9");
     let second = company.roles(2, &first, (1, &start), &mail, &company.cy);
     let state = company.takes(1);
     assert_eq!(company.told().len(), 2, "{state}");
-    company.live.tool("gh", "#!/bin/sh\necho 8\n");
-    let third = company.roles(3, &second, (1, &start), &with_di, &company.cy);
+    company.live.tool("gh", &GH_ME.replace("[me]", "8"));
+    let third = company.roles(
+        3,
+        &second,
+        (1, &start),
+        &with_di.replace("8 bo member", "8 bo member?9"),
+        &company.cy,
+    );
     assert_eq!(company.takes(1)["roles"], 3);
     assert_eq!(company.told().len(), 2);
 
@@ -708,7 +635,7 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
         6,
         &by_ada,
         (3, &good),
-        &company.people(BO_LINE),
+        &company.people(&company.bo_line()),
         &company.ada,
     );
     let late = company.push(BO, "Late", &[(SKILL, &bad())]);
@@ -727,8 +654,8 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
 fn an_admin_cannot_take_the_last_number_and_stay() {
     let company = Company::new();
     company.join();
-    let (start, bo) = (&company.start, company.people(BO_LINE));
-    let fay = format!("{bo}4 fay member\n");
+    let (start, bo) = (&company.start, company.people(&company.bo_line()));
+    let fay = format!("{bo}4 fay member?9+9\n");
     company.roles(u32::MAX, start, (1, start), &fay, &company.cy);
     let state = company.takes(1);
     assert_eq!(state["roles"], 0);
@@ -737,7 +664,7 @@ fn an_admin_cannot_take_the_last_number_and_stay() {
             .to_string()
             .contains("before it is missing")
     );
-    let without_cy = format!("7 ada owner {}\n{BO_LINE}", company.ada.text());
+    let without_cy = format!("7 ada owner {}\n{}", company.ada.text(), company.bo_line());
     company.roles(1, start, (1, start), &without_cy, &company.ada);
     assert_eq!(company.takes(1)["roles"], 1);
 }
@@ -778,7 +705,11 @@ fn a_change_of_roles_beyond_its_signer_is_refused() {
         let company = Company::new();
         company.join();
         let start = &company.start;
-        let more = company.people(&format!("{BO_LINE}5 eve admin?9 {}\n", eve.text()));
+        let more = company.people(&format!(
+            "{}5 eve admin?9+9 {}\n",
+            company.bo_line(),
+            eve.text()
+        ));
         let last = company.roles(1, start, (1, start), &more, &company.cy);
         attack(&company, &last, &more);
         let state = company.takes(1);
@@ -788,7 +719,7 @@ fn a_change_of_roles_beyond_its_signer_is_refused() {
         assert!(doctor(&company).unwrap().contains(why));
     };
     let v1 = |c: &Company| (1, c.start.clone());
-    let fay = |more: &str| format!("{more}4 fay member\n");
+    let fay = |more: &str| format!("{more}4 fay member?9+9\n");
     refused(
         "not signed by one of the library's people",
         &|c, last, more| {
@@ -798,7 +729,7 @@ fn a_change_of_roles_beyond_its_signer_is_refused() {
     refused(
         "only the owner may remove or lower an admin",
         &|c, last, _| {
-            c.roles(2, last, (1, &v1(c).1), &c.people(BO_LINE), &c.cy);
+            c.roles(2, last, (1, &v1(c).1), &c.people(&c.bo_line()), &c.cy);
         },
     );
     refused("cy changed their own role", &|c, last, more| {
@@ -855,9 +786,8 @@ fn an_approver_takes_a_change_back_alone_to_a_text_approved_before() {
     assert_eq!(company.says(), skill("Add 0.3 m."));
     // Nor under another mode or name.
     company.git(&["update-index", "--chmod=+x", SKILL]);
-    company.git(&["commit", "-q", "--author", BO, "-m", "Mode"]);
-    let mode = company.git(&["rev-parse", "HEAD"]);
-    company.git(&["push", "-q", "origin", "main"]);
+    company.sign(BO, &company.bo, "Mode");
+    let mode = company.pushed();
     company.git(&["reset", "-q", "--hard"]);
     company.approve(7, &mode, &company.cy);
     company.takes(7);
@@ -922,7 +852,7 @@ fn nothing_else_is_taken_back() {
     });
     refused("an approver of skills", &|c, last| {
         let di = Touch::new();
-        let line = format!("{BO_LINE}6 di approver:notes {}\n", di.text());
+        let line = format!("{}6 di approver:notes+7 {}\n", c.bo_line(), di.text());
         c.roles(1, &c.start, (2, last), &c.people(&line), &c.ada);
         c.take_back(3, last, (check, 1), &di);
     });

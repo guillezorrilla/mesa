@@ -882,12 +882,17 @@ Not: Mesa's library (the Skills Mesa ships), a registry, a marketplace, the mana
 
 ## Library role
 
-What a person may do in a Company library: the Owner, exactly one, does all an Admin does and alone removes or lowers an Admin or hands the ownership on; an Admin adds and removes people, changes their roles and the settings, and approves everything; an Approver approves, all of it or only Skills, bots or notes; a Member uses what is shared and proposes. A change of roles is a signed mark of its own, `roles-<n>`, by one person who had the right to it, and the Owner and the Admins are told at once. Someone an Admin makes an Approver or Admin approves nothing and confirms nobody until the Owner or an Admin who did not give the role confirms it. A role hides nothing: whoever can open the library can read all of it. ADR-0042.
+What a person may do in a Company library: the Owner, exactly one, does all an Admin does and alone removes or lowers an Admin or hands the ownership on; an Admin adds and removes people, changes their roles and the settings, and approves everything; an Approver approves, all of it or only Skills, bots or notes; a Member uses what is shared and proposes. A change of roles is a signed mark of its own, `roles-<n>`, by one person who had the right to it, and the Owner and the Admins are told at once. Someone an Admin makes an Approver or Admin approves nothing and confirms nobody until the Owner or an Admin who did not give the role confirms it. An Admin never approves a change from someone they added or set the key of. `mesa library people` lists everyone with where the rights at the git host do not agree, and `invite`, `role`, `confirm`, `remove` and `owner` change them, each signed with a touch of the person's own key (`mesa library key`), whose code two people compare before it goes into the list. A role hides nothing: whoever can open the library can read all of it. ADR-0042.
 Not: the rights of an account at the git host, which are set beside it.
+
+## Proposal
+
+A change to the Company library that one of its people sends for an Approval. Who sends it signs it with a touch, so its author is proven and not only a name on a commit, and the signature counts once and only for exactly that change. ADR-0042.
+Not: a draft (nobody sent it), a pull request (what carries it at the git host).
 
 ## Approval
 
-A second person's yes to a change of the Company library, given by someone whose Library role allows it and never by its author. The repository enforces it, the approver's key signs the version with a touch, and each Mac checks the signature, and that the version is in the main branch, before it uses it. An Approver takes a change back alone, because that only returns to a text that was approved before.
+A second person's yes to a change of the Company library, given by someone whose Library role allows it, never by its author, and, but for the Owner, never by who added the author or set their key. The repository enforces it, who proposes and who approves each sign with a touch, and each Mac checks both signatures, and that the version is in the main branch, before it uses it. An Approver takes a change back alone, because that only returns to a text that was approved before.
 Not: project trust (one person, for one project's scripts), Guardrail, PR review.
 
 ## Context tab

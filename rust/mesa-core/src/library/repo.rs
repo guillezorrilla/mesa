@@ -1,5 +1,5 @@
-//! The bare copy of a Company library's repository a profile keeps: its main branch and its approval
-//! marks fetched into refs of Mesa's own, and read as they are, with no attribute, hook, replacement
+//! The bare copy of a Company library's repository a profile keeps: its main branch and its marks, in
+//! refs of Mesa's own (repo_host.rs brings them), read as they are, with no attribute, hook, replacement
 //! or checkout in between.
 
 use std::path::{Path, PathBuf};
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::library::content::File;
 
 /// Git's settings for each call: nothing of the repository's or the person's runs or changes objects.
-const SETTINGS: [&str; 13] = [
+pub(super) const SETTINGS: [&str; 13] = [
     "--no-replace-objects",
     "-c",
     "core.hooksPath=/dev/null",
@@ -22,14 +22,9 @@ const SETTINGS: [&str; 13] = [
     "-c",
     "protocol.ext.allow=never",
 ];
-/// gh's sign-in, for a person whose git has none of its own for GitHub.
-const GH: [&str; 2] = [
-    "-c",
-    "credential.https://github.com.helper=!gh auth git-credential",
-];
-const MAIN: &str = "refs/library/main";
+pub(super) const MAIN: &str = "refs/library/main";
 /// Under tags, where git never replaces one that is here: elsewhere a fetch would, without a `+`.
-const MARKS: &str = "refs/tags/";
+pub(super) const MARKS: &str = "refs/tags/";
 /// The two kinds of marks: an approved version, and a change of roles.
 pub const APPROVED: &str = "approved-";
 pub const ROLES: &str = "roles-";
@@ -38,28 +33,27 @@ const FILE_BYTES: usize = 10 << 20;
 const ALL_BYTES: usize = 50 << 20;
 
 pub struct Repo {
-    dir: PathBuf,
+    pub(super) dir: PathBuf,
 }
 
 /// A file in a commit's tree, before its bytes are read.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Entry {
     pub path: String,
-    mode: String,
+    pub mode: String,
     pub blob: String,
     size: usize,
 }
 
 pub struct Commit {
     pub id: String,
-    pub parents: usize,
-    pub address: String,
+    pub parents: Vec<String>,
     pub name: String,
     pub subject: String,
 }
 
 /// The number in a mark's name, written the one way.
-fn number(name: &str, kind: &str) -> Option<u32> {
+pub(super) fn number(name: &str, kind: &str) -> Option<u32> {
     let number = name.strip_prefix(kind)?;
     let n: u32 = number.parse().ok()?;
     (n.to_string() == number).then_some(n)
@@ -76,82 +70,15 @@ impl Repo {
         Some(repo)
     }
 
-    fn bytes(&self, args: &[&str], input: Option<&str>) -> Option<Vec<u8>> {
+    pub(super) fn bytes(&self, args: &[&str], input: Option<&str>) -> Option<Vec<u8>> {
         let dir = format!("--git-dir={}", self.dir.display());
         let all = [&[dir.as_str()], &SETTINGS[..], args].concat();
         let (ok, out) = crate::shared::process::run_bytes("git", &all, 60, input)??;
         ok.then_some(out)
     }
 
-    fn text(&self, args: &[&str]) -> Option<String> {
+    pub(super) fn text(&self, args: &[&str]) -> Option<String> {
         String::from_utf8(self.bytes(args, None)?).ok()
-    }
-
-    /// The main branch and the marks as `url` has them; git's own words when it cannot be reached.
-    /// A mark that was moved at the host is refused by git, and the one here stays.
-    pub fn fetch(&self, url: &str) -> Result<(), String> {
-        let dir = format!("--git-dir={}", self.dir.display());
-        let run = |spec: &str| {
-            let fetch = [
-                "fetch",
-                "-q",
-                "--no-tags",
-                "--no-write-fetch-head",
-                url,
-                spec,
-            ];
-            let all = [&[dir.as_str()], &SETTINGS[..], &GH[..], &fetch[..]].concat();
-            crate::shared::process::run_input_env(
-                "git",
-                &all,
-                120,
-                b"",
-                &[("GIT_TERMINAL_PROMPT", "0")],
-            )
-        };
-        let ran = run(&format!("+refs/heads/main:{MAIN}")).ok_or("git took too long")?;
-        if !ran.ok {
-            let said = crate::shared::untrusted::clean(ran.detail().unwrap_or_default());
-            return Err(said.chars().take(300).collect());
-        }
-        // Roles last, so they are never older than the versions they answer for.
-        for kind in [APPROVED, ROLES] {
-            self.tidy(kind);
-            let ran = run(&format!("refs/tags/{kind}*:{MARKS}{kind}*"));
-            if !ran.is_some_and(|ran| ran.ok) && !self.has_all(url, kind) {
-                return Err(format!("not all of its marks {kind}* could be read"));
-            }
-        }
-        Ok(())
-    }
-
-    /// Without what is no mark, as `approved-7/x`, which would keep `approved-7` from arriving.
-    fn tidy(&self, kind: &str) {
-        let refs = self.text(&["for-each-ref", "--format=%(refname)", MARKS]);
-        let refs = refs.unwrap_or_default();
-        let odd = refs.lines().filter(|name| {
-            let name = name.strip_prefix(MARKS).unwrap_or_default();
-            name.starts_with(kind) && number(name, kind).is_none()
-        });
-        for name in odd {
-            let _ = self.text(&["update-ref", "-d", name]);
-        }
-    }
-
-    /// Whether each mark of a kind at `url` is here by its name, so git refused only moved ones.
-    fn has_all(&self, url: &str, kind: &str) -> bool {
-        let pattern = format!("refs/tags/{kind}*");
-        let list = [&GH[..], &["ls-remote", "--refs", url, &pattern]].concat();
-        let Some(there) = self.text(&list) else {
-            return false;
-        };
-        let names = there.lines().filter_map(|l| l.split_once("\trefs/tags/"));
-        let mut names = names.filter(|(_, name)| number(name, kind).is_some());
-        names.all(|(_, name)| {
-            let here = format!("{MARKS}{name}");
-            self.text(&["show-ref", "--verify", "--quiet", &here])
-                .is_some()
-        })
     }
 
     /// The number and object of each mark of a kind, in order. One whose number is not written the
@@ -182,6 +109,12 @@ impl Repo {
             .partition(|(due, (n, _))| due == n);
         let line = line.into_iter().map(|(_, mark)| mark).collect();
         (line, beyond.into_iter().map(|(_, (n, _))| n).collect())
+    }
+
+    /// A commit's whole message, as it was written.
+    pub fn message(&self, commit: &str) -> Option<String> {
+        let text = self.text(&["cat-file", "commit", commit])?;
+        Some(text.split_once("\n\n")?.1.to_owned())
     }
 
     pub fn tag(&self, object: &str) -> Option<String> {
@@ -218,16 +151,14 @@ impl Repo {
     }
 
     fn log(&self, of: &[&str]) -> Option<Vec<Commit>> {
-        // No .mailmap: %ae is the address the commit holds.
-        let format = "--format=%H%x00%P%x00%ae%x00%an%x00%s";
+        let format = "--format=%H%x00%P%x00%an%x00%s";
         let log = [&["log", "--no-show-signature", format][..], of].concat();
         self.text(&log)?
             .lines()
             .map(|line| match line.split('\0').collect::<Vec<_>>()[..] {
-                [id, parents, address, name, subject] => Some(Commit {
+                [id, parents, name, subject] => Some(Commit {
                     id: id.into(),
-                    parents: parents.split_whitespace().count(),
-                    address: address.into(),
+                    parents: parents.split_whitespace().map(str::to_owned).collect(),
                     name: name.into(),
                     subject: subject.into(),
                 }),

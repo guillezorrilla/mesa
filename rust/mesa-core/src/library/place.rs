@@ -104,6 +104,14 @@ impl Place {
         }
     }
 
+    /// A place beside this one, for what may still fail; whoever asks for it removes it.
+    pub fn trial(&self) -> Place {
+        let id = crate::shared::state::uuid().unwrap_or_default();
+        Place {
+            dir: self.dir.with_file_name(format!("library-{id}")),
+        }
+    }
+
     fn state(&self) -> PathBuf {
         self.dir.join("library.json")
     }

@@ -5596,6 +5596,156 @@
       "example": "mesa library skill tide-check --enabled false"
     },
     {
+      "name": "library start",
+      "summary": "Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that",
+      "args": [
+        "company"
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "The company's name, as people will read it",
+          "required": true
+        },
+        "repository": {
+          "type": "string",
+          "description": "The repository's name (default mesa-library)"
+        }
+      },
+      "example": "mesa library start lantern-cove --name \"Lantern Cove\""
+    },
+    {
+      "name": "library people",
+      "summary": "Show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree",
+      "args": [],
+      "flags": {},
+      "example": "mesa library people --json"
+    },
+    {
+      "name": "library invite",
+      "summary": "Add a GitHub account to the library and make the link they join with; they can read everything in it",
+      "args": [
+        "login"
+      ],
+      "flags": {
+        "role": {
+          "type": "string",
+          "description": "member (default), approver or admin"
+        },
+        "parts": {
+          "type": "string",
+          "description": "What an approver may approve: skills, bots, notes, with commas between (default all)"
+        }
+      },
+      "example": "mesa library invite noor-vale --role approver --parts skills"
+    },
+    {
+      "name": "library role",
+      "summary": "Change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything",
+      "args": [
+        "login",
+        "role"
+      ],
+      "flags": {
+        "parts": {
+          "type": "string",
+          "description": "What an approver may approve: skills, bots, notes, with commas between (default all)"
+        },
+        "code": {
+          "type": "string",
+          "description": "The code of their key, when your change is a yes to someone who waits for one"
+        }
+      },
+      "example": "mesa library role noor-vale approver"
+    },
+    {
+      "name": "library confirm",
+      "summary": "Say yes to someone whom another admin added or gave a role, after you compared the code of their key with them",
+      "args": [
+        "login"
+      ],
+      "flags": {
+        "role": {
+          "type": "string",
+          "description": "The role you mean to say yes to: member, approver or admin"
+        },
+        "parts": {
+          "type": "string",
+          "description": "What that approver may approve, when it is not all"
+        },
+        "code": {
+          "type": "string",
+          "description": "The code of their key, as they read it to you"
+        }
+      },
+      "example": "mesa library confirm noor-vale --role approver --code 7Q2M-K9TX-4HWB"
+    },
+    {
+      "name": "library remove",
+      "summary": "Remove someone from the library and from its repository; what they approved before stays",
+      "args": [
+        "login"
+      ],
+      "flags": {},
+      "example": "mesa library remove noor-vale"
+    },
+    {
+      "name": "library owner",
+      "summary": "Offer the ownership to an admin, or answer such an offer; the old owner becomes an admin",
+      "args": [
+        "login?"
+      ],
+      "flags": {
+        "accept": {
+          "type": "boolean",
+          "description": "Become the owner"
+        },
+        "decline": {
+          "type": "boolean",
+          "description": "Stay an admin"
+        },
+        "cancel": {
+          "type": "boolean",
+          "description": "Take the offer back"
+        }
+      },
+      "example": "mesa library owner cy-reed"
+    },
+    {
+      "name": "library key",
+      "summary": "Show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins",
+      "args": [],
+      "flags": {
+        "new": {
+          "type": "boolean",
+          "description": "Make a key when this Mac has none, and send its public part"
+        }
+      },
+      "example": "mesa library key --new"
+    },
+    {
+      "name": "library accept-key",
+      "summary": "Put the key someone sent into the list of people, after you compared its code with them",
+      "args": [
+        "login"
+      ],
+      "flags": {
+        "role": {
+          "type": "string",
+          "description": "The role you mean to say yes to: member, approver or admin"
+        },
+        "parts": {
+          "type": "string",
+          "description": "What that approver may approve, when it is not all"
+        },
+        "code": {
+          "type": "string",
+          "description": "The code of their key, as they read it to you"
+        }
+      },
+      "example": "mesa library accept-key noor-vale --role member --code 7Q2M-K9TX-4HWB"
+    },
+    {
       "name": "library leave",
       "summary": "Leave the company library: its Skills go from every project of this profile",
       "args": [],
