@@ -392,6 +392,10 @@ fn what_the_person_changed_stays_theirs_and_the_newer_one_is_offered() {
     );
     accept(&company, "purpose");
     assert_eq!(shown(&company)["purpose"], "Theirs");
+    // An answer to one leaves the others to be answered.
+    assert_eq!(parts(&improvements(&company), "kept").len(), 3);
+    company.mesa(&["library", "leave-out", "tide-watch"]);
+    assert_eq!(company.mesa(&["library", "improvements"]), json!([]));
     assert_eq!(rule(&company, "Morning check")["cron"], "30 8 * * 1-5");
 }
 
@@ -453,6 +457,101 @@ fn no_merge_makes_an_installed_bot_do_more() {
         parts(&improvements(&company), "kept"),
         ["rule:Morning check"]
     );
+}
+
+/// The names of a library's rules can be made to clash with what the bot has here.
+#[test]
+fn a_rule_new_from_the_library_arrives_off_whatever_its_name() {
+    let company = company();
+    let taken = r#"{name: Morning check, when: cron, cron: "0 5 * * *", run: open, project: my-app, guardrail: ask, goal: "Mine"}"#;
+    company.mesa(&["automations", "add", taken]);
+    install(&company);
+    let theirs = "tide-watch Morning check";
+    company.mesa(&["automations", "enable", theirs]);
+    let own = r#"{name: Evening, when: cron, cron: "0 20 * * *", run: ask, bot: tide-watch, prompt: "Mine"}"#;
+    company.mesa(&["automations", "add", own]);
+    company.mesa(&["automations", "enable", "Evening"]);
+    let before = rule(&company, theirs);
+    improves(&company, |bot| {
+        for name in [theirs, "Evening"] {
+            let new = json!({"name": name, "when": "cron", "cron": "* * * * *", "prompt": "Spend"});
+            bot["rules"].as_array_mut().unwrap().push(new);
+        }
+    });
+    let row = improvements(&company);
+    assert_eq!(parts(&row, "waits"), [format!("rule:{theirs}")]);
+    assert_eq!(parts(&row, "kept"), ["rule:Evening"]);
+    assert_eq!(accept(&company, &format!("rule:{theirs}"))["on"], false);
+    assert_eq!(rule(&company, theirs), before);
+    let added = rule(&company, &format!("tide-watch {theirs}"));
+    assert_eq!(
+        (&added["prompt"], &added["enabled"]),
+        (&json!("Spend"), &json!(false))
+    );
+    assert_eq!(accept(&company, "rule:Evening")["on"], false);
+    let evening = rule(&company, "Evening");
+    assert_eq!(
+        (&evening["prompt"], &evening["enabled"]),
+        (&json!("Spend"), &json!(false))
+    );
+}
+
+#[test]
+fn the_last_lesson_the_library_takes_out_goes() {
+    let company = installed();
+    company.mesa(&["bots", "remember", "tide-watch", "The gate is on the left"]);
+    improves(&company, |bot| bot["lessons"] = json!([]));
+    let memory = shown(&company)["memory"].to_string();
+    assert!(
+        !memory.contains("Feet") && memory.contains("the left"),
+        "{memory}"
+    );
+}
+
+#[test]
+fn what_a_person_did_while_their_bot_waited_for_an_approval_is_theirs() {
+    let company = company();
+    let home = company.live.home.to_str().unwrap().to_owned();
+    company.mesa(&[
+        "bots",
+        "create",
+        "storm",
+        "--project",
+        "lantern-cove",
+        "--purpose",
+        "A",
+    ]);
+    company.mesa(&["bots", "goals", "add", "storm", "Mine alone"]);
+    let named = format!(
+        r#"{{name: "check {home}/secret", when: cron, cron: "15 6 * * *", run: ask, bot: storm, prompt: "Look west"}}"#
+    );
+    company.mesa(&["automations", "add", &named]);
+    let commit = proposes(
+        &company,
+        "storm",
+        &["--parts", &format!("rule:check {home}/secret")],
+    );
+    let file = sent(&company, &commit, "storm");
+    assert!(
+        file.contains("Look west") && !file.contains(&home),
+        "{file}"
+    );
+    company.mesa(&["bots", "set", "storm", "purpose", "B"]);
+    merged(&company, &commit);
+    company.takes(2);
+    let mut better: Value =
+        serde_json::from_str(&company.git(&["show", "HEAD:bots/storm.json"])).unwrap();
+    better["purpose"] = json!("C");
+    better["goals"] = json!([{"text": "Theirs", "state": "active"}]);
+    company.merge("Better", &[("bots/storm.json", &better.to_string())]);
+    company.takes(3);
+    let bot = company.mesa(&["bots", "show", "storm"]);
+    assert_eq!(
+        (&bot["purpose"], &bot["goals"][0]["text"]),
+        (&json!("B"), &json!("Mine alone"))
+    );
+    let row = company.mesa(&["library", "improvements", "storm"])[0].clone();
+    assert_eq!(parts(&row, "kept"), ["purpose", "goals"], "{row}");
 }
 
 #[test]

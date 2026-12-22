@@ -139,15 +139,6 @@ fn alone(call: &Call, f: impl FnOnce(&Library, &Value, Link) -> Said) -> Said {
     })
 }
 
-/// `link` after an answer: with nothing left that waits, what it only told of is seen too.
-fn settled(link: &mut Link, left: &[&Change], new: &Parts) {
-    if left.iter().any(|c| c.kind == Kind::Waits) {
-        return;
-    }
-    left.iter().for_each(|c| answered(link, &c.parts(), new));
-    link.news = None;
-}
-
 pub fn accept(call: &Call) -> Said {
     alone(call, |library, bot, mut link| {
         let here = Here::of(call, &library.config, &link, bot)?;
@@ -158,8 +149,7 @@ pub fn accept(call: &Call) -> Said {
         let bot = store::get(call, call.arg("bot"))?;
         let now = Here::of(call, &library.config, &link, &bot)?;
         placed(&mut link, &change.parts(), &now.mine);
-        let left: Vec<&Change> = all.iter().filter(|c| c.part != change.part).collect();
-        settled(&mut link, &left, &new);
+        link.news = link.news.filter(|_| all.len() > 1);
         link::save(call, &link)?;
         let part = std::slice::from_ref(&change.part);
         crate::library::audit::bot(call, "library.bot_improved", &link.item, part, "person");
@@ -202,10 +192,7 @@ pub fn leave_out(call: &Call) -> Said {
         };
         out.iter()
             .for_each(|c| answered(&mut link, &c.parts(), &new));
-        settled(&mut link, &left, &new);
-        if call.arg("change").is_empty() {
-            link.news = link.news.filter(|_| !left.is_empty());
-        }
+        link.news = link.news.filter(|_| !left.is_empty());
         link::save(call, &link)?;
         let titles: Vec<String> = out.iter().map(|c| c.title()).collect();
         let text = format!("{}: left out {}", call.arg("bot"), titles.join(", "));

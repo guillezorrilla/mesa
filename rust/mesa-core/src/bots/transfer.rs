@@ -251,14 +251,13 @@ pub(crate) fn made(
         fields: plan.fields.iter().map(|(k, v)| (*k, v.as_str())).collect(),
         ..New::default()
     };
-    let day = crate::shared::local_time::today();
     let (bot, _, recorded) = create::made(call, config, &new, |bot, body| {
         bot["goals"] = json!(plan.goals);
         if let Some(bot) = bot.as_object_mut() {
             bot.shift_remove("setup");
         }
         for lesson in &plan.lessons {
-            note_text::add_memory(body, &format!("{day}: {lesson}"));
+            note_text::add_memory(body, &note_text::dated(lesson));
         }
     })?;
     for rule in &plan.rules {

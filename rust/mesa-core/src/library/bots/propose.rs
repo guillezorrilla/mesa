@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use crate::bots::{bot_file, store, transfer};
+use crate::bots::{bot_file, goals, store, transfer};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::bots::command::Library;
@@ -15,6 +15,7 @@ use crate::library::bots::{shelf, words};
 use crate::library::compare;
 use crate::library::content::File;
 use crate::library::desk::Desk;
+use crate::library::draft::of_item;
 use crate::library::propose::{Outgoing, send};
 use crate::library::repo::Repo;
 use crate::library::staff::Said;
@@ -27,7 +28,8 @@ struct Draft {
     link: Option<Link>,
     /// The parts that differ, which the person picks from.
     parts: Vec<Value>,
-    mine: Parts,
+    /// The parts as they are here once it is the library's: what is not in it, or otherwise, is the person's own.
+    placed: Parts,
     file: Value,
     out: Outgoing,
 }
@@ -83,11 +85,20 @@ fn drafted(call: &Call, library: &Library, repo: &Repo, main: &str) -> Result<Dr
         }
     }
     file["lessons"] = json!(lessons);
+    // A rule's name is a text too.
+    let file = bot_file::texts(&file, &strip);
+    let shared = parts::of(&file);
+    let mut placed = shared.clone();
+    for (part, value) in &here.mine {
+        if shared.get(part) == mine.get(part) {
+            placed.insert(part.clone(), value.clone());
+        }
+    }
     let path = shelf::path(&item);
-    let main: Vec<_> = tree.into_iter().filter(|e| e.path == path).collect();
+    let main = of_item(&path, &tree);
     let text = format!("{}\n", crate::shared::js_json::pretty(&file));
     // One with nothing picked is the library's as it stands, however that is written.
-    let mine_entries = if !new && parts::of(&file) == was {
+    let mine_entries = if !new && shared == was {
         main.clone()
     } else {
         let bytes = text.into_bytes();
@@ -114,7 +125,7 @@ fn drafted(call: &Call, library: &Library, repo: &Repo, main: &str) -> Result<Dr
         item,
         link,
         parts: differ,
-        mine,
+        placed,
         file,
         out,
     })
@@ -129,13 +140,12 @@ fn unstarted(goals: &Value, theirs: &Value) -> Value {
             .cloned()
             .unwrap_or_default()
     };
-    let state = |item: &Value| item["state"].as_str().unwrap_or("active").to_owned();
     let mut goals = goals.clone();
     for goal in goals.as_array_mut().into_iter().flatten() {
         let old = find(theirs, goal);
-        goal["state"] = json!(state(&old));
+        goal["state"] = json!(goals::state(&old));
         for m in goal["milestones"].as_array_mut().into_iter().flatten() {
-            m["state"] = json!(state(&find(&old["milestones"], m)));
+            m["state"] = json!(goals::state(&find(&old["milestones"], m)));
         }
     }
     goals
@@ -237,7 +247,7 @@ pub fn propose(call: &Call) -> Said {
         ..Link::default()
     });
     if link.proposed {
-        (link.base, link.placed) = (parts::of(&draft.file), draft.mine);
+        (link.base, link.placed) = (parts::of(&draft.file), draft.placed);
     }
     send(call, &desk, &draft.out, &main, |number| {
         (link.sent, link.stands) = (Some(number), None);

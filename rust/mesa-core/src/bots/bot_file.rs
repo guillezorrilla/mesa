@@ -124,20 +124,21 @@ pub(crate) fn lessons(text: &str) -> Result<Vec<String>, Failure> {
 /// The file's goals with ids of their own and no reading.
 pub(crate) fn goals(file: &Value) -> Result<Vec<Value>, Failure> {
     let mut made = Vec::new();
-    let state = |item: &Value| item["state"].as_str().unwrap_or("active").to_owned();
     for goal in file["goals"].as_array().into_iter().flatten() {
         let text = goal["text"].as_str().unwrap_or_default();
         let added = goals::add(&mut made, text, "active")?;
         let id = added["id"].as_str().unwrap_or_default();
         for milestone in goals::milestones(goal) {
-            let state = state(milestone);
-            let mut fields = vec![("state", state.as_str())];
+            let mut fields = vec![("state", goals::state(milestone))];
             for key in ["text", "measure", "target"] {
                 fields.extend(milestone[key].as_str().map(|value| (key, value)));
             }
             goals::add_milestone(&mut made, id, &fields)?;
         }
-        goals::put(goals::goal(&mut made, id)?, &[("state", &state(goal))])?;
+        goals::put(
+            goals::goal(&mut made, id)?,
+            &[("state", goals::state(goal))],
+        )?;
     }
     Ok(made)
 }

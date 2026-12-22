@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 
+use crate::audit::line::sha256;
 use crate::automations::rules;
 use crate::bots::{home, note, note_text, store};
 use crate::cli::dispatch::Call;
@@ -11,7 +12,7 @@ use crate::cli::output::Failure;
 use crate::library::bots::link::{self, Link, News};
 use crate::library::bots::parts::{self, Parts};
 use crate::library::bots::shelf::{self, Shelved};
-use crate::library::bots::{apply, digest, words};
+use crate::library::bots::{apply, goals, words};
 use crate::library::place::{Place, State};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,7 +40,7 @@ impl Change {
     /// The name of exactly this change, so a yes to it is to nothing else.
     fn id(&self, bot: &Value) -> String {
         let all = json!([bot["id"], self.part, self.yours, self.theirs, self.prompt]);
-        digest(all.to_string().as_bytes())[..16].to_owned()
+        sha256(all.to_string().as_bytes())[..16].to_owned()
     }
 
     /// The parts of the file it is about.
@@ -92,7 +93,12 @@ impl Here {
     /// The rule here that `part`, a rule or a check-in of the library's file, is.
     pub fn rule(&self, link: &Link, part: &str) -> Option<&Value> {
         let (kind, name) = part.split_once(':')?;
-        let here = link.rules.get(name).map_or(name, String::as_str);
+        let here = match link.rules.get(name) {
+            Some(here) => here.as_str(),
+            // Another rule of the library's has this name here, so this one is not here yet.
+            None if link.rules.values().any(|here| here == name) => return None,
+            None => name,
+        };
         self.rules.iter().find(|rule| match kind {
             "check-in" => rule["preset"] == name,
             _ => rule["name"] == here && rule.get("preset").is_none(),
@@ -134,7 +140,8 @@ pub fn changes(link: &Link, here: &Here, new: &Parts) -> (Vec<Change>, Vec<Strin
             let caught = part == "goals" && words(mine) == words(new) && words(was) != words(new);
             mine == new || caught
         };
-        if has(part) && prompt.as_deref().is_none_or(has) {
+        // The bot's memory is not compared, so its lessons are always put in.
+        if part != "lessons" && has(part) && prompt.as_deref().is_none_or(has) {
             same.extend([part.clone()].into_iter().chain(prompt));
             continue;
         }
@@ -160,7 +167,7 @@ pub fn changes(link: &Link, here: &Here, new: &Parts) -> (Vec<Change>, Vec<Strin
             }
             "skill" if theirs.is_none() => Kind::Itself,
             "purpose" | "prompt" => Kind::Itself,
-            "goals" => apply::goals_kind(&here.bot, was, theirs),
+            "goals" => goals::kind(&here.bot, was, theirs),
             _ => Kind::Waits,
         };
         found.push(Change {
@@ -254,7 +261,6 @@ fn one(
         Err(why) => return Err(Failure::usage(why.clone())),
     };
     link.problem = None;
-    link.seen = shelved.blob.clone();
     let config = crate::profile::config::opened(call)?;
     let here = Here::of(call, &config, &link, bot)?;
     if link.proposed {
@@ -262,38 +268,41 @@ fn one(
         if new != link.base {
             return link::drop(call, &link);
         }
-        (link.proposed, link.placed) = (false, here.mine);
+        (link.proposed, link.seen) = (false, shelved.blob.clone());
         return link::save(call, &link);
     }
     let (all, same) = changes(&link, &here, &new);
     answered(&mut link, &same, &new);
     placed(&mut link, &same, &new);
-    let mut told = Vec::new();
-    let mut parts = Vec::new();
     for change in all.iter().filter(|c| c.kind == Kind::Itself) {
         apply::put(call, &config, &mut link, &change.part, &new)?;
-        // Kept one by one: what is in is not put in again after a later one failed.
+        // Kept one by one, with its news: after a later one failed, what is in is neither put in again
+        // nor left unsaid.
         answered(&mut link, &change.parts(), &new);
         let now = Here::of(call, &config, &link, &store::get(call, name)?)?;
         placed(&mut link, &change.parts(), &now.mine);
-        link::save(call, &link)?;
-        told.push(change.title());
-        parts.push(change.part.clone());
-    }
-    if !told.is_empty() {
         let mut changed = link.news.take().map(|n| n.changed).unwrap_or_default();
-        changed.retain(|c| !told.contains(c));
-        changed.extend(told.clone());
+        changed.retain(|title| *title != change.title());
+        changed.push(change.title());
         link.news = Some(News {
             version: state.version.clone(),
             at: crate::shared::state::now_iso(),
             changed,
         });
-        crate::library::audit::bot(call, "library.bot_improved", &link.item, &parts, "itself");
+        link::save(call, &link)?;
+        let part = std::slice::from_ref(&change.part);
+        crate::library::audit::bot(call, "library.bot_improved", &link.item, part, "itself");
     }
+    // Only now: a look that ended half way is made again.
+    link.seen = shelved.blob.clone();
     link::save(call, &link)?;
+    let told = link
+        .news
+        .as_ref()
+        .filter(|n| n.version.commit == state.version.commit);
+    let told = told.map_or(&[][..], |n| &n.changed);
     if !all.is_empty() {
-        crate::library::news::bot_improved(call, state, (name, &shelved.blob), &told, &all);
+        crate::library::news::bot_improved(call, state, (name, &shelved.blob), told, &all);
     }
     Ok(())
 }

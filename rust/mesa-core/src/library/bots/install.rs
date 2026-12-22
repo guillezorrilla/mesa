@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::audit::line::sha256;
 use crate::bots::crew::{self, Crew};
 use crate::bots::{store, transfer};
 use crate::cli::dispatch::Call;
@@ -10,8 +11,8 @@ use crate::cli::output::Failure;
 use crate::library::bots::command::Library;
 use crate::library::bots::improve::Here;
 use crate::library::bots::link::{self, Link};
+use crate::library::bots::parts;
 use crate::library::bots::shelf::Shelved;
-use crate::library::bots::{digest, parts};
 use crate::library::staff::Said;
 
 /// The bot `call` names with its file, and the name it would have here.
@@ -42,7 +43,7 @@ pub fn look(call: &Call) -> Said {
         .keys()
         .filter_map(|part| part.strip_prefix("other:"));
     skipped.extend(unknown.map(|field| format!("{field}: this Mesa does not know it")));
-    let id = digest(shelved.text.as_bytes());
+    let id = sha256(shelved.text.as_bytes());
     let mut text = transfer::whole(call, file, name, &skipped);
     text.push_str(&match &refused {
         Some(why) => format!("\n! {why}"),
@@ -64,7 +65,7 @@ pub fn install(call: &Call) -> Said {
     crew::refuse_from_a_bot(&Crew::load(call)?, "installing a bot")?;
     let library = Library::open(call)?;
     let (shelved, file, name) = asked(call, &library)?;
-    if call.values.value("seen") != Some(&digest(shelved.text.as_bytes())) {
+    if call.values.value("seen") != Some(&sha256(shelved.text.as_bytes())) {
         return Err(Failure::usage(format!(
             "read the whole of it first with mesa library bot {}, and give the id it shows with --seen; nothing was installed",
             shelved.name

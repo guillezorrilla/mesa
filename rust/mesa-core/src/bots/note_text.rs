@@ -78,6 +78,26 @@ pub(crate) fn memory(body: &str) -> Vec<&str> {
         .collect()
 }
 
+/// `fact` as a line of the memory, with today before it.
+pub(crate) fn dated(fact: &str) -> String {
+    format!("{}: {fact}", crate::shared::local_time::today())
+}
+
+/// What a line of the memory says, without its date.
+pub(crate) fn fact(line: &str) -> &str {
+    let day = |day: &str| {
+        let is = |(at, c): (usize, char)| match at {
+            4 | 7 => c == '-',
+            _ => c.is_ascii_digit(),
+        };
+        day.len() == 10 && day.chars().enumerate().all(is)
+    };
+    match line.split_once(": ") {
+        Some((before, fact)) if day(before) => fact,
+        _ => line,
+    }
+}
+
 /// `line` added as the memory's last.
 pub(crate) fn add_memory(body: &mut String, line: &str) {
     let kept = text_of(body, MEMORY);
@@ -158,6 +178,12 @@ mod tests {
         assert!(body.ends_with("- c: three\n\n## Mine\n") && !body.contains("more on two"));
         assert_eq!(remove_memory(&mut body, 3), None);
         assert_eq!(remove_memory(&mut body, 0), None);
+    }
+
+    #[test]
+    fn a_line_of_the_memory_says_its_fact_without_its_date() {
+        assert_eq!(fact(&dated("Tides: in feet")), "Tides: in feet");
+        assert_eq!(fact("Tides: in feet"), "Tides: in feet");
     }
 
     #[test]
