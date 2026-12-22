@@ -87,7 +87,18 @@ pub fn https(
     kept: &Path,
 ) -> Result<(), Missed> {
     chain.keep(batch)?;
-    let mut body = form.body(batch).into_bytes();
+    let key = format!("{}-{}-{}", batch.log, batch.first, batch.last);
+    post((form, url, token), &batch.text, (&batch.log, &key), kept)
+}
+
+/// Posts `text`, lines of `log`, under `key`; the body is a file in `kept` meanwhile.
+pub fn post(
+    (form, url, token): (Form, &str, &str),
+    text: &str,
+    (log, key): (&str, &str),
+    kept: &Path,
+) -> Result<(), Missed> {
+    let mut body = form.body(text).into_bytes();
     if form.packed() {
         let mut packed = GzEncoder::new(Vec::new(), Compression::default());
         body = packed
@@ -98,11 +109,10 @@ pub fn https(
     let file = kept.join("body");
     crate::shared::state::written(&file, &body, 0o600)?;
     let (header, token) = form.token(token);
-    let key = format!("{}-{}-{}", batch.log, batch.first, batch.last);
     let mut headers = vec![
         (header, token.as_str()),
         ("content-type", form.content_type()),
-        ("idempotency-key", &key),
+        ("idempotency-key", key),
         // curl asks first with a body this long, and waits for a server that does not answer.
         ("expect", ""),
     ];
@@ -111,7 +121,7 @@ pub fn https(
     }
     if form == Form::Splunk {
         // A token that has acknowledgement on refuses a request without one.
-        headers.push(("x-splunk-request-channel", &batch.log));
+        headers.push(("x-splunk-request-channel", log));
     }
     let answer = crate::shared::http::binary("POST", url, &headers, Some(&file), 1 << 20, 20);
     let _ = std::fs::remove_file(&file);

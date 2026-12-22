@@ -75,7 +75,7 @@ fn included(call: &Call, held: usize) -> Result<(), Failure> {
 }
 
 /// The token, typed at a hidden prompt or piped in. A refusal never repeats it.
-fn given() -> Result<String, Failure> {
+pub(super) fn given() -> Result<String, Failure> {
     let given = if std::io::stdin().is_terminal() {
         crate::cli::ask_secret::ask("Token: ").unwrap_or_default()
     } else {

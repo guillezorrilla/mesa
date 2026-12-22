@@ -206,6 +206,19 @@ pub fn sign_in(
     provider: &Provider,
     show: impl Fn(&str) -> Result<(), Failure>,
 ) -> Result<Kept, Failure> {
+    let kept = tried(managed, provider, show)?;
+    kept::locked(|| kept::write(&kept))
+        .unwrap_or_else(|| Err(kept::BUSY.into()))
+        .map_err(Failure::internal)?;
+    Ok(kept)
+}
+
+/// The same with nothing kept, for whoever sets the sign-in up.
+pub fn tried(
+    managed: &Managed,
+    provider: &Provider,
+    show: impl Fn(&str) -> Result<(), Failure>,
+) -> Result<Kept, Failure> {
     let client = provider.usable()?;
     let refused = |no: No| words::refused(&no, provider, managed);
     let endpoints = exchange::endpoints(provider).map_err(refused)?;
@@ -232,9 +245,5 @@ pub fn sign_in(
     drop(listener);
     let code = code(provider, &endpoints, &asked, &query).map_err(refused)?;
     let (person, refresh) = redeem(provider, client, &endpoints, &asked, &code).map_err(refused)?;
-    let kept = Kept::new(person, client.to_owned(), refresh, &now());
-    kept::locked(|| kept::write(&kept))
-        .unwrap_or_else(|| Err(kept::BUSY.into()))
-        .map_err(Failure::internal)?;
-    Ok(kept)
+    Ok(Kept::new(person, client.to_owned(), refresh, &now()))
 }

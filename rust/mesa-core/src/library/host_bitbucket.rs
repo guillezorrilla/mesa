@@ -202,14 +202,18 @@ impl Place {
                 r.said.trim_end_matches('.')
             )
         })?;
-        let about = twg(&[&repo[..], &["get", "--repo", &self.repository()]].concat());
-        if about.map_err(|r| r.said)?["is_private"] != true {
+        if !self.is_private_at_bitbucket().map_err(|r| r.said)? {
             return Err(format!(
                 "Bitbucket does not say that {} is private; nothing was put in it",
                 self.repository()
             ));
         }
         Ok(())
+    }
+
+    pub(super) fn is_private_at_bitbucket(&self) -> Result<bool, Refusal> {
+        let about = twg(&["bitbucket", "repo", "get", "--repo", &self.repository()])?;
+        Ok(about["is_private"] == true)
     }
 
     pub(super) fn asks_approval_at_bitbucket(&self) -> Result<bool, Refusal> {

@@ -54,6 +54,13 @@ fn invitation(state: &State) -> Result<(Value, String), Failure> {
     Ok((json!({"link": link, "access": access}), text))
 }
 
+/// The invitation to the library this profile is in, if it is in one.
+pub(crate) fn own_link(call: &Call) -> Result<Option<String>, Failure> {
+    let state = Place::here(call).joined()?;
+    let link = state.map(|state| invitation(&state)).transpose()?;
+    Ok(link.and_then(|(data, _)| data["link"].as_str().map(str::to_owned)))
+}
+
 pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::config::opened(call)?;
     let name = call.name.as_str();

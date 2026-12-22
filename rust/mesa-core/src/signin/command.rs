@@ -39,6 +39,20 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &data, &text))
 }
 
+/// Sends the person to a sign-in's address, in the browser unless `--no-open`.
+pub(crate) fn browser(call: &Call) -> impl Fn(&str) -> Result<(), Failure> {
+    |url: &str| {
+        if !call.json {
+            eprintln!("Sign in in your browser. If it does not open, go to:\n{url}");
+        }
+        if !call.values.given("no-open") {
+            // The link is there to copy when no browser opens.
+            let _ = crate::sessions::input::browser_open::open_external(url);
+        }
+        Ok(())
+    }
+}
+
 fn sign_in(call: &Call) -> Result<(Value, String), Failure> {
     crate::profile::context::person_only("Signing in")?;
     let managed = managed::current()?;
@@ -48,19 +62,8 @@ fn sign_in(call: &Call) -> Result<(Value, String), Failure> {
             "no company asks for a sign-in on this Mac, and Mesa needs none",
         ));
     };
-    let show = |url: &str| {
-        if !call.json {
-            eprintln!("Sign in in your browser. If it does not open, go to:\n{url}");
-        }
-        if call.values.given("no-open") {
-            return Ok(());
-        }
-        // The link is there to copy when no browser opens.
-        let _ = crate::sessions::input::browser_open::open_external(url);
-        Ok(())
-    };
     let by = json!({"provider": provider.id()});
-    let kept = connect::sign_in(&managed, &provider, show).inspect_err(|failed| {
+    let kept = connect::sign_in(&managed, &provider, browser(call)).inspect_err(|failed| {
         let reason = failed.details.as_ref().map(|details| &details["reason"]);
         if let Some(reason) = reason.and_then(Value::as_str) {
             let event = Event {

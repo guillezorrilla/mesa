@@ -54,6 +54,7 @@ A Receipt that is changed after its line was written gives another line with the
 | Action | When |
 | --- | --- |
 | `log.started` | The first line of each log. `reason` is `new`, `place_changed` (another sink, profile or project list) or `record_lost` (Mesa's own record of what it wrote is gone or does not read). `data.before` is the `log`, `seq` and `hash` of the last line of the log it follows, when that is known |
+| `log.test` | Someone tried the place from the guide that sets Mesa up for a company ([company-setup.md](company-setup.md)). It is the only line of its own log |
 | `log.alive` | Once a day when there was nothing else to send, so that a silence means something |
 | `log.failing`, `log.caught_up` | Sending stopped working, with a code as its `reason`; it works again |
 | `log.unreadable` | A record that does not read, so that spoiling a file is seen |
@@ -102,7 +103,7 @@ The token is in the person's login Keychain, as the password of service `mesa.au
 
 A batch that did not arrive is sent again with the same bytes and the same `Idempotency-Key`, after 1, 2, 4 minutes and so on up to an hour. A server that took a batch and could not say so gets it twice: keep one of each `log` and `seq`.
 
-A listed profile's scheduler cannot be uninstalled. Mesa does not install it by itself: `mesa automations install` does, and `mesa doctor` warns while it is not there, or when records have waited more than a day.
+A listed profile's scheduler cannot be uninstalled. Mesa does not install it by itself: the person's Continue on the page that tells them about the record does ([company-people.md](company-people.md)), or `mesa automations install`, and `mesa doctor` warns while it is not there, or when records have waited more than a day.
 
 ## Checking what came
 

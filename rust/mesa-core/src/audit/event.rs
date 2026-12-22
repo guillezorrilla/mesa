@@ -18,6 +18,7 @@ pub const ACTIONS: &[&str] = &[
     "log.caught_up",
     "log.dropped",
     "log.unreadable",
+    "log.test",
     "config.read",
     "config.changed",
     "config.invalid",
