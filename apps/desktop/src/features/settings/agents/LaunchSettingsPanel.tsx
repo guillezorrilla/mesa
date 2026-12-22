@@ -86,7 +86,7 @@ export function LaunchSettingsPanel() {
           field="mode"
           icon={Compass}
           title="Mode"
-          description="Antigravity's --mode; a session started in plan stays in plan."
+          description="Antigravity's mode: auto is its own default, and default asks each time. A session started in plan stays in plan."
           options={values(ANTIGRAVITY_MODES)}
         />
         <LaunchRow

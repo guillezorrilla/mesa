@@ -55,15 +55,8 @@ fn note_path(id: &Value) -> Option<&str> {
     id.as_str()?.strip_prefix("note:")
 }
 
-/// `advise`: the words to send for `query` (else the saved goal), or nothing. With
-/// `ready_only` (Antigravity's, before each of its model calls) only a kept answer is read, and
-/// nothing is logged.
-pub fn advise(
-    call: &Call,
-    session: &Map<String, Value>,
-    query: Option<&str>,
-    ready_only: bool,
-) -> Option<String> {
+/// `advise`: the words to send for `query` (else the saved goal), or nothing.
+pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) -> Option<String> {
     let seconds = turn_seconds();
     let goal = session.get("goal").and_then(Value::as_str);
     let asked = [query, goal]
@@ -74,7 +67,6 @@ pub fn advise(
     let model = model_for(call, session)?;
     let how = How {
         automatic: true,
-        ready_only,
         seconds,
     };
     let request = json!({"site": "relevance", "query": clip(asked, 500)});
@@ -111,41 +103,39 @@ pub fn advise(
             "advice",
         )?;
     }
-    if !ready_only {
-        // adviceEntry: the note advised when sent or held back; the prompt is never kept.
-        let mut entry = Map::new();
-        entry.insert("site".into(), json!("relevance"));
-        entry.insert("session".into(), json!(id));
-        entry.insert(
-            "project".into(),
-            session.get("project").cloned().unwrap_or(Value::Null),
-        );
-        entry.insert(
-            "question".into(),
-            json!("Which vault note helps this prompt?"),
-        );
-        entry.insert("rules".into(), Value::Null);
-        let answer = note_path(&evaluation["answer"])
-            .or_else(|| evaluation["answer"].as_str())
-            .map_or(Value::Null, |a| json!(a));
-        entry.insert("answer".into(), answer);
-        entry.insert("by".into(), json!(model));
-        let status = if sources.is_empty() {
-            json!("skipped")
-        } else {
-            evaluation["status"].clone()
-        };
-        entry.insert("status".into(), status);
-        entry.insert("changed".into(), json!(text.is_some()));
-        decided(&mut entry, evaluation);
-        if let Some(n) = note.filter(|_| advised) {
-            entry.insert("note".into(), json!(n));
-        }
-        if repeat {
-            entry.insert("repeat".into(), json!(true));
-        }
-        crate::decisions::log::append(Path::new(&log), entry);
+    // adviceEntry: the note advised when sent or held back; the prompt is never kept.
+    let mut entry = Map::new();
+    entry.insert("site".into(), json!("relevance"));
+    entry.insert("session".into(), json!(id));
+    entry.insert(
+        "project".into(),
+        session.get("project").cloned().unwrap_or(Value::Null),
+    );
+    entry.insert(
+        "question".into(),
+        json!("Which vault note helps this prompt?"),
+    );
+    entry.insert("rules".into(), Value::Null);
+    let answer = note_path(&evaluation["answer"])
+        .or_else(|| evaluation["answer"].as_str())
+        .map_or(Value::Null, |a| json!(a));
+    entry.insert("answer".into(), answer);
+    entry.insert("by".into(), json!(model));
+    let status = if sources.is_empty() {
+        json!("skipped")
+    } else {
+        evaluation["status"].clone()
+    };
+    entry.insert("status".into(), status);
+    entry.insert("changed".into(), json!(text.is_some()));
+    decided(&mut entry, evaluation);
+    if let Some(n) = note.filter(|_| advised) {
+        entry.insert("note".into(), json!(n));
     }
+    if repeat {
+        entry.insert("repeat".into(), json!(true));
+    }
+    crate::decisions::log::append(Path::new(&log), entry);
     text
 }
 
@@ -188,9 +178,9 @@ pub fn check_done(call: &Call, session: &Map<String, Value>, reply: &str) -> Opt
         return None;
     }
     let model = model_for(call, session)?;
-    // sessionTranscript: an interactive Claude or Codex session's native transcript.
+    // sessionTranscript: an interactive session's native transcript.
     let native = session.get("agentSessionId").and_then(Value::as_str)?;
-    if session.get("kind") != Some(&json!("interactive")) || agent == "antigravity" {
+    if session.get("kind") != Some(&json!("interactive")) {
         return None;
     }
     let file = crate::usage::readers::transcript(agent, native)??;
@@ -202,7 +192,6 @@ pub fn check_done(call: &Call, session: &Map<String, Value>, reply: &str) -> Opt
     let request = json!({"site": "evidence", "claim": claim, "evidence": evidence});
     let how = How {
         automatic: true,
-        ready_only: false,
         seconds,
     };
     let Done::Answer(data, _) = evaluate_with(call, session, &request, false, None, &how)? else {

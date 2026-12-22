@@ -33,7 +33,7 @@ fn new_messages(home: &str, about: &Value, through: Option<&str>) -> Option<Vec<
     let Some(id) = about["agentSessionId"].as_str() else {
         return Some(Vec::new());
     };
-    if agent != "claude" && agent != "codex" {
+    if agent == "terminal" {
         return Some(Vec::new());
     }
     let Some(file) = crate::sessions::native::conversation_search::transcript(home, agent, id)?

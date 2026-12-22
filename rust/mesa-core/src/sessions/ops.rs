@@ -484,7 +484,7 @@ fn resize(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &data, &text))
 }
 
-/// `mesa interrupt`: a Claude Code or Codex session's agent stopped mid-turn, a Structured one
+/// `mesa interrupt`: a session's agent stopped mid-turn, a Structured one
 /// through its host's socket and a Terminal one with Esc in its window.
 fn interrupt(call: &Call) -> Option<ExitCode> {
     use crate::cli::output::{fail, usage_error};
@@ -494,8 +494,9 @@ fn interrupt(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let text = |k: &str| found.get(k).and_then(Value::as_str);
-    if text("kind") != Some("interactive") || !matches!(text("agent"), Some("claude" | "codex")) {
-        let message = format!("session {id} is not a Claude Code or Codex session");
+    let agent = text("agent").unwrap_or_default();
+    if text("kind") != Some("interactive") || crate::agents::command::binary(agent).is_none() {
+        let message = format!("session {id} runs no agent");
         return Some(usage_error(call.json, &message));
     }
     if let Err(why) = interrupt_turn(call, &Value::Object(found)) {

@@ -9,15 +9,15 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::permission_modes::{CLAUDE_PERMISSION_MODES, CODEX_PRESETS};
+use crate::agents::antigravity_lines::model_and_effort;
+use crate::agents::permission_modes::{ANTIGRAVITY_MODES, CODEX_PRESETS, modes, record_defaults};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
 /// launch-flags.ts CLAUDE_MODEL_ALIASES.
 const CLAUDE_MODEL_ALIASES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
-/// launch-flags.ts EFFORTS.
-const CLAUDE_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
-const CODEX_EFFORTS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
+/// What an Antigravity started with `--dangerously-skip-permissions` runs in, whatever mode it names.
+const SKIPS: &str = "skip-permissions";
 /// control-choices.ts CLAUDE_MODES, in Claude Desktop's order.
 const CLAUDE_MODES: [&str; 5] = ["auto", "manual", "acceptEdits", "plan", "bypassPermissions"];
 /// How long a change waits for the agent to confirm it, and how often it looks.
@@ -27,10 +27,12 @@ const POLL_MS: u64 = 25;
 /// control-choices.ts `agentModes`: the modes each agent offers, the risky one only to a session
 /// that started with it.
 fn agent_modes(agent: &str, started: Option<&str>) -> Vec<&'static str> {
-    let (risky, all): (&str, Vec<&'static str>) = if agent == "claude" {
-        ("bypassPermissions", CLAUDE_MODES.to_vec())
-    } else {
-        ("full-access", CODEX_PRESETS.iter().map(|p| p.0).collect())
+    let (risky, all): (&str, Vec<&'static str>) = match agent {
+        "claude" => ("bypassPermissions", CLAUDE_MODES.to_vec()),
+        "codex" => ("full-access", modes(agent)),
+        // Its one that skips the checks is a start flag, not a mode, and no mode undoes it.
+        _ if started == Some(SKIPS) => (SKIPS, vec![SKIPS]),
+        _ => ("", modes(agent)),
     };
     all.into_iter()
         .filter(|m| *m != risky || started == Some(risky))
@@ -110,12 +112,13 @@ fn entries(lines: &[&str]) -> Vec<Entry> {
         .collect()
 }
 
-/// `structuredAgent`: a Structured Claude Code or Codex session's agent; others refused as usage.
+/// `structuredAgent`: a Structured session's agent; others refused as usage.
 fn structured_agent(r: &Map<String, Value>) -> Result<&'static str, Failure> {
     let id = r.get("id").and_then(Value::as_str).unwrap_or_default();
     let agent = match r.get("agent").and_then(Value::as_str) {
         Some("claude") => "claude",
         Some("codex") => "codex",
+        Some("antigravity") => "antigravity",
         _ => "",
     };
     if r.get("view").and_then(Value::as_str) != Some("structured") || agent.is_empty() {
@@ -129,18 +132,21 @@ fn structured_agent(r: &Map<String, Value>) -> Result<&'static str, Failure> {
     Ok(agent)
 }
 
-/// The mode session `r`'s Claude is launched in (as host_args words it), which it reports only once
+/// The mode session `r`'s Claude Code or Antigravity is launched in (as host_args words it), which it reports only once
 /// its first turn starts; none when Mesa leaves it to Claude's own settings.
 fn launch_mode(agents: &Value, r: &Map<String, Value>) -> Option<String> {
     let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
-    if text("agent") != Some("claude") {
-        return None;
+    let agent = text("agent").filter(|a| *a != "codex")?;
+    let defaults = record_defaults(agents, r);
+    if agent == "antigravity" && defaults[agent]["skipPermissions"] == true {
+        return Some(SKIPS.into());
     }
     if text("mode").is_some() {
         return Some("plan".into());
     }
-    let defaults =
-        crate::agents::permission_modes::session_defaults(agents, text("permissionMode"));
+    if agent == "antigravity" {
+        return defaults[agent]["mode"].as_str().map(str::to_owned);
+    }
     let claude = &defaults["claude"];
     if crate::shared::js_json::truthy(&claude["skipPermissions"]) {
         return Some("bypassPermissions".into());
@@ -156,7 +162,7 @@ pub fn read_controls(
     launched: Option<&str>,
 ) -> Result<Map<String, Value>, Failure> {
     let agent = structured_agent(r)?;
-    let claude = agent == "claude";
+    let (claude, codex) = (agent == "claude", agent == "codex");
     let mut c = Map::new();
     c.insert("session".into(), r["id"].clone());
     c.insert("agent".into(), json!(agent));
@@ -171,11 +177,7 @@ pub fn read_controls(
         Vec::new()
     };
     c.insert("models".into(), json!(models));
-    let efforts = if claude {
-        CLAUDE_EFFORTS
-    } else {
-        CODEX_EFFORTS
-    };
+    let efforts = crate::agents::command::efforts(agent);
     c.insert("efforts".into(), json!(efforts));
     c.insert("modes".into(), json!([]));
     if claude {
@@ -184,7 +186,11 @@ pub fn read_controls(
     }
     // Claude names its ask-each-time mode `default` in events and takes it back as `manual`.
     let set_mode = |c: &mut Map<String, Value>, mode: &str| {
-        let mode = if mode == "default" { "manual" } else { mode };
+        let mode = if claude && mode == "default" {
+            "manual"
+        } else {
+            mode
+        };
         c.insert("mode".into(), json!(mode));
         if c.get("defaultMode").is_none() {
             c.insert("defaultMode".into(), json!(mode));
@@ -204,7 +210,7 @@ pub fn read_controls(
                             .map(|t| crate::shared::schema::js_trim(t).to_owned())
                     })
                     .flatten();
-                if !claude && sent["type"] == "model" {
+                if codex && sent["type"] == "model" {
                     for key in ["model", "effort"] {
                         if let Some(v) = sent[key].as_str() {
                             c.insert(key.into(), json!(v));
@@ -212,7 +218,7 @@ pub fn read_controls(
                     }
                 }
                 // Codex takes a preset at its next turn: the host's word is all there is to read.
-                if !claude
+                if codex
                     && sent["type"] == "mode"
                     && let Some(mode) = sent["mode"].as_str()
                 {
@@ -222,7 +228,7 @@ pub fn read_controls(
             }
             Entry::Event(e) => e,
         };
-        if !claude {
+        if codex {
             codex_event(&mut c, &e, &set_mode);
             continue;
         }
@@ -248,6 +254,11 @@ pub fn read_controls(
                 if let Some(mode) = response["mode"].as_str() {
                     set_mode(&mut c, mode);
                 }
+                // Antigravity's alone: Claude Code says an effort in its reply to `/effort`.
+                if let Some(effort) = response["effort"].as_str() {
+                    c.insert("effort".into(), json!(effort));
+                }
+                antigravity_models(&mut c, response);
             }
             _ => {}
         }
@@ -283,7 +294,28 @@ pub fn read_controls(
         "modes".into(),
         json!(agent_modes(agent, started.as_deref())),
     );
+    if launched == Some(SKIPS) {
+        c.insert("mode".into(), json!(SKIPS));
+    }
     Ok(c)
+}
+
+/// The models and thinking levels an Antigravity session offers (agents/acp.rs), when it says them.
+fn antigravity_models(c: &mut Map<String, Value>, response: &Value) {
+    for key in ["models", "efforts"] {
+        let Some(options) = response[key].as_array() else {
+            continue;
+        };
+        let ids: Vec<&Value> = options.iter().map(|o| &o["value"]).collect();
+        c.insert(key.into(), json!(ids));
+        if key == "models" {
+            let label = |o: &Value| Some((o["value"].as_str()?.to_owned(), o["name"].clone()));
+            c.insert(
+                "modelLabels".into(),
+                options.iter().filter_map(label).collect(),
+            );
+        }
+    }
 }
 
 /// A Codex app-server line as readControls reads it: a thread's model and preset, the model list.
@@ -429,6 +461,22 @@ fn session_controls(call: &Call, id: &str) -> Result<Map<String, Value>, Failure
     read_controls(&r, &lines, launched.as_deref())
 }
 
+/// The mode the Antigravity session of `record` starts in next (`agentMode`): its Chat's now, which
+/// its own terminal would not start in, else the one it had; none for another agent's, or while it
+/// skips its checks.
+pub(crate) fn mode_kept(call: &Call, record: &Map<String, Value>) -> Option<String> {
+    let text = |key: &str| record.get(key).and_then(Value::as_str).map(str::to_owned);
+    if text("agent")? != "antigravity" {
+        return None;
+    }
+    if text("view").as_deref() != Some("structured") {
+        return text("agentMode");
+    }
+    let controls = session_controls(call, &text("id")?).ok()?;
+    let mode = controls.get("mode")?.as_str()?;
+    ANTIGRAVITY_MODES.contains(&mode).then(|| mode.to_owned())
+}
+
 /// `mesa sessions controls <session>`.
 pub fn controls(call: &Call) -> ExitCode {
     let json = call.json;
@@ -467,15 +515,15 @@ pub fn set(call: &Call) -> ExitCode {
     }
 }
 
-/// `confirmed`: whether Claude's `events` since a change confirm it: `Some(Ok)`, `Some(Err)` with
+/// `confirmed`: whether the agent's `events` since a change confirm it: `Some(Ok)`, `Some(Err)` with
 /// the agent's reason, or `None` while they do not say yet.
 fn confirmed(
     events: &[Value],
     model: bool,
-    effort: bool,
+    wanted: Option<&str>,
     mode: bool,
 ) -> Option<Result<(), String>> {
-    let (mut model, mut effort, mut mode) = (!model, !effort, !mode);
+    let (mut model, mut effort, mut mode) = (!model, wanted.is_none(), !mode);
     for e in events {
         if e["type"] == "control_response" {
             let response = &e["response"];
@@ -485,6 +533,8 @@ fn confirmed(
             }
             model |= response["response"]["model"].is_string();
             mode |= response["response"]["mode"].is_string();
+            // Antigravity confirms a model with the effort it came with, before the one asked.
+            effort |= response["response"]["effort"].as_str() == wanted;
         }
         // Only a reply about effort speaks for it: another command's, a /usage say, is not a refusal.
         if let Some(text) = synthetic_text(e)
@@ -506,7 +556,7 @@ pub(crate) fn set_mode(call: &Call, id: &str, mode: &str) -> Result<(), Failure>
 }
 
 /// `applyControls`: session `id`'s model, effort or mode changed through its host, its controls
-/// once the agent confirms (Claude) or takes them for its next turn (Codex).
+/// once the agent confirms (Claude, Antigravity) or takes them for its next turn (Codex).
 fn apply(
     call: &Call,
     id: &str,
@@ -516,6 +566,11 @@ fn apply(
 ) -> Result<Map<String, Value>, Failure> {
     let (record, text) = read(call, id)?;
     let agent = structured_agent(&record)?;
+    let antigravity = agent == "antigravity";
+    // An id of its with a thinking level asks for both.
+    let effort = effort.or(model
+        .filter(|_| antigravity)
+        .and_then(|m| model_and_effort(m).1));
     if model.is_none() && effort.is_none() && mode.is_none() {
         return Err(Failure::new("usage", "pass a model, an effort or a mode"));
     }
@@ -523,11 +578,7 @@ fn apply(
         return Err(Failure::new("usage", why));
     }
     if let Some(mode) = mode {
-        let modes: Vec<&str> = if agent == "claude" {
-            CLAUDE_PERMISSION_MODES.to_vec()
-        } else {
-            CODEX_PRESETS.iter().map(|p| p.0).collect()
-        };
+        let modes = modes(agent);
         if !modes.contains(&mode) {
             let message = format!("mode is one of {}", modes.join(", "));
             return Err(Failure::new("usage", message));
@@ -576,8 +627,8 @@ fn apply(
         }
     }
     // Mid-turn Claude queues `/effort` behind the turn: the rest is confirmed, the effort queued.
-    let queued = effort.is_some() && in_turn(&record);
-    if agent == "claude" {
+    let queued = agent == "claude" && effort.is_some() && in_turn(&record);
+    if agent != "codex" {
         let journal = crate::sessions::host::session::journal_file(call, id);
         let mut waited = 0;
         loop {
@@ -593,7 +644,7 @@ fn apply(
             match confirmed(
                 &events,
                 model.is_some(),
-                effort.is_some() && !queued,
+                effort.filter(|e| !e.is_empty() && !queued),
                 mode.is_some(),
             ) {
                 Some(Ok(())) => break,
@@ -607,14 +658,25 @@ fn apply(
             waited += POLL_MS;
         }
     }
-    if model.is_some() || effort.is_some_and(|e| !e.is_empty()) {
+    // A model of Antigravity's brings an effort of its own.
+    let now = match antigravity && model.is_some() {
+        true => session_controls(call, id)?,
+        false => Map::new(),
+    };
+    let kept = effort.filter(|e| !e.is_empty());
+    let kept = kept.or(now.get("effort").and_then(Value::as_str));
+    let mode = mode.filter(|m| antigravity && !m.is_empty());
+    if model.is_some() || kept.is_some() || mode.is_some() {
         let dir = crate::profile::context::path_of(call, "sessions");
         let written = crate::sessions::record::store::edit(Path::new(&dir), id, |r| {
             if let Some(m) = model {
                 r.insert("model".into(), json!(m));
             }
-            if let Some(e) = effort.filter(|e| !e.is_empty()) {
+            if let Some(e) = kept {
                 r.insert("effort".into(), json!(e));
+            }
+            if let Some(m) = mode {
+                r.insert("agentMode".into(), json!(m));
             }
             true
         });
@@ -740,12 +802,12 @@ mod tests {
     #[test]
     fn claude_confirms_or_refuses_a_change() {
         let ok = json!({"type": "control_response", "response": {"subtype": "success", "response": {"model": "opus"}}});
-        assert_eq!(confirmed(&[ok], true, false, false), Some(Ok(())));
+        assert_eq!(confirmed(&[ok], true, None, false), Some(Ok(())));
         let effort = json!({"type": "assistant", "message": {"model": "<synthetic>", "content": "Invalid effort: huge"}});
         assert_eq!(
-            confirmed(&[effort], false, true, false),
+            confirmed(&[effort], false, Some("high"), false),
             Some(Err("Invalid effort: huge".into()))
         );
-        assert_eq!(confirmed(&[], false, false, true), None);
+        assert_eq!(confirmed(&[], false, None, true), None);
     }
 }

@@ -535,6 +535,39 @@ fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
     Some(history.into_iter().chain(kept).collect())
 }
 
+/// When a host ran the conversation: from each of its starts to the last event before the next.
+fn hosted(lines: &[&str]) -> Option<Vec<(i64, i64)>> {
+    let mut spans: Vec<(i64, i64)> = Vec::new();
+    for (at, _, event) in entries(lines)? {
+        let Some(event) = event else { continue };
+        let at = crate::shared::schema::iso_ms(&at)?;
+        match spans.last_mut() {
+            Some(span) if !event.contains(r#""subtype":"init""#) => span.1 = at,
+            _ => spans.push((at, at)),
+        }
+    }
+    Some(spans)
+}
+
+/// The journal's `items` with what `history` has from outside the `spans` it covers, by time:
+/// Antigravity's transcript gives its tool calls no ids to match them by, as `merge` does.
+fn beside(history: Vec<Value>, items: Vec<Value>, spans: &[(i64, i64)]) -> Vec<Value> {
+    let at = |item: &Value| item["at"].as_str().and_then(crate::shared::schema::iso_ms);
+    // The transcript is written a moment before or after the journal.
+    let covered = |at: i64| {
+        spans
+            .iter()
+            .any(|(from, to)| (from - 5_000..=to + 5_000).contains(&at))
+    };
+    let mut all: Vec<Value> = history
+        .into_iter()
+        .filter(|item| !at(item).is_some_and(covered))
+        .chain(items)
+        .collect();
+    all.sort_by_key(|item| at(item).unwrap_or(i64::MAX));
+    all
+}
+
 /// LiveChatDeps.folder of record `r`: the folder its steps name files against; `Err` when
 /// refused, printed.
 pub fn folder(call: &Call, r: &Map<String, Value>) -> Option<Result<String, ExitCode>> {
@@ -564,6 +597,9 @@ pub fn folder(call: &Call, r: &Map<String, Value>) -> Option<Result<String, Exit
 /// suggestion.
 pub fn folded(lines: &[&str], folder: &str, agent: &str, history: Vec<Value>) -> Option<Folded> {
     let items = journal_items(lines, folder, agent)?;
+    if agent == "antigravity" && !history.is_empty() {
+        return Some((beside(history, items, &hosted(lines)?), None));
+    }
     Some((merge(history, items)?, suggestion(lines, agent)?))
 }
 
@@ -593,6 +629,27 @@ pub fn fold(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn antigravitys_terminal_turns_stay_beside_its_hosted_ones() {
+        let m = |id: &str, at: &str| json!({"id": id, "at": format!("2026-12-01T{at}Z"), "text": id, "from": "agent"});
+        let history = vec![
+            m("typed", "09:00:00.000"),
+            m("same", "10:00:30.000"),
+            m("typed again", "11:00:00.000"),
+        ];
+        let init = r#""event":{"type":"system","subtype":"init","session_id":"c"}"#;
+        let said = r#""event":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hosted"}]}}"#;
+        let lines = [
+            format!(r#"{{"at":"2026-12-01T10:00:00.000Z",{init}}}"#),
+            format!(r#"{{"at":"2026-12-01T10:00:31.000Z",{said}}}"#),
+            format!(r#"{{"at":"2026-12-01T12:00:00.000Z",{init}}}"#),
+        ];
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let (items, _) = folded(&lines, "/w", "antigravity", history).unwrap();
+        let said: Vec<_> = items.iter().map(|i| i["text"].as_str().unwrap()).collect();
+        assert_eq!(said, ["typed", "hosted", "typed again"]);
+    }
 
     #[test]
     fn merges_past_the_overlap_and_folds_a_turn() {

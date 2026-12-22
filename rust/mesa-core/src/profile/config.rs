@@ -523,7 +523,10 @@ fn shape() -> S {
                     "antigravity",
                     pre(obj(vec![
                         ("skipPermissions", opt(Bool)),
-                        ("mode", opt(Enum(&["accept-edits", "plan"]))),
+                        (
+                            "mode",
+                            opt(Enum(&crate::agents::permission_modes::ANTIGRAVITY_MODES)),
+                        ),
                         ("sandbox", opt(Bool)),
                     ])),
                 ),

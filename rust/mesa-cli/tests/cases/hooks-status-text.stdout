@@ -24,5 +24,7 @@ MISS Mesa's command rules in [..]/.codex/rules/mesa.rules
 The next Codex start asks you to review hooks: choose "Review hooks" in "Hooks need review" and trust Mesa's entries.
 [..]/.gemini/config/hooks.json
 MISS PreInvocation
+MISS PostToolUse
+MISS Stop
 --   no mesa-vault or mesa-decisions entries (sessions use the mesa CLI)
 --   tmux pane-died: no server on mesa-default yet

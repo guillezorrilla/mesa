@@ -727,22 +727,14 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         }
         _ => Vec::new(),
     };
-    let hosted = agent == "claude" || agent == "codex";
     let structured = o.view == Some("structured")
         || (o.view.is_none()
             && !o.background
-            && hosted
             && match bot {
                 // As its Home does (bots/home.rs).
                 Some(_) => ctx.config["sessions"]["botView"] == "structured",
                 None => ctx.config["terminal"]["sessionView"] == "structured",
             });
-    if structured && !hosted {
-        return refuse(
-            "usage",
-            &format!("{agent} has no Structured view yet; use --view terminal"),
-        );
-    }
     let agent_session_id = if agent == "claude" && !o.background {
         Some(crate::shared::state::uuid()?)
     } else {

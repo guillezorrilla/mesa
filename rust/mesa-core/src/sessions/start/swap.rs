@@ -121,11 +121,17 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
         }
         _ => None,
     };
-    let before: Vec<(&str, Option<Value>)> =
-        ["agent", "agentSessionId", "mode", "tmux", "lastState"]
-            .into_iter()
-            .map(|k| (k, found.get(k).cloned()))
-            .collect();
+    let before: Vec<(&str, Option<Value>)> = [
+        "agent",
+        "agentSessionId",
+        "mode",
+        "agentMode",
+        "tmux",
+        "lastState",
+    ]
+    .into_iter()
+    .map(|k| (k, found.get(k).cloned()))
+    .collect();
     let now = crate::shared::state::now_iso();
     let sessions = Path::new(&ctx.sessions);
     let swapped = crate::sessions::record::store::edit(sessions, id, |r| {
@@ -135,6 +141,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
             None => r.shift_remove("agentSessionId"),
         };
         r.shift_remove("mode");
+        r.shift_remove("agentMode");
         let mut tmux = r["tmux"].clone();
         tmux["window"] = json!(format!("{to}-{id}"));
         r.insert("tmux".into(), tmux);

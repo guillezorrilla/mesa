@@ -1,5 +1,5 @@
 import type { BotMode, ProjectRow } from '@mesa/core';
-import { AGENT_LABELS, GENERAL_PROJECT } from '@mesa/core/browser';
+import { AGENT_LABELS, DEFAULT_AGENT, GENERAL_PROJECT } from '@mesa/core/browser';
 import { Minus, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/IconButton';
@@ -7,7 +7,9 @@ import { SegmentedControl } from '@/components/SegmentedControl';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
+import { modelAgents } from '@/features/models/modelAgents';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
+import { useOptional } from '@/lib/useCommand';
 import { AdvisesField } from '../advisor/AdvisesField';
 import { AdvisorField } from '../advisor/AdvisorField';
 import { botLabel, botName } from '../botName';
@@ -37,7 +39,8 @@ export function BotSettings(props: {
 }) {
   const { draft } = props;
   const { words, edit } = draft;
-  const agent = words.agent === 'codex' ? 'codex' : 'claude';
+  const agents = modelAgents(useOptional('agents.models').data, words.agent);
+  const agent = agents.find((name) => name === words.agent) ?? DEFAULT_AGENT;
   const label = botLabel(botName(words.name));
   const waits = (...keys: string[]) =>
     draft.checked?.changes.some(
@@ -93,7 +96,7 @@ export function BotSettings(props: {
                   })
                 }
               >
-                {(['claude', 'codex'] as const).map((name) => (
+                {agents.map((name) => (
                   <NativeSelectOption key={name} value={name}>
                     {AGENT_LABELS[name]}
                   </NativeSelectOption>
@@ -229,8 +232,8 @@ export function BotSettings(props: {
             label="Advisor"
             htmlFor="bot-advisor"
             hint={
-              words.advisor && words.advisorChecks !== 'pull-request' && agent === 'codex'
-                ? `It answers the questions of ${label} and its workers first. Mesa asks Codex for its plan, and cannot hold it.`
+              words.advisor && words.advisorChecks !== 'pull-request' && agent !== 'claude'
+                ? `It answers the questions of ${label} and its workers first. Mesa asks ${AGENT_LABELS[agent]} for its plan, and cannot hold it.`
                 : `It answers the questions of ${label} and its workers first, and checks their work before it reaches you`
             }
             control={

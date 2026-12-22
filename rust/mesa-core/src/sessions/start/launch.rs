@@ -545,7 +545,8 @@ fn open_started(
     let given = given(&record, setup_session);
     let structured = text("view") == Some("structured");
     let command = if structured {
-        format!("{} host {id}", words(&ctx.me))
+        // Without exec some shells stay the window's command, and a prompt is refused as for a shell.
+        format!("exec {} host {id}", words(&ctx.me))
     } else if let Some(job) = text("backgroundId") {
         crate::agents::claude_background::attach(job)
     } else if agent == "claude" && kind == "interactive" {

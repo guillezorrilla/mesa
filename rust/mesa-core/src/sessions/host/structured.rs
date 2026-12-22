@@ -11,7 +11,7 @@ use crate::cli::dispatch::Call;
 use crate::sessions::window::tmux::Failed;
 
 /// What a person denied from Mesa tells the agent when they typed no reason.
-const DENIED: &str = "The person denied this from Mesa.";
+pub(super) const DENIED: &str = "The person denied this from Mesa.";
 
 /// A request the agent waits on, whichever agent sent it.
 pub struct Waiting {
@@ -99,7 +99,14 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
                         tool: e["toolName"].as_str()?.to_owned(),
                         input: e["input"].clone(),
                         suggestions: e["suggestions"].as_array()?.clone(),
-                        about: None,
+                        // Antigravity's, which its own card shows too.
+                        about: (e["input"]["BypassSandbox"] == true).then(|| {
+                            let tool = e["toolName"].as_str().unwrap_or_default();
+                            format!(
+                                "{} (outside its sandbox)",
+                                tool_summary(tool, Some(&e["input"]))
+                            )
+                        }),
                     };
                     set(w, &mut pending);
                 }

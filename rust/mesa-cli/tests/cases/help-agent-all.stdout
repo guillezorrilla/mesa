@@ -47,7 +47,7 @@ Example: `mesa agents`
 
 ### `mesa agents models`
 
-List the models Claude Code and Codex offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
+List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
 
 Example: `mesa agents models --json`
 
@@ -394,7 +394,7 @@ Make a bot: a named agent with goals, a purpose and a memory of its own, kept in
 - `--purpose <string>`: What the bot is for, in your words; it goes in its vault note
 - `--project <string>`: The project it works on; default: none (General)
 - `--avatar <string>`: Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
-- `--agent <string>`: claude or codex; default: the project mesa.yaml, else the profile default
+- `--agent <string>`: claude, codex or antigravity; default: the project mesa.yaml, else the profile default
 - `--model <string>`: The model of its Home session; default: the agent's own
 - `--effort <string>`: The effort of its Home session; default: the agent's own
 - `--template <string>`: Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in
@@ -431,7 +431,7 @@ Make the bot of a suggestion, as mesa bots create does, every rule switched off
 - `--purpose <string>`: What the bot is for, in place of the suggested words
 - `--project <string>`: The project it works on; default: the one most of its sessions were on
 - `--avatar <string>`: Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
-- `--agent <string>`: claude or codex; default: the project mesa.yaml, else the profile default
+- `--agent <string>`: claude, codex or antigravity; default: the project mesa.yaml, else the profile default
 - `--model <string>`: The model of its Home session; default: the agent's own
 - `--effort <string>`: The effort of its Home session; default: the agent's own
 - `--enable <string>`: Its rules to switch on, by name; default: none
@@ -659,7 +659,7 @@ A bot's own request to change its setup, which changes nothing until the person 
 - `--goal <string>`: new-bot: its first standing goal
 - `--purpose <string>`: new-bot: what it is for
 - `--project <string>`: new-bot: the project it works on
-- `--agent <string>`: new-bot: claude or codex
+- `--agent <string>`: new-bot: claude, codex or antigravity
 - `--model <string>`: new-bot: the model of its Home session
 - `--avatar <string>`: new-bot: its animal and colour
 
@@ -2175,10 +2175,10 @@ Start an agent session for a project in a new tmux window
 - `--run <string>`: With --terminal: a command line the shell runs first, then the shell stays open
 - `--background`: Run Claude in its native background mode
 - `--mode <string>`: Native startup mode: plan (Claude Code, Antigravity CLI)
-- `--view <string>`: terminal (its TUI) or structured (mesa host, Claude Code or Codex); default: the profile
+- `--view <string>`: terminal (its TUI) or structured (mesa host); default: the profile
 - `--model <string>`: The agent's model for this session, such as sonnet; default: the agent's own
 - `--effort <string>`: Its effort, such as low, medium or high; default: the agent's own
-- `--goal <string>`: The agent's first prompt; one starting /goal runs Claude Code's goal command
+- `--goal <string>`: The agent's first prompt; one starting /goal runs the agent's goal command
 - `--goal-file <string>`: Read the goal from this file (UTF-8)
 - `--from <string>`: Start from an imported item (its id, link, or ticket id such as linear:ENG-123; one not imported yet is imported first): the goal names its title, URL, and vault paths, then --goal
 - `--no-notes`: With --from, import a new item with no import-notes run
@@ -2208,10 +2208,10 @@ Example: `mesa open lantern-cove --goal "Read AGENTS.md, then summarise it"`
 Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
 
 - `--task <string>`: Start this ready task (mesa tasks) in place of a task text: its spec is the goal, and the worker's done or failed report settles it
-- `--agent <string>`: claude or codex; default: the project, else the profile
+- `--agent <string>`: claude, codex or antigravity; default: the project, else the profile
 - `--model <string>`: The agent's model for this session, such as sonnet; default: the agent's own
 - `--effort <string>`: Its effort, such as low, medium or high; default: the agent's own
-- `--view <string>`: terminal (its TUI) or structured (mesa host, Claude Code or Codex); default: the profile
+- `--view <string>`: terminal (its TUI) or structured (mesa host); default: the profile
 - `--branch <string>`: Its worktree on this branch; default: a new one Mesa names, session/<words>
 - `--parent <string>`: The session it reports to; default: the one whose Mesa window runs this
 - `--task-file <string>`: A file holding the task text, in place of the task argument
@@ -2723,7 +2723,7 @@ Example: `mesa answer a1b2c3d4 allow`
 
 ### `mesa interrupt <session>`
 
-Stop a Claude Code or Codex session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
+Stop a session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
 
 Example: `mesa interrupt a1b2c3d4`
 
@@ -3018,7 +3018,7 @@ Example: `mesa sessions --tree`
 
 ### `mesa sessions view <session> <view> [--interrupt]`
 
-Switch a Claude Code or Codex session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
+Switch a session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
 
 - `--interrupt`: Mid-turn, interrupt the agent and switch
 
@@ -3038,7 +3038,7 @@ Example: `mesa sessions config a1b2c3d4 verbose theme`
 
 ### `mesa sessions model <session> [model] [--effort <string>]`
 
-Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
+Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn
 
 - `--effort <string>`: The effort level, one of the agent's
 
@@ -3046,7 +3046,7 @@ Example: `mesa sessions model a1b2c3d4 opus --effort high`
 
 ### `mesa sessions mode <session> <mode>`
 
-Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
+Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) or Antigravity's (auto, default, accept-edits, plan) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
 
 Example: `mesa sessions mode a1b2c3d4 plan`
 

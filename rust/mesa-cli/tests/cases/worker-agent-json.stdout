@@ -1,1 +1,1 @@
-{"ok":false,"error":{"code":"usage","message":"a worker runs an agent whose turns report back, not antigravity"}}
+{"ok":false,"error":{"code":"usage","message":"mesa worker runs inside a Mesa window; outside one pass --parent <id>"}}

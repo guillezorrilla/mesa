@@ -66,6 +66,7 @@ pub fn transcript(agent: &str, id: &str) -> Option<Option<PathBuf>> {
                     .find(|f| f.to_str().is_some_and(|s| s.ends_with(&suffix))),
             )
         }
+        "antigravity" => Some(crate::agents::antigravity_lines::transcript(&home, id)),
         _ => Some(None),
     }
 }

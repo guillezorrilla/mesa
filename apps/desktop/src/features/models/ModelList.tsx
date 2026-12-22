@@ -1,6 +1,7 @@
 import type { AgentModels } from '@mesa/core';
 import {
   AGENT_LABELS,
+  type Agent,
   contextSize,
   defaultName,
   offeredModel,
@@ -18,7 +19,7 @@ const DEFAULT = 'default';
 /** An agent's models, a line each, after the line that follows what the agent is set to. */
 export function ModelList(props: {
   ref: Ref<HTMLDivElement>;
-  agent: 'claude' | 'codex';
+  agent: Agent;
   offered: AgentModels | undefined;
   /** The list is being read. */
   busy: boolean;
