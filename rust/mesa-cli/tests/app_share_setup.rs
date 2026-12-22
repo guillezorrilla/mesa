@@ -356,6 +356,29 @@ fn a_bucket_that_could_not_be_marked_says_how_to_go_on() {
 }
 
 #[test]
+fn a_project_without_billing_stops_and_says_so() {
+    let live = Live::new();
+    let mut cloud = Cloud::new(&live);
+    cloud.fails = "buckets create";
+    let ran = cloud.paste(&command(&live, "gcs", &NEW));
+    assert!(
+        !ran.ok && ran.said.contains("turn billing on"),
+        "{}",
+        ran.said
+    );
+    let calls = cloud.calls();
+    assert!(
+        calls
+            .trim_end()
+            .lines()
+            .last()
+            .unwrap()
+            .contains("buckets create"),
+        "{calls}"
+    );
+}
+
+#[test]
 fn google_makes_the_same_and_says_when_a_company_forbids_the_key() {
     let live = Live::new();
     let mut cloud = Cloud::new(&live);

@@ -161,7 +161,9 @@ fn needs(provider: Provider) -> Option<&'static str> {
         Provider::Aws => Some(
             "You need an administrator's rights in the AWS account. An account on AWS's free plan closes after 6 months, and its bucket with it.",
         ),
-        Provider::Gcs => Some("You need a project with billing on, and an owner's rights in it."),
+        Provider::Gcs => Some(
+            "You need a project with billing on, and an owner's rights in it. If the terminal shows no project, run this there first: gcloud config set project YOUR_PROJECT_ID",
+        ),
         _ => None,
     }
 }

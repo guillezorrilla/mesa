@@ -59,7 +59,8 @@ find_account() {
 make_bucket() {
   [ "$found" = none ] || return 0
   gcloud storage buckets create "gs://$name" --project="$project" --location="$region" \
-    --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0
+    --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0 ||
+    stop "Google did not make the bucket, and says why above. If it is about billing, turn billing on for the project $project, or choose another project, then paste this again."
   gcloud storage buckets update "gs://$name" --update-labels=made_by=mesa ||
     stop "$name was made, but Google did not take Mesa's mark on it. In Mesa, go back and choose Use one I have."
 }
