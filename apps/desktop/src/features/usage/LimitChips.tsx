@@ -1,6 +1,7 @@
 import type { AgentLimits, Config } from '@mesa/core';
 import { limitTone } from '@mesa/core/browser';
 import { cn } from '@/lib/utils';
+import { standingLimit } from './agentLimits';
 import { CHIP_MARK } from './chipTone';
 import { LimitChip } from './LimitChip';
 import { statusBarFit } from './statusBarFit';
@@ -34,7 +35,9 @@ export function LimitChips(props: {
     appearance.statusBarLayout,
   );
   const folded = agents.slice(fit.shown);
-  const worst = limitTone(Math.max(0, ...folded.map((agent) => agent.tightest?.percent ?? 0)));
+  const worst = limitTone(
+    Math.max(0, ...folded.map((agent) => standingLimit(agent, fit.style)?.percent ?? 0)),
+  );
   return (
     <>
       {agents.slice(0, fit.shown).map((agent) => (

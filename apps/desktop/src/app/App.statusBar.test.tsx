@@ -64,7 +64,7 @@ test('the status bar shows a chip per agent with a reading; focus shows its deta
   expect(chip('claude')?.getAttribute('aria-label')).toBe(
     'Claude Code plan limit, 38 percent used',
   );
-  // Compact unless set otherwise: each agent's logo and its tightest window alone.
+  // Compact unless set otherwise: each agent's logo and its 5-hour window alone.
   expect(chip('claude')?.querySelector('[data-logo="claude"]')).not.toBeNull();
   expect(chip('claude')?.textContent).toBe('38%');
   expect(chip('codex')?.textContent).toBe('12%');
@@ -103,10 +103,27 @@ test('the status bar shows a chip per agent with a reading; focus shows its deta
   expect(document.querySelector('[aria-label="Plan limits"]')).not.toBeNull();
 });
 
+test('Compact shows the 5-hour limit, not a higher Weekly, until Weekly is used up', async () => {
+  const reading = (weekly: number): AgentLimits => {
+    const week = { label: 'Weekly limit', kind: 'weekly', window: 'Weekly', percent: weekly };
+    const five = { label: '5-hour limit', kind: '5h', window: '5-hour', percent: 3 };
+    return { ...claude, limits: [five, week], tightest: week };
+  };
+  const agents = [reading(11), { ...reading(100), agent: 'codex', name: 'Codex' }];
+  const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents }) });
+  await renderWithMesa(<App />, bridge);
+  expect(chip('claude')?.textContent).toBe('3%');
+  expect(chip('codex')?.textContent).toBe('100%');
+  expect(chip('codex')?.dataset.tone).toBe('red');
+  // The popover still shows the tightest.
+  await click(chip('claude'));
+  expect(text('roster-claude')).toContain('Weekly11%');
+});
+
 test('a limit at 80 percent takes the warning mark', async () => {
   const hot = {
     ...claude,
-    tightest: { label: 'Current session', kind: '5h', window: '5-hour', percent: 82 },
+    limits: [{ label: 'Current session', kind: '5h', window: '5-hour', percent: 82 }],
   };
   const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [hot] }) });
   await renderWithMesa(<App />, bridge);
@@ -117,7 +134,7 @@ test('a limit at 80 percent takes the warning mark', async () => {
 test('a limit at 95 percent takes the red mark', async () => {
   const full = {
     ...claude,
-    tightest: { label: 'Current session', kind: '5h', window: '5-hour', percent: 96 },
+    limits: [{ label: 'Current session', kind: '5h', window: '5-hour', percent: 96 }],
   };
   const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [full] }) });
   await renderWithMesa(<App />, bridge);

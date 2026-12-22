@@ -201,7 +201,7 @@ const ConfigShape = z.strictObject({
       colorVision: z.enum(COLOR_VISION_MODES).default(DEFAULT_APPEARANCE.colorVision),
       /** The status bar of plan limit chips along the window's bottom edge (#1315). */
       statusBar: z.boolean().default(true),
-      /** Detailed: every window with its bar; Compact: each agent's tightest window. */
+      /** Detailed: every window with its bar; Compact: one per agent (the app's standingLimit). */
       statusBarLayout: z.enum(['detailed', 'compact']).default('compact'),
       /** Whether a plan limit's percent counts what is used or what is left. */
       statusBarPercent: z.enum(['used', 'remaining']).default('used'),
