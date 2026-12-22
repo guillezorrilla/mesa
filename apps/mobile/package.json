@@ -18,6 +18,7 @@
         "expo",
         "expo-crypto",
         "expo-file-system",
+        "expo-linking",
         "expo-notifications",
         "expo-router",
         "expo-splash-screen",
