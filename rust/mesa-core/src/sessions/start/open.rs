@@ -657,7 +657,10 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     }
     let sandboxed = shared || (brief && bot.is_some());
     if let Some(g) = goal.as_mut().filter(|_| sandboxed && agent == "codex") {
-        g.push_str(&format!("\n\n{}", permission_modes::CODEX_SANDBOX_NOTE));
+        g.push_str(&format!(
+            "\n\n{}",
+            permission_modes::codex_note(permission.unwrap_or_default())
+        ));
     }
     // With no goal to say it in, the agent hears of the share from Mesa's hook alone.
     if o.share.is_some()

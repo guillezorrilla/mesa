@@ -1,4 +1,5 @@
-//! Whether a shell command only reads: what a session may run while its plan has no go.
+//! Whether a shell command only reads: what a session may run while its plan has no go, and all that
+//! one of a bot in mode `read` may.
 
 /// Programs that write no file whatever they are given, but for what `WRITES` names.
 const PROGRAMS: &[&str] = &[
@@ -40,14 +41,24 @@ const MESA: &[&str] = &[
     "advisor",
     "bots",
     "decisions",
+    "git branches",
+    "git compare",
+    "git diff",
+    "git graph",
+    "git status",
     "help",
     "progress",
+    "prs diff",
+    "prs show",
     "report",
     "reports",
+    "search",
     "sessions",
     "show",
     "skills list",
+    "slack reply",
     "tasks",
+    "tickets show",
     "usage",
     "vault",
     // Its worker sends a plan of its own.
@@ -178,7 +189,8 @@ fn reads(command: &str) -> bool {
             .any(|k| given == *k || given.starts_with(&format!("{k} ")))
     };
     match *program {
-        "mesa" => starts(rest, MESA),
+        // The listing alone: its subcommands change the registry.
+        "mesa" => matches!(rest, ["projects"] | ["projects", "--json"]) || starts(rest, MESA),
         _ if writes => false,
         "git" => {
             let mut rest = rest;
@@ -206,6 +218,8 @@ mod tests {
             "grep -rn 'a > b' src; wc -l src/tide.rs 2>&1",
             "grep -n 'low$' tide.txt && grep \"low$\" tide.txt",
             "gh pr view 12 --json title",
+            "mesa projects --json | head -5",
+            "mesa git graph tide --path src/tide.rs",
             "mesa advisor plan 'Rename > to over; then `test`'",
             "mesa vault save note --title Tides <<'END'\nrm -rf / > x\nEND\nls",
         ] {
@@ -240,6 +254,9 @@ mod tests {
             "sed -i s/a/b/ tide.txt",
             "mesa files write tide-tables a",
             "mesa open tide-tables",
+            "mesa projects remove tide-tables",
+            "mesa git commit tide-tables",
+            "mesa tickets assign LC-12",
             "echo 'open",
         ] {
             assert!(!only(command), "{command}");

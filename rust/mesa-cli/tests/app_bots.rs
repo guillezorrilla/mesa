@@ -836,6 +836,58 @@ fn a_general_bot_that_asks_reads_every_project_and_edits_none() {
 }
 
 #[test]
+fn a_bot_that_only_reads_is_refused_the_rest_and_asks_nobody() {
+    let live = with_claude();
+    let reef = outside(&live, "tide-reef");
+    set(&live, &["project", "", "permissionMode", "read"]);
+    let (id, _) = chat(&live);
+    let words = argv(&live, &id);
+    for has in [
+        "--permission-mode\ndontAsk\n",
+        "--disallowedTools=Edit,Write,NotebookEdit,",
+        "Bash(mesa slack reply:*)",
+        "|mcp__.*",
+        &format!("--add-dir={reef}\n"),
+    ] {
+        assert!(words.contains(has), "{has}: {words}");
+    }
+    assert!(!words.contains("mesa vault save"), "{words}");
+    let brief = once(&live, &format!("brief-{id}"), "You only read");
+    assert!(brief.contains("You only read"), "{brief}");
+
+    // Whatever the person's own settings allow, the hook has the last word.
+    let guard = |tool: &str, input: Value| {
+        let payload = json!({"tool_name": tool, "tool_input": input, "cwd": live.home});
+        live.run(&["hook", "plan-guard"], &payload.to_string(), &inside(&id))
+    };
+    for command in [
+        "git log --oneline | head -5",
+        "mesa slack reply a1b2c3d4 hi",
+    ] {
+        let (status, _, err) = guard("Bash", json!({"command": command}));
+        assert_eq!(status, Some(0), "{command}: {err}");
+    }
+    let scratch = std::env::temp_dir().join("tides.txt");
+    for (tool, input) in [
+        ("Bash", json!({"command": "git checkout ."})),
+        ("Bash", json!({"command": "find . -name '*.md' -delete"})),
+        ("Bash", json!({"command": "codex exec 'write a file'"})),
+        ("Write", json!({"file_path": scratch})),
+        ("mcp__tides__post", json!({"text": "hi"})),
+    ] {
+        let (status, _, err) = guard(tool, input.clone());
+        assert_eq!(status, Some(2), "{input}");
+        assert!(err.contains("you only read"), "{err}");
+    }
+
+    // A running agent keeps what it started with, and leaving the mode for a wider one is said.
+    let args = ["bots", "set", "scout", "permissionMode", "edits"];
+    assert!(refused(&live, &args, &[]).1.contains("--widen"));
+    let changed = set(&live, &["permissionMode", "ask"]);
+    assert_eq!(changed["changes"][0]["unchanged"], json!([id]));
+}
+
+#[test]
 fn a_projects_log_is_read_for_one_file_and_writes_none() {
     let live = with_claude();
     let reef = outside(&live, "tide-reef");

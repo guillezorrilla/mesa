@@ -1,4 +1,4 @@
-//! What a bot's Home in mode `ask` reads without asking: the folders of its projects, less the files
+//! What a bot's Home in mode `ask` or `read` reads without asking: the folders of its projects, less the files
 //! that hold secrets. Claude Code gets them as extra folders it may not edit; Codex's read-only
 //! sandbox reads every folder already.
 
@@ -21,7 +21,7 @@ pub(crate) fn folders(
     bot: &Value,
     cwd: Option<&str>,
 ) -> Result<Option<Vec<String>>, Failure> {
-    if crate::bots::workers::permission(bot) != "ask" {
+    if !unasked(crate::bots::workers::permission(bot)) {
         return Ok(None);
     }
     let file = crate::profile::context::path_of(call, "registry");
@@ -32,6 +32,11 @@ pub(crate) fn folders(
         .filter_map(|project| project["path"].as_str())
         .filter(|path| Path::new(path).is_dir());
     Ok(Some(fitting(paths, cwd)))
+}
+
+/// Whether a Home in `mode` gets the folders.
+pub(crate) fn unasked(mode: &str) -> bool {
+    ["ask", crate::agents::permission_modes::READ].contains(&mode)
 }
 
 fn fitting<'a>(paths: impl Iterator<Item = &'a str>, cwd: Option<&str>) -> Vec<String> {
@@ -50,14 +55,15 @@ fn fitting<'a>(paths: impl Iterator<Item = &'a str>, cwd: Option<&str>) -> Vec<S
         .collect()
 }
 
-/// The folders the Home `record` was started with, while it asks: none in one that was started in
+/// The folders the Home `record` was started with, while it asks or only reads: none in one started in
 /// another mode, which still reads no secrets.
 pub(crate) fn of(record: &Map<String, Value>) -> Option<Vec<String>> {
     record.get("bot")?;
-    let asks = record.get("permissionMode").is_some_and(|m| m == "ask");
+    let mode = record.get("permissionMode").and_then(Value::as_str);
     let folders = record.get("reads").and_then(Value::as_array);
     let folders = folders.into_iter().flatten().filter_map(Value::as_str);
-    asks.then(|| folders.map(str::to_owned).collect())
+    mode.is_some_and(unasked)
+        .then(|| folders.map(str::to_owned).collect())
 }
 
 /// Claude Code's deny rules of a Home that reads `folders`: no secrets anywhere, and no edit in the

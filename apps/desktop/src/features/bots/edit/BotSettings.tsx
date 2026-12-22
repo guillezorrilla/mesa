@@ -24,6 +24,27 @@ const Group = (props: { title: string; children: ReactNode }) => (
   </section>
 );
 
+/** What a wider mode lets `bot` do: the warning's title and text. */
+const widened = (bot: string, mode: BotMode): [string, string] => {
+  switch (mode) {
+    case 'read':
+      return [
+        `${bot} will answer without asking you`,
+        'It reads your projects and answers whoever you let ask it, in Slack too, without your yes to each answer. It cannot change files or run programs.',
+      ];
+    case 'edits':
+      return [
+        `${bot} and its workers will edit files without asking you`,
+        'They still ask before they run a command.',
+      ];
+    default:
+      return [
+        `${bot} and its workers will stop asking you`,
+        "They can edit files, run commands and push to their own branches in any of your projects. The agent's own review can still stop a step.",
+      ];
+  }
+};
+
 /** Edit bot's settings, each with what it waits for and, when it widens the bot, its warning. */
 export function BotSettings(props: {
   draft: BotDraft;
@@ -129,15 +150,7 @@ export function BotSettings(props: {
             />
           }
         >
-          {widens('permissionMode') &&
-            warning(
-              words.permissionMode === 'trust'
-                ? `${label} and its workers will stop asking you`
-                : `${label} and its workers will edit files without asking you`,
-              words.permissionMode === 'trust'
-                ? "They can edit files, run commands and push to their own branches in any of your projects. The agent's own review can still stop a step."
-                : 'They still ask before they run a command.',
-            )}
+          {widens('permissionMode') && warning(...widened(label, words.permissionMode as BotMode))}
         </SettingLine>
       </Group>
       <Group title="Its workers">

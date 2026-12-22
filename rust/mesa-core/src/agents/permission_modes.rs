@@ -24,17 +24,28 @@ pub(crate) struct BotMode {
     pub claude: &'static str,
     /// Its Codex preset, and who answers what Codex asks: the person, or its automatic review.
     pub codex: &'static str,
+    codex_policy: &'static str,
     codex_sandbox: &'static str,
     pub codex_reviewer: &'static str,
 }
 
 /// A bot's modes, from the one that asks most to the one that asks nobody. None turns an agent's
 /// own checks off: `bypassPermissions` and Codex's bypass stay the profile's launch setting.
-const BOT_MODES: [BotMode; 3] = [
+const BOT_MODES: [BotMode; 4] = [
     BotMode {
         name: "ask",
         claude: "manual",
         codex: "read-only",
+        codex_policy: "on-request",
+        codex_sandbox: "read-only",
+        codex_reviewer: "user",
+    },
+    // What it may not do is refused, and the person is not asked.
+    BotMode {
+        name: READ,
+        claude: "dontAsk",
+        codex: "read-only",
+        codex_policy: "never",
         codex_sandbox: "read-only",
         codex_reviewer: "user",
     },
@@ -42,6 +53,7 @@ const BOT_MODES: [BotMode; 3] = [
         name: "edits",
         claude: "acceptEdits",
         codex: "auto",
+        codex_policy: "on-request",
         codex_sandbox: "workspace-write",
         codex_reviewer: "user",
     },
@@ -49,10 +61,13 @@ const BOT_MODES: [BotMode; 3] = [
         name: "trust",
         claude: "auto",
         codex: "auto",
+        codex_policy: "on-request",
         codex_sandbox: "workspace-write",
         codex_reviewer: AUTO_REVIEW,
     },
 ];
+/// The mode that only reads and asks nobody.
+pub(crate) const READ: &str = "read";
 /// The mode of a session started from a share (ADR-0041), which reads another person's words: it asks
 /// the person whatever the profile's launch settings say. No bot has it.
 pub(crate) const SHARED: &str = "shared";
@@ -60,13 +75,14 @@ const SHARED_MODE: BotMode = BotMode {
     name: SHARED,
     claude: "manual",
     codex: "auto",
+    codex_policy: "on-request",
     codex_sandbox: "workspace-write",
     codex_reviewer: "user",
 };
 /// What a session's record may have as its mode: a bot's, or `SHARED`.
-pub(crate) const RECORD_MODE_NAMES: &[&str] = &["ask", "edits", "trust", SHARED];
+pub(crate) const RECORD_MODE_NAMES: &[&str] = &["ask", READ, "edits", "trust", SHARED];
 /// The names of `BOT_MODES`, in its order.
-pub(crate) const BOT_MODE_NAMES: &[&str] = &["ask", "edits", "trust"];
+pub(crate) const BOT_MODE_NAMES: &[&str] = &["ask", READ, "edits", "trust"];
 pub(crate) const DEFAULT_BOT_MODE: &str = "trust";
 /// Codex's reviewer behind `--approve-for-me`.
 pub(crate) const AUTO_REVIEW: &str = "auto_review";
@@ -92,22 +108,37 @@ pub(crate) fn session_defaults(agents: &Value, permission: Option<&str>) -> Valu
     let Some(mode) = permission.and_then(session_mode) else {
         return launched(agents.clone(), false);
     };
-    let agents = json!({
+    let mut agents = json!({
         // What it may run unasked follows its mode (agents/command.rs `claude_allow`).
         "mode": mode.name,
         "claude": {"permissionMode": mode.claude},
         "codex": {
-            "approvalPolicy": "on-request",
+            "approvalPolicy": mode.codex_policy,
             "sandbox": mode.codex_sandbox,
             "reviewer": mode.codex_reviewer,
         },
     });
+    if mode.name == READ {
+        // As a managed sandbox: not widened for more folders.
+        agents["codex"]["managed"] = json!(true);
+    }
     launched(agents, true)
 }
 
 /// What a bot's Codex session is told: its sandbox blocks these until Codex asks for more, which
 /// it did not do by itself in the live run of ADR-0039.
 pub(crate) const CODEX_SANDBOX_NOTE: &str = "Your sandbox has no network and cannot write .git or Mesa's own files. Run git commit, git push, gh, mesa and any command that needs the network asking for escalated permissions; a DNS failure or Operation not permitted is the sandbox, not a real result.";
+
+/// What a Codex session of a bot in `READ` is told in its place.
+const CODEX_READ_NOTE: &str = "Your sandbox only reads, with no network, and nobody is asked for more: a refusal, a DNS failure or Operation not permitted is the sandbox and final. Answer from the files you can read, and say what you could not do. You cannot answer in Slack or on a ticket or pull request, so give that answer here.";
+
+/// The note of a bot's Codex session in `mode`.
+pub(crate) fn codex_note(mode: &str) -> &'static str {
+    match mode {
+        READ => CODEX_READ_NOTE,
+        _ => CODEX_SANDBOX_NOTE,
+    }
+}
 
 /// Why the installed `agent` cannot start in `permission`, when it cannot.
 pub(crate) fn refusal(agent: &str, permission: Option<&str>) -> Option<String> {
@@ -171,6 +202,9 @@ mod tests {
         let asks = "--ask-for-approval=on-request -c approvals_reviewer=user --sandbox=";
         assert_eq!(flags("codex", "edits"), format!("{asks}workspace-write"));
         assert_eq!(flags("codex", "ask"), format!("{asks}read-only"));
+        assert_eq!(flags("claude", READ), "--permission-mode dontAsk");
+        let never = "--ask-for-approval=never -c approvals_reviewer=user --sandbox=read-only";
+        assert_eq!(flags("codex", READ), never);
         assert_eq!(flags("claude", SHARED), "--permission-mode manual");
         assert_eq!(flags("codex", SHARED), format!("{asks}workspace-write"));
         let profile = json!({"claude": {"skipPermissions": true}});
@@ -203,6 +237,7 @@ mod tests {
         }
         assert_eq!(RECORD_MODE_NAMES, [BOT_MODE_NAMES, &[SHARED]].concat());
         assert!(bot_mode(SHARED).is_none());
+        assert!(rank("ask") < rank(READ) && rank(READ) < rank("edits"));
         assert!(rank("ask") < rank("edits") && rank("edits") < rank("trust"));
     }
 }
