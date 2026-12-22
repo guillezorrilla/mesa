@@ -15,9 +15,10 @@ permissions:
   contents: read
 
 concurrency:
-  # A newer push to main replaces the run before it: macOS runners are scarce.
+  # A run on main finishes, or merges in a row would leave none of them checked. A newer push still
+  # replaces the one that waits: macOS runners are scarce.
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
