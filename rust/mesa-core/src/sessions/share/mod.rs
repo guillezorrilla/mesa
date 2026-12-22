@@ -1,5 +1,6 @@
 //! Sharing a session (ADR-0041): its bundle made and redacted, sealed on this Mac, and read again.
 
+mod audience;
 pub(crate) mod bucket;
 pub(crate) mod bucket_keys;
 mod bundle;
@@ -7,6 +8,7 @@ mod check;
 pub(crate) mod clean;
 pub mod command;
 pub(crate) mod company;
+mod company_seal;
 pub(crate) mod kept;
 pub(crate) mod link;
 mod manage;

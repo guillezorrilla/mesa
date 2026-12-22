@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::json;
 
+use super::audience::Audience;
 use super::seal::Key;
 use super::sealing::{parts, receipt, sealed, switched_on};
 use super::{bundle, manage, publish, received};
@@ -43,7 +44,8 @@ fn share(call: &Call) -> Result<ExitCode, ExitCode> {
     }
     let file = crate::shared::state::absolute(out).map_err(refuse)?;
     let key = Key::new().map_err(refuse)?;
-    let sealed = sealed(call, id, &key, &parts(call).map_err(refuse)?)?;
+    let audience = Audience::chosen(call.values.value("audience")).map_err(refuse)?;
+    let sealed = sealed(call, id, (&key, &audience), &parts(call).map_err(refuse)?)?;
     match crate::shared::state::create_atomic(Path::new(&file), &sealed.bytes, 0o600) {
         Some(true) => {}
         Some(false) => {
@@ -59,10 +61,11 @@ fn share(call: &Call) -> Result<ExitCode, ExitCode> {
     data["file"] = json!(file);
     data["key"] = json!(key.text());
     let text = format!(
-        "sealed session {id} in {file}: {}\n{}\nkey: {}\nAnyone with the file and the key can read it.",
+        "sealed session {id} in {file}: {}\n{}\nkey: {}\n{}.",
         sealed.counts(),
         sealed.notes(),
-        key.text()
+        key.text(),
+        audience.reads("the file and the key")
     );
     Ok(recorded(
         call.json,

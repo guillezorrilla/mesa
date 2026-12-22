@@ -5,10 +5,10 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use super::kept;
 use super::link::Link;
 use super::place::Place;
 use super::seal::Key;
+use super::{audience, kept};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context::{path_of, person_only};
@@ -77,7 +77,7 @@ pub(super) fn remove(call: &Call) -> Result<ExitCode, ExitCode> {
         "share.removed",
         session,
         kept::is_own(&was),
-        &json!({}),
+        &json!({"audience": was["audience"]}),
     );
     let sessions = path_of(call, "sessions");
     let action = Action {
@@ -129,6 +129,7 @@ pub(super) fn list(call: &Call) -> Result<ExitCode, ExitCode> {
             row.insert(key.to_owned(), share[key].clone());
         }
         row.insert("own".to_owned(), json!(kept::is_own(share)));
+        row.insert("audience".to_owned(), json!(audience::name_of(share)));
         row.insert("ended".to_owned(), json!(kept::ended(share)));
         let session = Value::Object(get(sessions, text(share, "session")).unwrap_or_default());
         let project = session["project"].as_str().map(project_label);

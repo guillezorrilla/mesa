@@ -103,6 +103,8 @@ fn answer(request: Request, state: &Mutex<State>) -> Option<Answer> {
     let Request { line, body, .. } = request;
     let mut words = line.split(' ');
     let (method, path) = (words.next()?, words.next()?);
+    // Behind MESA_TEST_BASE_URL the store's host comes first.
+    let path = &path[path.find("/shares")?..];
     let id = path.split(['/', '?']).nth(2).unwrap_or_default().to_owned();
     let mut state = state.lock().unwrap();
     state.heard.push((line.clone(), body.clone()));
@@ -148,6 +150,11 @@ impl Store {
 
     pub fn env(&self) -> [(&'static str, &str); 1] {
         [("MESA_BROKER_URL", &self.base)]
+    }
+
+    /// The same on a Mac with a Managed config, where the environment names no Broker.
+    pub fn managed_env(&self) -> [(&'static str, &str); 1] {
+        [("MESA_TEST_BASE_URL", &self.base)]
     }
 
     pub fn refuses(&self, answer: Option<(u16, Value)>) {

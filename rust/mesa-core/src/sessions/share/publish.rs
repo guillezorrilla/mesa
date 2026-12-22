@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use super::audience::Audience;
 use super::bundle::Parts;
 use super::company;
 use super::kept::{self, Shares};
@@ -42,7 +43,7 @@ fn expires(call: &Call) -> Result<Option<u64>, Failure> {
 fn agreed(
     call: &Call,
     id: &str,
-    sealed: &Sealed,
+    (sealed, audience): (&Sealed, &Audience),
     place: &Place,
     days: u64,
 ) -> Result<bool, Failure> {
@@ -55,10 +56,11 @@ fn agreed(
         false => "",
     };
     let leaves = format!(
-        "Session {id}, {}\n{}\nTo {store}, for {}. Anyone with the link can read it.{pays}",
+        "Session {id}, {}\n{}\nTo {store}, for {}. {}.{pays}",
         sealed.counts(),
         sealed.notes(),
-        counted(days as usize, "day")
+        counted(days as usize, "day"),
+        audience.reads("the link")
     );
     if call.json || !std::io::stdin().is_terminal() {
         let mut details = sealed.data();
@@ -89,7 +91,7 @@ fn mark(call: &Call, session: &str, shared: Value) {
 fn said(
     call: &Call,
     session: &str,
-    sealed: &Sealed,
+    (sealed, audience): (&Sealed, &Audience),
     link: &Link,
     (did, at, place): (&str, &str, &Place),
 ) -> ExitCode {
@@ -119,10 +121,11 @@ fn said(
         false => "",
     };
     let text = format!(
-        "{}\n{did} session {session}: {}\n{}\nUntil {at}. Anyone with the link can read it; mesa share remove {session} takes it back.{stays}",
+        "{}\n{did} session {session}: {}\n{}\nUntil {at}. {}; mesa share remove {session} takes it back.{stays}",
         link.url(),
         sealed.counts(),
-        sealed.notes()
+        sealed.notes(),
+        audience.reads("the link")
     );
     recorded(call.json, data, &text, record_or_warn(call, action))
 }
@@ -131,6 +134,7 @@ pub(super) fn share(call: &Call, pinned: Option<&str>) -> Result<ExitCode, ExitC
     let refuse = |failure: Failure| failure.answer(call.json);
     let id = call.arg("session");
     let days = expires(call).map_err(refuse)?.unwrap_or(DAYS);
+    let audience = Audience::chosen(call.values.value("audience")).map_err(refuse)?;
     let place = Place::chosen(call, pinned).map_err(refuse)?;
     let days = place.lasts(days).map_err(refuse)?;
     let parts = parts(call).map_err(refuse)?;
@@ -143,8 +147,8 @@ pub(super) fn share(call: &Call, pinned: Option<&str>) -> Result<ExitCode, ExitC
     };
     already(&kept::read(call).map_err(refuse)?).map_err(refuse)?;
     let key = Key::new().map_err(refuse)?;
-    let sealed = sealed(call, id, &key, &parts)?;
-    if !agreed(call, id, &sealed, &place, days).map_err(refuse)? {
+    let sealed = sealed(call, id, (&key, &audience), &parts)?;
+    if !agreed(call, id, (&sealed, &audience), &place, days).map_err(refuse)? {
         return Ok(not_shared(call));
     }
     let root = path_of(call, "root");
@@ -153,7 +157,8 @@ pub(super) fn share(call: &Call, pinned: Option<&str>) -> Result<ExitCode, ExitC
         .map_err(refuse)?;
     let at = now_iso();
     let mut share = json!({"session": id, "at": at, "expiresAt": placed.expires_at,
-        "days": days, "diff": parts.diff, "last": parts.last, "key": key.text()});
+        "days": days, "diff": parts.diff, "last": parts.last, "key": key.text(),
+        "audience": audience.name()});
     holds(&mut share, &sealed);
     for (name, value) in place.kept(&placed).as_object().into_iter().flatten() {
         share[name] = value.clone();
@@ -181,7 +186,7 @@ pub(super) fn share(call: &Call, pinned: Option<&str>) -> Result<ExitCode, ExitC
     let shared = json!({"id": link.id(), "at": at, "expiresAt": placed.expires_at});
     mark(call, id, shared);
     let how = ("Shared", &*placed.expires_at, &place);
-    Ok(said(call, id, &sealed, &link, how))
+    Ok(said(call, id, (&sealed, &audience), &link, how))
 }
 
 fn holds(share: &mut Value, sealed: &Sealed) {
@@ -208,6 +213,7 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
         );
         refuse(Failure { message, ..failure })
     })?;
+    let audience = Audience::of(&was).map_err(refuse)?;
     let place = Place::of(call, &was).map_err(refuse)?;
     let again = |message: &str| {
         let message = format!("{message}: mesa share remove {id}, then share it again");
@@ -232,8 +238,8 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
     };
     let unread = || Failure::internal("the share's key in the Keychain does not read");
     let link = link_of(&id, &was).ok_or_else(|| refuse(unread()))?;
-    let sealed = sealed(call, session, &link.key, &parts)?;
-    if !agreed(call, session, &sealed, &place, days).map_err(refuse)? {
+    let sealed = sealed(call, session, (&link.key, &audience), &parts)?;
+    if !agreed(call, session, (&sealed, &audience), &place, days).map_err(refuse)? {
         return Ok(not_shared(call));
     }
     let root = path_of(call, "root");
@@ -260,5 +266,5 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
     let shared = json!({"id": id, "at": was["at"], "expiresAt": expires_at});
     mark(call, session, shared);
     let how = ("Updated", &*expires_at, &place);
-    Ok(said(call, session, &sealed, &link, how))
+    Ok(said(call, session, (&sealed, &audience), &link, how))
 }

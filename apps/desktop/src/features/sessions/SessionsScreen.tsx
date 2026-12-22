@@ -10,6 +10,7 @@ import { OpenItemContext } from '@/features/bots/activity/openItem';
 import { useChatTabs } from '@/features/bots/activity/useChatTabs';
 import { SlackTip } from '@/features/bots/panel/connectors/slack/SlackTip';
 import { useSessionLogs } from '@/features/logs/local/useSessionLogs';
+import { companyOf } from '@/features/organization/company';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
 import { type CommandError, useRun } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
@@ -248,6 +249,7 @@ export function SessionsScreen(
           acting={acting}
           commands={commands}
           sharingOff={(row) => sharingOff(row, props.sharing, props.projects)}
+          company={companyOf(props.sharing)}
           onShared={() => void look()}
           onSend={prompt.send}
           onClose={close}

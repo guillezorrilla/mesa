@@ -99,11 +99,6 @@ fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
                 .to_owned(),
         );
     }
-    if managed.sets("sharing.audience") {
-        let what =
-            "this version makes no share at all, as it cannot seal one for the company alone";
-        said.push(format!("sharing.audience: {what}"));
-    }
     said.extend(crate::audit::status::warnings(call, managed));
     said
 }

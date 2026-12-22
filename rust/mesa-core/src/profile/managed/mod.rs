@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::output::Failure;
 
 pub use file::{Source, user_channel};
-pub(crate) use keys::WEB;
+pub(crate) use keys::{WEB, company_key};
 
 /// A Managed config that holds: what it sets over the profile, and the keys only it has. It has no
 /// `Debug`, as it holds secrets.
