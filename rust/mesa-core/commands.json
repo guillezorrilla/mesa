@@ -4750,7 +4750,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup, bot-suggestions"
+          "description": "Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup, bot-suggestions, share"
         },
         "type": {
           "type": "string",
@@ -5504,6 +5504,43 @@
       "name": "sessions continue-limited",
       "summary": "With sessions.continueAfterLimit on, type \"Continue.\" once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off",
       "example": "mesa sessions continue-limited --json"
+    },
+    {
+      "name": "share",
+      "summary": "Seal a redacted copy of a session into a file, and print the key that opens it",
+      "args": [
+        "session"
+      ],
+      "flags": {
+        "out": {
+          "type": "string",
+          "description": "The new file the sealed share goes in"
+        },
+        "no-diff": {
+          "type": "boolean",
+          "description": "Leave the session's diff out"
+        },
+        "last": {
+          "type": "string",
+          "description": "Only the newest turns, this many: what you said, each with all that followed"
+        }
+      },
+      "example": "mesa share a1b2c3d4 --out tides.share"
+    },
+    {
+      "name": "share read",
+      "summary": "Open a sealed share with its key",
+      "args": [
+        "file"
+      ],
+      "flags": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "description": "The share's key, or - to read it from stdin"
+        }
+      },
+      "example": "mesa share read tides.share --key -"
     },
     {
       "name": "show",

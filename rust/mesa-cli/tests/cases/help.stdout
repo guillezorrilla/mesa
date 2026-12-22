@@ -349,6 +349,8 @@ Commands:
   sessions model <session> [model]           Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
   sessions mode <session> <mode>             Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
   sessions continue-limited                  With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
+  share <session>                            Seal a redacted copy of a session into a file, and print the key that opens it
+  share read <file>                          Open a sealed share with its key
   show <session>                             Print one session's record, and whether it is alive
   swap <session> <agent>                     Swap a fresh session's agent in place: same session and folder, the new agent in a new window; one with a conversation hands off instead
   skills list [project]                      List effective Mesa and native provider skill sources

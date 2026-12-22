@@ -2655,7 +2655,7 @@ List meaningful decisions and vault changes, or historical receipts
 - `--limit <string>`: How many to list (default 20)
 - `--session <string>`: Only the receipts of this Mesa session id
 - `--project <string>`: Only the receipts of this project
-- `--kind <string>`: Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup, bot-suggestions
+- `--kind <string>`: Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup, bot-suggestions, share
 - `--type <string>`: Only the receipts of one type: session, skill, decision, action
 
 Example: `mesa receipts --project lantern-cove --kind decision`
@@ -3056,6 +3056,26 @@ List the app sidebar's tabs in order, whether each shows, and the style (sidebar
 - `--order <string>`: The optional tabs in this order, comma-separated (logs,reviews)
 
 Example: `mesa sidebar tabs --hide reviews`
+
+## share
+
+### `mesa share <session> [--out <string>] [--no-diff] [--last <string>]`
+
+Seal a redacted copy of a session into a file, and print the key that opens it
+
+- `--out <string>`: The new file the sealed share goes in
+- `--no-diff`: Leave the session's diff out
+- `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
+
+Example: `mesa share a1b2c3d4 --out tides.share`
+
+### `mesa share read <file> --key <string>`
+
+Open a sealed share with its key
+
+- `--key <string>` (required): The share's key, or - to read it from stdin
+
+Example: `mesa share read tides.share --key -`
 
 ## show
 

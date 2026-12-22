@@ -28,6 +28,8 @@ tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 notify = "=8.2.2"
 defuddle = { path = "../crates/defuddle" }
+flate2 = "1"
+ring = "0.17.14"
 
 [build-dependencies]
 # build.rs reads cargo metadata for the attributions; already in the lock.

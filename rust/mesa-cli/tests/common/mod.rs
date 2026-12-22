@@ -13,6 +13,8 @@
 
 pub mod bots;
 #[allow(dead_code)]
+pub mod share;
+#[allow(dead_code)]
 pub mod slack;
 
 use std::collections::BTreeMap;

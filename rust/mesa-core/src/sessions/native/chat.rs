@@ -281,15 +281,58 @@ pub fn read(call: &Call) -> Option<Result<Read, ExitCode>> {
     Some(read_chat(call))
 }
 
+/// A session's chat, oldest first: its transcript's (`history`), and with its journal folded in.
+pub(crate) struct Chat {
+    history: Vec<Value>,
+    pub messages: Vec<Value>,
+    /// Whether older messages were left out.
+    pub more: bool,
+    suggestion: Option<String>,
+    pub unavailable: Option<&'static str>,
+}
+
+fn unread(json: bool, id: &str, what: &str) -> ExitCode {
+    let message = format!("session {id}: its {what} could not be read");
+    crate::cli::output::fail(json, "internal", &message)
+}
+
+/// The newest `count` replies of session `id` and what is among them, from the last `bytes` of its
+/// transcript; `Err` when refused, printed.
+pub(crate) fn chat_of(
+    call: &Call,
+    record: &Map<String, Value>,
+    id: &str,
+    count: usize,
+    bytes: u64,
+) -> Result<Chat, ExitCode> {
+    let json = call.json;
+    let unread = |what: &str| unread(json, id, what);
+    let limit = count.saturating_add(1);
+    let read = crate::sessions::native::responses::read_last(record, id, limit, json, bytes)
+        .ok_or_else(|| unread("transcript"))??;
+    let (mut messages, more) = chat_messages(&read, count).ok_or_else(|| unread("chat"))?;
+    messages.reverse();
+    let history = messages.clone();
+    let mut suggestion = None;
+    if record.get("view") == Some(&json!("structured")) {
+        (messages, suggestion) = crate::sessions::host::live_chat::fold(call, record, id, messages)
+            .ok_or_else(|| unread("journal"))??;
+    }
+    Ok(Chat {
+        history,
+        messages,
+        more: more || (count == usize::MAX && read.truncated),
+        suggestion,
+        unavailable: read.unavailable,
+    })
+}
+
 /// `read` with every answer printed: core's refusal, or an internal error naming what of the
 /// session's transcript or journal did not read.
 fn read_chat(call: &Call) -> Result<Read, ExitCode> {
     let json = call.json;
     let id = call.arg("session");
-    let unread = |what: &str| {
-        let message = format!("session {id}: its {what} could not be read");
-        crate::cli::output::fail(json, "internal", &message)
-    };
+    let unread = |what: &str| unread(json, id, what);
     let count = match call.values.value("count") {
         // wholeNumber: a safe integer of digits.
         Some(value) => match crate::sessions::record::lookups::whole(value) {
@@ -306,19 +349,15 @@ fn read_chat(call: &Call) -> Result<Read, ExitCode> {
         let failure = crate::cli::commands::unreadable(Path::new(&sessions), id);
         return Err(failure.answer(json));
     };
-    let read = crate::sessions::native::responses::read(&record, id, count.saturating_add(1), json)
-        .ok_or_else(|| unread("transcript"))??;
-    let (mut messages, more) = chat_messages(&read, count).ok_or_else(|| unread("chat"))?;
-    messages.reverse();
-    let history = messages.clone();
-    let mut suggestion = None;
-    if record.get("view") == Some(&json!("structured")) {
-        (messages, suggestion) =
-            crate::sessions::host::live_chat::fold(call, &record, id, messages)
-                .ok_or_else(|| unread("journal"))??;
-    }
+    let Chat {
+        history,
+        messages,
+        more,
+        suggestion,
+        unavailable,
+    } = chat_of(call, &record, id, count, crate::agents::turns::TAIL)?;
     let mut data = json!({"messages": messages, "count": messages.len(), "more": more});
-    if let Some(why) = read.unavailable {
+    if let Some(why) = unavailable {
         data["unavailable"] = json!(why);
     }
     if let Some(suggestion) = suggestion {

@@ -56,6 +56,21 @@ pub fn secret(text: &str) -> Option<&'static str> {
         .map(|(n, _)| *n)
 }
 
+/// `text` with every match of SECRET_PATTERNS as `with`.
+pub fn without_secrets(text: &str, with: &str) -> String {
+    thread_local! {
+        static COMPILED: Vec<crate::shared::js_regex::JsRegex> = SECRETS
+            .iter()
+            .map(|(_, source)| crate::shared::js_regex::JsRegex::new(source, ""))
+            .collect();
+    }
+    COMPILED.with(|all| {
+        all.iter().fold(text.to_owned(), |text, re| {
+            re.replace_all(&text, |_| with.to_owned())
+        })
+    })
+}
+
 /// `firstMatch(text, DESTRUCTIVE_PATTERNS)`.
 pub fn destructive_command(text: &str) -> Option<&'static str> {
     destructive()

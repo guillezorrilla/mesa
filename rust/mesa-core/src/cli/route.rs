@@ -18,7 +18,7 @@ pub fn dispatch(command: &str) -> Option<ExitCode> {
         | "open" | "phone" | "pr-events" | "register" | "reports" | "rewind" | "run" | "search"
         | "sidebar" | "statusline" | "type" | "update" | "usage" | "view" | "windows"
         | "worker" | "chat" | "awake" | "sleep" | "wait" | "init" | "attach" | "serve"
-        | "feedback" | "host" | "bots" | "advisor" | "slack" => {
+        | "feedback" | "host" | "bots" | "advisor" | "slack" | "share" => {
             Some(crate::cli::commands::run(command))
         }
         "about" | "whats-new" => Some(crate::release::about::run(command)),

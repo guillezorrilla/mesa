@@ -14,7 +14,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
 use crate::shared::schema::js_trim;
 
-const MAX_TEXT: usize = 64 << 10;
+pub(crate) const MAX_TEXT: usize = 64 << 10;
 const MAX_RESPONSES: usize = 30;
 const MAX_PASSAGE: usize = 8 << 10;
 const MAX_COMMENT: usize = 4 << 10;
@@ -114,6 +114,17 @@ pub fn read(
     limit: usize,
     json: bool,
 ) -> Option<Result<Responses, ExitCode>> {
+    read_last(r, id, limit, json, crate::agents::turns::TAIL)
+}
+
+/// `read` over the last `bytes` of the transcript.
+pub fn read_last(
+    r: &Map<String, Value>,
+    id: &str,
+    limit: usize,
+    json: bool,
+    bytes: u64,
+) -> Option<Result<Responses, ExitCode>> {
     let agent = r.get("agent").and_then(Value::as_str);
     if r.get("kind") != Some(&json!("interactive")) || agent == Some("terminal") {
         let message = format!("session {id} has no interactive agent responses");
@@ -154,7 +165,7 @@ pub fn read(
     else {
         return none("Native transcript is not available");
     };
-    let turns = crate::agents::turns::read(&file, agent)?;
+    let turns = crate::agents::turns::read_last(&file, agent, bytes)?;
     let (messages, placed) = (&turns.messages, &turns.steps);
     let mut rows = Vec::new();
     let mut said = Vec::new();

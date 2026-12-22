@@ -11,6 +11,7 @@ pub mod native;
 pub mod ops;
 pub mod record;
 pub mod run;
+pub mod share;
 pub mod show;
 pub mod start;
 pub mod wait;

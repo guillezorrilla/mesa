@@ -6,6 +6,9 @@ pub const FENCE: &str = "untrusted-github-text";
 /// The code fence the words of a Slack ask are quoted in.
 pub const SLACK_FENCE: &str = "untrusted-slack-text";
 
+/// The code fence another person's shared session is quoted in.
+pub const SHARED_FENCE: &str = "untrusted-shared-text";
+
 /// `text` up to its first block of Slack words, which no log keeps (ADR-0040).
 pub fn before_slack(text: &str) -> &str {
     text.find(&format!("```{SLACK_FENCE}"))
