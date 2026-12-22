@@ -15,7 +15,7 @@
   &nbsp;&middot;&nbsp;
   <a href="https://forms.gle/NT6UXQe61MiSM7P26">iPhone beta</a>
   &nbsp;&middot;&nbsp;
-  <a href="https://mesa-hq.pages.dev">Website</a>
+  <a href="https://mesaai.dev">Website</a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start">Quick start</a>
 </p>
