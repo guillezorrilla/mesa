@@ -2,13 +2,13 @@
 
 pub(crate) mod bucket;
 mod bundle;
+mod check;
 mod clean;
 pub mod command;
 pub(crate) mod kept;
 pub(crate) mod link;
 mod markdown;
 pub(crate) mod own;
-mod own_test;
 mod place;
 mod publish;
 mod reader;

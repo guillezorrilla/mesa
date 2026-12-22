@@ -93,6 +93,12 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
             "has a conversation, which {to} cannot carry on: mesa handoff {id} --agent {to} --note <file>"
         ));
     }
+    if crate::sessions::share::start::told(call, &found).is_some()
+        && let Some(why) = crate::sessions::show::untold(to, Path::new(&ctx.home), &ctx.me)
+    {
+        let message = format!("{to} would not be told of the share this session is from. {why}");
+        return Err(fail(json, "agent_unavailable", &message));
+    }
     let project = text("project").unwrap_or_default().to_owned();
     let dir = crate::sessions::start::launch::project_dir(call, &project)
         .ok_or_else(|| lost(json, id, "its project does not read"))?

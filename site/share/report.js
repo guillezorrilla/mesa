@@ -3,7 +3,7 @@ import { el } from './dom.js';
 import { REPORTS } from './link.js';
 
 /** `text/plain` keeps it a request a page may send without asking first. */
-export const report = (id) =>
+const report = (id) =>
   fetch(REPORTS, {
     method: 'POST',
     headers: { 'content-type': 'text/plain' },

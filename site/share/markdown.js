@@ -11,7 +11,9 @@ function link(label, to) {
   if (!url) return [label === to ? label : `${label} (${to})`];
   const props = { href: url.href, rel: 'noopener noreferrer nofollow', target: '_blank' };
   const drawn = el('a', props, label || to);
-  return label.startsWith(url.origin) ? [drawn] : [drawn, ` (${url.host})`];
+  // A label that names another place says where it really goes.
+  const same = URL.canParse(label) && new URL(label).origin === url.origin;
+  return same ? [drawn] : [drawn, ` (${url.host})`];
 }
 
 /** One paragraph's text with its code, bold and links. */

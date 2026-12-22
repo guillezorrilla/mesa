@@ -126,25 +126,29 @@ impl Theirs {
     }
 }
 
-/// What `mesa share read --summary` adds for this Mac: the projects here that are the shared one, and
-/// whether the changes fit the first of them, as a new worktree of it starts.
+/// The files of `patch` that are different in `project`, as a new worktree of it starts; `Err` when the
+/// patch may not go in at all.
 /// shortcut: before that worktree's fetch, so newer commits on origin can still refuse the patch.
+pub(super) fn misfits(call: &Call, project: &str, patch: &str) -> Result<Vec<String>, String> {
+    let config = crate::profile::config::opened(call).map_err(|f| f.message)?;
+    let start = crate::worktrees::create::start_of(call, &config, project);
+    let (repo, commit) = start.map_err(|f| f.message)?;
+    let files = crate::worktrees::patch::misfits(&repo, &commit, patch)?;
+    Ok(files.iter().filter_map(|f| short(f, 200)).collect())
+}
+
+/// What `mesa share read --summary` adds for this Mac: the projects here that are the shared one, and
+/// whether the changes fit the first of them.
 pub(super) fn summary(call: &Call, bundle: &Value) -> Result<Value, Failure> {
     let theirs = theirs(call, bundle)?;
     let patch = bundle["diff"]["patch"].as_str().unwrap_or_default();
     let first = theirs.matches.first().filter(|_| !patch.is_empty());
-    let fits = first.map(|project| {
-        let config = crate::profile::config::opened(call).map_err(|f| f.message)?;
-        let start = crate::worktrees::create::start_of(call, &config, project);
-        let (repo, commit) = start.map_err(|f| f.message)?;
-        crate::worktrees::patch::misfits(&repo, &commit, patch)
-    });
+    let fits = first.map(|project| misfits(call, project, patch));
     let (misfits, unfit) = match fits {
         Some(Ok(files)) => (files, None),
         Some(Err(why)) => (Vec::new(), short(&why, 300)),
         None => (Vec::new(), None),
     };
-    let misfits: Vec<String> = misfits.iter().filter_map(|f| short(f, 200)).collect();
     Ok(
         json!({"repository": theirs.repository, "matches": theirs.matches, "misfits": misfits, "unfit": unfit}),
     )

@@ -4,12 +4,20 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::bucket::{Bucket, MAX_DAYS, To};
+use super::bucket::{Bucket, MAX_DAYS};
 use super::link::{Address, At};
 use super::sigv4::Keys;
 use super::store::{self, with_file};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+
+/// What a request to a store is for, which its refusals depend on.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum To {
+    Send,
+    Open,
+    Remove,
+}
 
 pub(super) enum Place {
     /// The Broker's address.
@@ -61,7 +69,7 @@ impl Place {
 
     /// Where `share`, one of this Mac's, is.
     pub(super) fn of(call: &Call, share: &Value) -> Result<Place, Failure> {
-        if share["bucket"].is_null() {
+        if !super::kept::is_own(share) {
             let store = share["store"].as_str().unwrap_or_default();
             return Ok(Place::Mesa(store.to_owned()));
         }
@@ -71,7 +79,7 @@ impl Place {
         // The key goes to the bucket it was given for and no other.
         if !bucket.beside(&now) {
             let message = format!(
-                "this share is in {}, and your store is now {}: set the first again to change it, or delete the file there yourself",
+                "this share is in {}, and your store is now {}: set the first again to change it, or remove it once its link has ended and delete the file there yourself",
                 bucket.shown(),
                 now.shown()
             );

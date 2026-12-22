@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::link::{At, is_id};
-use super::place::Placed;
+use super::place::{Placed, To};
 use super::seal::SEALED_MAX;
 use crate::cli::output::Failure;
 use crate::shared::http::{Binary, binary};
@@ -14,14 +14,6 @@ use crate::shared::schema::{S, obj, parse};
 
 const SECONDS: u64 = 60;
 const OTHERWISE: &str = "seal it into a file with --out <file>";
-
-/// What a request is for, which its refusals depend on.
-#[derive(Clone, Copy, PartialEq)]
-enum To {
-    Send,
-    Open,
-    Remove,
-}
 
 /// One request to `store`, the Broker's address, that ended well: its body.
 fn call(

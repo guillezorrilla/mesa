@@ -5,7 +5,8 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::link::{Address, SIGNED_MAX, is_host};
+use super::link::{Address, SIGNED_MAX, SITE, is_host};
+use super::place::To;
 use super::seal::SEALED_MAX;
 use super::sigv4::{self, Keys};
 use crate::cli::output::Failure;
@@ -61,21 +62,12 @@ pub(crate) fn is_prefix(text: &str) -> bool {
             .is_some_and(|t| t.split('/').all(folder))
 }
 
-/// What a signed request is for, which its refusals depend on.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum To {
-    Send,
-    Open,
-    Remove,
-}
-
-impl To {
-    fn method(self) -> &'static str {
-        match self {
-            To::Send => "PUT",
-            To::Open => "GET",
-            To::Remove => "DELETE",
-        }
+/// The verb a bucket takes for `to`.
+fn verb(to: To) -> &'static str {
+    match to {
+        To::Send => "PUT",
+        To::Open => "GET",
+        To::Remove => "DELETE",
     }
 }
 
@@ -132,7 +124,7 @@ impl Bucket {
             .collect();
         let path = format!("/{}/{}{id}", self.name, self.prefix);
         let at = (&*at, seconds);
-        sigv4::signed(to.method(), (&self.host, &path), &self.region, keys, at)
+        sigv4::signed(verb(to), (&self.host, &path), &self.region, keys, at)
     }
 
     /// Object `id`'s address for anyone with it, for `days` from now, and when it ends.
@@ -160,7 +152,7 @@ impl Bucket {
         file: Option<&Path>,
     ) -> Result<(), Failure> {
         let url = self.signed(keys, to, id, (now_ms(), BRIEFLY));
-        let answer = asked(to.method(), &url, &self.host, file)?;
+        let answer = asked(verb(to), &url, &self.host, file)?;
         match answer.status {
             200..300 => Ok(()),
             404 if to == To::Remove && code(&answer) != "NoSuchBucket" => Ok(()),
@@ -171,17 +163,14 @@ impl Bucket {
     /// The rule that lets Mesa's page read this bucket, as its provider takes it.
     pub(super) fn cors_rule(&self) -> String {
         let rule = match self.gcs {
-            true => json!([{"origin": [VIEWER], "method": ["GET"],
+            true => json!([{"origin": [SITE], "method": ["GET"],
                 "responseHeader": ["Content-Type"], "maxAgeSeconds": 3600}]),
-            false => json!([{"AllowedOrigins": [VIEWER], "AllowedMethods": ["GET"],
+            false => json!([{"AllowedOrigins": [SITE], "AllowedMethods": ["GET"],
                 "AllowedHeaders": [], "MaxAgeSeconds": 3600}]),
         };
         serde_json::to_string_pretty(&rule).unwrap_or_default()
     }
 }
-
-/// The site whose page reads a share in a browser.
-pub(super) const VIEWER: &str = "https://mesa-hq.pages.dev";
 
 /// One request to `host`, answered whatever its status.
 pub(super) fn asked(
@@ -196,7 +185,7 @@ pub(super) fn asked(
             ("content-type", "application/octet-stream"),
             ("cache-control", "no-store"),
         ],
-        None => vec![("origin", VIEWER)],
+        None => vec![("origin", SITE)],
     };
     binary(method, url, &headers, file, SEALED_MAX, SECONDS).ok_or_else(|| {
         let message = format!("cannot reach {host}: check its address and the network");

@@ -10,6 +10,8 @@ use super::seal::Key;
 use crate::shared::base64url;
 use crate::shared::js_regex::JsRegex;
 
+/// The site whose page reads a share in a browser: the start of `PAGE` and `OWN_PAGE`.
+pub(super) const SITE: &str = "https://mesa-hq.pages.dev";
 const PAGE: &str = "https://mesa-hq.pages.dev/s/";
 const APP: &str = "mesa://share/";
 const OWN_PAGE: &str = "https://mesa-hq.pages.dev/b#";
@@ -33,15 +35,7 @@ pub(crate) struct Address {
 /// person can judge.
 pub(super) fn is_host(host: &str) -> bool {
     let (name, port) = host.split_once(':').unwrap_or((host, "1"));
-    let label = |l: &str| {
-        !l.is_empty()
-            && l.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    };
-    let last = name.rsplit('.').next().unwrap_or_default();
-    name.contains('.')
-        && name.split('.').all(label)
-        && !last.bytes().all(|b| b.is_ascii_digit())
+    crate::git::remote::is_host(name)
         && !port.starts_with('0')
         && port.bytes().all(|b| b.is_ascii_digit())
         && port.parse::<u16>().is_ok()
@@ -223,6 +217,7 @@ mod tests {
             address("http://s3.cove.example/b", day, week),
             address("https://127.0.0.1/b", day, week),
             address("https://localhost/b", day, week),
+            address("https://-s3.cove.example/b", day, week),
             address("https://S3.cove.example/b", day, week),
             address("https://ada@s3.cove.example/b", day, week),
             address("https://s3.cove.example:99999/b", day, week),

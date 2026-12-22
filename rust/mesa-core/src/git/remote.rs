@@ -13,7 +13,7 @@ pub fn ssh_host(alias: &str) -> Option<String> {
 }
 
 /// `git.example.com`: a public-looking DNS name, no number, port or user.
-fn host_ok(host: &str) -> bool {
+pub fn is_host(host: &str) -> bool {
     let label = |l: &str| {
         !l.is_empty()
             && !l.starts_with('-')
@@ -70,7 +70,7 @@ pub fn address_of(remote: &str) -> Option<String> {
     let path = path.trim_matches('/');
     let path = path.strip_suffix(".git").unwrap_or(path);
     let parts: Vec<&str> = path.split('/').collect();
-    let whole = host_ok(host) && parts.len() >= 2 && parts.iter().all(|part| part_ok(part));
+    let whole = is_host(host) && parts.len() >= 2 && parts.iter().all(|part| part_ok(part));
     let address = format!("{host}/{path}");
     (whole && address.len() <= 300).then_some(address)
 }

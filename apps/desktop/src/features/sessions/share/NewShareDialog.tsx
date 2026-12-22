@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
+import { Stat } from '@/components/Stat';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -17,7 +18,6 @@ import { Switch } from '@/components/ui/switch';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import type { ShareChoice } from '@/lib/client/share';
 import { type CommandError, useCall, useCommand } from '@/lib/useCommand';
-import { LineCounts } from './LineCounts';
 import { ShareFact } from './ShareFact';
 import { day, shareError } from './shareWords';
 import { useSharePreview } from './useSharePreview';
@@ -138,7 +138,7 @@ export function NewShareDialog(props: {
               'This session has no diff to read'
             ) : withDiff ? (
               <>
-                {counted(withDiff.files, 'file')} <LineCounts {...withDiff} />
+                {counted(withDiff.files, 'file')} <Stat {...withDiff} />
               </>
             ) : (
               '...'

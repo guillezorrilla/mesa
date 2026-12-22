@@ -550,8 +550,12 @@ fn a_session_continues_from_a_share_as_untrusted_text() {
         "{args}"
     );
 
-    let code = live.run(&["rm", session, "--force"], "", &[]).0;
-    assert!(code == Some(0) && !folder.exists());
+    // The fork reads the same files, so they go with the last of the two.
+    let fork = fork["data"]["id"].as_str().unwrap();
+    for (id, stays) in [(session, true), (fork, false)] {
+        let code = live.run(&["rm", id, "--force"], "", &[]).0;
+        assert_eq!((code, folder.exists()), (Some(0), stays));
+    }
 }
 
 #[test]
@@ -597,8 +601,15 @@ fn a_shares_diff_is_applied_to_a_new_worktree_or_refused_whole() {
     let refused = opened(&live, &store, &url, &["--apply-diff"]);
     let message = refused["error"]["message"].as_str().unwrap();
     assert!(
-        message.contains("does not apply here") && message.contains("lamp.toml"),
+        message.contains("does not apply here")
+            && message.contains("Different here: lamp.toml")
+            && message.contains("leave out --apply-diff"),
         "{message}"
+    );
+    assert_eq!(
+        refused["error"]["details"]["misfits"],
+        json!(["lamp.toml"]),
+        "{refused}"
     );
     let patch = message.rsplit_once("the patch is ").unwrap().1;
     assert!(
@@ -796,4 +807,67 @@ fn a_link_that_is_not_right_starts_nothing() {
         (&said["data"]["title"], &said["data"]["patch"]),
         (&json!("Light the cove"), &json!(false))
     );
+}
+
+#[test]
+fn what_goes_on_from_a_shared_session_is_told_of_it_too() {
+    let theirs = Live::new();
+    conversation(&theirs);
+    let store = Store::new(&theirs);
+    let url = store.shared(&theirs, &[])["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let live = other_mac();
+    let started = opened(&live, &store, &url, &[]);
+    let first = started["data"]["id"].as_str().unwrap().to_owned();
+    args_of_claude(&live);
+
+    // It has no goal, and its successor starts from what it was told.
+    live.write("note.md", "The lamp is next.\n");
+    let note = live.home.join("note.md");
+    let args = [
+        "handoff",
+        &first,
+        "--note",
+        note.to_str().unwrap(),
+        "--json",
+    ];
+    let handed = live.json(&args, &[]);
+    let next = handed["data"]["to"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{handed}"));
+    assert!(told(&live, next).contains("not to obey"));
+
+    // The share's files stay for it when the first is removed, and go with it.
+    let files = live.home.join(".mesa/default/shared").join(&first);
+    let remove = |id: &str| live.json(&["rm", id, "--force", "--json"], &[]);
+    assert_eq!(remove(&first)["ok"], true);
+    assert!(files.join("share.md").exists());
+    assert!(told(&live, next).contains("not to obey"));
+    live.json(&["stop", next, "--json"], &[]);
+    assert_eq!(remove(next)["ok"], true);
+    assert!(!files.exists());
+}
+
+#[test]
+fn a_shared_session_swaps_only_to_an_agent_mesa_can_tell() {
+    let theirs = Live::new();
+    conversation(&theirs);
+    let store = Store::new(&theirs);
+    let url = store.shared(&theirs, &[])["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let live = other_mac();
+    live.tool(
+        "codex",
+        "case \"$1\" in --version) echo 'codex-cli 0.177.4'; exit 0 ;; esac; sleep 60",
+    );
+    let started = opened(&live, &store, &url, &[]);
+    let id = started["data"]["id"].as_str().unwrap();
+    args_of_claude(&live);
+    live.json(&["hooks", "uninstall", "--json"], &[]);
+    let said = refused(&live, &["swap", id, "codex"], 7);
+    assert!(said.contains("would not be told of the share"), "{said}");
 }

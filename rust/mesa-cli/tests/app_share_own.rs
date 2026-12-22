@@ -226,6 +226,19 @@ fn a_share_whose_link_ended_stays_to_be_removed_from_the_bucket() {
     let record = live.read(&format!(".mesa/default/sessions/{ID}.json"));
     assert!(record.contains(again["data"]["id"].as_str().unwrap()));
     assert_eq!(s3.state.lock().unwrap().objects.len(), 1);
+
+    // One whose bucket is no longer set leaves the list once it ended, and says what stays.
+    let kept = live.read("keychain/mesa.default.shares.shares");
+    let until = again["data"]["expiresAt"].as_str().unwrap();
+    live.write(
+        "keychain/mesa.default.shares.shares",
+        &kept.replace(until, "2026-01-02T00:00:00.000Z"),
+    );
+    s3.set(&live, "lantern-two", ACCESS);
+    let id = again["data"]["id"].as_str().unwrap();
+    let removed = s3.say(&live, &["share", "remove", id], "");
+    assert_eq!(removed["data"]["left"], true, "{removed}");
+    assert_eq!(s3.say(&live, &["share", "list"], "")["data"], json!([]));
 }
 
 #[test]

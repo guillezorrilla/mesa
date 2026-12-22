@@ -289,8 +289,12 @@ pub(super) fn remove(call: &Call) -> Result<ExitCode, ExitCode> {
     person_only("mesa share remove").map_err(refuse)?;
     let (id, was) = known(call, call.arg("share")).map_err(refuse)?;
     let (session, store) = (text(&was, "session"), text(&was, "store"));
-    let place = Place::of(call, &was).map_err(refuse)?;
-    place.remove(&id, was["owner"].as_str()).map_err(refuse)?;
+    let gone = Place::of(call, &was).and_then(|place| place.remove(&id, was["owner"].as_str()));
+    // A bucket no longer set, or gone, would keep an ended share in the list for good.
+    let left = gone.is_err() && kept::is_own(&was) && kept::ended(&was);
+    if !left {
+        gone.map_err(refuse)?;
+    }
     forget(call, &id, session).map_err(refuse)?;
     let sessions = path_of(call, "sessions");
     let action = Action {
@@ -303,8 +307,12 @@ pub(super) fn remove(call: &Call) -> Result<ExitCode, ExitCode> {
         outputs: json!({"removed": id, "to": {"store": store, "id": id}}),
         ..Action::default()
     };
-    let data = json!({"id": id, "session": session, "removed": true});
-    let text = format!("Removed the share of session {session}: its link opens nothing now.");
+    let data = json!({"id": id, "session": session, "removed": true, "left": left});
+    let mut text = format!("Removed the share of session {session}: its link opens nothing now.");
+    if left {
+        text +=
+            &format!(" Its file could not be deleted: if {store} still exists, delete {id} there.");
+    }
     Ok(recorded(
         call.json,
         data,
@@ -339,7 +347,7 @@ pub(super) fn list(call: &Call) -> Result<ExitCode, ExitCode> {
         for key in facts.into_iter().chain(HOLDS) {
             row.insert(key.to_owned(), share[key].clone());
         }
-        row.insert("own".to_owned(), json!(!share["bucket"].is_null()));
+        row.insert("own".to_owned(), json!(kept::is_own(share)));
         row.insert("ended".to_owned(), json!(kept::ended(share)));
         let session = Value::Object(get(sessions, text(share, "session")).unwrap_or_default());
         let project = session["project"].as_str().map(project_label);

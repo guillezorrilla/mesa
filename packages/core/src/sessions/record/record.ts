@@ -357,6 +357,8 @@ const SessionRecordFields = z.strictObject({
   shared: z.strictObject({ id: z.string(), at: z.string(), expiresAt: z.string() }).optional(),
   /** The id of the share it started from; the share's key is kept nowhere. */
   fromShare: z.string().optional(),
+  /** The session whose folder holds that share's files: this one, or the one it goes on from. */
+  shareFiles: z.string().optional(),
 });
 
 export type SessionRecord = z.infer<typeof SessionRecordFields>;

@@ -97,7 +97,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "session {id} never ran ({state}): no work to hand off"
         ));
     }
-    let Some(goal) = text("goal").filter(|g| !g.is_empty()).map(str::to_owned) else {
+    let goal = text("goal").filter(|g| !g.is_empty()).map(str::to_owned);
+    // One continued from a share has no goal: its successor starts from what it was told.
+    let Some(goal) = goal.or_else(|| crate::sessions::share::start::told(call, &from)) else {
         return refuse(format!(
             "session {id} has no goal for a successor to start from; open one with mesa open --goal"
         ));

@@ -25,7 +25,7 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     match call.name.as_str() {
         "share store set" => set(call),
         "share store use" => choose(call),
-        "share store test" => super::own_test::answer(call),
+        "share store test" => super::check::answer(call),
         _ => {
             let config = crate::profile::config::opened(call)?;
             said(call, &config, None)
@@ -190,12 +190,4 @@ fn choose(call: &Call) -> Result<ExitCode, Failure> {
     }
     let config = put(call, "sharing.store", Some(json!(store)))?;
     said(call, &config, None)
-}
-
-/// The key under profile `to`'s name too, for a rename.
-pub(crate) fn copy(from: &str, to: &str) -> Result<(), String> {
-    match keychain::answered(keychain::get(&service(from), ACCOUNT))? {
-        Some(kept) => keychain::answered(keychain::set(&service(to), ACCOUNT, &kept)),
-        None => Ok(()),
-    }
 }

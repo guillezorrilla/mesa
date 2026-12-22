@@ -5,7 +5,9 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::bucket::{Bucket, To, VIEWER, asked};
+use super::bucket::{Bucket, asked};
+use super::link::SITE;
+use super::place::To;
 use super::sigv4::Keys;
 use super::store::with_file;
 use crate::cli::dispatch::Call;
@@ -34,7 +36,7 @@ fn checks(bucket: &Bucket, keys: &Keys, root: &std::path::Path) -> Result<Vec<Ch
     let (read, page) = match read {
         Ok(answer) if answer.status == 200 && answer.body == TIDES => {
             let allowed = answer.header("access-control-allow-origin");
-            let page = matches!(allowed.as_deref(), Some("*" | VIEWER)).then_some(());
+            let page = matches!(allowed.as_deref(), Some("*" | SITE)).then_some(());
             let message = "the bucket does not let Mesa's page read it: add the CORS rule below";
             (Ok(()), page.ok_or_else(|| bad("cors", message.to_owned())))
         }

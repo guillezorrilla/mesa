@@ -4,6 +4,7 @@ import { Check, Copy, RefreshCw, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { FactList } from '@/components/FactList';
 import { Muted } from '@/components/Muted';
+import { Stat } from '@/components/Stat';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,7 +16,6 @@ import {
 } from '@/components/ui/dialog';
 import { usePlatform } from '@/lib/MesaRoot';
 import { useCall } from '@/lib/useCommand';
-import { LineCounts } from './LineCounts';
 import { day, shareError, until } from './shareWords';
 import { previewOf } from './useSharePreview';
 
@@ -172,7 +172,7 @@ function Contains({ share }: { share: ShareRow }) {
       {share.files > 0 && (
         <>
           {' '}
-          <LineCounts {...share} />
+          <Stat {...share} />
         </>
       )}
       , {formatBytes(share.bytes)}

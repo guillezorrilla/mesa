@@ -156,6 +156,7 @@ test('a hostile share is drawn as text: no element of its own, no image, no scri
     `\`\`\`${evil}\n${evil}\n\`\`\``,
     '![x](https://evil.example/pixel.png) [run](javascript:alert(1)) [data](data:text/html,x)',
     '[https://mesa-hq.pages.dev](https://evil.example/login)',
+    '[https://git.example.com/a](https://git.example.co)',
   ];
   page.append(...markdown(every.join('\n\n')));
   const patch = `diff --git a/x b/x\n--- a/x\n+++ b/${evil}\n@@ -1 +1 @@\n+${evil}\n`;
@@ -167,6 +168,7 @@ test('a hostile share is drawn as text: no element of its own, no image, no scri
   expect(links.every((href) => href.startsWith('https://'))).toBe(true);
   // A link that shows another address says where it goes.
   expect(page.textContent).toContain('https://mesa-hq.pages.dev (evil.example)');
+  expect(page.textContent).toContain('https://git.example.com/a (git.example.co)');
   expect(page.textContent).toContain(evil);
 });
 

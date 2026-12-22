@@ -26,6 +26,11 @@ pub(super) fn ended(share: &Value) -> bool {
     share["expiresAt"].as_str().is_none_or(|at| at <= &*now)
 }
 
+/// Whether `share` is in the person's own bucket.
+pub(super) fn is_own(share: &Value) -> bool {
+    !share["bucket"].is_null()
+}
+
 /// Every share kept. Mesa's store deletes what expired; in the person's bucket the file stays until
 /// they remove it, so it is kept here too.
 pub(super) fn read(call: &Call) -> Result<Shares, Failure> {
@@ -36,7 +41,7 @@ pub(super) fn read(call: &Call) -> Result<Shares, Failure> {
     let mut kept = kept.ok_or_else(|| {
         Failure::internal("the Keychain item with this profile's shares does not read")
     })?;
-    kept.retain(|_, share| !share["bucket"].is_null() || !ended(share));
+    kept.retain(|_, share| is_own(share) || !ended(share));
     Ok(kept)
 }
 
@@ -70,10 +75,12 @@ pub(super) fn find<'a>(kept: &'a Shares, named: &str) -> Option<(&'a String, &'a
     found.find(|(_, share)| !ended(share)).or(first)
 }
 
-/// The item under profile `to`'s name too, for a rename.
+/// The shares and the bucket's key under profile `to`'s name too, for a rename.
 pub(crate) fn copy(from: &str, to: &str) -> Result<(), String> {
-    match keychain::answered(keychain::get(&service(from), ACCOUNT))? {
-        Some(kept) => keychain::answered(keychain::set(&service(to), ACCOUNT, &kept)),
-        None => Ok(()),
+    for account in [ACCOUNT, super::own::ACCOUNT] {
+        if let Some(kept) = keychain::answered(keychain::get(&service(from), account))? {
+            keychain::answered(keychain::set(&service(to), account, &kept))?;
+        }
     }
+    Ok(())
 }

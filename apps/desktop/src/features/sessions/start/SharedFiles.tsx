@@ -3,8 +3,8 @@ import { counted } from '@mesa/core/browser';
 import { FileDiff } from 'lucide-react';
 import { CappedList } from '@/components/CappedList';
 import { CutStartText } from '@/components/CutStartText';
+import { Stat } from '@/components/Stat';
 import { cn } from '@/lib/utils';
-import { LineCounts } from '../share/LineCounts';
 import { ShareFact } from '../share/ShareFact';
 
 /** The files a share changed, another person's words; those of `misfits` are different here. */
@@ -20,7 +20,7 @@ export function SharedFiles(props: { files: SharedSummary['files']; misfits: str
         <>
           {counted(files.length, 'file')} changed{' '}
           <span className="ml-1 text-xs">
-            <LineCounts added={sum('added')} removed={sum('removed')} />
+            <Stat added={sum('added')} removed={sum('removed')} />
           </span>
         </>
       }
@@ -47,7 +47,7 @@ export function SharedFiles(props: { files: SharedSummary['files']; misfits: str
               ) : file.leftOut ? (
                 <span className="shrink-0 text-muted-foreground">not in the share</span>
               ) : (
-                <LineCounts {...file} />
+                <Stat {...file} />
               )}
             </li>
           );

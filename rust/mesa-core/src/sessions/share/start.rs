@@ -18,6 +18,9 @@ use crate::shared::state::written;
 const ID: &str = "xxxxxxxx";
 /// What the agent is told of the share as its session starts, beside the share's own files.
 const TOLD: &str = "told.txt";
+/// The record's field with the id of the session whose folder holds the share's files: its own, or
+/// that of the session it was forked, resumed or handed off from.
+const FILES: &str = "shareFiles";
 
 /// A share a session starts from.
 #[derive(Clone)]
@@ -181,14 +184,7 @@ impl Shared {
         if !self.patch.is_empty() {
             written(&at.join("share.patch"), self.patch.as_bytes(), 0o600).ok()?;
         }
-        let mut told = self.told(&at);
-        if record.get("agent").is_some_and(|agent| agent == "codex") {
-            told = format!(
-                "{told}\n{}",
-                crate::agents::permission_modes::CODEX_SANDBOX_NOTE
-            );
-        }
-        written(&at.join(TOLD), told.as_bytes(), 0o600).ok()?;
+        written(&at.join(TOLD), self.told(&at).as_bytes(), 0o600).ok()?;
         let named = |at: &Path| format!("{}/share", at.display());
         let goal = record.get("goal").and_then(Value::as_str);
         let goal = goal.map(|g| g.replace(&named(&self.folder.join(ID)), &named(&at)));
@@ -196,6 +192,7 @@ impl Shared {
             if let Some(goal) = goal {
                 r.insert("goal".into(), json!(goal));
             }
+            r.insert(FILES.into(), json!(id));
             if self.project == GENERAL_PROJECT {
                 r.insert("cwd".into(), json!(at));
             }
@@ -215,17 +212,63 @@ impl Shared {
         Some(at.join("share.patch"))
     }
 
+    /// `message`, why its diff was refused, with the files that are different here and the way on.
+    pub(crate) fn unfit(&self, call: &Call, message: &str, left: &str) -> Failure {
+        let misfits = super::reader::misfits(call, &self.project, &self.patch).unwrap_or_default();
+        let named = match misfits.is_empty() {
+            true => String::new(),
+            false => format!(". Different here: {}", misfits.join(", ")),
+        };
+        let mut details = self.data.clone();
+        details["reason"] = json!("does_not_fit");
+        details["misfits"] = json!(misfits);
+        Failure::usage(format!(
+            "{message}{named}. To start without its changes, leave out --apply-diff{left}"
+        ))
+        .with(details)
+    }
+
     pub(crate) fn patch(&self) -> Option<String> {
         self.apply.then(|| self.patch.clone())
     }
 }
 
-/// What the agent of session `id` is told as it starts, when it started from a share.
-pub(crate) fn told(call: &Call, id: &str) -> Option<String> {
-    std::fs::read_to_string(folder(call).join(id).join(TOLD)).ok()
+/// What a session started from the one of `record` (a fork, a resume, a handoff) keeps of its share.
+pub(crate) fn carried(record: &Map<String, Value>) -> Map<String, Value> {
+    let keys = ["fromShare", FILES].into_iter();
+    keys.filter_map(|key| Some((key.to_owned(), record.get(key)?.clone())))
+        .collect()
 }
 
-/// The files of session `id`, removed with it.
-pub(crate) fn forget(call: &Call, id: &str) {
-    let _ = std::fs::remove_dir_all(folder(call).join(id));
+/// The folder of the share's files that the session of `record` reads, when it has one.
+fn files_of(call: &Call, record: &Map<String, Value>) -> Option<PathBuf> {
+    let id = record.get(FILES)?.as_str()?;
+    crate::profile::context::is_session_id(id).then(|| folder(call).join(id))
+}
+
+/// What the agent of `record` is told as it starts, when its session came from a share.
+pub(crate) fn told(call: &Call, record: &Map<String, Value>) -> Option<String> {
+    let told = std::fs::read_to_string(files_of(call, record)?.join(TOLD)).ok()?;
+    let codex = record.get("agent").is_some_and(|agent| agent == "codex");
+    let note = crate::agents::permission_modes::CODEX_SANDBOX_NOTE;
+    Some(match codex {
+        true => format!("{told}\n{note}"),
+        false => told,
+    })
+}
+
+/// The share's files that the session of `record` read, removed with the last session that has them.
+pub(crate) fn forget(call: &Call, sessions: &Path, record: &Map<String, Value>) {
+    let Some(at) = files_of(call, record) else {
+        return;
+    };
+    // Records that do not read may have them too: then they stay.
+    let others = crate::sessions::record::store::readable(sessions);
+    let kept = others.is_none_or(|others| {
+        let mut others = others.iter().filter(|r| r.get("id") != record.get("id"));
+        others.any(|r| r.get(FILES) == record.get(FILES))
+    });
+    if !kept {
+        let _ = std::fs::remove_dir_all(at);
+    }
 }

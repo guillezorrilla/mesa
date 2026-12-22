@@ -18,12 +18,13 @@ const plain = (base64url) => {
 const spelled = (text) => btoa(text).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 
 /** A signed address of someone's own bucket: its host, the share's id and when it ends. */
-export function signed(url) {
+function signed(url) {
   const found = url.length <= LONGEST ? SIGNED.exec(url) : null;
   if (!found) return undefined;
   const [, name, port = '', id, at, seconds] = found;
   // An address by number is no name a person can judge.
-  if (/^\d+$/.test(name.split('.').at(-1)) || Number(port.slice(1)) > 65535) return undefined;
+  const top = /\.([a-z]+|xn--[a-z0-9-]*)$/.test(name) && !/(^|\.)-|-(\.|$)/.test(name);
+  if (!top || Number(port.slice(1)) > 65535) return undefined;
   const start = at.replace(/(....)(..)(..)T(..)(..)(..)Z/, '$1-$2-$3T$4:$5:$6Z');
   const expires = Date.parse(start) + Number(seconds) * 1000;
   if (Number.isNaN(expires) || Number(seconds) > 604800) return undefined;

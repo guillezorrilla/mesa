@@ -962,7 +962,10 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
                 let left = left.map_or(String::new(), |patch| {
                     format!("; the patch is {}", patch.display())
                 });
-                return refuse(code, &format!("{message}{left}"));
+                return match o.share.as_ref().filter(|_| refused) {
+                    Some(share) => Some(Opened::Refused(share.unfit(call, &message, &left))),
+                    None => refuse(code, &format!("{message}{left}")),
+                };
             }
         }
     };
