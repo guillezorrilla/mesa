@@ -45,15 +45,14 @@ pub struct Repo {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Entry {
     pub path: String,
-    mode: String,
+    pub mode: String,
     pub blob: String,
     size: usize,
 }
 
 pub struct Commit {
     pub id: String,
-    pub parents: usize,
-    pub address: String,
+    pub parents: Vec<String>,
     pub name: String,
     pub subject: String,
 }
@@ -184,6 +183,12 @@ impl Repo {
         (line, beyond.into_iter().map(|(_, (n, _))| n).collect())
     }
 
+    /// A commit's whole message, as it was written.
+    pub fn message(&self, commit: &str) -> Option<String> {
+        let text = self.text(&["cat-file", "commit", commit])?;
+        Some(text.split_once("\n\n")?.1.to_owned())
+    }
+
     pub fn tag(&self, object: &str) -> Option<String> {
         self.text(&["cat-file", "tag", object])
     }
@@ -218,16 +223,14 @@ impl Repo {
     }
 
     fn log(&self, of: &[&str]) -> Option<Vec<Commit>> {
-        // No .mailmap: %ae is the address the commit holds.
-        let format = "--format=%H%x00%P%x00%ae%x00%an%x00%s";
+        let format = "--format=%H%x00%P%x00%an%x00%s";
         let log = [&["log", "--no-show-signature", format][..], of].concat();
         self.text(&log)?
             .lines()
             .map(|line| match line.split('\0').collect::<Vec<_>>()[..] {
-                [id, parents, address, name, subject] => Some(Commit {
+                [id, parents, name, subject] => Some(Commit {
                     id: id.into(),
-                    parents: parents.split_whitespace().count(),
-                    address: address.into(),
+                    parents: parents.split_whitespace().map(str::to_owned).collect(),
                     name: name.into(),
                     subject: subject.into(),
                 }),

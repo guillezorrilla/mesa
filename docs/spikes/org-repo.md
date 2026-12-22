@@ -11,7 +11,7 @@ Date: 2026-12-21. Issue: #1388, epic #1378. No code shipped: the prototype lived
 - **One mechanism with or without device management.** A Mac needs two values: the repository's address and the id of its first version. They come from the managed config or from an invitation link. (`managed-config.md` expected a pinned commit there alone; the pin is now the first version, and an invitation may carry it too.)
 - **A company needs Skills first, then bots, then notes.** Guardrail patterns and Automations are better left out of the repository.
 - **Git is the right base**, with one real cost: everyone needs an account at the company's git host.
-- **Proven later** (#1526): a real GitHub repository with its rules, on a free public one ([below](#on-a-real-github-repository)). **Not proven:** private repositories on a paid plan, and an approval key behind Touch ID.
+- **Proven later** (#1526): a real GitHub repository with its rules, on a free public one ([below](#on-a-real-github-repository)). An approval key behind Touch ID, on one Mac ([below](#a-key-behind-touch-id)). **Not proven:** private repositories on a paid plan.
 - **Changed since:** `approvers` became `people`, with four roles; roles change by marks of their own, and one person takes a change back. ADR-0042 is what holds.
 
 ## What a company needs first
@@ -122,11 +122,11 @@ A script in a Skill is allowed, and shown in full to the approver. The agent run
 | An approver's key, with a right to push | Cannot get anything into main while the host's rules are on. If an administrator turned them off, it can approve anything, with a forged author. |
 | An approver's key and their account | Can approve a proposal that someone else's account opened. With two accounts, everything: instructions on every Mac in minutes. |
 | An administrator's account | Can switch off lock one. Still needs a key. |
-| The author's name on a commit | Is a claim and not proof, which is why check 6 is there beside check 5. |
+| The author's name on a commit | Is a claim and not proof. Since #1526 who proposes signs the change too, and check 5 takes the author from that signature (ADR-0042). |
 
 After a theft, one person proposes to remove the key and another approver approves. If the thief was quicker, the administrator picks a good version as the new first one: in the managed config, or in a new invitation that each person opens again. A company that wants more can ask for two approvals; that is left out until one asks.
 
-**An agent runs as the person**, so on an approver's Mac it could use a key that lies in a file. The approval key must need a touch (Touch ID or a security key), or the second person is only a second Mac. This is not proven.
+**An agent runs as the person**, so on an approver's Mac it could use a key that lies in a file. The approval key must need a touch (Touch ID or a security key), or the second person is only a second Mac. [Tried on one Mac](#a-key-behind-touch-id).
 
 ## Improving what is shared
 
@@ -410,6 +410,18 @@ Tried on 2026-12-21 for #1526 on a public repository with two accounts, an admin
 - A rebase merge keeps each commit's author. The committer becomes the merging account, with the name and email of its profile: a personal address would be seen by everyone who can open the library.
 - On a personal account's repository others can only be given write access. Admin, maintain and read exist only in an organisation.
 - Right after a merge the API did not yet say which pull request a commit came from.
+
+## A key behind Touch ID
+
+Tried on 2026-12-21 for #1526 on one Mac with Touch ID, with a person there, a made-up library and a key that was deleted after.
+
+| Tried | Result |
+| --- | --- |
+| Make a key in the Secure Enclave that asks for a finger (`sc_auth create-ctk-identity -k p-256-ne -t bio`) and take its handle for SSH (`ssh-keygen -K` with `/usr/lib/ssh-keychain.dylib`) | Works, with what macOS brings. The handle is an `sk-ecdsa-sha2-nistp256@openssh.com` key. |
+| Sign the mark of a version with it | A Touch ID prompt came up, the person touched the sensor, and the signature says that a person was there. |
+| Join and take that version with Mesa | Mesa took it, with the key's owner as its approver. |
+
+Not tried: a Mac without Touch ID, and whether the prompt also takes the Mac's password. An agent could not type that, but a person who knows it could.
 
 ## Not proven
 

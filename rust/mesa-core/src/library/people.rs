@@ -15,9 +15,9 @@ pub struct Person {
     pub parts: Vec<Part>,
     /// An admin to whom the owner offered the ownership, `admin:owner`.
     pub offered: bool,
-    /// Who gave the role while nobody else has confirmed it, by their ids, and who gave them theirs
-    /// so: `approver?9`. None of them may confirm it, and until someone does, this person approves
-    /// and confirms nothing.
+    /// Who added this person, gave the role or set the key while nobody else has confirmed it, by
+    /// their ids, and who gave them theirs so: `approver?9`. Until someone else does, this person
+    /// approves and confirms nothing, and none of these but the owner approves what they propose.
     pub unconfirmed: Vec<String>,
     pub key: Option<Key>,
 }
@@ -83,10 +83,8 @@ fn person(line: &str) -> Option<Person> {
         _ => return None,
     };
     let offered = word == "admin:owner";
-    let waits = matches!(role, Role::Admin | Role::Approver) && !offered;
+    let waits = role != Role::Owner && !offered;
     let fine = unconfirmed.is_empty() || (waits && unconfirmed.iter().all(|by| plain(by)));
-    // A Member's key would be one that somebody set before the role was given: it comes with the role.
-    let fine = fine && (role != Role::Member || signed.is_none());
     // One way to write each role: no colon with nothing after it.
     (fine && !word.ends_with(':')).then_some(Person {
         id: id.into(),
@@ -141,8 +139,6 @@ pub(crate) mod tests {
             format!("{ada}8 bo approver:\n"),
             format!("{ada}8 bo admin:skills\n"),
             format!("{ada}8 bo member:owner\n"),
-            format!("{ada}8 bo member?9\n"),
-            format!("{ada}{}", line("8", "bo", "member")),
             format!("{ada}8 bo approver?\n"),
             format!("{ada}8 bo approver?9,\n"),
             format!("{ada}8 bo admin:owner?9\n"),

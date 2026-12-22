@@ -1,5 +1,5 @@
-//! The git host a Company library lives at: whose account a commit is by. The parts that ask the host
-//! for something come with proposing.
+//! The git host a Company library lives at: its address, and whose account this Mac is
+//! signed in to there.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Host {
@@ -45,20 +45,6 @@ impl Host {
         let id = ran.stdout.trim();
         (ran.ok && !id.is_empty()).then(|| id.to_owned())
     }
-
-    /// The account id in a commit's author address, as Mesa writes it for a proposal; `None` for
-    /// any other address, as nobody can say whose that is.
-    pub fn author(self, address: &str) -> Option<String> {
-        let Host::GitHub = self;
-        let (id, login) = address
-            .strip_suffix("@users.noreply.github.com")?
-            .split_once('+')?;
-        let number = !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit());
-        let account = login
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
-        (number && account && !login.is_empty()).then(|| id.to_owned())
-    }
 }
 
 #[cfg(test)]
@@ -88,21 +74,6 @@ mod tests {
             "/etc",
         ] {
             assert!(place(url).is_err(), "{url}");
-        }
-    }
-
-    #[test]
-    fn only_a_hosts_own_address_says_who() {
-        let who = |a: &str| Host::GitHub.author(a);
-        assert_eq!(who("7+ada@users.noreply.github.com").as_deref(), Some("7"));
-        for address in [
-            "ada@users.noreply.github.com",
-            "ada@lantern.example",
-            "x+ada@users.noreply.github.com",
-            "7+bot[bot]@users.noreply.github.com",
-            "7+ada@users.noreply.github.com.evil.example",
-        ] {
-            assert_eq!(who(address), None, "{address}");
         }
     }
 }

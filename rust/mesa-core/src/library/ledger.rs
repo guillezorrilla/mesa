@@ -18,6 +18,9 @@ pub struct Ledger {
     /// The texts that were taken back, by item and a commit that has them: one person alone does not
     /// bring one again.
     withdrawn: Vec<(String, String)>,
+    /// The proposals in the good versions, each of which counts once.
+    #[serde(default)]
+    proposals: Vec<String>,
 }
 
 /// What `path` is a part of: a Skill's whole folder, else the file alone.
@@ -72,6 +75,15 @@ impl Ledger {
             versions: vec![(number, commit.into())],
             ..Ledger::default()
         }
+    }
+
+    pub fn has(&self, proposal: &str) -> bool {
+        self.proposals.iter().any(|p| p == proposal)
+    }
+
+    pub fn with(mut self, proposals: Vec<String>) -> Ledger {
+        self.proposals.extend(proposals);
+        self
     }
 
     /// The files of the version at `commit`, with each held item as it is held.

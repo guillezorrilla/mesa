@@ -81,6 +81,11 @@ pub fn key(kind: &str, encoded: &str) -> Option<Key> {
     })
 }
 
+/// A signature kept in one line, as `signer` reads it.
+pub fn armored(line: &str) -> String {
+    format!("{BEGIN}{line}\n{END}\n")
+}
+
 /// The one of `keys` that signed `message` for `namespace` with a touch, by its place.
 pub fn signer(armored: &str, message: &[u8], namespace: &str, keys: &[Key]) -> Option<usize> {
     let body = armored.strip_prefix(BEGIN)?;
