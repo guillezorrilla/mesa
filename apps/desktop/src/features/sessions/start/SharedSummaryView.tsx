@@ -16,12 +16,7 @@ export function SharedSummaryView({ shared }: { shared: SharedSummary }) {
             'Agent',
             [shared.agent && agentLabel(shared.agent), shared.model].filter(Boolean).join(', '),
           ],
-          [
-            'Turns',
-            shared.older > 0
-              ? `${shared.turns}, and ${shared.older} older not shared`
-              : String(shared.turns),
-          ],
+          ['Turns', shared.older ? `${shared.turns}, older ones not shared` : String(shared.turns)],
           ['Files', files.length ? `${counted(files.length, 'file')} changed` : 'No changes'],
         ]}
       />
@@ -35,7 +30,7 @@ export function SharedSummaryView({ shared }: { shared: SharedSummary }) {
             <li key={file.path} className="flex justify-between gap-3">
               <span className="min-w-0 break-all">{file.path}</span>
               <span className="shrink-0 tabular-nums">
-                +{file.added} -{file.removed}
+                {file.leftOut ? 'not in the share' : `+${file.added} -${file.removed}`}
               </span>
             </li>
           )}

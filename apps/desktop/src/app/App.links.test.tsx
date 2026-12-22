@@ -180,7 +180,7 @@ test('a share link shows the share and starts nothing, and no later link replace
         agent: 'claude',
         model: null,
         turns: 4,
-        older: 0,
+        older: false,
         files: [],
         patch: false,
       }),
@@ -212,4 +212,7 @@ test('a share link shows the share and starts nothing, and no later link replace
   expect(byTestId('shared-summary')[0]?.textContent).toContain('Light the cove');
   expect(reads()).toEqual([['--json', 'share', 'read', '--summary', '--', '-']]);
   expect(calls.some((args) => args[1] === 'open')).toBe(false);
+  await act(async () => opened([link('c')]));
+  expect((byTestId('shared-link')[0] as HTMLInputElement).value).toBe(link('a'));
+  expect(toastTexts(byTestId).at(-1)).toContain('Close the share that is open');
 });

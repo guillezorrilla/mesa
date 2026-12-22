@@ -17,9 +17,10 @@ export type SharedSummary = {
   agent: string | null;
   model: string | null;
   turns: number;
-  /** Older turns the share leaves out. */
-  older: number;
-  files: { path: string | null; added: number; removed: number }[];
+  /** Older turns are left out of the share. */
+  older: boolean;
+  /** Its patch's files, then those the sharer's Mesa left out of it (binary, too large, env). */
+  files: { path: string | null; added: number; removed: number; leftOut: boolean }[];
   /** It has a diff to apply. */
   patch: boolean;
 };

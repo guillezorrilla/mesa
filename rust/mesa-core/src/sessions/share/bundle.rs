@@ -81,7 +81,7 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
     let model = text("model").or_else(|| record.get("context")?["model"].as_str());
     let mut warning = None;
     let mut diff = Value::Null;
-    if parts.diff && project != "General" {
+    if parts.diff && text("project") != Some(crate::sessions::record::store::GENERAL_PROJECT) {
         let read = || Some(crate::sessions::diff::read(call, id, None));
         match crate::phone::changes::quiet(read, "the session's diff") {
             Ok((data, patch)) if patch.len() <= UNPACKED_MAX => {
@@ -177,8 +177,8 @@ fn changes(data: &Value, patch: &str, clean: &Cleaner) -> Value {
         files.push(file);
     }
     json!({
-        "base": data["base"],
-        "branch": data["branch"],
+        "base": data["base"].as_str().map(|name| clean.text(name)),
+        "branch": data["branch"].as_str().map(|name| clean.text(name)),
         "files": files,
         "patch": clean.text(&kept),
     })
@@ -260,7 +260,24 @@ pub(super) fn read(plain: &[u8]) -> Result<Value, Failure> {
         .ok_or_else(broken)?;
     let messages = bundle["messages"].as_array().map_or(&[][..], Vec::as_slice);
     bundle["turns"] = json!(turns(messages));
+    if bundle["diff"].is_object() {
+        bundle["diff"]["files"] = json!(told(&bundle["diff"]));
+    }
     Ok(bundle)
+}
+
+/// The files of a diff someone else wrote: those its patch really changes, then the ones it says
+/// were left out. Its own list could name fewer than `--apply-diff` would touch.
+fn told(diff: &Value) -> Vec<Value> {
+    let patch = diff["patch"].as_str().unwrap_or_default();
+    let left_out = diff["files"].as_array().into_iter().flatten();
+    // A patch git does not read changes nothing: --apply-diff refuses it.
+    let changed = crate::worktrees::patch::changed(patch).unwrap_or_default();
+    changed
+        .into_iter()
+        .map(|(path, added, removed)| json!({"path": path, "added": added, "removed": removed}))
+        .chain(left_out.filter(|file| file["leftOut"] == true).cloned())
+        .collect()
 }
 
 /// What a person sees of a share before they start from it: no conversation and no patch, each word
@@ -269,7 +286,10 @@ pub(super) fn summary(bundle: &Value) -> Value {
     let line = |v: &Value| v.as_str().and_then(|text| short(text, 200));
     let files = bundle["diff"]["files"].as_array().into_iter().flatten();
     let files: Vec<Value> = files
-        .map(|f| json!({"path": line(&f["path"]), "added": f["added"], "removed": f["removed"]}))
+        .map(|f| {
+            json!({"path": line(&f["path"]), "added": f["added"], "removed": f["removed"],
+                "leftOut": f["leftOut"] == true})
+        })
         .collect();
     json!({
         "title": line(&bundle["title"]),
@@ -298,6 +318,20 @@ mod tests {
         let all = ["agent", "you", "agent", "command", "you", "steps"].map(said);
         assert_eq!(turns(&all), 3);
         assert_eq!([1, 2, 3, 9].map(|n| last_turns(&all, n)), [4, 3, 0, 0]);
+    }
+
+    #[test]
+    fn the_files_told_are_those_the_patch_changes() {
+        let patch = "--- a/build.rs\n+++ b/build.rs\n@@ -1 +1,2 @@\n tide\n+lamp\n";
+        let files = json!([{"path": "notes.md", "added": 1, "removed": 0},
+            {"path": "lamp.png", "added": 0, "removed": 0, "leftOut": true}]);
+        assert_eq!(
+            told(&json!({"files": files, "patch": patch})),
+            [
+                json!({"path": "build.rs", "added": 1, "removed": 0}),
+                files[1].clone()
+            ]
+        );
     }
 
     #[test]

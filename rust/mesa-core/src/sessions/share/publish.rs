@@ -15,6 +15,7 @@ use super::seal::Key;
 use super::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::impact::report::counted;
 use crate::profile::context::{path_of, person_only};
 use crate::receipts::write::{Action, record_or_warn, recorded};
 use crate::shared::state::now_iso;
@@ -39,11 +40,11 @@ fn agreed(call: &Call, id: &str, sealed: &Sealed, store: &str, days: u64) -> Res
     if call.values.given("yes") {
         return Ok(true);
     }
-    let s = if days == 1 { "" } else { "s" };
     let leaves = format!(
-        "Session {id}, {}\n{}\nTo {store}, for {days} day{s}. Anyone with the link can read it.",
+        "Session {id}, {}\n{}\nTo {store}, for {}. Anyone with the link can read it.",
         sealed.counts(),
-        sealed.notes()
+        sealed.notes(),
+        counted(days as usize, "day")
     );
     if call.json || !std::io::stdin().is_terminal() {
         let mut details = sealed.data();

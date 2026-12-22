@@ -539,6 +539,19 @@ fn a_session_continues_from_a_share_as_untrusted_text() {
     );
     nowhere_but_the_keychain(&live, key);
 
+    std::fs::remove_file(live.home.join("claude-args")).unwrap();
+    let fork = live.json(&["fork", session, "--json"], &[]);
+    assert_eq!(fork["data"]["permissionMode"], "shared", "{fork}");
+    let args = args_of_claude(&live);
+    assert!(
+        args.contains("--fork-session\n") && args.contains("--permission-mode\nmanual\n"),
+        "{args}"
+    );
+    assert!(
+        !args.contains("skip-permissions") && !args.contains("vault save"),
+        "{args}"
+    );
+
     let code = live.run(&["rm", session, "--force"], "", &[]).0;
     assert!(code == Some(0) && !folder.exists());
 }
@@ -565,7 +578,7 @@ fn a_shares_diff_is_applied_to_a_new_worktree_or_refused_whole() {
         started["data"]["goal"]
             .as_str()
             .unwrap()
-            .contains("is applied in this worktree")
+            .contains("is applied in this worktree and not committed. Files marked left out")
     );
 
     // A diff that does not fit, then one that would instruct the agent.

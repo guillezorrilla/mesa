@@ -22,6 +22,8 @@ pub struct Shared {
     pub id: String,
     text: String,
     patch: String,
+    /// Some files the diff names are not in the patch (binary, too large, an env file).
+    partial: bool,
     /// Its diff goes into the session's new worktree.
     pub apply: bool,
     /// The profile's folder of what sessions started from shares read.
@@ -62,6 +64,9 @@ pub(crate) fn given(call: &Call, project: &str) -> Result<Option<Shared>, Failur
     Ok(Some(Shared {
         text: super::markdown::of(&bundle),
         patch: patch.to_owned(),
+        partial: bundle["diff"]["files"]
+            .as_array()
+            .is_some_and(|files| files.iter().any(|f| f["leftOut"] == true)),
         apply,
         folder: folder(call),
         id: link.id,
@@ -83,6 +88,11 @@ impl Shared {
                 " Its diff, {at}/share.patch, is applied in this worktree and not committed."
             ),
             _ => format!(" Its diff is {at}/share.patch; none of it is applied."),
+        };
+        let diff = if self.partial && !diff.is_empty() {
+            format!("{diff} Files marked left out in share.md are not in it.")
+        } else {
+            diff
         };
         let own = own.unwrap_or(
             "Read the shared session below, say in a few lines what it did and where it stopped, and wait.",

@@ -245,7 +245,12 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
                     shell_word(&format!("--disallowedTools={}", deny.join(",")))
                 )
             };
-            let allow = shell_word(&agents::claude_mesa_allow());
+            // A share's fork asks before it writes to the vault, as the session it forks does.
+            let shared = launch.defaults["mode"] == crate::agents::permission_modes::SHARED;
+            let allow = shell_word(&match shared {
+                true => agents::claude_allow(&launch),
+                false => agents::claude_mesa_allow(),
+            });
             format!(
                 "claude --resume {} --fork-session{plan}{flags}{deny} {allow}{add_dirs}",
                 shell_word(&native)

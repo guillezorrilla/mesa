@@ -27,8 +27,11 @@ const shared = (over: Partial<SharedSummary> = {}): SharedSummary => ({
   agent: 'claude',
   model: null,
   turns: 4,
-  older: 0,
-  files: [{ path: 'lamp.rs', added: 3, removed: 1 }],
+  older: true,
+  files: [
+    { path: 'lamp.rs', added: 3, removed: 1, leftOut: false },
+    { path: 'lamp.png', added: 0, removed: 0, leftOut: true },
+  ],
   patch: true,
   ...over,
 });
@@ -68,7 +71,14 @@ test('a pasted link shows the share, and Start session starts from it with the l
   expect(calls).toEqual([]);
   await fill('shared-link', ` ${LINK} `);
   const text = byTestId('shared-summary')[0]?.textContent;
-  for (const said of ['Light the cove', FIRST, '4', '1 file changed', 'lamp.rs'])
+  for (const said of [
+    'Light the cove',
+    FIRST,
+    '4, older ones not shared',
+    '2 files changed',
+    'lamp.rs+3 -1',
+    'lamp.pngnot in the share',
+  ])
     expect(text).toContain(said);
   expect(opens()).toEqual([]);
   await fill('shared-goal', 'Finish the lamp');

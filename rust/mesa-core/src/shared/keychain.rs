@@ -82,6 +82,11 @@ pub fn answered<T>(read: Option<Result<T, String>>) -> Result<T, String> {
     read.unwrap_or_else(|| Err("the Keychain's answer could not be read".into()))
 }
 
+/// `answered`, its failure as a command refuses with it.
+pub(crate) fn asked<T>(read: Option<Result<T, String>>) -> Result<T, crate::cli::output::Failure> {
+    answered(read).map_err(crate::cli::output::Failure::internal)
+}
+
 /// A Keychain failure as the command's answer: core's MesaError('internal').
 pub fn failed(json: bool, message: &str) -> ExitCode {
     crate::cli::output::fail(json, "internal", message)

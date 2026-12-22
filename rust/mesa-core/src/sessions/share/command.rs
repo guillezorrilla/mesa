@@ -11,6 +11,7 @@ use super::link::Link;
 use super::seal::{self, Key, SEALED_MAX};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::impact::report::counted;
 use crate::receipts::write::{Action, record_or_warn, recorded};
 use crate::shared::redact;
 
@@ -44,11 +45,10 @@ impl Sealed {
     pub(super) fn counts(&self) -> String {
         let turns = self.turns().as_u64().unwrap_or_default();
         let (files, bytes) = (self.files(), self.bytes.len());
-        let s = |n: u64| if n == 1 { "" } else { "s" };
         format!(
-            "{turns} turn{}, {files} file{}, {bytes} bytes sealed",
-            s(turns),
-            s(files as u64)
+            "{}, {}, {bytes} bytes sealed",
+            counted(turns as usize, "turn"),
+            counted(files, "file")
         )
     }
 

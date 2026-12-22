@@ -1,7 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, GENERAL_PROJECT, type SidebarTabId } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
-import { warningOf } from '@/components/Toast';
+import { useToast, warningOf } from '@/components/Toast';
 import { BotDialogs } from '@/features/bots/BotDialogs';
 import { BotsTourDialog } from '@/features/bots/tour/BotsTourDialog';
 import { TourReturn } from '@/features/bots/tour/TourReturn';
@@ -93,6 +93,7 @@ function AppShell() {
   const openSidebarTab = (tab: SidebarTabId) => setOpenTab({ tab, at: Date.now() });
   const profileMenu = useRef<HTMLDetailsElement>(null);
   const run = useRun();
+  const toast = useToast();
   const { openVault } = useOpenInObsidian();
   const { act } = useAct();
   const doctor = useCommand('doctor.run');
@@ -199,7 +200,10 @@ function AppShell() {
       setCloneLink((last) => ({ url, request: (last?.request ?? 0) + 1 }));
     },
     // One share at a time: a web page must not swap the share under the person's click.
-    share: (link) => setShareLink((open) => open ?? link),
+    share: (link) => {
+      if (shareLink === undefined) setShareLink((open) => open ?? link);
+      else toast('Close the share that is open, then open the link again.');
+    },
     profileChanged: () => {
       setShareLink(undefined);
       setView((current) => (current.kind === 'session' ? { kind: 'sessions' } : current));
