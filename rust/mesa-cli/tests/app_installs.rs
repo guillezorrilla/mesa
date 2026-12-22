@@ -183,13 +183,26 @@ fn the_environment_variable_and_a_development_build_send_nothing_and_make_no_id(
 
 #[test]
 fn a_count_that_lands_after_off_is_erased_and_stays_off() {
-    let off = json!({"id": ID, "enabled": false});
-    let text = off.to_string();
-    let broker = Broker::with(204, move |record| std::fs::write(record, &text).unwrap());
-    broker.keep(json!({"id": ID, "enabled": true}));
+    // 500: the broker may have kept a count whose answer Mesa did not get.
+    for status in [204, 500] {
+        let off = json!({"id": ID, "enabled": false});
+        let text = off.to_string();
+        let broker = Broker::with(status, move |record| std::fs::write(record, &text).unwrap());
+        broker.keep(json!({"id": ID, "enabled": true}));
+        broker.check();
+        assert_eq!(broker.heard(), [ping(ID), erase()]);
+        assert_eq!(broker.record(), off);
+    }
+}
+
+#[test]
+fn a_damaged_record_sends_nothing_and_off_never_says_it_was_erased() {
+    let broker = Broker::new(204);
+    broker.keep(json!({"id": "damaged", "enabled": false}));
     broker.check();
-    assert_eq!(broker.heard(), [ping(ID), erase()]);
-    assert_eq!(broker.record(), off);
+    assert_eq!(broker.turn("off").get("erased"), None);
+    assert_eq!(broker.heard(), []);
+    assert_eq!(broker.record()["enabled"], false);
 }
 
 #[test]

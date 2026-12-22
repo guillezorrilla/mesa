@@ -91,23 +91,22 @@ pub fn ping(channel: &str) {
     }
     let version = crate::cli::table::table().version.as_str();
     let body = json!({"id": install["id"], "version": version, "channel": channel});
-    if !ask("POST", "", Some(&crate::shared::js_json::compact(&body))) {
-        return;
+    if ask("POST", "", Some(&crate::shared::js_json::compact(&body))) {
+        crate::shared::state::locked(&file, || {
+            if let Some(mut latest) = read(&file).filter(|i| i["enabled"] == true) {
+                let at = crate::shared::state::iso(now);
+                latest.insert("sent".into(), json!({"at": at, "version": version}));
+                let _ = crate::shared::state::written(&file, text(&latest).as_bytes(), 0o666);
+            }
+        });
     }
-    crate::shared::state::locked(&file, || {
-        if let Some(mut latest) = read(&file).filter(|i| i["enabled"] == true) {
-            let at = crate::shared::state::iso(now);
-            latest.insert("sent".into(), json!({"at": at, "version": version}));
-            let _ = crate::shared::state::written(&file, text(&latest).as_bytes(), 0o666);
-        }
-    });
-    // Turned off while the ping was on its way: erase what it just recorded.
+    // Turned off while the ping was on its way: erase what it recorded, its answer lost or not.
     if read(&file).is_some_and(|i| i["enabled"] == false) {
         erase(&install);
     }
 }
 
-/// The record, made with a new ID the first time (`true`); a racer's is kept.
+/// The record, or a new ID (`true`) when there is none or it does not read; a racer's is kept.
 fn ensure(file: &Path, enabled: bool) -> Result<(Map<String, Value>, bool), Failure> {
     if let Some(found) = read(file) {
         return Ok((found, false));
@@ -124,10 +123,8 @@ fn ensure(file: &Path, enabled: bool) -> Result<(Map<String, Value>, bool), Fail
     made.insert("enabled".into(), json!(enabled));
     let created = crate::shared::state::create_atomic(file, text(&made).as_bytes(), 0o666)
         .ok_or_else(|| Failure::internal(format!("{}: could not be written", file.display())))?;
-    if created {
-        return Ok((made, true));
-    }
-    Ok((read(file).unwrap_or(made), false))
+    let racer = if created { None } else { read(file) };
+    Ok(racer.map_or((made, true), |found| (found, false)))
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
