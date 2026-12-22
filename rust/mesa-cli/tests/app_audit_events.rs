@@ -167,6 +167,8 @@ fn a_share_is_told_with_its_kind_and_never_its_link_or_key() {
         (&json!(share::ID), &json!("mesa"), &json!("link"))
     );
     assert!(all[0]["data"]["turns"].as_u64().unwrap() > 0, "{}", all[0]);
+    let kinds = all.iter().map(|e| e["data"]["audience"].as_str().unwrap());
+    assert!(kinds.eq(["link"; 3]), "{all:?}");
     let text = text_in(&live.root.join("out"));
     let (_, key) = made["url"].as_str().unwrap().split_once('#').unwrap();
     for secret in [key, made["id"].as_str().unwrap(), "Light the cove"] {

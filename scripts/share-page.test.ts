@@ -77,6 +77,26 @@ test('a newer, a broken and a huge share each say so', async () => {
   expect(await says(Buffer.alloc(20_000_001, 32))).toContain('too big');
 });
 
+test('a share for one company names it, and is not called broken', async () => {
+  const { opened } = await load('open.js');
+  const says = async (name: unknown) => {
+    const layer = { version: 2, company: 'c'.repeat(22), name, sealed: 'AAAA' };
+    const { key, bytes } = sealed(JSON.stringify(layer));
+    return opened(bytes, key).catch((why: unknown) => why);
+  };
+  expect(await says('Larkfield')).toMatchObject({
+    message: 'This session is for people at Larkfield',
+    detail: expect.stringContaining('Open it in Mesa on your work Mac'),
+    app: true,
+  });
+  for (const none of [null, '', 7, { a: 1 }])
+    expect(await says(none)).toMatchObject({
+      message: 'This session is for people in one company',
+    });
+  const long = (await says(`Cove\n${'x'.repeat(900)}`)) as Error;
+  expect(long.message.length).toBeLessThan(120);
+});
+
 test('a store that refuses or is away has its own words', async () => {
   const { fetched } = await load('open.js');
   const says = (status: number, body: unknown, share = {}) =>

@@ -161,6 +161,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         let target = format!("={session}:={window}");
         let _ = crate::sessions::window::tmux::call(&ctx.socket, &["kill-window", "-t", &target]);
     }
+    let reads = crate::bots::reads::of(&found);
     let launch = agents::Launch {
         defaults: &crate::agents::permission_modes::session_defaults(
             &ctx.config["agents"],
@@ -168,6 +169,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         ),
         model: text("model"),
         effort: text("effort"),
+        reads: reads.as_deref(),
     };
     let mode = text("mode");
     let command = |r: &serde_json::Map<String, Value>| {

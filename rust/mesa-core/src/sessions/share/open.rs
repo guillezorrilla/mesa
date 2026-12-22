@@ -5,8 +5,8 @@ use std::io::IsTerminal;
 use serde_json::{Value, json};
 
 use super::link::{Address, At, Link};
-use super::received;
-use super::seal::{self, Key, SEALED_MAX};
+use super::seal::{Key, SEALED_MAX};
+use super::{company_seal, received};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -34,7 +34,7 @@ pub(super) fn opened(call: &Call) -> Result<Value, Failure> {
     let key = Key::parse(&key)
         .ok_or_else(|| Failure::usage("that is not a share's key: it has 43 characters"))?;
     let sealed = read_sealed(&crate::shared::state::absolute(from)?)?;
-    received::read(&seal::open(&key, &sealed)?)
+    received::read(&company_seal::open(&key, &sealed)?)
 }
 
 /// The share link `given` is, or stdin's for `-`, which keeps its key out of the process list.
@@ -61,7 +61,7 @@ pub(super) fn fetched(call: &Call, link: &Link) -> Result<Value, Failure> {
             super::bucket::fetch(address)?
         }
     };
-    received::read(&seal::open(&link.key, &sealed)?)
+    received::read(&company_seal::open(&link.key, &sealed)?)
 }
 
 /// A link into someone's own bucket names a host that whoever wrote it chose: nothing is asked there

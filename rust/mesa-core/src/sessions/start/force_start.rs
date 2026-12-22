@@ -215,6 +215,7 @@ pub fn start_queued(
             ),
             model: model.as_deref(),
             effort: effort.as_deref(),
+            reads: None,
         };
         let command = |r: &Map<String, Value>| {
             let text = |k: &str| r.get(k).and_then(Value::as_str);

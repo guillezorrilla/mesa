@@ -229,6 +229,7 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
         defaults: &ctx.config["agents"],
         model: None,
         effort: None,
+        reads: None,
     };
     let flags: String = crate::agents::command::launch_flags(agent, &launch, None, &[])
         .iter()

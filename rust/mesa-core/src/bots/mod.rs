@@ -29,6 +29,7 @@ pub mod pause;
 pub mod proactive;
 pub mod prompts;
 pub mod proposals;
+pub mod reads;
 pub mod remove;
 pub mod reports;
 pub mod set;
