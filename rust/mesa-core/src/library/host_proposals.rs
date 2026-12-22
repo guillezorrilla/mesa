@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::library::host::{Place, Refusal};
+use crate::library::host::{Host, Place, Refusal};
 
 #[derive(Clone, Debug)]
 pub struct Pull {
@@ -28,6 +28,10 @@ impl Place {
 
     /// The branch `head` asked to be merged: the proposal's number and address.
     pub fn propose(&self, head: &str, title: &str, why: &str) -> Result<(u64, String), Refusal> {
+        if self.host == Host::Bitbucket {
+            let number = self.proposed_at_bitbucket(head, title, why)?;
+            return Ok((number, self.pull_page(number)));
+        }
         let body = json!({"title": title, "head": head, "base": "main", "body": why});
         let asked = self.asked(&["-X", "POST", &self.path("/pulls")], Some(&body))?;
         let number = asked["number"].as_u64().ok_or_else(Refusal::unread)?;
@@ -67,6 +71,9 @@ impl Place {
     }
 
     pub fn close(&self, number: u64) -> Result<(), Refusal> {
+        if self.host == Host::Bitbucket {
+            return self.closed_at_bitbucket(number);
+        }
         let path = self.path(&format!("/pulls/{number}"));
         let body = json!({"state": "closed"});
         self.host

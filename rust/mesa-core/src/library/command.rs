@@ -9,6 +9,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::library::draft::Drafts;
 use crate::library::draft_command::row;
+use crate::library::host::Host;
 use crate::library::host_merges::{Stands, approval};
 use crate::library::invitation::Invitation;
 use crate::library::place::{Place, State};
@@ -176,6 +177,7 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
     data["joined"] = json!(true);
     data["skills"] = json!(skills);
     data["drafts"] = json!(drafts);
+    data["host"] = json!(Host::of(&state.url).name());
     data["rulesPage"] = json!(
         crate::library::host::place(&state.url)
             .ok()
@@ -204,11 +206,14 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
     }));
     if state.way == Way::PullRequests {
         let url = v.url.iter().map(|url| format!(", {url}"));
-        let by = approval(v.approver.as_deref());
+        let by = approval(Host::of(&state.url), v.approver.as_deref());
         lines.insert(1, format!("  {by}{}", url.collect::<String>()));
     }
     if state.started && state.asks_approval == Some(false) {
-        lines.push(format!("! {}", crate::library::start::NO_APPROVAL));
+        lines.push(format!(
+            "! {}",
+            crate::library::start::no_approval(Host::of(&state.url))
+        ));
     }
     let refused = state.refused.iter();
     lines.extend(refused.map(|r| format!("! refused {}", r.words())));

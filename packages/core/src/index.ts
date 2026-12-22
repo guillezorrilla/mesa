@@ -100,6 +100,7 @@ export type {
   CompanyLibrary,
   JoinedLibrary,
   LibraryFileChange,
+  LibraryHost,
   LibraryInvitation,
   LibraryVersion,
   OwnCopy,

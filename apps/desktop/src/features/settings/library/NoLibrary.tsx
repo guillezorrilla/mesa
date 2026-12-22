@@ -44,8 +44,8 @@ export function NoLibrary(props: { onChanged: () => void }) {
       <SettingRow
         icon={Building2}
         title="Start a library"
-        description="A private repository on GitHub, whose skills reach every colleague you invite."
-        keywords="library company start github"
+        description="A private repository on GitHub or Bitbucket, whose skills reach every colleague you invite."
+        keywords="library company start github bitbucket"
         control={
           <Button size="sm" variant="outline" onClick={() => setStarting(true)}>
             Start...

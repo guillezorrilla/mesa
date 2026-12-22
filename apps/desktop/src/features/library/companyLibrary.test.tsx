@@ -11,6 +11,7 @@ const library: JoinedLibrary = {
   joined: true,
   name: 'Lantern Cove',
   url: 'https://github.com/lantern-cove/library',
+  host: 'GitHub',
   start: 'a'.repeat(40),
   way: 'pull-requests',
   started: false,
@@ -169,6 +170,33 @@ test('settings keep saying what this Mac refused and that no approval is asked f
   expect(text()).toContain('GitHub shows it as merged. This Mac keeps version 3');
   expect(text()).toContain('GitHub does not ask for an approval');
   expect(text()).toContain('GitHub names no approver');
+});
+
+test('a library is started at Bitbucket, which says what a person has to set there', async () => {
+  const { bridge, calls } = fakeBridge({
+    'library status': () => envelope({ joined: false }),
+    'library start': () =>
+      envelope({
+        host: 'Bitbucket',
+        repository: 'bitbucket.org/lantern-cove/mesa-library',
+        name: 'Lantern Cove',
+        invitation: 'mesa://library#abc',
+        access: 'https://bitbucket.org/lantern-cove/mesa-library/admin',
+        said: '',
+        state: { asksApproval: false },
+      }),
+  });
+  await renderWithMesa(<LibrarySettingsPanel />, bridge);
+  await click(button('Start...'));
+  await click(button('Bitbucket'));
+  expect(text()).toContain('Mesa cannot set the approval on Bitbucket');
+  await fill(document.getElementById('library-company') as HTMLInputElement, 'lantern-cove');
+  await fill(document.getElementById('library-name') as HTMLInputElement, 'Lantern Cove');
+  await click(button('Start the library'));
+  expect(last(calls, 'start')).toContain('--host=bitbucket');
+  expect(text()).toContain('Bitbucket does not ask for an approval there');
+  expect(text()).toContain('needs the Premium plan');
+  expect(text()).toContain('Give them access on Bitbucket');
 });
 
 test('a copy a session wrote is read before it is used', async () => {

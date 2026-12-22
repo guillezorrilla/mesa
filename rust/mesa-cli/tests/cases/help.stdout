@@ -368,7 +368,7 @@ Commands:
   library send-back <number>                 With signed approvals: send a change back to its author with a sentence
   library history [skill]                    List every version of the library, or of one Skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
   library take-back <skill>                  With signed approvals, take a Skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
-  library start <company>                    Start a company library: a private repository on GitHub, where each change is a pull request and what is merged reaches every Mac; Mesa asks GitHub to require one approval and says so when it does not
+  library start <company>                    Start a company library: a private repository on GitHub or Bitbucket, where each change is a pull request and what is merged reaches every Mac; Mesa says so when no approval is required there, and asks GitHub to require one
   library people                             With signed approvals: show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
   library invite [login]                     The link others join with; with signed approvals, add a GitHub account to the library first and make the link for it
   library role <login> <role>                With signed approvals: change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything

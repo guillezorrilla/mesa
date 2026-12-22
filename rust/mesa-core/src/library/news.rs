@@ -3,6 +3,7 @@
 
 use crate::cli::dispatch::Call;
 use crate::library::check::Good;
+use crate::library::host::Host;
 use crate::library::host_merges::{Stands, approval};
 use crate::library::place::State;
 use crate::library::role_marks::RoleChange;
@@ -17,7 +18,7 @@ pub fn versions(call: &Call, state: &State, good: &[Good]) {
         if state.way == Way::PullRequests {
             // On a line before the repository's own words, which may claim anything.
             let url = g.url.iter().map(|url| format!(", {url}"));
-            let by = approval(g.approver.as_deref());
+            let by = approval(Host::of(&state.url), g.approver.as_deref());
             return format!(
                 "Mesa: {by}{}\n\"{title}\", from {}",
                 url.collect::<String>(),
@@ -45,8 +46,9 @@ pub fn refused(call: &Call, state: &State, main: Option<String>) {
     };
     let title = format!("This Mac refused the newest version of {}", state.name);
     let detail = format!(
-        "{}.\nGitHub shows it as merged. This Mac keeps version {} until it is mended there.",
+        "{}.\n{} shows it as merged. This Mac keeps version {} until it is mended there.",
         refused.why.trim_end_matches('.'),
+        Host::of(&state.url).name(),
         state.version.number
     );
     tell(
@@ -131,7 +133,10 @@ pub fn sent_back(
             clean(&why),
         ),
         None => (
-            format!("Your change to {name} was closed at GitHub"),
+            format!(
+                "Your change to {name} was closed at {}",
+                Host::of(&state.url).name()
+            ),
             "Nobody said why.".into(),
         ),
     };

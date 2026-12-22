@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::check::{self, Checks, Good};
+use crate::library::host::Host;
 use crate::library::invitation::Invitation;
 use crate::library::ledger::Ledger;
 use crate::library::merged;
@@ -61,7 +62,7 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
         let owner = owner.into_iter().next().unwrap_or_default();
         let signed = way == Way::Signed;
         let means = if signed { MEANS } else { MERGES };
-        let repository = format!("github.com/{}", at.repository());
+        let repository = format!("{}/{}", at.host.site(), at.repository());
         let skills = crate::library::content::skills(&good.files);
         let mut data = json!({
             "joined": yes, "name": name, "url": invitation.url, "repository": repository,
@@ -186,12 +187,14 @@ fn tried(trial: &Place, invitation: &Invitation, last: Option<&str>) -> Result<T
         way: Way::PullRequests,
         ..copy(trial)?
     };
+    let host = Host::of(&invitation.url);
     let fetched = |repo: &Repo| {
         repo.fetch(&invitation.url).map_err(|why| {
-        let message = format!(
-            "the library could not be read; are you signed in to GitHub and invited there? {why}"
-        );
-        Failure::new("no_access", message)
+            let message = format!(
+                "the library could not be read; are you signed in to {} and invited there? {why}",
+                host.name()
+            );
+            Failure::new("no_access", message)
         })
     };
     fetched(&repo)?;
@@ -199,6 +202,10 @@ fn tried(trial: &Place, invitation: &Invitation, last: Option<&str>) -> Result<T
     repo.way = Way::of(&repo, &invitation.start).map_err(unusable)?;
     if repo.way == Way::PullRequests {
         return by_merges(&repo, invitation, last, &shipped).map_err(unusable);
+    }
+    if host != Host::GitHub {
+        let why = "signed approvals are for a library at GitHub";
+        return Err(unusable(why.into()));
     }
     fetched(&repo)?;
     let first = check::first(&repo, &invitation.start, &shipped).map_err(unusable)?;

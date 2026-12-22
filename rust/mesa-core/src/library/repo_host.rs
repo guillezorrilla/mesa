@@ -25,17 +25,26 @@ fn said(ran: &Ran) -> Result<(), String> {
 
 impl Repo {
     /// Git at the host with gh's sign-in, or where gh has none with the one the person's git has of its
-    /// own. What the host refused to one account is not tried with another.
+    /// own, which at Bitbucket may be an SSH key. What the host refused to one account is not tried with
+    /// another.
     fn reach(&self, args: &[&str]) -> Option<Ran> {
         let dir = format!("--git-dir={}", self.dir.display());
-        let run = |sign_in: &[&str]| {
+        let run = |sign_in: &[&str], args: &[&str]| {
             let all = [&[dir.as_str()], &SETTINGS[..], sign_in, args].concat();
             let quiet = [("GIT_TERMINAL_PROMPT", "0"), ("LC_ALL", "C")];
             crate::shared::process::run_input_env("git", &all, 120, b"", &quiet)
         };
-        let ran = run(&GH)?;
+        let ran = run(&GH, args)?;
         let unsigned = !ran.ok && ran.stderr.contains("could not read Username");
-        if unsigned { run(&[]) } else { Some(ran) }
+        if !unsigned {
+            return Some(ran);
+        }
+        let by_key = args.iter().map(|arg| {
+            let path = arg.strip_prefix("https://bitbucket.org/");
+            path.map_or(arg.to_string(), |path| format!("git@bitbucket.org:{path}"))
+        });
+        let by_key: Vec<String> = by_key.collect();
+        run(&[], &by_key.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
     /// The main branch and the marks as `url` has them; git's own words when it cannot be reached.

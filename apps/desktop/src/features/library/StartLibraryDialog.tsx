@@ -1,16 +1,24 @@
-import type { StartedLibrary } from '@mesa/core';
+import type { LibraryHost, StartedLibrary } from '@mesa/core';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
 import { InviteText } from './InviteText';
+import { APPROVAL_RULE } from './libraryWords';
 
-/** Starts a company's library: a private repository on GitHub, then the invitation to send. */
+const HOSTS = [
+  ['GitHub', 'GitHub'],
+  ['Bitbucket', 'Bitbucket'],
+] as const;
+
+/** Starts a company's library: a private repository at its host, then the invitation to send. */
 export function StartLibraryDialog(props: { onClose: () => void }) {
   const call = useCall();
   const { acting, act } = useAct();
+  const [host, setHost] = useState<LibraryHost>('GitHub');
   const [company, setCompany] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState<string>();
@@ -29,18 +37,22 @@ export function StartLibraryDialog(props: { onClose: () => void }) {
       >
         {started.state.asksApproval === false && (
           <p role="alert" className="text-sm text-state-waiting">
-            GitHub does not ask for an approval there, so one person alone can change a skill on
-            every Mac. Settings shows this until there is a rule.
+            {started.host} does not ask for an approval there, so one person alone can change a
+            skill on every Mac. {APPROVAL_RULE[started.host]} Settings shows this until it is so.
             {started.said && ` It said: ${started.said}`}
           </p>
         )}
-        <InviteText link={started.invitation} access={started.access} />
+        <InviteText link={started.invitation} access={started.access} host={started.host} />
       </ActionDialog>
     );
   const start = () =>
     act(async () => {
       setError(undefined);
-      const result = await call('library.start', { company: company.trim(), name: name.trim() });
+      const result = await call('library.start', {
+        company: company.trim(),
+        name: name.trim(),
+        host,
+      });
       if (result.ok) setStarted(result.data);
       else setError(result.error.message);
       return undefined;
@@ -49,9 +61,13 @@ export function StartLibraryDialog(props: { onClose: () => void }) {
     <ActionDialog
       testId="library-start"
       title="Start a library for your company"
-      description="Mesa makes a private repository on GitHub, called mesa-library. Your colleagues get the skills in it."
+      description={`Mesa makes a private repository on ${host}, called mesa-library. Your colleagues get the skills in it.`}
       size="wide"
-      note="Mesa asks GitHub to require one approval."
+      note={
+        host === 'GitHub'
+          ? 'Mesa asks GitHub to require one approval.'
+          : 'Mesa cannot set the approval on Bitbucket. It says what to set there.'
+      }
       submit={{
         label: acting ? 'Starting...' : 'Start the library',
         testId: 'library-start-yes',
@@ -60,8 +76,11 @@ export function StartLibraryDialog(props: { onClose: () => void }) {
       onSubmit={() => void start()}
       onCancel={props.onClose}
     >
+      <SegmentedControl label="Where" options={HOSTS} value={host} onChange={setHost} wide />
       <div className="grid gap-1.5">
-        <Label htmlFor="library-company">Your company on GitHub</Label>
+        <Label htmlFor="library-company">
+          {host === 'GitHub' ? 'Your company on GitHub' : 'Your workspace on Bitbucket'}
+        </Label>
         <Input
           id="library-company"
           autoComplete="off"
