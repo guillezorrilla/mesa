@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::library::invitation::Invitation;
-use crate::library::place::State;
-use crate::library::take::{place, take};
+use crate::library::place::{Place, State};
+use crate::library::take::take;
 use crate::profile::context::person_only;
 
 pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
@@ -20,14 +20,14 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         "library leave" => {
             person_only("Leaving a company library")?;
-            let place = place(call);
+            let place = Place::here(call);
             let state = place.require()?;
             place.leave()?;
             let text = format!("left {}'s library; its Skills are off", state.name);
             (json!({"left": true, "name": state.name}), text)
         }
         "library invite" => {
-            let state = place(call).require()?;
+            let state = Place::here(call).require()?;
             let (url, start, name) = (state.url, state.start, state.name);
             let link = Invitation { url, start, name }.link();
             (json!({"invitation": link}), link)
@@ -37,9 +37,9 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             switch(call)?
         }
         // The app asks every few minutes in every profile, so none joined is an answer.
-        "library take" if place(call).joined()?.is_none() => none(),
+        "library take" if Place::here(call).joined()?.is_none() => none(),
         "library take" => shown(call, &take(call)?),
-        _ => match place(call).joined()? {
+        _ => match Place::here(call).joined()? {
             Some(state) => shown(call, &state),
             None => none(),
         },
@@ -53,7 +53,7 @@ fn none() -> (Value, String) {
 }
 
 fn shown(call: &Call, state: &State) -> (Value, String) {
-    let skills: Vec<Value> = place(call)
+    let skills: Vec<Value> = Place::here(call)
         .shared()
         .into_iter()
         .map(|name| json!({"on": !state.off.contains(&name), "name": name}))
@@ -81,7 +81,7 @@ fn switch(call: &Call) -> Result<(Value, String), Failure> {
         "false" => false,
         _ => return Err(Failure::usage("--enabled must be true or false")),
     };
-    let place = place(call);
+    let place = Place::here(call);
     place.require()?;
     place.alone(|| {
         let mut state = place.require()?;

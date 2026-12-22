@@ -67,6 +67,11 @@ pub struct Place {
 }
 
 impl Place {
+    /// The one of the profile `call` runs in.
+    pub fn here(call: &crate::cli::dispatch::Call) -> Place {
+        Place::of(&crate::profile::context::path_of(call, "root"))
+    }
+
     pub fn of(profile_root: &str) -> Place {
         Place {
             dir: Path::new(profile_root).join("library"),
@@ -171,10 +176,13 @@ impl Place {
     /// The library gone from this profile, its projects' links left to dangle until each one's next
     /// session clears them.
     pub fn leave(&self) -> Result<(), Failure> {
-        // The state goes first: from then on nothing reads the rest.
-        let state = self.state();
-        std::fs::remove_file(&state).map_err(|e| failed(&e, "unlink", &state))?;
-        remove(&self.dir)
+        // Alone, so a look that is running cannot write it back; and the state goes first: from then
+        // on nothing reads the rest.
+        self.alone(|| {
+            let state = self.state();
+            std::fs::remove_file(&state).map_err(|e| failed(&e, "unlink", &state))?;
+            remove(&self.dir)
+        })?
     }
 }
 

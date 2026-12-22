@@ -1,9 +1,6 @@
 //! Who may do what in a Company library: the one table the app, the CLI and each Mac's check read.
 
-use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Admin,
     Approver,
@@ -11,8 +8,7 @@ pub enum Role {
 }
 
 /// A part of the library an Approver may be limited to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Skills,
     Bots,

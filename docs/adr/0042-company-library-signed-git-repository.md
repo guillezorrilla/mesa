@@ -20,7 +20,7 @@ A company wants its people to share Skills, bots and notes and to improve them f
 
 - **The host** lets nothing into the main branch that a second person did not approve, administrators included, and a library is not started where it cannot.
 - **Each Mac** uses a version only when its first version is the one it was given; its mark is signed with the approval key of someone the last good version names; the signature is for its number; it follows the last good version in a straight line; its approver wrote none of it; it is in the main branch; and it holds only what a library may. Mesa checks the signature itself (`rust/mesa-core/src/library/signature.rs`): only an SSH key that needs a touch counts, and only when the signature says there was one.
-- A version that fails is skipped, the last good one stays, and a later good one covers it.
+- A version that fails is skipped, the last good one stays, and a later good one covers it. Three things cannot be covered, as the commit stays in the line after the last good version: a merge commit, an author nobody can place, and an author who is not in `people`. Mesa never merges such a change. When someone does it outside Mesa, the company sends a new invitation from a good version, and Mesa says that it starts the library again.
 - A Skill may not grant itself tools, run a command as it loads, bring hooks, a plugin or a server, hide a file, or take the name of one Mesa ships.
 - A session or a bot may draft a proposal; a person sends it, and another person approves it.
 

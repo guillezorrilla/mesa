@@ -144,9 +144,18 @@ impl Repo {
     /// The commits after `from` up to `to`, the newest first; every one up to `to` without `from`.
     pub fn commits(&self, from: Option<&str>, to: &str) -> Option<Vec<Commit>> {
         let range = from.map_or(to.to_owned(), |from| format!("{from}..{to}"));
+        self.log(&[&range, "--"])
+    }
+
+    /// Those after `from` up to `to` that changed the file `path`.
+    pub fn commits_of(&self, path: &str, from: &str, to: &str) -> Option<Vec<Commit>> {
+        self.log(&["--full-history", &format!("{from}..{to}"), "--", path])
+    }
+
+    fn log(&self, of: &[&str]) -> Option<Vec<Commit>> {
         // No .mailmap: %ae is the address the commit holds.
         let format = "--format=%H%x00%P%x00%ae%x00%an%x00%s";
-        let log = ["log", "--no-show-signature", format, range.as_str(), "--"];
+        let log = [&["log", "--no-show-signature", format][..], of].concat();
         self.text(&log)?
             .lines()
             .map(|line| match line.split('\0').collect::<Vec<_>>()[..] {

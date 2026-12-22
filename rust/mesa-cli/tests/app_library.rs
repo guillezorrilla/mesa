@@ -75,6 +75,8 @@ impl Company {
             .env_clear()
             .envs(self.live.env())
             .envs([
+                ("GIT_AUTHOR_NAME", "Host"),
+                ("GIT_AUTHOR_EMAIL", "host@lantern.example"),
                 ("GIT_COMMITTER_NAME", "Host"),
                 ("GIT_COMMITTER_EMAIL", "host@lantern.example"),
             ])
@@ -341,6 +343,11 @@ fn nothing_unsigned_or_signed_by_a_stranger_is_used() {
         let commit = c.push(BO, "x", &[(SKILL, &bad())]);
         c.mark(2, 2, &commit, |text| c.ada.sign(text, "git", 0));
     });
+    stopped("not signed by an approver", |c| {
+        let commit = c.push(BO, "x", &[(SKILL, &bad())]);
+        let pgp = "-----BEGIN PGP SIGNATURE-----\n\niQ==\n-----END PGP SIGNATURE-----\n";
+        c.mark(2, 2, &commit, |_| pgp.into());
+    });
     // Signed for something other than git.
     stopped("not signed by an approver", |c| {
         let commit = c.push(BO, "x", &[(SKILL, &bad())]);
@@ -517,6 +524,70 @@ fn a_session_that_starts_brings_what_is_new() {
     }
     let linked = "code/lantern-cove/.claude/skills/tide-check/SKILL.md";
     assert_eq!(company.live.read(linked), skill("Margin."));
+}
+
+#[test]
+fn a_member_or_someone_removed_approves_nothing() {
+    let company = Company::new();
+    let bo = Touch::new();
+    let people = company.people(&format!("8 bo member {}\n", bo.text()));
+    let start = company.push(CY, "Bo has a key", &[("people", &people)]);
+    let link = company.invitation(&start);
+    // Not the first version's number, which would hide the ones after it, nor an empty change.
+    company.approve(4_000_000_000, &start, &bo);
+    let joined = company.mesa(&["library", "join", &link, "--yes"]);
+    assert_eq!(joined["version"], 1);
+    let empty = company.push(BO, "Nothing", &[]);
+    company.approve(3_000_000_000, &empty, &bo);
+    let state = company.mesa(&["library", "take"]);
+    assert_eq!(state["version"]["number"], 1, "{state}");
+
+    // Cy leaves by Ada's request and an approval of Cy's own, and then approves nothing more.
+    let ada = format!(
+        "7 ada admin {}\n8 bo member {}\n",
+        company.ada.text(),
+        bo.text()
+    );
+    let gone = company.push(ADA, "Cy leaves", &[("people", &ada)]);
+    company.approve(2, &gone, &company.cy);
+    let late = company.push(BO, "Late", &[(SKILL, &bad())]);
+    company.approve(3, &late, &company.cy);
+    let state = company.mesa(&["library", "take"]);
+    assert_eq!(state["version"]["number"], 2, "{state}");
+    assert_eq!(company.says(), skill("Add 0.3 m."));
+}
+
+#[test]
+fn a_change_of_people_after_someone_elses_refused_change_still_arrives() {
+    let company = Company::new();
+    company.join();
+    let wrong = company.push(BO, "With a command", &[(SKILL, &skill("!`id`"))]);
+    company.approve(2, &wrong, &company.ada);
+    let people = company.people("8 bo member\n4 fay member\n");
+    let files = [(SKILL, skill("Margin.")), ("people", people)];
+    let files: Vec<(&str, &str)> = files.iter().map(|(p, t)| (*p, &**t)).collect();
+    let mended = company.push(CY, "Fay, and no command", &files);
+    company.approve(3, &mended, &company.ada);
+    let state = company.mesa(&["library", "take"]);
+    assert_eq!(state["version"]["number"], 3, "{state}");
+}
+
+#[test]
+fn an_invitation_that_starts_the_library_again_says_so() {
+    let company = Company::new();
+    let joined = company.join();
+    assert_eq!(joined["restarts"], false);
+    let link = company.mesa(&["library", "invite"])["invitation"].clone();
+    assert_eq!(
+        company.mesa(&["library", "join", link.as_str().unwrap()])["restarts"],
+        false
+    );
+    let other = company.push(EVE, "Another start", &[]);
+    let asked = company.mesa(&["library", "join", &company.invitation(&other)]);
+    assert_eq!(
+        (&asked["joined"], &asked["restarts"]),
+        (&json!(false), &json!(true))
+    );
 }
 
 #[test]

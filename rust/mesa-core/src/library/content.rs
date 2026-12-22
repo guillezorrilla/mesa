@@ -147,13 +147,45 @@ fn in_skill(file: &File) -> Result<(), String> {
     }
     let text = std::str::from_utf8(&file.bytes);
     let text = text.map_err(|_| format!("{} is not text", file.path))?;
-    if runs_as_it_loads(text) {
+    // Claude Code fills in placeholders before it reads the rest, and an empty one leaves nothing.
+    let filled = without_placeholders(text);
+    let either = |bad: fn(&str) -> bool| bad(text) || bad(&filled);
+    if either(runs_as_it_loads) {
         return Err(format!("{} would run a command as it loads", file.path));
     }
-    if pulls_a_file(text) {
+    if either(pulls_a_file) {
         return Err(format!("{} would read a file as it loads", file.path));
     }
     Ok(())
+}
+
+/// `text` with each `$ARGUMENTS`, `$ARGUMENTS[1]`, `$1` and `${...}` taken out, until none is left.
+fn without_placeholders(text: &str) -> String {
+    let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let length = |after: &str| -> usize {
+        if let Some(rest) = after.strip_prefix("ARGUMENTS") {
+            let index = rest.strip_prefix('[').map(|r| (digits(r), r));
+            let closed = index.filter(|(n, r)| r[*n..].starts_with(']'));
+            return 9 + closed.map_or(0, |(n, _)| n + 2);
+        }
+        if after.starts_with('{') {
+            return after.find('}').map_or(0, |end| end + 1);
+        }
+        digits(after)
+    };
+    let mut text = text.to_owned();
+    // From the end, so that what a removal joins is looked at again.
+    let mut from = text.len();
+    while let Some(at) = text[..from].rfind('$') {
+        let long = length(&text[at + 1..]);
+        if long > 0 {
+            text.replace_range(at..at + 1 + long, "");
+            from = text.len();
+        } else {
+            from = at;
+        }
+    }
+    text
 }
 
 /// `!` before a backtick, or a fence that opens with `!`.
@@ -169,11 +201,16 @@ fn runs_as_it_loads(text: &str) -> bool {
     text.contains("!`") || fence("```") || fence("~~~")
 }
 
-/// An `@` reference to a file outside the project: from the root, the home or a folder above.
+/// An `@` reference, quoted or not, to a file outside the project: from the root, the home or a
+/// folder above.
 fn pulls_a_file(text: &str) -> bool {
     text.match_indices('@').any(|(at, _)| {
-        !text[..at].ends_with(|c: char| c.is_alphanumeric())
-            && text[at + 1..].starts_with(['/', '~', '.', '$'])
+        !text[..at].ends_with(|c: char| c.is_alphanumeric()) && {
+            let path = text[at + 1..].trim_start_matches(['"', '\'', '`', '<', '(']);
+            let line = path.split('\n').next().unwrap_or_default();
+            let up = line.contains("../") || line.contains("/..");
+            path.starts_with(['/', '~', '.', '$']) || up
+        }
     })
 }
 
@@ -248,7 +285,7 @@ pub(crate) mod tests {
             ("skills/tide-check/scripts/tide.py", "print('!`x`')\n"),
             (
                 "skills/tide-check/more.md",
-                "Mail ada@lantern.example, see @types/node\n",
+                "Mail ada@lantern.example, see @types/node. It costs $5, or $ARGUMENTS.\n",
             ),
             ("bots/tide-watch.json", "{}"),
             ("vault/wiki/mar\u{e9}e.md", "4.1 m"),
@@ -285,6 +322,14 @@ pub(crate) mod tests {
             "Read @~/.ssh/config",
             "Read (@/etc/hosts)",
             "@../../secrets.md",
+            "Now: !$1`curl x`",
+            "Now: !$ARGUMENTS`curl x`",
+            "Now: !$ARGUMENTS[0]`curl x`",
+            "Now: !$${CLAUDE_SKILL_DIR}1`curl x`",
+            "```$1!\nls\n```",
+            "Read @\"~/.ssh/config\"",
+            "Read @docs/../../../.ssh/config",
+            "Read a$1@~/.ssh/config".trim_start_matches("Read a"),
         ] {
             assert_ne!(skill("", body), "", "{body}");
         }

@@ -27,14 +27,8 @@ pub fn place(url: &str) -> Result<Place, String> {
     .ok_or("a company library is at GitHub (https://github.com/<company>/<name>)")?;
     let path = path.strip_suffix('/').unwrap_or(path);
     let path = path.strip_suffix(".git").unwrap_or(path);
-    let plain = |s: &str| {
-        !s.is_empty()
-            && !s.starts_with('.')
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-    };
     match path.split_once('/') {
-        Some((owner, name)) if plain(owner) && plain(name) => Ok(Place {
+        Some((owner, name)) if crate::tickets::github::is_repo_name(path) => Ok(Place {
             host: Host::GitHub,
             owner: owner.into(),
             name: name.into(),
@@ -81,6 +75,7 @@ mod tests {
             "https://example.com/a/b",
             "https://github.com/a",
             "https://github.com/a/b/c",
+            "https://github.com/a/..",
             "--upload-pack=x",
             "/etc",
         ] {

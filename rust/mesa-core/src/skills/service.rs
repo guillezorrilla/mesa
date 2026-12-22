@@ -144,7 +144,7 @@ pub(crate) fn shipped() -> Result<Vec<String>, Failure> {
 /// The company Skills that are on in this profile (library/place.rs), each by its link there, so a
 /// new version reaches every project at once; none when the profile joined no library.
 fn company(call: &Call) -> Vec<Skill> {
-    let place = crate::library::take::place(call);
+    let place = crate::library::place::Place::here(call);
     if !matches!(place.joined(), Ok(Some(_))) {
         return Vec::new();
     }
@@ -866,7 +866,7 @@ fn inventory(call: &Call, project: Option<&str>) -> Result<Vec<Map<String, Value
         row.insert("precedence".into(), json!("only-discovered-source"));
         rows.push(row);
     }
-    let place = crate::library::take::place(call);
+    let place = crate::library::place::Place::here(call);
     let joined = place.joined()?;
     let mut shared = Vec::new();
     for name in place.shared() {

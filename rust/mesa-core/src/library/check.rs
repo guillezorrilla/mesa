@@ -112,11 +112,16 @@ fn mark(text: &str) -> Option<Mark<'_>> {
     })
 }
 
-/// The mark `text` holds and who of `people` signed it.
+/// The mark `text` holds and who of `people` signed it, someone who may approve at least a part.
 fn signed<'a, 'p>(text: &'a str, people: &'p [Person]) -> Option<(Mark<'a>, &'p Person)> {
     let mark = mark(text)?;
-    let signers: Vec<&Person> = people.iter().filter(|p| p.key.is_some()).collect();
-    let keys: Vec<_> = signers.iter().filter_map(|p| p.key.clone()).collect();
+    let approves = |p: &&Person| {
+        let part = |part| roles::may(p.role, &p.parts, Right::Approve(part));
+        roles::PARTS.into_iter().any(part)
+    };
+    let keyed = |p: &'p Person| Some((p, p.key.clone()?));
+    let signers = people.iter().filter(approves).filter_map(keyed);
+    let (signers, keys): (Vec<&Person>, Vec<_>) = signers.unzip();
     let by = signature::signer(mark.signature, mark.signed.as_bytes(), "git", &keys)?;
     Some((mark, signers[by]))
 }
@@ -178,7 +183,12 @@ fn next(
         if !known.map_or(own_line, |p| roles::may(p.role, &p.parts, Right::Propose)) {
             return Err("its author is not one of the library's people".into());
         }
-        if let Some(why) = people::refused_change(&last.people, &good.people, author) {
+    }
+    // Who only wrote something else beside a change of the people did not make that change.
+    let by_them = repo.commits_of("people", &last.commit, mark.commit);
+    for commit in by_them.ok_or_else(after)? {
+        let author = host.author(&commit.address).unwrap_or_default();
+        if let Some(why) = people::refused_change(&last.people, &good.people, &author) {
             return Err(why);
         }
     }

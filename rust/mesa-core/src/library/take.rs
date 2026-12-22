@@ -9,10 +9,6 @@ use crate::library::check::{self, Good};
 use crate::library::place::{Place, Refused, State};
 use crate::library::repo::Repo;
 
-pub(crate) fn place(call: &Call) -> Place {
-    Place::of(&crate::profile::context::path_of(call, "root"))
-}
-
 /// The names of the Skills Mesa ships, which no company Skill may take.
 pub(crate) fn shipped() -> Result<Vec<String>, Failure> {
     crate::skills::service::shipped()
@@ -26,7 +22,7 @@ pub(crate) fn copy(place: &Place) -> Result<Repo, Failure> {
 /// One look: the repository asked, the newest good version taken, and the state as it is then. What
 /// arrived is told once in the Inbox.
 pub fn take(call: &Call) -> Result<State, Failure> {
-    let place = place(call);
+    let place = Place::here(call);
     let asked = place.require()?;
     let repo = copy(&place)?;
     // Asked outside the lock, as a slow host must not hold up a person's own change.
