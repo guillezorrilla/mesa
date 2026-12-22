@@ -35,6 +35,7 @@ A company wants its people to share Skills, bots and notes and to improve them f
 
 - **Owner**, exactly one: all an admin may do, and alone removes or lowers an admin or hands the ownership on. **Admin:** people, roles, settings, and approves everything. **Approver:** approves, all of it or only Skills, bots or notes. **Member:** uses and proposes. `library/roles.rs` is the one table of which role may do what.
 - An admin adds people and makes approvers and admins alone. **Until the owner or another admin confirms it, someone an admin gave such a role approves nothing and confirms nobody**; the rest of the role works at once. The list says who gave it, `approver?<id>`, and when that admin waits too, who gave theirs: none of them may confirm it. Moving someone up, or setting another person's approval key, counts the same, so a Member has no key: it comes with the role. A role the owner gives needs no other yes.
+- A yes is a yes to the person and to the key in the list, so Mesa shows the key's short code to whoever says it, to compare with that person. A role mark names the newest mark of a version there is, a refused one too, so an approval that was there before the yes never counts.
 - The host asks two people for everything on main, so roles are not kept there: the first version holds the first list in the file `people`, which no later version may change, and each change of roles is a signed tag `roles-<n>` on the first version.
 - **Such a mark can hold nothing but roles.** It has no files. Its message is the mark it follows, the newest version when it was made, and the whole new list of people, and one line that is anything else refuses it all.
 - Each Mac takes it only when its signer had the right to every line that changed (`library/role_change.rs`). Nobody changes their own role. Everyone may replace their own key.
@@ -51,7 +52,7 @@ A company wants its people to share Skills, bots and notes and to improve them f
 
 ### What is left open
 
-- **The owner alone, or two admins together, can still approve their own change** by a second account. One admin alone cannot. The owner and the admins are told of each role and each yes.
+- **The owner alone, or two admins together, can still approve their own change** by a second account. One admin alone cannot, unless an honest yes is given without comparing the key, or another admin gives that account the role anew. An approval signed before the yes but shown only after it counts, as its signer could sign it again by then. The owner and the admins are told of each role and each yes.
 - A Mac that joins later sees only what the host shows it. A host that hides the newest marks shows it an older library, with the people of then.
 - The start with one person is safe: the owner makes admins and approvers alone, and a Skill, bot or note still needs a second person. The owner's account without their key changes nothing on a Mac; with the key it is everything.
 

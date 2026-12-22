@@ -82,18 +82,23 @@ fn unconfirmable(who: &Person, by: &Person) -> Option<String> {
 }
 
 /// Who may not confirm `is` after `by` made it of `was`: when an admin gave a right to approve or the
-/// key it is used with, that admin, and whoever gave the admin a role that still waits.
+/// key it is used with, that admin, and whoever gave the admin a role that still waits. What the owner
+/// gives needs no yes, but taking something from who waits is none.
 fn waits(was: Option<&Person>, is: &Person, by: &Person) -> Vec<String> {
-    let approves =
-        |p: &Person| PARTS.map(|part| roles::may(p.role, &p.parts, Right::Approve(part)));
-    let before = was.map_or([false; 3], approves);
-    if approves(is) == [false; 3] || by.role == Role::Owner {
+    let can = |p: &Person, part| roles::may(p.role, &p.parts, Right::Approve(part));
+    if !PARTS.iter().any(|part| can(is, *part)) {
         return Vec::new();
     }
-    let more = approves(is).iter().zip(before).any(|(is, was)| *is && !was);
-    let raised = is.role == Role::Admin && was.is_none_or(|was| was.role != Role::Admin);
+    let given = was.is_none_or(|was| {
+        let more = PARTS.iter().any(|part| can(is, *part) && !can(was, *part));
+        let raised = is.role == Role::Admin && was.role != Role::Admin;
+        more || raised || was.key != is.key
+    });
+    if given && by.role == Role::Owner {
+        return Vec::new();
+    }
     let mut all = was.map_or(Vec::new(), |was| was.unconfirmed.clone());
-    if more || raised || was.is_some_and(|was| was.key != is.key) {
+    if given {
         for id in std::iter::once(&by.id).chain(&by.unconfirmed) {
             if !all.contains(id) {
                 all.push(id.clone());
@@ -161,7 +166,8 @@ pub fn told(before: &[Person], after: &[Person], signer: &str) -> Vec<String> {
     };
     let waits = |change: Change| {
         let (was, is) = (change.0, change.1?);
-        let new = !is.unconfirmed.is_empty() && was.is_none_or(|w| w.unconfirmed != is.unconfirmed);
+        let new = !is.unconfirmed.is_empty()
+            && was.is_none_or(|w| w.unconfirmed != is.unconfirmed || w.key != is.key);
         new.then_some(", who approves nothing until someone else confirms it")
     };
     let line = |change| format!("{}{}", one(change), waits(change).unwrap_or_default());
@@ -248,6 +254,11 @@ mod tests {
         for by in ["9", "5"] {
             no(&[&waiting], &[&eve], by);
         }
+        // The owner's yes is a yes, and no side effect of taking something from her.
+        let lowered = eve.replace("admin", "approver");
+        no(&[&waiting], &[&lowered], "7");
+        fine(&[&waiting], &[&given(&lowered, "9")], "7");
+        no(&[&waiting], &[&eve.replace("admin", "admin:owner")], "7");
         // Eve waits: she gives roles, and neither she nor Cy confirms one of those or any other.
         let di = line("6", "di", "approver");
         fine(&[&waiting], &[&waiting, &given(&di, "5,9")], "5");
@@ -269,6 +280,13 @@ mod tests {
         assert_eq!(
             told(&list(&[&waiting]), &list(&[&eve]), "fay"),
             ["fay confirmed eve as an admin"]
+        );
+        let [was, swapped] = [(); 2].map(|()| given(&line("5", "eve", "approver"), "9"));
+        assert_eq!(
+            told(&list(&[&was]), &list(&[&swapped]), "cy"),
+            [
+                "cy changed the approval key of eve, who approves nothing until someone else confirms it"
+            ]
         );
     }
 
