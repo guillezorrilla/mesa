@@ -18,6 +18,10 @@ pub struct Request<'a> {
     pub body: Option<&'a str>,
 }
 
+/// Mesa's hosted Broker. It answers at its address before this one too, which pairings and shares made
+/// there keep (docs/broker.md).
+const BROKER: &str = "https://broker.mesaai.dev";
+
 /// `brokerUrl`: the company's, else MESA_BROKER_URL, else Mesa's, without trailing slashes.
 pub fn broker() -> String {
     let url = match crate::profile::managed::current() {
@@ -26,7 +30,7 @@ pub fn broker() -> String {
         Err(_) => None,
         Ok(None) => own_broker(),
     };
-    let url = url.unwrap_or_else(|| "https://mesa-broker.guillecoto94.workers.dev".into());
+    let url = url.unwrap_or_else(|| BROKER.into());
     url.trim_end_matches('/').to_owned()
 }
 
