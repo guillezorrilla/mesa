@@ -3,13 +3,17 @@ import type { ReactNode } from 'react';
 import { Muted } from '@/components/Muted';
 import { cn } from '@/lib/utils';
 
-/** One line of what leaves this Mac with a share, and the control that changes it. */
+/** One line of what is in a share, sent or received, and the control that changes it. */
 export function ShareFact(props: {
   icon: LucideIcon;
   tone?: 'good';
-  title: string;
-  detail: ReactNode;
+  title: ReactNode;
+  detail?: ReactNode;
   control?: ReactNode;
+  /** Its icon beside the title, for a row of several lines. */
+  top?: boolean;
+  /** Under the detail. */
+  children?: ReactNode;
 }) {
   const Icon = props.icon;
   return (
@@ -18,14 +22,18 @@ export function ShareFact(props: {
         aria-hidden
         className={cn(
           'size-4 shrink-0',
+          props.top && 'mt-0.5 self-start',
           props.tone === 'good' ? 'text-state-idle' : 'text-muted-foreground',
         )}
       />
       <div className="min-w-0 flex-1">
-        <p className="text-sm">{props.title}</p>
-        <Muted size="xs" className="break-words">
-          {props.detail}
-        </Muted>
+        <p className="break-words text-sm">{props.title}</p>
+        {props.detail && (
+          <Muted size="xs" className="break-words">
+            {props.detail}
+          </Muted>
+        )}
+        {props.children}
       </div>
       {props.control && <div className="shrink-0">{props.control}</div>}
     </li>

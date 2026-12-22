@@ -28,4 +28,12 @@ export type SharedSummary = {
   files: { path: string | null; added: number; removed: number; leftOut: boolean }[];
   /** It has a diff to apply. */
   patch: boolean;
+  /** Its repository as `host/owner/name`; none when its project has no remote. */
+  repository: string | null;
+  /** The projects on this Mac that are the shared one, General for a session in no project. */
+  matches: string[];
+  /** The files of its patch that are different in the first of them, so it does not fit there. */
+  misfits: string[];
+  /** Why its patch may not go in there at all. */
+  unfit: string | null;
 };

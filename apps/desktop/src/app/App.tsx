@@ -426,7 +426,7 @@ function AppShell() {
               <SharedSessionDialog
                 link={shareLink}
                 projects={projects.data}
-                current={project?.name}
+                onCloned={projects.refresh}
                 onCancel={() => setShareLink(undefined)}
                 onOpened={(id) => {
                   setShareLink(undefined);

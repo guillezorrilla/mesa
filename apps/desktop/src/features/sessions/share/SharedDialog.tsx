@@ -74,7 +74,7 @@ export function SharedDialog(props: {
   };
   return (
     <Dialog open onOpenChange={(open) => !open && !doing && props.onClose()}>
-      <DialogContent data-testid="shared-dialog" className="sm:max-w-lg">
+      <DialogContent data-testid="shared-dialog" className="grid-cols-[minmax(0,1fr)] sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Shared session</DialogTitle>
           <DialogDescription>

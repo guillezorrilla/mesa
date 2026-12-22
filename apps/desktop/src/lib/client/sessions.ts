@@ -30,6 +30,7 @@ import type {
   TreeRow,
   View,
 } from '@mesa/core';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { command, commandWith, commandWithStdin, type Recorded } from './spec';
 
 /** What `mesa read` and `mesa unread` print: one session's mark, or each one's. */
@@ -413,30 +414,28 @@ export const sessionsCommands = {
     ],
     ({ link }) => link,
   ),
-  /** A session started from a share (`mesa open --from-share`), its link on stdin. */
+  /** A session that has a share as its context (`mesa open --from-share`), its link on stdin. */
   'sessions.openShared': commandWithStdin<
     {
+      /** Where it continues, `GENERAL_PROJECT` too. */
       project: string;
       link: string;
       /** The host the person agreed to read it from, when it is in someone's own bucket. */
       host?: string;
-      goal: string;
       applyDiff: boolean;
-      /** The person agreed to start on another project than the share's. */
-      otherProject: boolean;
+      /** The person was told that the shared project's files are not there. */
+      withoutCode: boolean;
     },
     Recorded<SessionRecord>
   >(
-    ({ project, host, goal, applyDiff, otherProject }) => [
+    ({ project, host, applyDiff, withoutCode }) => [
       'open',
       '--no-parent',
       '--from-share=-',
       ...(host ? [`--from-host=${host}`] : []),
-      ...(goal.trim() ? [`--goal=${goal}`] : []),
       ...(applyDiff ? ['--apply-diff'] : []),
-      ...(otherProject ? ['--yes'] : []),
-      '--',
-      project,
+      ...(withoutCode ? ['--yes'] : []),
+      ...(project === GENERAL_PROJECT ? ['--general'] : ['--', project]),
     ],
     ({ link }) => link,
   ),

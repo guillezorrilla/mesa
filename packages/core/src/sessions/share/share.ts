@@ -15,6 +15,8 @@ type Holds = {
 export type SharePreview = Holds & {
   reason: 'not_agreed';
   title: string;
+  /** Its repository's address, which goes with it; none when its project has no remote. */
+  repository: string | null;
   turns: number;
   allTurns: number;
   files: number;

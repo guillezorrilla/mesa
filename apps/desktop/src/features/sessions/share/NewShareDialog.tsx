@@ -1,6 +1,13 @@
 import type { ManagedRow, SharePreview } from '@mesa/core';
 import { counted, formatBytes, sessionTitle } from '@mesa/core/browser';
-import { FileDiff, ListTree, LockKeyhole, MessageSquare, ShieldCheck } from 'lucide-react';
+import {
+  FileDiff,
+  FolderGit2,
+  ListTree,
+  LockKeyhole,
+  MessageSquare,
+  ShieldCheck,
+} from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
 import { Button } from '@/components/ui/button';
@@ -147,6 +154,18 @@ export function NewShareDialog(props: {
             />
           }
         />
+        {known?.repository && (
+          <ShareFact
+            icon={FolderGit2}
+            title="Repository"
+            detail={
+              <>
+                <span className="break-all font-mono">{known.repository}</span>, its address alone,
+                so the reader's Mesa finds the project
+              </>
+            }
+          />
+        )}
         <ShareFact
           icon={ShieldCheck}
           tone="good"

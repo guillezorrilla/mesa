@@ -183,6 +183,10 @@ test('a share link shows the share and starts nothing, and no later link replace
         older: false,
         files: [],
         patch: false,
+        repository: null,
+        matches: [],
+        misfits: [],
+        unfit: null,
       }),
   });
   const byTestId = await renderWithMesa(
@@ -208,11 +212,12 @@ test('a share link shows the share and starts nothing, and no later link replace
   expect(reads()).toEqual([]);
   await act(async () => opened([link('a'), link('b')]));
   expect(guidance()).toBeUndefined();
-  expect((byTestId('shared-link')[0] as HTMLInputElement).value).toBe(link('a'));
-  expect(byTestId('shared-summary')[0]?.textContent).toContain('Light the cove');
+  // The link has the share's key: the dialog shows what it opened, not the link.
+  expect(byTestId('shared-session-dialog')[0]?.textContent).toContain('Light the cove');
+  expect(byTestId('shared-link')).toHaveLength(0);
   expect(reads()).toEqual([['--json', 'share', 'read', '--summary', '--', '-']]);
   expect(calls.some((args) => args[1] === 'open')).toBe(false);
   await act(async () => opened([link('c')]));
-  expect((byTestId('shared-link')[0] as HTMLInputElement).value).toBe(link('a'));
+  expect(reads()).toHaveLength(1);
   expect(toastTexts(byTestId).at(-1)).toContain('Close the share that is open');
 });
