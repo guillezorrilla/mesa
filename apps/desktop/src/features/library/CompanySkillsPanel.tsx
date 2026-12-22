@@ -54,7 +54,9 @@ export function CompanySkillsPanel(props: {
         ))}
       </div>
       {rows.length === 0 && (
-        <Muted>{library.name} shares no skills yet. A pull request on GitHub adds the first.</Muted>
+        <Muted>
+          {library.name} shares no skills yet. A pull request on {library.host} adds the first.
+        </Muted>
       )}
     </>
   );

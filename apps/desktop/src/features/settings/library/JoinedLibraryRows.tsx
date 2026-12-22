@@ -41,7 +41,7 @@ export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: ()
       >
         <p className="break-words text-xs text-muted-foreground">
           Version {version.number}: {version.title}
-          {version.author && `, from ${version.author}`}, {approvedWords(library.way, version)}.{' '}
+          {version.author && `, from ${version.author}`}, {approvedWords(library, version)}.{' '}
           <ExternalLink href={version.url ?? library.url}>
             {version.url ? 'Pull request' : 'Open the repository'}
           </ExternalLink>
@@ -85,14 +85,14 @@ export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: ()
         <ActionDialog
           testId="library-invite"
           title={`Invite someone to ${name}`}
-          description="Access is given on GitHub, and the link brings them in."
+          description={`Access is given on ${library.host}, and the link brings them in.`}
           size="wide"
           finished
           submit={{ label: 'Done', testId: 'library-invite-done', disabled: false }}
           onSubmit={() => setInvited(undefined)}
           onCancel={() => setInvited(undefined)}
         >
-          <InviteText {...invited} />
+          <InviteText {...invited} host={library.host} />
         </ActionDialog>
       )}
       {leaving && (

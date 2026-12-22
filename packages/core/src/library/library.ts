@@ -1,6 +1,9 @@
 /** How a pull request of this person stands at the host. */
 export type ProposalStands = 'open' | 'approved' | 'changes' | 'merged' | 'closed';
 
+/** Where a library's repository is. */
+export type LibraryHost = 'GitHub' | 'Bitbucket';
+
 /** A person's own copy of a company Skill (CONTEXT.md, Own copy). */
 export type OwnCopy = {
   name: string;
@@ -26,6 +29,7 @@ export type CompanyLibrary =
       joined: true;
       name: string;
       url: string;
+      host: LibraryHost;
       /** The first version's commit id, which this Mac was given. */
       start: string;
       /** Who approves its changes: the host's own rules, or people who sign. */
@@ -34,6 +38,8 @@ export type CompanyLibrary =
       started: boolean;
       /** Whether the host asks for an approval; only whoever started it is told. */
       asksApproval: boolean | null;
+      /** What a person sets at the host so that every change needs an approval. */
+      approvalRule: string;
       /** Where the host's rules for the main branch are set. */
       rulesPage: string | null;
       joinedAt: string;
@@ -104,11 +110,13 @@ export type LibraryInvitation = {
 };
 
 export type StartedLibrary = {
+  host: LibraryHost;
   repository: string;
   name: string;
   invitation: string;
   /** Where people are given access at the host. */
   access: string;
+  approvalRule: string;
   /** What the host answered when it was asked for the rule; empty when it said nothing. */
   said: string;
   state: { asksApproval: boolean | null };

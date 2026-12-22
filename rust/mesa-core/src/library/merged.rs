@@ -87,9 +87,10 @@ fn told(all: &[(u32, Commit)], last: Option<&str>, merges: &[Merge]) -> Good {
     }
 }
 
-/// What the host says of the pull request that brought `commit`.
+/// What the host says of the pull request that brought `commit`, whose id Bitbucket gives the start of.
 pub fn of<'a>(merges: &'a [Merge], commit: &Commit) -> Option<&'a Merge> {
-    merges.iter().find(|m| m.commit == commit.id)
+    let same = |m: &&Merge| m.commit.len() >= 12 && commit.id.starts_with(&m.commit);
+    merges.iter().find(same)
 }
 
 /// The library's own files at `commit`, when a library may hold them.

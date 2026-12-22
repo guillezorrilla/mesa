@@ -271,7 +271,10 @@ pub fn doctor(profile_root: &str) -> Option<Value> {
         ));
     }
     if state.started && state.asks_approval == Some(false) {
-        return Some(row(false, crate::library::start::NO_APPROVAL.into()));
+        return Some(row(
+            false,
+            crate::library::start::no_approval(crate::library::host::Host::of(&state.url)),
+        ));
     }
     Some(row(true, String::new()))
 }

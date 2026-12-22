@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use crate::library::host::{Account, Place, Refusal};
+use crate::library::host::{Account, Host, Place, Refusal};
 use crate::library::way::Way;
 
 const MAIN: &str = "Mesa library: a second person for every change";
@@ -75,6 +75,9 @@ impl Place {
 
     /// The private repository there, made when there is none; an empty one from an earlier try is taken.
     pub fn repository_for(&self, me: &Account, way: Way) -> Result<(), String> {
+        if self.host == Host::Bitbucket {
+            return self.made_at_bitbucket();
+        }
         let settings = match way {
             Way::PullRequests => json!({"name": self.name, "private": true}),
             Way::Signed => json!({
@@ -117,6 +120,10 @@ impl Place {
 
     /// The host asked to ask for an approval; whether it does then, and what it said when it did not.
     pub fn ask_approval(&self) -> (bool, String) {
+        // A person sets it there: twg cannot.
+        if self.host == Host::Bitbucket {
+            return (self.asks_approval().unwrap_or(false), String::new());
+        }
         let path = self.path("/rulesets");
         let made = self.asked(&["-X", "POST", &path], Some(&approval_rule()));
         let said = made.err().map_or(String::new(), |refusal| refusal.said);

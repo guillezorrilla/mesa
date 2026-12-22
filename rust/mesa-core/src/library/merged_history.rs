@@ -56,7 +56,7 @@ pub fn history(repo: &Repo, state: &State, name: Option<&str>, at: Option<u32>) 
             .map(|m| m.approvers.join(" and "))
             .filter(|by| !by.is_empty());
         let url = merge.map(|m| m.url.as_str());
-        let by = approval(approver.as_deref());
+        let by = approval(host::Host::of(&state.url), approver.as_deref());
         lines.push(format!(
             "{number}  {title}, from {author}; {by}{}",
             url.map_or(String::new(), |url| format!("  {url}"))

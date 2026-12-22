@@ -56,7 +56,7 @@ export function CompanySkillPanel(props: {
             {last && (
               <p>
                 From {library.name}. Last changed {last.at && `${timeAgo(last.at, Date.now())} `}by{' '}
-                {last.author}, {approvedWords(library.way, { ...last, number: last.version })}.
+                {last.author}, {approvedWords(library, { ...last, number: last.version })}.
               </p>
             )}
             {copy && (

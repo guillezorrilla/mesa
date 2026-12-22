@@ -22,8 +22,8 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
               </p>
             ))}
             <p>
-              {library.way === 'pull-requests' && 'GitHub shows it as merged. '}This Mac keeps
-              version {version.number} until it is mended there.
+              {library.way === 'pull-requests' && `${library.host} shows it as merged. `}This Mac
+              keeps version {version.number} until it is mended there.
             </p>
           </AlertDescription>
         </Alert>
@@ -31,15 +31,13 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
       {library.started && library.asksApproval === false && (
         <Alert className="[&>svg]:text-state-waiting" data-testid="library-no-approval">
           <TriangleAlert aria-hidden />
-          <AlertTitle>GitHub does not ask for an approval</AlertTitle>
+          <AlertTitle>{library.host} does not ask for an approval</AlertTitle>
           <AlertDescription>
-            <p>
-              One person alone can change a skill on every Mac. Add a rule for the branch main that
-              requires a pull request with one approval. For a private repository that needs a paid
-              plan.
-            </p>
+            <p>One person alone can change a skill on every Mac. {library.approvalRule}</p>
             {library.rulesPage && (
-              <ExternalLink href={library.rulesPage}>Open the rules on GitHub</ExternalLink>
+              <ExternalLink href={library.rulesPage}>
+                Open the settings on {library.host}
+              </ExternalLink>
             )}
           </AlertDescription>
         </Alert>

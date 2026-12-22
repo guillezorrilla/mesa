@@ -6,6 +6,7 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Host {
     GitHub,
+    Bitbucket,
 }
 
 /// A repository address in its parts: the host, who owns the repository there, and its name.
@@ -19,19 +20,22 @@ pub struct Place {
 /// The place `url` names, or why no library can be there.
 pub fn place(url: &str) -> Result<Place, String> {
     let (url, _) = crate::projects::clone::repository_url(url)?;
-    let path = [
-        "https://github.com/",
-        "ssh://git@github.com/",
-        "git@github.com:",
-    ]
-    .iter()
-    .find_map(|start| url.strip_prefix(start))
-    .ok_or("a company library is at GitHub (https://github.com/<company>/<name>)")?;
+    let path = |host: Host| {
+        let site = host.site();
+        let [https, ssh] = ["https://", "ssh://git@"].map(|start| format!("{start}{site}/"));
+        let starts = [https, ssh, format!("git@{site}:")];
+        let path = starts.iter().find_map(|start| url.strip_prefix(start))?;
+        Some((host, path))
+    };
+    let found = path(Host::GitHub).or_else(|| path(Host::Bitbucket));
+    let (host, path) = found.ok_or(
+        "a company library is at GitHub or Bitbucket (https://github.com/<company>/<name>)",
+    )?;
     let path = path.strip_suffix('/').unwrap_or(path);
     let path = path.strip_suffix(".git").unwrap_or(path);
     match path.split_once('/') {
         Some((owner, name)) if crate::tickets::github::is_repo_name(path) => Ok(Place {
-            host: Host::GitHub,
+            host,
             owner: owner.into(),
             name: name.into(),
         }),
@@ -42,21 +46,30 @@ pub fn place(url: &str) -> Result<Place, String> {
 /// An account at the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Account {
+    pub host: Host,
     /// Its lasting id.
     pub id: String,
     pub login: String,
 }
 
 impl Account {
-    /// The address of its own that GitHub gives each account, which names nobody's mail.
+    /// An address for its commits which names nobody's mail: the one GitHub gives each account, or
+    /// one that is nowhere, as Bitbucket gives none.
     pub fn address(&self) -> String {
-        format!("{}+{}@users.noreply.github.com", self.id, self.login)
+        match self.host {
+            Host::GitHub => format!("{}+{}@users.noreply.github.com", self.id, self.login),
+            Host::Bitbucket => {
+                let id = self.id.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+                format!("{id}@bitbucket.invalid")
+            }
+        }
     }
 }
 
 /// Why the host did not do what it was asked.
 #[derive(Debug)]
 pub struct Refusal {
+    pub host: Host,
     /// The HTTP status, when the host answered.
     pub status: Option<u16>,
     pub said: String,
@@ -65,6 +78,7 @@ pub struct Refusal {
 impl Refusal {
     pub fn unread() -> Refusal {
         Refusal {
+            host: Host::GitHub,
             status: None,
             said: "GitHub's answer does not read".into(),
         }
@@ -72,9 +86,35 @@ impl Refusal {
 }
 
 impl Host {
-    /// What the host's API answers to `args`, `body` sent with it.
+    /// The host of the library at `url`.
+    pub fn of(url: &str) -> Host {
+        place(url).map_or(Host::GitHub, |at| at.host)
+    }
+
+    /// As people call it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Host::GitHub => "GitHub",
+            Host::Bitbucket => "Bitbucket",
+        }
+    }
+
+    pub fn site(self) -> &'static str {
+        match self {
+            Host::GitHub => "github.com",
+            Host::Bitbucket => "bitbucket.org",
+        }
+    }
+
+    /// What GitHub's API answers to `args`, `body` sent with it.
     pub fn api(self, args: &[&str], body: Option<&Value>) -> Result<String, Refusal> {
-        let Host::GitHub = self;
+        if self != Host::GitHub {
+            return Err(Refusal {
+                host: Host::GitHub,
+                status: None,
+                said: "signed approvals are for a library at GitHub".into(),
+            });
+        }
         let input: &[&str] = if body.is_some() {
             &["--input", "-"]
         } else {
@@ -91,7 +131,11 @@ impl Host {
             let status = said
                 .split_once("(HTTP ")
                 .and_then(|(_, s)| s.get(..3)?.parse().ok());
-            Refusal { status, said }
+            Refusal {
+                host: self,
+                status,
+                said,
+            }
         };
         match ran {
             None => Err(refusal("GitHub's gh tool did not answer")),
@@ -106,14 +150,21 @@ impl Host {
         let read = read.and_then(|v| {
             let id = v["id"].as_u64()?.to_string();
             let login = v["login"].as_str()?.to_owned();
-            Some(Account { id, login })
+            Some(Account {
+                host: self,
+                id,
+                login,
+            })
         });
         read.ok_or_else(Refusal::unread)
     }
 
     /// The account this Mac is signed in to.
     pub fn me(self) -> Result<Account, Refusal> {
-        self.account("user")
+        match self {
+            Host::GitHub => self.account("user"),
+            Host::Bitbucket => crate::library::host_bitbucket::me(),
+        }
     }
 
     /// The account with the lasting id `id`, by the name it has now.
@@ -134,6 +185,7 @@ impl Host {
         if login.is_empty() || !plain {
             let said = format!("{} is not a GitHub name", login.escape_debug());
             return Err(Refusal {
+                host: Host::GitHub,
                 status: Some(404),
                 said,
             });
@@ -147,7 +199,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_address_names_a_place_at_github() {
+    fn an_address_names_a_place_at_a_host() {
         for url in [
             "https://github.com/lantern-cove/library",
             "https://github.com/lantern-cove/library.git",
@@ -160,6 +212,13 @@ mod tests {
             );
         }
         for url in [
+            "https://bitbucket.org/lantern-cove/library",
+            "git@bitbucket.org:lantern-cove/library.git",
+        ] {
+            assert_eq!(place(url).unwrap().host, Host::Bitbucket);
+        }
+        for url in [
+            "https://bitbucket.org.evil.example/a/b",
             "https://github.com.evil.example/a/b",
             "https://example.com/a/b",
             "https://github.com/a",

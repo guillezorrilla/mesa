@@ -102,7 +102,10 @@ fn kept(call: &Call, desk: &Desk, own: &OwnCopy, number: u64) -> Result<String, 
     );
     let open = own.draft.sent.filter(|old| desk.at.close(*old).is_err());
     Ok(open.map_or(String::new(), |old| {
-        format!("\n! Your older proposal {old} is still open; close it on GitHub.")
+        format!(
+            "\n! Your older proposal {old} is still open; close it at {}.",
+            desk.at.host.name()
+        )
     }))
 }
 
@@ -136,7 +139,8 @@ fn checked(call: &Call, desk: &Desk, own: &OwnCopy, message: &str) -> Result<(),
                 "a change to {name} was merged and waits for its approver's signature; send yours after that"
             ),
             Way::PullRequests => format!(
-                "this Mac refused the newest version of the library, which has another {name}: see mesa library status, and mend it at GitHub first"
+                "this Mac refused the newest version of the library, which has another {name}: see mesa library status, and mend it at {} first",
+                desk.at.host.name()
             ),
         };
         return Err(Failure::usage(message));

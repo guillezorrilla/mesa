@@ -3208,12 +3208,13 @@ With signed approvals, take a Skill back to an earlier version alone, with one t
 
 Example: `mesa library take-back tide-check --to 3`
 
-### `mesa library start <company> --name <string> [--repository <string>] [--signed]`
+### `mesa library start <company> --name <string> [--repository <string>] [--host <string>] [--signed]`
 
-Start a company library: a private repository on GitHub, where each change is a pull request and what is merged reaches every Mac; Mesa asks GitHub to require one approval and says so when it does not
+Start a company library: a private repository on GitHub or Bitbucket, where each change is a pull request and what is merged reaches every Mac; Mesa says so when no approval is required there, and asks GitHub to require one
 
 - `--name <string>` (required): The company's name, as people will read it
 - `--repository <string>`: The repository's name (default mesa-library)
+- `--host <string>`: github (default) or bitbucket, through twg
 - `--signed`: Two people sign each change with a touch, and each Mac checks who; refused where GitHub cannot enforce a second person
 
 Example: `mesa library start lantern-cove --name "Lantern Cove"`

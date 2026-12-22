@@ -1,5 +1,6 @@
 import type {
   CompanyLibrary,
+  LibraryHost,
   LibraryInvitation,
   LibraryVersion,
   OwnCopyDiff,
@@ -17,9 +18,17 @@ export const libraryCommands = {
     ({ invitation, yes }) => ['library', 'join', ...(yes ? ['--yes'] : []), '--', invitation],
   ),
   'library.leave': command<{ left: boolean; name: string }>('library', 'leave'),
-  'library.start': commandWith<{ company: string; name: string }, StartedLibrary>(
-    ({ company, name }) => ['library', 'start', `--name=${name}`, '--', company],
-  ),
+  'library.start': commandWith<
+    { company: string; name: string; host: LibraryHost },
+    StartedLibrary
+  >(({ company, name, host }) => [
+    'library',
+    'start',
+    `--name=${name}`,
+    `--host=${host.toLowerCase()}`,
+    '--',
+    company,
+  ]),
   'library.invite': command<{ link: string; access: string }>('library', 'invite'),
   'library.skill': commandWith<{ name: string; enabled: boolean }, unknown>(({ name, enabled }) => [
     'library',
