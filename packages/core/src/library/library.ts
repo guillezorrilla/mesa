@@ -1,3 +1,24 @@
+/** How a pull request of this person stands at the host. */
+export type ProposalStands = 'open' | 'approved' | 'changes' | 'merged' | 'closed';
+
+/** A person's own copy of a company Skill (CONTEXT.md, Own copy). */
+export type OwnCopy = {
+  name: string;
+  /** Whether this Mac uses it in place of the library's. */
+  used: boolean;
+  /** It says something its person did not put in use, as a session's text: to be read first. */
+  unread: boolean;
+  /** The number of the pull request it was sent as. */
+  sent: number | null;
+  stands: ProposalStands | null;
+  url: string | null;
+  /** The library's text changed after it was made. */
+  behind: boolean;
+  /** The library has no Skill of this name. */
+  new: boolean;
+  path: string;
+};
+
 /** The Company library of the profile (CONTEXT.md), as `mesa library status` answers. */
 export type CompanyLibrary =
   | { joined: false }
@@ -7,6 +28,14 @@ export type CompanyLibrary =
       url: string;
       /** The first version's commit id, which this Mac was given. */
       start: string;
+      /** Who approves its changes: the host's own rules, or people who sign. */
+      way: 'pull-requests' | 'signed';
+      /** This person started it. */
+      started: boolean;
+      /** Whether the host asks for an approval; only whoever started it is told. */
+      asksApproval: boolean | null;
+      /** Where the host's rules for the main branch are set. */
+      rulesPage: string | null;
       joinedAt: string;
       version: {
         number: number;
@@ -14,16 +43,73 @@ export type CompanyLibrary =
         title: string;
         /** Empty when the approver took something back alone. */
         author: string;
-        /** None for the first version. */
+        /** None when the host names nobody, and for the first version. */
         approver: string | null;
+        /** The page of its pull request. */
+        url: string | null;
       };
       skills: { name: string; on: boolean }[];
+      drafts: OwnCopy[];
       off: string[];
       /** The number of the last change of roles this Mac took. */
       roles: number;
-      /** The versions and changes of roles after the good ones that this Mac refused. */
-      refused: { kind: 'version' | 'roles'; number: number; why: string }[];
+      /** What came after the good version and this Mac refused; `merge` is the newest one at the host. */
+      refused: { kind: 'version' | 'roles' | 'merge'; number: number; why: string }[];
       checkedAt: string;
       /** Why the last look could not reach the repository. */
       problem?: string;
     };
+
+/** A library this profile is in. */
+export type JoinedLibrary = Extract<CompanyLibrary, { joined: true }>;
+
+/** One file of a change, each line kept, taken out or put in. */
+export type LibraryFileChange = {
+  path: string;
+  kind: 'new' | 'gone' | 'changed';
+  /** It can be run after the change, and could before. */
+  program: boolean;
+  wasProgram: boolean;
+  rows?: { kind: 'context' | 'add' | 'del' | 'note'; hidden: boolean; text: string }[];
+  /** Its size, when it is no text. */
+  bytes?: number;
+};
+
+/** An own copy beside the library's text; `id` names exactly what is shown. */
+export type OwnCopyDiff = OwnCopy & { id: string; files: LibraryFileChange[] };
+
+export type LibraryVersion = {
+  version: number;
+  title: string;
+  author: string;
+  approver: string | null;
+  url?: string | null;
+  at: string | null;
+};
+
+/** What an invitation leads to, before and after joining. */
+export type LibraryInvitation = {
+  joined: boolean;
+  name: string;
+  repository: string;
+  way: 'pull-requests' | 'signed';
+  owner: string | null;
+  skills: string[];
+  /** What joining allows, in one sentence. */
+  means: string;
+  /** Who the invitation says it is from, which nobody checked. */
+  from: string | null;
+  /** The library this one would take the place of. */
+  replaces?: { name: string; owner: string | null };
+};
+
+export type StartedLibrary = {
+  repository: string;
+  name: string;
+  invitation: string;
+  /** Where people are given access at the host. */
+  access: string;
+  /** What the host answered when it was asked for the rule; empty when it said nothing. */
+  said: string;
+  state: { asksApproval: boolean | null };
+};

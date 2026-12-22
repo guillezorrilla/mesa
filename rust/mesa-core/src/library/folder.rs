@@ -43,6 +43,9 @@ pub fn read(dir: &Path) -> Result<Vec<File>, Failure> {
     let mut bytes = 0;
     let mut folders = vec![(dir.to_path_buf(), String::new())];
     let unread = |e: std::io::Error| Failure::internal(format!("{}: {e}", dir.display()));
+    if dir.is_symlink() {
+        return Err(Failure::usage(format!("{} is a link", dir.display())));
+    }
     while let Some((folder, inside)) = folders.pop() {
         let entries = match std::fs::read_dir(&folder) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && inside.is_empty() => break,

@@ -1,4 +1,10 @@
-import { isAppShareLink, parseSessionUri, repositoryUrl, UPDATE_LINK } from '@mesa/core/browser';
+import {
+  isAppShareLink,
+  isLibraryInvitation,
+  parseSessionUri,
+  repositoryUrl,
+  UPDATE_LINK,
+} from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/MesaRoot';
 import { useCall } from '@/lib/useCommand';
@@ -9,6 +15,8 @@ export function useMesaLinks(actions: {
   clone: (url: string) => void;
   /** Shows the share a link names; nothing starts from it until the person says so. */
   share: (link: string) => void;
+  /** Shows whose library an invitation leads to; nothing is joined until the person says so. */
+  library: (invitation: string) => void;
   profileChanged: () => void;
 }): string | undefined {
   const { deepLinks } = usePlatform();
@@ -16,6 +24,7 @@ export function useMesaLinks(actions: {
   const openSession = useEffectEvent(actions.session);
   const openClone = useEffectEvent(actions.clone);
   const openShare = useEffectEvent(actions.share);
+  const openLibrary = useEffectEvent(actions.library);
   const previous = useRef(call);
   useLayoutEffect(() => {
     if (previous.current !== call) {
@@ -64,6 +73,9 @@ export function useMesaLinks(actions: {
         } else if (isAppShareLink(url)) {
           explain();
           openShare(url);
+        } else if (isLibraryInvitation(url)) {
+          explain();
+          openLibrary(url);
         } else {
           try {
             repositoryUrl(url); // The clone owner's validation stays authoritative.

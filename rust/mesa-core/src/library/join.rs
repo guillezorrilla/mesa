@@ -191,7 +191,7 @@ fn tried(trial: &Place, invitation: &Invitation, last: Option<&str>) -> Result<T
         let message = format!(
             "the library could not be read; are you signed in to GitHub and invited there? {why}"
         );
-        Failure::internal(message)
+        Failure::new("no_access", message)
         })
     };
     fetched(&repo)?;
