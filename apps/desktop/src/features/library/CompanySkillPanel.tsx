@@ -2,6 +2,8 @@ import type { Config, JoinedLibrary, SkillInventoryRow } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
 import { SkillPanel } from '@/features/skills/SkillPanel';
+import { useCommand } from '@/lib/useCommand';
+import { approvedWords, toRead } from './libraryWords';
 import { OwnCopyActions } from './OwnCopyActions';
 import { OwnCopyNote } from './OwnCopyNote';
 import { useCompanySkill } from './useCompanySkill';
@@ -19,6 +21,7 @@ export function CompanySkillPanel(props: {
   const { library, row } = props;
   const skill = useCompanySkill({ library, skill: row.name, onChanged: props.onChanged });
   const { copy } = skill;
+  const last = useCommand('library.history', { skill: row.name }).data?.versions[0];
   return (
     <>
       <SkillPanel
@@ -31,19 +34,17 @@ export function CompanySkillPanel(props: {
         onSaved={async () => {}}
         onDirtyChange={props.onDirtyChange}
         // A copy that waits to be read is not written over.
-        onSaveCopy={copy && !copy.used ? undefined : skill.save}
+        onSaveCopy={copy && toRead(copy) ? undefined : skill.save}
         actions={
           <>
-            {!copy && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={skill.acting}
-                onClick={() => void skill.turn(false)}
-              >
-                Switch off
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={skill.acting}
+              onClick={() => void skill.turn(false)}
+            >
+              Switch off
+            </Button>
             <Button size="sm" variant="outline" onClick={() => skill.show('history')}>
               History
             </Button>
@@ -51,13 +52,19 @@ export function CompanySkillPanel(props: {
           </>
         }
         notes={
-          <p>
-            {copy ? (
-              <OwnCopyNote library={library} copy={copy} />
-            ) : (
-              `From ${library.name}, checked ${timeAgo(library.checkedAt, Date.now())}.`
+          <>
+            {last && (
+              <p>
+                From {library.name}. Last changed {last.at && `${timeAgo(last.at, Date.now())} `}by{' '}
+                {last.author}, {approvedWords(library.way, { ...last, number: last.version })}.
+              </p>
             )}
-          </p>
+            {copy && (
+              <p>
+                <OwnCopyNote library={library} copy={copy} />
+              </p>
+            )}
+          </>
         }
       />
       {skill.dialog}

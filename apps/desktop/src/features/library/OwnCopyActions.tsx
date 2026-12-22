@@ -1,5 +1,6 @@
 import type { JoinedLibrary } from '@mesa/core';
 import { Button } from '@/components/ui/button';
+import { toRead } from './libraryWords';
 import type { useCompanySkill } from './useCompanySkill';
 
 /** The buttons of an own copy: give it up, and use it or propose it. */
@@ -19,7 +20,7 @@ export function OwnCopyActions(props: {
       >
         Use {library.name}'s
       </Button>
-      {!skill.copy.used ? (
+      {toRead(skill.copy) ? (
         <Button size="sm" disabled={skill.acting} onClick={() => skill.show('read')}>
           Read your version
         </Button>

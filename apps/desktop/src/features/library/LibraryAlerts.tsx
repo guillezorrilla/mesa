@@ -38,9 +38,9 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
               requires a pull request with one approval. For a private repository that needs a paid
               plan.
             </p>
-            <ExternalLink href={`${library.url}/settings/rules`}>
-              Open the rules on GitHub
-            </ExternalLink>
+            {library.rulesPage && (
+              <ExternalLink href={library.rulesPage}>Open the rules on GitHub</ExternalLink>
+            )}
           </AlertDescription>
         </Alert>
       )}

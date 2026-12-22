@@ -34,8 +34,8 @@ export function HistoryDialog(props: {
         <DialogHeader>
           <DialogTitle>History of {skill}</DialogTitle>
           <DialogDescription>
-            Every change, who made it and who approved it. Going back is a change too: you propose
-            it like any other.
+            Every change, who made it and who approved it. Going back is a change too: this Mac uses
+            the older text at once, and you propose it for everyone.
           </DialogDescription>
         </DialogHeader>
         {versions ? (

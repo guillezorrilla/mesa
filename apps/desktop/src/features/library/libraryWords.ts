@@ -26,3 +26,6 @@ export const approvedWords = (
       : way === 'signed'
         ? 'approved by its author alone'
         : 'GitHub names no approver';
+
+/** Whether `copy` has to be read before it can be used, written to or sent. */
+export const toRead = (copy: OwnCopy) => copy.unread || copy.behind;

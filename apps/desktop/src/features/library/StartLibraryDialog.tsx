@@ -34,10 +34,7 @@ export function StartLibraryDialog(props: { onClose: () => void }) {
             {started.said && ` It said: ${started.said}`}
           </p>
         )}
-        <InviteText
-          link={started.invitation}
-          access={`https://${started.repository}/settings/access`}
-        />
+        <InviteText link={started.invitation} access={started.access} />
       </ActionDialog>
     );
   const start = () =>

@@ -6,6 +6,8 @@ export type OwnCopy = {
   name: string;
   /** Whether this Mac uses it in place of the library's. */
   used: boolean;
+  /** It says something its person did not put in use, as a session's text: to be read first. */
+  unread: boolean;
   /** The number of the pull request it was sent as. */
   sent: number | null;
   stands: ProposalStands | null;
@@ -32,6 +34,8 @@ export type CompanyLibrary =
       started: boolean;
       /** Whether the host asks for an approval; only whoever started it is told. */
       asksApproval: boolean | null;
+      /** Where the host's rules for the main branch are set. */
+      rulesPage: string | null;
       joinedAt: string;
       version: {
         number: number;
@@ -103,6 +107,8 @@ export type StartedLibrary = {
   repository: string;
   name: string;
   invitation: string;
+  /** Where people are given access at the host. */
+  access: string;
   /** What the host answered when it was asked for the rule; empty when it said nothing. */
   said: string;
   state: { asksApproval: boolean | null };

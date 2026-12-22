@@ -10,6 +10,7 @@ export function OwnCopyNote({ library, copy }: { library: JoinedLibrary; copy: O
       {copy.used
         ? `You are using your own version.${stands ? '' : ' Try it in a session. If it is better, propose it.'}`
         : `Your own version is not in use. This Mac uses ${library.name}'s.`}
+      {copy.used && copy.unread && ' It was written to since, which is not in use yet.'}
       {copy.behind && ` ${library.name} changed this skill after you made yours.`}
       {library.way === 'signed' && ' Propose it with: mesa library propose.'}
       {stands && copy.url && (

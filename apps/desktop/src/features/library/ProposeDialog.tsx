@@ -64,7 +64,7 @@ export function ProposeDialog(props: {
       submit={{
         label: acting ? 'Sending...' : 'Open the pull request',
         testId: 'library-propose-send',
-        disabled: acting || !why.trim() || !diff || diff.files.length === 0,
+        disabled: acting || !why.trim() || !diff || diff.behind || diff.files.length === 0,
       }}
       onSubmit={() => void send()}
       onCancel={props.onClose}
@@ -76,8 +76,7 @@ export function ProposeDialog(props: {
       )}
       {diff?.behind && (
         <p className="text-sm text-state-waiting">
-          {library.name} changed this skill after you made your copy. Yours would take that out
-          again.
+          {library.name} changed this skill just now. Close this and read your version again.
         </p>
       )}
       {diff ? <LibraryChange files={diff.files} /> : !error && <Muted>Comparing...</Muted>}

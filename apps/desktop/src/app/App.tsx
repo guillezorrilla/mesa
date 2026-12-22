@@ -448,10 +448,7 @@ function AppShell() {
               <JoinLibraryDialog
                 invitation={invitation}
                 onCancel={() => setInvitation(undefined)}
-                onJoined={(name) => {
-                  setInvitation(undefined);
-                  toast(`Joined ${name}. Its skills are in every project now.`, 'confirmation');
-                }}
+                onJoined={() => setInvitation(undefined)}
               />
             )}
             {projectAdd && (

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
 import { FactList } from '@/components/FactList';
 import { Muted } from '@/components/Muted';
+import { said } from '@/components/Toast';
 import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
 
@@ -13,27 +14,27 @@ import { useCall } from '@/lib/useCommand';
 export function JoinLibraryDialog(props: {
   invitation: string;
   onCancel: () => void;
-  onJoined: (name: string) => void;
+  onJoined: () => void;
 }) {
   const { invitation } = props;
   const call = useCall();
   const { acting, act } = useAct();
   const [about, setAbout] = useState<LibraryInvitation>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ code: string; message: string }>();
   const look = useCallback(async () => {
     setError(undefined);
     const result = await call('library.join', { invitation });
     if (result.ok) setAbout(result.data);
-    else setError(result.error.message);
+    else setError(result.error);
   }, [call, invitation]);
   useEffect(() => void look(), [look]);
   if (!about)
     return (
       <ActionDialog
         testId="library-join"
-        title={error ? 'This library cannot be opened yet' : 'Reading the invitation...'}
+        title={error ? 'This library cannot be opened' : 'Reading the invitation...'}
         description={
-          error
+          error?.code === 'no_access'
             ? 'You need access to its repository first. Ask whoever invited you to give it to your GitHub account.'
             : 'Nothing is joined yet.'
         }
@@ -43,7 +44,7 @@ export function JoinLibraryDialog(props: {
       >
         {error && (
           <p role="alert" className="break-words text-sm text-destructive">
-            {error}
+            {error.message}
           </p>
         )}
       </ActionDialog>
@@ -52,9 +53,12 @@ export function JoinLibraryDialog(props: {
     act(async () => {
       setError(undefined);
       const result = await call('library.join', { invitation, yes: true });
-      if (result.ok) props.onJoined(result.data.name);
-      else setError(result.error.message);
-      return undefined;
+      if (!result.ok) {
+        setError(result.error);
+        return undefined;
+      }
+      props.onJoined();
+      return said(`Joined ${result.data.name}. Its skills are in every project now.`);
     });
   const { replaces } = about;
   return (
@@ -92,7 +96,7 @@ export function JoinLibraryDialog(props: {
       </Muted>
       {error && (
         <p role="alert" className="break-words text-sm text-destructive">
-          {error}
+          {error.message}
         </p>
       )}
     </ActionDialog>

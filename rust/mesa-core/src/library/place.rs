@@ -245,10 +245,11 @@ impl Place {
         names(&self.dir.join("current/skills"))
     }
 
-    /// The same and the person's own new ones, by name: what the Skills tab lists.
-    pub fn listed(&self) -> Vec<String> {
+    /// The same and the person's own new ones in use, by name: what the Skills tab lists.
+    pub fn listed(&self, state: &State) -> Vec<String> {
+        let own = Drafts::of(self, state).all().into_iter();
         let mut all = self.shared();
-        all.extend(names(&self.skills()));
+        all.extend(own.filter(|d| d.used).map(|d| d.name));
         all.sort();
         all.dedup();
         all

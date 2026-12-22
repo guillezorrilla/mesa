@@ -74,6 +74,20 @@ pub fn skill(call: &Call) -> Result<&str, Failure> {
     ))
 }
 
+/// `mine` beside the library's text that this Mac uses, `shared`, and the id of both.
+struct Beside {
+    shared: Vec<Entry>,
+    mine: Vec<Entry>,
+    id: String,
+}
+
+fn beside(repo: &Repo, shared: &[File], name: &str, mine: &[File]) -> Option<Beside> {
+    let shared = repo.entries(&placed(name, shared.to_vec()))?;
+    let mine = repo.entries(&placed(name, mine.to_vec()))?;
+    let id = compare::id(repo, &shared, &mine)?;
+    Some(Beside { shared, mine, id })
+}
+
 /// Refuses `mine` where the version in use could not hold it in place of its Skill `name`.
 fn holds(repo: &Repo, state: &State, name: &str, mine: &[File]) -> Result<(), Failure> {
     let unread = || Failure::internal("the library's files do not read");
@@ -128,9 +142,11 @@ pub fn change(call: &Call) -> Said {
             );
             return Err(Failure::usage(message));
         }
-        if person && edit.is_some() && old.as_ref().is_some_and(|d| !d.used) {
+        if let (true, true, Some(old)) = (person, edit.is_some(), &old)
+            && drafts.unread(old)?
+        {
             let message = format!(
-                "your copy of {name} is not in use; read it first with: mesa library diff {name}"
+                "your copy of {name} is not in use as it is now; read it first with mesa library diff {name} --to-use"
             );
             return Err(Failure::usage(message));
         }
@@ -154,6 +170,14 @@ pub fn change(call: &Call) -> Said {
                 .ok_or_else(|| Failure::new("not_found", format!("{name} has no file {path}")))?;
             file.bytes = text.as_bytes().to_vec();
         }
+        if let Some(seen) = call.values.value("seen") {
+            if beside(&repo, &shared, name, &mine).map(|b| b.id).as_deref() != Some(seen) {
+                let message = format!(
+                    "your copy of {name}, or the library, changed since you read it; read it again with mesa library diff {name} --to-use"
+                );
+                return Err(Failure::usage(message));
+            }
+        }
         holds(&repo, &state, name, &mine)?;
         let draft = Draft {
             name: name.into(),
@@ -162,7 +186,7 @@ pub fn change(call: &Call) -> Said {
             stands: old.as_ref().and_then(|d| d.stands),
         };
         if edit.is_some() && old.is_some() {
-            drafts.write(name, &mine)?;
+            drafts.put(&draft, &folder::read(&drafts.base(name))?, &mine)?;
         } else if from.is_some() || older.is_some() || old.is_none() {
             drafts.put(&draft, &shared, &mine)?;
         }
@@ -197,9 +221,19 @@ pub fn diff(call: &Call) -> Said {
     let unread = || Failure::internal("your copy could not be compared");
     let main = repo.main().ok_or_else(unread)?;
     let own = OwnCopy::found(call, &repo, &state, &main)?;
-    let files = compare::shown(&repo, &own.main, &own.mine).map_err(Failure::internal)?;
-    let id = own.id(&repo).ok_or_else(unread)?;
     let name = &own.draft.name;
+    // To use it, the text this Mac has counts, and not one in main that it may have refused.
+    let to_use = call.values.given("to-use");
+    let (theirs, mine, id) = if to_use {
+        let shared = draft::shared(&repo, &state, name)?;
+        let mine = folder::read(&Drafts::of(&place, &state).text(name))?;
+        let b = beside(&repo, &shared, name, &mine).ok_or_else(unread)?;
+        (b.shared, b.mine, b.id)
+    } else {
+        let id = own.id(&repo).ok_or_else(unread)?;
+        (own.main, own.mine, id)
+    };
+    let files = compare::shown(&repo, &theirs, &mine).map_err(Failure::internal)?;
     let mut data = row(&repo, &place, &state, &own.draft)?;
     data["files"] = json!(files);
     data["id"] = json!(id);
@@ -207,9 +241,16 @@ pub fn diff(call: &Call) -> Said {
         format!("your copy of {name} is the library's, word for word")
     } else {
         format!(
-            "{}{}\n\nTo send exactly this: mesa library propose {name} --seen {id} --why \"...\"\nWhoever can open the library can read it, for good.",
+            "{}{}\n\n{}",
             compare::words(&files),
             if own.behind { BEHIND } else { "" },
+            if to_use {
+                format!("To use exactly this: mesa library change {name} --seen {id}")
+            } else {
+                format!(
+                    "To send exactly this: mesa library propose {name} --seen {id} --why \"...\"\nWhoever can open the library can read it, for good."
+                )
+            },
         )
     };
     Ok((data, text))
@@ -220,7 +261,7 @@ pub fn row(repo: &Repo, place: &Place, state: &State, draft: &Draft) -> Result<V
     let shared = draft::shared(repo, state, &draft.name)?;
     let drafts = Drafts::of(place, state);
     Ok(json!({
-        "name": draft.name, "used": draft.used, "sent": draft.sent, "stands": draft.stands,
+        "name": draft.name, "used": draft.used, "unread": drafts.unread(draft)?, "sent": draft.sent, "stands": draft.stands,
         "url": draft.sent.and_then(|n| Some(crate::library::host::place(&state.url).ok()?.pull_page(n))),
         "behind": drafts.behind(&draft.name, &shared)?,
         "new": shared.is_empty(), "path": drafts.text(&draft.name),

@@ -92,7 +92,7 @@ impl Drafts {
     }
 
     /// The library's text it was made from; there and empty for a new Skill.
-    fn base(&self, name: &str) -> PathBuf {
+    pub fn base(&self, name: &str) -> PathBuf {
         self.dir.join(name).join("base")
     }
 
@@ -134,15 +134,6 @@ impl Drafts {
         placed.and_then(|()| self.save(draft))
     }
 
-    /// `mine` in place of the text of the draft `name`, still made from the same text of the library.
-    pub fn write(&self, name: &str, mine: &[File]) -> Result<(), Failure> {
-        let new = self.dir.join(name).join("mine.new");
-        place::remove(&new)?;
-        folder::write(&new, mine)?;
-        place::remove(&self.text(name))?;
-        std::fs::rename(&new, self.text(name)).map_err(|e| unwritten(&e))
-    }
-
     /// `mine`, which was checked, what this Mac uses from now on.
     pub fn uses(&self, draft: &Draft, mine: &[File]) -> Result<(), Failure> {
         let at = self.in_use(&draft.name);
@@ -158,6 +149,13 @@ impl Drafts {
     /// Whether the library's text changed since `name` was made from it.
     pub fn behind(&self, name: &str, shared: &[File]) -> Result<bool, Failure> {
         Ok(!same(&folder::read(&self.base(name))?, shared))
+    }
+
+    /// Whether `draft` says something its person did not put in use: a session's text, or what was
+    /// written into the folder after.
+    pub fn unread(&self, draft: &Draft) -> Result<bool, Failure> {
+        let used = || folder::read(&self.in_use(&draft.name));
+        Ok(!draft.used || !same(&folder::read(&self.text(&draft.name))?, &used()?))
     }
 
     /// Every one out of use, for a person who leaves the library.

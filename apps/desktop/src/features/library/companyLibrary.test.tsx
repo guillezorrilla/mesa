@@ -15,6 +15,7 @@ const library: JoinedLibrary = {
   way: 'pull-requests',
   started: false,
   asksApproval: null,
+  rulesPage: 'https://github.com/lantern-cove/library/settings/rules',
   joinedAt: '2026-12-20T10:00:00.000Z',
   version: {
     number: 3,
@@ -37,6 +38,7 @@ const library: JoinedLibrary = {
 const copy: OwnCopy = {
   name: 'tide-check',
   used: true,
+  unread: false,
   sent: null,
   stands: null,
   url: null,
@@ -171,7 +173,8 @@ test('settings keep saying what this Mac refused and that no approval is asked f
 
 test('a copy a session wrote is read before it is used', async () => {
   const { bridge, calls } = fakeBridge({
-    'library status': () => envelope({ ...library, drafts: [{ ...copy, used: false }] }),
+    'library status': () =>
+      envelope({ ...library, drafts: [{ ...copy, used: false, unread: true }] }),
     'library diff': () => envelope(diff),
     'library change': () => envelope({}),
   });
@@ -180,7 +183,7 @@ test('a copy a session wrote is read before it is used', async () => {
   await click(button('Read your version'));
   expect(text()).toContain('Add 0.5 m.<U+200B>');
   await click(button('Use it'));
-  expect(last(calls, 'change')?.slice(-2)).toEqual(['--', 'tide-check']);
+  expect(last(calls, 'change')?.slice(-3)).toEqual(['--seen=seen-1', '--', 'tide-check']);
 });
 
 test('an invitation joins nothing before the person says so', async () => {
@@ -195,12 +198,14 @@ test('an invitation joins nothing before the person says so', async () => {
     from: 'cy',
   };
   const { bridge, calls } = fakeBridge({ 'library join': () => envelope(about) });
-  const joined: string[] = [];
+  let joined = false;
   await renderWithMesa(
     <JoinLibraryDialog
       invitation="mesa://library#abc"
       onCancel={() => {}}
-      onJoined={(name) => joined.push(name)}
+      onJoined={() => {
+        joined = true;
+      }}
     />,
     bridge,
   );
@@ -209,7 +214,7 @@ test('an invitation joins nothing before the person says so', async () => {
   expect(text()).toContain('cy, says the invitation');
   await click(button('Join'));
   expect(last(calls, 'join')).toContain('--yes');
-  expect(joined).toEqual(['Lantern Cove']);
+  expect(joined).toBe(true);
 });
 
 test('an invitation that replaces an owner is not taken here', async () => {

@@ -1,7 +1,6 @@
 import { isLibraryInvitation } from '@mesa/core/browser';
 import { Building2, Mail } from 'lucide-react';
 import { useState } from 'react';
-import { useToast } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { JoinLibraryDialog } from '@/features/library/JoinLibraryDialog';
@@ -10,7 +9,6 @@ import { SettingRow } from '../SettingRow';
 
 /** Before a library is joined: open an invitation, or start one. */
 export function NoLibrary(props: { onChanged: () => void }) {
-  const toast = useToast();
   const [pasted, setPasted] = useState('');
   const [invitation, setInvitation] = useState<string>();
   const [starting, setStarting] = useState(false);
@@ -58,9 +56,8 @@ export function NoLibrary(props: { onChanged: () => void }) {
         <JoinLibraryDialog
           invitation={invitation}
           onCancel={() => setInvitation(undefined)}
-          onJoined={(name) => {
+          onJoined={() => {
             setInvitation(undefined);
-            toast(`Joined ${name}. Its skills are in every project now.`, 'confirmation');
             props.onChanged();
           }}
         />

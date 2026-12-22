@@ -3120,7 +3120,7 @@ Turn a company Skill on or off for this profile on this Mac
 
 Example: `mesa library skill tide-check --enabled false`
 
-### `mesa library change <skill> [--from <string>] [--at <string>] [--file <string>] [--text <string>]`
+### `mesa library change <skill> [--from <string>] [--at <string>] [--file <string>] [--text <string>] [--seen <string>]`
 
 Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this
 
@@ -3128,12 +3128,15 @@ Make your own copy of a company Skill on this Mac and use it here; a session's c
 - `--at <string>`: Take the text of this earlier version, to ask for it back
 - `--file <string>`: The file of your copy that --text replaces, such as SKILL.md
 - `--text <string>`: That file's whole new text
+- `--seen <string>`: The id that mesa library diff --to-use shows, to use exactly what you read
 
 Example: `mesa library change tide-check`
 
-### `mesa library diff <skill>`
+### `mesa library diff <skill> [--to-use]`
 
 Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by
+
+- `--to-use`: Compare with the text this Mac uses, to use yours and not to send it
 
 Example: `mesa library diff tide-check`
 

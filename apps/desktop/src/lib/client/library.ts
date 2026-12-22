@@ -29,24 +29,27 @@ export const libraryCommands = {
     '--',
     name,
   ]),
-  /** Makes an own copy, or saves `text` as one of its files or an earlier version's, and uses it. */
+  /**
+   * Makes an own copy and uses it: the library's text or an earlier version's, with `text` as one of
+   * its files, or what is in the folder `from` or in it now, when that is still what `seen` names.
+   */
   'library.change': commandWith<
-    { skill: string; file?: string; text?: string; at?: number },
+    { skill: string; from?: string; file?: string; text?: string; at?: number; seen?: string },
     { name: string; path: string; used: boolean }
-  >(({ skill, file, text, at }) => [
+  >(({ skill, from, file, text, at, seen }) => [
     'library',
     'change',
     ...(file === undefined ? [] : [`--file=${file}`, `--text=${text ?? ''}`]),
+    ...(from === undefined ? [] : [`--from=${from}`]),
     ...(at === undefined ? [] : ['--at', String(at)]),
+    ...(seen === undefined ? [] : [`--seen=${seen}`]),
     '--',
     skill,
   ]),
-  'library.diff': commandWith<{ skill: string }, OwnCopyDiff>(({ skill }) => [
-    'library',
-    'diff',
-    '--',
-    skill,
-  ]),
+  /** Beside what would be sent to, or `toUse`, beside what this Mac uses. */
+  'library.diff': commandWith<{ skill: string; toUse?: boolean }, OwnCopyDiff>(
+    ({ skill, toUse }) => ['library', 'diff', ...(toUse ? ['--to-use'] : []), '--', skill],
+  ),
   'library.drop': commandWith<{ skill: string }, unknown>(({ skill }) => [
     'library',
     'drop',
