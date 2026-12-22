@@ -3163,6 +3163,62 @@ Send your copy of a company Skill as a pull request; with signed approvals it is
 
 Example: `mesa library propose tide-check --seen 4b825dc... --why "The harbour asked for more room"`
 
+### `mesa library bots`
+
+List the company's bots, the suggested ones first: what each is for, what wakes it and the Skills it needs. None runs until you install it and switch it on, and it runs on your plan
+
+Example: `mesa library bots`
+
+### `mesa library bot <name> [--name <string>] [--project <string>]`
+
+Show the whole of a company bot as it would be made here, what this Mesa skips, and the id to install it by
+
+- `--name <string>`: The bot's name here; default: the library's
+- `--project <string>`: The project it would work on; default: none (General)
+
+Example: `mesa library bot tide-watch`
+
+### `mesa library install <name> --seen <string> [--name <string>] [--project <string>]`
+
+Make a company bot on this Mac, from exactly what you read: every rule and check-in switched off, and a permission mode that asks
+
+- `--seen <string>` (required): The id that mesa library bot shows, for exactly what you read
+- `--name <string>`: The bot's name here; default: the library's
+- `--project <string>`: The project it works on; default: none (General)
+
+Example: `mesa library install tide-watch --seen 9f86d08... --project lantern-cove`
+
+### `mesa library improvements [bot]`
+
+List what the company improved in your bots: what changed by itself, what you changed and keep, and what waits for your yes as it makes the bot run, reach or cost more
+
+Example: `mesa library improvements tide-watch`
+
+### `mesa library accept <bot> <change>`
+
+Put one improvement in your bot, by the id mesa library improvements shows; a new rule arrives switched off
+
+Example: `mesa library accept tide-watch 4b825dc642cb6eb9`
+
+### `mesa library leave-out <bot> [change]`
+
+Leave one improvement out of your bot, or with no id say you have seen the ones that wait for nothing
+
+Example: `mesa library leave-out tide-watch 4b825dc642cb6eb9`
+
+### `mesa library propose-bot <bot> [--check] [--parts <string>] [--lessons <string>] [--seen <string>] [--why <string>] [--title <string>]`
+
+Send your bot, or your change to a company bot, for approval: only the parts and lessons you name; never its memory, chats, permission mode, keys, Slack or project
+
+- `--check`: Send nothing: show what differs, what would leave this Mac, and the id to send it by
+- `--parts <string>`: The parts to send, by comma, as --check names them, such as purpose,rule:Morning check
+- `--lessons <string>`: What it learned that others can use, one fact a line
+- `--seen <string>`: The id that --check shows with the same parts and lessons
+- `--why <string>`: Why, in your words, for who approves it
+- `--title <string>`: What it changes, in one line
+
+Example: `mesa library propose-bot tide-watch --parts purpose --check`
+
 ### `mesa library proposals`
 
 With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it

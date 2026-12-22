@@ -16,7 +16,7 @@ import type {
   VaultStatus,
 } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, DEFAULT_TERMINAL_PREFERENCES } from '@mesa/core/browser';
-import { envelope } from './replies';
+import { envelope, failure } from './replies';
 
 /** What `mesa agents models` gives: invented versions, so no release makes a test stale. */
 const AGENT_MODELS: AgentModelsReport = {
@@ -267,6 +267,8 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   'usage limits': () => envelope({ agents: [] }),
   'library take': () => envelope({ joined: false }),
   'library status': () => envelope({ joined: false }),
+  'library bots': () => failure('this profile has not joined a company library'),
+  'library improvements': () => failure('this profile has not joined a company library'),
   'worktrees visit': () => envelope({}),
   // The Archived section's read: none, so a test's `sessions` answer is the board's alone.
   'sessions --archived': () => envelope([] satisfies SessionRow[]),

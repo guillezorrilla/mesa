@@ -12,7 +12,7 @@ import { botLabel } from './botName';
 type BotDialogView =
   | { kind: 'new'; template?: string; project?: string }
   | { kind: 'import' | 'pause-several' }
-  | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export'; name: string };
+  | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose'; name: string };
 
 /** A Mesa session, as the board has it. */
 export type BotSession = Extract<TreeRow, { managed: true }>;

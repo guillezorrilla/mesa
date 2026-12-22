@@ -14,6 +14,7 @@ import { useCall } from '@/lib/useCommand';
 import { botLabel, botName } from '../botName';
 import type { Bots } from '../useBots';
 import { BotFileContents } from './BotFileContents';
+import { LeftOut } from './LeftOut';
 
 /** Makes a bot from a file of another, once the person has seen what is in it and what is left out. */
 export function ImportBotDialog(props: {
@@ -104,16 +105,7 @@ export function ImportBotDialog(props: {
             </div>
           </div>
           <BotFileContents file={file.plan.contents} />
-          {file.plan.skipped.length > 0 && (
-            <section aria-label="Left out" className="text-sm">
-              <p className="font-medium">Left out here</p>
-              <ul className="list-disc pl-4 text-muted-foreground">
-                {file.plan.skipped.map((each) => (
-                  <li key={each}>{each}</li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <LeftOut skipped={file.plan.skipped} />
         </>
       )}
     </ActionDialog>

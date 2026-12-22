@@ -24,6 +24,15 @@ pub fn done(call: &Call, action: &'static str, target: &str, data: Value) {
     );
 }
 
+/// `parts` of a bot from the library's `item`, by itself or by the person's yes. A part's name can be a rule's, which
+/// someone wrote, so only its kind is kept.
+pub fn bot(call: &Call, action: &'static str, item: &str, parts: &[String], by: &str) {
+    let kind = |part: &String| part.split(':').next().unwrap_or_default().to_owned();
+    let kinds: Vec<String> = parts.iter().map(kind).collect();
+    let data = json!({"by": by, "parts": kinds});
+    done(call, action, &crate::library::bots::shelf::path(item), data);
+}
+
 /// The version this Mac uses now, when a look brought one, and each mark refused since the last look.
 pub fn looked(call: &Call, state: &State, brought: bool, before: &[Refused]) {
     if brought {

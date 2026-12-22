@@ -71,8 +71,7 @@ pub(crate) fn add(
             format!("a fact has at most {FACT_CHARS} characters, not {chars}: say it shorter");
         return Err(Failure::usage(message));
     }
-    let day = crate::shared::local_time::today();
-    let line = format!("{day}: {fact}");
+    let line = note_text::dated(&fact);
     let of = Change {
         bot: name,
         renamed: None,

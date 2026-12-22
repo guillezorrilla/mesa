@@ -71,6 +71,8 @@ pub fn take(call: &Call) -> Result<State, Failure> {
     news::refused(call, &state, repo.main());
     news::roles(call, &state, &news.roles);
     news::paused(call, &state, &news.paused);
+    // Outside the lock, and no reason to say the library was not looked at: each bot says its own problem.
+    let _ = crate::library::bots::improve::look(call, &state);
     Ok(state)
 }
 

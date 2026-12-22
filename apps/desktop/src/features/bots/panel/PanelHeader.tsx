@@ -3,6 +3,7 @@ import {
   CirclePause,
   CirclePlay,
   FileOutput,
+  GitPullRequestArrow,
   ListFilter,
   MoreHorizontal,
   RotateCcw,
@@ -17,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAct } from '@/lib/useAct';
+import { useOptional } from '@/lib/useCommand';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { botActivity, needsYou } from '../botActivity';
 import { botLabel } from '../botName';
@@ -38,6 +40,7 @@ export function PanelHeader(props: {
   const { resume } = usePauses(bots);
   const activity = botActivity(bot, bots.sessions, Date.now());
   const needs = waits.count > 0;
+  const library = useOptional('library.status').data;
   return (
     <header className="flex items-center gap-3 px-4 pt-4 pb-3">
       <BotAvatar avatar={bot.avatar} size={48} state={needs ? 'needs-you' : activity.state} />
@@ -106,6 +109,13 @@ export function PanelHeader(props: {
             <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'export', name: bot.name })}>
               <FileOutput aria-hidden /> Export
             </DropdownMenuItem>
+            {library?.joined && (
+              <DropdownMenuItem
+                onSelect={() => bots.openDialog({ kind: 'propose', name: bot.name })}
+              >
+                <GitPullRequestArrow aria-hidden /> Propose to {library.name}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

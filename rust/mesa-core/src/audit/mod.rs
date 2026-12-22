@@ -9,7 +9,7 @@ mod deliver;
 pub mod event;
 mod export;
 mod forms;
-mod line;
+pub(crate) mod line;
 mod place;
 mod records;
 mod reduce;

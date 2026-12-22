@@ -1,12 +1,12 @@
-import type { Advice, BotItems, BotProposal, Question } from '@mesa/core';
+import type { Advice, BotImprovements, BotItems, BotProposal, Question } from '@mesa/core';
 import type { BotSession } from '../useBots';
 
 /** How long a settled proposal stays, for its Undo or Ask again. */
 const SETTLED_MS = 24 * 60 * 60_000;
 
 /**
- * What waits on the person: the items, the prompts and questions no item has, the proposals, and
- * what an advisor left to them.
+ * What waits on the person: the items, the prompts and questions no item has, the proposals, what
+ * an advisor left to them, and what the company's improvement asks a yes for.
  */
 export function openWaits(of: {
   items?: BotItems;
@@ -15,6 +15,8 @@ export function openWaits(of: {
   /** What the bot, as an advisor, was asked. */
   advice?: readonly Advice[];
   waiting: readonly BotSession[];
+  /** Only what needs a yes counts; the rest of it is news. */
+  improvements?: BotImprovements;
 }) {
   const items = of.items?.needsYou ?? [];
   const needs = items.flatMap((item) => item.needs);
@@ -39,7 +41,13 @@ export function openWaits(of: {
     questions,
     proposals,
     advice,
-    count: advice.length + items.length + prompts.length + questions.length + proposals.length,
+    count:
+      advice.length +
+      items.length +
+      prompts.length +
+      questions.length +
+      proposals.length +
+      (of.improvements?.waits.length ? 1 : 0),
   };
 }
 

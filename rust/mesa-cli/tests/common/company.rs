@@ -172,6 +172,22 @@ impl Company {
         self.pushed()
     }
 
+    /// `files` in the host's main branch, in a commit nobody signed.
+    pub fn merge(&self, title: &str, files: &[(&str, &str)]) -> String {
+        self.write(files);
+        let commit = [
+            "commit",
+            "-q",
+            "--allow-empty",
+            "--author",
+            ADA,
+            "-m",
+            title,
+        ];
+        self.git(&commit);
+        self.pushed()
+    }
+
     /// The host's main branch is this one now: its commit.
     pub fn pushed(&self) -> String {
         self.git(&["push", "-q", "-f", "origin", "main"]);

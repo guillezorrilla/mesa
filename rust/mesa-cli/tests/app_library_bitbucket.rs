@@ -184,6 +184,50 @@ fn a_change_is_a_pull_request_there() {
 }
 
 #[test]
+fn a_bot_is_installed_improved_and_proposed_there() {
+    let at = Bitbucket::new();
+    let company = &at.0;
+    at.start();
+    company.git(&["fetch", "-q", "origin"]);
+    company.git(&["reset", "-q", "--hard", "origin/main"]);
+    let mut bot =
+        json!({"kind": "mesa-bot", "version": 1, "name": "gull", "purpose": "Count gulls"});
+    company.push(CY, "Add a bot", &[("bots/gull.json", &bot.to_string())]);
+    company.takes(2);
+    let id = company.mesa(&["library", "bot", "gull"])["id"].clone();
+    company.mesa(&["library", "install", "gull", "--seen", id.as_str().unwrap()]);
+    bot["purpose"] = json!("Count the gulls twice");
+    bot["effort"] = json!("max");
+    company.push(CY, "Twice", &[("bots/gull.json", &bot.to_string())]);
+    company.takes(3);
+    let here = company.mesa(&["bots", "show", "gull"]);
+    assert_eq!(
+        (&here["purpose"], &here["effort"]),
+        (&json!("Count the gulls twice"), &Value::Null)
+    );
+    company.mesa(&["bots", "set", "gull", "purpose", "Count all birds"]);
+    let base = ["library", "propose-bot", "gull", "--parts", "purpose"];
+    let look = company.mesa(&[&base[..], &["--check"]].concat());
+    at.says("pull-requests-create", json!({}));
+    at.says("pull-requests-query", json!([{"id": 4}]));
+    let send = [
+        "--seen",
+        look["id"].as_str().unwrap(),
+        "--why",
+        "More birds",
+    ];
+    let sent = company.mesa(&[&base[..], &send].concat());
+    assert_eq!(
+        sent["url"],
+        format!("https://bitbucket.org/{REPO}/pull-requests/4")
+    );
+    assert_eq!(
+        company.mesa(&["library", "bots"])["sent"][0]["url"],
+        sent["url"]
+    );
+}
+
+#[test]
 fn nothing_is_started_where_it_cannot_be_told_to_be_private() {
     let at = Bitbucket::new();
     let start = |more: &[&str]| {

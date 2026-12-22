@@ -65,6 +65,7 @@ A Receipt that is changed after its line was written gives another line with the
 | `library.role_given`, `library.role_confirmed`, `library.role_taken`, `library.owner_changed`, `library.key_accepted` | What the person at this Mac made of the library's people. `target` is the login at the host; `data` has its lasting `id`, and `role` and `parts`, or the `code` of the key |
 | `library.proposed`, `library.sent_back` | The person at this Mac sent a change, or sent one back. `target` is `proposal-<n>`; `data.items` names the Skills |
 | `library.version_approved`, `library.version_taken_back` | The person at this Mac signed the version `approved-<n>`. `data` has the `proposal` and `items`, or the `item` and the version it goes back `to` |
+| `library.bot_installed`, `library.bot_improved` | A company bot was installed here, or took a change. `target` is its name in the library; `data` has the kinds of the changed `parts` and whether it changed by `itself` or by the `person`'s yes, never a text |
 | `library.version_used`, `library.version_refused` | This Mac uses the version `approved-<n>` from now on, or refused it, or the change of roles `roles-<n>` |
 | `signin.in` | A person signed in with the company's provider. `target` is `<issuer>#<id>`, as in `person`; `data` has the `provider`, the `company` and the `email` address, which is in no other line of a sign-in |
 | `signin.out` | The sign-in is gone. `reason` is `asked`, or why the hourly check ended it: `invalid_grant`, `admin_policy_enforced`, `no_company`, `company`, `another_person` |

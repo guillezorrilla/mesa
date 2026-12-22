@@ -3,6 +3,7 @@
 
 pub(crate) mod approve;
 pub(crate) mod audit;
+pub(crate) mod bots;
 pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod company;
