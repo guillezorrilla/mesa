@@ -3061,6 +3061,43 @@ List the app sidebar's tabs in order, whether each shows, and the style (sidebar
 
 Example: `mesa sidebar tabs --hide reviews`
 
+## library
+
+### `mesa library join <invitation> [--yes] [--new-owner <string>]`
+
+Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile
+
+- `--yes`: Join; without it, only say what joining means
+- `--new-owner <string>`: The new owner's name, to agree to an invitation that replaces the owner of the library you are in
+
+Example: `mesa library join 'mesa://library#eyJ2Ijox...' --yes`
+
+### `mesa library status`
+
+Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
+
+Example: `mesa library status --json`
+
+### `mesa library take`
+
+Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes
+
+Example: `mesa library take --json`
+
+### `mesa library skill <name> --enabled <string>`
+
+Turn a company Skill on or off for this profile on this Mac
+
+- `--enabled <string>` (required): true or false
+
+Example: `mesa library skill tide-check --enabled false`
+
+### `mesa library leave`
+
+Leave the company library: its Skills go from every project of this profile
+
+Example: `mesa library leave`
+
 ## share
 
 ### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--store <string>] [--yes]`
@@ -3109,6 +3146,42 @@ Example: `mesa share remove a1b2c3d4`
 Print the shared conversation that a session here goes on from
 
 Example: `mesa share show a1b2c3d4`
+
+### `mesa share store connect <provider> [--have] [--only <string>] [--bucket <string>] [--place <string>] [--folder <string>] [--days <string>] [--no-delete] [--key <string>]`
+
+Finish setting up your own bucket: what the provider showed is asked for, or piped in, the bucket is tried, and one that is safe is saved and used
+
+- `--have`: For a bucket you already have: a key, and only the rules it has none of
+- `--only <string>`: Make again just one part of a bucket that is set up: rule or key
+- `--bucket <string>`: The bucket's name; a new one gets a name nobody has
+- `--place <string>`: Where a new bucket is kept, by the id --json lists (default the nearest)
+- `--folder <string>`: The folder shares go in (default mesa-shares)
+- `--days <string>`: Delete old files after this many days, 8 or more (default 8)
+- `--no-delete`: With a bucket you have, add no rule that deletes old files
+- `--key <string>`: What the key is called at the provider (default mesa-shares)
+
+Example: `mesa share store connect aws`
+
+### `mesa share store guide <provider> [--have] [--only <string>] [--bucket <string>] [--place <string>] [--folder <string>] [--days <string>] [--no-delete] [--key <string>]`
+
+The steps to make your own bucket at aws, gcs, r2 or b2: what is made, one command to paste there or what to press, what it costs and how to undo it
+
+- `--have`: For a bucket you already have: a key, and only the rules it has none of
+- `--only <string>`: Make again just one part of a bucket that is set up: rule or key
+- `--bucket <string>`: The bucket's name; a new one gets a name nobody has
+- `--place <string>`: Where a new bucket is kept, by the id --json lists (default the nearest)
+- `--folder <string>`: The folder shares go in (default mesa-shares)
+- `--days <string>`: Delete old files after this many days, 8 or more (default 8)
+- `--no-delete`: With a bucket you have, add no rule that deletes old files
+- `--key <string>`: What the key is called at the provider (default mesa-shares)
+
+Example: `mesa share store guide aws --bucket lantern-cove-shares --days 14`
+
+### `mesa share store name <provider> <name>`
+
+Ask a provider whether a bucket's name is free
+
+Example: `mesa share store name aws lantern-cove-shares`
 
 ### `mesa share store set <kind> [--bucket <string>] [--endpoint <string>] [--region <string>] [--prefix <string>]`
 

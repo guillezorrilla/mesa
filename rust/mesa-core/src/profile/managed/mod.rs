@@ -1,4 +1,4 @@
-//! The Managed config (CONTEXT.md, ADR-0042): the company's settings for Mesa on this Mac, which its
+//! The Managed config (CONTEXT.md, ADR-0043): the company's settings for Mesa on this Mac, which its
 //! device management delivers as one property list that only root writes. Its values stand above
 //! the project's and the profile's, in every profile. It is read again at each question, so a
 //! process that lives long is never behind it, and a file that cannot be trusted is an error that

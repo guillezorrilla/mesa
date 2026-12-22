@@ -1,4 +1,4 @@
-# ADR-0042: A managed config from device management stands above the profile
+# ADR-0043: A managed config from device management stands above the profile
 
 Status: accepted
 Date: 2026-12-21

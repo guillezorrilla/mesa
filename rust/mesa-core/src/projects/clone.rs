@@ -13,7 +13,7 @@ use crate::shared::schema::{is_js_space, js_trim};
 use crate::shared::state::node_error;
 
 /// `repositoryUrl`: the URL to clone and its project slug, or core's usage message.
-fn repository_url(input: &str) -> Result<(String, String), &'static str> {
+pub(crate) fn repository_url(input: &str) -> Result<(String, String), &'static str> {
     let mut source = js_trim(input).to_owned();
     if source.starts_with("mesa:") {
         let link = url::Url::parse(&source).map_err(|_| "invalid Mesa project link")?;

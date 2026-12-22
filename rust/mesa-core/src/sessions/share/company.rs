@@ -1,4 +1,4 @@
-//! What the company says of sharing (ADR-0042): whether a session may be shared, and which store its
+//! What the company says of sharing (ADR-0043): whether a session may be shared, and which store its
 //! share may be in.
 
 use serde_json::{Value, json};
@@ -41,6 +41,20 @@ pub(super) fn bucket() -> Result<Option<Bucket>, Failure> {
     let managed = managed::current()?;
     let set = managed.as_ref().and_then(|m| m.profile("sharing.bucket"));
     Ok(set.and_then(Bucket::of))
+}
+
+/// Refuses to set up a bucket when the company turned sharing off or chose where shares go. The key of
+/// its own bucket is given with `mesa share store set`.
+pub(crate) fn may_set_up() -> Result<(), Failure> {
+    rules::on("sharing.enabled")?;
+    may_use(true)?;
+    match bucket()? {
+        Some(theirs) => {
+            let what = format!("A bucket other than {} is not allowed", theirs.shown());
+            Err(rules::blocked("sharing.bucket", &what))
+        }
+        None => Ok(()),
+    }
 }
 
 /// Refuses `given` when the company's bucket is another one, or another folder of it.

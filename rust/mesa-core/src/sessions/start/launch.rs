@@ -423,6 +423,11 @@ fn start_session(
     {
         warnings.push(format!("skills not synced into {cwd}"));
     }
+    if kind != "terminal"
+        && let Some(root) = Path::new(&ctx.sessions).parent()
+    {
+        crate::library::take::beside(&ctx.profile, &root.to_string_lossy());
+    }
     for extra in &start.additional {
         let folder = &extra.planned.path;
         if let Some(linker) = &extra.skills

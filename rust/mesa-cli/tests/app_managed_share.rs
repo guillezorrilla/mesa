@@ -1,4 +1,4 @@
-//! What the company locks of sharing (ADR-0042): off, or in its own bucket alone, and what becomes of
+//! What the company locks of sharing (ADR-0043): off, or in its own bucket alone, and what becomes of
 //! the shares made before.
 #![cfg(debug_assertions)]
 
@@ -44,6 +44,8 @@ fn sharing_off_makes_and_opens_none_and_takes_back_what_was_made() {
         &["share", "update", ID, "--yes"],
         &["share", "read", &url],
         &["share", "store", "test"],
+        &["share", "store", "name", "aws", "lantern-shares"],
+        &["share", "store", "connect", "aws"],
         &["open", "lantern-cove", "--from-share", &url],
     ] {
         let said = live.said(&[args, &["--json"]].concat(), "", &store.env());
@@ -77,6 +79,10 @@ fn a_share_goes_to_the_companys_bucket_alone_and_an_older_one_can_be_removed() {
     assert_eq!(without["ok"], false, "{without}");
     let other = s3.set(&live, "lantern", ACCESS);
     assert_eq!(key(&other), "sharing.bucket");
+    for steps in [["guide", "aws"], ["connect", "aws"]] {
+        let said = s3.say(&live, &[&["share", "store"], &steps[..]].concat(), "");
+        assert_eq!(key(&said), "sharing.bucket", "{steps:?}");
+    }
     assert_eq!(s3.state.lock().unwrap().heard.len(), heard);
 
     let config = live.read(".mesa/default/config.yaml");

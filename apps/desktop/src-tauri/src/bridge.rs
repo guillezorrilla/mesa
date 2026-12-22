@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 
 /// `mesa_command` for the mesa this app runs. A debug build takes another from `MESA_CLI`; a release
-/// build does not know the variable, which would get past the Managed config (ADR-0042).
+/// build does not know the variable, which would get past the Managed config (ADR-0043).
 pub fn mesa() -> Result<Command, String> {
     #[cfg(debug_assertions)]
     let cli = std::env::var_os("MESA_CLI");

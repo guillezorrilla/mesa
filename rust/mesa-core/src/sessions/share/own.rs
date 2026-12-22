@@ -14,7 +14,7 @@ use crate::cli::output::{Failure, say_data};
 use crate::profile::config_set::put;
 use crate::profile::context::person_only;
 
-const PREFIX: &str = "mesa-shares/";
+pub(super) const PREFIX: &str = "mesa-shares/";
 const PAYS: &str =
     "You pay your provider for storing shares and for every download of one; Mesa cannot cap it.";
 const EXPIRY: &str = "Mesa deletes nothing there by itself: a link ends after 7 days at most, and the file stays until mesa share remove, or until a lifecycle rule of your bucket deletes it.";
@@ -24,9 +24,12 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "share store set" => set(call),
         "share store use" => choose(call),
         "share store test" => super::check::answer(call),
+        "share store guide" | "share store name" | "share store connect" => {
+            super::setup::answer(call)
+        }
         _ => {
             let config = crate::profile::config::opened(call)?;
-            said(call, &config, None)
+            said(call, &config, None, None)
         }
     }
 }
@@ -39,7 +42,9 @@ pub(super) fn bucket(config: &Value) -> Option<Bucket> {
 /// The person's bucket and its key, or what to do to have one.
 pub(super) fn opened(call: &Call) -> Result<(Bucket, Keys), Failure> {
     let none = |message: &str| {
-        let message = format!("{message}: mesa share store set s3 or gcs, or Settings > Sharing");
+        let message = format!(
+            "{message}: mesa share store guide aws, gcs, r2 or b2 has the steps, mesa share store set is for another store, or Settings > Sharing"
+        );
         Failure::usage(message).with(json!({"reason": "no_own_store"}))
     };
     let bucket = bucket(&crate::profile::config::opened(call)?);
@@ -49,16 +54,25 @@ pub(super) fn opened(call: &Call) -> Result<(Bucket, Keys), Failure> {
     Ok((bucket, keys))
 }
 
-/// What is set, after `did`.
-fn said(call: &Call, config: &Value, did: Option<&str>) -> Result<ExitCode, Failure> {
+/// What is set, after `did`, and what a try of the bucket found.
+pub(super) fn said(
+    call: &Call,
+    config: &Value,
+    did: Option<&str>,
+    tested: Option<Value>,
+) -> Result<ExitCode, Failure> {
     let bucket = bucket(config);
     let key = match &bucket {
         Some(bucket) => bucket_keys::of(call, bucket)?.is_some(),
         None => false,
     };
     let store = config["sharing"]["store"].as_str().unwrap_or("mesa");
-    let data = json!({"store": store, "bucket": bucket.as_ref().map(Bucket::value), "key": key,
-        "maxDays": MAX_DAYS, "corsRule": bucket.as_ref().map(Bucket::cors_rule)});
+    let mut data = json!({"store": store, "bucket": bucket.as_ref().map(Bucket::value), "key": key,
+        "setup": super::setup::set_up(config), "maxDays": MAX_DAYS,
+        "corsRule": bucket.as_ref().map(Bucket::cors_rule)});
+    if let Some(tested) = tested {
+        data["tested"] = tested;
+    }
     let mut lines: Vec<String> = did.map(str::to_owned).into_iter().collect();
     lines.push(match store {
         "own" => "New shares go to your own bucket.".to_owned(),
@@ -71,6 +85,19 @@ fn said(call: &Call, config: &Value, did: Option<&str>) -> Result<ExitCode, Fail
                 "Your bucket: {} (access key {key})",
                 bucket.shown()
             ));
+            let setup = &data["setup"];
+            if let Some(place) = setup["placeName"].as_str() {
+                lines.push(format!("Where it is kept: {place}"));
+            }
+            if let (Some(key), Some(id)) = (setup["key"].as_str(), setup["provider"].as_str()) {
+                let days = setup["days"].as_u64();
+                lines.push(match days {
+                    Some(days) => format!("Its delete rule: files go after {days} days."),
+                    None => "Its delete rule: none of Mesa's.".to_owned(),
+                });
+                lines.push(format!("Its key's name: {key}"));
+                lines.push(format!("To change the days or the key: mesa share store guide {id} --only rule, or --only key. Another name, place or folder needs a new setup."));
+            }
             lines.extend([PAYS.to_owned(), EXPIRY.to_owned()]);
         }
         None => lines.push("Your bucket: none".to_owned()),
@@ -132,7 +159,7 @@ fn set(call: &Call) -> Result<ExitCode, Failure> {
     save_key(call, &next)?;
     let config = put(call, "sharing.bucket", Some(next.value()))?;
     let did = "Saved. mesa share store test checks it, and mesa share store use own sends new shares there.";
-    said(call, &config, Some(did))
+    said(call, &config, Some(did), None)
 }
 
 /// `set` with the company's bucket: only the key is the person's to give, and what is said of the
@@ -159,7 +186,7 @@ fn set_theirs(call: &Call, theirs: &Bucket) -> Result<ExitCode, Failure> {
     save_key(call, theirs)?;
     let config = crate::profile::config::opened(call)?;
     let did = "Saved the key of your company's bucket. mesa share store test checks it.";
-    said(call, &config, Some(did))
+    said(call, &config, Some(did), None)
 }
 
 /// The bucket the flags say.
@@ -209,5 +236,5 @@ fn choose(call: &Call) -> Result<ExitCode, Failure> {
         _ => return Err(Failure::usage("the store is mesa or own")),
     }
     let config = put(call, "sharing.store", Some(json!(store)))?;
-    said(call, &config, None)
+    said(call, &config, None, None)
 }

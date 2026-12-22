@@ -1,4 +1,4 @@
-//! What the company turns off of what Mesa sends (ADR-0042), from the CLI, a hook, the scheduler and
+//! What the company turns off of what Mesa sends (ADR-0043), from the CLI, a hook, the scheduler and
 //! the processes that live long.
 #![cfg(debug_assertions)]
 

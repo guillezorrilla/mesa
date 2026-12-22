@@ -135,6 +135,45 @@ pub(crate) fn mesa_link(entry: &str) -> bool {
     library_dir().is_ok_and(|library| is_mesa_link(entry, &library))
 }
 
+/// The names of the Skills Mesa ships.
+pub(crate) fn shipped() -> Result<Vec<String>, Failure> {
+    let library = read_library(&library_dir()?)?;
+    Ok(library.into_iter().map(|s| s.name).collect())
+}
+
+/// The company Skills that are on in this profile (library/place.rs), each by its link there, so a
+/// new version reaches every project at once; none when the profile joined no library.
+fn company(call: &Call) -> Vec<Skill> {
+    let place = crate::library::place::Place::here(call);
+    if !matches!(place.joined(), Ok(Some(_))) {
+        return Vec::new();
+    }
+    let dir = place.skills().display().to_string();
+    let names = entries_or_none(&dir).into_iter().map(|(name, _)| name);
+    names
+        .filter_map(|name| {
+            let path = format!("{dir}/{name}");
+            let (_, description) = read_skill(&path, true)?;
+            Some(Skill {
+                name,
+                description,
+                path,
+            })
+        })
+        .collect()
+}
+
+/// Whether `entry` is a link into a company library of a profile of this Mac, there still or not.
+fn is_company_link(entry: &str) -> bool {
+    let Ok(target) = fs::read_link(entry) else {
+        return false;
+    };
+    let profiles = format!("{}/.mesa/", crate::profile::context::home());
+    let target = target.to_string_lossy();
+    let inside = target.strip_prefix(&profiles).unwrap_or_default();
+    matches!(inside.split('/').collect::<Vec<_>>()[..], [_, "library", "skills", name] if entry.ends_with(&format!("/{name}")))
+}
+
 /// Whether Mesa's library has `skill` (`requireSkill`); `None` when readLibrary refuses a folder.
 pub(crate) fn in_library(skill: &str) -> Option<bool> {
     let library = read_library(&library_dir().ok()?).ok()?;
@@ -381,7 +420,7 @@ fn sync(call: &Call) -> Result<ExitCode, Failure> {
         kept,
         conflicts,
         unknown,
-    } = link(&library_dir, &library, &enabled, &dir)?;
+    } = link(&library_dir, &library, &enabled, &company(call), &dir)?;
     let mut lines: Vec<String> = added.iter().map(|l| format!("+ {l}")).collect();
     lines.extend(removed.iter().map(|l| format!("- {l}")));
     lines.extend(
@@ -418,6 +457,7 @@ fn link(
     library_dir: &str,
     library: &[Skill],
     enabled: &[String],
+    company: &[Skill],
     dir: &str,
 ) -> Result<Linked, Failure> {
     let failed =
@@ -426,6 +466,11 @@ fn link(
         .iter()
         .filter(|s| enabled.contains(&s.name))
         .collect();
+    let shared: Vec<&Skill> = company
+        .iter()
+        .filter(|s| !wanted.iter().any(|w| w.name == s.name))
+        .collect();
+    wanted.extend(&shared);
     wanted.sort_by(|a, b| a.name.cmp(&b.name));
     let mut unknown: Vec<String> = enabled
         .iter()
@@ -440,9 +485,17 @@ fn link(
         for skill in &wanted {
             let entry = format!("{folder}/{}", skill.name);
             let label = format!("{name}/{}", skill.name);
-            if is_mesa_link(&entry, library_dir) {
+            let linked = if shared.iter().any(|s| s.name == skill.name) {
+                fs::read_link(&entry).is_ok_and(|to| to == Path::new(&skill.path))
+            } else {
+                is_mesa_link(&entry, library_dir)
+            };
+            if linked {
                 kept.push(label);
-            } else if is_stale_mesa_link(&entry) || fs::symlink_metadata(&entry).is_err() {
+            } else if is_stale_mesa_link(&entry)
+                || is_company_link(&entry)
+                || fs::symlink_metadata(&entry).is_err()
+            {
                 // An earlier library's link goes, so the agent finds this one's skill.
                 if fs::symlink_metadata(&entry).is_ok() {
                     fs::remove_file(&entry).map_err(|e| failed(e, "unlink", &entry))?;
@@ -461,7 +514,9 @@ fn link(
         let found = entries(folder).map_err(|e| failed(e, "scandir", folder))?;
         for (entry_name, _) in found {
             let entry = format!("{folder}/{entry_name}");
-            let mesa = is_mesa_link(&entry, library_dir) || is_stale_mesa_link(&entry);
+            let mesa = is_mesa_link(&entry, library_dir)
+                || is_stale_mesa_link(&entry)
+                || is_company_link(&entry);
             if !wanted.iter().any(|s| s.name == entry_name) && mesa {
                 fs::remove_file(&entry).map_err(|e| failed(e, "unlink", &entry))?;
                 removed.push(format!("{name}/{entry_name}"));
@@ -490,6 +545,7 @@ pub struct Linker {
     library_dir: String,
     library: Vec<Skill>,
     enabled: Vec<String>,
+    company: Vec<Skill>,
 }
 
 /// The project's Linker; `None` for the original to judge.
@@ -511,6 +567,7 @@ pub fn run_linker(call: &Call, project: Option<&str>, run: Option<&str>) -> Opti
         library_dir,
         library,
         enabled,
+        company: company(call),
     })
 }
 
@@ -529,7 +586,8 @@ impl Linker {
 
     /// Links them into `folder`; `None` when that fails (the start's warning).
     pub fn link(&self, folder: &str) -> Option<()> {
-        link(&self.library_dir, &self.library, &self.enabled, folder)
+        let (dir, library) = (&self.library_dir, &self.library);
+        link(dir, library, &self.enabled, &self.company, folder)
             .ok()
             .map(drop)
     }
@@ -808,7 +866,36 @@ fn inventory(call: &Call, project: Option<&str>) -> Result<Vec<Map<String, Value
         row.insert("precedence".into(), json!("only-discovered-source"));
         rows.push(row);
     }
-    let library_paths: Vec<String> = library.iter().filter_map(|s| real(&s.path)).collect();
+    let place = crate::library::place::Place::here(call);
+    let joined = place.joined()?;
+    let mut shared = Vec::new();
+    for name in place.shared() {
+        let Some(state) = &joined else { break };
+        let path = format!("{}/current/skills/{name}", place.dir.display());
+        let Some((_, description)) = read_skill(&path, true) else {
+            continue;
+        };
+        let mut row = Map::new();
+        row.insert("name".into(), json!(name));
+        row.insert("source".into(), json!("company"));
+        row.insert("enabled".into(), json!(!state.off.contains(&name)));
+        row.insert("description".into(), json!(description));
+        row.insert("id".into(), json!(path));
+        row.insert("path".into(), json!(path));
+        row.insert("scope".into(), json!("company"));
+        row.insert("providers".into(), json!(AGENTS));
+        row.insert("supportFiles".into(), json!(support_files(&path)));
+        row.insert("writable".into(), json!(false));
+        let reason = format!("{} shares this skill", state.name);
+        row.insert("readOnlyReason".into(), json!(reason));
+        row.insert("conflicts".into(), json!([]));
+        row.insert("disabledFor".into(), json!([]));
+        row.insert("precedence".into(), json!("only-discovered-source"));
+        rows.push(row);
+        shared.push(path);
+    }
+    let own = library.iter().map(|s| &s.path).chain(&shared);
+    let library_paths: Vec<String> = own.filter_map(|path| real(path)).collect();
     let mut seen: Vec<(String, usize)> = Vec::new();
     for root in native_roots(&home, &claude, dir.as_deref()) {
         for (name, kind) in entries_or_none(&root.path) {

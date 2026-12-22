@@ -1,5 +1,5 @@
 //! What the Managed config says of agents: which may start, the flags none may carry, and what a
-//! refused one leaves behind (ADR-0042).
+//! refused one leaves behind (ADR-0043).
 #![cfg(debug_assertions)]
 
 #[allow(dead_code)]

@@ -28,7 +28,7 @@ fi
 if run rust-lint; then
   cargo fmt --all --check --manifest-path rust/Cargo.toml
   cargo clippy --quiet --workspace --all-targets --manifest-path rust/Cargo.toml -- -D warnings
-  # What a test may set is no way round the managed config in a release build (ADR-0042). Not
+  # What a test may set is no way round the managed config in a release build (ADR-0043). Not
   # optimised, as only what is compiled in counts.
   CARGO_PROFILE_RELEASE_OPT_LEVEL=0 CARGO_PROFILE_RELEASE_LTO=off \
     cargo build --quiet --release --package mesa-cli --manifest-path rust/Cargo.toml

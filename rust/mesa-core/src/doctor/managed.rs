@@ -1,4 +1,4 @@
-//! `mesa doctor`'s `managed` check: whether this Mac has a Managed config (ADR-0042), what is wrong with
+//! `mesa doctor`'s `managed` check: whether this Mac has a Managed config (ADR-0043), what is wrong with
 //! it, and the Project overrides it stands above.
 
 use std::path::Path;

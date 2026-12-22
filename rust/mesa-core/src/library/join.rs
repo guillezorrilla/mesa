@@ -1,0 +1,194 @@
+//! Joining a Company library by an invitation: what it is and who decides in it shown first, then its
+//! newest good version taken from the first one the invitation names.
+
+use serde_json::{Value, json};
+
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
+use crate::library::check::{self, Checks, Good};
+use crate::library::invitation::Invitation;
+use crate::library::ledger::Ledger;
+use crate::library::place::{Place, Refused, State, remove};
+use crate::library::repo::Repo;
+use crate::library::role_marks::Roster;
+use crate::library::roles::Role;
+use crate::library::take::{copy, shipped};
+
+const MEANS: &str = "Joining lets this library's approvers send instructions to the agents on this Mac: approved Skills arrive by themselves.";
+
+/// `mesa library join`: without `--yes`, only what joining means.
+pub fn join(call: &Call, link: &str) -> Result<(Value, String), Failure> {
+    let yes = call.values.given("yes");
+    let invitation = Invitation::read(link).map_err(Failure::usage)?;
+    let at = crate::library::host::place(&invitation.url).map_err(Failure::usage)?;
+    let place = Place::here(call);
+    let before = place.joined()?;
+    if let Some(state) = &before
+        && state.url != invitation.url
+    {
+        let message = format!(
+            "this profile is in {}'s library, and an invitation to another repository cannot replace it",
+            state.name
+        );
+        return Err(Failure::usage(message));
+    }
+    // Looked at in a folder of its own, so an invitation that fails leaves what is there.
+    let id = crate::shared::state::uuid().unwrap_or_default();
+    let trial = Place {
+        dir: place.dir.with_file_name(format!("library-{id}")),
+    };
+    let done = tried(&trial, &invitation).and_then(|found| {
+        let Tried {
+            good,
+            ledger,
+            roster,
+            refused,
+        } = found;
+        let name = company(&good)?;
+        let who = |role: Role| -> Vec<String> {
+            let of = roster.now().iter().filter(|p| p.role == role);
+            of.map(|p| p.login.clone()).collect()
+        };
+        let [owner, admins, approvers] = [Role::Owner, Role::Admin, Role::Approver].map(who);
+        let repository = format!("github.com/{}/{}", at.owner, at.name);
+        let skills = crate::library::content::skills(&good.files);
+        let mut data = json!({
+            "joined": yes, "name": name, "url": invitation.url, "repository": repository,
+            "profile": crate::profile::context::current(call), "version": good.number,
+            "owner": owner[0], "admins": admins, "approvers": approvers, "skills": skills, "means": MEANS,
+            "from": invitation.from,
+        });
+        let replaced = before.as_ref().filter(|s| s.start != invitation.start);
+        let warning = replaced.map(|state| {
+            let now = replaces(&place, state);
+            data["replaces"] = json!({"name": state.name, "owner": now});
+            replacing(state, now.as_deref(), &owner[0])
+        });
+        let from = match &invitation.from {
+            Some(from) => format!("The invitation says it is from {from}. Mesa cannot check that."),
+            None => "The invitation does not say who it is from.".into(),
+        };
+        let about = format!(
+            "{}{name}, at {repository}\n{from}\nowner: {}\nadmins: {}\napprovers: {}\nSkills: {}\n{MEANS}",
+            warning.unwrap_or_default(),
+            owner[0],
+            admins.join(", "),
+            approvers.join(", "),
+            skills.join(", "),
+        );
+        if !yes {
+            let how = match replaced {
+                Some(_) => format!("--yes --new-owner {}", owner[0]),
+                None => "--yes".into(),
+            };
+            return Ok((data, format!("{about}\nTo go on, run it again with {how}.")));
+        }
+        if replaced.is_some() && call.values.value("new-owner") != Some(owner[0].as_str()) {
+            let message = format!("{about}\nTo go on, name the new owner with --new-owner");
+            return Err(Failure::usage(message));
+        }
+        let now = crate::shared::state::now_iso();
+        let state = State {
+            url: invitation.url.clone(),
+            start: invitation.start.clone(),
+            name,
+            joined_at: before.as_ref().map_or(now.clone(), |s| s.joined_at.clone()),
+            version: (&good).into(),
+            ledger,
+            off: before.map(|s| s.off).unwrap_or_default(),
+            roles: roster.changes.last().map_or(0, |c| c.number),
+            refused,
+            checked_at: now,
+            problem: None,
+        };
+        place.alone(|| {
+            remove(&place.repo())?;
+            std::fs::rename(trial.repo(), place.repo())
+                .map_err(|e| Failure::internal(format!("the library's copy: {e}")))?;
+            place.uses(&good)?;
+            place.link_skills(&state.off)?;
+            place.save(&state)
+        })??;
+        data["state"] = json!(state);
+        Ok((data, format!("joined {about}")))
+    });
+    let _ = remove(&trial.dir);
+    done
+}
+
+/// The owner of the library this profile is in, as its own copy has it.
+fn replaces(place: &Place, state: &State) -> Option<String> {
+    let repo = Repo::open(&place.repo())?;
+    let roster = crate::library::take::roster(&repo, &state.start).ok()?;
+    let owner = roster.now().iter().find(|p| p.role == Role::Owner)?;
+    Some(owner.login.clone())
+}
+
+/// What a person reads before the library they are in gets a new owner: the one invitation that is
+/// worth forging, so it looks like no first one.
+fn replacing(state: &State, old: Option<&str>, new: &str) -> String {
+    let name = &state.name;
+    let old = old.unwrap_or("someone this Mac cannot name");
+    format!(
+        "THIS REPLACES THE OWNER OF A LIBRARY YOU ARE IN. It is not a first invitation.\n\
+         You are in {name}'s library, whose owner is {old}. From now on its owner would be {new}, \
+         who decides who may send instructions to the agents on this Mac.\n\
+         If you did not expect this, stop, and ask someone at {name} whom you know, in person or by \
+         phone. Do not answer the message it came in.\n\n"
+    )
+}
+
+/// The newest good version of the library `invitation` names, fetched into `trial`, its people, and
+/// every mark that was refused.
+struct Tried {
+    good: Good,
+    ledger: Ledger,
+    roster: Roster,
+    refused: Vec<Refused>,
+}
+
+fn tried(trial: &Place, invitation: &Invitation) -> Result<Tried, Failure> {
+    let shipped = shipped()?;
+    let repo = copy(trial)?;
+    repo.fetch(&invitation.url).map_err(|why| {
+        let message = format!(
+            "the library could not be read; are you signed in to GitHub and invited there? {why}"
+        );
+        Failure::internal(message)
+    })?;
+    let unusable = |why: String| Failure::usage(format!("this library cannot be used: {why}"));
+    let first = check::first(&repo, &invitation.start, &shipped).map_err(unusable)?;
+    // Its people may be the ones the new start was made to be rid of.
+    if repo.started_again(&invitation.start) {
+        let why = "it was started again after this invitation; ask for a new one";
+        return Err(unusable(why.into()));
+    }
+    let people = first.people().map_err(unusable)?;
+    let roster = Roster::read(&repo, &invitation.start, first.number, people);
+    let host = crate::library::host::place(&invitation.url)
+        .map_err(Failure::usage)?
+        .host;
+    let checks = Checks {
+        repo: &repo,
+        host,
+        roster: &roster,
+        shipped: &shipped,
+    };
+    let start = Ledger::start(first.number, &first.commit);
+    let mut walked = checks.walk((first.number, first.commit.clone()), start);
+    let good = walked.good.pop().unwrap_or(first);
+    walked.refused.retain(|(n, _)| *n > good.number);
+    Ok(Tried {
+        refused: Refused::all(walked.refused, &roster.refused),
+        good,
+        ledger: walked.ledger,
+        roster,
+    })
+}
+
+/// The company's name as its library says it.
+fn company(good: &Good) -> Result<String, Failure> {
+    let file = good.files.iter().find(|f| f.path == "library.yaml");
+    let text = file.map(|f| String::from_utf8_lossy(&f.bytes));
+    crate::library::content::name(&text.unwrap_or_default()).map_err(Failure::usage)
+}

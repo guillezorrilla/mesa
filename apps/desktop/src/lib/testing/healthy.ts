@@ -219,6 +219,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   sessions: () => envelope([] satisfies SessionRow[]),
   // The status bar reads the plan limits on every screen: no agent installed.
   'usage limits': () => envelope({ agents: [] }),
+  'library take': () => envelope({ joined: false }),
   'worktrees visit': () => envelope({}),
   // The Archived section's read: none, so a test's `sessions` answer is the board's alone.
   'sessions --archived': () => envelope([] satisfies SessionRow[]),

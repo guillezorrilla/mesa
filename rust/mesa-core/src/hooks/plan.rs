@@ -145,18 +145,21 @@ pub(crate) fn plan(
             if let Some(turned) = owner {
                 let config = config()?;
                 let events = crate::profile::context::path_of(call, "events");
+                let continues =
+                    call.values.given("continues") && line["payload"]["stop_hook_active"] != true;
+                // Codex shows a continued Stop as "Blocked by hook", and a question to the person
+                // must stay the last thing said: either way the reports wait to be typed.
+                let news = continues && agent == "claude" && !line.contains_key("asksPerson");
                 if capture_due(&config, turned, Path::new(&events))? {
                     // startCapture, after the event and its readings are written.
                     crate::vault::capture::land::ready(config.as_ref()?["vault"].as_str()?)?;
-                    let reports = call.values.given("continues")
-                        && line["payload"]["stop_hook_active"] != true;
-                    plan.capture = Some((turned["id"].as_str()?.to_owned(), reports));
+                    plan.capture = Some((turned["id"].as_str()?.to_owned(), news));
                 }
-                let continues = call.values.given("continues");
-                let active = line["payload"]["stop_hook_active"] == true;
-                if continues && !active {
-                    // reportsAtTurnEnd, then checkDone when no report is due.
+                // reportsAtTurnEnd, then checkDone when no report is due.
+                if news {
                     plan.reports = turn_reports(call, &config, dir, turned["id"].as_str()?)?;
+                }
+                if continues {
                     // checkDone asks the model only of a reply that calls the work done.
                     let reply =
                         crate::shared::js_json::lossy(&line["payload"]["last_assistant_message"]);

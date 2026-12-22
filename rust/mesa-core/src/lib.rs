@@ -10,6 +10,7 @@ mod doctor;
 mod git;
 mod hooks;
 mod impact;
+mod library;
 mod logs;
 mod notifications;
 mod phone;

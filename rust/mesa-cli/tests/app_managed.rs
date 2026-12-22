@@ -1,5 +1,5 @@
 //! The Managed config from the outside: what the company locks, and what a file Mesa cannot trust
-//! stops (ADR-0042). Each case's Mac has its own managed file (tests/common).
+//! stops (ADR-0043). Each case's Mac has its own managed file (tests/common).
 #![cfg(debug_assertions)]
 
 #[allow(dead_code)]

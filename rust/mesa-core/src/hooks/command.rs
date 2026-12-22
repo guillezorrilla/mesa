@@ -173,6 +173,14 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     {
         line.insert("selfReviewed".into(), json!(true));
     }
+    // Read here, as the payload kept is cut: child news waits for the person's answer.
+    if event == "Stop"
+        && payload["last_assistant_message"]
+            .as_str()
+            .is_some_and(crate::hooks::due::asks_person)
+    {
+        line.insert("asksPerson".into(), json!(true));
+    }
     let held = record
         .as_ref()
         .and_then(|r| r["agentSessionId"].as_str())
@@ -244,7 +252,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     }
     let mut instruction = plan.instruction;
     // A parent's turn ended with child reports due, else a done claim the model is sure the turn
-    // does not show: its agent goes on with them (stopContinuation), StopContinued logged so the
+    // does not show: its agent goes on with them (`continuation`), StopContinued logged so the
     // session reads working.
     let reason = reports
         .and_then(|turn| {
@@ -269,8 +277,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
             crate::shared::redact::payload(&payload, &home, &secrets, Some(200)),
         );
         let _ = append(&next);
-        instruction =
-            crate::shared::js_json::compact(&json!({"decision": "block", "reason": reason}));
+        instruction = crate::shared::js_json::compact(&continuation(agent, &reason));
     }
     // startAfter, once the event is written; what it prints the agent never reads.
     if let Some((ctx, due)) = plan.queue {
@@ -290,6 +297,16 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         ));
     }
     Ok(said(call, Some(&event), &instruction))
+}
+
+/// The `Stop` answer that has `agent` go on with `words`: Claude Code shows a `block` as "Stop hook
+/// reported a problem" and `additionalContext` as what the hook says; Codex takes only a `block`.
+fn continuation(agent: &str, words: &str) -> Value {
+    if agent == "claude" {
+        json!({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": words}})
+    } else {
+        json!({"decision": "block", "reason": words})
+    }
 }
 
 /// agents/hooks.ts `STOP_CONTINUED`.
@@ -321,6 +338,19 @@ pub(crate) fn explore_on_haiku(payload: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_codex_is_continued_with_a_block() {
+        let claude = continuation("claude", "Run the check.");
+        assert_eq!(
+            claude,
+            json!({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": "Run the check."}})
+        );
+        assert_eq!(
+            continuation("codex", "Run the check."),
+            json!({"decision": "block", "reason": "Run the check."})
+        );
+    }
 
     #[test]
     fn explore_runs_on_haiku() {

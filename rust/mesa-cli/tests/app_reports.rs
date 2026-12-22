@@ -171,7 +171,7 @@ mod quiet_ended {
                 .iter()
                 .all(|r| r["rides"] == true && r.get("heldUntil").is_none())
         );
-        assert!(!stop(&live).contains("block"));
+        assert!(!stop(&live).contains("News from"));
         let delivered = live.json(&["reports", "--deliver", "--json"], &[]);
         assert_eq!(delivered["data"]["deliveries"], json!([]), "{delivered}");
     }
@@ -195,7 +195,7 @@ mod quiet_ended {
             "{listed}"
         );
         let said = stop(&live);
-        assert!(said.contains("block"), "{said}");
+        assert!(said.contains("News from"), "{said}");
         for id in ["a1a1a1a1", "b2b2b2b2", "c3c3c3c3"] {
             assert!(said.contains(&format!("{id} (")), "{id} missing: {said}");
         }
@@ -228,5 +228,124 @@ mod quiet_ended {
         assert_eq!(record("d4d4d4d4")["stoppedBy"], PARENT);
         assert!(record("e5e5e5e5").get("stoppedBy").is_none());
         assert!(record("e5e5e5e5").get("endedAt").is_some());
+    }
+}
+
+// News reaches a parent with no "Stop hook reported a problem", and never on top of a question it
+// asked the person.
+mod parent_news {
+    use super::common::Live;
+    use serde_json::{Value, json};
+
+    const PARENT: &str = "p1a2b3c4";
+    const NATIVE: &str = "4b1c0de0-0000-4000-8000-000000000001";
+    const QUESTION: &str = "Two ways to sort the tides.\n\n**Shall we go with A?**";
+    const LOG: &str = ".mesa/default/sessions/events/p1a2b3c4.jsonl";
+
+    /// A parent in a live window that shows what is typed, and a child that ended with no report.
+    fn family(agent: &str) -> (Live, String) {
+        let live = Live::new();
+        live.tool("claude", "echo '[]'");
+        let window = live.window("cat");
+        live.session(
+            PARENT,
+            json!({"agent": agent, "agentSessionId": NATIVE,
+                "tmux": {"socket": "mesa", "session": "mesa", "window": window}}),
+        );
+        let ended = "2026-01-01T11:00:00.000Z";
+        live.session(
+            "c3c3c3c3",
+            json!({"parent": PARENT, "endedAt": ended,
+                "lastState": {"state": "done", "confidence": 1, "at": ended, "source": "mesa"}}),
+        );
+        live.write(
+            ".mesa/default/reports.json",
+            &json!({"since": "2026-01-01T09:00:00.000Z"}).to_string(),
+        );
+        (live, window)
+    }
+
+    /// What the parent's hook prints for `event`.
+    fn hook(live: &Live, agent: &str, event: &str, reply: &str) -> String {
+        let payload = json!({"session_id": NATIVE, "hook_event_name": event,
+            "stop_hook_active": false, "last_assistant_message": reply});
+        let (status, out, err) = live.run(
+            &["hook", agent, "--continues"],
+            &payload.to_string(),
+            &[("MESA_SESSION_ID", PARENT)],
+        );
+        assert_eq!(status, Some(0), "{out}{err}");
+        out
+    }
+
+    fn deliver(live: &Live) -> Value {
+        live.json(&["reports", "--deliver", "--json"], &[])["data"]["deliveries"].clone()
+    }
+
+    fn pending(live: &Live) -> usize {
+        let listed = live.json(&["reports", "--json"], &[]);
+        listed["data"]["reports"].as_array().unwrap().len()
+    }
+
+    fn pane(live: &Live, window: &str) -> String {
+        let shown = live.tmux(&[
+            "-L",
+            "mesa-default",
+            "capture-pane",
+            "-p",
+            "-J",
+            "-t",
+            window,
+        ]);
+        String::from_utf8_lossy(&shown.stdout).into_owned()
+    }
+
+    #[test]
+    fn claude_gets_it_at_its_stop_as_context() {
+        let (live, _) = family("claude");
+        let said: Value = serde_json::from_str(&hook(&live, "claude", "Stop", "Sorted.")).unwrap();
+        assert!(said.get("decision").is_none(), "{said}");
+        let output = &said["hookSpecificOutput"];
+        assert_eq!(output["hookEventName"], "Stop");
+        let news = output["additionalContext"].as_str().unwrap();
+        assert!(news.starts_with("[mesa] News from your child sessions"));
+        assert!(news.contains("c3c3c3c3 ("), "{news}");
+        assert!(live.read(LOG).contains("StopContinued"));
+        assert_eq!(pending(&live), 0);
+    }
+
+    #[test]
+    fn codex_stops_and_gets_it_typed() {
+        let (live, window) = family("codex");
+        assert!(!hook(&live, "codex", "Stop", "Sorted.").contains("News from"));
+        assert!(!live.read(LOG).contains("StopContinued"));
+        assert_eq!(pending(&live), 1);
+        let sent = deliver(&live);
+        assert_eq!(sent[0]["status"], "delivered", "{sent}");
+        assert!(pane(&live, &window).contains("c3c3c3c3 ("));
+    }
+
+    #[test]
+    fn it_waits_for_the_answer_to_a_question() {
+        let (live, _) = family("claude");
+        assert!(!hook(&live, "claude", "Stop", QUESTION).contains("News from"));
+        let held = deliver(&live);
+        assert_eq!(held[0]["status"], "waiting", "{held}");
+        assert!(held[0]["reason"].as_str().unwrap().contains("question"));
+        assert_eq!(pending(&live), 1);
+        hook(&live, "claude", "UserPromptSubmit", "");
+        assert!(hook(&live, "claude", "Stop", "Going with A.").contains("c3c3c3c3 ("));
+    }
+
+    #[test]
+    fn unanswered_for_15_minutes_it_goes_and_asks_again() {
+        let (live, window) = family("claude");
+        hook(&live, "claude", "Stop", QUESTION);
+        let mut asked: Value = serde_json::from_str(live.read(LOG).trim()).unwrap();
+        asked["at"] = json!("2026-01-01T12:00:00.000Z");
+        live.write(LOG, &format!("{asked}\n"));
+        let sent = deliver(&live);
+        assert_eq!(sent[0]["status"], "delivered", "{sent}");
+        assert!(pane(&live, &window).contains("asking it again"));
     }
 }

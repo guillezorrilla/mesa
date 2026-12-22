@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -6,19 +5,18 @@ import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
 import { useMatches } from '../useMatches';
 import { useSettings } from '../useSettings';
-import { BucketForm } from './BucketForm';
+import { BucketFacts } from './BucketFacts';
+import type { Start } from './setup/useBucketSetup';
 
 const CARD =
   'rounded-lg border bg-card/60 px-4 py-3 has-[[data-state=checked]]:border-state-waiting';
 
-/** Mesa's store or the person's own bucket, which is chosen once it is set up. */
-export function StoreChoice() {
+/** Mesa's store or the person's own bucket; one that is not set up yet opens its steps. */
+export function StoreChoice(props: { onSetUp: (start: Start) => void }) {
   const { reload } = useSettings();
   const store = useCommand('share.store');
   const run = useRun();
   const { acting, act } = useAct();
-  /** Your own bucket picked before it is set up: its form shows, and Save chooses it. */
-  const [settingUp, setSettingUp] = useState(false);
   const matches = useMatches(
     "Store Mesa's store your own bucket S3 R2 Backblaze MinIO Google Cloud Storage access key CORS",
   );
@@ -26,20 +24,18 @@ export function StoreChoice() {
   const use = (next: 'mesa' | 'own') =>
     act(async () => {
       if (!(await run('share.store.use', { store: next }))) return undefined;
-      setSettingUp(false);
       await Promise.all([store.refreshEverywhere(), reload()]);
       return undefined;
     });
-  const value = settingUp ? 'own' : store.data?.store;
   return (
     <div data-setting-row hidden={!matches}>
       <RadioGroup
         aria-label="Store"
         className="gap-2"
-        value={value ?? ''}
+        value={store.data?.store ?? ''}
         disabled={acting || !store.data}
         onValueChange={(next) => {
-          if (next === 'own' && !ready) setSettingUp(true);
+          if (next === 'own' && !ready) props.onSetUp({});
           else void use(next as 'mesa' | 'own');
         }}
       >
@@ -66,12 +62,8 @@ export function StoreChoice() {
               </Muted>
             </Label>
           </div>
-          {value === 'own' && store.data && (
-            <BucketForm
-              key={JSON.stringify(store.data.bucket)}
-              store={store.data}
-              onSaved={() => use('own')}
-            />
+          {store.data?.store === 'own' && (
+            <BucketFacts store={store.data} onSetUp={props.onSetUp} />
           )}
         </div>
       </RadioGroup>

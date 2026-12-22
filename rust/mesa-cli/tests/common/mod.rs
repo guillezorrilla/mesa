@@ -15,11 +15,15 @@ pub mod bots;
 #[allow(dead_code)]
 pub mod bucket;
 #[allow(dead_code)]
+pub mod cloud;
+#[allow(dead_code)]
 pub mod http;
 #[allow(dead_code)]
 pub mod share;
 #[allow(dead_code)]
 pub mod slack;
+#[allow(dead_code)]
+pub mod touch;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

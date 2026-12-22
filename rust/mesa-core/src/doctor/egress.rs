@@ -42,7 +42,7 @@ pub(super) fn rows(config: &Value) -> Vec<Value> {
     for (what, to) in [
         (
             "Git fetch, pull, push and clone",
-            "each project's own remotes",
+            "each project's own remotes, and your company library's repository",
         ),
         ("The app's browser", "the page you open"),
     ] {
@@ -124,6 +124,13 @@ fn mesas(config: &Value) -> Vec<Row<'static>> {
                 "sharing.bucket",
                 "sharing.audience",
             ],
+        ),
+        row(
+            "Setting up a bucket of your own",
+            crate::sessions::share::company::may_set_up()
+                .is_ok()
+                .then(|| "AWS, Google Cloud, Cloudflare or Backblaze, as you choose".to_owned()),
+            &["sharing.enabled", "sharing.store", "sharing.bucket"],
         ),
         row(
             "Reading a share",

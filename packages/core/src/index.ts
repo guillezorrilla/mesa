@@ -94,6 +94,7 @@ export type { Marked } from './impact/service.js';
 export type { InstallStatus, InstallSwitch } from './installs/service.js';
 export type { InstructionRow } from './instructions/inventory.js';
 export * from './lib/result.js';
+export type { CompanyLibrary } from './library/library.js';
 export type { AskOwn, AskTurn, CloudAsk } from './logs/ask-history.js';
 export type { CopyFormat } from './logs/copy.js';
 export type { CloudDeploy, CloudDeploys } from './logs/deploys.js';
@@ -190,7 +191,12 @@ export type { SessionMerge } from './sessions/service/merge.js';
 export type { SharedConversation, SharedMessage, SharedSummary } from './sessions/share/link.js';
 export type {
   ShareBucket,
+  ShareBucketName,
+  ShareConnected,
+  ShareGuide,
+  ShareGuideStep,
   SharePreview,
+  ShareProvider,
   ShareRow,
   ShareStore,
   ShareStoreTest,

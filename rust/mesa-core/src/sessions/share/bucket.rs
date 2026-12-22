@@ -101,6 +101,14 @@ impl Bucket {
         format!("{}/{}", self.host, self.name)
     }
 
+    pub(super) fn host(&self) -> &str {
+        &self.host
+    }
+
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
     /// The bucket in words: its host, name and prefix.
     pub(super) fn shown(&self) -> String {
         format!("{}/{}/{}", self.host, self.name, self.prefix)
@@ -115,16 +123,61 @@ impl Bucket {
         format!("https://{}/{path}", self.host)
     }
 
-    fn signed(&self, keys: &Keys, to: To, id: &str, (from, seconds): (i64, u64)) -> String {
+    fn signed(&self, keys: &Keys, to: To, id: &str, time: (i64, u64)) -> String {
+        let path = format!("/{}/{}{id}", self.name, self.prefix);
+        self.signed_path(keys, verb(to), &path, time)
+    }
+
+    fn signed_path(
+        &self,
+        keys: &Keys,
+        verb: &str,
+        path: &str,
+        (from, seconds): (i64, u64),
+    ) -> String {
         let at: String = iso(from)
             .chars()
             .filter(|c| !matches!(c, '-' | ':'))
             .take(15)
             .chain(['Z'])
             .collect();
-        let path = format!("/{}/{}{id}", self.name, self.prefix);
         let at = (&*at, seconds);
-        sigv4::signed(verb(to), (&self.host, &path), &self.region, keys, at)
+        sigv4::signed(verb, (&self.host, path), &self.region, keys, at)
+    }
+
+    /// What `keys` may do that sharing does not need: list the bucket, delete outside its folder (one
+    /// file of a name nobody has), or list every bucket. None where the store cannot say less.
+    pub(super) fn excess(
+        &self,
+        keys: &Keys,
+        (folder, listing): (bool, bool),
+    ) -> Result<Vec<&'static str>, Failure> {
+        let may = |verb: &str, path: &str| {
+            let url = self.signed_path(keys, verb, path, (now_ms(), BRIEFLY));
+            let answer = asked(verb, &url, &self.host, None)?;
+            Ok::<bool, Failure>(match answer.status {
+                200..300 => true,
+                // Allowed, and nothing was there.
+                404 => verb == "DELETE" && code(&answer) != "NoSuchBucket",
+                _ => false,
+            })
+        };
+        let mut can = Vec::new();
+        if listing && may("GET", &format!("/{}?list-type=2&max-keys=1", self.name))? {
+            can.push("list the files in the bucket");
+        }
+        if folder
+            && may(
+                "DELETE",
+                &format!("/{}/{}", self.name, super::seal::new_id()?),
+            )?
+        {
+            can.push("delete files outside Mesa's folder");
+        }
+        if !folder && may("GET", "/")? {
+            can.push("open your other buckets");
+        }
+        Ok(can)
     }
 
     /// Object `id`'s address for anyone with it, for `days` from now, and when it ends.

@@ -1,6 +1,7 @@
 import type { InboxFix, InboxItem } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import {
+  Building2,
   CircleAlert,
   CircleCheck,
   FolderGit2,
@@ -37,6 +38,7 @@ const ICON = {
   coordinator: [ShieldCheck, 'text-muted-foreground'],
   limit: [TriangleAlert, 'text-state-waiting'],
   cleanup: [FolderGit2, 'text-muted-foreground'],
+  library: [Building2, 'text-state-working'],
 } as const;
 
 /**

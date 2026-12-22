@@ -17,7 +17,11 @@ use crate::shared::schema::*;
 
 /// Where a bucket is, all five or none; its access key is never beside it.
 pub(crate) fn bucket_shape() -> S {
-    obj(vec![
+    obj(bucket_fields())
+}
+
+fn bucket_fields() -> Vec<(&'static str, S)> {
+    vec![
         ("kind", Enum(&["s3", "gcs"])),
         (
             "endpoint",
@@ -32,7 +36,7 @@ pub(crate) fn bucket_shape() -> S {
             "prefix",
             Pattern(bucket::is_prefix, "must be a folder ending in /"),
         ),
-    ])
+    ]
 }
 
 pub const AGENTS: &[&str] = &["claude", "codex", "antigravity"];
@@ -229,7 +233,18 @@ fn shape() -> S {
                 (
                     // Where the person's own store is; its access key is in the Keychain.
                     "bucket",
-                    opt(bucket_shape()),
+                    opt(obj(bucket_fields()
+                        .into_iter()
+                        .chain([(
+                            // What its setup chose, to read later (mesa share store guide).
+                            "made",
+                            opt(obj(vec![
+                                ("place", text()),
+                                ("days", opt(int(1.0, 3650.0))),
+                                ("key", text()),
+                            ])),
+                        )])
+                        .collect())),
                 ),
             ])),
         ),

@@ -104,7 +104,21 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 - A project's `mesa.yaml` may say `sharing: { store: own }`: its sessions are then shared to the person's bucket whatever the profile says, and refused when none is set.
 - The key may put, get and delete objects under one prefix, and not list, where the provider can say so (R2 cannot). It stays in the Keychain. Mesa says that the bucket's owner pays for downloads and that it cannot cap them.
 
+### Setting up an own bucket
+
+Added on 2026-12-21 (#1529). A bucket, a key with few rights, a delete rule and a browser rule took a person who knows the provider's console, so Mesa now leads through it, in the app and with `mesa share store guide`, `name` and `connect`.
+
+- **Mesa never signs in to a provider.** At AWS and Google Cloud the person pastes one command into the provider's own browser terminal, where they are signed in already. At Cloudflare R2 and Backblaze B2, which have no such terminal, they follow a few pages. The pages, names and prices were read in the providers' documentation on 2026-12-21; no console was opened.
+- The command runs with the person's own rights, so it is short, shown whole and the same for everyone but for one line of values. Each value passes an allowlist of characters that has none a shell reads. It is one heredoc, so a paste that was cut short runs nothing. It looks at everything first, stops at the first error and can be run again.
+- It changes only what it made, which it knows by a mark (a tag, a label or a description). A bucket the person had gets a browser rule or a delete rule only when it has none of that kind, because AWS and Google replace the whole set; the set is read again right before it is written. Rules that are there stay, and Mesa shows the text to add. It deletes nothing, also no old key.
+- The command prints one line that ends in `:end`, or the person copies the provider's page; either is the only thing they paste. It goes to the CLI on stdin, the endpoint and the region are worked out from it, and the key goes to the Keychain. Errors never repeat what was pasted.
+- `connect` tries the bucket before it saves anything. It refuses one that a stranger can open, a key that does not work, and one that can list, or delete outside the folder, where the provider can limit that (B2 keys can always list, and R2 keys cover the whole bucket). Only a missing browser rule is let through, and said. A bucket set before is kept until the new one works.
+- What the setup chose (place, days, the key's name) is kept beside the bucket in the profile's config, to be read and changed in Settings. A bucket without it, typed in with `mesa share store set`, works as before.
+
 ## Not chosen
+
+- **Signing in to the provider from Mesa.** Mesa would hold far more rights than a share needs, and each provider would need an app of Mesa's to approve.
+- **CloudFormation, Terraform or Deployment Manager.** More to install or to read than one command, and none covers all of it at both providers.
 
 - **R2.** It needs a subscription with a payment method, charges past the free amount and has no spending stop, so a bug in the Broker's own caps would be a bill. Real shares are too small to need it.
 - **Durable Objects.** They cannot bill either, but they would share storage, rows and requests with the phone's Pairings.
