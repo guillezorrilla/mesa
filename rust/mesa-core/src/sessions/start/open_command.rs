@@ -110,7 +110,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         given("worktree") || ((extra || given("apply-diff")) && !given("branch"))
     };
     let agent = value("agent");
-    let worker_agent = |a: &str| a == "claude" || a == "codex";
+    let worker_agent = |a: &str| crate::agents::command::supports(a, "worker");
     let view = value("view");
     let model = given("model") || given("effort");
     // validateOpenInput, then readGoal: the first refusal is the one given.

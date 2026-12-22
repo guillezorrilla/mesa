@@ -8,6 +8,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::agents::permission_modes::AUTO_REVIEW;
+use crate::agents::unasked::Unasked;
 use crate::shared::process::shell_word;
 
 /// `AGENT_LABELS`.
@@ -40,7 +41,7 @@ pub fn capabilities(agent: &str) -> serde_json::Value {
     let (version, state) = match agent {
         "claude" => ("2.1.284", "hook-and-listing"),
         "codex" => ("0.157.1", "hook-or-screen"),
-        "antigravity" => ("1.2.12", "screen-only"),
+        "antigravity" => ("1.6.2", "hook-or-screen"),
         _ => return serde_json::Value::Null,
     };
     let (claude, codex) = (agent == "claude", agent == "codex");
@@ -48,8 +49,8 @@ pub fn capabilities(agent: &str) -> serde_json::Value {
     serde_json::json!({
         "verifiedVersion": version,
         "interactive": true, "headless": true, "nativeId": true, "resume": true,
-        "plan": !codex, "goal": both, "background": claude, "fork": both, "adopt": both,
-        "history": both, "search": both, "context": both, "addDir": true, "worker": both,
+        "plan": !codex, "goal": true, "background": claude, "fork": both, "adopt": both,
+        "history": both, "search": both, "context": true, "addDir": true, "worker": true,
         "nativeState": state,
     })
 }
@@ -136,26 +137,44 @@ pub fn claude_mesa_allow() -> String {
 /// Where a session started from a share reads it (sessions/share/start.rs), as Claude Code's rule.
 const SHARED_FILES: &str = "Read(~/.mesa/*/shared/**)";
 
-/// `claude_mesa_allow` for a session started with `launch`: a bot's (its mode is in its defaults,
-/// agents/permission_modes.rs) also runs `BOT_COMMANDS` unasked. One started from a share reads the
-/// share unasked, and asks before it writes to the vault, which other sessions trust.
-pub fn claude_allow(launch: &Launch) -> String {
-    if launch.defaults["mode"] == crate::agents::permission_modes::SHARED {
+fn shared(launch: &Launch) -> bool {
+    launch.defaults["mode"] == crate::agents::permission_modes::SHARED
+}
+
+fn of_bot(launch: &Launch) -> bool {
+    !shared(launch) && !launch.defaults["claude"]["permissionMode"].is_null()
+}
+
+/// The commands a session started with `launch` runs unasked: a bot's (its mode is in its defaults,
+/// agents/permission_modes.rs) also runs `BOT_COMMANDS` and `BOT_READS`. One started from a share asks before it
+/// writes to the vault, which other sessions trust.
+fn unasked(launch: &Launch) -> Unasked {
+    let (commands, exact) = if shared(launch) {
         let kept = session_commands().filter(|c| *c != "mesa vault save");
-        let mut rules = allow(kept);
-        rules.push(SHARED_FILES.to_owned());
-        return format!("--allowedTools={}", rules.join(","));
-    }
-    if launch.defaults["claude"]["permissionMode"].is_null() {
-        return claude_mesa_allow();
-    }
-    let mut all = match only_reads(launch) {
-        true => allow(read_commands()),
-        false => allow(session_commands().chain(BOT_COMMANDS)),
+        (kept.collect(), Vec::new())
+    } else if only_reads(launch) {
+        (read_commands().collect(), BOT_READS.to_vec())
+    } else if of_bot(launch) {
+        let commands = session_commands().chain(BOT_COMMANDS);
+        (commands.collect(), BOT_READS.to_vec())
+    } else {
+        (session_commands().collect(), Vec::new())
     };
-    all.extend(BOT_READS.map(|c| format!("Bash({c})")));
-    all.extend(SEARCH_TOOLS.map(str::to_owned));
-    format!("--allowedTools={}", all.join(","))
+    Unasked { commands, exact }
+}
+
+/// `claude_mesa_allow` for a session started with `launch`. One started from a share reads the
+/// share unasked.
+pub fn claude_allow(launch: &Launch) -> String {
+    let unasked = unasked(launch);
+    let mut rules = allow(unasked.commands.into_iter());
+    rules.extend(unasked.exact.iter().map(|c| format!("Bash({c})")));
+    if shared(launch) {
+        rules.push(SHARED_FILES.to_owned());
+    } else if of_bot(launch) {
+        rules.extend(SEARCH_TOOLS.map(str::to_owned));
+    }
+    format!("--allowedTools={}", rules.join(","))
 }
 
 pub(crate) fn only_reads(launch: &Launch) -> bool {
@@ -234,6 +253,9 @@ pub fn sandbox_override(agent: &str, defaults: &Value, dirs: &[String]) -> bool 
         && codex_sandbox(codex, dirs) != Some("read-only")
 }
 
+/// Antigravity's settings, for one session, that make it ask before an edit and a command.
+const ANTIGRAVITY_ASKS: &str = r#"{"agentMode":"","toolPermission":"request-review"}"#;
+
 /// `launchFlags`: `defaultFlags` then `modelArgs`, one argument each.
 pub fn launch_flags(
     agent: &str,
@@ -285,8 +307,11 @@ pub fn launch_flags(
             if agy["skipPermissions"] == true {
                 flags.push("--dangerously-skip-permissions".into());
             }
-            if let Some(configured) = agy["mode"].as_str().filter(|_| mode.is_none()) {
-                flags.push(format!("--mode={configured}"));
+            match agy["mode"].as_str().filter(|_| mode.is_none()) {
+                // Its own default is auto, and `--mode` has no word for asking: the setting has.
+                Some("default") => flags.push(format!("--settings={ANTIGRAVITY_ASKS}")),
+                Some(configured) => flags.push(format!("--mode={configured}")),
+                None => {}
             }
             if agy["sandbox"] == true {
                 flags.push("--sandbox".into());
@@ -312,7 +337,14 @@ pub fn launch_flags(
                 flags.extend(["-c".into(), format!("model_reasoning_effort={e}")]);
             }
         }
-        _ => {}
+        _ => {
+            if let Some(m) = model {
+                flags.push(format!("--model={m}"));
+            }
+            if let Some(e) = effort {
+                flags.push(format!("--effort={e}"));
+            }
+        }
     }
     flags
 }
@@ -412,7 +444,8 @@ fn deny(agent: &str, gh: &[&str]) -> Vec<String> {
 
 /// The adapters' `hostArgs`: what `mesa host` gives its agent as argv words (ADR-0029), Claude
 /// Code's start flags without the session id or a goal, Codex's `app-server` `-c` overrides
-/// (launch-flags.ts `codexServerOverrides`).
+/// (launch-flags.ts `codexServerOverrides`), Antigravity's `acp` flags, which has none for what
+/// `acp_start` gives.
 pub fn host_args(
     agent: &str,
     launch: &Launch,
@@ -459,6 +492,17 @@ pub fn host_args(
             .flat_map(|o| ["-c".to_owned(), o])
             .collect();
     }
+    if agent == "antigravity" {
+        let own = &launch.defaults["antigravity"];
+        let flags = [
+            ("skipPermissions", "--dangerously-skip-permissions"),
+            ("sandbox", "--sandbox"),
+        ];
+        let set = flags.into_iter().filter(|(key, _)| own[*key] == true);
+        let mut args: Vec<String> = set.map(|(_, flag)| flag.to_owned()).collect();
+        args.extend(add_dir_args(agent, dirs));
+        return args;
+    }
     let mut args = Vec::new();
     if mode.is_some() {
         args.extend(["--permission-mode".to_owned(), "plan".to_owned()]);
@@ -469,6 +513,19 @@ pub fn host_args(
     args.extend(add_dir_args(agent, dirs));
     args.extend(add_dir_args(agent, launch.reads.unwrap_or_default()));
     args
+}
+
+/// What Antigravity's ACP session is given once it is open, and what it runs unasked, which its
+/// server takes no rule for.
+pub fn acp_start(launch: &Launch, mode: Option<&str>) -> crate::agents::acp::Start {
+    let own = |v: Option<&str>| v.map(str::to_owned);
+    crate::agents::acp::Start {
+        model: own(launch.model),
+        effort: own(launch.effort),
+        mode: own(mode.or(launch.defaults["antigravity"]["mode"].as_str())),
+        unasked: unasked(launch),
+        ..Default::default()
+    }
 }
 
 fn flag_words(agent: &str, launch: &Launch, mode: Option<&str>, dirs: &[String]) -> String {
@@ -623,6 +680,15 @@ pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String
 
 use std::os::unix::fs::DirBuilderExt;
 
+/// The efforts `agent` takes.
+pub(crate) fn efforts(agent: &str) -> &'static [&'static str] {
+    match agent {
+        "claude" => &["low", "medium", "high", "xhigh", "max"],
+        "codex" => &["minimal", "low", "medium", "high", "xhigh"],
+        _ => &crate::agents::antigravity_lines::EFFORTS,
+    }
+}
+
 /// `requireSessionModel`: a model or effort the agent cannot start with, as core words it.
 pub fn session_model_refusal(
     agent: &str,
@@ -632,7 +698,7 @@ pub fn session_model_refusal(
     if model.is_none() && effort.is_none() {
         return None;
     }
-    if agent != "claude" && agent != "codex" {
+    if binary(agent).is_none() {
         return Some(format!("{agent} takes no --model or --effort"));
     }
     let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
@@ -654,12 +720,14 @@ pub fn session_model_refusal(
                 "codex runs no Claude model such as {m}; pick a Codex model"
             ));
         }
+        // It may offer one by its full id, on some accounts, but not by Claude Code's aliases.
+        if agent == "antigravity" && claude && !m.starts_with("claude-") {
+            return Some(format!(
+                "antigravity has no model {m}; mesa agents models lists what it runs"
+            ));
+        }
     }
-    let levels: &[&str] = if agent == "claude" {
-        &["low", "medium", "high", "xhigh", "max"]
-    } else {
-        &["minimal", "low", "medium", "high", "xhigh"]
-    };
+    let levels = efforts(agent);
     match effort {
         Some(e) if !levels.contains(&e) => Some(format!(
             "{agent} --effort is one of {}, not {e}",
@@ -669,7 +737,7 @@ pub fn session_model_refusal(
     }
 }
 
-/// `requireGoalCommandRuns`: a goal opening `/goal` where it would not run.
+/// `requireGoalCommandRuns`: a goal opening `/goal` whose condition is too long to run.
 pub fn goal_command_refusal(goal: Option<&str>, agent: &str) -> Option<String> {
     // goalCondition: /^\/goal(?:\s([\s\S]*))?$/, every line after it, trimmed.
     let rest = goal?.strip_prefix("/goal")?;
@@ -678,11 +746,6 @@ pub fn goal_command_refusal(goal: Option<&str>, agent: &str) -> Option<String> {
         Some(c) if crate::shared::schema::is_js_space(c) => &rest[c.len_utf8()..],
         Some(_) => return None,
     };
-    if !supports(agent, "goal") {
-        return Some(format!(
-            "{agent} has no /goal command and would take the goal as plain text: start it with claude or codex, or drop /goal"
-        ));
-    }
     let length = crate::shared::schema::js_trim(condition)
         .encode_utf16()
         .count();
@@ -857,7 +920,11 @@ mod tests {
                 .unwrap()
                 .contains("\"-x\"")
         );
-        assert!(goal_command_refusal(Some("/goal x"), "antigravity").is_some());
-        assert!(goal_command_refusal(Some("/goalx"), "antigravity").is_none());
+        assert!(session_model_refusal("antigravity", Some("opus"), None).is_some());
+        assert!(session_model_refusal("antigravity", Some("gemini-helium"), Some("max")).is_some());
+        assert!(
+            session_model_refusal("antigravity", Some("gemini-helium"), Some("xhigh")).is_none()
+        );
+        assert!(goal_command_refusal(Some("/goal x"), "antigravity").is_none());
     }
 }

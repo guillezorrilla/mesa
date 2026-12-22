@@ -1,8 +1,8 @@
 import type { TreeRow } from '@mesa/core';
 import {
-  chattable,
   FIXED_SHORTCUTS,
   inTurn,
+  reviewable,
   type SESSION_VIEWS,
   switchable,
 } from '@mesa/core/browser';
@@ -20,7 +20,7 @@ export type ShownView = 'terminal' | 'chat';
 const viewKey = (id: string) => `mesa.sessionView.${id}`;
 
 /**
- * How the selected session shows, Terminal or Chat. A live Claude Code or Codex session's view is its own
+ * How the selected session shows, Terminal or Chat. A live agent session's view is its own
  * (ADR-0029): choosing switches its agent between Terminal and Structured (shown as Chat), with
  * `switching` set meanwhile, and mid-turn it asks first (`asking`, then `confirm` or `cancel`).
  * Another session, such as a Code Mode one this Claude Code cannot restart (`row.chat`), only
@@ -31,7 +31,7 @@ const viewKey = (id: string) => `mesa.sessionView.${id}`;
 export function useSessionView(row: TreeRow | undefined, fallback: SessionView, act: SessionAct) {
   const run = useRun();
   const switches = Boolean(row && switchable(row));
-  const available = Boolean(row && chattable(row));
+  const available = Boolean(row && reviewable(row));
   const [kept, keep] = useKept(row ? viewKey(row.id) : undefined);
   const resumedFrom = row?.managed ? row.resumedFrom : undefined;
   const inherited = kept ?? (resumedFrom && readKept(viewKey(resumedFrom)));

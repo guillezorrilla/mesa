@@ -174,19 +174,13 @@ pub fn request(line: &str) -> Result<Value, String> {
             return refused("a model or an effort".into());
         }
         "mode" => {
-            // CLAUDE_PERMISSION_MODES, then CODEX_PRESET_IDS (its `auto` is Claude's word too).
-            const MODES: [&str; 8] = [
-                "acceptEdits",
-                "auto",
-                "bypassPermissions",
-                "manual",
-                "dontAsk",
-                "plan",
-                "read-only",
-                "full-access",
-            ];
+            use crate::agents::permission_modes as modes;
+            let known = |m: &str| {
+                let agents = crate::profile::config::AGENTS.iter();
+                agents.into_iter().any(|a| modes::modes(a).contains(&m))
+            };
             match given.get("mode") {
-                Some(mode @ Value::String(m)) if MODES.contains(&m.as_str()) => {
+                Some(mode @ Value::String(m)) if known(m) => {
                     out.insert("mode".into(), mode.clone());
                 }
                 _ => return refused("Invalid input".into()),

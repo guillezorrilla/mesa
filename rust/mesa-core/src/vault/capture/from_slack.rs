@@ -21,8 +21,7 @@ pub(crate) fn asked(dir: &Path, home: &str, s: &Record) -> Option<bool> {
         if seen.contains(&id) {
             break;
         }
-        if let (Some(agent @ ("claude" | "codex")), Some(conversation)) =
-            (text("agent"), text("agentSessionId"))
+        if let (Some(agent), Some(conversation)) = (text("agent"), text("agentSessionId"))
             && let Some(file) =
                 crate::sessions::native::conversation_search::transcript(home, agent, conversation)?
             && String::from_utf8_lossy(&std::fs::read(file).ok()?)
@@ -47,6 +46,9 @@ fn typed(line: &str) -> bool {
         return false;
     }
     let entry: Value = serde_json::from_str(line).unwrap_or_default();
+    if entry["source"] == "USER_EXPLICIT" {
+        return true;
+    }
     // Claude Code keeps a prompt typed in the middle of a turn as an attachment.
     if entry["attachment"]["type"] == "queued_command" {
         return true;
@@ -77,6 +79,12 @@ mod tests {
         let parts = json!([{"type": "input_text", "text": words}]);
         assert!(is(
             json!({"type": "response_item", "payload": said("user", parts)})
+        ));
+        assert!(is(
+            json!({"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": words})
+        ));
+        assert!(!is(
+            json!({"source": "MODEL", "type": "GENERIC", "content": words})
         ));
         let queued = json!({"type": "queued_command", "prompt": words});
         assert!(is(json!({"type": "attachment", "attachment": queued})));

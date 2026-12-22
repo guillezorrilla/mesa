@@ -1,6 +1,6 @@
 Usage: mesa sessions model <session> [model] [flags]
 
-Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
+Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn
 
 Flags:
   --effort <string>  The effort level, one of the agent's

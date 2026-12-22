@@ -45,6 +45,7 @@ echo '{"type":"control_response","response":{"subtype":"success","request_id":"m
         &format!("[ \"$*\" = 'debug models --bundled' ] && echo '{bundled}'\n"),
     );
     let first = models(&live);
+    assert!(first["antigravity"].is_null(), "it is not installed");
     assert_eq!(ids(&first["claude"]), ["opus", "sonnet"]);
     assert_eq!(first["claude"]["default"], "opus");
     assert_eq!(first["claude"]["models"][0]["name"], "Opus 9.1");
@@ -60,6 +61,21 @@ echo '{"type":"control_response","response":{"subtype":"success","request_id":"m
     assert_eq!(ids(&set["codex"]), ["gpt-9-gull", "gpt-9-plover"]);
     assert_eq!(set["codex"]["default"], "gpt-9-plover");
     assert_eq!(set["claude"]["default"], "sonnet");
+
+    // An installed Antigravity lists each model at each thinking level: one row a model here.
+    let printed = "gemini-neon-low\tGemini Neon (Low)\ngemini-neon-high\tGemini Neon (High)\ngemini-argon-low\tGemini Argon (Low)\n";
+    live.tool(
+        "agy",
+        &format!("[ \"$*\" = models ] && printf '{printed}'\n"),
+    );
+    live.write(
+        ".gemini/antigravity-cli/settings.json",
+        r#"{"model":"Gemini Argon (Low)"}"#,
+    );
+    let said = models(&live);
+    assert_eq!(ids(&said["antigravity"]), ["gemini-neon", "gemini-argon"]);
+    assert_eq!(said["antigravity"]["models"][0]["name"], "Gemini Neon");
+    assert_eq!(said["antigravity"]["default"], "gemini-argon");
 }
 
 #[test]

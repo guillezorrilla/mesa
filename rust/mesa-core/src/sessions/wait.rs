@@ -148,7 +148,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 } else {
                     state.to_owned()
                 }
-            } else if agent != "claude" && agent != "codex" {
+            } else if agent == "terminal" || agent == "antigravity" && r["view"] != "structured" {
+                // Its pane says what no hook of Antigravity's does, and the board reads it.
                 if r["lastState"]["at"].as_str().unwrap_or_default() > start_iso.as_str() {
                     state.to_owned()
                 } else {

@@ -43,7 +43,9 @@ export function RequirementsStep(props: {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <Muted>Sessions run in tmux with Claude Code or Codex. You need tmux and one agent.</Muted>
+        <Muted>
+          Sessions run in tmux with Claude Code, Codex or Antigravity. You need tmux and one agent.
+        </Muted>
         <Button
           variant="outline"
           size="sm"
@@ -63,8 +65,8 @@ export function RequirementsStep(props: {
               <Plug aria-hidden className="size-4" /> Session hooks
             </p>
             <Muted>
-              Adds status hooks to Claude Code and Codex settings so the board knows when a session
-              needs you.
+              Adds status hooks to your agents' settings so the board knows when a session needs
+              you.
             </Muted>
           </div>
           {ready ? (

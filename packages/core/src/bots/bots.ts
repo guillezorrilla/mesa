@@ -17,7 +17,7 @@ export type Bot = {
   name: string;
   /** `<animal>-<colour>`, one of `mesa bots avatars`. */
   avatar: string;
-  agent: Extract<Agent, 'claude' | 'codex'>;
+  agent: Agent;
   /** Where its chat runs; none in General. */
   project?: string;
   model?: string;

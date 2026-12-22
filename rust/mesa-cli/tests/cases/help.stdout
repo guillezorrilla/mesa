@@ -5,7 +5,7 @@ Commands:
   about licenses                             List the third-party packages Mesa ships, with their versions and licenses
   adopt <agentSessionId>                     Import a Claude Code or Codex conversation and reopen it in a Mesa window
   agents                                     Show qualified native agent operations and unsupported capabilities
-  agents models                              List the models Claude Code and Codex offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
+  agents models                              List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
   archive <session> [more...]                End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
   attach <session>                           Attach to a session's tmux window here, or in your terminal app with --app
   awake [mode]                               Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it
@@ -314,7 +314,7 @@ Commands:
   progress [text]                            Set the one-line progress line on this session's card, or clear it
   prompt <session>                           Show the permission or question a waiting session's agent asks, with the options mesa answer takes
   answer <session> [option]                  Answer a waiting session's permission or question prompt as a person, with an option from mesa prompt or --text
-  interrupt <session>                        Stop a Claude Code or Codex session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
+  interrupt <session>                        Stop a session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
   rename <session> [name]                    Give a session a name; sessions and the Board show it in place of the id
   rewind                                     Show the last seven local days of meaningful notes, session outcomes, and usage
   impact                                     What Mesa decided and kept for you, and what happened next: each session's Moments under a one-sentence summary
@@ -343,12 +343,12 @@ Commands:
   keys <session> [keys...]                   Press keys in a session, in order: Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>; a person only
   panel <session> <command>                  Show what a slash command sent to a session shows in its pane now: the agent's panel, or the output under the command; --json keeps its colours
   sessions [id]                              List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
-  sessions view <session> <view>             Switch a Claude Code or Codex session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
+  sessions view <session> <view>             Switch a session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
   sidebar tabs                               List the app sidebar's tabs in order, whether each shows, and the style (sidebar.tabStyle); --show, --hide or --order the optional ones
   sessions controls <session>                Show a Structured session's model, effort and permission mode as its agent confirmed them, what each takes, and its last /usage reply
   sessions config <session> [keys...]        Show the current value of each Claude Code /config key named, as the session's folder reads it; a key with no value saved and no known default is left out
-  sessions model <session> [model]           Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
-  sessions mode <session> <mode>             Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
+  sessions model <session> [model]           Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn
+  sessions mode <session> <mode>             Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) or Antigravity's (auto, default, accept-edits, plan) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
   sessions continue-limited                  With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
   audit export                               Append what is new in this profile's audit log to a folder, one JSON object a line: Receipts, session starts and ends, usage and events, never a prompt or a reply
   audit status                               Show where your company collects this profile's audit log, when it was last sent and how much waits

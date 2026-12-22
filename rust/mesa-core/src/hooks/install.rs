@@ -160,7 +160,7 @@ fn status(call: &Call, home: &Path, me: &[String], agents: [Value; 3]) -> Option
         ),
         s(&codex["hint"]),
         s(&agy["path"]),
-        format!("{} PreInvocation", mark(agy["installed"] == true)),
+        listed(&agy["events"]).join("\n"),
         mounts_text,
         tmux,
     ];

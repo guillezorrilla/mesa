@@ -1,6 +1,6 @@
 Usage: mesa interrupt <session> [flags]
 
-Stop a Claude Code or Codex session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
+Stop a session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
 
 Flags:
   (none)

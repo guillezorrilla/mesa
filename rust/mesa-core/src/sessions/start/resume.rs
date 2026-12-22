@@ -170,10 +170,12 @@ pub fn resume(
         }
     }
     fields.extend(crate::bots::workers::carried(call, old));
-    let permission = fields
-        .get("permissionMode")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    // The mode set while it ran, unless its bot was given another since.
+    if let Some(mode) = old.get("agentMode")
+        && fields.get("permissionMode") == old.get("permissionMode")
+    {
+        fields.insert("agentMode".into(), mode.clone());
+    }
     fields.insert("resumedFrom".into(), json!(id));
     let claimed = std::cell::RefCell::new(None::<String>);
     let prepare = |created: Map<String, Value>| {
@@ -192,10 +194,7 @@ pub fn resume(
     };
     let reads = crate::bots::reads::of(old);
     let launch = agents::Launch {
-        defaults: &crate::agents::permission_modes::session_defaults(
-            &ctx.config["agents"],
-            permission.as_deref(),
-        ),
+        defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &fields),
         model: text("model"),
         effort: text("effort"),
         reads: reads.as_deref(),

@@ -98,7 +98,7 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
         <SettingRow
           icon={MessageSquare}
           title="New sessions open in"
-          description="Claude Code and Codex sessions open as Chat or in their own Terminal. Each session can switch at any time."
+          description="Sessions open as Chat or in their own Terminal. Each session can switch at any time."
           keywords="default view mode chat terminal structured"
           control={
             <SegmentedControl
@@ -152,7 +152,7 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
         <SettingRow
           icon={Moon}
           title="Sleep finished sessions"
-          description="A Claude Code or Codex session you have read, that is not shown and has no child running, quits its agent after this long idle. Opening it, sending to it, or a child report or PR event for it, wakes it in the same session."
+          description="A session you have read, that is not shown and has no child running, quits its agent after this long idle. Opening it, sending to it, or a child report or PR event for it, wakes it in the same session."
           htmlFor="sessions-sleep-after"
           keywords="hibernate memory idle sleep wake"
           control={
