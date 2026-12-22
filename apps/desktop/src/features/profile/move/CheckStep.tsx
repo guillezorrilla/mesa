@@ -1,8 +1,9 @@
 import type { MovePlan, MoveReason } from '@mesa/core';
+import { upperFirst } from '@mesa/core/browser';
 import { FoldGroup } from '@/components/FoldGroup';
 import { Muted } from '@/components/Muted';
 import { type Listed, MoveList } from './MoveList';
-import { alongWords, kindIcon, kindName, listed, projectWords, sentence } from './moveWords';
+import { alongWords, kindIcon, kindName, listed, projectWords } from './moveWords';
 import { PickList } from './PickList';
 import { ProfileName } from './ProfileName';
 
@@ -101,7 +102,7 @@ export function CheckStep(props: {
             <li>The folders with your code stay where they are.</li>
             {plan.notes.map((note) => (
               <li key={note} className="break-words">
-                {sentence(note)}.
+                {upperFirst(note)}.
               </li>
             ))}
           </ul>

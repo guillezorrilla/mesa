@@ -12,6 +12,7 @@ import {
   fill,
   PROJECTS,
   profileRow,
+  radio,
   renderWithMesa,
 } from '@/lib/testing';
 import { MoveProjectsDialog } from './MoveProjectsDialog';
@@ -60,6 +61,7 @@ async function render(
     folder?: string;
     copy?: () => unknown;
     use?: () => unknown;
+    plan?: Partial<MovePlan>;
     unread?: () => boolean;
   } = {},
 ) {
@@ -82,7 +84,8 @@ async function render(
           ? { move: args.at(-1), removed: 4, stays: [] }
           : (more.moves ?? []),
       ),
-    'profile move': (args) => (args.includes('--yes') && more.copy?.()) || envelope(planned(args)),
+    'profile move': (args) =>
+      (args.includes('--yes') && more.copy?.()) || envelope({ ...planned(args), ...more.plan }),
   });
   const said: string[] = [];
   const byTestId = await renderWithMesa(
@@ -109,10 +112,6 @@ const settled = async () => {
   }
   throw new Error('the plan was not read');
 };
-const radio = (label: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
-    (own) => own.textContent === label,
-  );
 const byId = (id: string) => document.getElementById(id) ?? undefined;
 const words = () => document.body.textContent ?? '';
 const enabled = (button: HTMLElement | undefined) => !(button as HTMLButtonElement).disabled;
@@ -365,4 +364,37 @@ test('projects that cannot be read are said, and can be read again', async () =>
   );
   await click(retry);
   expect(byId('move-project-all')).toBeDefined();
+});
+
+test('what still runs, what is there already and what the company rules out is named before the copy', async () => {
+  const unit = (kind: string, title: string) => ({
+    kind,
+    title,
+    key: `${kind}:${title}`,
+    id: title,
+  });
+  const { one } = await render({
+    chosen: first,
+    plan: {
+      running: [unit('session', 'Still trimming')],
+      clashes: [{ ...unit('note', 'Tide tables'), why: 'it is there already' }],
+      company: {
+        sends: null,
+        refused: [{ key: `project:${first}`, why: 'the agent codex is not allowed there' }],
+        locked: [],
+      },
+    },
+  });
+  await choose(byId('move-to'), 'studio');
+  await settled();
+  await click(one('move-next'));
+  await settled();
+  expect(words()).toContain('The agent codex is not allowed there');
+  await click(
+    [...document.querySelectorAll('button')].find((own) =>
+      own.textContent?.includes('What stays here'),
+    ),
+  );
+  expect(words()).toContain('Still trimming');
+  expect(words()).toContain('Tide tables');
 });

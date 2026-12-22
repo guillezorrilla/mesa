@@ -51,6 +51,3 @@ export function alongWords(units: readonly MoveUnit[]) {
     ...(more > 0 ? [`${more} more, listed below`] : []),
   ]);
 }
-
-/** A reason of the CLI as a sentence of its own: "It also mentions tide-mill". */
-export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

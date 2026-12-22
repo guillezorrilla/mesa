@@ -1,6 +1,7 @@
+import { upperFirst } from '@mesa/core/browser';
 import { CappedList } from '@/components/CappedList';
 import { FoldGroup } from '@/components/FoldGroup';
-import { kindIcon, sentence } from './moveWords';
+import { kindIcon } from './moveWords';
 
 export type Listed = { key: string; title: string; why?: string };
 
@@ -22,7 +23,7 @@ export function MoveList(props: { name: string; items: readonly Listed[]; open?:
               <span className="min-w-0 break-words">
                 {item.title}
                 {item.why && (
-                  <span className="block text-muted-foreground">{sentence(item.why)}</span>
+                  <span className="block text-muted-foreground">{upperFirst(item.why)}</span>
                 )}
               </span>
             </li>
