@@ -45,11 +45,7 @@ pub fn profile(live: &Live, name: &str) {
 /// Records of `profile` with what no line may hold in every field that could: `tag` begins their ids.
 pub fn records(live: &Live, profile: &str, tag: char) {
     let github = format!("ghp_{}", "a1".repeat(18));
-    let link = format!(
-        "https://mesa-hq.pages.dev/s/{}#{}",
-        "a".repeat(22),
-        "K".repeat(43)
-    );
+    let link = format!("https://mesaai.dev/s/{}#{}", "a".repeat(22), "K".repeat(43));
     let config = live.read(&format!(".mesa/{profile}/config.yaml"));
     let config = config.replace("keys: {}", "keys:\n  typesafe: lanternsecretvalue");
     live.write(&format!(".mesa/{profile}/config.yaml"), &config);

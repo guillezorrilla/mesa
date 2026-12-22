@@ -43,9 +43,16 @@ export type ShareStore = {
 /** What the routes need on a broker that keeps shares. */
 export type SharesDeps = { store: ShareStore; uploads: Limit; views: Limit; now: () => Date };
 
-/** The site whose page reads shares, unless the Worker's SHARE_VIEWER_ORIGIN names another. */
-const VIEWER_ORIGIN = 'https://mesa-hq.pages.dev';
-export const viewerOrigin = (env: Env) => env.SHARE_VIEWER_ORIGIN || VIEWER_ORIGIN;
+/** The addresses of the site whose page reads shares: `SITES` in rust/mesa-core's link.rs. */
+const VIEWER_ORIGINS = ['https://mesaai.dev', 'https://mesa-hq.pages.dev'];
+
+/** Lets the page that asked read `answer`, when it is Mesa's, or the one SHARE_VIEWER_ORIGIN names. */
+export function letViewerRead(answer: Response, request: Request, env: Env) {
+  const viewers = env.SHARE_VIEWER_ORIGIN ? [env.SHARE_VIEWER_ORIGIN] : VIEWER_ORIGINS;
+  const viewer = viewers.find((origin) => origin === request.headers.get('origin'));
+  if (viewer) answer.headers.set('access-control-allow-origin', viewer);
+  answer.headers.set('vary', 'origin');
+}
 const ID = /^[\w-]{22}$/;
 
 /** The request's bytes, or undefined past `max`, which stops reading there. */
@@ -211,7 +218,6 @@ export async function sharesRoute(
   const answer = await route(request, path, env, deps).catch(() =>
     json(500, { error: 'store_failed' }),
   );
-  if (request.method === 'GET')
-    answer.headers.set('access-control-allow-origin', viewerOrigin(env));
+  if (request.method === 'GET') letViewerRead(answer, request, env);
   return answer;
 }

@@ -345,8 +345,12 @@ fn a_link_that_is_not_right_starts_nothing() {
     let sessions = sessions_of(&live);
     let (page, key) = url.split_once('#').unwrap();
     let wrong = format!("{page}#{}", "A".repeat(43));
-    let gone = format!("https://mesa-hq.pages.dev/s/{}#{key}", "z".repeat(22));
-    let host = url.replace("mesa-hq.pages.dev", "evil.example");
+    let gone = format!("https://mesaai.dev/s/{}#{key}", "z".repeat(22));
+    let host = url.replace("mesaai.dev", "evil.example");
+    // A link from before mesaai.dev is read as one of now is.
+    let before = url.replace("mesaai.dev", "mesa-hq.pages.dev");
+    let read = live.said(&["share", "read", "-", "--json"], &before, &store.env());
+    assert_eq!(read["ok"], true, "{read}");
     for (link, says) in [
         (&wrong, "does not open"),
         (&gone, "expired or was removed"),

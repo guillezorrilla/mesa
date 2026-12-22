@@ -4,7 +4,7 @@ use std::io::IsTerminal;
 
 use serde_json::{Value, json};
 
-use super::link::{Address, At, Link};
+use super::link::{Address, At, Link, SITE};
 use super::seal::{Key, SEALED_MAX};
 use super::{company_seal, received};
 use crate::cli::dispatch::Call;
@@ -44,9 +44,9 @@ pub(super) fn given_link(given: &str) -> Result<Link, Failure> {
         link => link.to_owned(),
     };
     Link::parse(given.trim()).ok_or_else(|| {
-        Failure::usage(
-            "that is not a whole Mesa share link: one starts with https://mesa-hq.pages.dev/s/ or, from someone's own store, https://mesa-hq.pages.dev/b#",
-        )
+        Failure::usage(format!(
+            "that is not a whole Mesa share link: one starts with {SITE}/s/ or, from someone's own store, {SITE}/b#. If yours starts with another address of Mesa's, update Mesa"
+        ))
     })
 }
 

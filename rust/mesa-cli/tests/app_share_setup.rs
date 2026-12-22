@@ -118,7 +118,7 @@ fn nothing_typed_adds_to_the_command() {
     assert_eq!(rest(&mine), rest(&plain));
     assert_eq!(
         first(&mine),
-        "name='tide-pool' region='eu-central-1' folder='a.B_c-1/d' days='30' key='tide-key' make='new' page='https://mesa-hq.pages.dev'"
+        "name='tide-pool' region='eu-central-1' folder='a.B_c-1/d' days='30' key='tide-key' make='new' page='https://mesaai.dev' before='https://mesa-hq.pages.dev'"
     );
 }
 
@@ -157,7 +157,7 @@ fn aws_makes_a_private_bucket_a_narrow_key_and_the_rules_and_can_run_again() {
         serde_json::from_str(&cloud.read("buckets/lantern-cove/cors").unwrap()).unwrap();
     assert_eq!(
         cors["CORSRules"][0]["AllowedOrigins"],
-        json!(["https://mesa-hq.pages.dev"])
+        json!(["https://mesaai.dev", "https://mesa-hq.pages.dev"])
     );
     assert!(cloud.read("buckets/lantern-cove/closed").is_some());
 

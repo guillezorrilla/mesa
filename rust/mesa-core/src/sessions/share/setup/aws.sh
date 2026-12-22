@@ -85,7 +85,7 @@ make_browser_rule() {
     --expected-bucket-owner "$account" --query 'length(CORSRules)' --output text)
   if [ "$rules" = none ]; then
     aws s3api put-bucket-cors --bucket "$name" --expected-bucket-owner "$account" \
-      --cors-configuration "{\"CORSRules\":[{\"AllowedOrigins\":[\"$page\"],\"AllowedMethods\":[\"GET\"],\"MaxAgeSeconds\":3600}]}"
+      --cors-configuration "{\"CORSRules\":[{\"AllowedOrigins\":[\"$page\",\"$before\"],\"AllowedMethods\":[\"GET\"],\"MaxAgeSeconds\":3600}]}"
   else
     echo "This bucket has browser (CORS) rules already. They were left as they are."
   fi

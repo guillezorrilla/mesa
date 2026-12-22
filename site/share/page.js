@@ -4,8 +4,8 @@ import { changesView, filesOf, total } from './changes.js';
 import { conversationView } from './conversation.js';
 import { copyButton, counted, counts, el, icon } from './dom.js';
 import { backAgain, byItself, hand, onMac, setByItself } from './hand.js';
-import { shareAt } from './link.js';
-import { fetched, opened, Shut } from './open.js';
+import { before, shareAt } from './link.js';
+import { fetched, opened, Shut, Unreached } from './open.js';
 import { reportDialog } from './report.js';
 
 const page = document.getElementById('page');
@@ -38,7 +38,8 @@ function shut(title, detail, app) {
 }
 
 function continueView(share) {
-  const command = `mesa open --from-share "${share.page}"`;
+  // The app's form of the link, which names no site, so a Mesa from before mesaai.dev reads it too.
+  const command = `mesa open --from-share "${share.app}"`;
   const auto = el('input', { type: 'checkbox', checked: byItself() });
   auto.addEventListener('change', () => setByItself(auto.checked));
   const again = { type: 'button', class: 'btn', on: { click: () => hand(share.app) } };
@@ -65,6 +66,11 @@ function continueView(share) {
           el('label', {}, auto, 'Open share links in Mesa by itself, in this browser'),
         )
       : [],
+    el(
+      'p',
+      {},
+      'Mesa 1.0.0 and older cannot open a shared session. If yours says the link is invalid, update Mesa and try again.',
+    ),
   );
 }
 
@@ -173,6 +179,8 @@ async function start() {
     draw(share, await opened(sealed, share.key), expires);
     offer();
   } catch (why) {
+    const there = why instanceof Unreached && before(location);
+    if (there) return location.replace(there);
     if (!(why instanceof Shut))
       return shut(
         'This page could not show the session',

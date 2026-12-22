@@ -187,7 +187,7 @@ fn a_session_is_shared_by_link_updated_and_removed() {
     let made = store.shared(&live, &["--no-diff", "--expires", "3"]);
     let (id, url) = (made["id"].as_str().unwrap(), made["url"].as_str().unwrap());
     let key = url
-        .strip_prefix(&format!("https://mesa-hq.pages.dev/s/{id}#"))
+        .strip_prefix(&format!("https://mesaai.dev/s/{id}#"))
         .unwrap();
     assert_eq!((key.len(), &made["expiresAt"]), (43, &json!(EXPIRES)));
     assert_eq!(made.to_string().matches(key).count(), 1, "{made}");

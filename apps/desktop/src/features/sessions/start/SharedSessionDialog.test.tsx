@@ -14,7 +14,7 @@ import {
 import { SharedSessionDialog } from './SharedSessionDialog';
 
 const KEY = 'K'.repeat(43);
-const LINK = `https://mesa-hq.pages.dev/s/${'s'.repeat(22)}#${KEY}`;
+const LINK = `https://mesaai.dev/s/${'s'.repeat(22)}#${KEY}`;
 const [lantern] = PROJECTS.filter((project) => project.exists);
 if (!lantern) throw new Error('no project to start on');
 const FIRST = lantern.name;
