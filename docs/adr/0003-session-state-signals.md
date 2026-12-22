@@ -203,9 +203,9 @@ Since #888 a parent's `Stop` hook answered `{"decision":"block","reason":<news>}
 
 The other ways, from its hook documentation: `systemMessage` reaches the person and not the agent, `continue: false` ends the turn, `UserPromptSubmit` context waits for a prompt, and `asyncRewake` wakes an idle agent but needs a process kept waiting per session.
 
-- **Claude Code gets news as `additionalContext`.** Its limit is 10,000 characters, past which the agent gets a file's path, so a `Stop` claims the oldest reports that fit and the rest stay pending.
+- **Claude Code gets news as `additionalContext`.** Its limit is 10,000 characters, past which the agent gets a file's path, so a `Stop` claims the reports that fit, the ones that woke the parent first, and the rest stay pending.
 - **Codex's turn ends, and its news is typed.** Its `Stop` schema has no context field (codex-rs `stop.command.output.schema.json`), and its TUI's source (`hook_cell.rs`) shows a `block` as a red "Blocked by hook"; neither was run live. So its `Stop` claims nothing, and `mesa reports --deliver` types the news as a turn of its own once it is idle. The cost: like any news to an idle parent, it needs the app open.
 - **An idle parent is woken as before**, by `mesa reports --deliver`.
-- **A question to the person stays the last thing said.** A `Stop` whose reply's last line asks something is marked `asksPerson`, as the payload kept is cut to 200 characters. Its news waits for the end of the turn the person's answer starts. After 15 minutes with no answer it is typed as a turn of its own, ending with a line that has the parent ask again, so a worker is not held up all night.
+- **A question to the person stays the last thing said.** A `Stop` whose reply ends on a question, with its options or one closing line after it at most, is marked `asksPerson`, as the payload kept is cut to 200 characters. Its news waits for the end of the turn the person's answer starts. After 15 minutes with no answer it is typed as a turn of its own, ending with a line that has the parent ask again, so a worker is not held up all night.
 
 The fence and the words around a child's text are unchanged. Evidence: the live run above and `rust/mesa-cli/tests/app_reports.rs` (`parent_news`).

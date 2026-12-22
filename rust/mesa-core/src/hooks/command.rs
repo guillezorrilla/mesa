@@ -252,7 +252,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     }
     let mut instruction = plan.instruction;
     // A parent's turn ended with child reports due, else a done claim the model is sure the turn
-    // does not show: its agent goes on with them (stopContinuation), StopContinued logged so the
+    // does not show: its agent goes on with them (`continuation`), StopContinued logged so the
     // session reads working.
     let reason = reports
         .and_then(|turn| {
@@ -338,6 +338,19 @@ pub(crate) fn explore_on_haiku(payload: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_codex_is_continued_with_a_block() {
+        let claude = continuation("claude", "Run the check.");
+        assert_eq!(
+            claude,
+            json!({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": "Run the check."}})
+        );
+        assert_eq!(
+            continuation("codex", "Run the check."),
+            json!({"decision": "block", "reason": "Run the check."})
+        );
+    }
 
     #[test]
     fn explore_runs_on_haiku() {

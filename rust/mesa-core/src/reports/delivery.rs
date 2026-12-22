@@ -17,6 +17,8 @@ const QUIET_HOLD_SECONDS: f64 = 900.0;
 /// The most characters of a hook's `additionalContext` Claude Code gives its agent whole; past it
 /// the agent gets a file's path and a preview.
 const CONTEXT_CHARS: usize = 10_000;
+/// How long a parent's news waits for the person to answer its question.
+const QUESTION_HOLD_SECONDS: f64 = 900.0;
 /// Ends a prompt typed after a question the person has not answered.
 const ASK_AGAIN: &str = "You asked the person a question before this news and they have not answered: end your turn by asking it again.";
 
@@ -157,7 +159,7 @@ pub fn due_now(reports: &[Value]) -> Vec<Value> {
 
 /// A question `parent`'s last turn ended on, unanswered: news typed now would bury it.
 pub struct Asked {
-    /// Whether its news still waits for the person, who has had under `QUIET_HOLD_SECONDS`.
+    /// Whether its news still waits for the person, who has had under `QUESTION_HOLD_SECONDS`.
     pub waits: bool,
 }
 
@@ -167,11 +169,11 @@ pub fn asked(events: &Path, parent: &str) -> Option<Asked> {
     const LOG_TAIL: u64 = 256 << 10;
     let log = crate::hooks::events::read_tail(events, parent, Some(LOG_TAIL))?;
     let last = log.iter().rfind(|e| {
+        let agent = e.get("agent").and_then(Value::as_str).unwrap_or_default();
         crate::hooks::events::parent(e)
-            && matches!(
-                e["event"].as_str(),
-                Some("Stop" | "UserPromptSubmit" | "StopContinued" | "PostToolUse")
-            )
+            && (e["event"] == "Stop"
+                || crate::hooks::events::state(agent, e) == Some(Some("working"))
+                || (e["event"] == "SessionStart" && e["payload"]["source"] == "clear"))
     })?;
     if last["event"] != "Stop" || last.get("asksPerson") != Some(&json!(true)) {
         return None;
@@ -179,7 +181,7 @@ pub fn asked(events: &Path, parent: &str) -> Option<Asked> {
     let since = crate::shared::schema::iso_ms(last["at"].as_str()?)?;
     let waited = (crate::shared::state::now_ms() - since) as f64 / 1000.0;
     Some(Asked {
-        waits: waited < QUIET_HOLD_SECONDS,
+        waits: waited < QUESTION_HOLD_SECONDS,
     })
 }
 
@@ -188,10 +190,15 @@ pub fn prompt_after_question(reports: &[Value]) -> Option<String> {
     Some(format!("{}\n{ASK_AGAIN}", prompt(reports)?))
 }
 
-/// The oldest of `due` whose prompt Claude Code gives its agent whole, one at least; the rest stay
-/// pending.
+/// Those of `due` whose prompt Claude Code gives its agent whole, one at least: the oldest, the ones
+/// that woke the parent before the ones riding along. The rest stay pending.
 fn fitting(mut due: Vec<Value>) -> Option<Vec<Value>> {
-    due.sort_by(|a, b| crate::shared::collate::locale_cmp(&text(a, "at"), &text(b, "at")));
+    due.sort_by(|a, b| {
+        let rides = |r: &Value| r["rides"] == true;
+        rides(a)
+            .cmp(&rides(b))
+            .then_with(|| crate::shared::collate::locale_cmp(&text(a, "at"), &text(b, "at")))
+    });
     while due.len() > 1 && prompt(&due)?.encode_utf16().count() > CONTEXT_CHARS {
         due.pop();
     }
@@ -581,6 +588,12 @@ mod tests {
         let fits = fitting(due.clone()).unwrap();
         assert_eq!(fits.len(), 4);
         assert_eq!(fits[0]["at"], "2026-09-28T12:00:00.000Z");
+        let mut riding = due.clone();
+        riding
+            .iter_mut()
+            .skip(1)
+            .for_each(|r| r["rides"] = json!(true));
+        assert_eq!(fitting(riding).unwrap()[0]["at"], due[0]["at"]);
         assert!(prompt(&fits).unwrap().len() <= CONTEXT_CHARS);
         assert_eq!(fitting(due[..1].to_vec()).unwrap().len(), 1);
     }
