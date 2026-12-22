@@ -9,7 +9,7 @@ use crate::shared::redact::{REDACTED, whole};
 /// The start of a key at the end of a text that was cut, too short for the Guardrail's shapes.
 const CUT_KEY: &str = r"(?:\b(?:sk-|gh[pousr]_|github_pat_|AKIA|ASIA|xox[a-eprs]|xapp-|[rs]k_live_|AIza)[\w%+/=-]*|-----BEGIN [A-Z0-9 -]*)$";
 
-pub(super) struct Cleaner {
+pub(crate) struct Cleaner {
     home: String,
     secrets: Vec<String>,
     cut_key: JsRegex,
@@ -17,7 +17,7 @@ pub(super) struct Cleaner {
 }
 
 impl Cleaner {
-    pub(super) fn new(home: String, secrets: Vec<String>) -> Cleaner {
+    pub(crate) fn new(home: String, secrets: Vec<String>) -> Cleaner {
         Cleaner {
             home,
             secrets,
@@ -31,7 +31,7 @@ impl Cleaner {
         self.replaced.get()
     }
 
-    pub(super) fn text(&self, text: &str) -> String {
+    pub(crate) fn text(&self, text: &str) -> String {
         let clean = whole(text, &self.home, &self.secrets);
         let clean = crate::decisions::guardrail_patterns::without_secrets(&clean, REDACTED);
         let clean = super::link::hidden(&clean);

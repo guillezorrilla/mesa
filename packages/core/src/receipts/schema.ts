@@ -31,6 +31,9 @@ export const ReceiptSchema = z.strictObject({
   project: z.string().optional(),
   session: z.string().optional(),
   actor: z.string().optional(),
+  /** Who the Managed config said it was for when it was written (CONTEXT.md, Audit log). */
+  org: z.string().optional(),
+  person: z.string().optional(),
   agent: AgentSchema.optional(),
   started: NoteTimeSchema,
   ended: NoteTimeSchema.optional(),

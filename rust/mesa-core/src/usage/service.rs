@@ -65,6 +65,7 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
     let (records, _) = crate::sessions::record::store::scan(&sessions)?;
     let records: Vec<Value> = records.into_iter().map(Value::Object).collect();
     let mut fresh: Vec<Row> = Vec::new();
+    let who = crate::audit::who::now();
     let mut unknown: Vec<(String, String)> = Vec::new();
     let mut scanned = Map::new();
     let mut scanned_hooks = Map::new();
@@ -145,8 +146,9 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
                 unknown.push(unreadable());
                 continue;
             };
-            for reading in readings {
+            for mut reading in readings {
                 if within(crate::shared::schema::iso_ms(&reading.at)?) {
+                    (reading.org, reading.person) = (who.org.clone(), who.person.clone());
                     fresh.push(reading);
                 }
             }

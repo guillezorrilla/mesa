@@ -89,34 +89,21 @@ fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
     let mut said = Vec::new();
     // A variable the device management did not fill in.
     let person = managed.only("org.person").as_str().unwrap_or_default();
-    if person.starts_with('$') || person.contains("{{") {
+    if crate::audit::who::unfilled(person) {
         said.push("org.person was not filled in, so it names no person".to_owned());
     }
-    // Keys whose form is known here and which nothing reads yet: a company must not believe otherwise.
-    for (key, what) in [
-        ("signIn.required", "company sign-in is not asked for"),
-        ("audit.sink", "no records are sent"),
-    ] {
-        if managed.sets(key) {
-            said.push(format!("{key} is not acted on by this version: {what}"));
-        }
+    // A key whose form is known here and which nothing reads yet: a company must not believe otherwise.
+    if managed.sets("signIn.required") {
+        said.push(
+            "signIn.required is not acted on by this version: company sign-in is not asked for"
+                .to_owned(),
+        );
     }
     if managed.sets("sharing.audience") {
         let what =
             "this version makes no share at all, as it cannot seal one for the company alone";
         said.push(format!("sharing.audience: {what}"));
     }
-    if let Some(profiles) = managed.only("audit.profiles").as_array() {
-        let root = crate::profile::context::path_of(call, "root");
-        let all = Path::new(&root).parent().unwrap_or(Path::new("/"));
-        let here = |name: &str| all.join(name).join("config.yaml").exists();
-        let names: Vec<&str> = profiles.iter().filter_map(Value::as_str).collect();
-        if !names.iter().any(|name| here(name)) {
-            let names = names.join(", ");
-            said.push(format!(
-                "the audit sink is for the profile {names}, and this Mac has none"
-            ));
-        }
-    }
+    said.extend(crate::audit::status::warnings(call, managed));
     said
 }
