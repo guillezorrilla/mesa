@@ -2,6 +2,7 @@
 //! the argv it was given to the envelope it prints. The `mesa` binary is a thin caller over it.
 
 mod agents;
+mod audit;
 mod automations;
 mod bots;
 mod cli;

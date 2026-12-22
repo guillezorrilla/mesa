@@ -349,6 +349,9 @@ Commands:
   sessions model <session> [model]           Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
   sessions mode <session> <mode>             Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
   sessions continue-limited                  With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
+  audit export                               Append what is new in this profile's audit log to a folder, one JSON object a line: Receipts, session starts and ends, usage and events, never a prompt or a reply
+  audit status                               Show where your company collects this profile's audit log, when it was last sent and how much waits
+  audit key                                  Keep the token of your company's audit log server in the Keychain; it is asked for, or piped in
   library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile
   library status                             Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
   library take                               Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes

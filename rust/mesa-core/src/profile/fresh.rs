@@ -125,6 +125,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(installed) => installed,
                 Err(failure) => return Some(failure.answer(call.json)),
             };
+            if installed {
+                crate::audit::sink::tick(call);
+            }
             if installed && enabled {
                 return crate::automations::tick::answer(call, &rules);
             }

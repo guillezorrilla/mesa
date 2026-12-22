@@ -386,6 +386,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let install = call.name == "automations install";
+    if !install && let Err(failure) = crate::audit::sink::may_stop(call) {
+        return Some(failure.answer(json));
+    }
     // ctx.open(), read before the mark; its refusal is printed once the mark is gone.
     let config = crate::profile::config::read(&PathBuf::from(crate::profile::context::path_of(
         call, "config",

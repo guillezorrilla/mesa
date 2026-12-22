@@ -5522,6 +5522,33 @@
       "example": "mesa sessions continue-limited --json"
     },
     {
+      "name": "audit export",
+      "summary": "Append what is new in this profile's audit log to a folder, one JSON object a line: Receipts, session starts and ends, usage and events, never a prompt or a reply",
+      "args": [],
+      "flags": {
+        "to": {
+          "type": "string",
+          "description": "The folder; each folder has a log of its own",
+          "required": true
+        }
+      },
+      "example": "mesa audit export --to ~/audit --json"
+    },
+    {
+      "name": "audit status",
+      "summary": "Show where your company collects this profile's audit log, when it was last sent and how much waits",
+      "args": [],
+      "flags": {},
+      "example": "mesa audit status --json"
+    },
+    {
+      "name": "audit key",
+      "summary": "Keep the token of your company's audit log server in the Keychain; it is asked for, or piped in",
+      "args": [],
+      "flags": {},
+      "example": "mesa audit key"
+    },
+    {
       "name": "library join",
       "summary": "Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile",
       "args": [

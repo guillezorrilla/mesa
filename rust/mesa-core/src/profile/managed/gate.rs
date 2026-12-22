@@ -41,6 +41,8 @@ const ANSWERS: &[&str] = &[
     "hook ask-guard",
     "hook plan-guard",
     "statusline",
+    // Why nothing is sent.
+    "audit status",
 ];
 
 /// By switch, the commands that are for nothing else. `phone serve` and `slack serve` are not here:

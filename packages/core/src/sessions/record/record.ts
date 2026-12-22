@@ -155,6 +155,9 @@ const SessionRecordFields = z.strictObject({
   workflowStatus: z.enum(WORKFLOW_STATUSES).optional(),
   /** The one line its agent last said it is on (CONTEXT.md, Progress line), and when. */
   progress: z.strictObject({ text: z.string(), at: z.iso.datetime() }).optional(),
+  /** Who the Managed config said it was for when it was made (CONTEXT.md, Audit log). */
+  org: z.string().optional(),
+  person: z.string().optional(),
   /** Started outside Mesa, then adopted (CONTEXT.md, Adopted session). */
   adopted: z.literal(true).optional(),
   /**

@@ -243,6 +243,7 @@ pub fn write(
     if let Some(actor) = &action.actor {
         fields.insert("actor".into(), json!(actor));
     }
+    crate::audit::who::now().stamp(&mut fields);
     if let Some(agent) = &action.agent {
         fields.insert("agent".into(), json!(agent));
     }
