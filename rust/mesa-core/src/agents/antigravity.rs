@@ -1,5 +1,5 @@
 //! Antigravity's global files as core's agents/antigravity reads and writes them: Mesa's
-//! instruction hook in `hooks.json` (hooks.ts), and the old mesa-vault and mesa-decisions entries
+//! hooks in `hooks.json` (hooks.ts), and the old mesa-vault and mesa-decisions entries
 //! and allow rules that install removes (mesa-mount.ts, ADR-0031).
 
 use std::fs;
@@ -11,6 +11,8 @@ use crate::hooks::file::{Judged, Loaded, read, write};
 use crate::shared::js_json;
 use crate::shared::process::shell_word;
 
+/// The events Mesa hears of; a tool's take a matcher and a list, the others are the list.
+const EVENTS: [&str; 3] = ["PreInvocation", "PostToolUse", "Stop"];
 const NAME: &str = "mesa-session-instructions";
 const CREATED_FILE: &str = "Mesa created this hooks file";
 const HEAD: &str = "[ -z \"$MESA_SESSION_ID\" ] && printf '{}' || ";
@@ -33,27 +35,41 @@ fn hook_command(me: &[String]) -> String {
     format!("{HEAD}{}{END}", words.join(" "))
 }
 
-/// `owned`: an entry only Mesa writes.
+/// What Mesa's entry has for `event`, running `command`.
+fn handlers(event: &str, command: &str) -> Value {
+    let handler = json!([{"type": "command", "command": command}]);
+    match event {
+        "PostToolUse" => json!([{"matcher": "*", "hooks": handler}]),
+        _ => handler,
+    }
+}
+
+/// The command `event` runs in `entry`.
+fn command_of<'a>(entry: &'a Value, event: &str) -> Option<&'a str> {
+    let first = &entry[event][0];
+    let handler = match event {
+        "PostToolUse" => &first["hooks"][0],
+        _ => first,
+    };
+    handler["command"].as_str()
+}
+
+/// `owned`: an entry only Mesa writes, with all of its events or the one it had before 1.6.
 fn owned(entry: &Value) -> bool {
     let Some(fields) = entry.as_object() else {
         return false;
     };
-    let handler = fields
-        .get("PreInvocation")
-        .and_then(Value::as_array)
-        .filter(|h| h.len() == 1)
-        .and_then(|h| h[0].as_object());
-    fields
-        .keys()
-        .all(|k| ["PreInvocation", "enabled", "description"].contains(&k.as_str()))
+    let mut events = fields.iter().filter(|(k, _)| EVENTS.contains(&k.as_str()));
+    fields.contains_key("PreInvocation")
+        && fields.keys().all(|k| {
+            EVENTS.contains(&k.as_str()) || ["enabled", "description"].contains(&k.as_str())
+        })
         && fields.get("enabled").is_none_or(Value::is_boolean)
         && fields.get("description").is_none_or(|d| d == CREATED_FILE)
-        && handler.is_some_and(|h| {
-            h.get("type") == Some(&json!("command"))
-                && h.keys().all(|k| k == "type" || k == "command")
-                && h.get("command")
-                    .and_then(Value::as_str)
-                    .is_some_and(|c| c.starts_with(HEAD) && c.ends_with(END))
+        && events.all(|(event, held)| {
+            command_of(entry, event).is_some_and(|c| {
+                c.starts_with(HEAD) && c.ends_with(END) && *held == handlers(event, c)
+            })
         })
 }
 
@@ -77,15 +93,22 @@ fn config(home: &Path) -> Judged<Loaded> {
 /// `hooksStatus` of the settings read.
 fn status_of(home: &Path, settings: &Map<String, Value>, me: &[String]) -> Value {
     let entry = settings.get(NAME);
-    let installed = entry.is_some_and(|e| {
-        e.get("enabled") != Some(&json!(false))
-            && e["PreInvocation"][0]["command"] == hook_command(me).as_str()
-    });
+    let command = hook_command(me);
+    let on = |event: &str| {
+        entry.is_some_and(|e| {
+            e.get("enabled") != Some(&json!(false)) && command_of(e, event) == Some(&command)
+        })
+    };
+    let installed = EVENTS.iter().all(|event| on(event));
+    let events: Map<String, Value> = EVENTS
+        .iter()
+        .map(|event| ((*event).to_owned(), json!(on(event))))
+        .collect();
     json!({
         "path": hooks_path(home).to_str(),
         "installed": installed,
         "stale": entry.is_some() && !installed,
-        "events": {"PreInvocation": installed},
+        "events": events,
     })
 }
 
@@ -114,10 +137,9 @@ pub fn install(home: &Path, me: &[String]) -> Judged<Value> {
     if created == Some(&json!(CREATED_FILE)) || !file.exists() {
         entry.insert("description".into(), json!(CREATED_FILE));
     }
-    entry.insert(
-        "PreInvocation".into(),
-        json!([{"type": "command", "command": hook_command(me)}]),
-    );
+    for event in EVENTS {
+        entry.insert(event.into(), handlers(event, &hook_command(me)));
+    }
     let mut next = loaded.settings.clone();
     next.insert(NAME.into(), Value::Object(entry));
     write(&file, &loaded, &next)?;

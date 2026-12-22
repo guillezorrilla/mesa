@@ -100,10 +100,7 @@ fn bots_create_refuses_what_cannot_start() {
             &["bots", "create", "tide", "--project", "nowhere"],
             "not_found",
         ),
-        (
-            &["bots", "create", "tide", "--agent", "antigravity"],
-            "usage",
-        ),
+        (&["bots", "create", "tide", "--agent", "terminal"], "usage"),
         (
             &[
                 "bots", "create", "tide", "--agent", "codex", "--model", "sonnet",

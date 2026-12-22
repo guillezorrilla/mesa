@@ -1,10 +1,11 @@
+import type { Agent } from '../../agents/names.js';
 import type { TranscriptStep } from '../../agents/steps.js';
 import type { SavedReview } from '../input/reviews.js';
 
 export type NativeResponse = {
   profile: string;
   session: string;
-  agent: 'claude' | 'codex';
+  agent: Agent;
   nativeSessionId: string;
   source: string;
   revision: string;

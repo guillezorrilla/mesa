@@ -1,4 +1,4 @@
-import { AGENT_LABELS, defaultName, offeredName } from '@mesa/core/browser';
+import { AGENT_LABELS, type Agent, defaultName, offeredName } from '@mesa/core/browser';
 import { Bot, ChevronDownIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
@@ -9,24 +9,23 @@ import { AgentMark } from '@/features/usage/AgentLabel';
 import { useOptional } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import { ModelList } from './ModelList';
+import { modelAgents } from './modelAgents';
 
 /** The agent and the model something runs with; an empty agent or model is the default one. */
-export type RunsWith = { agent: '' | 'claude' | 'codex'; model: string };
+export type RunsWith = { agent: '' | Agent; model: string };
 
-const AGENTS = (['claude', 'codex'] as const).map(
-  (agent) =>
-    [
-      agent,
-      <span key={agent} className="flex items-center justify-center gap-1.5">
-        <AgentMark agent={agent} />
-        {AGENT_LABELS[agent]}
-      </span>,
-    ] as const,
-);
+const agentOption = (agent: Agent) =>
+  [
+    agent,
+    <span key={agent} className="flex items-center justify-center gap-1.5">
+      <AgentMark agent={agent} />
+      {AGENT_LABELS[agent].replace(' CLI', '')}
+    </span>,
+  ] as const;
 
 /**
- * Picks a model from those its agent offers now (`mesa agents models`), the same way for Claude Code
- * and Codex: one line per family, with what it is for and its context size. With `agents`, the agent
+ * Picks a model from those its agent offers now (`mesa agents models`), the same way for each
+ * agent: one line per family, with what it is for and its context size. With `agents`, the agent
  * is picked first, at the top of the same menu.
  */
 export function ModelField(props: {
@@ -34,7 +33,7 @@ export function ModelField(props: {
   id?: string;
   agents?: boolean;
   /** With `agents`: the agent an empty one stands for, when it is known. */
-  defaultAgent?: 'claude' | 'codex' | undefined;
+  defaultAgent?: Agent | undefined;
   value: RunsWith;
   onChange: (value: RunsWith) => void;
 }) {
@@ -77,7 +76,7 @@ export function ModelField(props: {
         side={props.agents ? 'top' : 'bottom'}
         align={props.agents ? 'end' : 'start'}
         aria-label={props.label}
-        className={cn('w-88 rounded-xl p-1.5', props.agents && 'min-h-82')}
+        className={cn('w-88 rounded-xl p-1.5', props.agents && 'min-h-82 w-96')}
         onOpenAutoFocus={(event) => {
           if (!list.current) return;
           event.preventDefault();
@@ -88,7 +87,7 @@ export function ModelField(props: {
           <SegmentedControl
             wide
             label="Agent"
-            options={[['', 'Default'], ...AGENTS]}
+            options={[['', 'Default'], ...modelAgents(data, agent).map(agentOption)]}
             value={agent}
             onChange={(next) => props.onChange({ agent: next, model: '' })}
           />

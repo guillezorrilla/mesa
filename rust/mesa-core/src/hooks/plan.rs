@@ -145,11 +145,12 @@ pub(crate) fn plan(
             if let Some(turned) = owner {
                 let config = config()?;
                 let events = crate::profile::context::path_of(call, "events");
-                let continues =
-                    call.values.given("continues") && line["payload"]["stop_hook_active"] != true;
+                // Antigravity's hook needs no flag: none that Mesa installed before lacks it.
+                let continues = (call.values.given("continues") || agent == "antigravity")
+                    && line["payload"]["stop_hook_active"] != true;
                 // Codex shows a continued Stop as "Blocked by hook", and a question to the person
                 // must stay the last thing said: either way the reports wait to be typed.
-                let news = continues && agent == "claude" && !line.contains_key("asksPerson");
+                let news = continues && agent != "codex" && !line.contains_key("asksPerson");
                 if capture_due(&config, turned, Path::new(&events))? {
                     // startCapture, after the event and its readings are written.
                     crate::vault::capture::land::ready(config.as_ref()?["vault"].as_str()?)?;
@@ -197,6 +198,17 @@ pub(crate) fn plan(
         }
         "UserPromptSubmit" => {
             if let Some(asking) = owner {
+                // Antigravity's start has no words for its agent, so its first prompt brings them.
+                if agent == "antigravity" {
+                    let events = crate::profile::context::path_of(call, "events");
+                    let events =
+                        crate::hooks::signals::read(Path::new(&events), asking["id"].as_str()?)?;
+                    if !crate::hooks::signals::prompted(&events)
+                        && let Some(cwd) = cwd_of(call, asking)?
+                    {
+                        plan.instruction = started_pointer(call, asking, &cwd, &config()?)?;
+                    }
+                }
                 let prompt = match crate::shared::js_json::parse_lossy(input) {
                     Some(v) => v["prompt"].as_str().map(str::to_owned),
                     None => None,

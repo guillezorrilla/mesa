@@ -3,10 +3,13 @@
 //! (agents/claude/hook-state.ts, agents/codex/hook-state.ts). A line with a broken character still
 //! reads (`js_json::parse_lossy`); one that is not JSON is skipped.
 
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 use serde_json::{Map, Value};
+
+use crate::cli::output::Failure;
 
 /// `readHookEvents(eventsDir, id)`: each line that parses with a text `event` and `at`.
 pub fn read(dir: &Path, id: &str) -> Option<Vec<Map<String, Value>>> {
@@ -78,6 +81,27 @@ pub fn scan(dir: &Path, id: &str, offset: u64) -> Option<(Vec<Map<String, Value>
         }
     }
     Some((found, start + complete as u64))
+}
+
+/// One event's `line` added to session `id`'s log in `dir`, the folder made first.
+pub fn append(dir: &Path, id: &str, line: &Map<String, Value>) -> Result<(), Failure> {
+    let failed = |e: &std::io::Error, call: &str, path: &Path| {
+        let shown = path.display().to_string();
+        Failure::internal(crate::shared::state::node_error(e, call, &shown))
+    };
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .map_err(|e| failed(&e, "mkdir", dir))?;
+    let log = dir.join(format!("{id}.jsonl"));
+    let text = crate::shared::js_json::compact(&Value::Object(line.clone()));
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log)
+        .and_then(|mut file| file.write_all(format!("{text}\n").as_bytes()))
+        .map_err(|e| failed(&e, "open", &log))
 }
 
 /// `parentHook`: not fired inside a subagent (no `agent_id` in an object payload).
@@ -155,7 +179,7 @@ pub fn state(agent: &str, e: &Map<String, Value>) -> Option<Option<&'static str>
                 _ => None,
             }
         }
-        "codex" => match event {
+        "codex" | "antigravity" => match event {
             "SessionStart" | "Interrupt" | "Stop" => Some("idle"),
             "UserPromptSubmit" | "PostToolUse" | "StopContinued" => Some("working"),
             "PermissionRequest" if self_reviewed(e) => Some("working"),

@@ -20,7 +20,7 @@ export type ShownView = 'terminal' | 'chat';
 const viewKey = (id: string) => `mesa.sessionView.${id}`;
 
 /**
- * How the selected session shows, Terminal or Chat. A live Claude Code or Codex session's view is its own
+ * How the selected session shows, Terminal or Chat. A live agent session's view is its own
  * (ADR-0029): choosing switches its agent between Terminal and Structured (shown as Chat), with
  * `switching` set meanwhile, and mid-turn it asks first (`asking`, then `confirm` or `cancel`).
  * Another session, such as a Code Mode one this Claude Code cannot restart (`row.chat`), only

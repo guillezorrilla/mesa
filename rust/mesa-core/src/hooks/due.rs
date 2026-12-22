@@ -8,8 +8,8 @@ use serde_json::Value;
 use crate::hooks::command::Record;
 use crate::sessions::record::store::GENERAL_PROJECT;
 
-/// vault/capture/trigger.ts `due`: capture on with a laid-out vault, an interactive Claude Code or
-/// Codex session on a project, last captured (else started) at least 20 minutes ago, with a
+/// vault/capture/trigger.ts `due`: capture on with a laid-out vault, an interactive
+/// agent's session on a project, last captured (else started) at least 20 minutes ago, with a
 /// conversation (`hasConversation`).
 pub(crate) fn capture_due(config: &Option<Value>, s: &Record, events: &Path) -> Option<bool> {
     let Some(config) = config else {
@@ -25,7 +25,7 @@ pub(crate) fn capture_due(config: &Option<Value>, s: &Record, events: &Path) -> 
     if s["kind"] != "interactive" || s["project"] == GENERAL_PROJECT {
         return Some(false);
     }
-    if s["agent"] != "claude" && s["agent"] != "codex" {
+    if crate::agents::command::binary(s["agent"].as_str()?).is_none() {
         return Some(false);
     }
     let since = s["capture"]["at"].as_str().or(s["startedAt"].as_str())?;

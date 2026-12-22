@@ -217,6 +217,7 @@ fn mode_word(record: &Value, mode: &str) -> Option<&'static str> {
     let mode = bot_mode(mode).filter(|_| record["view"] == "structured")?;
     match record["agent"].as_str() {
         Some("claude") => Some(mode.claude),
+        Some("antigravity") => Some(mode.antigravity),
         // Codex's reviewer is set when it starts, and only trust has the automatic one.
         Some("codex") if !reviewed(mode.name) && !reviewed(had) => Some(mode.codex),
         _ => None,

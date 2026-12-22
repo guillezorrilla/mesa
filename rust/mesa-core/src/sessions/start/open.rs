@@ -656,8 +656,10 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         g.push_str(&format!("\n\n{}", crate::bots::asks::mark::told()));
     }
     let sandboxed = shared || (brief && bot.is_some());
-    if let Some(g) = goal.as_mut().filter(|_| sandboxed && agent == "codex") {
-        g.push_str(&format!("\n\n{}", permission_modes::CODEX_SANDBOX_NOTE));
+    if let Some(note) = permission_modes::sandbox_note(&agent).filter(|_| sandboxed)
+        && let Some(g) = goal.as_mut()
+    {
+        g.push_str(&format!("\n\n{note}"));
     }
     // With no goal to say it in, the agent hears of the share from Mesa's hook alone.
     if o.share.is_some()
@@ -724,22 +726,14 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         }
         _ => Vec::new(),
     };
-    let hosted = agent == "claude" || agent == "codex";
     let structured = o.view == Some("structured")
         || (o.view.is_none()
             && !o.background
-            && hosted
             && match bot {
                 // As its Home does (bots/home.rs).
                 Some(_) => ctx.config["sessions"]["botView"] == "structured",
                 None => ctx.config["terminal"]["sessionView"] == "structured",
             });
-    if structured && !hosted {
-        return refuse(
-            "usage",
-            &format!("{agent} has no Structured view yet; use --view terminal"),
-        );
-    }
     let agent_session_id = if agent == "claude" && !o.background {
         Some(crate::shared::state::uuid()?)
     } else {

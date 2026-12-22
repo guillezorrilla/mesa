@@ -24,7 +24,7 @@ export const doctorCommands = {
   ]),
   /** Each agent Mesa runs: installed, its version, and the operations qualified on it. */
   'agents.list': command<AgentCapabilityReport>('agents'),
-  /** The models Claude Code and Codex offer now, as each says itself: every model picker's list. */
+  /** The models the agents offer now, as each says itself: every model picker's list. */
   'agents.models': command<AgentModelsReport>('agents', 'models'),
   'diagnostics.list': commandWith<{ event?: string }, DiagnosticReport>(({ event }) => [
     'diagnostics',

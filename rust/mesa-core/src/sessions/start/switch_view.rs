@@ -1,6 +1,6 @@
 //! `mesa sessions view <session> <view> [--interrupt]` (sessions/start/switch-view.ts `switchView`,
 //! recorded as sessions/service/continue.ts `switchView` records it: no receipt, its warning;
-//! ADR-0029): a Claude Code or Codex session switched between Structured and Terminal view, its
+//! ADR-0029): an agent's session switched between Structured and Terminal view, its
 //! agent stopped (a Structured one through its host's socket, a Terminal one as `mesa stop` asks
 //! it) and the same conversation resumed in the window it has, never two processes at once.
 
@@ -72,10 +72,8 @@ fn switch(
     let lost = |what: &str| Failure::internal(format!("could not switch session {id}: {what}"));
     let text = |k: &str| found.get(k).and_then(Value::as_str);
     let agent = text("agent").unwrap_or_default().to_owned();
-    if text("kind") != Some("interactive") || (agent != "claude" && agent != "codex") {
-        return Err(refuse(
-            "is not a Claude Code or Codex session; only they have Structured view",
-        ));
+    if text("kind") != Some("interactive") || agents::binary(&agent).is_none() {
+        return Err(refuse("runs no agent, so it has no Structured view"));
     }
     let view = text("view").unwrap_or("terminal").to_owned();
     if view == to {
@@ -95,10 +93,10 @@ fn switch(
         ));
     }
     let Some(conversation) = text("agentSessionId").filter(|s| !s.is_empty()) else {
-        return Err(refuse(if agent == "codex" {
-            "has no conversation yet; send it a message first"
-        } else {
+        return Err(refuse(if agent == "claude" {
             "has no Claude session id to resume"
+        } else {
+            "has no conversation yet; send it a message first"
         }));
     };
     let transcript = match agent.as_str() {
@@ -194,7 +192,7 @@ fn switch(
         // stays: a view the app has attached to it would otherwise fall to a sibling.
         crate::sessions::end::stop::quit_agent(call, &r, view == "structured", true)
             .map_err(tmux)?;
-        // shortcut: Codex lists no processes, so its stop is the pane's.
+        // shortcut: Codex and Antigravity list no processes, so their stop is the pane's.
         let mut waited = 0;
         if agent == "claude" {
             loop {

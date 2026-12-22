@@ -1,4 +1,4 @@
-// The models an agent offers now, as `mesa agents models` reads them from Claude Code and Codex
+// The models an agent offers now, as `mesa agents models` reads them from the agents
 // themselves (rust/mesa-core/src/agents/models.rs), and the names a person reads for them.
 
 import { modelLabel } from './names.js';
@@ -17,8 +17,9 @@ export type AgentModel = {
 /** An agent's models, and the one a session with no model of its own runs, by id. */
 export type AgentModels = { models: AgentModel[]; default?: string };
 
-/** What `mesa agents models --json` gives. */
-export type AgentModelsReport = Record<'claude' | 'codex', AgentModels>;
+/** What `mesa agents models --json` gives; Antigravity's only where it is installed. */
+export type AgentModelsReport = Record<'claude' | 'codex', AgentModels> &
+  Partial<Record<'antigravity', AgentModels>>;
 
 /** `opus[1m]` is `opus`, which has the long context by itself. */
 const plain = (id: string) => id.replace(/\[1m\]$/, '');

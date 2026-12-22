@@ -43,29 +43,23 @@ fn instructions(agent: &str, hooks: &Result<Value, String>) -> Value {
     let Ok(h) = hooks else {
         return status("conflicting", UNREADABLE);
     };
-    if agent == "antigravity" {
-        return if h["stale"] == true {
-            status(
-                "conflicting",
-                "Mesa PreInvocation hook is stale; run mesa hooks install",
-            )
-        } else if h["installed"] == true {
-            status("configured", "PreInvocation hook is configured")
-        } else {
-            status("missing", "Run mesa hooks install")
-        };
-    }
+    // Antigravity's start has no words for its agent: its first prompt brings them.
+    let start = if agent == "antigravity" {
+        "PreInvocation"
+    } else {
+        "SessionStart"
+    };
     if h["stale"] == true {
         status(
             "conflicting",
             "Mesa hooks are stale; run mesa hooks install",
         )
-    } else if h["events"]["SessionStart"] != true {
+    } else if h["events"][start] != true {
         status("missing", "Run mesa hooks install")
     } else if agent == "codex" && h["trusted"]["SessionStart"] != true {
         status("conflicting", "Review and trust the Mesa hook in Codex")
     } else {
-        status("configured", "SessionStart hook is configured")
+        status("configured", &format!("{start} hook is configured"))
     }
 }
 
@@ -122,35 +116,14 @@ fn decisions(
             "Another native conversation took over; reopen through Mesa",
         )
     } else {
+        let asked = if r["agent"] == "antigravity" {
+            "PreInvocation"
+        } else {
+            "UserPromptSubmit"
+        };
         match hooks.clone()? {
             Err(_) => status("conflicting", UNREADABLE),
-            // Antigravity's hooks carry no prompt: its advice is the goal's, asked as it starts.
-            Ok(_) if r["agent"] == "antigravity" && !crate::shared::js_json::truthy(&r["goal"]) => {
-                return Some(
-                    json!({"tool": tool, "advice": status("unsupported", "Antigravity hooks carry no prompt; it needs a saved goal")}),
-                );
-            }
-            Ok(_) if r["agent"] == "antigravity" && r["kind"] != "interactive" => {
-                return Some(
-                    json!({"tool": tool, "advice": status("unsupported", "Antigravity's advice is the goal's answer asked as its window starts; a skill run asks none")}),
-                );
-            }
-            Ok(h) if r["agent"] == "antigravity" => {
-                if h["stale"] == true {
-                    status(
-                        "conflicting",
-                        "Mesa hooks are stale; run mesa hooks install",
-                    )
-                } else if h["installed"] == true {
-                    status(
-                        "configured",
-                        "PreInvocation re-sends the goal's ready advice",
-                    )
-                } else {
-                    status("missing", "Run mesa hooks install")
-                }
-            }
-            Ok(h) if h["events"]["UserPromptSubmit"] != true => {
+            Ok(h) if h["events"][asked] != true => {
                 if h["stale"] == true {
                     status(
                         "conflicting",
@@ -163,7 +136,7 @@ fn decisions(
             Ok(h) if r["agent"] == "codex" && h["trusted"]["UserPromptSubmit"] != true => {
                 status("conflicting", "Review and trust the Mesa hook in Codex")
             }
-            Ok(_) => status("configured", "UserPromptSubmit adds advice to the turn"),
+            Ok(_) => status("configured", &format!("{asked} adds advice to the turn")),
         }
     };
     Some(json!({"tool": tool, "advice": seen(advice, "advice")}))

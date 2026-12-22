@@ -12,7 +12,7 @@ use crate::shared::schema::*;
 
 const HEADER: &str = "Mesa bots: change them with mesa bots set.";
 /// The agents a bot runs on.
-pub(crate) const AGENTS: &[&str] = &["claude", "codex"];
+pub(crate) const AGENTS: &[&str] = &["claude", "codex", "antigravity"];
 pub(crate) const NAME_CHARS: usize = 40;
 
 fn file(call: &Call) -> PathBuf {

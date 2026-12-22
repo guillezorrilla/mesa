@@ -100,6 +100,10 @@ pub fn mode(agent: &str, mode: &str) -> Result<(), Failure> {
             false => Ok(()),
         };
     }
+    // The Managed config names nothing of Antigravity's modes, whose `auto` is no Codex preset.
+    if agent != "codex" {
+        return Ok(());
+    }
     let presets = crate::agents::permission_modes::CODEX_PRESETS;
     let Some((_, policy, sandbox)) = presets.into_iter().find(|preset| preset.0 == mode) else {
         return Ok(());

@@ -101,7 +101,10 @@ pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Mes
     let mut entries = Vec::with_capacity(lines.len());
     let mut first_turn = None;
     for (index, line) in lines.iter().enumerate() {
-        let entry = parsed(line)?;
+        let mut entry = parsed(line)?;
+        if agent == "antigravity" {
+            entry = entry.and_then(|e| crate::agents::antigravity_lines::as_claude(&e));
+        }
         if agent == "codex"
             && first_turn.is_none()
             && line.contains("turn_context")

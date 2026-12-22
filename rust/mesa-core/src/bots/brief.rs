@@ -108,14 +108,9 @@ fn with_memory(
         None | Some(0) => String::new(),
         Some(n) => format!(", and at most {n} are open at once, whatever their project"),
     };
-    let sandbox = if bot["agent"] == "codex" {
-        format!(
-            "\n- {}",
-            crate::agents::permission_modes::CODEX_SANDBOX_NOTE
-        )
-    } else {
-        String::new()
-    };
+    let agent = bot["agent"].as_str().unwrap_or_default();
+    let sandbox = crate::agents::permission_modes::sandbox_note(agent)
+        .map_or(String::new(), |note| format!("\n- {note}"));
     let mark = crate::bots::asks::mark::told();
     let first = if new {
         setup_brief::steps(bot)

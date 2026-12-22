@@ -1,6 +1,6 @@
 Usage: mesa sessions mode <session> <mode> [flags]
 
-Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
+Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) or Antigravity's (auto, default, accept-edits, plan) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
 
 Flags:
   (none)

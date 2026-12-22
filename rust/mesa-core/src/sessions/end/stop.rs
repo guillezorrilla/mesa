@@ -412,7 +412,7 @@ fn may_sleep(
         - crate::shared::schema::iso_ms(r["lastState"]["at"].as_str()?)?;
     Some(
         r["kind"] == "interactive"
-            && (r["agent"] == "claude" || r["agent"] == "codex")
+            && crate::agents::command::binary(r["agent"].as_str()?).is_some()
             && !truthy(&r["background"])
             && truthy(&r["agentSessionId"])
             && !truthy(&r["endedAt"])

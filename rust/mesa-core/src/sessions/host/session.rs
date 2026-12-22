@@ -21,7 +21,7 @@ struct Status {
     doing: String,
     cost: f64,
     busy: bool,
-    /// The conversation id on the record (Codex picks its thread's).
+    /// The conversation id on the record (Codex and Antigravity pick their own).
     recorded: Option<String>,
     /// The turn's Codex `rateLimits` snapshots: one that ends on a limit of the plan or of its
     /// model marks the session `limited`.
@@ -116,7 +116,7 @@ fn noted_goal(goal: Option<&str>, setup: Option<&str>) -> Option<String> {
 }
 
 /// `mesa host <session>`: hosts the session's agent until it ends. Refused for a session that is
-/// not a Structured Claude Code or Codex one, and while a host or another claude runs its
+/// not a Structured one, and while a host or another claude runs its
 /// conversation; a conversation that has started is resumed, a new one gets its goal first.
 pub fn host(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -135,8 +135,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     };
     let text = |k: &str| record.get(k).and_then(Value::as_str);
     let agent = text("agent").unwrap_or_default().to_owned();
-    if text("view") != Some("structured") || !matches!(agent.as_str(), "claude" | "codex") {
-        let message = format!("session {id} is not a Structured Claude Code or Codex session");
+    if text("view") != Some("structured") || crate::agents::command::binary(&agent).is_none() {
+        let message = format!("session {id} is not a Structured session");
         return Some(usage_error(json, &message));
     }
     let session_id = text("agentSessionId");
@@ -150,8 +150,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     if let Err(refused) = crate::profile::managed::agents::starts(&agent) {
         return Some(refused.answer(json));
     }
-    // shortcut: Codex's listing reads rollouts, not processes, so only a second host is refused
-    // for it (the socket); a codex TUI on the thread outside Mesa is not seen.
+    // shortcut: Codex's listing reads rollouts, not processes, and Antigravity has none, so only a
+    // second host is refused for them (the socket); a TUI on the conversation outside Mesa is not seen.
     if claude {
         let running = crate::sessions::native::discover::claude_listed()?
             .into_iter()
@@ -183,6 +183,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         effort: text("effort"),
     };
     let mode = text("mode").filter(|m| !m.is_empty());
+    let settings_now = crate::agents::command::acp_settings(&launch, mode);
+    let unasked = crate::agents::command::unasked_commands(&launch);
     let mut args = crate::agents::command::host_args(&agent, &launch, mode, &dirs, &deny);
     let hooks = crate::shared::self_path::me()
         .and_then(|me| crate::bots::advisor::plan::hooks(&record, &me));
@@ -223,6 +225,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         session_id,
         resume,
         args,
+        settings: settings_now,
+        unasked,
     };
     let runner = crate::agents::runner::start(&agent, &launched);
     {
@@ -235,6 +239,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         }
         show(&s);
     }
+    let unhooked = (agent == "antigravity")
+        .then(|| crate::sessions::host::antigravity_events::Log::new(call, id, &config));
     let (on_status, on_session, watched) = (status.clone(), session.clone(), agent.clone());
     let exited = runner.watch(move |line, signal| {
         let mut s = lock(&on_status);
@@ -244,6 +250,9 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             _ => json!(line),
         };
         on_session.journal("event", raw.clone());
+        if let Some(log) = &unhooked {
+            log.saw(&raw);
+        }
         crate::usage::plan_limits::observe(&on_session.limits, &watched, &raw, &on_session.id);
         if let Some(snapshot) = crate::usage::codex_snapshot::rate_limits(&raw) {
             s.limits.saw(snapshot);
@@ -283,7 +292,16 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                 "allow" => {
                     on_runner.allow(request_id, &request["input"], request.get("permissions"))
                 }
-                "deny" => on_runner.deny(request_id, text("message").unwrap_or_default()),
+                "deny" => {
+                    let why = text("message").unwrap_or_default();
+                    on_runner.deny(request_id, why);
+                    // Antigravity ends its turn on a denial and hears no reason: a typed one is
+                    // its next message.
+                    let typed = !why.is_empty() && why != super::structured::DENIED;
+                    if asked_of == "antigravity" && typed {
+                        send(&mut s, &on_session, &on_runner, why);
+                    }
+                }
                 "interrupt" => on_runner.interrupt(),
                 "model" => {
                     if let Some(model) = text("model") {
@@ -317,8 +335,8 @@ fn lock(s: &Mutex<Status>) -> std::sync::MutexGuard<'_, Status> {
     s.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// What one event's signal changes: the status, and the record's conversation id when Codex
-/// picked its thread's (kept for resume and for Terminal view).
+/// What one event's signal changes: the status, and the record's conversation id when the
+/// agent picked its own (kept for resume and for Terminal view).
 fn apply(s: &mut Status, session: &Session, signal: Signal) {
     if let Some(model) = signal.model.filter(|m| !m.is_empty()) {
         s.model = model;

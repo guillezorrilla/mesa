@@ -129,7 +129,8 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
         }
         "agent" if !crate::bots::store::AGENTS.contains(&text) => {
             return Err(Failure::usage(format!(
-                "a bot's agent is claude or codex, not {text}"
+                "a bot's agent is {}, not {text}",
+                crate::bots::store::AGENTS.join(", ")
             )));
         }
         "permissionMode" if !BOT_MODE_NAMES.contains(&text) => {
@@ -325,6 +326,6 @@ mod tests {
         assert_eq!(bot, json!({"name": "scout", "agent": "claude"}));
         assert!(put(&mut bot, "name", "").is_err());
         assert!(put(&mut bot, "name", "Scout").is_err());
-        assert!(put(&mut bot, "agent", "antigravity").is_err());
+        assert!(put(&mut bot, "agent", "terminal").is_err());
     }
 }

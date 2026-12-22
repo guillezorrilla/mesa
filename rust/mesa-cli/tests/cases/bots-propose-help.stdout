@@ -16,7 +16,7 @@ Flags:
   --goal <string>     new-bot: its first standing goal
   --purpose <string>  new-bot: what it is for
   --project <string>  new-bot: the project it works on
-  --agent <string>    new-bot: claude or codex
+  --agent <string>    new-bot: claude, codex or antigravity
   --model <string>    new-bot: the model of its Home session
   --avatar <string>   new-bot: its animal and colour
 
