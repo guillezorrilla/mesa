@@ -3061,6 +3061,48 @@ List the app sidebar's tabs in order, whether each shows, and the style (sidebar
 
 Example: `mesa sidebar tabs --hide reviews`
 
+## library
+
+### `mesa library join <invitation> [--yes]`
+
+Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile
+
+- `--yes`: Join; without it, only say what joining means
+
+Example: `mesa library join 'mesa://library#eyJ2Ijox...' --yes`
+
+### `mesa library status`
+
+Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
+
+Example: `mesa library status --json`
+
+### `mesa library take`
+
+Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes
+
+Example: `mesa library take --json`
+
+### `mesa library skill <name> --enabled <string>`
+
+Turn a company Skill on or off for this profile on this Mac
+
+- `--enabled <string>` (required): true or false
+
+Example: `mesa library skill tide-check --enabled false`
+
+### `mesa library invite`
+
+Print this library's invitation, for a person who may open its repository
+
+Example: `mesa library invite`
+
+### `mesa library leave`
+
+Leave the company library: its Skills go from every project of this profile
+
+Example: `mesa library leave`
+
 ## share
 
 ### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--store <string>] [--yes]`

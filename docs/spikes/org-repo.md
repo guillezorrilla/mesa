@@ -11,7 +11,8 @@ Date: 2026-12-21. Issue: #1388, epic #1378. No code shipped: the prototype lived
 - **One mechanism with or without device management.** A Mac needs two values: the repository's address and the id of its first version. They come from the managed config or from an invitation link. (`managed-config.md` expected a pinned commit there alone; the pin is now the first version, and an invitation may carry it too.)
 - **A company needs Skills first, then bots, then notes.** Guardrail patterns and Automations are better left out of the repository.
 - **Git is the right base**, with one real cost: everyone needs an account at the company's git host.
-- **Not proven:** a real GitHub repository with its rules, and an approval key behind Touch ID. Both are at the end, and the first proposed issue tries them.
+- **Proven later** (#1526): a real GitHub repository with its rules, on a free public one ([below](#on-a-real-github-repository)). **Not proven:** private repositories on a paid plan, and an approval key behind Touch ID.
+- **Changed since:** `approvers` became `people`, with three roles. ADR-0042 is what holds.
 
 ## What a company needs first
 
@@ -389,11 +390,32 @@ A mistake is mended going forward: Ada approved a Skill with a command in it, an
 
 Before that, the right way in: Ada approved Bo's proposal to become an approver (`approved-6`), and Bo approved a note of Ada's (`approved-7`). A Mac that joined after all this went through all seven versions. With the host gone, a Mac stayed on what it had. A look with nothing new took 0.05 s against the local host.
 
+### On a real GitHub repository
+
+Tried on 2026-12-21 for #1526 on a public repository with two accounts, an administrator and one with write access, with the rules of lock one on and nobody on the bypass list. **Private repositories on a paid plan are not proven**, nor the rights of an organisation: on a free plan GitHub answers 403 for the rules of a private repository, which is also how Mesa can tell.
+
+| Tried | GitHub |
+| --- | --- |
+| Push to main, force push, or a move of main through the API, by the administrator or the other | Refused |
+| Approve one's own pull request | Refused |
+| Merge without an approval, with `--admin` or through the API too | Refused |
+| Push once more after the approval | The approval was dropped, and the merge refused until a new one |
+| Create an `approved-*` tag without being named for it; move or delete one, for anyone | Refused |
+| Switch a rule off, by the account with write access | Refused |
+| Push, by an account whose access was removed | Refused |
+| Switch a rule off, by the administrator | **Works, with one call.** Each Mac's signature check is what is left then. |
+| Merge a commit with a forged author name | **Works**, and the name stays. The author is a claim. |
+| Merge a change to a folder whose only code owner wrote it, with the approval of someone who does not own it | **Works.** So an approver's part is enforced by each Mac. |
+
+- A rebase merge keeps each commit's author. The committer becomes the merging account, with the name and email of its profile: a personal address would be seen by everyone who can open the library.
+- On a personal account's repository others can only be given write access. Admin, maintain and read exist only in an organisation.
+- Right after a merge the API did not yet say which pull request a commit came from.
+
 ## Not proven
 
 | Unproven | What shows it | If it is not so |
 | --- | --- | --- |
-| GitHub's rules stop each of the attacks at the host, and a merge there is one commit with the proposer as author, under a name that can be compared with the approver's | A private test repository with three accounts. The owner's to allow. | Check 5 compares host accounts and not addresses, or the design changes |
+| The same rules hold in a private repository on a paid plan, and in an organisation | A private test repository there. The owner's to allow. | Mesa's check before it starts a library refuses there |
 | An approval key that needs a touch works with git's SSH signatures | A key in the Secure Enclave or a security key, on one Mac | Mesa signs by itself with a small helper |
 | Codex and Antigravity use a company Skill | The same question in each | They read the same links as today's Skills, so little is expected |
 | A session that is already running takes a changed Skill when it loads it next | A long session across an update | The notice says "from your next session" |

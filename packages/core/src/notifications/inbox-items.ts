@@ -26,7 +26,9 @@ export type InboxItem = {
     /** A plan limit reached `usage.limitWarnAt` percent, once per window (#1315). */
     | 'limit'
     /** A sweep removed a project's finished worktrees (`mesa worktrees sweep`); `detail` is their branches. */
-    | 'cleanup';
+    | 'cleanup'
+    /** The profile's Company library has a new version; `detail` is what changed, from whom. */
+    | 'library';
   title: string;
   /**
    * What a session's notice calls it: its card's title (sessionTitle), else `Session <id>`. Read

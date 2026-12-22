@@ -40,6 +40,7 @@ fn candidate_schema() -> S {
         "coordinator",
         "limit",
         "cleanup",
+        "library",
     ];
     obj(vec![
         ("session", text()),
@@ -1069,6 +1070,22 @@ pub fn cleanup_notice(call: &Call, project: &str, title: &str, branches: &str) -
         "title": title,
         "detail": branches,
         "fingerprint": hash20(&format!("cleanup:{project}:{at}")),
+        "target": {"kind": "inbox"},
+    });
+    outcome(call, &Op::Notice(item, false, Vec::new()))?
+        .ok()
+        .map(|_| ())
+}
+
+/// An unread notice of what is new in the profile's Company library, once for each `fingerprint`.
+pub fn library_notice(call: &Call, fingerprint: &str, title: &str, detail: &str) -> Option<()> {
+    let item = json!({
+        "session": "",
+        "at": crate::shared::state::now_iso(),
+        "kind": "library",
+        "title": title,
+        "detail": detail,
+        "fingerprint": fingerprint,
         "target": {"kind": "inbox"},
     });
     outcome(call, &Op::Notice(item, false, Vec::new()))?
