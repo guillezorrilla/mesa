@@ -1,8 +1,6 @@
 //! `mesa audit export --to <dir>`: what is new since the last export to that folder, appended to its
 //! `audit-YYYY-MM-DD.jsonl`. It is the person's own, for any profile, and leaves the sink's place alone.
 
-use std::path::Path;
-
 use serde_json::{Value, json};
 
 use crate::audit::chain::Chain;
@@ -22,7 +20,7 @@ pub fn run(call: &Call, config: &Value, to: &str) -> Result<Value, Failure> {
         .ok_or_else(|| Failure::internal(format!("{}: could not be made", dir.display())))?;
     let lock = dir.join("lock");
     let done = crate::shared::state::waited(&lock, 400, 5, || {
-        let mut chain = Chain::open(dir.clone(), &place, !holds(&folder).map_err(refused)?)?;
+        let mut chain = Chain::open(dir.clone(), &place)?;
         let mut written = 0;
         let mut deliver = |chain: &mut Chain, mut batch| -> Result<(), Failure> {
             deliver::folder(chain, &mut batch, &folder).map_err(|m| Failure::internal(m.why))?;
@@ -52,16 +50,4 @@ pub fn run(call: &Call, config: &Value, to: &str) -> Result<Value, Failure> {
             "audit",
         )),
     }
-}
-
-/// Whether `folder` has an export in it; one that was emptied gets everything again, as a new log.
-fn holds(folder: &Path) -> std::io::Result<bool> {
-    for entry in std::fs::read_dir(folder)? {
-        let name = entry?.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with("audit-") && name.ends_with(".jsonl") {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }

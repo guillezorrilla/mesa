@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use crate::audit::chain::{Batch, Chain, State};
+use crate::audit::chain::{Batch, Chain};
 use crate::audit::deliver::{self, Missed, missed};
 use crate::audit::event::{self, Event};
 use crate::audit::line::{Writer, sha256};
@@ -40,10 +40,10 @@ enum Place {
 /// The sink as it is for this profile.
 pub struct Sink {
     place: Place,
-    profiles: Vec<String>,
-    projects: Option<Vec<String>>,
+    pub(super) profiles: Vec<String>,
+    pub(super) projects: Option<Vec<String>>,
     /// Whether this profile's records go there.
-    ours: bool,
+    pub(super) ours: bool,
 }
 
 fn names(value: &Value) -> Option<Vec<String>> {
@@ -56,7 +56,7 @@ pub fn of(call: &Call) -> Result<Option<Sink>, Failure> {
     Ok(managed::current()?.and_then(|m| read(call, &m)))
 }
 
-fn read(call: &Call, managed: &Managed) -> Option<Sink> {
+pub(super) fn read(call: &Call, managed: &Managed) -> Option<Sink> {
     let profiles = names(managed.only("audit.profiles")).unwrap_or_default();
     Some(Sink {
         place: place(managed)?,
@@ -98,8 +98,13 @@ impl Place {
 }
 
 impl Sink {
+    /// Its kind and where it is, without its token.
+    pub(super) fn seen(&self) -> Value {
+        self.place.seen()
+    }
+
     /// The place, the profiles and the projects as one hash: with another of them the log is another.
-    fn print(&self) -> String {
+    fn fingerprint(&self) -> String {
         sha256(
             json!([self.place.seen(), self.profiles, self.projects])
                 .to_string()
@@ -108,7 +113,7 @@ impl Sink {
     }
 
     /// Whether some profile on this Mac is one it is for.
-    fn has_profile(&self, call: &Call) -> bool {
+    pub(super) fn has_profile(&self, call: &Call) -> bool {
         let root = crate::profile::context::path_of(call, "root");
         let all = Path::new(&root)
             .parent()
@@ -120,7 +125,7 @@ impl Sink {
     }
 }
 
-fn dir(call: &Call) -> PathBuf {
+pub(super) fn dir(call: &Call) -> PathBuf {
     event::folder(call).join("sink")
 }
 
@@ -135,7 +140,7 @@ pub fn may_stop(call: &Call) -> Result<(), Failure> {
     }
 }
 
-/// The scheduler's turn: sends what is due. It says nothing; `status` tells how it went.
+/// The scheduler's turn: sends what is due. It says nothing; `mesa audit status` tells how it went.
 pub fn tick(call: &Call) {
     if let Ok(Some(sink)) = of(call)
         && sink.ours
@@ -149,14 +154,14 @@ fn send(call: &Call, sink: &Sink) -> Option<()> {
     event::private_folder(&dir)?;
     let now = crate::shared::state::now_ms();
     if Chain::peek(&dir)
-        .is_some_and(|s| s.place == sink.print() && now < s.next && s.next - now <= HOUR)
+        .is_some_and(|s| s.place == sink.fingerprint() && now < s.next && s.next - now <= HOUR)
     {
         return None;
     }
     // Another tick that sends has it; this one has nothing to add.
     let lock = dir.join("lock");
     crate::shared::state::waited(&lock, 0, 0, || {
-        let mut chain = Chain::open(dir.clone(), &sink.print(), false).ok()?;
+        let mut chain = Chain::open(dir.clone(), &sink.fingerprint()).ok()?;
         let sent = run(call, sink, &mut chain, &dir);
         settle(call, &mut chain, sent);
         chain.save().ok()
@@ -186,7 +191,11 @@ fn run(call: &Call, sink: &Sink, chain: &mut Chain, dir: &Path) -> Result<bool, 
         .and_then(crate::shared::schema::iso_ms);
     let silent = sent.is_some_and(|at| crate::shared::state::now_ms() - at >= DAY);
     if entries.is_empty() && silent {
-        entries.extend(event::own("log.alive", None, json!({})));
+        entries.extend(
+            event::own("log.alive", None, json!({}))
+                .as_ref()
+                .and_then(event::entry),
+        );
     }
     while let Some(mut batch) = chain.batch(&writer, &mut entries) {
         if started.elapsed().as_secs() >= TICK_S {
@@ -300,108 +309,4 @@ pub fn keep_token(call: &Call, token: &str) -> Result<String, Failure> {
     };
     crate::shared::keychain::asked(crate::shared::keychain::set(SERVICE, &token_key, token))?;
     Ok(token_key)
-}
-
-/// `mesa audit status`: the sink, when it last got something, and what waits.
-pub fn status(call: &Call, config: &Value) -> Result<Value, Failure> {
-    let mut data =
-        json!({"sink": null, "managed": false, "lastSent": null, "pending": 0, "lastError": null});
-    let sink = match of(call) {
-        Ok(Some(sink)) => sink,
-        Ok(None) => return Ok(data),
-        // While the file is broken nobody knows where; nothing is sent.
-        Err(broken) => {
-            data["managed"] = json!(true);
-            data["lastError"] = json!(broken.message);
-            return Ok(data);
-        }
-    };
-    data["sink"] = sink.place.seen();
-    data["managed"] = json!(true);
-    data["profiles"] = json!(sink.profiles);
-    data["sends"] = json!(sink.ours);
-    data["profileHere"] = json!(sink.has_profile(call));
-    if !sink.ours {
-        return Ok(data);
-    }
-    let waiting = Waiting::of(call, config, &sink);
-    data["lastSent"] = json!(waiting.state.last_sent);
-    data["lastError"] = json!(waiting.state.last_error);
-    data["pending"] = json!(waiting.pending);
-    data["scheduler"] = json!(crate::automations::scheduler::installed(call)?);
-    Ok(data)
-}
-
-/// What has not been sent.
-struct Waiting {
-    state: State,
-    pending: usize,
-    /// When the oldest of it happened.
-    oldest: Option<i64>,
-}
-
-impl Waiting {
-    fn of(call: &Call, config: &Value, sink: &Sink) -> Waiting {
-        let dir = dir(call);
-        let known = Chain::written(&dir);
-        let scope = Scope {
-            projects: sink.projects.clone(),
-            known: &known,
-            fresh: false,
-        };
-        let entries = records::entries(call, config, &scope);
-        Waiting {
-            state: Chain::peek(&dir).unwrap_or_default(),
-            pending: entries.len(),
-            oldest: entries
-                .first()
-                .and_then(|e| crate::shared::schema::iso_ms(&e.at)),
-        }
-    }
-}
-
-/// What `mesa doctor` warns of: no profile here is one it is for, no scheduler, or records that have
-/// waited more than a day.
-pub fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
-    let Some(sink) = read(call, managed) else {
-        return Vec::new();
-    };
-    if !sink.has_profile(call) {
-        let names = sink.profiles.join(", ");
-        return vec![format!(
-            "the audit sink is for the profile {names}, and this Mac has none"
-        )];
-    }
-    if !sink.ours {
-        return Vec::new();
-    }
-    let mut said = Vec::new();
-    if crate::automations::scheduler::installed(call).is_ok_and(|on| !on) {
-        said.push(
-            "audit.sink: nothing is sent until the scheduler is on: mesa automations install"
-                .to_owned(),
-        );
-    }
-    let Ok(config) = crate::profile::config::opened(call) else {
-        return said;
-    };
-    let waiting = Waiting::of(call, &config, &sink);
-    let sent = waiting
-        .state
-        .last_sent
-        .as_deref()
-        .and_then(crate::shared::schema::iso_ms);
-    let since = waiting.oldest.max(sent);
-    if since.is_some_and(|at| crate::shared::state::now_ms() - at > DAY) && waiting.pending > 0 {
-        let why = waiting
-            .state
-            .last_error
-            .map(|why| format!(": {why}"))
-            .unwrap_or_default();
-        said.push(format!(
-            "audit.sink: {} records have waited more than a day{why}",
-            waiting.pending
-        ));
-    }
-    said
 }

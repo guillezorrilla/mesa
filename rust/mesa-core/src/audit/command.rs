@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::audit::{export, sink};
+use crate::audit::{export, sink, status};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -29,8 +29,8 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             (json!({"kept": name}), text)
         }
         _ => {
-            let data = sink::status(call, &config)?;
-            let text = said(&data);
+            let data = status::status(call, &config)?;
+            let text = described(&data);
             (data, text)
         }
     };
@@ -56,7 +56,7 @@ fn given() -> Result<String, Failure> {
     }
 }
 
-fn said(status: &Value) -> String {
+fn described(status: &Value) -> String {
     if status["managed"] != true {
         return "no company collects this Mac's records; mesa audit export writes them to a folder"
             .into();

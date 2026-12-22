@@ -195,7 +195,7 @@ pub(super) fn entries(call: &Call) -> Vec<Entry> {
     parsed(&text).filter_map(|e| entry(&e)).collect()
 }
 
-fn entry(event: &Value) -> Option<Entry> {
+pub(super) fn entry(event: &Value) -> Option<Entry> {
     let text = |key: &str| event[key].as_str().map(str::to_owned);
     let mut data = event["data"].as_object().cloned().unwrap_or_default();
     for key in ["org", "person"] {
@@ -219,18 +219,12 @@ fn entry(event: &Value) -> Option<Entry> {
     })
 }
 
-/// An event the log writes of itself, without the file: its first line and its sign of life.
-pub(super) fn own(action: &'static str, reason: Option<&str>, data: Value) -> Option<Entry> {
+/// An event the log writes of itself, as one is kept, without the file: its first line and its sign
+/// of life.
+pub(super) fn own(action: &'static str, reason: Option<&str>, data: Value) -> Option<Value> {
     let now = crate::shared::state::now_ms();
-    Some(Entry {
-        id: crate::receipts::write::ulid(now)?,
-        kind: "event",
-        at: crate::shared::state::iso(now),
-        project: None,
-        action: action.to_owned(),
-        target: None,
-        result: "ok",
-        reason: reason.map(str::to_owned),
-        data: data.as_object().cloned().unwrap_or_default(),
-    })
+    Some(
+        json!({"id": crate::receipts::write::ulid(now)?, "at": crate::shared::state::iso(now),
+        "action": action, "result": "ok", "reason": reason, "data": data}),
+    )
 }

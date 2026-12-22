@@ -143,6 +143,7 @@ fn an_export_that_was_cut_off_repeats_no_line_and_loses_none() {
         "day": day, "offset": 0, "text": text});
     state["seq"] = json!(0);
     state["hash"] = json!("");
+    state["opening"] = Value::Null;
     for part in [0, 40, text.len() / 2, text.len() - 1, text.len()] {
         std::fs::write(&file, &text[..part]).unwrap();
         std::fs::write(kept.join("batch.json"), batch.to_string()).unwrap();
@@ -158,17 +159,12 @@ fn an_export_that_was_cut_off_repeats_no_line_and_loses_none() {
 }
 
 #[test]
-fn an_emptied_folder_or_a_lost_place_starts_a_log_that_says_so() {
+fn files_moved_away_are_not_made_again_and_a_lost_place_starts_a_log_that_says_so() {
     let live = Live::new();
     records(&live, "default", 'p');
-    let first = export(&live, "default");
-    let before = lines(&exported(&live));
+    export(&live, "default");
     std::fs::remove_dir_all(live.root.join("out")).unwrap();
-    assert_eq!(export(&live, "default")["written"], first["written"]);
-    let after = lines(&exported(&live));
-    assert_eq!(after[0]["reason"], "files_gone");
-    assert_eq!(after[0]["data"]["before"]["log"], before[0]["log"]);
-    assert_eq!(after[0]["data"]["before"]["seq"], before.len());
+    assert_eq!(export(&live, "default")["written"], 0);
     let kept = std::fs::read_dir(live.home.join(".mesa/default/audit")).unwrap();
     for entry in kept.flatten() {
         let _ = std::fs::remove_file(entry.path().join("written"));
@@ -260,4 +256,75 @@ fn new_records_are_stamped_and_an_edited_stamp_blames_nobody_else() {
         live.json(&["receipts", "--json", "--limit", "1"], &[])["data"][0]["receipt"].clone();
     assert_eq!(kept["org"], "larkfield");
     assert!(kept.get("person").is_none(), "{kept}");
+}
+
+#[test]
+fn a_first_export_that_fails_goes_on_in_the_same_log() {
+    let live = Live::new();
+    records(&live, "default", 'p');
+    // A folder where today's file belongs: the batch is made and cannot be written.
+    let out = live.root.join("out");
+    let day = json!(live.json(
+        &[
+            "audit",
+            "export",
+            "--to",
+            live.root.join("probe").to_str().unwrap(),
+            "--json"
+        ],
+        &[]
+    ));
+    assert_eq!(day["ok"], true);
+    let probe = std::fs::read_dir(live.root.join("probe")).unwrap();
+    let name = probe.flatten().next().unwrap().file_name();
+    std::fs::create_dir_all(out.join(&name)).unwrap();
+    let args = ["audit", "export", "--to", out.to_str().unwrap(), "--json"];
+    assert_eq!(live.said(&args, "", &[])["ok"], false);
+    std::fs::remove_dir(out.join(&name)).unwrap();
+    export(&live, "default");
+    let all = lines(&exported(&live));
+    assert_eq!(all[0]["action"], "log.started");
+    assert_eq!(all[0]["reason"], "new");
+    assert_eq!(all.iter().filter(|l| l["seq"] == 1).count(), 1);
+}
+
+#[test]
+fn a_session_and_a_usage_reading_keep_whom_they_were_made_for() {
+    let live = common::bots::with_claude();
+    let before = live.json(&["open", "lantern-cove", "--json"], &[]);
+    assert!(!before.to_string().contains("\"person\""), "{before}");
+    let of = |person: &str| json!({"org": {"id": "larkfield", "person": person}});
+    live.managed(of("ada@larkfield.example"));
+    let opened = live.json(&["open", "lantern-cove", "--json"], &[]);
+    let id = opened["data"]["session"]["id"]
+        .as_str()
+        .or(opened["data"]["id"].as_str())
+        .unwrap()
+        .to_owned();
+    let said = |line: u32| {
+        json!({"type": "assistant", "sessionId": "tide", "timestamp": "2026-01-01T10:30:00.000Z",
+            "requestId": format!("r{line}"),
+            "message": {"id": format!("m{line}"), "role": "assistant", "model": "claude-opus-5-6",
+                "usage": {"input_tokens": 7, "output_tokens": 3}}})
+    };
+    live.session("ab12cd34", json!({"agentSessionId": "tide"}));
+    let transcript = ".claude/projects/-lantern/tide.jsonl";
+    live.write(transcript, &format!("{}\n", said(1)));
+    let people = |live: &Live| -> Vec<Value> {
+        let rows = live.json(&["usage", "--json"], &[])["data"]["rows"].clone();
+        let rows = rows.as_array().unwrap().iter();
+        rows.map(|r| r["person"].clone()).collect()
+    };
+    assert_eq!(people(&live), ["ada@larkfield.example"]);
+    // Someone else has the Mac later: what was read before stays hers.
+    live.managed(of("ivo@larkfield.example"));
+    live.write(transcript, &format!("{}\n{}\n", said(1), said(2)));
+    let mut now = people(&live);
+    now.sort_by_key(Value::to_string);
+    assert_eq!(now, ["ada@larkfield.example", "ivo@larkfield.example"]);
+    let shown = live.json(&["show", &id, "--json"], &[]).to_string();
+    assert!(
+        shown.contains("ada@larkfield.example") && !shown.contains("ivo@"),
+        "{shown}"
+    );
 }

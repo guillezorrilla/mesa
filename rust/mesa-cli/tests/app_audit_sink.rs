@@ -284,6 +284,8 @@ fn a_server_gets_each_line_once_however_often_it_fails() {
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), all.len());
+    // It says it is new, though its first try found no token.
+    assert_eq!(all[0]["action"], "log.started");
     let failing = all.iter().find(|l| l["action"] == "log.failing").unwrap();
     assert_eq!(failing["reason"], "no_token");
     assert!(actions(&all).contains(&"log.caught_up"));

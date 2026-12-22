@@ -29,6 +29,9 @@ pub struct State {
     pub hash: String,
     /// Where it goes and what of, as a hash: another place or choice is another log.
     pub place: String,
+    /// The event that opens the log, until it arrived.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    opening: Option<Value>,
     pub started: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_sent: Option<String>,
@@ -59,11 +62,9 @@ pub struct Chain {
     dir: PathBuf,
     pub state: State,
     known: HashSet<[u8; 8]>,
-    /// The event that opens the log, until it is in a batch.
-    opening: Option<Entry>,
 }
 
-fn print(id: &str) -> [u8; 8] {
+fn fingerprint(id: &str) -> [u8; 8] {
     let mut out = [0; 8];
     out.copy_from_slice(&Sha256::digest(id.as_bytes())[..8]);
     out
@@ -75,30 +76,31 @@ fn unwritable(path: &Path) -> Failure {
 
 impl Chain {
     /// The log kept in `dir` for `place`. One for another place ends: a new log starts, and says
-    /// which it follows. What was written there stays known unless `afresh`.
-    pub fn open(dir: PathBuf, place: &str, afresh: bool) -> Result<Chain, Failure> {
+    /// which it follows. What was written there stays known.
+    pub fn open(dir: PathBuf, place: &str) -> Result<Chain, Failure> {
         event::private_folder(&dir).ok_or_else(|| unwritable(&dir))?;
         let read = std::fs::read(dir.join("state.json")).ok();
         let before: Option<State> = read.as_deref().and_then(|b| serde_json::from_slice(b).ok());
         let seen = std::fs::read(dir.join("written")).ok();
         // A state without its list, or a list without its state, was not left so by Mesa.
-        let lost = read.is_some() != seen.is_some() || read.is_some() && before.is_none();
-        let known = seen.filter(|_| !afresh && !lost).unwrap_or_default();
+        let lost = match &seen {
+            Some(list) => before.is_none() && (read.is_some() || !list.is_empty()),
+            None => read.is_some(),
+        };
+        let known = seen.filter(|_| !lost).unwrap_or_default();
         let mut chain = Chain {
             known: known.as_chunks::<8>().0.iter().copied().collect(),
             state: before.clone().unwrap_or_default(),
-            opening: None,
             dir,
         };
         let goes_on = before
             .as_ref()
             .is_some_and(|s| s.place == place && !s.log.is_empty());
-        if goes_on && !afresh && !lost {
+        if goes_on && !lost {
             return Ok(chain);
         }
         let reason = match () {
             () if lost => "record_lost",
-            () if afresh => "files_gone",
             () if before.is_some() => "place_changed",
             () => "new",
         };
@@ -109,10 +111,10 @@ impl Chain {
         );
         let id = crate::shared::state::uuid()
             .ok_or_else(|| Failure::internal("no random bytes to read"))?;
-        chain.opening = event::own("log.started", Some(reason), json!({"before": data}));
         chain.state = State {
             log: id,
             place: place.to_owned(),
+            opening: event::own("log.started", Some(reason), json!({"before": data})),
             started: crate::shared::state::now_iso(),
             last_sent: ended.and_then(|s| s.last_sent),
             ..State::default()
@@ -122,6 +124,8 @@ impl Chain {
         let bytes: Vec<u8> = chain.known.iter().flatten().copied().collect();
         crate::shared::state::write_atomic(&list, &bytes, 0o600)
             .ok_or_else(|| unwritable(&list))?;
+        // Before any line: a run cut off in its first batch goes on with this log.
+        chain.save()?;
         Ok(chain)
     }
 
@@ -134,11 +138,11 @@ impl Chain {
     pub fn written(dir: &Path) -> impl Fn(&str) -> bool {
         let bytes = std::fs::read(dir.join("written")).unwrap_or_default();
         let known: HashSet<[u8; 8]> = bytes.as_chunks::<8>().0.iter().copied().collect();
-        move |id| known.contains(&print(id))
+        move |id| known.contains(&fingerprint(id))
     }
 
     pub fn knows(&self, id: &str) -> bool {
-        self.known.contains(&print(id))
+        self.known.contains(&fingerprint(id))
     }
 
     pub fn save(&self) -> Result<(), Failure> {
@@ -166,7 +170,8 @@ impl Chain {
         let (mut seq, mut hash) = (self.state.seq, self.state.hash.clone());
         let (mut text, mut ids) = (String::new(), Vec::new());
         let mut taken = 0;
-        for entry in self.opening.iter().chain(entries.iter()) {
+        let opening = self.state.opening.as_ref().and_then(event::entry);
+        for entry in opening.iter().chain(entries.iter()) {
             if ids.len() == LINES || text.len() > BYTES {
                 break;
             }
@@ -178,7 +183,7 @@ impl Chain {
             ids.push(entry.id.clone());
             taken += 1;
         }
-        entries.drain(..taken - usize::from(self.opening.is_some() && taken > 0));
+        entries.drain(..taken - usize::from(opening.is_some() && taken > 0));
         (!ids.is_empty()).then(|| Batch {
             log: self.state.log.clone(),
             first: self.state.seq + 1,
@@ -194,15 +199,16 @@ impl Chain {
     /// `batch` arrived: its lines are known, the next follows them.
     pub fn done(&mut self, batch: &Batch) -> Result<(), Failure> {
         let list = self.dir.join("written");
-        let new: Vec<u8> = batch.ids.iter().flat_map(|id| print(id)).collect();
+        let new: Vec<u8> = batch.ids.iter().flat_map(|id| fingerprint(id)).collect();
         // First the list: cut off here, the batch is sent again, not lost.
         std::fs::OpenOptions::new()
             .append(true)
             .open(&list)
             .and_then(|mut out| out.write_all(&new))
             .map_err(|_| unwritable(&list))?;
-        self.known.extend(batch.ids.iter().map(|id| print(id)));
-        self.opening = None;
+        self.known
+            .extend(batch.ids.iter().map(|id| fingerprint(id)));
+        self.state.opening = None;
         self.state.seq = batch.last;
         self.state.hash.clone_from(&batch.hash);
         self.state.last_sent = Some(crate::shared::state::now_iso());

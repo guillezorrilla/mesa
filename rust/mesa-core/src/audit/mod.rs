@@ -12,4 +12,5 @@ mod line;
 mod records;
 mod reduce;
 pub mod sink;
+pub mod status;
 pub mod who;

@@ -54,6 +54,8 @@ fn short(bytes: &[u8]) -> String {
 /// A record that could not be read, said once for each state it is in.
 fn unreadable(id: String, target: &str) -> Entry {
     let mut entry = event::own("log.unreadable", Some("unreadable"), json!({}))
+        .as_ref()
+        .and_then(event::entry)
         // INFALLIBLE: a ULID only needs /dev/urandom.
         .expect("a ULID");
     entry.id = id;

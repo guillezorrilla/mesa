@@ -104,6 +104,6 @@ fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
             "this version makes no share at all, as it cannot seal one for the company alone";
         said.push(format!("sharing.audience: {what}"));
     }
-    said.extend(crate::audit::sink::warnings(call, managed));
+    said.extend(crate::audit::status::warnings(call, managed));
     said
 }

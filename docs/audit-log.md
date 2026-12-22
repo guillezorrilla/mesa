@@ -2,7 +2,7 @@
 
 What a company can collect of the work done in Mesa: one JSON object a line, for each kept Receipt, each session's start and end, each usage reading and each event. The decision and its reasons are in [ADR-0044](adr/0044-audit-log-lines-chained-by-hash.md).
 
-- `mesa audit export --to <dir> --json` appends what is new to `<dir>/audit-YYYY-MM-DD.jsonl` and prints `{written, cursor}`. Anyone can, for any profile, with or without a managed config. Each folder has a log of its own. In a folder whose files are gone everything is written again, as a new log.
+- `mesa audit export --to <dir> --json` appends what is new to `<dir>/audit-YYYY-MM-DD.jsonl` and prints `{written, cursor}`. Anyone can, for any profile, with or without a managed config. Each folder has a log of its own. What was written stays written: files that were moved away are not made again, and another folder gets everything.
 - With `audit.sink` in the [managed config](spikes/managed-config.md), the scheduler sends the same lines each hour, from the profiles in `audit.profiles` and no other. `mesa audit status --json` prints `{sink, managed, lastSent, pending, lastError}`, with `profiles`, `sends` (whether this profile is one of them), `profileHere` (whether any profile on this Mac is) and `scheduler`.
 
 ## A line
@@ -43,7 +43,7 @@ A Receipt that is changed after its line was written gives another line with the
 
 ### `session`
 
-`session.started` and `session.ended`, with the session's id as `target`. `data` has `type`, `agent`, `model`, `mode`, `effort`, `permissionMode`, `view`, `parent`, `checkout` (the home folder as `~`), `branch`, `started`, `ended`, `org` and `person`. Its name and its goal are not there. A branch's name is: a person or an agent chose it.
+`session.started` and `session.ended`, with the session's id as `target`. `data` has `type`, `agent`, `model`, `mode`, `effort`, `permissionMode`, `view`, `parent`, `checkout` (the home folder as `~`), `branch`, `started`, `ended`, `org` and `person`. Its name and its goal are not there. The branch's name and the checkout's path are: a person or an agent chose them, and a branch made from a ticket is named after its title.
 
 ### `usage`
 
@@ -53,11 +53,11 @@ A Receipt that is changed after its line was written gives another line with the
 
 | Action | When |
 | --- | --- |
-| `log.started` | The first line of each log. `reason` is `new`, `place_changed` (another sink, profile or project list), `files_gone` (a folder someone emptied) or `record_lost` (Mesa's own record of what it wrote is gone or does not read). `data.before` is the `log`, `seq` and `hash` of the last line of the log it follows, when that is known |
+| `log.started` | The first line of each log. `reason` is `new`, `place_changed` (another sink, profile or project list) or `record_lost` (Mesa's own record of what it wrote is gone or does not read). `data.before` is the `log`, `seq` and `hash` of the last line of the log it follows, when that is known |
 | `log.alive` | Once a day when there was nothing else to send, so that a silence means something |
 | `log.failing`, `log.caught_up` | Sending stopped working, with a code as its `reason`; it works again |
 | `log.unreadable` | A record that does not read, so that spoiling a file is seen |
-| `log.dropped` | More events waited than are kept; `data.events` is how many went |
+| `log.dropped` | The file of events on the Mac grew too large and its older half went; `data.events` is how many, those sent before among them |
 | `config.*`, `agent.refused`, `action.refused`, `library.*`, `share.*`, `signin.*` | Reserved for what the managed config, the Company library, sharing and sign-in write. `ACTIONS` in `rust/mesa-core/src/audit/event.rs` is the list |
 
 ## What is never in a line
