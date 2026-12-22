@@ -221,6 +221,21 @@ test('Edit bot saves what changed once, marks what waits, and asks for a yes bef
   expect(byTestId('edit-bot-dialog')).toHaveLength(0);
 });
 
+test('Read only says that the bot answers without a yes', async () => {
+  const { byTestId } = await show([scout], [home], {
+    'bots set': () =>
+      envelope({
+        changes: [{ key: 'permissionMode', applies: 'next-session' }],
+        widens: ['permissionMode'],
+      }),
+  });
+  await press(named('More actions for Scout'), 'Enter');
+  await click(button('Edit bot'));
+  await click(button('Read only'));
+  await settled();
+  expect(byTestId('bot-widens')[0]?.textContent).toContain('Scout will answer without asking you');
+});
+
 test('a change the CLI refuses says why and cannot be saved', async () => {
   const { byTestId } = await show([scout], [], {
     'bots set': () => failure('there is a bot named tide already'),

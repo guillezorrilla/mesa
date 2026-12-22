@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::permission_modes::{AUTO_REVIEW, DEFAULT_BOT_MODE};
+use crate::agents::permission_modes::{AUTO_REVIEW, DEFAULT_BOT_MODE, READ};
 use crate::bots::crew::Crew;
 use crate::bots::{home, store};
 use crate::cli::dispatch::Call;
@@ -214,6 +214,10 @@ fn mode_word(record: &Value, mode: &str) -> Option<&'static str> {
     use crate::agents::permission_modes::bot_mode;
     let reviewed = |name: &str| bot_mode(name).is_some_and(|m| m.codex_reviewer == AUTO_REVIEW);
     let had = record["permissionMode"].as_str().unwrap_or_default();
+    // What a session that only reads may run and may not is set when it starts.
+    if [had, mode].contains(&READ) {
+        return None;
+    }
     let mode = bot_mode(mode).filter(|_| record["view"] == "structured")?;
     match record["agent"].as_str() {
         Some("claude") => Some(mode.claude),

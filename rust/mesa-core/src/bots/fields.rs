@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::agents::permission_modes::{BOT_MODE_NAMES, DEFAULT_BOT_MODE, rank};
+use crate::agents::permission_modes::{BOT_MODE_NAMES, DEFAULT_BOT_MODE, READ, rank};
 use crate::bots::worktree::BRANCH_PREFIX;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -220,7 +220,8 @@ pub(crate) fn widened(was: &Value, next: &Value) -> Vec<&'static str> {
     let mut widened = Vec::new();
     if let Some(chosen) = was["permissionMode"].as_str() {
         let now = next["permissionMode"].as_str().unwrap_or(DEFAULT_BOT_MODE);
-        if rank(now) > rank(chosen) {
+        // `edits` still asks before it answers in Slack, and `read` does not.
+        if rank(now) > rank(chosen) || now == READ && chosen == "edits" {
             widened.push("permissionMode");
         }
     }
