@@ -348,9 +348,13 @@ fn folders(dir: &Path, mode: u32) -> std::io::Result<()> {
     own()
 }
 
-/// `dir` gone, its read-only folders too; one that is not there is no failure.
+/// `dir` gone, its read-only folders too; one that is not there is no failure. Of a link in its place
+/// only the link goes, so nothing is written through it after.
 pub(crate) fn remove(dir: &Path) -> Result<(), Failure> {
-    if !dir.is_dir() || dir.is_symlink() {
+    if dir.is_symlink() {
+        return std::fs::remove_file(dir).map_err(|e| failed(&e, "unlink", dir));
+    }
+    if !dir.is_dir() {
         return Ok(());
     }
     folders(dir, 0o755)

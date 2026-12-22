@@ -274,6 +274,19 @@ fn a_file_of_the_own_copy_is_saved_and_used() {
         assert_eq!(save(file, text)["ok"], false, "{file}");
     }
     assert!(company.says().contains("Add 0.6 m."));
+    // A link in place of a folder of the copy is not read, and not written through.
+    let path = std::path::PathBuf::from(row()["path"].as_str().unwrap());
+    let aside = company.live.root.join("aside");
+    std::fs::create_dir_all(&aside).unwrap();
+    std::fs::write(aside.join("SKILL.md"), skill("Theirs.")).unwrap();
+    let used = path.with_file_name("used");
+    std::fs::rename(&used, path.with_file_name("was")).unwrap();
+    std::os::unix::fs::symlink(&aside, &used).unwrap();
+    assert_eq!(save("SKILL.md", &skill("Add 0.7 m."))["ok"], false);
+    company.mesa(&["library", "change", "tide-check"]);
+    assert!(!used.is_symlink() && company.says().contains("Add 0.6 m."));
+    let theirs = std::fs::read_to_string(aside.join("SKILL.md")).unwrap();
+    assert!(theirs.contains("Theirs."), "{theirs}");
     company.refuses(&["library", "change", "tide-check", "--text", "x"]);
     company.refuses(&["library", "change", "tide-check", "--file", "SKILL.md"]);
 }

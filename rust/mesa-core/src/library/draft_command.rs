@@ -161,6 +161,8 @@ pub fn change(call: &Call) -> Said {
         let mut mine = match (from, older, &old) {
             (Some(dir), ..) => folder::read(std::path::Path::new(dir))?,
             (_, Some(number), _) => draft::earlier(&repo, &state, number, name)?,
+            // A save starts from what is in use, which is what its person sees in the editor.
+            (_, _, Some(_)) if edit.is_some() => folder::read(&drafts.in_use(name))?,
             (_, _, Some(_)) => folder::read(&drafts.text(name))?,
             _ => shared.clone(),
         };
@@ -170,13 +172,13 @@ pub fn change(call: &Call) -> Said {
                 .ok_or_else(|| Failure::new("not_found", format!("{name} has no file {path}")))?;
             file.bytes = text.as_bytes().to_vec();
         }
-        if let Some(seen) = call.values.value("seen") {
-            if beside(&repo, &shared, name, &mine).map(|b| b.id).as_deref() != Some(seen) {
+        if let Some(seen) = call.values.value("seen")
+            && beside(&repo, &shared, name, &mine).map(|b| b.id).as_deref() != Some(seen)
+        {
                 let message = format!(
                     "your copy of {name}, or the library, changed since you read it; read it again with mesa library diff {name} --to-use"
-                );
-                return Err(Failure::usage(message));
-            }
+            );
+            return Err(Failure::usage(message));
         }
         holds(&repo, &state, name, &mine)?;
         let draft = Draft {
@@ -201,7 +203,7 @@ pub fn change(call: &Call) -> Said {
         crate::library::news::drafted(call, name);
     }
     let used = if !person {
-        "It is not in use until this Mac's person says so, with mesa library change."
+        "It is not in use until this Mac's person has read it and says so: mesa library diff --to-use, then mesa library change."
     } else if off {
         "The Skill is switched off on this Mac, your copy too."
     } else {
