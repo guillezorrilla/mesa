@@ -102,7 +102,7 @@ Recover a worker by what you see. Silent 15 minutes (its idle news comes alone):
 
 End your turn. A worker's `done` report settles its task `succeeded` and readies the tasks that waited on it; `failed` fails it with the report's text. On each report, run `mesa worker <project> --ready` once: it starts what became ready (at most `--max`, default 4) and exits 1 when any start failed. `mesa tasks show <id>` names the dep holding a pending task and lists each earlier attempt; `mesa tasks cancel <id>` drops one not started.
 
-Send a fix to the worker that made the change with `mesa worker --follow <worker> "<what to fix>"`, not to a new worker: it reaches the worker in any state (typed, queued behind its turn, woken, or resumed in its worktree when it ended), as a new task its next report settles; `--interrupt` stops a working Structured worker's turn for it. Retry a failed task only after the cause changed (a fixed dependency, a clearer spec): `mesa tasks retry <id>`, then `mesa worker <project> --task <id> --reuse` to continue in the failed worker's worktree and branch, keeping its commits; without `--reuse` it starts fresh.
+Send a fix to the worker that made the change with `mesa worker --follow <worker> "<what to fix>"`, not to a new worker, unless the person gave the fix to you: it reaches the worker in any state (typed, queued behind its turn, woken, or resumed in its worktree when it ended), as a new task its next report settles; `--interrupt` stops a working Structured worker's turn for it. Retry a failed task only after the cause changed (a fixed dependency, a clearer spec): `mesa tasks retry <id>`, then `mesa worker <project> --task <id> --reuse` to continue in the failed worker's worktree and branch, keeping its commits; without `--reuse` it starts fresh.
 
 When a worker reports done, bring its committed branch into your checkout with `mesa merge <worker-id> --json` (`--into <session>` for another). It refuses while the worker is working or while either checkout has uncommitted changes. On a conflict it aborts the merge, leaves both checkouts as they were, exits 1 and returns `{merged: false, conflicts: [paths]}`: resolve it yourself or ask the worker to rebase, then merge again.
 
@@ -150,9 +150,9 @@ Adopt a Claude Code session started outside Mesa, so it can be messaged and resu
 mesa adopt 36c173f2-803e-4845-bd97-a032b37c6d6d --project lantern-cove
 ```
 
-### Bots
+### Bots and Slack
 
-A bot is a named agent the person keeps, with one chat, a purpose and a memory. Read [references/bots.md](references/bots.md) before you ask a bot, work as one, answer a Slack ask, or suggest or set one up. Only the person makes, changes or removes a bot.
+A bot is a named agent the person keeps. Read [references/bots.md](references/bots.md) before you ask a bot, work as one, suggest, set up or schedule one, read its goals, usage or reports, answer a Slack ask, or check or connect Slack. Only the person makes, changes or removes a bot or connects Slack, and never ask for a Slack token in a chat.
 
 ## An advisor
 

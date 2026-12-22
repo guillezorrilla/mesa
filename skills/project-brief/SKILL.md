@@ -1,6 +1,6 @@
 ---
 name: project-brief
-description: Describes a registered Mesa project from its README, mesa.yaml and twenty recent commits, for its hub note in the vault. Use when asked to write or refresh a project brief, with `mesa run project-brief`.
+description: Describes a registered Mesa project from its README, mesa.yaml and twenty recent commits, for its Project hub in the vault. Use when asked for a project brief, with `mesa run project-brief`.
 allowed-tools: Read, Bash(git log:*)
 ---
 
