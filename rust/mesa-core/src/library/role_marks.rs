@@ -3,9 +3,11 @@
 //! the first version, holds no file, and its message is the whole new list of people, so it can
 //! change nothing but roles:
 //!
-//!     after <the mark before it, or the first version>
-//!     at <the newest version when it was made> <its commit>
-//!     <the list of people>
+//! ```text
+//! after <the mark before it, or the first version>
+//! at <the newest version when it was made> <its commit>
+//! <the list of people>
+//! ```
 
 use crate::library::mark::Mark;
 use crate::library::people::{self, Person};
