@@ -18,9 +18,9 @@ use crate::library::proposal::Proposal;
 use crate::library::repo::Entry;
 use crate::library::roles::{self, Right, Role};
 use crate::library::staff::Said;
+use crate::library::way::Way;
 
 pub fn propose(call: &Call) -> Said {
-    let place = Place::here(call);
     // The newest version first, as the change is one to that.
     crate::library::take::take(call)?;
     let desk = Desk::open(call)?;
@@ -28,6 +28,9 @@ pub fn propose(call: &Call) -> Said {
     // One commit from here on, whatever another process brings.
     let parent = desk.repo.main().ok_or_else(unwritten)?;
     let own = OwnCopy::found(call, &desk.repo, &desk.state, &parent)?;
+    if desk.state.way == Way::PullRequests {
+        return pull_request(call, &desk, &own, &parent);
+    }
     let me = desk.signer()?;
     if !me.may(Right::Propose) {
         return Err(Failure::usage(roles::refusal(Right::Propose)));
@@ -55,28 +58,52 @@ pub fn propose(call: &Call) -> Said {
         return Err(unwritten());
     }
     let (number, url) = sent(&desk, name, &commit, &message)?;
-    let was = own.draft.sent;
+    let open = kept(call, &desk, &own, number)?;
+    let who = approvers.join(" or ");
+    let text = format!("sent as proposal {number}. {who} can approve it.{open}");
+    let data = json!({"name": name, "number": number, "url": url, "commit": commit, "approvers": approvers});
+    Ok((data, text))
+}
+
+/// The same as a pull request, which the host's own rules approve: no key, touch or role.
+fn pull_request(call: &Call, desk: &Desk, own: &OwnCopy, parent: &str) -> Said {
+    let name = &own.draft.name;
+    let message = words(call, name)?;
+    checked(call, desk, own, &message)?;
+    let main = desk.repo.sure_tree(parent).map_err(Failure::internal)?;
+    let after = replaced(desk, own, &main)?;
+    let made = desk.repo.tree_of(&after);
+    let made = made.and_then(|tree| desk.repo.commit(&tree, Some(parent), &message, &desk.me));
+    let commit = made.ok_or_else(|| Failure::internal("git could not write your change"))?;
+    let (number, _) = sent(desk, name, &commit, &message)?;
+    let open = kept(call, desk, own, number)?;
+    let url = desk.at.pull_page(number);
+    let text = format!(
+        "opened pull request {number}: {url}\nIt is approved and merged there, and then reaches every Mac by itself.{open}"
+    );
+    let data = json!({"name": name, "number": number, "url": url, "commit": commit});
+    Ok((data, text))
+}
+
+/// The proposal `number` kept as what `own` was sent as, in place of an older one, which it stands for.
+fn kept(call: &Call, desk: &Desk, own: &OwnCopy, number: u64) -> Result<String, Failure> {
+    let place = Place::here(call);
     place.alone(|| {
         let mut draft = own.draft.clone();
-        draft.sent = Some(number);
+        (draft.sent, draft.stands) = (Some(number), None);
         Drafts::of(&place, &desk.state).save(&draft)
     })??;
-    // The newer one stands for both.
-    let open = was.filter(|old| desk.at.close(*old).is_err());
-    let open = open.map_or(String::new(), |old| {
-        format!("\n! Your older proposal {old} is still open; close it on GitHub.")
-    });
-    let items = json!({"items": [format!("skills/{name}")]});
+    let items = json!({"items": [format!("skills/{}", own.draft.name)]});
     crate::library::audit::done(
         call,
         "library.proposed",
         &format!("proposal-{number}"),
         items,
     );
-    let who = approvers.join(" or ");
-    let text = format!("sent as proposal {number}. {who} can approve it.{open}");
-    let data = json!({"name": name, "number": number, "url": url, "commit": commit, "approvers": approvers});
-    Ok((data, text))
+    let open = own.draft.sent.filter(|old| desk.at.close(*old).is_err());
+    Ok(open.map_or(String::new(), |old| {
+        format!("\n! Your older proposal {old} is still open; close it on GitHub.")
+    }))
 }
 
 /// What the approver reads: one line, and why.
@@ -104,9 +131,14 @@ fn checked(call: &Call, desk: &Desk, own: &OwnCopy, message: &str) -> Result<(),
     let name = &own.draft.name;
     let version = desk.repo.tree(&desk.state.version.commit);
     if of_skill(name, &version.map_err(Failure::internal)?) != own.main {
-        let message = format!(
-            "a change to {name} was merged and waits for its approver's signature; send yours after that"
-        );
+        let message = match desk.state.way {
+            Way::Signed => format!(
+                "a change to {name} was merged and waits for its approver's signature; send yours after that"
+            ),
+            Way::PullRequests => format!(
+                "this Mac refused the newest version of the library, which has another {name}: see mesa library status, and mend it at GitHub first"
+            ),
+        };
         return Err(Failure::usage(message));
     }
     if own.behind {
@@ -150,7 +182,7 @@ fn replaced(desk: &Desk, own: &OwnCopy, main: &[Entry]) -> Result<Vec<Entry>, Fa
     let mut after: Vec<Entry> = main.to_vec();
     after.retain(|e| !own.main.contains(e));
     after.extend(own.mine.iter().cloned());
-    let files: Option<Vec<File>> = desk.repo.files(&after);
+    let files: Option<Vec<File>> = desk.repo.files(&desk.repo.held(after.clone()));
     let files = files.ok_or_else(|| Failure::internal("your change does not read"))?;
     match content::refusal(&files, &crate::library::take::shipped()?) {
         Some(why) => Err(Failure::usage(format!("a library cannot hold this: {why}"))),
@@ -207,7 +239,13 @@ fn sent(desk: &Desk, name: &str, commit: &str, message: &str) -> Result<(u64, St
     let to = format!("refs/heads/{branch}");
     desk.repo.send(url, commit, &to).map_err(unsent)?;
     let (title, why) = message.split_once("\n\n").unwrap_or((message, ""));
-    desk.at.propose(&branch, title, why).map_err(|refusal| {
+    let body = match desk.state.way {
+        Way::Signed => {
+            format!("{why}\n\nApprove this in Mesa: an approval on GitHub alone reaches no Mac.")
+        }
+        Way::PullRequests => why.to_owned(),
+    };
+    desk.at.propose(&branch, title, &body).map_err(|refusal| {
         desk.repo.unsend(url, &branch);
         unsent(failed(refusal).message)
     })

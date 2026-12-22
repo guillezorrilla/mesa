@@ -3,11 +3,13 @@
 
 use crate::cli::dispatch::Call;
 use crate::library::desk::Desk;
-use crate::library::draft::Drafts;
+use crate::library::draft::{Draft, Drafts};
+use crate::library::host_merges::Stands;
 use crate::library::news;
 use crate::library::own_key::OwnKey;
 use crate::library::place::{Place, State};
 use crate::library::review::Review;
+use crate::library::way::Way;
 
 pub fn look(call: &Call, state: &State) {
     let Ok(at) = crate::library::host::place(&state.url) else {
@@ -17,6 +19,10 @@ pub fn look(call: &Call, state: &State) {
     let drafts = Drafts::of(&place, state);
     for draft in drafts.all() {
         let Some(number) = draft.sent else { continue };
+        if state.way == Way::PullRequests {
+            stands(call, &at, (&drafts, draft), number);
+            continue;
+        }
         let Ok(pull) = at.pull(number) else { continue };
         if pull.open || pull.merged.is_some() {
             continue;
@@ -33,8 +39,35 @@ pub fn look(call: &Call, state: &State) {
         }
     }
     // Who has no key approves nothing.
-    if OwnKey::here(call).exists() {
+    if state.way == Way::Signed && OwnKey::here(call).exists() {
         let _ = approvals(call, state, &at);
+    }
+}
+
+/// How the pull request `number` of `draft` stands, kept with it, and told when it is news. One that is
+/// done with is no longer its.
+fn stands(
+    call: &Call,
+    at: &crate::library::host::Place,
+    (drafts, mut draft): (&Drafts, Draft),
+    number: u64,
+) {
+    let Ok(now) = at.stands(number) else { return };
+    if draft.stands == Some(now) {
+        return;
+    }
+    let done = matches!(now, Stands::Merged | Stands::Closed);
+    draft.stands = (!done).then_some(now);
+    draft.sent = (!done).then_some(number);
+    let saved = Place::here(call).alone(|| {
+        // It may have gone with the text it brought.
+        let same = drafts
+            .find(&draft.name)
+            .is_some_and(|d| d.sent == Some(number));
+        same && drafts.save(&draft).is_ok()
+    });
+    if saved.is_ok_and(|saved| saved) {
+        news::stands(call, (&draft.name, &at.pull_page(number)), now);
     }
 }
 

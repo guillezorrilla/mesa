@@ -6,9 +6,10 @@ use serde_json::{Value, json};
 use crate::audit::event::{Event, note};
 use crate::cli::dispatch::Call;
 use crate::library::people::Person;
-use crate::library::place::{Refused, State};
+use crate::library::place::{MERGED, Refused, State};
 use crate::library::repo::APPROVED;
 use crate::library::roles::Role;
+use crate::library::way::Way;
 
 pub fn done(call: &Call, action: &'static str, target: &str, data: Value) {
     let target = Some(target);
@@ -26,11 +27,15 @@ pub fn done(call: &Call, action: &'static str, target: &str, data: Value) {
 /// The version this Mac uses now, when a look brought one, and each mark refused since the last look.
 pub fn looked(call: &Call, state: &State, brought: bool, before: &[Refused]) {
     if brought {
+        let kind = match state.way {
+            Way::Signed => APPROVED,
+            Way::PullRequests => MERGED,
+        };
         let data = json!({"commit": state.version.commit});
         done(
             call,
             "library.version_used",
-            &format!("{APPROVED}{}", state.version.number),
+            &format!("{kind}{}", state.version.number),
             data,
         );
     }

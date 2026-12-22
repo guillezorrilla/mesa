@@ -134,6 +134,7 @@ pub fn change(call: &Call) -> Said {
             name: name.into(),
             used: person,
             sent: old.as_ref().and_then(|d| d.sent),
+            stands: old.as_ref().and_then(|d| d.stands),
         };
         if from.is_some() || older.is_some() || old.is_none() {
             drafts.put(&draft, &shared, &mine)?;
@@ -192,7 +193,8 @@ pub fn row(repo: &Repo, place: &Place, state: &State, draft: &Draft) -> Result<V
     let shared = draft::shared(repo, state, &draft.name)?;
     let drafts = Drafts::of(place, state);
     Ok(json!({
-        "name": draft.name, "used": draft.used, "sent": draft.sent,
+        "name": draft.name, "used": draft.used, "sent": draft.sent, "stands": draft.stands,
+        "url": draft.sent.and_then(|n| Some(crate::library::host::place(&state.url).ok()?.pull_page(n))),
         "behind": drafts.behind(&draft.name, &shared)?,
         "new": shared.is_empty(), "path": drafts.text(&draft.name),
     }))

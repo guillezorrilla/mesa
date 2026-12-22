@@ -9,13 +9,79 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::library::draft::Drafts;
 use crate::library::draft_command::row;
+use crate::library::host_merges::{Stands, approval};
+use crate::library::invitation::Invitation;
 use crate::library::place::{Place, State};
 use crate::library::take::take;
+use crate::library::way::Way;
 use crate::profile::context::person_only;
+
+/// What only a library with signed approvals has; the others go by the host's own people and reviews.
+const SIGNED: &[&str] = &[
+    "library people",
+    "library role",
+    "library confirm",
+    "library remove",
+    "library owner",
+    "library key",
+    "library accept-key",
+    "library proposals",
+    "library proposal",
+    "library approve",
+    "library send-back",
+];
+
+/// The library this profile is in, when the host merges its changes.
+fn merges(joined: Result<Option<State>, Failure>) -> Result<Option<State>, Failure> {
+    Ok(joined?.filter(|state| state.way == Way::PullRequests))
+}
+
+/// The link others join with. Who may open the repository is set at the host.
+fn invitation(state: &State) -> Result<(Value, String), Failure> {
+    let at = crate::library::host::place(&state.url).map_err(Failure::usage)?;
+    let invitation = Invitation {
+        url: state.url.clone(),
+        start: state.start.clone(),
+        name: state.name.clone(),
+        from: at.host.me().ok().map(|me| me.login),
+    };
+    let (link, access) = (invitation.link(), at.access_page());
+    let text = format!(
+        "{link}\nIt gives no access: whoever joins has to be let into the repository first, at {access}"
+    );
+    Ok((json!({"link": link, "access": access}), text))
+}
 
 pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::config::opened(call)?;
-    let (data, text) = match call.name.as_str() {
+    let name = call.name.as_str();
+    let joined = Place::here(call).joined();
+    if SIGNED.contains(&name)
+        && let Ok(Some(state)) = &joined
+    {
+        crate::library::way::signed_only(state)?;
+    }
+    let (data, text) = match name {
+        "library invite" if merges(joined)?.is_some() => {
+            person_only("Inviting someone to a company library")?;
+            let named = !call.arg("login").is_empty();
+            if named || ["role", "parts"].iter().any(|f| call.values.given(f)) {
+                return Err(Failure::usage(
+                    "access is given at the host here, so an invitation names nobody: mesa library invite",
+                ));
+            }
+            invitation(&Place::here(call).require()?)?
+        }
+        "library take-back" if merges(Place::here(call).joined())?.is_some() => {
+            let (skill, to) = (
+                call.arg("skill"),
+                call.values.value("to").unwrap_or_default(),
+            );
+            let message = format!(
+                "here the host approves each change, this one too: mesa library change {skill} --at {to}, and then mesa library propose"
+            );
+            return Err(Failure::usage(message));
+        }
         "library join" => {
             person_only("Joining a company library")?;
             crate::library::join::join(call, call.arg("invitation"))?
@@ -122,11 +188,23 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
         } else {
             "not in use"
         };
+        let stands = serde_json::from_value::<Stands>(d["stands"].clone()).ok();
+        let sent = stands.zip(d["url"].as_str());
+        let sent = sent.map(|(stands, url)| format!("; {url} {}", stands.words()));
         format!(
-            "  your copy of {}, {used}",
-            d["name"].as_str().unwrap_or_default()
+            "  your copy of {}, {used}{}",
+            d["name"].as_str().unwrap_or_default(),
+            sent.unwrap_or_default()
         )
     }));
+    if state.way == Way::PullRequests {
+        let url = v.url.iter().map(|url| format!(", {url}"));
+        let by = approval(v.approver.as_deref());
+        lines.insert(1, format!("  {by}{}", url.collect::<String>()));
+    }
+    if state.started && state.asks_approval == Some(false) {
+        lines.push(format!("! {}", crate::library::start::NO_APPROVAL));
+    }
     let refused = state.refused.iter();
     lines.extend(refused.map(|r| format!("! refused {}", r.words())));
     lines.extend(state.problem.iter().map(|p| format!("! not reached: {p}")));

@@ -353,29 +353,29 @@ Commands:
   audit export                               Append what is new in this profile's audit log to a folder, one JSON object a line: Receipts, session starts and ends, usage and events, never a prompt or a reply
   audit status                               Show where your company collects this profile's audit log, when it was last sent and how much waits
   audit key                                  Keep the token of your company's audit log server in the Keychain; it is asked for, or piped in
-  library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile
+  library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile
   library status                             Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
-  library take                               Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes
+  library take                               Look for a newer version now, and use it when it passes every check; the app does this every few minutes
   library skill <name>                       Turn a company Skill on or off for this profile on this Mac
   library change <skill>                     Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this
   library diff <skill>                       Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by
   library drop <skill>                       Give up your copy of a company Skill, and use the library's again
-  library propose <skill>                    Send your copy of a company Skill for someone else to approve, signed with one touch; a text with a key in it is refused
-  library proposals                          List the changes that wait for an approval: who signed each, their words, and whether you may approve it
-  library proposal <number>                  Show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
-  library approve <number>                   Approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
-  library send-back <number>                 Send a change back to its author with a sentence
-  library history [skill]                    List every version of the library, or of one Skill, with who wrote and who approved it, and each change of roles
-  library take-back <skill>                  Take a Skill back to an earlier approved version, alone and with one touch, on every Mac; without --seen it only shows the difference
-  library start <company>                    Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that
-  library people                             Show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
-  library invite <login>                     Add a GitHub account to the library and make the link they join with; they can read everything in it
-  library role <login> <role>                Change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything
-  library confirm <login>                    Say yes to someone whom another admin added or gave a role, after you compared the code of their key with them
-  library remove <login>                     Remove someone from the library and from its repository; what they approved before stays
-  library owner [login]                      Offer the ownership to an admin, or answer such an offer; the old owner becomes an admin
-  library key                                Show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
-  library accept-key <login>                 Put the key someone sent into the list of people, after you compared its code with them
+  library propose <skill>                    Send your copy of a company Skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused
+  library proposals                          With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it
+  library proposal <number>                  With signed approvals: show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
+  library approve <number>                   With signed approvals: approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
+  library send-back <number>                 With signed approvals: send a change back to its author with a sentence
+  library history [skill]                    List every version of the library, or of one Skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
+  library take-back <skill>                  With signed approvals, take a Skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
+  library start <company>                    Start a company library: a private repository on GitHub, where each change is a pull request and what is merged reaches every Mac; Mesa asks GitHub to require one approval and says so when it does not
+  library people                             With signed approvals: show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
+  library invite [login]                     The link others join with; with signed approvals, add a GitHub account to the library first and make the link for it
+  library role <login> <role>                With signed approvals: change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything
+  library confirm <login>                    With signed approvals: say yes to someone whom another admin added or gave a role, after you compared the code of their key with them
+  library remove <login>                     With signed approvals: remove someone from the library and from its repository; what they approved before stays
+  library owner [login]                      With signed approvals: offer the ownership to an admin, or answer such an offer; the old owner becomes an admin
+  library key                                With signed approvals: show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
+  library accept-key <login>                 With signed approvals: put the key someone sent into the list of people, after you compared its code with them
   library leave                              Leave the company library: its Skills go from every project of this profile
   share <session>                            Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
   share link <share>                         Print the link of a share this Mac made again

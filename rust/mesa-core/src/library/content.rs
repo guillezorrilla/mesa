@@ -53,7 +53,10 @@ fn check(files: &[File], shipped: &[String]) -> Result<(), String> {
         std::str::from_utf8(&file.bytes).map_err(|_| format!("{name} is not text"))
     };
     name(text("library.yaml")?)?;
-    crate::library::people::read(text("people")?)?;
+    // Only a library with signed approvals has it, in its first version, and no change of it passes.
+    if files.iter().any(|f| f.path == "people") {
+        crate::library::people::read(text("people")?)?;
+    }
     for skill in skills(files) {
         if shipped.contains(&skill) {
             return Err(format!("{skill} is the name of a Skill that Mesa ships"));
