@@ -26,9 +26,14 @@ pub struct Person {
 }
 
 impl Person {
+    /// What the role allows, whoever has to confirm it still.
+    pub fn role_may(&self, right: Right) -> bool {
+        roles::may(self.role, &self.parts, right)
+    }
+
     pub fn may(&self, right: Right) -> bool {
         let waits = matches!(right, Right::Approve(_) | Right::Settings | Right::Confirm);
-        roles::may(self.role, &self.parts, right) && !(waits && !self.unconfirmed.is_empty())
+        self.role_may(right) && !(waits && !self.unconfirmed.is_empty())
     }
 }
 
@@ -72,6 +77,30 @@ pub fn first(text: &str) -> Result<Vec<Person>, String> {
         )),
         None => Ok(all),
     }
+}
+
+/// The list that `read` reads as `people`.
+pub fn written(people: &[Person]) -> String {
+    let ids = |mark: &str, ids: &[String]| match ids {
+        [] => String::new(),
+        ids => format!("{mark}{}", ids.join(",")),
+    };
+    let line = |p: &Person| {
+        let part = match p.role {
+            Role::Admin if p.offered => ":owner".into(),
+            Role::Approver if p.parts.len() < PARTS.len() => {
+                let words: Vec<&str> = p.parts.iter().map(|part| part.word()).collect();
+                format!(":{}", words.join(","))
+            }
+            _ => String::new(),
+        };
+        let (role, waits, added) = (p.role.word(), &p.unconfirmed, &p.added);
+        let key = p.key.iter().map(|k| format!(" {}", k.text));
+        let (waits, added) = (ids("?", waits), ids("+", added));
+        let key: String = key.collect();
+        format!("{} {} {role}{part}{waits}{added}{key}\n", p.id, p.login)
+    };
+    people.iter().map(line).collect()
 }
 
 fn person(line: &str) -> Option<Person> {
@@ -154,6 +183,8 @@ pub(crate) mod tests {
         let waiting = read(&format!("{ada}8 bo approver:notes?9,5\n")).unwrap();
         assert_eq!(waiting[1].unconfirmed, ["9", "5"]);
         assert!(!waiting[1].may(Right::Approve(Part::Notes)) && waiting[1].may(Right::Propose));
+        let lines = format!("{ada}9 cy admin:owner+7\n8 bo approver:notes?9,5+9\n5 eve member\n");
+        assert_eq!(written(&read(&lines).unwrap()), lines);
         let both = read(&format!("{ada}8 bo member?9,5+9,5,4\n")).unwrap();
         assert_eq!(both[1].unconfirmed, ["9", "5"]);
         assert_eq!(both[1].added, ["9", "5", "4"]);

@@ -353,6 +353,15 @@ Commands:
   library status                             Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
   library take                               Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes
   library skill <name>                       Turn a company Skill on or off for this profile on this Mac
+  library start <company>                    Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that
+  library people                             Show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
+  library invite <login>                     Add a GitHub account to the library and make the link they join with; they can read everything in it
+  library role <login> <role>                Change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything
+  library confirm <login>                    Say yes to someone whom another admin added or gave a role, after you compared the code of their key with them
+  library remove <login>                     Remove someone from the library and from its repository; what they approved before stays
+  library owner [login]                      Offer the ownership to an admin, or answer such an offer; the old owner becomes an admin
+  library key                                Show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
+  library accept-key <login>                 Put the key someone sent into the list of people, after you compared its code with them
   library leave                              Leave the company library: its Skills go from every project of this profile
   share <session>                            Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
   share link <share>                         Print the link of a share this Mac made again

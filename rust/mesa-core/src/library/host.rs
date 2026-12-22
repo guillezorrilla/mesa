@@ -1,5 +1,7 @@
-//! The git host a Company library lives at: its address, and whose account this Mac is
-//! signed in to there.
+//! The git host a Company library lives at: its address, its API through the person's own sign-in, and
+//! the accounts there.
+
+use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Host {
@@ -37,13 +39,84 @@ pub fn place(url: &str) -> Result<Place, String> {
     }
 }
 
+/// An account at the host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Account {
+    /// Its lasting id.
+    pub id: String,
+    pub login: String,
+}
+
+/// Why the host did not do what it was asked.
+#[derive(Debug)]
+pub struct Refusal {
+    /// The HTTP status, when the host answered.
+    pub status: Option<u16>,
+    pub said: String,
+}
+
 impl Host {
-    /// The id of the account this Mac is signed in to; none when that cannot be told.
-    pub fn me(self) -> Option<String> {
+    /// What the host's API answers to `args`, `body` sent with it.
+    pub fn api(self, args: &[&str], body: Option<&Value>) -> Result<String, Refusal> {
         let Host::GitHub = self;
-        let ran = crate::shared::process::run("gh", &["api", "user", "--jq", ".id"], 10)?;
-        let id = ran.stdout.trim();
-        (ran.ok && !id.is_empty()).then(|| id.to_owned())
+        let input: &[&str] = if body.is_some() {
+            &["--input", "-"]
+        } else {
+            &[]
+        };
+        let args = [&["api"], args, input].concat();
+        let body = body.map(Value::to_string).unwrap_or_default();
+        let ran = crate::shared::process::run_input("gh", &args, 30, Some(body.as_bytes()));
+        let refusal = |said: &str| {
+            let said: String = crate::shared::untrusted::clean(said)
+                .chars()
+                .take(300)
+                .collect();
+            let status = said
+                .split_once("(HTTP ")
+                .and_then(|(_, s)| s.get(..3)?.parse().ok());
+            Refusal { status, said }
+        };
+        match ran {
+            None => Err(refusal("GitHub's gh tool did not answer")),
+            Some(ran) if ran.ok => Ok(ran.stdout),
+            Some(ran) => Err(refusal(ran.detail().unwrap_or_default())),
+        }
+    }
+
+    fn account(self, path: &str) -> Result<Account, Refusal> {
+        let text = self.api(&[path], None)?;
+        let read: Option<Value> = serde_json::from_str(&text).ok();
+        let read = read.and_then(|v| {
+            let id = v["id"].as_u64()?.to_string();
+            let login = v["login"].as_str()?.to_owned();
+            Some(Account { id, login })
+        });
+        let odd = || Refusal {
+            status: None,
+            said: "GitHub's answer does not read".into(),
+        };
+        read.ok_or_else(odd)
+    }
+
+    /// The account this Mac is signed in to.
+    pub fn me(self) -> Result<Account, Refusal> {
+        self.account("user")
+    }
+
+    /// The account with the name `login`.
+    pub fn named(self, login: &str) -> Result<Account, Refusal> {
+        let plain = login
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        if login.is_empty() || !plain {
+            let said = format!("{} is not a GitHub name", login.escape_debug());
+            return Err(Refusal {
+                status: Some(404),
+                said,
+            });
+        }
+        self.account(&format!("users/{login}"))
     }
 }
 

@@ -1,0 +1,383 @@
+//! `mesa library` for who runs one: starting it, its people and their keys, against fakes of GitHub's
+//! API, the Secure Enclave and ssh-keygen (tests/common/company.rs), and a git repository on this Mac.
+#![cfg(debug_assertions)]
+
+#[allow(dead_code)]
+mod common;
+
+use common::company::{Company, URL};
+use common::touch::Touch;
+use serde_json::{Value, json};
+
+const REPO: &str = "repos/lantern-cove/library";
+
+/// A company whose library this Mac is in as Cy, an admin, with Cy's key.
+fn at_cys() -> Company {
+    let company = Company::new();
+    company.join();
+    company.sits(9, "cy", &company.cy);
+    company.has_key(&company.cy);
+    company
+}
+
+/// The Mac of another of its people, who has `touch` for a key.
+fn at(company: &Company, id: u64, login: &str, touch: &Touch) {
+    company.sits(id, login, touch);
+    company.has_key(touch);
+}
+
+fn row(company: &Company, login: &str) -> Value {
+    let all = company.mesa(&["library", "people"]);
+    let all = all["people"].as_array().unwrap().clone();
+    all.into_iter().find(|p| p["login"] == login).unwrap()
+}
+
+/// The code of `touch`'s key, as its person reads it on their own Mac.
+fn code(company: &Company) -> String {
+    let said = company.mesa(&["library", "key"]);
+    said["code"].as_str().unwrap().to_owned()
+}
+
+fn sent(company: &Company, id: u64, touch: &Touch) {
+    let comment = json!({"id": id, "body": format!("mesa-library-key {}", touch.text())});
+    let path = format!("GET {REPO}/commits/{}/comments?per_page=100", company.start);
+    company.answers(&path, &format!("{comment}\n"));
+}
+
+#[test]
+fn an_admin_invites_and_someone_else_says_yes() {
+    let company = at_cys();
+    let eve = Touch::new();
+    company.sits(5, "eve", &eve);
+    company.has_key(&eve);
+    let eves = code(&company);
+    at(&company, 9, "cy", &company.cy);
+    company.asked();
+    let args = [
+        "library", "invite", "eve", "--role", "approver", "--parts", "skills",
+    ];
+    let said = company.mesa(&args);
+    assert_eq!(said["host"], json!({"set": true}));
+    let asked = company.asked();
+    assert!(
+        asked.contains(&format!(
+            "PUT {REPO}/collaborators/eve {{\"permission\":\"push\"}}"
+        )),
+        "{asked}"
+    );
+    let link = said["link"].as_str().unwrap();
+    let read = company.mesa(&["--profile", "default", "library", "join", link]);
+    assert_eq!(
+        (&read["from"], &read["owner"]),
+        (&json!("cy"), &json!("ada"))
+    );
+    let eve_row = row(&company, "eve");
+    assert_eq!(
+        (&eve_row["waits"], &eve_row["addedBy"]),
+        (&json!(["cy"]), &json!(["cy"]))
+    );
+    assert_eq!(
+        (&eve_row["role"], &eve_row["parts"]),
+        (&json!("approver"), &json!(["skills"]))
+    );
+    assert_eq!(eve_row["may"]["confirm"], false);
+    // Again, as when the first one ran out: no second change.
+    company.mesa(&args);
+    assert_eq!(company.mesa(&["library", "status"])["roles"], 1);
+    company.refuses(&["library", "invite", "eve"]);
+
+    // Her key, which only a code that she read out puts in.
+    sent(&company, 5, &eve);
+    assert_eq!(row(&company, "eve")["sentKey"], eves.as_str());
+    let why = company.refuses(&["library", "accept-key", "eve", "--code", "7Q2M-K9TX-4HWB"]);
+    assert!(why.contains("in person or by phone"), "{why}");
+    company.mesa(&["library", "accept-key", "eve", "--code", &eves]);
+    assert_eq!(row(&company, "eve")["key"], eves.as_str());
+
+    // Cy cannot confirm her, and Ada can, with the code.
+    let why = company.refuses(&["library", "confirm", "eve", "--code", &eves]);
+    assert!(why.contains("cannot confirm it"), "{why}");
+    at(&company, 7, "ada", &company.ada);
+    assert_eq!(row(&company, "eve")["may"]["confirm"], true);
+    company.refuses(&["library", "confirm", "eve"]);
+    company.mesa(&["library", "confirm", "eve", "--code", &eves]);
+    let eve_row = row(&company, "eve");
+    assert_eq!(
+        (&eve_row["waits"], &eve_row["addedBy"]),
+        (&json!([]), &json!(["cy"]))
+    );
+    assert_eq!(company.takes(1)["refused"], json!([]));
+}
+
+#[test]
+fn a_role_is_changed_by_who_may() {
+    let company = at_cys();
+    company.asked();
+    let said = company.mesa(&["library", "role", "bo", "admin"]);
+    let why = "cy made bo an admin, who approves nothing until someone else confirms it";
+    assert_eq!(said["told"], json!([why]));
+    assert!(
+        company
+            .asked()
+            .contains("collaborators/bo {\"permission\":\"admin\"}")
+    );
+    let why = company.refuses(&["library", "role", "bo", "member"]);
+    assert!(why.contains("only the owner may"), "{why}");
+    let why = company.refuses(&["library", "role", "cy", "member"]);
+    assert!(why.contains("their own role"), "{why}");
+    company.refuses(&["library", "role", "bo", "owner"]);
+    company.refuses(&["library", "role", "bo", "member", "--parts", "skills"]);
+    company.refuses(&["library", "role", "nobody", "member"]);
+
+    at(&company, 7, "ada", &company.ada);
+    company.mesa(&["library", "role", "bo", "member"]);
+    at(&company, 8, "bo", &company.bo);
+    let why = company.refuses(&["library", "invite", "bo", "--role", "admin"]);
+    assert!(why.contains("already"), "{why}");
+    let why = company.refuses(&["library", "remove", "cy"]);
+    assert!(why.contains("only the owner may"), "{why}");
+    let mine = row(&company, "cy");
+    let no = json!({"confirm": false, "change": false, "remove": false, "offer": false, "acceptKey": false});
+    assert_eq!(mine["may"], no);
+    // No session does any of it.
+    let window = [("MESA_SESSION_ID", "wo12rker")];
+    for args in [
+        &["library", "role", "bo", "admin"][..],
+        &["library", "key", "--new"],
+        &["library", "start", "x", "--name", "X"],
+    ] {
+        assert_eq!(company.live.run(args, "", &window).0, Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn someone_removed_is_kept_out_at_the_host_too() {
+    let company = at_cys();
+    let invitation = json!({"id": 8, "login": "bo", "invitation": 31, "expired": false});
+    company.answers(
+        &format!("GET {REPO}/invitations?per_page=100"),
+        &format!("{invitation}\n"),
+    );
+    company.asked();
+    let said = company.mesa(&["library", "remove", "bo"]);
+    assert_eq!(said["alsoClose"][0], "the GitHub account in lantern-cove");
+    let asked = company.asked();
+    assert!(
+        asked.contains(&format!("DELETE {REPO}/invitations/31")),
+        "{asked}"
+    );
+    assert!(
+        asked.contains(&format!("DELETE {REPO}/collaborators/bo")),
+        "{asked}"
+    );
+    company.refuses(&["library", "remove", "ada"]);
+
+    // What the host does not do is said, with who can.
+    company.answers("GET users/fay", "{\"id\": 4, \"login\": \"fay\"}");
+    company.answers(
+        &format!("PUT {REPO}/collaborators/fay"),
+        "!gh: Must have admin rights (HTTP 403)",
+    );
+    let admin = json!({"id": 7, "login": "ada", "admin": true, "push": true});
+    let stranger = json!({"id": 3, "login": "gil", "admin": false, "push": true});
+    let cy = json!({"id": 9, "login": "cy", "admin": false, "push": true});
+    company.answers(
+        &format!("GET {REPO}/collaborators?per_page=100"),
+        &format!("{admin}\n{stranger}\n{cy}\n"),
+    );
+    company.answers(&format!("GET {REPO}/invitations?per_page=100"), "");
+    let said = company.mesa(&["library", "invite", "fay"]);
+    assert_eq!(
+        (&said["host"]["set"], &said["host"]["who"]),
+        (&json!(false), &json!(["ada"]))
+    );
+    let all = company.mesa(&["library", "people"]);
+    let kinds: Vec<Value> = all["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| json!([d["login"], d["kind"]]))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            json!(["cy", "less"]),
+            json!(["fay", "none"]),
+            json!(["gil", "unknown"])
+        ]
+    );
+}
+
+#[test]
+fn the_ownership_is_offered_and_answered() {
+    let company = at_cys();
+    let owner = |more: &str| company.mesa(&["library", "owner", more]);
+    company.refuses(&["library", "owner", "cy"]);
+    company.refuses(&["library", "owner", "--accept"]);
+    at(&company, 7, "ada", &company.ada);
+    company.refuses(&["library", "owner", "bo"]);
+    company.refuses(&["library", "owner", "cy", "--cancel"]);
+    owner("cy");
+    assert_eq!(row(&company, "cy")["offered"], true);
+    owner("--cancel");
+    owner("cy");
+    at(&company, 9, "cy", &company.cy);
+    owner("--decline");
+    assert_eq!(row(&company, "cy")["offered"], false);
+    at(&company, 7, "ada", &company.ada);
+    owner("cy");
+    at(&company, 9, "cy", &company.cy);
+    owner("--accept");
+    assert_eq!(row(&company, "cy")["role"], "owner");
+    assert_eq!(row(&company, "ada")["role"], "admin");
+}
+
+#[test]
+fn nothing_changes_without_the_key_and_a_touch() {
+    let company = at_cys();
+    std::fs::write(company.fakes().join("no-touch"), "").unwrap();
+    let why = company.refuses(&["library", "remove", "bo"]);
+    assert!(why.contains("needs your touch"), "{why}");
+    company.has_key(&Touch::new());
+    let why = company.refuses(&["library", "remove", "bo"]);
+    assert!(why.contains("not the one the library has for you"), "{why}");
+    let tags = company.git(&["ls-remote", "--tags", URL]);
+    assert_eq!(tags, "");
+    assert_eq!(company.takes(1)["roles"], 0);
+}
+
+#[test]
+fn a_key_is_made_once_and_sent_to_the_admins() {
+    let company = Company::new();
+    company.join();
+    let eve = Touch::new();
+    company.sits(5, "eve", &eve);
+    assert_eq!(company.mesa(&["library", "key"])["code"], Value::Null);
+    company.asked();
+    let made = company.mesa(&["library", "key", "--new"]);
+    assert_eq!(made["sent"], true);
+    let asked = company.asked();
+    assert!(asked.contains("-k p-256-ne -t bio"), "{asked}");
+    let comment = format!(
+        "POST {REPO}/commits/{}/comments {{\"body\":\"mesa-library-key {}\"}}",
+        company.start,
+        eve.text()
+    );
+    assert!(asked.contains(&comment), "{asked}");
+    let again = company.mesa(&["library", "key", "--new"]);
+    assert_eq!(again["code"], made["code"]);
+    assert!(!company.asked().contains("create-ctk-identity"));
+
+    let other = Company::new();
+    other.sits(5, "eve", &eve);
+    std::fs::write(other.fakes().join("no-touch-id"), "").unwrap();
+    let why = other.refuses(&["library", "key", "--new"]);
+    assert!(why.contains("Touch ID"), "{why}");
+}
+
+/// An empty repository at a host that puts the rules in force, and this Mac as Ada's.
+fn before_the_start() -> Company {
+    let company = Company::empty();
+    company.sits(7, "ada", &company.ada);
+    company.answers("GET orgs/lantern-cove", r#"{"plan": {"name": "team"}}"#);
+    company.answers(&format!("GET {REPO}"), r#"{"private": true}"#);
+    company.answers(
+        &format!("GET {REPO}/commits?per_page=1"),
+        "!gh: Git Repository is empty. (HTTP 409)",
+    );
+    company.answers(&format!("GET {REPO}/rulesets"), "[]");
+    company.answers(
+        &format!("GET {REPO}/rulesets/1"),
+        r#"{"enforcement": "active", "bypass_actors": []}"#,
+    );
+    company.answers(&format!("GET {REPO}/rules/branches/main"), RULES);
+    company.asked();
+    company
+}
+
+const RULES: &str = r#"[{"type": "deletion", "ruleset_id": 1}, {"type": "non_fast_forward", "ruleset_id": 1},
+  {"type": "pull_request", "ruleset_id": 1, "parameters": {"required_approving_review_count": 1,
+   "dismiss_stale_reviews_on_push": true, "require_last_push_approval": true}}]"#;
+const START: [&str; 7] = [
+    "library",
+    "start",
+    "lantern-cove",
+    "--name",
+    "Lantern Cove",
+    "--repository",
+    "library",
+];
+
+#[test]
+fn a_library_starts_where_the_host_asks_a_second_person() {
+    let company = before_the_start();
+    let said = company.mesa(&START);
+    assert_eq!(
+        (&said["started"], &said["owner"]),
+        (&json!(true), &json!("ada"))
+    );
+    let asked = company.asked();
+    let off = asked.find(r#""enforcement":"disabled""#).unwrap();
+    let on = asked.find(&format!("PUT {REPO}/rulesets/1")).unwrap();
+    assert!(
+        off < on && asked.contains(r#""allowed_merge_methods":["rebase"]"#),
+        "{asked}"
+    );
+    let all = company.mesa(&["library", "people"]);
+    assert_eq!(
+        (&all["me"], &all["key"]["accepted"]),
+        (&json!("owner"), &json!(true))
+    );
+    let eve = json!({"id": 5, "login": "eve"}).to_string();
+    company.answers("GET users/eve", &eve);
+    let said = company.mesa(&["library", "invite", "eve", "--role", "admin"]);
+    assert_eq!(said["told"], json!(["ada made eve an admin"]));
+    company.refuses(&START);
+}
+
+#[test]
+fn a_library_does_not_start_where_one_person_could_change_it() {
+    let refused = |why: &str, pushed: bool, change: &dyn Fn(&Company)| {
+        let company = before_the_start();
+        change(&company);
+        let said = company.refuses(&START);
+        assert!(said.contains(why), "{why}: {said}");
+        assert_eq!(
+            company.mesa(&["library", "status"]),
+            json!({"joined": false})
+        );
+        assert_eq!(
+            !company.git(&["ls-remote", URL]).is_empty(),
+            pushed,
+            "{why}"
+        );
+    };
+    refused("free plan", false, &|c| {
+        c.answers("GET orgs/lantern-cove", r#"{"plan": {"name": "free"}}"#)
+    });
+    refused("Move it to a paid plan", false, &|c| {
+        c.answers(
+            &format!("POST {REPO}/rulesets"),
+            "!gh: Upgrade to GitHub Pro or make this repository public (HTTP 403)",
+        );
+    });
+    refused("not private", false, &|c| {
+        c.answers(&format!("GET {REPO}"), r#"{"private": false}"#)
+    });
+    refused("has files already", false, &|c| {
+        c.answers(&format!("GET {REPO}/commits?per_page=1"), "[{}]")
+    });
+    refused("lets someone past", true, &|c| {
+        let bypass = r#"{"enforcement": "active", "bypass_actors": [{"actor_id": 1}]}"#;
+        c.answers(&format!("GET {REPO}/rulesets/1"), bypass);
+    });
+    for weak in [
+        RULES.replace(": 1,\n", ": 0,\n"),
+        RULES.replace("approval\": true", "approval\": false"),
+        "[]".into(),
+    ] {
+        refused("does not ask a second person", true, &|c| {
+            c.answers(&format!("GET {REPO}/rules/branches/main"), &weak);
+        });
+    }
+}

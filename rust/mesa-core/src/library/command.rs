@@ -1,4 +1,5 @@
-//! `mesa library`: join, status, take, leave, and a company Skill switched on or off.
+//! `mesa library`: which part answers each command, and the plain ones: status, leave, and a company
+//! Skill switched on or off.
 
 use std::process::ExitCode;
 
@@ -28,6 +29,20 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "library skill" => {
             person_only("Switching a company Skill")?;
             switch(call)?
+        }
+        "library people" => crate::library::staff::answer(call)?,
+        "library invite" | "library role" | "library confirm" | "library remove"
+        | "library owner" | "library accept-key" => {
+            person_only("Changing a company library's people")?;
+            crate::library::staff::answer(call)?
+        }
+        "library start" => {
+            person_only("Starting a company library")?;
+            crate::library::start::start(call)?
+        }
+        "library key" => {
+            person_only("A key for a company library")?;
+            crate::library::key_command::own(call)?
         }
         // The app asks every few minutes in every profile, so none joined is an answer.
         "library take" if Place::here(call).joined()?.is_none() => none(),

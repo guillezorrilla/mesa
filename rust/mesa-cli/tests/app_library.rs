@@ -5,258 +5,9 @@
 #[allow(dead_code)]
 mod common;
 
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
-
-use common::Live;
-use common::touch::{Touch, base64};
+use common::company::{ADA, BO, CY, Company, EVE, GH_ME, SKILL, skill};
+use common::touch::Touch;
 use serde_json::{Value, json};
-
-const URL: &str = "https://github.com/lantern-cove/library";
-const SKILL: &str = "skills/tide-check/SKILL.md";
-const ADA: &str = "Ada <7+ada@users.noreply.github.com>";
-const BO: &str = "Bo <8+bo@users.noreply.github.com>";
-const CY: &str = "Cy <9+cy@users.noreply.github.com>";
-
-/// The company's repository, and a clone that the people of the tests share.
-struct Company {
-    live: Live,
-    work: PathBuf,
-    ada: Touch,
-    cy: Touch,
-    bo: Touch,
-    start: String,
-}
-
-fn skill(body: &str) -> String {
-    format!("---\nname: tide-check\ndescription: Says whether a tide is safe\n---\n{body}\n")
-}
-
-impl Company {
-    fn new() -> Company {
-        let live = Live::new();
-        let (host, work) = (live.root.join("host.git"), live.root.join("work"));
-        let rewrite = format!("[url \"{}\"]\n\tinsteadOf = {URL}\n", host.display());
-        live.write(".gitconfig", &rewrite);
-        let mut company = Company {
-            live,
-            work,
-            ada: Touch::new(),
-            cy: Touch::new(),
-            bo: Touch::new(),
-            start: String::new(),
-        };
-        std::fs::create_dir_all(&company.work).unwrap();
-        company.git(&["init", "-q", "--bare", "-b", "main", host.to_str().unwrap()]);
-        company.git(&["init", "-q", "-b", "main"]);
-        company.git(&["remote", "add", "origin", URL]);
-        let people = company.people(&company.bo_line());
-        let start = [
-            ("library.yaml", "version: 1\nname: Lantern Cove\n"),
-            ("people", people.as_str()),
-            (SKILL, &skill("Add 0.3 m.")),
-        ];
-        company.start = company.push(CY, "Start the library", &start);
-        company
-    }
-
-    /// Ada, the owner, Cy, an admin, and `more`.
-    fn people(&self, more: &str) -> String {
-        format!(
-            "7 ada owner {}\n9 cy admin+7 {}\n{more}",
-            self.ada.text(),
-            self.cy.text()
-        )
-    }
-
-    /// Bo, a member.
-    fn bo_line(&self) -> String {
-        format!("8 bo member+7 {}\n", self.bo.text())
-    }
-
-    fn git_in(&self, args: &[&str], input: &str) -> String {
-        let mut child = Command::new("git")
-            .args(args)
-            .current_dir(&self.work)
-            .env_clear()
-            .envs(self.live.env())
-            .envs([
-                ("GIT_AUTHOR_NAME", "Host"),
-                ("GIT_AUTHOR_EMAIL", "host@lantern.example"),
-                ("GIT_COMMITTER_NAME", "Host"),
-                ("GIT_COMMITTER_EMAIL", "host@lantern.example"),
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut stdin = child.stdin.take().unwrap();
-        stdin.write_all(input.as_bytes()).unwrap();
-        drop(stdin);
-        let out = child.wait_with_output().unwrap();
-        assert!(out.status.success(), "git {args:?}: {out:?}");
-        String::from_utf8(out.stdout).unwrap().trim().to_owned()
-    }
-
-    fn git(&self, args: &[&str]) -> String {
-        self.git_in(args, "")
-    }
-
-    /// One commit of `files` by `author`, who signed it if they are Ada, Bo or Cy, not pushed.
-    fn commit(&self, author: &str, title: &str, files: &[(&str, &str)]) -> String {
-        let stranger = Touch::new();
-        let key = match author {
-            ADA => &self.ada,
-            BO => &self.bo,
-            CY => &self.cy,
-            _ => &stranger,
-        };
-        self.write(files);
-        self.sign(author, key, title)
-    }
-
-    fn write(&self, files: &[(&str, &str)]) {
-        for (path, text) in files {
-            let at = self.work.join(path);
-            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-            std::fs::write(at, text).unwrap();
-        }
-        self.git(&["add", "-A", "-f"]);
-    }
-
-    /// What is staged as one commit of `author`, proposed with `key`.
-    fn sign(&self, author: &str, key: &Touch, title: &str) -> String {
-        let mut message = title.to_owned();
-        if !self.start.is_empty() {
-            let id = author.split(['<', '+']).nth(1).unwrap();
-            let once = base64(&Touch::new().text().as_bytes()[90..120]);
-            let tree = self.git(&["write-tree"]);
-            let [before, after] = ["HEAD", &tree].map(|t| self.files(t));
-            let only = |these: &[Value], those: &[Value]| -> Vec<Value> {
-                let only = these.iter().filter(|f| !those.contains(f));
-                only.cloned().collect()
-            };
-            let (out, put) = (only(&before, &after), only(&after, &before));
-            let text = json!([1, self.start, id, once, title, out, put]).to_string();
-            let signature = key.sign(text.as_bytes(), "mesa-proposal", 1);
-            let lines = signature.lines().filter(|l| !l.starts_with('-'));
-            let signature: String = lines.collect();
-            message = format!("{title}\n\nMesa-Proposal: {id} {once} {signature}");
-        }
-        let args = ["commit", "-q", "--allow-empty", "--author", author, "-m"];
-        self.git(&[&args[..], &[&message]].concat());
-        self.git(&["rev-parse", "HEAD"])
-    }
-
-    /// Each file of `tree`: its path, mode and blob.
-    fn files(&self, tree: &str) -> Vec<Value> {
-        let listed = self.git(&["ls-tree", "-r", "--full-tree", tree]);
-        let file = |line: &str| {
-            let (about, path) = line.split_once('\t').unwrap();
-            let about: Vec<&str> = about.split(' ').collect();
-            json!([path, about[0], about[2]])
-        };
-        listed.lines().map(file).collect()
-    }
-
-    fn push(&self, author: &str, title: &str, files: &[(&str, &str)]) -> String {
-        self.commit(author, title, files);
-        self.pushed()
-    }
-
-    /// The host's main branch is this one now: its commit.
-    fn pushed(&self) -> String {
-        self.git(&["push", "-q", "-f", "origin", "main"]);
-        self.git(&["rev-parse", "HEAD"])
-    }
-
-    /// `commit` marked `approved-<n>` in a mark that says `named`, signed by `sign`.
-    fn mark(&self, n: u32, named: u32, commit: &str, sign: impl Fn(&[u8]) -> String) {
-        let (tag, named) = (format!("approved-{n}"), format!("approved-{named}"));
-        self.tag(&tag, &named, commit, "Yes\n", sign);
-    }
-
-    /// The tag `name` pushed, whose object says `named`, `commit` and `message`: the object's id.
-    fn tag(
-        &self,
-        name: &str,
-        named: &str,
-        commit: &str,
-        message: &str,
-        sign: impl Fn(&[u8]) -> String,
-    ) -> String {
-        let tagger = "A <a@lantern.example> 1766000000 +0000";
-        let text =
-            format!("object {commit}\ntype commit\ntag {named}\ntagger {tagger}\n\n{message}");
-        let text = format!("{text}{}", sign(text.as_bytes()));
-        let tag = self.git_in(&["hash-object", "-t", "tag", "-w", "--stdin"], &text);
-        self.git(&["push", "-q", "origin", &format!("{tag}:refs/tags/{name}")]);
-        tag
-    }
-
-    /// The change of roles `n` to `people`, made when `at` was the newest version: its mark's id.
-    fn roles(&self, n: u32, after: &str, at: (u32, &str), people: &str, by: &Touch) -> String {
-        let name = format!("roles-{n}");
-        let message = format!("after {after}\nat {} {}\n{people}", at.0, at.1);
-        self.tag(&name, &name, &self.start, &message, |text| {
-            by.sign(text, "git", 1)
-        })
-    }
-
-    /// The mark `n` by which `by` takes `what` back to the version `to`.
-    fn take_back(&self, n: u32, last: &str, (what, to): (&str, u32), by: &Touch) {
-        let name = format!("approved-{n}");
-        let message = format!("take back {what}\nto {to}\n");
-        self.tag(&name, &name, last, &message, |text| by.sign(text, "git", 1));
-    }
-
-    /// This Mac's state after a look, whose version must be `number`.
-    fn takes(&self, number: u32) -> Value {
-        let state = self.mesa(&["library", "take"]);
-        assert_eq!(state["version"]["number"], number, "{state}");
-        state
-    }
-
-    /// The titles of the library's notices in the Inbox, the newest first.
-    fn told(&self) -> Vec<String> {
-        let all = self.mesa(&["notifications"]);
-        let all = all.as_array().unwrap().iter();
-        all.filter(|n| n["kind"] == "library")
-            .map(|n| n["title"].as_str().unwrap().to_owned())
-            .collect()
-    }
-
-    fn approve(&self, n: u32, commit: &str, by: &Touch) {
-        self.mark(n, n, commit, |text| by.sign(text, "git", 1));
-    }
-
-    fn invitation(&self, start: &str) -> String {
-        let body =
-            json!({"v": 1, "url": URL, "start": start, "name": "Lantern Cove", "from": "cy"});
-        let body = base64(body.to_string().as_bytes());
-        let body = body
-            .trim_end_matches('=')
-            .replace('+', "-")
-            .replace('/', "_");
-        format!("mesa://library#{body}")
-    }
-
-    fn mesa(&self, args: &[&str]) -> Value {
-        self.live.json(&[args, &["--json"]].concat(), &[])["data"].clone()
-    }
-
-    fn join(&self) -> Value {
-        self.mesa(&["library", "join", &self.invitation(&self.start), "--yes"])
-    }
-
-    /// What this Mac's Skill says now.
-    fn says(&self) -> String {
-        self.live
-            .read(".mesa/default/library/skills/tide-check/SKILL.md")
-    }
-}
 
 #[test]
 fn a_profile_joins_takes_what_is_approved_and_leaves() {
@@ -386,8 +137,6 @@ fn another_first_version_or_a_changed_host_is_refused() {
     assert_eq!(company.says(), skill("Add 0.3 m."));
     assert!(doctor(&company).unwrap().contains("could not be looked at"));
 }
-
-const EVE: &str = "Eve <5+eve@users.noreply.github.com>";
 
 /// The library's row in doctor when it is not well.
 fn doctor(company: &Company) -> Option<String> {
@@ -843,12 +592,12 @@ fn one_admin_changes_roles_alone_and_the_admins_are_told() {
         ]
     );
     // Told to Ada, and to nobody who is no admin.
-    company.live.tool("gh", "#!/bin/sh\necho 7\n");
+    company.live.tool("gh", &GH_ME.replace("[me]", "7"));
     let mail = with_di.replace("8 bo member", "8 bo approver:notes?9");
     let second = company.roles(2, &first, (1, &start), &mail, &company.cy);
     let state = company.takes(1);
     assert_eq!(company.told().len(), 2, "{state}");
-    company.live.tool("gh", "#!/bin/sh\necho 8\n");
+    company.live.tool("gh", &GH_ME.replace("[me]", "8"));
     let third = company.roles(
         3,
         &second,

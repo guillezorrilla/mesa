@@ -47,9 +47,20 @@ A company wants its people to share Skills, bots and notes and to improve them f
 - **Such a mark can hold nothing but roles.** It has no files. Its message is the mark it follows, the newest version when it was made, and the whole new list of people, and one line that is anything else refuses it all.
 - Each Mac takes it only when its signer had the right to every line that changed (`library/role_change.rs`). Nobody changes their own role. Everyone may replace their own key.
 - It holds for the versions after the one it names. So what someone approved before they were removed stays, and nothing they sign later counts, under an unused older number either. One that names a version that is not there holds from the change before it.
-- The host's part: only admins and the owner may make `roles-*` tags, only approvers `approved-*` tags, and nobody moves or deletes one, or makes a tag below such a name: `approved-7/x` would keep `approved-7` from being made. Its limit by folder is a help and not the lock: on GitHub a change to a folder whose only code owner wrote it merged with the approval of someone who does not own the folder.
+- The host's part: nobody moves or deletes a mark, or makes a tag below such a name: `approved-7/x` would keep `approved-7` from being made. Who may make one is left to each Mac's check: a list of names at the host would be a second table of roles, to be changed with every role. So someone with write access can add marks that no Mac takes, and `mesa doctor` then names them. Its limit by folder is a help and not the lock: on GitHub a change to a folder whose only code owner wrote it merged with the approval of someone who does not own the folder.
 - The owner and every admin are told at once in the Inbox of each change of roles, with who made it. Where Mesa cannot tell who is signed in, it tells them too.
 - **A role does not hide anything.** Whoever can open the library can read all of it. What only some may see needs a library of its own.
+
+### The key
+
+- Each person makes one on their own Mac, in the Secure Enclave, where it cannot be copied out and signs only after a touch. It uses what macOS brings for SSH (`library/own_key.rs`), and stays when a library is left.
+- Its public part reaches the admins as a comment on the first version's commit, whose account the host vouches for. An admin of the repository can change a comment, so whoever puts the key into the list compares its code with the person first. The code is 60 bits of the key's hash: too many to find another key with the same one.
+- Mesa checks a change by the rules every Mac goes by before it asks for the touch, and sends it as a new tag, so of two changes made at once the host takes the first.
+
+### Starting one
+
+- `mesa library start` makes the private repository and its rules, and reads the rules back: an approval by a second person for all of main, dropped when the change changes, with nobody let past. The rules are made before the first version is sent, and put in force after it, as they would keep it out. A plan without rules for private repositories, a rule that lets someone past, or a repository that is public or has files, starts nothing.
+- The rights at the host follow the roles: administrator for the owner and admins, write for the others. Each change of a role sets them after it. What Mesa could not set it says, with who can, and `mesa library people` shows an admin where the two do not agree. On a personal account GitHub has no administrators but the owner of the account.
 
 ### The owner
 
