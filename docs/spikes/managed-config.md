@@ -128,7 +128,18 @@ It holds no stale value, because it runs each call as a new process of the same 
 
 ### The app
 
-The real app's React code ran in headless Chromium with the `verifier-app` harness, over the prototype's binary, on the throwaway profile.
+The real app's React code ran in headless Chromium with the `verifier-app` harness, over the prototype's binary, on the throwaway profile. `drive.mjs` is a short Playwright script that opens the page and Settings, prints each answer to `config`, and takes a screenshot:
+
+```console
+$ cd apps/desktop && HOME=$S/h MESA_HARNESS_PROFILE=default MESA_TEST_MANAGED_CONFIG=$S/fx/xml/com.guillezorrilla.mesa.plist \
+    node node_modules/vite/bin/vite.js --config node_modules/.mesa-harness/vite.config.mjs &
+$ node drive.mjs
+config answers {"claude":{"skipPermissions":false},"store":"own","managed":13}
+$ grep config node_modules/.mesa-harness/bridge.log | sort | uniq -c
+   8 REAL --json config -> 0
+```
+
+With no file the same run printed `{"claude":{"skipPermissions":true},"store":"mesa"}`. With the broken one the bridge logged `--json config -> 1` and `--json sessions ... -> 0`.
 
 | Managed file | What the app got from `mesa config --json` | What it showed |
 | --- | --- | --- |
@@ -215,7 +226,7 @@ Apple says that since macOS 10.15 "users can never remove MDM profiles, not even
 
 ## The keys
 
-The shape is `config.yaml`'s own, nested, so a value is valid in both or in neither.
+A key that `config.yaml` also has keeps its name, place and form there, checked by the same schema (`profile/config.rs`), so a value is valid in both or in neither. A key only in the managed file has its own check and is never laid over the profile, even where the two share a parent, as `slack.enabled` and `sharing.audience` do.
 
 ### Profile keys that may be managed
 
@@ -256,12 +267,13 @@ Any of them in the file makes it invalid, with "may not be managed". Moving one 
 | `logs.cloud` | `false`: no Cloud Logging, Error Reporting or Monitoring call. |
 | `sources.allowed` | The kinds that may connect: sources, tickets and web pages. An empty list allows none. |
 | `forges.enabled` | `false`: Mesa itself runs no `gh` or `twg`. |
+| `tools.install` | `false`: Mesa runs no `brew install`. |
 | `headless.enabled` | `false`: Mesa starts no agent by itself (auto-name, git text, vault capture, Logs Ask). |
 | `sharing.audience: company`, `sharing.companyKeys` | Every new share is for the company only. See Shares. |
 | `signIn.required`, `.provider`, `.companies`, `.offlineGraceHours`, `.issuer`, `.clientId` | Company sign-in, #1516. `provider` is `google`, `microsoft` or `oidc`. `companies` is a list: Google's `hd`, Microsoft's `tid`. `offlineGraceHours` is 1 to 720, and 72 when absent. `issuer` and `clientId` are needed for `oidc`; for the other two Mesa ships its own client, and a company may put its own here. #1518 settles the flow and may change these. |
 | `audit.sink`, `audit.profiles`, `audit.projects` | Where the records go, and which ones. See below. |
 
-`slack.enabled`, `bots.enabled`, `logs.cloud`, `sources.allowed`, `forges.enabled` and `headless.enabled` were in no issue. Without them "turn off what leaves" would miss much of what Mesa sends today.
+`slack.enabled`, `bots.enabled`, `logs.cloud`, `sources.allowed`, `forges.enabled`, `tools.install` and `headless.enabled` were in no issue. Without them "turn off what leaves" would miss much of what Mesa sends today.
 
 ### Which records the audit sink gets
 
@@ -272,7 +284,8 @@ Decided by the owner on 2026-12-21: **only work records, never a personal profil
 - **When no profile on the Mac has a listed name, nothing is sent**, and `doctor` says so: "the audit sink is for the profile work, and this Mac has none".
 - **The gap this accepts:** work done in a personal profile is not in the company's log. Nor is work in a profile the person renamed, which `doctor` on that Mac shows. The rules still hold in both.
 - `default` is the name of everyone's first profile. A company that lists it gets whatever the person does there, so the administrator's page says to choose another name and have people make that profile.
-- A person's own `mesa audit export` stays possible for any profile. It writes to a folder they choose and sends nothing.
+- A person's own `mesa audit export` stays possible for any profile. It writes to a folder they choose and sends nothing. The sink keeps a cursor of its own, so such an export never makes the sink skip a line.
+- The sink goes by the profile written in each record and not by the vault it was read from, since two profiles can name one vault.
 
 ### How the person's value gets into the file
 
@@ -308,8 +321,9 @@ From the code on main at 3b7d26b5.
 | Sources and tickets, some of them writes | Atlassian, Notion, ClickUp, Linear, GitHub | `sources/calls.rs`, `tickets/` | `sources.allowed` |
 | A web page to import | the page's host | `sources/web_page.rs` | `sources.allowed` |
 | Cloud Logs | Google Cloud, through `gcloud` and two APIs | `logs/` | `logs.cloud: false`; `logs.gcp` |
-| Pull requests and builds | GitHub, Bitbucket and Jira, through `gh` and `twg` | `prs/`, `pr_events/`, `automations/forges.rs`, `git/` | `forges.enabled: false` |
-| `git` fetch, push and clone | the project's remotes | `git/`, `worktrees/` | `worktrees.fetch` for the automatic one. A push is the person's or the agent's own act and has no switch. |
+| Pull requests and builds | GitHub, Bitbucket and Jira, through `gh` and `twg` | `prs/`, `pr_events/`, `automations/forges.rs`, `bots/advisor/`, `sessions/board/look.rs`, `doctor/run.rs`, `git/` | `forges.enabled: false`, in all of them |
+| `git` fetch, pull, push and clone | the project's remotes | `git/sync.rs`, `projects/clone.rs`, `worktrees/fetch.rs`, `create.rs` and `apply.rs`, `prs/review_start.rs` | `worktrees.fetch` for the fetch before a new worktree; `forges.enabled: false` for a review's. **The rest has no key**: they are acts of the person on a remote the project already has, and the company controls the remote. |
+| Installing a missing tool | Homebrew, through `brew install`, on a click or `mesa doctor install` | `doctor/run.rs` | `tools.install: false` |
 | Agent runs Mesa starts by itself | the agent's provider | `sessions/native/auto_name.rs`, `sessions/run/skill.rs` | `headless.enabled: false`; `vaultCapture`; `agents.allowed` |
 | Bots and automations, which start agents | the agent's provider | `bots/`, `automations/` | `bots.enabled: false`; `agents.allowed` |
 | The app's browser | the page the person opens | `src-tauri` | none: it is a browser |
@@ -339,9 +353,9 @@ sharing:
 
 - The bucket is named by its five fields, managed together or not at all; a part of them is an invalid file. A share in Mesa's store, in another bucket, or by a project's `sharing.store` that says otherwise is then refused with `managed_blocked`. A project may still turn its own sharing off.
 - **The bucket's access key is never in the managed file.** Each person gives it to Mesa once and it stays in the Keychain, as today. One in the file is an unknown key, which makes it invalid.
-- **Shares already made are not changed.** Their links open until they end, 30 days at most in Mesa's store and 7 in a bucket, or until the person removes them. Removing is always allowed, also while sharing is off. `doctor` lists the ones the rules would now refuse.
+- **Shares already made are not changed.** Their links open until they end, 30 days at most in Mesa's store and 7 in a bucket, or until the person removes them. Removing is allowed under every rule, also while sharing is off; only a broken file stops it, with everything else Mesa sends. `doctor` lists the ones the rules would now refuse.
 - Updating such an older share is refused, since that sends new text to the old place. The message says to make a new one.
-- Found on the way: `Place::of` (`share/place.rs`) refuses to remove a share whose bucket is not the one set now, and the Keychain holds one bucket key. Once a company pins its bucket, a share in the person's former one could not be removed. #1381 keeps a Keychain entry for each bucket until its last share is gone.
+- Found on the way: `Place::of` (`share/place.rs`) refuses to remove a share whose bucket is not the one set now, and the Keychain holds one bucket key. Once a company pins its bucket, a share in the person's former one could not be removed while its link still opens. #1381 keeps a Keychain entry for each bucket until its last share is gone.
 
 ### Only people in the company
 
@@ -365,7 +379,7 @@ A was recommended: it needs no VPN, server or sign-in, works in both stores, and
 
 ### The company key
 
-- `sharing.companyKeys` is a list of 1 to 5 values, each 32 random bytes in base64 (`openssl rand -base64 32`). The first one seals; all of them open. With a key in the file a person can choose "company only". `sharing.audience: company` makes every new share so, and asking for another is `managed_blocked`. An `audience` with no key is an invalid file.
+- `sharing.companyKeys` is a list of 1 to 5 values, each 32 random bytes in base64 (`openssl rand -base64 32`). The first one seals; all of them open. With a key in the file a person can choose "company only". `sharing.audience: company` makes every new share so, and asking for another, or updating an older open share, is `managed_blocked`. An `audience` with no key is an invalid file.
 - It works in Mesa's store and in the company's bucket, because it changes only what is sealed.
 - **The seal has two layers.** Inside, the bundle is sealed with a key made from the company key and the link's key (HKDF-SHA256). Outside, `{version: 2, company: <key id>, sealed}` is sealed with the link's key, as every share is today. The link keeps its form, and the store sees nothing new, not even that the share is for a company. The key id is the start of a hash of the company key, and only who has the link sees it.
 - **Why two layers:** a Mesa of today opens the outer one, finds version 2, and says "this share was made by a newer Mesa: update Mesa to open it" (`share/received.rs`); the browser page of today says the same (`site/share/open.js`). A new form of link would read there as no share link at all.
