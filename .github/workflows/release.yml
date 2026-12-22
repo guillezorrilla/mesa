@@ -102,6 +102,10 @@ jobs:
           APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Mesa's own clients for company sign-in; build.sh gives them to the compile of mesa alone.
+          MESA_GOOGLE_CLIENT_ID: ${{ secrets.MESA_GOOGLE_CLIENT_ID }}
+          MESA_GOOGLE_CLIENT_SECRET: ${{ secrets.MESA_GOOGLE_CLIENT_SECRET }}
+          MESA_MICROSOFT_CLIENT_ID: ${{ secrets.MESA_MICROSOFT_CLIENT_ID }}
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |

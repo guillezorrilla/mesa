@@ -39,7 +39,7 @@ The owner chose both vaults for `mesa config set vault <new>` (#152): after a su
 | `project` | no | The registered project's name |
 | `session` | no | The Mesa session id |
 | `actor` | no | The calling Mesa session id when known; for a vault change, the run session id |
-| `org`, `person` | no | `org.id` and `org.person` of the managed config when it was written (docs/audit-log.md); absent without one, and `person` while its variable was not filled in |
+| `org`, `person` | no | `org.id` and `org.person` of the managed config when it was written, or the person signed in with the company (docs/audit-log.md); absent without one, and `person` while its variable was not filled in |
 | `agent` | no | `claude` or `codex` |
 | `started` | yes | When the work started, in local time as `YYYY-MM-DDTHH:mm`, the form Obsidian infers as a Date & Time property (with seconds it infers text). The file name keeps the seconds. Receipts written before this form (#61) hold ISO UTC (`2026-09-24T12:00:00.000Z`); both are read |
 | `ended` | no | When it ended, in the same form, for work that spans time (a session) |

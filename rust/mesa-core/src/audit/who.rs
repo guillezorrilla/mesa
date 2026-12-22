@@ -1,5 +1,5 @@
-//! Who and which Mac, as the Managed config says. It is the one owner of both, so sign-in changes what
-//! is known of the person here alone.
+//! Who and which Mac: the person who signed in with their company, else the one the Managed config names,
+//! and the Mac as it names it. It is the one owner of both.
 
 use std::path::Path;
 
@@ -36,7 +36,8 @@ pub fn now() -> Who {
     };
     Who {
         org: filled(managed.only("org.id").as_str()),
-        person: filled(managed.only("org.person").as_str()),
+        person: crate::signin::person(&managed)
+            .or_else(|| filled(managed.only("org.person").as_str())),
     }
 }
 

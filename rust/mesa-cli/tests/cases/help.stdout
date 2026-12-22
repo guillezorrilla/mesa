@@ -411,6 +411,10 @@ Commands:
   slack default [name]                       Choose the bot asked when a mention in Slack names none, or with no name say which it is
   slack reply <ask> [text]                   Post a bot's answer to an ask from Slack in the thread it was asked in, from the text or stdin; a long one goes as numbered messages. Only that bot's sessions and you can, once for each ask, and a text that holds a secret is not posted
   slack disconnect                           Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile
+  sign-in                                    Sign in with your company's identity provider in the browser, when your company names one; the sign-in goes in the Keychain
+  sign-in status                             Show who is signed in with your company, when it was last checked, and why nothing starts
+  sign-in cancel                             End a sign-in that waits for the browser
+  sign-out                                   Sign out of your company: the sign-in leaves this Mac's Keychain, and what runs keeps running
   sources connect <source>                   Sign in to a source in the browser through the broker; its token goes in the Keychain
   sources list                               List the sources, each with its connection status, account, and sites
   sources disconnect <source>                Remove a source's token from the Keychain

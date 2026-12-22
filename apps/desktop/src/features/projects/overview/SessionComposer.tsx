@@ -20,6 +20,7 @@ import { advisorsOf } from '@/features/bots/advisor/advisors';
 import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
 import { companyOf, unusable } from '@/features/organization/company';
+import { useSignInContext } from '@/features/organization/useSignIn';
 import { AdditionalProjectsField } from '@/features/sessions/fields/AdditionalProjectsField';
 import { AgentField } from '@/features/sessions/fields/AgentField';
 import { BackgroundField } from '@/features/sessions/fields/BackgroundField';
@@ -69,6 +70,7 @@ export function SessionComposer(props: {
   const { draft, setDraft } = props.state;
   const projects = useCommand('projects.list').data;
   const config = useCommand('config.get');
+  const signIn = useSignInContext();
   const company = companyOf(config.data);
   const allowed = company?.value('agents.allowed') as Agent[] | undefined;
   const refused = allowed !== undefined && !allowed.includes(selectedAgent);
@@ -85,7 +87,8 @@ export function SessionComposer(props: {
     if (draft) goalBox.current?.focus();
   }, [draft]);
   const foldOnLeave = useFoldOnLeave(composerOpen, setComposerOpen, props.busy);
-  const canStart = project.exists && !props.busy && !refused && !unusable(config.error);
+  const canStart =
+    project.exists && !props.busy && !refused && !unusable(config.error) && !signIn?.locked;
   return (
     <form
       {...foldOnLeave}

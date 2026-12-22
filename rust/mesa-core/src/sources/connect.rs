@@ -1,12 +1,10 @@
 //! `mesa sources connect` (sources/service.ts `connect` over connect.ts `connectSource`): a
-//! loopback listener (callback-listener.ts `loopbackListener`, five minutes), the broker's
+//! loopback listener (shared/loopback.rs, five minutes), the broker's
 //! authorize page in the browser, the code it relays exchanged through the broker, the sites read
 //! with the new token, the connection kept, and the source's row with its receipt.
 
-use std::io::{ErrorKind, Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -20,63 +18,6 @@ const PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><title>Mesa</title><p
 /// The CLI's listener waits this long for the person's sign-in.
 const WAIT: Duration = Duration::from_secs(5 * 60);
 
-/// One request to the listener: the query of a `GET /callback`, answered with the page; any
-/// other gets a 404.
-fn take(mut stream: TcpStream) -> Option<String> {
-    stream.set_nonblocking(false).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    let mut head = Vec::new();
-    let mut buf = [0u8; 2048];
-    while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() < 65536 {
-        let n = stream.read(&mut buf).ok()?;
-        if n == 0 {
-            break;
-        }
-        head.extend_from_slice(&buf[..n]);
-    }
-    let text = String::from_utf8_lossy(&head);
-    let mut first = text.lines().next()?.split(' ');
-    let (method, target) = (first.next()?, first.next()?);
-    let target = target.split('#').next()?;
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    // shortcut: the path is matched as sent; a dot segment URL would resolve is a 404 here.
-    if method == "GET" && path == "/callback" {
-        let reply = format!(
-            "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{PAGE}",
-            PAGE.len()
-        );
-        let _ = stream.write_all(reply.as_bytes());
-        return Some(query.to_owned());
-    }
-    let _ = stream
-        .write_all(b"HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
-    None
-}
-
-/// The first `/callback`'s query; `Ok(None)` once the wait is over.
-fn callback(listener: &TcpListener) -> Result<Option<String>, Failure> {
-    let failed =
-        |e: std::io::Error| Failure::internal(crate::shared::state::node_error(&e, "accept", ""));
-    listener.set_nonblocking(true).map_err(failed)?;
-    let until = Instant::now() + WAIT;
-    loop {
-        match listener.accept() {
-            Ok((stream, _)) => {
-                if let Some(query) = take(stream) {
-                    return Ok(Some(query));
-                }
-            }
-            Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                if Instant::now() >= until {
-                    return Ok(None);
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            Err(e) => return Err(failed(e)),
-        }
-    }
-}
-
 fn param(query: &str, name: &str) -> Option<String> {
     crate::shared::http::form_param(query, name)
 }
@@ -88,8 +29,7 @@ fn connect(src: &Sources, source: &str) -> Got<()> {
     }
     let label = connection::label(source);
     let usage = |m: String| Some(Err(Failure::new("usage", m)));
-    let listened = TcpListener::bind("127.0.0.1:0").and_then(|l| Ok((l.local_addr()?.port(), l)));
-    let (port, listener) = match listened {
+    let listener = match crate::shared::loopback::listen(0) {
         Ok(listened) => listened,
         Err(e) => {
             let message = crate::shared::state::node_error(&e, "listen", "127.0.0.1");
@@ -98,12 +38,12 @@ fn connect(src: &Sources, source: &str) -> Got<()> {
     };
     // INFALLIBLE: a ULID only needs /dev/urandom.
     let id = crate::receipts::write::ulid(crate::shared::state::now_ms()).expect("a ULID");
-    let state = format!("{id}.{port}");
+    let state = format!("{id}.{}", listener.port);
     let url = format!("{}/authorize/{source}?state={state}", broker());
     if let Err(f) = crate::sessions::input::browser_open::open_external(&url)? {
         return Some(Err(f));
     }
-    let query = match callback(&listener) {
+    let query = match listener.callback(WAIT, PAGE, || true) {
         Ok(query) => query,
         Err(failure) => return Some(Err(failure)),
     };
