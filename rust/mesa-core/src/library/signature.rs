@@ -19,6 +19,19 @@ pub struct Key {
     blob: Vec<u8>,
 }
 
+impl Key {
+    /// A short code two people can compare, `7Q2M-K9TX-4HWB`: 60 bits, so nobody finds another key
+    /// with the same one.
+    pub fn code(&self) -> String {
+        const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        let hash = digest(&SHA256, &self.blob);
+        let letter = |b: &u8| LETTERS[usize::from(b % 32)] as char;
+        let code: Vec<char> = hash.as_ref()[..12].iter().map(letter).collect();
+        let four = |part: &[char]| part.iter().collect::<String>();
+        code.chunks(4).map(four).collect::<Vec<_>>().join("-")
+    }
+}
+
 /// SSH's wire format, read from the front.
 struct Wire<'a>(&'a [u8]);
 

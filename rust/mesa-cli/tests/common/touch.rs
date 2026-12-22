@@ -8,6 +8,9 @@ use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 const ECDSA: &str = "sk-ecdsa-sha2-nistp256@openssh.com";
 
 pub struct Touch {
+    /// The private key, for another process that signs with it.
+    #[allow(dead_code)]
+    pub kept: Vec<u8>,
     pair: EcdsaKeyPair,
     blob: Vec<u8>,
 }
@@ -37,9 +40,15 @@ pub fn base64(bytes: &[u8]) -> String {
 
 impl Touch {
     pub fn new() -> Touch {
+        let algorithm = &ECDSA_P256_SHA256_FIXED_SIGNING;
+        let made = EcdsaKeyPair::generate_pkcs8(algorithm, &SystemRandom::new()).unwrap();
+        Touch::of(made.as_ref().to_vec())
+    }
+
+    /// The one whose private key is `kept`.
+    pub fn of(kept: Vec<u8>) -> Touch {
         let (random, algorithm) = (SystemRandom::new(), &ECDSA_P256_SHA256_FIXED_SIGNING);
-        let made = EcdsaKeyPair::generate_pkcs8(algorithm, &random).unwrap();
-        let pair = EcdsaKeyPair::from_pkcs8(algorithm, made.as_ref(), &random).unwrap();
+        let pair = EcdsaKeyPair::from_pkcs8(algorithm, &kept, &random).unwrap();
         let blob = [
             string(ECDSA.as_bytes()),
             string(b"nistp256"),
@@ -47,7 +56,7 @@ impl Touch {
             string(b"ssh:"),
         ]
         .concat();
-        Touch { pair, blob }
+        Touch { kept, pair, blob }
     }
 
     /// The public key, `<type> <base64>`.

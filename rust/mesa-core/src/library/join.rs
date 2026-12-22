@@ -18,8 +18,12 @@ const MEANS: &str = "Joining lets this library's approvers send instructions to 
 
 /// `mesa library join`: without `--yes`, only what joining means.
 pub fn join(call: &Call, link: &str) -> Result<(Value, String), Failure> {
-    let yes = call.values.given("yes");
     let invitation = Invitation::read(link).map_err(Failure::usage)?;
+    enter(call, &invitation, call.values.given("yes"))
+}
+
+/// Into the library of `invitation` with `yes`; without it, only what that means.
+pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, String), Failure> {
     let at = crate::library::host::place(&invitation.url).map_err(Failure::usage)?;
     let place = Place::here(call);
     let before = place.joined()?;
@@ -33,11 +37,8 @@ pub fn join(call: &Call, link: &str) -> Result<(Value, String), Failure> {
         return Err(Failure::usage(message));
     }
     // Looked at in a folder of its own, so an invitation that fails leaves what is there.
-    let id = crate::shared::state::uuid().unwrap_or_default();
-    let trial = Place {
-        dir: place.dir.with_file_name(format!("library-{id}")),
-    };
-    let done = tried(&trial, &invitation).and_then(|found| {
+    let trial = place.trial();
+    let done = tried(&trial, invitation).and_then(|found| {
         let Tried {
             good,
             ledger,

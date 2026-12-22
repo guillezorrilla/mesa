@@ -14,8 +14,7 @@ pub struct Invitation {
 }
 
 impl Invitation {
-    #[cfg(test)]
-    fn link(&self) -> String {
+    pub fn link(&self) -> String {
         let body = serde_json::json!({"v": 1, "url": self.url, "start": self.start, "name": self.name, "from": self.from});
         let body = crate::shared::base64url::encode(body.to_string().as_bytes());
         format!("{LINK}{body}")
