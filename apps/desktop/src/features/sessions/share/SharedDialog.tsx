@@ -28,7 +28,6 @@ export function SharedDialog(props: {
   onClose: () => void;
 }) {
   const { share, off } = props;
-  const { session, allTurns } = share;
   const call = useCall();
   const { clipboard } = usePlatform();
   const [link, setLink] = useState<string>();
@@ -52,14 +51,14 @@ export function SharedDialog(props: {
   useEffect(() => {
     if (off) return;
     let current = true;
-    void call('share.updatePreview', { session }).then((result) => {
+    void call('share.updatePreview', { session: share.session }).then((result) => {
       const now = result.ok ? undefined : previewOf(result.error)?.allTurns;
-      if (current && now !== undefined) setSince(Math.max(0, now - (allTurns ?? now)));
+      if (current && now !== undefined) setSince(Math.max(0, now - (share.allTurns ?? now)));
     });
     return () => {
       current = false;
     };
-  }, [call, session, allTurns, off]);
+  }, [call, share, off]);
   const act = async (what: 'update' | 'stop') => {
     setDoing(what);
     setFailure(undefined);
