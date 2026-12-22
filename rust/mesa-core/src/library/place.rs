@@ -68,6 +68,9 @@ pub struct Version {
     /// Its pull request's page.
     #[serde(default)]
     pub url: Option<String>,
+    /// The commit it came after, while the host has not said yet who approved it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untold_since: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -79,13 +82,18 @@ pub struct Refused {
 }
 
 impl Refused {
-    /// Every refused version and change of roles.
-    pub fn all(versions: Vec<(u32, String)>, roles: &[(u32, String)]) -> Vec<Refused> {
-        let one = |kind: &str, (number, why): (u32, String)| Refused {
+    /// `why` may quote the repository.
+    pub fn new(kind: &str, number: u32, why: &str) -> Refused {
+        Refused {
             kind: kind.into(),
             number,
-            why,
-        };
+            why: crate::shared::untrusted::clean(why),
+        }
+    }
+
+    /// Every refused version and change of roles.
+    pub fn all(versions: Vec<(u32, String)>, roles: &[(u32, String)]) -> Vec<Refused> {
+        let one = |kind: &str, (number, why): (u32, String)| Refused::new(kind, number, &why);
         let versions = versions.into_iter().map(|r| one("version", r));
         let roles = roles.iter().cloned().map(|r| one("roles", r));
         versions.chain(roles).collect()
@@ -119,6 +127,7 @@ impl From<&Good> for Version {
             author: good.author.clone(),
             approver: good.approver.clone(),
             url: good.url.clone(),
+            untold_since: None,
         }
     }
 }

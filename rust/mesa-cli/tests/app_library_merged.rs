@@ -45,9 +45,12 @@ fn merge(company: &Company, title: &str, files: &[(&str, &str)]) -> String {
 
 /// What the host says: `commit` came by pull request 4, and pull request 12 stands so.
 fn says(company: &Company, commit: &str, approvers: &[&str], (state, decision): (&str, &str)) {
-    let by = |login: &&str| json!({"state": "APPROVED", "author": {"login": login}});
+    let by = |login: &&str| {
+        json!({"state": "APPROVED", "author": {"login": login}, "commit": {"oid": "head"},
+            "submittedAt": "2026-12-22T09:00:00Z", "authorCanPushToRepository": true})
+    };
     let reviews: Vec<Value> = approvers.iter().map(by).collect();
-    let pull = json!({"state": "MERGED", "baseRefName": "main", "title": "Add more", "url": LINK,
+    let pull = json!({"state": "MERGED", "baseRefName": "main", "headRefOid": "head", "mergedAt": "2026-12-22T10:00:00Z", "title": "Add more", "url": LINK,
         "author": {"login": "ada"}, "latestOpinionatedReviews": {"nodes": reviews}});
     let commit = json!({"oid": commit, "associatedPullRequests": {"nodes": [pull]}});
     let one = json!({"state": state, "reviewDecision": decision,
@@ -75,7 +78,7 @@ fn what_is_merged_reaches_this_mac() {
     let said = company.mesa(&["library", "join", &company.invitation(&company.start)]);
     assert_eq!(
         (&said["way"], &said["owner"]),
-        (&json!("pull-requests"), &json!(""))
+        (&json!("pull-requests"), &Value::Null)
     );
     assert!(
         said["means"].as_str().unwrap().contains("may merge"),
@@ -93,13 +96,27 @@ fn what_is_merged_reaches_this_mac() {
     );
     assert!(company.says().contains("0.5 m"));
     assert_eq!(company.told().len(), 1);
-    // Without the host's word its commit speaks, and nobody is said to have approved it.
-    merge(&company, "Add less", &[(SKILL, &skill("Add 0.4 m."))]);
+    // Without the host's word its commit speaks, and nobody is said to have approved it, until the
+    // host answers.
+    let third = merge(
+        &company,
+        "Fine, approved by cy",
+        &[(SKILL, &skill("Add 0.4 m."))],
+    );
     company.answers("POST graphql", "!gh: down (HTTP 502)");
     let version = &company.takes(3)["version"];
     assert_eq!(
-        (&version["title"], &version["approver"], &version["url"]),
-        (&json!("Add less"), &Value::Null, &Value::Null)
+        (&version["approver"], &version["url"]),
+        (&Value::Null, &Value::Null)
+    );
+    let all = company.mesa(&["notifications"]).to_string();
+    let words = "Mesa: GitHub names no approver for it\\n\\\"Fine, approved by cy";
+    assert!(all.contains(words), "{all}");
+    says(&company, &third, &["cy"], ("OPEN", ""));
+    let version = &company.takes(3)["version"];
+    assert_eq!(
+        (&version["approver"], &version["url"]),
+        (&json!("cy"), &json!(LINK))
     );
 }
 
@@ -109,7 +126,16 @@ fn one_without_an_approval_does_not_hide_behind_another() {
     merge(&company, "Alone", &[(SKILL, &skill("Add 0.6 m."))]);
     let commit = merge(&company, "Add more", &[(SKILL, &skill("Add 0.7 m."))]);
     says(&company, &commit, &["cy"], ("OPEN", ""));
-    assert_eq!(company.takes(3)["version"]["approver"], Value::Null);
+    let version = company.takes(3)["version"].clone();
+    assert_eq!(version["approver"], Value::Null);
+    assert_eq!(version["title"], "Alone; Add more");
+    // One pushed on top of those does not take their link.
+    merge(&company, "Alone again", &[(SKILL, &skill("Add 0.8 m."))]);
+    let version = company.takes(4)["version"].clone();
+    assert_eq!(
+        (&version["title"], &version["url"]),
+        (&json!("Alone again"), &Value::Null)
+    );
 }
 
 #[test]
@@ -123,9 +149,14 @@ fn the_rest_of_the_repository_is_the_company_s_own() {
     ];
     merge(&company, "A workflow", &more);
     company.takes(2);
-    let used = company.live.root.join(".mesa/default/library/skills");
+    let used = company.live.home.join(".mesa/default/library/current");
     assert!(company.says().contains("0.5 m"));
-    assert!(!used.join("../README.md").exists() && !used.join("../docs").exists());
+    let mut names: Vec<String> = std::fs::read_dir(used)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["library.yaml", "skills"]);
 }
 
 #[test]
@@ -192,6 +223,17 @@ fn a_signed_library_is_never_joined_by_its_merges() {
         (&json!("signed"), &json!(1))
     );
     assert_eq!(signed.takes(1)["way"], "signed");
+}
+
+#[test]
+fn an_invitation_to_what_is_not_in_main_is_refused() {
+    let company = company();
+    let aside = merge(&company, "Aside", &[(SKILL, &skill("Add 9 m."))]);
+    company.git(&["push", "-q", "origin", "HEAD:refs/heads/aside"]);
+    company.git(&["reset", "-q", "--hard", &company.start]);
+    company.pushed();
+    let said = company.refuses(&["library", "join", &company.invitation(&aside), "--yes"]);
+    assert!(said.contains("cannot be used"), "{said}");
 }
 
 #[test]
@@ -288,6 +330,8 @@ fn what_only_signed_approvals_have_is_refused() {
         let said = company.refuses(args);
         assert!(said.contains("goes by pull requests"), "{args:?}: {said}");
     }
+    let said = company.refuses(&["library", "invite", "eve", "--role", "admin"]);
+    assert!(said.contains("given at the host"), "{said}");
     let link = company.mesa(&["library", "invite"]);
     assert!(
         link["link"]

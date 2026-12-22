@@ -279,6 +279,39 @@ fn the_audit_log_has_both_people_when_the_ownership_moves() {
     }
 }
 
+/// Nor when what was bad was no new text: two files that changed places, or one that may run now.
+#[test]
+fn what_changed_only_its_place_or_mode_does_not_come_back_either() {
+    let (one, two) = ("skills/tide-check/one.md", "skills/tide-check/two.sh");
+    for swapped in [true, false] {
+        let company = Company::new();
+        company.join();
+        company.at(9, "cy", &company.cy);
+        let good = company.push(BO, "Two files", &[(one, "Stop.\n"), (two, "Go on.\n")]);
+        company.approve(2, &good, &company.ada);
+        let bad = if swapped {
+            company.commit(BO, "Swap", &[(one, "Go on.\n"), (two, "Stop.\n")])
+        } else {
+            company.git(&["update-index", "--chmod=+x", two]);
+            company.git(&["config", "core.fileMode", "false"]);
+            company.sign(BO, &company.bo, "It runs")
+        };
+        company.pushed();
+        company.approve(3, &bad, &company.ada);
+        company.takes(3);
+        company.take_back(4, &bad, ("skills/tide-check", 2), &company.ada);
+        let note = company.push(BO, "A note", &[("vault/tides.md", "Six.\n")]);
+        company.approve(5, &note, &company.ada);
+        company.takes(5);
+        let used = company.live.home.join(".mesa/default/library");
+        let text = std::fs::read_to_string(used.join(one)).unwrap();
+        assert_eq!(text, "Stop.\n", "swapped: {swapped}");
+        let mode = std::fs::metadata(used.join(two)).unwrap().permissions();
+        let mode = std::os::unix::fs::PermissionsExt::mode(&mode);
+        assert_eq!(mode & 0o111, 0, "swapped: {swapped}");
+    }
+}
+
 /// A text that was taken back does not come with a change of something else, however main got to it.
 #[test]
 fn what_was_taken_back_does_not_come_with_an_unrelated_change() {

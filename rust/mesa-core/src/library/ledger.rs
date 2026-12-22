@@ -53,14 +53,19 @@ fn texts<'a>(bad: &'a [Entry], good: &[Entry], name: &str) -> Vec<&'a str> {
 }
 
 /// Whether something of what was taken back is left in the item `name`: a text of `bad` under any
-/// name or mode, or a file of `good` still gone. An item gone as a whole has nothing left.
+/// name or mode, a file as only `bad` has it, or one of `good` still gone. An item gone as a whole has
+/// nothing left.
 fn left(bad: &[Entry], good: &[Entry], now: &[Entry], name: &str) -> bool {
     let (texts, now) = (texts(bad, good, name), of(now, name));
     let has = |tree: &[&Entry], path: &str| tree.iter().any(|e| e.path == path);
     let bad = of(bad, name);
+    let only_bad = |e: &&Entry| bad.contains(e) && !good.contains(e);
     let gone = |e: &&Entry| !has(&bad, &e.path) && !has(&now, &e.path);
     !now.is_empty()
-        && (now.iter().any(|e| texts.contains(&e.blob.as_str())) || of(good, name).iter().any(gone))
+        && (now
+            .iter()
+            .any(|e| texts.contains(&e.blob.as_str()) || only_bad(e))
+            || of(good, name).iter().any(gone))
 }
 
 /// Where a text that was taken back in `name` comes in elsewhere: its approver sees only a new name.
@@ -146,8 +151,11 @@ impl Ledger {
                 }
                 // Two people put the whole of it in again, and saw it.
                 let new = of(&after, &name);
-                let again = new != of(&before, &name) && new == of(&bad, &name);
-                if !again && left(&bad, &held, &after, &name) {
+                let touched = new != of(&before, &name);
+                let again = touched && new == of(&bad, &name);
+                // An approver is not shown what a change does not touch.
+                let unseen = !touched && new != of(&held, &name);
+                if unseen || (!again && left(&bad, &held, &after, &name)) {
                     self.held.insert(name.clone(), older.clone());
                 }
             }

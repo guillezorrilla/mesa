@@ -25,9 +25,9 @@ The owner of the project decided this after the signed way was built. It wins ov
 - **What the default trusts: whoever can merge at the host, or switch its rules off, can change a Skill on every Mac.** That is one administrator, or one stolen account with such rights. A company that does not accept this uses signed approvals.
 - In both, each Mac takes only the main branch of the library it joined. It never goes back or sideways after a force push, nor by joining again with the same invitation, and it refuses a version that breaks the content rules. It keeps the version it has, and says why in `mesa library status`, `mesa doctor` and once in the Inbox, as the host shows that version as merged (`library/merged.rs`).
 - **The first version fixes the way.** The invitation names it by its commit id, and it is signed when that commit, or any before it, holds the file `people`. So the way needs no setting of its own, no merge changes it, and an invitation to a later commit of a signed library does not make it a default one. Each Mac keeps the way it joined with, and a state that does not say is signed, the stricter one (`library/way.rs`).
-- In the default way only `skills/` and `library.yaml` are read. The rest of the repository is the company's, so a README, a workflow or a link there does no harm. A version's number is its place in the main branch since the first one.
+- In the default way only `skills/` and `library.yaml` are read. The rest of the repository is the company's, so a README, a workflow or a link there does no harm. A file name that is not UTF-8 refuses the version wherever it is, as the list of files then does not read. A version's number is its place in the main branch since the first one.
 - Mesa asks the host for a rule that wants one approval, and starts the library without it too, as a private repository on a free plan has no rules. Whoever started it then reads so for as long as it is true. The check sees whether a rule asks for an approval, and not who may pass it by.
-- Who approved a version and the link to its pull request come from the host, are shown, and decide nothing. A version is shown with an approver only when each commit since the last one has one.
+- Who approved a version and the link to its pull request come from the host, are shown, and decide nothing. A version is shown with an approver only when each commit since the last one has one: an approval of exactly the text that was merged, given before it was, by someone who could merge it. Else Mesa says that GitHub names no approver, before the repository's own words.
 
 ### Skills, bots and notes: two people, two locks, with signed approvals
 
@@ -73,7 +73,7 @@ The owner of the project decided this after the signed way was built. It wins ov
 ### Taking back: one person
 
 - An approver or an admin takes a Skill, bot or note back alone. The mark `approved-<n>` then sits on the last good version's own commit, and its message names the item and an older approved version. It holds no text, so what comes back is byte for byte what was approved.
-- Main still has the text that was taken back. Each Mac holds the item at the older one until nothing of what was taken back is left in it, under any name or mode, and refuses a version that brings such a text in elsewhere. An approver would see only what a change does to main, so Mesa compares a proposal with what the Macs use. One person alone never brings a text back that was taken back (`library/ledger.rs`).
+- Main still has the text that was taken back. Each Mac holds the item at the older one until a change that touches it leaves nothing of what was taken back in it, under any name or mode, and refuses a version that brings such a text in elsewhere. An approver would see only what a change does to main, so Mesa compares a proposal with what the Macs use. One person alone never brings a text back that was taken back (`library/ledger.rs`).
 
 ### Roles: one person, in marks of their own
 

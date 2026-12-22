@@ -8,6 +8,7 @@ use crate::library::check::short;
 use crate::library::compare;
 use crate::library::draft::of_skill;
 use crate::library::host;
+use crate::library::host_merges::approval;
 use crate::library::merged::{of, versions};
 use crate::library::place::State;
 use crate::library::repo::{Commit, Entry, Repo};
@@ -55,13 +56,9 @@ pub fn history(repo: &Repo, state: &State, name: Option<&str>, at: Option<u32>) 
             .map(|m| m.approvers.join(" and "))
             .filter(|by| !by.is_empty());
         let url = merge.map(|m| m.url.as_str());
-        let by = match (&approver, url) {
-            (Some(by), _) => format!(", approved by {by}"),
-            (None, Some(_)) => ", GitHub names no approver for all of it".into(),
-            (None, None) => String::new(),
-        };
+        let by = approval(approver.as_deref());
         lines.push(format!(
-            "{number}  {title}, from {author}{by}{}",
+            "{number}  {title}, from {author}; {by}{}",
             url.map_or(String::new(), |url| format!("  {url}"))
         ));
         let gone = *number > 1 && name.is_some() && tree(commit)?.is_empty();

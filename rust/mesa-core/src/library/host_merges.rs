@@ -42,14 +42,34 @@ impl Stands {
 }
 
 /// The newest commits with the pull request that brought each, however it was merged: one call.
-const MERGED: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: \"refs/heads/main\") { target { ... on Commit { history(first: 100) { nodes { oid associatedPullRequests(first: 5) { nodes { state baseRefName title url author { login } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } } } } } } } } } }";
-const ONE: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state reviewDecision latestOpinionatedReviews(first: 10) { nodes { state } } } } }";
+const COMMITS: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: \"refs/heads/main\") { target { ... on Commit { history(first: 100) { nodes { oid associatedPullRequests(first: 5) { nodes { state baseRefName mergedAt headRefOid title url author { login } latestOpinionatedReviews(first: 10) { nodes { state submittedAt authorCanPushToRepository commit { oid } author { login } } } } } } } } } } } }";
+const ONE: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state reviewDecision mergedAt headRefOid latestOpinionatedReviews(first: 10) { nodes { state submittedAt authorCanPushToRepository commit { oid } } } } } }";
 
 fn reviews<'a>(pull: &'a Value, state: &'a str) -> impl Iterator<Item = &'a Value> {
     let all = pull["latestOpinionatedReviews"]["nodes"].as_array();
     all.into_iter()
         .flatten()
         .filter(move |r| r["state"] == state)
+}
+
+/// The approvals of exactly what was merged, before it was, by who could merge it: without a rule the
+/// host keeps one of an older text too, and takes one from anybody.
+fn approvals(pull: &Value) -> impl Iterator<Item = &Value> {
+    let head = pull["headRefOid"].as_str();
+    let merged = pull["mergedAt"].as_str();
+    reviews(pull, "APPROVED").filter(move |r| {
+        head.is_some()
+            && r["commit"]["oid"].as_str() == head
+            && r["authorCanPushToRepository"] == true
+            && merged.is_none_or(|at| r["submittedAt"].as_str().is_some_and(|on| on <= at))
+    })
+}
+
+/// Who approved, for a person to read. No one is said to have, where the host does not say so.
+pub fn approval(approver: Option<&str>) -> String {
+    approver.map_or("GitHub names no approver for it".into(), |by| {
+        format!("approved by {by}")
+    })
 }
 
 impl Place {
@@ -66,32 +86,42 @@ impl Place {
         let one = |commit: &Value| {
             let mut pulls = commit["associatedPullRequests"]["nodes"].as_array()?.iter();
             let pull = pulls.find(|p| p["state"] == "MERGED" && p["baseRefName"] == "main")?;
-            let by = reviews(pull, "APPROVED").map(|r| clean(&r["author"]["login"]));
+            let by = approvals(pull).map(|r| clean(&r["author"]["login"]));
             Some(Merge {
                 commit: commit["oid"].as_str()?.into(),
                 title: clean(&pull["title"]),
                 author: clean(&pull["author"]["login"]),
                 approvers: by.filter(|by| !by.is_empty()).collect(),
-                url: self.page(pull["url"].as_str()?)?,
+                url: self.own_page(pull["url"].as_str()?)?,
             })
         };
-        let answer = self.query(MERGED, None)?;
+        let answer = self.query(COMMITS, None)?;
         let commits = answer["ref"]["target"]["history"]["nodes"].as_array();
         let commits = commits.ok_or_else(Refusal::unread)?;
         Ok(commits.iter().filter_map(one).collect())
     }
 
     /// `url` when it is a page of this very repository, as a person opens it.
-    fn page(&self, url: &str) -> Option<String> {
-        let ours = format!("https://github.com/{}/pull/", self.repository());
+    fn own_page(&self, url: &str) -> Option<String> {
+        let ours = self.page("/pull/");
         let number = url.get(ours.len()..)?;
         let plain = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
         (plain && url[..ours.len()].eq_ignore_ascii_case(&ours)).then(|| url.to_owned())
     }
 
+    /// A page of this repository, as a person opens it.
+    fn page(&self, path: &str) -> String {
+        format!("https://github.com/{}{path}", self.repository())
+    }
+
+    /// Where people are given access to it.
+    pub fn access_page(&self) -> String {
+        self.page("/settings/access")
+    }
+
     /// The page of the pull request `number`.
     pub fn pull_page(&self, number: u64) -> String {
-        format!("https://github.com/{}/pull/{number}", self.repository())
+        self.page(&format!("/pull/{number}"))
     }
 
     pub fn stands(&self, number: u64) -> Result<Stands, Refusal> {
@@ -106,7 +136,9 @@ impl Place {
             }
             // Where no rule asks for a review the host has no decision.
             _ if pull["reviewDecision"] == "APPROVED" => Stands::Approved,
-            _ if pull["reviewDecision"].is_null() && any("APPROVED") => Stands::Approved,
+            _ if pull["reviewDecision"].is_null() && approvals(pull).next().is_some() => {
+                Stands::Approved
+            }
             _ => Stands::Open,
         })
     }
@@ -129,6 +161,45 @@ impl Place {
             Ok(old) => Ok(count(&old["required_pull_request_reviews"])),
             Err(refusal) if matches!(refusal.status, Some(403 | 404)) => Ok(false),
             Err(refusal) => Err(refusal),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_approval_of_what_was_merged_counts() {
+        let pull = |commit: &str, on: &str, may: bool| {
+            json!({"headRefOid": "b", "mergedAt": "2026-12-22T10:00:00Z", "latestOpinionatedReviews":
+                {"nodes": [{"state": "APPROVED", "submittedAt": on, "commit": {"oid": commit},
+                    "authorCanPushToRepository": may}]}})
+        };
+        let (before, after) = ("2026-12-22T09:00:00Z", "2026-12-22T11:00:00Z");
+        assert_eq!(approvals(&pull("b", before, true)).count(), 1);
+        for other in [
+            pull("a", before, true),
+            pull("b", after, true),
+            pull("b", before, false),
+            json!({"latestOpinionatedReviews": {"nodes": [{"state": "APPROVED"}]}}),
+        ] {
+            assert_eq!(approvals(&other).count(), 0, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_link_that_is_not_of_this_repository_is_not_shown() {
+        let at = crate::library::host::place("https://github.com/lantern-cove/library").unwrap();
+        let ours = "https://github.com/lantern-cove/library/pull/4";
+        assert_eq!(at.own_page(ours).as_deref(), Some(ours));
+        for other in [
+            "https://evil.example/pull/4",
+            "https://github.com/lantern-cove/other/pull/4",
+            "https://github.com/lantern-cove/library/pull/4?x",
+            "https://github.com/lantern-cove/library/pull/",
+        ] {
+            assert_eq!(at.own_page(other), None, "{other}");
         }
     }
 }

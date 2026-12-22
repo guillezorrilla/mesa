@@ -90,7 +90,7 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
         from: Some(me.login),
     };
     let (mut joined, _) = crate::library::join::enter(call, &invitation, true)?;
-    let (link, repository) = (invitation.link(), at.repository());
+    let (link, repository, access) = (invitation.link(), at.repository(), at.access_page());
     let mut data = json!({
         "started": true, "repository": joined["repository"], "name": joined["name"],
         "way": way, "owner": joined["owner"], "state": joined["state"].take(),
@@ -117,7 +117,7 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
         (false, said) => format!("\n! {NO_APPROVAL} GitHub said: {said}"),
     };
     let text = format!(
-        "{name}'s library is ready, in the private repository {repository}. A change is a pull request there, and what is merged reaches every Mac.{warning}\nNext: give people access at https://github.com/{repository}/settings/access, and send them this:\n{link}"
+        "{name}'s library is ready, in the private repository {repository}. A change is a pull request there, and what is merged reaches every Mac.{warning}\nNext: give people access at {access}, and send them this:\n{link}"
     );
     Ok((data, text))
 }

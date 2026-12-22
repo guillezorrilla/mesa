@@ -37,7 +37,7 @@ pub fn take(call: &Call) -> Result<State, Failure> {
     let repo = copy(&place)?;
     // Asked outside the lock, as a slow host must not hold up a person's own change.
     let reached = repo.fetch(&asked.url);
-    let said = Said::ask(&asked, &repo);
+    let heard = Heard::ask(&asked, &repo);
     let mut was = Vec::new();
     let (state, news) = place.alone(|| {
         let mut state = place.require()?;
@@ -47,11 +47,11 @@ pub fn take(call: &Call) -> Result<State, Failure> {
         was = state.refused.clone();
         state.checked_at = crate::shared::state::now_iso();
         state.problem = reached.err();
-        state.asks_approval = said.asks_approval.or(state.asks_approval);
+        state.asks_approval = heard.asks_approval.or(state.asks_approval);
         let news = match state.way {
             _ if state.problem.is_some() => News::default(),
             Way::Signed => newer(&place, &repo, &mut state)?,
-            Way::PullRequests => merged(&place, &repo, &mut state, &said.merges)?,
+            Way::PullRequests => merged(&place, &repo, &mut state, heard.merges)?,
         };
         place.save(&state)?;
         Ok::<_, Failure>((state, news))
@@ -66,24 +66,24 @@ pub fn take(call: &Call) -> Result<State, Failure> {
 
 /// What the host says beside its commits, asked outside the lock too.
 #[derive(Default)]
-struct Said {
-    merges: Vec<Merge>,
+struct Heard {
+    /// None when it did not answer, or was not asked.
+    merges: Option<Vec<Merge>>,
     asks_approval: Option<bool>,
 }
 
-impl Said {
-    fn ask(state: &State, repo: &Repo) -> Said {
+impl Heard {
+    fn ask(state: &State, repo: &Repo) -> Heard {
         let at = crate::library::host::place(&state.url).ok();
         let Some(at) = at.filter(|_| state.way == Way::PullRequests) else {
-            return Said::default();
+            return Heard::default();
         };
         let new = repo.main().is_some_and(|main| main != state.version.commit);
-        Said {
-            // Without an answer the commits' own words are shown.
-            merges: if new {
-                at.merges().unwrap_or_default()
+        Heard {
+            merges: if new || state.version.untold_since.is_some() {
+                at.merges().ok()
             } else {
-                Vec::new()
+                None
             },
             asks_approval: if state.started {
                 at.asks_approval().ok()
@@ -177,25 +177,34 @@ fn merged(
     place: &Place,
     repo: &Repo,
     state: &mut State,
-    merges: &[Merge],
+    merges: Option<Vec<Merge>>,
 ) -> Result<News, Failure> {
     state.refused.clear();
     let last = state.version.commit.clone();
     if repo.main().as_deref() == Some(&last) {
+        if let (Some(since), Some(merges)) = (&state.version.untold_since, &merges)
+            && let Some(good) = merged::told_later(repo, (&state.start, since, &last), merges)
+        {
+            state.version = (&good).into();
+        }
         return Ok(News::default());
     }
-    let newest = merged::newest(repo, (&state.start, Some(&last)), &shipped()?, merges);
+    // Without an answer the commits' own words are shown until there is one.
+    let known = merges.as_deref().unwrap_or_default();
+    let newest = merged::newest(repo, (&state.start, Some(&last)), &shipped()?, known);
     let good = match newest {
         Ok(good) => good,
         Err((number, why)) => {
-            let kind = "merge".to_owned();
-            state.refused.push(Refused { kind, number, why });
+            state.refused.push(Refused::new("merge", number, &why));
             return Ok(News::default());
         }
     };
     let was = state.clone();
     state.ledger = Ledger::start(good.number, &good.commit);
     let paused = used(place, repo, (&was, state), &good)?;
+    if merges.is_none() {
+        state.version.untold_since = Some(last);
+    }
     Ok(News {
         good: vec![good],
         paused,
@@ -251,6 +260,9 @@ pub fn doctor(profile_root: &str) -> Option<Value> {
             false,
             format!("{}: {uses} and refused {}", state.name, why.join("; ")),
         ));
+    }
+    if state.started && state.asks_approval == Some(false) {
+        return Some(row(false, crate::library::start::NO_APPROVAL.into()));
     }
     Some(row(true, String::new()))
 }

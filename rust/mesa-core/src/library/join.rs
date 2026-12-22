@@ -66,7 +66,7 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
         let mut data = json!({
             "joined": yes, "name": name, "url": invitation.url, "repository": repository,
             "profile": crate::profile::context::current(call), "version": good.number,
-            "owner": owner, "admins": admins, "approvers": approvers, "skills": skills, "means": means, "way": way,
+            "owner": signed.then_some(&owner), "admins": admins, "approvers": approvers, "skills": skills, "means": means, "way": way,
             "from": invitation.from,
         });
         let replaced = before.as_ref().filter(|s| s.start != invitation.start);

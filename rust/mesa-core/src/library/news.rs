@@ -3,26 +3,28 @@
 
 use crate::cli::dispatch::Call;
 use crate::library::check::Good;
-use crate::library::host_merges::Stands;
+use crate::library::host_merges::{Stands, approval};
 use crate::library::place::State;
 use crate::library::role_marks::RoleChange;
 use crate::library::roles::Right;
+use crate::library::way::Way;
 
 /// One notice for all of `good`, in the proposers' words.
 pub fn versions(call: &Call, state: &State, good: &[Good]) {
     let Some(newest) = good.last() else { return };
     let line = |g: &Good| {
         let title = g.title.trim_end_matches('.');
-        if let Some(url) = &g.url {
-            let by = g.approver.as_deref();
-            let by = by.map_or("GitHub names no approver for all of it".into(), |by| {
-                format!("approved by {by}")
-            });
-            return format!("{title}. From {}, {by}. {url}", g.author);
+        if state.way == Way::PullRequests {
+            // On a line before the repository's own words, which may claim anything.
+            let url = g.url.iter().map(|url| format!(", {url}"));
+            let by = approval(g.approver.as_deref());
+            return format!(
+                "Mesa: {by}{}\n\"{title}\", from {}",
+                url.collect::<String>(),
+                g.author
+            );
         }
-        let Some(by) = &g.approver else {
-            return format!("{title}. From {}.", g.author);
-        };
+        let by = g.approver.as_deref().unwrap_or_default();
         if g.author.is_empty() {
             return format!("{title}. Taken back by {by}.");
         }

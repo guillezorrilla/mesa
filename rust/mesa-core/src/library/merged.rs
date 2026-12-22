@@ -32,59 +32,64 @@ pub fn newest(
         return Err((0, gone.into()));
     }
     let all = versions(repo, start, &tip).ok_or((0, "its commits do not read".to_owned()))?;
+    let number = all.len() as u32;
+    let files = held(repo, &tip, shipped).map_err(|why| (number, why))?;
+    let mut good = told(&all, last, merges);
+    good.files = files;
+    Ok(good)
+}
+
+/// The version at `tip` as the host tells of it, when a look before this one had no answer.
+pub fn told_later(
+    repo: &Repo,
+    (start, last, tip): (&str, &str, &str),
+    merges: &[Merge],
+) -> Option<Good> {
+    Some(told(&versions(repo, start, tip)?, Some(last), merges))
+}
+
+/// The newest of `all`, in the words of each change since `last`. One that nobody approved, or that no
+/// pull request brought, is not covered by another's approver or link.
+fn told(all: &[(u32, Commit)], last: Option<&str>, merges: &[Merge]) -> Good {
     let (number, newest) = &all[all.len() - 1];
-    let files = held(repo, &tip, shipped).map_err(|why| (*number, why))?;
-    // Those that brought something since, by what the host says of each.
     let many = if last.is_some() { all.len() } else { 1 };
     let new = all.iter().rev().take(many);
     let new = new.take_while(|(_, c)| Some(c.id.as_str()) != last);
-    let new: Vec<&Commit> = new.map(|(_, c)| c).collect();
-    let count = new.len();
-    let mut said: Vec<&Merge> = new.into_iter().filter_map(|c| of(merges, c)).collect();
-    said.reverse();
-    let mut good = described(*number, newest);
-    if !said.is_empty() {
-        let join = |all: Vec<&str>, with: &str| {
-            let mut once: Vec<&str> = Vec::new();
-            for one in all {
-                if !one.is_empty() && !once.contains(&one) {
-                    once.push(one);
-                }
+    let new: Vec<(&Commit, Option<&Merge>)> = new.map(|(_, c)| (c, of(merges, c))).collect();
+    let join = |all: Vec<&str>, with: &str| {
+        let mut once: Vec<&str> = Vec::new();
+        for one in all.into_iter().rev().filter(|one| !one.is_empty()) {
+            if !once.contains(&one) {
+                once.push(one);
             }
-            once.join(with)
-        };
-        good.title = short(&join(said.iter().map(|m| &*m.title).collect(), "; "));
-        good.author = join(said.iter().map(|m| &*m.author).collect(), " and ");
-        let by = said
-            .iter()
-            .flat_map(|m| m.approvers.iter().map(String::as_str));
-        // One that nobody approved, or that no pull request brought, is not covered by another's
-        // approver.
-        let all = said.len() == count && said.iter().all(|m| !m.approvers.is_empty());
-        good.approver = all.then(|| join(by.collect(), " and "));
-        good.url = said.last().map(|m| m.url.clone());
+        }
+        once.join(with)
+    };
+    let titles = new
+        .iter()
+        .map(|(c, m)| m.map_or(&*c.subject, |m| &*m.title));
+    let authors = new.iter().map(|(c, m)| m.map_or(&*c.name, |m| &*m.author));
+    let approved = |m: &Option<&Merge>| m.is_some_and(|m| !m.approvers.is_empty());
+    let by = new
+        .iter()
+        .filter_map(|(_, m)| *m)
+        .flat_map(|m| &m.approvers);
+    let all_approved = !new.is_empty() && new.iter().all(|(_, m)| approved(m));
+    Good {
+        number: *number,
+        commit: newest.id.clone(),
+        title: short(&join(titles.collect(), "; ")),
+        author: short(&join(authors.collect(), " and ")),
+        approver: all_approved.then(|| join(by.map(String::as_str).collect(), " and ")),
+        url: of(merges, newest).map(|m| m.url.clone()),
+        at: Some(newest.at),
+        files: Vec::new(),
     }
-    good.files = files;
-    Ok(good)
 }
 
 /// What the host says of the pull request that brought `commit`.
 pub fn of<'a>(merges: &'a [Merge], commit: &Commit) -> Option<&'a Merge> {
     merges.iter().find(|m| m.commit == commit.id)
-}
-
-/// A version in its commit's own words, which prove nothing.
-fn described(number: u32, commit: &Commit) -> Good {
-    Good {
-        number,
-        commit: commit.id.clone(),
-        title: short(&commit.subject),
-        author: short(&commit.name),
-        approver: None,
-        url: None,
-        at: Some(commit.at),
-        files: Vec::new(),
-    }
 }
 
 /// The library's own files at `commit`, when a library may hold them.
