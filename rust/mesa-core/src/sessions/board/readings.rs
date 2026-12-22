@@ -78,9 +78,9 @@ fn percent(tokens: f64, window: f64) -> Value {
     crate::shared::js_json::number(js_round(10_000.0 * tokens / window) / 100.0)
 }
 
-/// `nativeWindow`: 1M for Opus 4.7 and later, Sonnet 5 and later, and Fable; 200k for the other
+/// `nativeWindow`: 1M for Opus 4.7, Sonnet 5 and Haiku 5.5 and later, and Fable; 200k for the other
 /// Claude models; none for anything else.
-fn native_window(model: &str) -> Option<f64> {
+pub(crate) fn native_window(model: &str) -> Option<f64> {
     let rest = model.strip_prefix("claude-")?;
     let (family, rest) = rest.split_once('-')?;
     if !["opus", "sonnet", "haiku", "fable"].contains(&family) {
@@ -108,7 +108,8 @@ fn native_window(model: &str) -> Option<f64> {
     let at = |x: f64, y: f64| major > x || (major == x && minor >= y);
     let million = family == "fable"
         || (family == "opus" && at(4.0, 7.0))
-        || (family == "sonnet" && at(5.0, 0.0));
+        || (family == "sonnet" && at(5.0, 0.0))
+        || (family == "haiku" && at(5.0, 5.0));
     Some(if million { 1_000_000.0 } else { 200_000.0 })
 }
 
@@ -340,6 +341,8 @@ mod tests {
         assert_eq!(native_window("claude-opus-45"), Some(1_000_000.0));
         assert_eq!(native_window("claude-opus-4-123"), Some(200_000.0));
         assert_eq!(native_window("claude-fable-1"), Some(1_000_000.0));
+        assert_eq!(native_window("claude-haiku-5-5"), Some(1_000_000.0));
+        assert_eq!(native_window("claude-haiku-4-5"), Some(200_000.0));
         assert_eq!(native_window("claude-opus-45x"), None);
         assert_eq!(native_window("gpt-5"), None);
         assert_eq!(js_round(2.5), 3.0);

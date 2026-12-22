@@ -80,6 +80,7 @@ export function SessionDialogs({
         <WorkerDialog
           sessionId={dialog.row.id}
           project={dialog.row.project}
+          bot={dialog.row.bot}
           disabled={acting}
           onStart={(task, how) => commands.startWorker(dialog.row, task, how)}
           onCancel={onClose}

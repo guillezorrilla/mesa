@@ -60,6 +60,11 @@
       "example": "mesa agents"
     },
     {
+      "name": "agents models",
+      "summary": "List the models Claude Code and Codex offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default",
+      "example": "mesa agents models --json"
+    },
+    {
       "name": "archive",
       "summary": "End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed",
       "args": [

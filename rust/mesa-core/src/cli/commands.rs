@@ -680,6 +680,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "feedback" => crate::doctor::feedback::answer(call),
         "host" => crate::sessions::host::session::host(call),
         "agents" => crate::agents::capabilities::answer(call),
+        "agents models" => Some(crate::agents::models::answer(call)),
         "awake" | "sleep" => crate::sessions::ops::answer(call),
         "resize" => crate::sessions::record::lookups::session(call, call.arg("session"))
             .or_else(|| crate::sessions::ops::answer(call)),

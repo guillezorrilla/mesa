@@ -22,6 +22,7 @@ export {
   supportsAgentCapability,
   supportsPlanStart,
 } from './agents/names.js';
+export { contextSize, defaultName, offeredModel, offeredName } from './agents/offered-models.js';
 export { AGENT_STATES } from './agents/states.js';
 export { cronWords, describeAutomation } from './automations/describe.js';
 export { checkText } from './checks/check-text.js';
@@ -155,7 +156,7 @@ export {
   effortLabel,
   modeChoice,
   modelChoiceLabel,
-  startChoices,
+  startEfforts,
 } from './sessions/host/control-choices.js';
 export { followedSession } from './sessions/host/follow-actions.js';
 export { inNextSend } from './sessions/input/next-send.js';

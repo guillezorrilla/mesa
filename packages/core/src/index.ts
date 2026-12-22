@@ -10,6 +10,7 @@ export type { UsageField, UsageForm } from './agents/claude/usage-form.js';
 export type { HooksStatus } from './agents/hooks-service.js';
 export type { SessionModel } from './agents/launch-flags.js';
 export type { Agent, AgentCapabilityReport } from './agents/names.js';
+export type { AgentModels, AgentModelsReport } from './agents/offered-models.js';
 export type { AutomationRule } from './automations/schema.js';
 export type { AutomationStatus } from './automations/service.js';
 export type { AutomationRun } from './automations/state.js';
