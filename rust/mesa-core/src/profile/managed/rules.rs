@@ -56,6 +56,7 @@ fn named(key: &str) -> &str {
         "forges.enabled" => "Mesa's use of gh and twg is",
         "headless.enabled" => "Starting an agent by itself is",
         "installs" => "The anonymous install count is",
+        "library.enabled" => "The company library is",
         "logs.cloud" => "Cloud Logs is",
         "phone.pairing" => "The phone is",
         "sharing.enabled" => "Sharing is",

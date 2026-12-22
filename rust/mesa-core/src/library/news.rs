@@ -1,6 +1,8 @@
 //! What a look at the Company library brought, told in the Inbox: new versions to everyone, and each
 //! change of roles to the owner and the admins, as one admin can make another alone.
 
+use serde_json::Value;
+
 use crate::cli::dispatch::Call;
 use crate::library::check::Good;
 use crate::library::host::Host;
@@ -36,6 +38,31 @@ pub fn versions(call: &Call, state: &State, good: &[Good]) {
     // By its number: a version that takes something back has the commit of the one before.
     let id = format!("{}:{}", state.start, newest.number);
     tell(call, &id, &title, &detail.join("\n"));
+}
+
+/// The company's Managed config put this profile in the library of `about`, as joining answered.
+pub fn placed(call: &Call, start: &str, about: &Value) {
+    let text = |key: &str| about[key].as_str().unwrap_or_default();
+    let title = match about["instead"].as_str() {
+        Some(old) => format!(
+            "Your company moved you from {old}'s library to {}'s",
+            text("name")
+        ),
+        None => format!("Your company put you in {}'s library", text("name")),
+    };
+    let skills = about["skills"].as_array().into_iter().flatten();
+    let skills: Vec<&str> = skills.filter_map(Value::as_str).collect();
+    let detail = format!(
+        "Its Skills are on: {}.\n{}",
+        skills.join(", "),
+        text("means")
+    );
+    tell(
+        call,
+        &format!("placed:{}:{start}", text("url")),
+        &title,
+        &detail,
+    );
 }
 
 /// What the host shows as merged and this Mac does not use, once for each newest commit `main`.

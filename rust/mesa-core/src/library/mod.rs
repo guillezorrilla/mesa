@@ -5,6 +5,7 @@ pub(crate) mod approve;
 pub(crate) mod audit;
 pub(crate) mod check;
 pub(crate) mod command;
+pub(crate) mod company;
 pub(crate) mod compare;
 pub(crate) mod content;
 pub(crate) mod desk;

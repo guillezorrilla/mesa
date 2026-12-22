@@ -42,7 +42,7 @@ pub(super) fn rows(config: &Value) -> Vec<Value> {
     for (what, to) in [
         (
             "Git fetch, pull, push and clone",
-            "each project's own remotes, and your company library's repository",
+            "each project's own remotes",
         ),
         ("The app's browser", "the page you open"),
     ] {
@@ -79,6 +79,11 @@ fn mesas(config: &Value) -> Vec<Row<'static>> {
     let signs_in = SOURCES.iter().any(|(id, _)| rules::source(id).is_ok());
     vec![
         row("Your company's audit log", collected, &["audit.sink"]),
+        row(
+            "Your company library",
+            unless("library.enabled", "its repository, at GitHub or Bitbucket"),
+            &["library.enabled", "library.invitation"],
+        ),
         row(
             "Sign-in to a source",
             signs_in.then(|| broker.clone()),

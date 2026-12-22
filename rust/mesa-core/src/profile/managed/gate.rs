@@ -79,6 +79,33 @@ pub(super) const SWITCHED: &[(&str, &[&str])] = &[
             "pr-events",
         ],
     ),
+    // Not `library take`, which the app asks every few minutes, nor leaving.
+    (
+        "library.enabled",
+        &[
+            "library join",
+            "library start",
+            "library skill",
+            "library change",
+            "library diff",
+            "library drop",
+            "library propose",
+            "library proposals",
+            "library proposal",
+            "library approve",
+            "library send-back",
+            "library history",
+            "library take-back",
+            "library people",
+            "library invite",
+            "library role",
+            "library confirm",
+            "library remove",
+            "library owner",
+            "library key",
+            "library accept-key",
+        ],
+    ),
     (
         "logs.cloud",
         &[

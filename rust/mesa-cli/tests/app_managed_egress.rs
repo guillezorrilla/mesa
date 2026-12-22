@@ -58,6 +58,7 @@ fn all_off() -> Value {
         "usage": {"polling": {"claude": "off", "codex": "off"}, "limits": {"antigravity": "off"}},
         "logs": {"cloud": false}, "sources": {"allowed": []}, "forges": {"enabled": false},
         "tools": {"install": false}, "headless": {"enabled": false},
+        "library": {"enabled": false},
     })
 }
 
@@ -81,6 +82,7 @@ fn a_command_that_a_switch_turns_off_says_so() {
         (&["prs"], "forges.enabled"),
         (&["prs", "start", "lantern-cove", "7"], "forges.enabled"),
         (&["doctor", "install", "tmux"], "tools.install"),
+        (&["library", "history"], "library.enabled"),
     ] {
         assert_eq!(blocked(&live, args, "", &[]), key, "{args:?}");
     }
