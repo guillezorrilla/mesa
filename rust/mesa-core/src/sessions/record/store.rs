@@ -125,6 +125,10 @@ fn fields() -> Vec<(&'static str, S)> {
             "permissionMode",
             o(Enum(crate::agents::permission_modes::RECORD_MODE_NAMES)),
         ),
+        (
+            "agentMode",
+            o(Enum(&crate::agents::permission_modes::ANTIGRAVITY_MODES)),
+        ),
         ("skills", o(list(text()))),
         ("reads", o(list(text()))),
         ("parent", o(Matches(is_session_id))),

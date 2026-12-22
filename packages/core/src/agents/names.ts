@@ -56,22 +56,22 @@ export const AGENT_CAPABILITIES = {
     nativeState: 'hook-or-screen',
   },
   antigravity: {
-    verifiedVersion: '1.2.12',
+    verifiedVersion: '1.6.2',
     interactive: true,
     headless: true,
     nativeId: true,
     resume: true,
     plan: true,
-    goal: false,
+    goal: true,
     background: false,
     fork: false,
     adopt: false,
     history: false,
     search: false,
-    context: false,
+    context: true,
     addDir: true,
-    worker: false,
-    nativeState: 'screen-only',
+    worker: true,
+    nativeState: 'hook-or-screen',
   },
 } as const;
 
@@ -134,8 +134,8 @@ export function modelLabel(model: string) {
 export const CODEX_APPROVAL_POLICIES = ['on-request', 'never'] as const;
 /** The sandbox policies `codex --sandbox` takes (Codex 0.159.2). */
 export const CODEX_SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'] as const;
-/** The execution modes `agy --mode` takes (Antigravity CLI 1.2.14). */
-export const ANTIGRAVITY_MODES = ['accept-edits', 'plan'] as const;
+/** Antigravity CLI's modes (1.6.2); `auto` is its own default, and `default` asks each time. */
+export const ANTIGRAVITY_MODES = ['auto', 'default', 'accept-edits', 'plan'] as const;
 
 /** A Claude model one of Mesa's own runs may take (logs.askModel): an alias or a model id, one shell-safe word. */
 export const CLAUDE_MODEL = z

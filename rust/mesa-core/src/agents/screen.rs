@@ -17,7 +17,10 @@ pub fn state(agent: &str, tail: &str) -> Option<&'static str> {
             let lower = tail.to_lowercase();
             if lower.contains("do you trust the contents of this project?") {
                 Some("waiting-question")
-            } else if lower.contains("generating..") {
+            } else if lower.contains("requesting permission for:") {
+                Some("waiting-permission")
+            // Its footer while a turn runs, 1.2's and 1.6's.
+            } else if lower.contains("generating..") || lower.contains("esc to cancel") {
                 Some("working")
             } else if lower.contains("? for shortcuts") {
                 Some("idle")
@@ -265,6 +268,14 @@ mod tests {
         );
         assert_eq!(state("claude", "done\n\u{276f} "), Some("idle"));
         assert_eq!(state("claude", "  \n"), None);
+        let agy = |shown: &str| state("antigravity", shown);
+        let asks = "Requesting permission for:\n   touch x\nRun this command?\n> 1. Yes\nesc to cancel   Gemini Helium";
+        assert_eq!(agy(asks), Some("waiting-permission"));
+        assert_eq!(
+            agy("Thinking\nesc to cancel   Gemini Helium"),
+            Some("working")
+        );
+        assert_eq!(agy("done\n? for shortcuts   Gemini Helium"), Some("idle"));
         assert_eq!(
             state("codex", "\u{203a} Ask Codex to do anything"),
             Some("idle")

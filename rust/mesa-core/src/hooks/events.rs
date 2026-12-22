@@ -3,10 +3,13 @@
 //! (agents/claude/hook-state.ts, agents/codex/hook-state.ts). A line with a broken character still
 //! reads (`js_json::parse_lossy`); one that is not JSON is skipped.
 
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufRead, Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 use serde_json::{Map, Value};
+
+use crate::cli::output::Failure;
 
 /// `readHookEvents(eventsDir, id)`: each line that parses with a text `event` and `at`.
 pub fn read(dir: &Path, id: &str) -> Option<Vec<Map<String, Value>>> {
@@ -52,6 +55,24 @@ pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<Strin
     Some(events)
 }
 
+/// Whether session `id`'s log has an event named `event`, read no further than the first.
+pub fn has(dir: &Path, id: &str, event: &str) -> Option<bool> {
+    let file = dir.join(format!("{id}.jsonl"));
+    if !crate::profile::context::is_session_id(id) || !file.exists() {
+        return Some(false);
+    }
+    let mut log = std::io::BufReader::new(std::fs::File::open(file).ok()?);
+    let mut line = Vec::new();
+    while log.read_until(b'\n', &mut line).ok()? > 0 {
+        let said = crate::shared::js_json::parse_lossy(&String::from_utf8_lossy(&line));
+        if said.is_some_and(|e| e["event"] == event) {
+            return Some(true);
+        }
+        line.clear();
+    }
+    Some(false)
+}
+
 /// `scanHookEvents` from `offset`: each complete line after it that is an event (from 0 when the
 /// log is now shorter), and the offset after the last; `offset` itself with no log. `None` when
 /// unsure.
@@ -78,6 +99,27 @@ pub fn scan(dir: &Path, id: &str, offset: u64) -> Option<(Vec<Map<String, Value>
         }
     }
     Some((found, start + complete as u64))
+}
+
+/// One event's `line` added to session `id`'s log in `dir`, the folder made first.
+pub fn append(dir: &Path, id: &str, line: &Map<String, Value>) -> Result<(), Failure> {
+    let failed = |e: &std::io::Error, call: &str, path: &Path| {
+        let shown = path.display().to_string();
+        Failure::internal(crate::shared::state::node_error(e, call, &shown))
+    };
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .map_err(|e| failed(&e, "mkdir", dir))?;
+    let log = dir.join(format!("{id}.jsonl"));
+    let text = crate::shared::js_json::compact(&Value::Object(line.clone()));
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log)
+        .and_then(|mut file| file.write_all(format!("{text}\n").as_bytes()))
+        .map_err(|e| failed(&e, "open", &log))
 }
 
 /// `parentHook`: not fired inside a subagent (no `agent_id` in an object payload).
@@ -155,7 +197,7 @@ pub fn state(agent: &str, e: &Map<String, Value>) -> Option<Option<&'static str>
                 _ => None,
             }
         }
-        "codex" => match event {
+        "codex" | "antigravity" => match event {
             "SessionStart" | "Interrupt" | "Stop" => Some("idle"),
             "UserPromptSubmit" | "PostToolUse" | "StopContinued" => Some("working"),
             "PermissionRequest" if self_reviewed(e) => Some("working"),
@@ -185,6 +227,8 @@ mod tests {
         std::fs::write(dir.join("ab12cd34.jsonl"), log).unwrap();
         let events = read(&dir, "ab12cd34").unwrap();
         assert_eq!(events.len(), 2);
+        let has = |event| has(&dir, "ab12cd34", event).unwrap();
+        assert!(has("Stop") && !has("UserPromptSubmit"));
         assert_eq!(
             events[0]["payload"]["tool_response"]
                 .as_str()

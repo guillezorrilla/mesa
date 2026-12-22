@@ -38,7 +38,7 @@ const agent = (name: string) =>
     (each) => each.textContent === name,
   );
 
-test('the agent is picked first, then one of its models; both agents read the same way', async () => {
+test('the agent is picked first, then one of its models; each agent reads the same way', async () => {
   const picked = await show({ agent: '', model: '' }, true);
   expect(trigger()?.textContent).toBe('Default (GPT-9-Tern)');
   await click(trigger());
@@ -48,6 +48,12 @@ test('the agent is picked first, then one of its models; both agents read the sa
     'Default (GPT-9-Tern)The model Codex is set to',
     'GPT-9-GullMost capable272K',
     'GPT-9-TernFast and cheap272K',
+  ]);
+  await click(agent('Antigravity'));
+  expect(texts()).toEqual([
+    'Default (Gemini Neon)The model Antigravity CLI is set to',
+    'Gemini Neon',
+    'Gemini Argon',
   ]);
   await click(agent('Claude Code'));
   expect(texts()).toEqual([
@@ -61,6 +67,19 @@ test('the agent is picked first, then one of its models; both agents read the sa
   expect(picked.at(-1)).toEqual({ agent: 'claude', model: 'sonnet' });
   expect(rows()).toEqual([]);
   expect(trigger()?.textContent).toBe('Sonnet 9.1');
+});
+
+test('Antigravity is offered where it is installed, or where it is picked already', async () => {
+  const without = {
+    'agents models': () => envelope({ claude: { models: [] }, codex: { models: [] } }),
+  };
+  await show({ agent: '', model: '' }, true, without);
+  await click(trigger());
+  expect(agent('Codex')).toBeDefined();
+  expect(agent('Antigravity')).toBeUndefined();
+  await show({ agent: 'antigravity', model: '' }, true, without);
+  await click([...document.querySelectorAll<HTMLElement>('button[aria-label^="Model: "]')].at(-1));
+  expect(agent('Antigravity')).toBeDefined();
 });
 
 test('the keys move from the picked model and Enter picks', async () => {

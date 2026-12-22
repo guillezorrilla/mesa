@@ -1,7 +1,7 @@
 Usage: mesa agents [flags]
 
 Subcommands:
-  agents models  List the models Claude Code and Codex offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
+  agents models  List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
 
 Show qualified native agent operations and unsupported capabilities
 

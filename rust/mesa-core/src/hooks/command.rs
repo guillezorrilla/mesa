@@ -4,8 +4,6 @@
 //! one that cannot be (a record, config or log that does not read) fails before anything is
 //! written, so the event is written once or not at all.
 
-use std::io::Write;
-use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -43,6 +41,13 @@ pub fn run(call: &Call) -> ExitCode {
 /// What the hook prints: whether it recorded an event, and the words its agent gets.
 fn said(call: &Call, event: Option<&str>, instruction: &str) -> ExitCode {
     let data = json!({"recorded": event.is_some(), "event": event});
+    if call.arg("agent") == "antigravity" {
+        return say_data(
+            call.json,
+            &data,
+            &crate::hooks::antigravity::reply(instruction),
+        );
+    }
     say_data(call.json, &data, instruction)
 }
 
@@ -60,10 +65,17 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         ))
     };
     let agent = call.arg("agent");
-    if agent == "antigravity" {
-        return crate::hooks::antigravity::answer(call, input).ok_or_else(unrecorded);
-    }
-    if agent != "claude" && agent != "codex" {
+    let shaped;
+    let input = if agent == "antigravity" {
+        let Some(event) = crate::hooks::antigravity::as_claude(input) else {
+            return Ok(said(call, None, ""));
+        };
+        shaped = event.to_string();
+        &shaped
+    } else {
+        input
+    };
+    if crate::agents::command::binary(agent).is_none() {
         let message = format!("no hooks for agent {agent}");
         return Err(Failure::new("agent_unavailable", message));
     }
@@ -112,6 +124,20 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     {
         id = found["id"].as_str().unwrap_or_default().to_owned();
         record = Some(found);
+    }
+    if agent == "antigravity" {
+        // Its first event is of the conversation it opened with, not one a /clear made since.
+        let own = record.as_ref().filter(|r| live(r, agent)).is_some_and(|r| {
+            r["agentSessionId"].is_string()
+                || !crate::hooks::antigravity::stranger(
+                    call,
+                    &id,
+                    agent_session.as_deref().unwrap_or_default(),
+                )
+        });
+        if !own {
+            return Ok(said(call, None, ""));
+        }
     }
     let mut identity = None;
     if agent == "codex" {
@@ -201,7 +227,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         && agent_session.is_some()
         && agent_session.as_deref() != record.as_ref().and_then(|r| r["agentSessionId"].as_str())
         && identity.is_none()
-        && (agent == "claude" || event == "SessionStart");
+        && (agent != "codex" || event == "SessionStart");
     let mut after = record.clone();
     if follows && let Some(Value::Object(r)) = after.as_mut() {
         r.insert("agentSessionId".into(), json!(agent_session));
@@ -209,25 +235,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     let plan = plan(call, agent, &line, &after, dir, input, &home).ok_or_else(unrecorded)?;
     // Written now.
     let events = crate::profile::context::path_of(call, "events");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&events)
-        .map_err(|e| Failure::internal(crate::shared::state::node_error(&e, "mkdir", &events)))?;
-    let log = Path::new(&events).join(format!("{id}.jsonl"));
-    let append = |line: &Map<String, Value>| -> Result<(), Failure> {
-        let shown = log.display().to_string();
-        let text = format!(
-            "{}\n",
-            crate::shared::js_json::compact(&Value::Object(line.clone()))
-        );
-        std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log)
-            .and_then(|mut file| file.write_all(text.as_bytes()))
-            .map_err(|e| Failure::internal(crate::shared::state::node_error(&e, "open", &shown)))
-    };
+    let append = |line| crate::hooks::events::append(Path::new(&events), &id, line);
     append(&line)?;
     if follows {
         let asid = json!(agent_session);
@@ -285,9 +293,13 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     }
     // A UserPromptSubmit answers with the prompt's advice as additionalContext (promptContext).
     let advice = plan.advise.and_then(|(asking, prompt)| {
-        crate::decisions::advice::advise(call, asking.as_object()?, prompt.as_deref(), false)
+        crate::decisions::advice::advise(call, asking.as_object()?, prompt.as_deref())
     });
     if let Some(advice) = advice {
+        if agent == "antigravity" {
+            let words = [instruction, advice].join("\n");
+            return Ok(said(call, Some(&event), words.trim_start()));
+        }
         let context = json!({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": advice}});
         let data = json!({"recorded": true, "event": event, "advised": true});
         return Ok(say_data(
@@ -302,10 +314,12 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
 /// The `Stop` answer that has `agent` go on with `words`: Claude Code shows a `block` as "Stop hook
 /// reported a problem" and `additionalContext` as what the hook says; Codex takes only a `block`.
 fn continuation(agent: &str, words: &str) -> Value {
-    if agent == "claude" {
-        json!({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": words}})
-    } else {
-        json!({"decision": "block", "reason": words})
+    match agent {
+        "claude" => {
+            json!({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": words}})
+        }
+        "antigravity" => json!({"decision": "continue", "reason": words}),
+        _ => json!({"decision": "block", "reason": words}),
     }
 }
 

@@ -53,6 +53,13 @@ const AGENT_MODELS: AgentModelsReport = {
       { id: 'gpt-9-tern', name: 'GPT-9-Tern', hint: 'Fast and cheap', context: 272_000 },
     ],
   },
+  antigravity: {
+    default: 'gemini-neon',
+    models: [
+      { id: 'gemini-neon', name: 'Gemini Neon' },
+      { id: 'gemini-argon', name: 'Gemini Argon' },
+    ],
+  },
 };
 
 /** A healthy, initialised profile with no projects: each test overrides what it varies. */

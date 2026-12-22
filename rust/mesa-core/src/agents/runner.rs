@@ -1,7 +1,8 @@
 //! A Structured session's agent process under `mesa host` (agents/runner.ts, ADR-0029): Claude
-//! Code's stream-json (agents/claude/stream/runner.ts) and Codex's app-server
-//! (agents/codex/appserver/runner.ts), one long-lived child speaking JSON lines on stdio, each
-//! line it prints read with what it signals, and the messages and answers Mesa sends written.
+//! Code's stream-json (agents/claude/stream/runner.ts), Codex's app-server
+//! (agents/codex/appserver/runner.ts) and Antigravity's ACP server (agents/acp.rs, whose lines are
+//! read as Claude Code's), one long-lived child speaking JSON lines on stdio, each line it prints
+//! read with what it signals, and the messages and answers Mesa sends written.
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -12,6 +13,8 @@ use std::thread::JoinHandle;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::acp::{Acp, Start};
+
 /// `RunnerSignal`: what `mesa host` shows of one event.
 #[derive(Default)]
 pub struct Signal {
@@ -21,7 +24,7 @@ pub struct Signal {
     pub turn_ended: bool,
     /// The process's running list price, when the agent says one.
     pub cost: Option<f64>,
-    /// The conversation's id, when the agent picks it (Codex's thread).
+    /// The conversation's id, when the agent picks it (Codex's thread, Antigravity's session).
     pub session_id: Option<String>,
 }
 
@@ -31,6 +34,9 @@ pub struct Launch<'a> {
     /// Continue `session_id`'s conversation rather than start one.
     pub resume: bool,
     pub args: Vec<String>,
+    /// What Antigravity's session starts with that `args` cannot say; the conversation and the
+    /// folder are filled in here.
+    pub acp: Start,
 }
 
 /// Codex's runner state: its thread, the turn running, and what waits on them.
@@ -55,6 +61,7 @@ struct Codex {
 /// `AgentRunner`: one agent process; `None` stdin is a child that never started.
 pub struct Runner {
     codex: Option<Mutex<Codex>>,
+    acp: Option<Mutex<Acp>>,
     /// Claude's control requests so far (`mesa-<n>`).
     controls: Mutex<u64>,
     stdin: Mutex<Option<ChildStdin>>,
@@ -62,6 +69,8 @@ pub struct Runner {
     pid: Option<u32>,
     /// Reaped: its pid may name another process now.
     ended: std::sync::atomic::AtomicBool,
+    /// Mesa stops it: how it ends is not for the chat.
+    stopping: std::sync::atomic::AtomicBool,
 }
 
 /// A parser's field, none when it is JS `undefined` or missing.
@@ -69,11 +78,15 @@ fn defined(v: &Value) -> Option<&Value> {
     (!v.is_null() && !claude_stream_events::js::is_undefined(v)).then_some(v)
 }
 
-/// Starts `agent` (`claude` or `codex`) in this folder with the process's environment, as the
-/// host's spawner does; Codex is sent `initialize` at once. Its lines are read from `watch`.
+/// Starts `agent` in this folder with the process's environment, as the host's spawner does; Codex
+/// and Antigravity are sent `initialize` at once. Its lines are read from `watch`.
 pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
     let codex = agent == "codex";
-    let args: Vec<String> = if codex {
+    let args: Vec<String> = if agent == "antigravity" {
+        std::iter::once("acp".to_owned())
+            .chain(launch.args.iter().cloned())
+            .collect()
+    } else if codex {
         // startCodexHost: the thread resumed only when there is one.
         std::iter::once("app-server".to_owned())
             .chain(launch.args.iter().cloned())
@@ -106,7 +119,8 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         args.extend(launch.args.iter().cloned());
         args
     };
-    let mut child = Command::new(agent)
+    let (program, _) = crate::agents::command::binary(agent).unwrap_or((agent, ""));
+    let mut child = Command::new(program)
         .args(&args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -115,25 +129,35 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         .ok();
     let stdin = child.as_mut().and_then(|c| c.stdin.take());
     let pid = child.as_ref().map(Child::id);
+    let cwd = std::env::current_dir().map_or(String::new(), |d| d.display().to_string());
+    let resume = launch
+        .session_id
+        .filter(|_| launch.resume)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let acp = (agent == "antigravity").then(|| {
+        Mutex::new(Acp::new(Start {
+            cwd: cwd.clone(),
+            resume: resume.clone(),
+            ..launch.acp.clone()
+        }))
+    });
     let state = codex.then(|| {
-        let cwd = std::env::current_dir().map_or(String::new(), |d| d.display().to_string());
-        let resume = launch
-            .session_id
-            .filter(|_| launch.resume)
-            .filter(|s| !s.is_empty());
         Mutex::new(Codex {
             cwd,
-            resume: resume.map(str::to_owned),
+            resume,
             ..Codex::default()
         })
     });
     let runner = Arc::new(Runner {
         codex: state,
+        acp,
         controls: Mutex::new(0),
         stdin: Mutex::new(stdin),
         child: Mutex::new(child),
         pid,
         ended: std::sync::atomic::AtomicBool::new(false),
+        stopping: std::sync::atomic::AtomicBool::new(false),
     });
     if let Some(c) = &runner.codex {
         let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
@@ -143,6 +167,7 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         });
         runner.request(&mut c, "initialize", params);
     }
+    runner.acp(|acp| vec![acp.open()]);
     runner
 }
 
@@ -191,8 +216,25 @@ impl Runner {
         )
     }
 
-    /// A user message; while a turn runs, Claude queues it and Codex steers the turn with it.
+    /// Antigravity's: what `act` gives is written; whether this is its runner.
+    fn acp(&self, act: impl FnOnce(&mut Acp) -> Vec<Value>) -> bool {
+        let Some(acp) = &self.acp else {
+            return false;
+        };
+        // Written under the lock, so its lines go out in the order they were made.
+        let mut acp = acp.lock().unwrap_or_else(|e| e.into_inner());
+        for message in act(&mut acp) {
+            self.write(&message);
+        }
+        true
+    }
+
+    /// A user message; while a turn runs, Claude queues it, Codex steers the turn with it and
+    /// Antigravity's waits here for the turn's end.
     pub fn send(&self, text: &str) {
+        if self.acp(|acp| acp.send(text)) {
+            return;
+        }
         match self.codex() {
             Some(mut c) => self.codex_send(&mut c, text.to_owned()),
             None => {
@@ -231,8 +273,11 @@ impl Runner {
     }
 
     /// Answers a permission request by its id; `permissions`, Claude's suggestions, make it
-    /// "allow always" (Codex offers none).
+    /// "allow always" (the others offer none).
     pub fn allow(&self, request_id: &str, input: &Value, permissions: Option<&Value>) {
+        if self.acp(|acp| acp.answer(request_id, true)) {
+            return;
+        }
         if let Some(mut c) = self.codex() {
             return self.decide(&mut c, request_id, "accept");
         }
@@ -244,6 +289,9 @@ impl Runner {
     }
 
     pub fn deny(&self, request_id: &str, message: &str) {
+        if self.acp(|acp| acp.answer(request_id, false)) {
+            return;
+        }
         if let Some(mut c) = self.codex() {
             return self.decide(&mut c, request_id, "decline");
         }
@@ -258,6 +306,9 @@ impl Runner {
 
     /// Stops the turn in progress; the process stays up for the next message.
     pub fn interrupt(&self) {
+        if self.acp(Acp::interrupt) {
+            return;
+        }
         let Some(mut c) = self.codex() else {
             return self.control(json!({"subtype": "interrupt"}));
         };
@@ -270,8 +321,11 @@ impl Runner {
         }
     }
 
-    /// Claude at once (`set_model`, `/effort`), Codex from its next turn.
+    /// Claude (`set_model`, `/effort`) and Antigravity at once, Codex from its next turn.
     pub fn set_model(&self, model: Option<&str>, effort: Option<&str>) {
+        if self.acp(|acp| acp.set(model, effort, None)) {
+            return;
+        }
         let model = model.filter(|m| !m.is_empty());
         let effort = effort.filter(|e| !e.is_empty());
         if let Some(mut c) = self.codex() {
@@ -293,8 +347,12 @@ impl Runner {
         }
     }
 
-    /// A Claude permission mode at once, a Codex approval preset (presets.ts) from its next turn.
+    /// A Claude permission mode or an Antigravity mode at once, a Codex approval preset
+    /// (presets.ts) from its next turn.
     pub fn set_permission_mode(&self, mode: &str) {
+        if self.acp(|acp| acp.set(None, None, Some(mode))) {
+            return;
+        }
         let Some(mut c) = self.codex() else {
             return self.control(json!({"subtype": "set_permission_mode", "mode": mode}));
         };
@@ -313,6 +371,7 @@ impl Runner {
 
     /// Ends the process (SIGTERM, as `child.kill()`).
     pub fn stop(&self) {
+        self.stopping.store(true, Ordering::SeqCst);
         if let Some(pid) = self.pid.filter(|_| !self.ended.load(Ordering::SeqCst)) {
             crate::shared::process::terminate(pid);
         }
@@ -333,6 +392,9 @@ impl Runner {
             .and_then(|c| c.stdout.take());
         std::thread::spawn(move || {
             let mut read = |line: &str| {
+                if runner.acp.is_some() {
+                    return runner.read_acp(line, &mut on_line);
+                }
                 let signal = runner.read(line);
                 on_line(line, signal);
             };
@@ -349,12 +411,47 @@ impl Runner {
                     }
                 }
             }
+            if !runner.stopping.load(Ordering::SeqCst) {
+                let mut unopened = Vec::new();
+                runner.acp(|acp| {
+                    unopened = acp.ended();
+                    Vec::new()
+                });
+                runner.tell(&unopened, &mut on_line);
+            }
             let mut child = runner.child.lock().unwrap_or_else(|e| e.into_inner());
             *runner.stdin.lock().unwrap_or_else(|e| e.into_inner()) = None;
             let code = child.as_mut()?.wait().ok()?.code();
             runner.ended.store(true, Ordering::SeqCst);
             code
         })
+    }
+
+    /// One line of Antigravity's, each line of Claude Code's it stands for to `on_line`; a server
+    /// with no session to go on with is stopped, as the others end by themselves.
+    fn read_acp(&self, line: &str, on_line: &mut impl FnMut(&str, Option<Signal>)) {
+        let mut said = crate::agents::acp::Said::default();
+        self.acp(|acp| {
+            said = acp.read(line);
+            std::mem::take(&mut said.send)
+        });
+        self.tell(&said.events, on_line);
+        if said.failed {
+            self.stop();
+        }
+    }
+
+    /// Antigravity's `events`, as Claude Code's lines.
+    fn tell(&self, events: &[Value], on_line: &mut impl FnMut(&str, Option<Signal>)) {
+        for event in events {
+            let line = crate::shared::js_json::compact(event);
+            let mut signal = self.read(&line);
+            if event["subtype"] == "init" {
+                let signal = signal.get_or_insert_default();
+                signal.session_id = event["session_id"].as_str().map(str::to_owned);
+            }
+            on_line(&line, signal);
+        }
     }
 
     /// One line's signal (claudeSignal, codexSignal), Codex's runner tracking it first.

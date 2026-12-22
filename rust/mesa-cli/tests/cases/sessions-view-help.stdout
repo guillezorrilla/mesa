@@ -1,6 +1,6 @@
 Usage: mesa sessions view <session> <view> [flags]
 
-Switch a Claude Code or Codex session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
+Switch a session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
 
 Flags:
   --interrupt  Mid-turn, interrupt the agent and switch

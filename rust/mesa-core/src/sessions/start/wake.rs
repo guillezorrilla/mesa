@@ -163,10 +163,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     }
     let reads = crate::bots::reads::of(&found);
     let launch = agents::Launch {
-        defaults: &crate::agents::permission_modes::session_defaults(
-            &ctx.config["agents"],
-            text("permissionMode"),
-        ),
+        defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &found),
         model: text("model"),
         effort: text("effort"),
         reads: reads.as_deref(),

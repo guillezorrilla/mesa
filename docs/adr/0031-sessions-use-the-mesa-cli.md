@@ -69,4 +69,5 @@ A Claude Code skill run in a throwaway profile under `~/.mesa/`, removed after, 
 - Each vault read or save is now a process start rather than a call into a running server. At the measured rate, a handful per session, that is well under a second of CPU a session.
 - A session cannot ask the vault outside a shell. Every agent Mesa runs has one, and the commands are the ones a person runs.
 - Antigravity's commands are not pre-approved: its sessions may ask the person before the first `mesa` call.
+- Note 2026-12-22: in Structured view Mesa answers for them (ADR-0045); in Terminal view the person still does.
 - The Claude allow rules lengthen a launch command by about 55 bytes against the old mount, out of the 12,000 Mesa passes to tmux; Codex's is shorter by its four overrides.

@@ -1,5 +1,7 @@
 # Spike: installed Antigravity CLI for Mesa sessions
 
+Superseded for `agy` 1.6.2 by [antigravity-acp.md](antigravity-acp.md).
+
 Issue: #265. Date: 2026-09-27. Tested `agy 1.2.12` in an invented Git checkout under a disposable Mesa profile. No user project files or provider permission defaults were changed; the CLI may retain trust for the invented folder. The GUI application and CLI are distinct; the installed terminal executable is `agy`, not `antigravity`.
 
 ## Observed

@@ -95,7 +95,7 @@ Your Mac keeps doing the work; your phone keeps you in it. Mesa for iPhone is in
 | **Prompts as buttons** | A session asking to run a command or make an edit, or asking a question, shows its options as buttons. `mesa prompt`, `mesa answer` |
 | **Crews** | A coordinator plans tasks with dependencies and hands each to a worker in its own worktree, on a cheaper model if you like. Workers report done, failed or blocked, ask questions, and merge back. Each is a card in the coordinator's chat to message, stop or give more work, and decision gates wait for your choice. `mesa worker`, `mesa tasks` |
 | **Git with an agent** | Commit messages and pull request text written for you, a failed pre-commit hook or a merge conflict handed to an agent to fix, and Discard changes. **Put it on GitHub** creates the repository for a project that is only on your Mac. `mesa git message`, `mesa git resolve` |
-| **Terminal or Chat** | Open a Claude Code or Codex session in its own terminal or as a chat, and switch at any time in the same conversation. |
+| **Terminal or Chat** | Open a session in its own terminal or as a chat, and switch at any time in the same conversation. |
 | **Handoff** | Pass a session to another agent, in the same tool or a different one, with its goal and a note, before its context fills. |
 | **Board** | Every session from every project, working, idle, done or waiting for you, with its branch, pull request, lines changed and last reply. Tile several in a grid; sessions keep running when the app closes. |
 | **Office** | A pixel office with one room per project, where every session is a character that types while it works and waves when it needs you. |

@@ -1,81 +1,76 @@
-//! `mesa hook antigravity`: its PreInvocation hook's transient instruction (end-signals.ts
-//! `antigravityInstruction`), printed as hook JSON: for the native conversation this window owns,
-//! the Mesa pointer, and the Decision model's ready advice for a saved goal after it.
+//! `mesa hook antigravity`: what Antigravity's hooks say, in the words of Claude Code's, so
+//! hooks/command.rs records one kind of event; and what Mesa answers, as Antigravity reads it.
 
 use std::io::Read;
-use std::path::Path;
-use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::say_data;
-use crate::hooks::pointer::{cwd_of, started_pointer};
 
-pub fn answer(call: &Call, payload: &str) -> Option<ExitCode> {
-    // Hook failures must not block the provider's model call: one is no instruction.
-    let instruction = instruction(call, payload).flatten();
-    let data = json!({"delivered": instruction.is_some()});
-    let text = match &instruction {
-        Some(words) => json!({"injectSteps": [{"ephemeralMessage": words}]}),
-        None => json!({}),
+/// Antigravity's hook `payload` as Claude Code's; none for an event that says nothing: a model call
+/// within a turn, and any of a subagent's.
+pub(crate) fn as_claude(payload: &str) -> Option<Value> {
+    let said = crate::shared::js_json::parse_lossy(payload)?;
+    let conversation = said["conversationId"].as_str().filter(|c| !c.is_empty())?;
+    let root = said["rootConversationId"].as_str().unwrap_or_default();
+    if !root.is_empty() && root != conversation {
+        return None;
+    }
+    let mut event = json!({
+        "session_id": conversation,
+        "cwd": said["cwd"],
+        "transcript_path": said["transcriptPath"],
+        "model": said["modelName"],
+    });
+    let name = match said["hookEventName"].as_str()? {
+        // Before a turn's first model call, a prompt was just sent.
+        "PreInvocation" if said["invocationNum"].as_u64().unwrap_or(0) == 0 => {
+            event["prompt"] = said["lastUserInput"].clone();
+            "UserPromptSubmit"
+        }
+        "PostToolUse" => {
+            let call = &said["toolCall"];
+            let name = call["name"].as_str().unwrap_or_default();
+            let (name, input) = crate::agents::antigravity_lines::tool(name, &call["args"]);
+            event["tool_name"] = json!(name);
+            event["tool_input"] = input;
+            "PostToolUse"
+        }
+        "Stop" => {
+            event["stop_hook_active"] = json!(said["continuationActive"] == true);
+            event["last_assistant_message"] = json!(last_reply(conversation));
+            "Stop"
+        }
+        _ => return None,
     };
-    Some(say_data(call.json, &data, &text.to_string()))
+    event["hook_event_name"] = json!(name);
+    Some(event)
 }
 
-/// `antigravityInstruction`: `Some(None)` when there is none, `None` for the original.
-fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
-    let dir = crate::profile::context::path_of(call, "sessions");
-    let profile = crate::profile::context::current(call);
-    let Some(started) = crate::sessions::record::store::caller(&profile, Path::new(&dir))?.0 else {
-        return Some(None);
-    };
-    let started = Value::Object(started);
-    if started["agent"] != "antigravity" || started.get("endedAt").is_some() {
-        return Some(None);
+/// What `conversation`'s turn said last, as its transcript has it: its hooks do not say.
+fn last_reply(conversation: &str) -> Option<String> {
+    let home = crate::profile::context::home();
+    let file = crate::agents::antigravity_lines::transcript(&home, conversation)?;
+    let (lines, _) = crate::agents::turns::tail_lines(&file).ok()?;
+    let (messages, _) = crate::agents::turns::turns(&lines, "antigravity", false)?;
+    let last = messages.into_iter().rfind(|m| !m.tool)?;
+    (last.role == "assistant").then_some(last.text)
+}
+
+/// The hook's stdout: `words` for the agent, told before its model call; a JSON answer Mesa made
+/// (hooks/command.rs `continuation`) as it is; always JSON, as Antigravity wants.
+pub(crate) fn reply(words: &str) -> String {
+    match words {
+        "" => "{}".to_owned(),
+        answer if answer.starts_with('{') => answer.to_owned(),
+        words => json!({"injectSteps": [{"ephemeralMessage": words}]}).to_string(),
     }
-    let conversation = match crate::shared::js_json::parse_lossy(payload) {
-        Some(Value::Object(p)) => p.get("conversationId").cloned(),
-        _ => None,
-    };
-    let id = started["id"].as_str()?;
-    let owned = match started["agentSessionId"].as_str() {
-        Some(owned) => Some(owned.to_owned()),
-        None => {
-            let logs = crate::profile::context::path_of(call, "logs");
-            first_conversation(&format!("{logs}/{id}.agy.log"))
-        }
-    };
-    let Some(owned) = owned.filter(|o| conversation.as_ref().and_then(Value::as_str) == Some(o))
-    else {
-        return Some(None);
-    };
-    let Some(cwd) = cwd_of(call, &started)? else {
-        return Some(None);
-    };
-    let config = crate::hooks::command::config_if_any(call)?;
-    let held = if started.get("agentSessionId").is_some() {
-        started
-    } else {
-        let updated = crate::sessions::record::store::update(Path::new(&dir), id, |current| {
-            if current.contains_key("agentSessionId") || current.contains_key("endedAt") {
-                Vec::new()
-            } else {
-                vec![("agentSessionId", Some(json!(owned)))]
-            }
-        })?;
-        Value::Object(updated.ok()?)
-    };
-    if held.get("endedAt").is_some() || held["agentSessionId"] != owned.as_str() {
-        return Some(None);
-    }
-    let pointer = started_pointer(call, &held, &cwd, &config)?;
-    // The saved goal's ready answer after it: read only, never asked (advise's readyOnly).
-    let advice = crate::decisions::advice::advise(call, held.as_object()?, None, true);
-    Some(Some(match advice {
-        Some(advice) => format!("{pointer}\n{advice}"),
-        None => pointer,
-    }))
+}
+
+/// Whether `conversation` is not the one that session `id`'s window opened with, as its log says.
+pub(crate) fn stranger(call: &Call, id: &str, conversation: &str) -> bool {
+    let logs = crate::profile::context::path_of(call, "logs");
+    first_conversation(&format!("{logs}/{id}.agy.log")).is_some_and(|own| own != conversation)
 }
 
 /// antigravity/log.ts `antigravitySessionId`: the first conversation the window's log says it
@@ -109,6 +104,47 @@ pub(crate) fn conversation(log: &str, newest: bool) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turns_start_a_tool_and_nothing_of_a_subagent_are_events() {
+        let said = |more: Value| {
+            let mut payload =
+                json!({"conversationId": "c1", "rootConversationId": "c1", "cwd": "/w"});
+            payload
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            as_claude(&payload.to_string())
+        };
+        let prompt =
+            json!({"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "Count"});
+        let prompt = said(prompt).unwrap();
+        assert_eq!(prompt["hook_event_name"], "UserPromptSubmit");
+        assert_eq!(
+            (&prompt["prompt"], &prompt["session_id"]),
+            (&json!("Count"), &json!("c1"))
+        );
+        assert!(said(json!({"hookEventName": "PreInvocation", "invocationNum": 2})).is_none());
+        let tool = json!({"hookEventName": "PostToolUse",
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}});
+        let ran = said(tool.clone()).unwrap();
+        assert_eq!(
+            (&ran["tool_name"], &ran["tool_input"]),
+            (&json!("Bash"), &json!({"command": "ls"}))
+        );
+        let mut inside = tool;
+        inside["rootConversationId"] = json!("c0");
+        assert!(said(inside).is_none());
+        assert_eq!(reply(""), "{}");
+        assert_eq!(
+            reply(r#"{"decision":"continue"}"#),
+            r#"{"decision":"continue"}"#
+        );
+        assert_eq!(
+            reply("Hi"),
+            r#"{"injectSteps":[{"ephemeralMessage":"Hi"}]}"#
+        );
+    }
 
     #[test]
     fn the_first_created_conversation_owns_the_window() {
