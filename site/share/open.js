@@ -18,6 +18,9 @@ export class Shut extends Error {
   }
 }
 
+/** Nothing answered: no network, or a bucket that does not name this page's address. */
+export class Unreached extends Shut {}
+
 const CHANGED = () =>
   new Shut(
     'This link does not open the session',
@@ -103,7 +106,7 @@ export async function fetched(share, fetcher = fetch) {
     referrerPolicy: 'no-referrer',
   }).catch(() => undefined);
   if (!answer)
-    throw new Shut(
+    throw new Unreached(
       share.host ? 'The bucket cannot be reached' : 'The share store cannot be reached',
       share.host
         ? `This share is kept at ${share.host}. Check your network, then reload the page.`

@@ -387,12 +387,18 @@ function github(status = 201) {
   };
   return { upstream, calls };
 }
-const sendFeedback = (body: unknown, upstream: Upstream, env = FEEDBACK_ENV, limit?: Limit) =>
+const sendFeedback = (
+  body: unknown,
+  upstream: Upstream,
+  env = FEEDBACK_ENV,
+  limit?: Limit,
+  origin = 'https://mesaai.dev',
+) =>
   handle(
     new Request(`${BROKER}/feedback`, {
       method: 'POST',
       body: JSON.stringify(body),
-      headers: { 'cf-connecting-ip': '203.0.113.9' },
+      headers: { 'cf-connecting-ip': '203.0.113.9', origin },
     }),
     env,
     upstream,
@@ -419,7 +425,13 @@ test('the share page alone may read whether its report arrived, sent as plain te
   const report = { message: 'Reported share: x', version: 'web', build: 'web', from: 'share page' };
   const answer = await sendFeedback(report, gh.upstream);
   expect(answer.status).toBe(201);
-  expect(answer.headers.get('access-control-allow-origin')).toBe('https://mesa-hq.pages.dev');
+  const reads = async (origin: string) =>
+    (await sendFeedback(report, gh.upstream, FEEDBACK_ENV, undefined, origin)).headers.get(
+      'access-control-allow-origin',
+    );
+  for (const site of ['https://mesaai.dev', 'https://mesa-hq.pages.dev'])
+    expect(await reads(site)).toBe(site);
+  expect(await reads('https://mesaai.dev.evil.example')).toBeNull();
   expect(gh.calls[0]?.body).toMatchObject({ title: 'Reported share: x' });
 });
 
@@ -775,15 +787,25 @@ async function sharesBroker(env: Env = {}, limits: { uploads?: Limit; views?: Li
   const send = (
     method: string,
     path: string,
-    { body, token, ip = '203.0.113.7' }: { body?: BodyInit; token?: string; ip?: string } = {},
+    {
+      body,
+      token,
+      ip = '203.0.113.7',
+      origin,
+      env: also,
+    }: { body?: BodyInit; token?: string; ip?: string; origin?: string; env?: Env } = {},
   ) =>
     handle(
       new Request(`${BROKER}${path}`, {
         method,
         ...(body === undefined ? {} : { body }),
-        headers: { 'cf-connecting-ip': ip, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        headers: {
+          'cf-connecting-ip': ip,
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(origin ? { origin } : {}),
+        },
       }),
-      { ...SHARING_ENV, ...env },
+      { ...SHARING_ENV, ...env, ...also },
       vendor().upstream,
       undefined,
       undefined,
@@ -815,16 +837,20 @@ test('a share is kept under a random id and served to anyone as the bytes that w
   expect(made.ownerToken).toMatch(/^[\w-]{43}$/);
   expect(made.expiresAt).toBe('2026-12-28T10:00:00.000Z');
   expect((await create(bytes)).id).not.toBe(made.id);
-  const read = await send('GET', `/shares/${made.id}`, { ip: '198.51.100.4' });
+  const read = await send('GET', `/shares/${made.id}`, {
+    ip: '198.51.100.4',
+    origin: 'https://mesaai.dev',
+  });
   expect(read.status).toBe(200);
   expect(new Uint8Array(await read.arrayBuffer())).toEqual(bytes);
   expect(Object.fromEntries(read.headers)).toEqual({
-    'access-control-allow-origin': 'https://mesa-hq.pages.dev',
+    'access-control-allow-origin': 'https://mesaai.dev',
     'access-control-expose-headers': 'x-share-expires',
     'cache-control': 'no-store',
     'content-disposition': 'attachment; filename="mesa-share.bin"',
     'content-type': 'application/octet-stream',
     'cross-origin-resource-policy': 'same-origin',
+    vary: 'origin',
     'x-content-type-options': 'nosniff',
     'x-share-expires': '2026-12-28T10:00:00.000Z',
   });
@@ -835,6 +861,33 @@ test('a share is kept under a random id and served to anyone as the bytes that w
   ]);
   expect(kept).not.toContain(made.ownerToken);
   expect(kept).not.toContain('203.0.113.7');
+});
+
+test("the page at either of the site's addresses reads a share, and no other page does", async () => {
+  const { create, send } = await sharesBroker();
+  const { id } = await create();
+  const allowed = async (origin?: string, env?: Env) => {
+    const answer = await send('GET', `/shares/${id}`, { origin, env });
+    expect(answer.headers.get('vary')).toBe('origin');
+    return answer.headers.get('access-control-allow-origin');
+  };
+  for (const site of ['https://mesaai.dev', 'https://mesa-hq.pages.dev'])
+    expect(await allowed(site)).toBe(site);
+  for (const other of [
+    undefined,
+    'null',
+    'http://mesaai.dev',
+    'https://mesaai.dev:8443',
+    'https://www.mesaai.dev',
+    'https://mesaai.dev.evil.example',
+    'https://evil-mesaai.dev',
+    'https://x.mesa-hq.pages.dev',
+  ])
+    expect(await allowed(other), other).toBeNull();
+  // A broker of one's own names its one page.
+  const mine = { SHARE_VIEWER_ORIGIN: 'http://localhost:8788' };
+  expect(await allowed('http://localhost:8788', mine)).toBe('http://localhost:8788');
+  expect(await allowed('https://mesaai.dev', mine)).toBeNull();
 });
 
 test('only the owner token replaces or removes a share, and a replaced one keeps its id', async () => {

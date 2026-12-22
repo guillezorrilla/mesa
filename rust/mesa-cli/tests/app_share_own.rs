@@ -120,7 +120,7 @@ fn a_session_is_shared_from_the_persons_bucket_updated_and_removed() {
 
     let made = live.json(&["share", ID, "--yes", "--json"], &env)["data"].clone();
     let (id, url) = (made["id"].as_str().unwrap(), made["url"].as_str().unwrap());
-    let rest = url.strip_prefix("https://mesa-hq.pages.dev/b#").unwrap();
+    let rest = url.strip_prefix("https://mesaai.dev/b#").unwrap();
     let (key, address) = rest.split_once('.').unwrap();
     let object = format!("lantern/mesa-shares/{id}");
     let first = {
@@ -294,12 +294,17 @@ fn a_test_of_the_bucket_names_what_is_wrong() {
     let one = |check: &str, reason: &str| vec![(check.to_owned(), reason.to_owned())];
     s3.set(&live, "lantern", ACCESS);
     assert_eq!(test(&live), []);
+    // One set up before mesaai.dev names the first address alone, where its links still open.
+    s3.state.lock().unwrap().cors = Some("https://mesa-hq.pages.dev");
+    assert_eq!(test(&live), []);
+    s3.state.lock().unwrap().cors = Some("https://mesaai.dev.evil.example");
+    assert_eq!(test(&live), one("cors", "cors"));
     s3.state.lock().unwrap().cors = None;
     assert_eq!(test(&live), one("cors", "cors"));
     let (code, text, _) = live.run(&["share", "store", "test"], "", &s3.env());
     assert!(
         code == Some(1)
-            && text.contains("\"AllowedOrigins\": [\n      \"https://mesa-hq.pages.dev\""),
+            && text.contains("\"AllowedOrigins\": [\n      \"https://mesaai.dev\",\n      \"https://mesa-hq.pages.dev\"\n"),
         "{text}"
     );
     s3.state.lock().unwrap().cors = Some("*");

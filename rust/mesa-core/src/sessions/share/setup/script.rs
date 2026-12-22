@@ -2,7 +2,7 @@
 
 use super::choice::Choice;
 use super::provider::Provider;
-use crate::sessions::share::link::SITE;
+use crate::sessions::share::link::SITES;
 
 /// The whole of it is one here-document, so a paste that is cut short runs nothing. Its first line has
 /// all that the person chose, each checked by `Choice`: none can hold a quote, a space or a line's end.
@@ -22,7 +22,8 @@ pub(super) fn of(choice: &Choice) -> Option<String> {
         ..
     } = choice;
     let make = make.word();
+    let [page, before] = SITES;
     Some(format!(
-        "bash <<'MESA'\nname='{bucket}' region='{place}' folder='{folder}' days='{days}' key='{key}' make='{make}' page='{SITE}'\n{body}MESA\n"
+        "bash <<'MESA'\nname='{bucket}' region='{place}' folder='{folder}' days='{days}' key='{key}' make='{make}' page='{page}' before='{before}'\n{body}MESA\n"
     ))
 }

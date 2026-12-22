@@ -104,6 +104,12 @@ select {
   font: 500 14px / 1 var(--sans);
   white-space: nowrap;
 }
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
 .btn:hover {
   background: var(--bubble);
 }

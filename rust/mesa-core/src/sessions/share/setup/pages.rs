@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::choice::{Choice, Make};
 use super::provider::Provider;
-use crate::sessions::share::link::SITE;
+use crate::sessions::share::link::{SITE, SITES};
 
 pub(super) const BACKBLAZE: &str = "https://secure.backblaze.com/user_signin.htm";
 pub(super) const CLOUDFLARE: &str = "https://dash.cloudflare.com/?to=/:account/r2/overview";
@@ -57,7 +57,7 @@ pub(super) fn pages(c: &Choice) -> Vec<Value> {
             }
             if browser {
                 let text =
-                    json!([{"AllowedOrigins": [SITE], "AllowedMethods": ["GET"]}]).to_string();
+                    json!([{"AllowedOrigins": SITES, "AllowedMethods": ["GET"]}]).to_string();
                 let over = match new {
                     true => "Paste this text over what is there, then press **Save**.",
                     false => {

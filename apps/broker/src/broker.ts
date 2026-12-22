@@ -5,7 +5,7 @@ import { PRIVACY, TERMS } from './pages.js';
 import { type PairingsDeps, pairingsRoute } from './pairings.js';
 import { PROVIDERS, type Provider } from './providers.js';
 import { json } from './respond.js';
-import { type SharesDeps, sharesRoute, viewerOrigin } from './shares.js';
+import { letViewerRead, type SharesDeps, sharesRoute } from './shares.js';
 
 /** The Worker's secrets and variables. */
 export type Env = Record<string, string | undefined>;
@@ -62,7 +62,7 @@ export async function handle(
       ? json(...(await feedback(await request.json().catch(() => undefined), env, upstream)))
       : json(429, { error: 'rate_limited' });
     // The share page's Report this page reads whether its report arrived.
-    answer.headers.set('access-control-allow-origin', viewerOrigin(env));
+    letViewerRead(answer, request, env);
     return answer;
   }
   const pages: Record<string, string> = { '/privacy': PRIVACY, '/terms': TERMS };
