@@ -11,8 +11,11 @@ use crate::library::content::File;
 use crate::library::desk::Desk;
 use crate::library::draft_command::skill;
 use crate::library::folder::same;
+use crate::library::merged_history;
+use crate::library::place::Place;
 use crate::library::staff::Said;
 use crate::library::take_back::version;
+use crate::library::way::Way;
 
 /// The files of `good` in the Skill `name`, or all of them.
 fn of(good: &Good, name: Option<&str>) -> Vec<File> {
@@ -28,6 +31,12 @@ pub fn history(call: &Call) -> Said {
         "" => None,
         _ => Some(skill(call)?),
     };
+    let place = Place::here(call);
+    let state = place.require()?;
+    if state.way == Way::PullRequests {
+        let repo = crate::library::take::copy(&place)?;
+        return merged_history::history(&repo, &state, name, version(call, "at")?);
+    }
     let desk = Desk::open(call)?;
     let versions = desk.standing()?.versions;
     let none = Vec::new();

@@ -2,6 +2,7 @@
 //! branch and the marks brought here, and a commit or a mark sent.
 
 use crate::library::repo::{APPROVED, MAIN, MARKS, ROLES, Repo, SETTINGS, number};
+use crate::library::way::Way;
 use crate::shared::process::Ran;
 
 /// gh's sign-in, for a person whose git has none of its own for GitHub.
@@ -36,6 +37,9 @@ impl Repo {
         };
         let ran = run(&format!("+refs/heads/main:{MAIN}")).ok_or("git took too long")?;
         said(&ran)?;
+        if self.way == Way::PullRequests {
+            return Ok(());
+        }
         // Roles last, so they are never older than the versions they answer for.
         for kind in [APPROVED, ROLES] {
             self.tidy(kind);

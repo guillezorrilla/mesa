@@ -80,6 +80,11 @@ fn at_host(desk: &Desk, done: Result<(), Refusal>) -> (Value, String) {
 }
 
 fn invite(call: &Call, desk: &Desk) -> Said {
+    if call.arg("login").is_empty() {
+        return Err(Failure::usage(
+            "name the GitHub account to invite: mesa library invite <GitHub name>",
+        ));
+    }
     let (role, parts) = wanted(call, call.values.value("role").unwrap_or("member"))?;
     let account =
         desk.at

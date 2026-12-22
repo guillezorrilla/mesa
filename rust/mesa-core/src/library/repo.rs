@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::library::content::File;
+use crate::library::way::Way;
 
 /// Git's settings for each call: nothing of the repository's or the person's runs or changes objects.
 pub(super) const SETTINGS: [&str; 13] = [
@@ -34,6 +35,13 @@ const ALL_BYTES: usize = 50 << 20;
 
 pub struct Repo {
     pub(super) dir: PathBuf,
+    /// By pull requests the repository is the company's own, and may hold more than the library.
+    pub way: Way,
+}
+
+/// Whether `path` is a part of the library in a repository that may hold more.
+fn of_library(path: &str) -> bool {
+    path == "library.yaml" || path.starts_with("skills/")
 }
 
 /// A file in a commit's tree, before its bytes are read.
@@ -61,6 +69,8 @@ pub struct Commit {
     pub parents: Vec<String>,
     pub name: String,
     pub subject: String,
+    /// When it says it was made, in seconds.
+    pub at: i64,
 }
 
 /// The number in a mark's name, written the one way.
@@ -83,7 +93,10 @@ fn named(kind: &str, bytes: &[u8]) -> String {
 impl Repo {
     /// The copy in `dir`, made empty when it is not there.
     pub fn open(dir: &Path) -> Option<Repo> {
-        let repo = Repo { dir: dir.into() };
+        let repo = Repo {
+            dir: dir.into(),
+            way: Way::Signed,
+        };
         if !dir.join("HEAD").exists() {
             std::fs::create_dir_all(dir).ok()?;
             repo.text(&["init", "-q", "--bare"])?;
@@ -166,6 +179,31 @@ impl Repo {
         found.is_none_or(|commits| !commits.is_empty())
     }
 
+    /// Whether `commit`, or one before it, holds or held a list of people; none when it is not here.
+    pub fn had_people(&self, commit: &str) -> Option<bool> {
+        let found = self.log(&["--full-history", "-1", commit, "--", "people"])?;
+        Some(!found.is_empty())
+    }
+
+    /// The commits the main branch had one after the other from `start`, which is not among them, to
+    /// `tip`, the newest first.
+    pub fn first_parents(&self, start: &str, tip: &str) -> Option<Vec<Commit>> {
+        self.log(&["--first-parent", &format!("{start}..{tip}"), "--"])
+    }
+
+    /// The ones of those that changed something at `path`.
+    pub fn changed(&self, start: &str, tip: &str, path: &str) -> Option<Vec<Commit>> {
+        self.log(&["--first-parent", &format!("{start}..{tip}"), "--", path])
+    }
+
+    /// What of `tree` is the library's.
+    pub fn held(&self, mut tree: Vec<Entry>) -> Vec<Entry> {
+        if self.way == Way::PullRequests {
+            tree.retain(|e| of_library(&e.path));
+        }
+        tree
+    }
+
     pub fn follows(&self, before: &str, after: &str) -> bool {
         self.bytes(&["merge-base", "--is-ancestor", before, after], None)
             .is_some()
@@ -178,16 +216,17 @@ impl Repo {
     }
 
     fn log(&self, of: &[&str]) -> Option<Vec<Commit>> {
-        let format = "--format=%H%x00%P%x00%an%x00%s";
+        let format = "--format=%H%x00%P%x00%an%x00%ct%x00%s";
         let log = [&["log", "--no-show-signature", format][..], of].concat();
         self.text(&log)?
             .lines()
             .map(|line| match line.split('\0').collect::<Vec<_>>()[..] {
-                [id, parents, name, subject] => Some(Commit {
+                [id, parents, name, at, subject] => Some(Commit {
                     id: id.into(),
                     parents: parents.split_whitespace().map(str::to_owned).collect(),
                     name: name.into(),
                     subject: subject.into(),
+                    at: at.parse().ok()?,
                 }),
                 _ => None,
             })
@@ -208,6 +247,16 @@ impl Repo {
             let [mode, kind, blob, size] = about[..] else {
                 return Err("its files do not read".into());
             };
+            let entry = |size| Entry {
+                path: path.into(),
+                mode: mode.into(),
+                blob: blob.into(),
+                size,
+            };
+            if self.way == Way::PullRequests && !of_library(path) {
+                found.push(entry(0));
+                continue;
+            }
             // It is shown to whoever may approve it.
             if path.contains(char::is_control) || crate::shared::untrusted::seen(path) != path {
                 return Err(format!(
@@ -221,15 +270,13 @@ impl Repo {
                     path.escape_debug()
                 ));
             }
-            found.push(Entry {
-                path: path.into(),
-                mode: mode.into(),
-                blob: blob.into(),
-                size: size.parse().map_err(|_| "its files do not read")?,
-            });
+            found.push(entry(size.parse().map_err(|_| "its files do not read")?));
         }
         let total: usize = found.iter().map(|e| e.size).sum();
-        if found.len() > FILES || total > ALL_BYTES || found.iter().any(|e| e.size > FILE_BYTES) {
+        let files = found
+            .iter()
+            .filter(|e| self.way == Way::Signed || of_library(&e.path));
+        if files.count() > FILES || total > ALL_BYTES || found.iter().any(|e| e.size > FILE_BYTES) {
             return Err("it is larger than a library may be".into());
         }
         Ok(found)

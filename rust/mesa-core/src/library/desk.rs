@@ -13,6 +13,7 @@ use crate::library::proposal::Proposal;
 use crate::library::repo::{APPROVED, ROLES, Repo};
 use crate::library::role_change;
 use crate::library::role_marks::Roster;
+use crate::library::way::Way;
 
 pub struct Desk {
     pub state: State,
@@ -54,7 +55,10 @@ impl Desk {
         let repo = crate::library::take::copy(&place)?;
         let unread = |why| Failure::internal(format!("the library could not be looked at: {why}"));
         repo.fetch(&state.url).map_err(unread)?;
-        let roster = crate::library::take::roster(&repo, &state.start).map_err(unread)?;
+        let roster = match state.way {
+            Way::Signed => crate::library::take::roster(&repo, &state.start).map_err(unread)?,
+            Way::PullRequests => Roster::nobody(),
+        };
         let key = OwnKey::here(call);
         Ok(Desk {
             state,

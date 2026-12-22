@@ -8,9 +8,12 @@ use serde::{Deserialize, Serialize};
 use crate::cli::output::Failure;
 use crate::library::content::File;
 use crate::library::folder::{self, same, unwritten};
+use crate::library::host_merges::Stands;
 use crate::library::ledger::item;
+use crate::library::merged;
 use crate::library::place::{self, Place, State};
 use crate::library::repo::{Entry, Repo};
+use crate::library::way::Way;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -20,6 +23,8 @@ pub struct Draft {
     pub used: bool,
     /// The number of the proposal it was sent as.
     pub sent: Option<u64>,
+    /// How its pull request stood at the last look, where the host approves.
+    pub stands: Option<Stands>,
 }
 
 pub struct Drafts {
@@ -40,8 +45,14 @@ pub fn shared(repo: &Repo, state: &State, name: &str) -> Result<Vec<File>, Failu
 
 /// The same as the version `number` was approved with, none when there is no such version.
 pub fn earlier(repo: &Repo, state: &State, number: u32, name: &str) -> Result<Vec<File>, Failure> {
-    let commit = state.ledger.source(&format!("skills/{name}"), number);
-    let entries = commit.map_or(Ok(Vec::new()), |commit| repo.sure_tree(commit));
+    let commit = match state.way {
+        Way::Signed => state
+            .ledger
+            .source(&format!("skills/{name}"), number)
+            .map(str::to_owned),
+        Way::PullRequests => merged::commit(repo, state, number),
+    };
+    let entries = commit.map_or(Ok(Vec::new()), |commit| repo.sure_tree(&commit));
     in_skill(repo, entries.map_err(|why| unread(name, &why))?, name)
 }
 

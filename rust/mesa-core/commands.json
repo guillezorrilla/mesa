@@ -5564,7 +5564,7 @@
     },
     {
       "name": "library join",
-      "summary": "Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile",
+      "summary": "Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile",
       "args": [
         "invitation"
       ],
@@ -5589,7 +5589,7 @@
     },
     {
       "name": "library take",
-      "summary": "Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes",
+      "summary": "Look for a newer version now, and use it when it passes every check; the app does this every few minutes",
       "args": [],
       "flags": {},
       "example": "mesa library take --json"
@@ -5647,7 +5647,7 @@
     },
     {
       "name": "library propose",
-      "summary": "Send your copy of a company Skill for someone else to approve, signed with one touch; a text with a key in it is refused",
+      "summary": "Send your copy of a company Skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused",
       "args": [
         "skill"
       ],
@@ -5671,14 +5671,14 @@
     },
     {
       "name": "library proposals",
-      "summary": "List the changes that wait for an approval: who signed each, their words, and whether you may approve it",
+      "summary": "With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it",
       "args": [],
       "flags": {},
       "example": "mesa library proposals --json"
     },
     {
       "name": "library proposal",
-      "summary": "Show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by",
+      "summary": "With signed approvals: show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by",
       "args": [
         "number"
       ],
@@ -5687,7 +5687,7 @@
     },
     {
       "name": "library approve",
-      "summary": "Approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner",
+      "summary": "With signed approvals: approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner",
       "args": [
         "number"
       ],
@@ -5702,7 +5702,7 @@
     },
     {
       "name": "library send-back",
-      "summary": "Send a change back to its author with a sentence",
+      "summary": "With signed approvals: send a change back to its author with a sentence",
       "args": [
         "number"
       ],
@@ -5717,7 +5717,7 @@
     },
     {
       "name": "library history",
-      "summary": "List every version of the library, or of one Skill, with who wrote and who approved it, and each change of roles",
+      "summary": "List every version of the library, or of one Skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals",
       "args": [
         "skill?"
       ],
@@ -5731,7 +5731,7 @@
     },
     {
       "name": "library take-back",
-      "summary": "Take a Skill back to an earlier approved version, alone and with one touch, on every Mac; without --seen it only shows the difference",
+      "summary": "With signed approvals, take a Skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at",
       "args": [
         "skill"
       ],
@@ -5750,7 +5750,7 @@
     },
     {
       "name": "library start",
-      "summary": "Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that",
+      "summary": "Start a company library: a private repository on GitHub, where each change is a pull request and what is merged reaches every Mac; Mesa asks GitHub to require one approval and says so when it does not",
       "args": [
         "company"
       ],
@@ -5763,22 +5763,26 @@
         "repository": {
           "type": "string",
           "description": "The repository's name (default mesa-library)"
+        },
+        "signed": {
+          "type": "boolean",
+          "description": "Two people sign each change with a touch, and each Mac checks who; refused where GitHub cannot enforce a second person"
         }
       },
       "example": "mesa library start lantern-cove --name \"Lantern Cove\""
     },
     {
       "name": "library people",
-      "summary": "Show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree",
+      "summary": "With signed approvals: show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree",
       "args": [],
       "flags": {},
       "example": "mesa library people --json"
     },
     {
       "name": "library invite",
-      "summary": "Add a GitHub account to the library and make the link they join with; they can read everything in it",
+      "summary": "The link others join with; with signed approvals, add a GitHub account to the library first and make the link for it",
       "args": [
-        "login"
+        "login?"
       ],
       "flags": {
         "role": {
@@ -5794,7 +5798,7 @@
     },
     {
       "name": "library role",
-      "summary": "Change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything",
+      "summary": "With signed approvals: change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything",
       "args": [
         "login",
         "role"
@@ -5813,7 +5817,7 @@
     },
     {
       "name": "library confirm",
-      "summary": "Say yes to someone whom another admin added or gave a role, after you compared the code of their key with them",
+      "summary": "With signed approvals: say yes to someone whom another admin added or gave a role, after you compared the code of their key with them",
       "args": [
         "login"
       ],
@@ -5835,7 +5839,7 @@
     },
     {
       "name": "library remove",
-      "summary": "Remove someone from the library and from its repository; what they approved before stays",
+      "summary": "With signed approvals: remove someone from the library and from its repository; what they approved before stays",
       "args": [
         "login"
       ],
@@ -5849,7 +5853,7 @@
     },
     {
       "name": "library owner",
-      "summary": "Offer the ownership to an admin, or answer such an offer; the old owner becomes an admin",
+      "summary": "With signed approvals: offer the ownership to an admin, or answer such an offer; the old owner becomes an admin",
       "args": [
         "login?"
       ],
@@ -5871,7 +5875,7 @@
     },
     {
       "name": "library key",
-      "summary": "Show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins",
+      "summary": "With signed approvals: show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins",
       "args": [],
       "flags": {
         "new": {
@@ -5883,7 +5887,7 @@
     },
     {
       "name": "library accept-key",
-      "summary": "Put the key someone sent into the list of people, after you compared its code with them",
+      "summary": "With signed approvals: put the key someone sent into the list of people, after you compared its code with them",
       "args": [
         "login"
       ],

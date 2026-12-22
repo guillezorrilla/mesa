@@ -3099,7 +3099,7 @@ Example: `mesa audit verify ~/audit --json`
 
 ### `mesa library join <invitation> [--yes] [--new-owner <string>]`
 
-Join the company library an invitation names: who it is from and what joining means, and with --yes its approved Skills in every project of this profile
+Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile
 
 - `--yes`: Join; without it, only say what joining means
 - `--new-owner <string>`: The new owner's name, to agree to an invitation that replaces the owner of the library you are in
@@ -3114,7 +3114,7 @@ Example: `mesa library status --json`
 
 ### `mesa library take`
 
-Look for a newer approved version now, and use it when it passes every check; the app does this every few minutes
+Look for a newer version now, and use it when it passes every check; the app does this every few minutes
 
 Example: `mesa library take --json`
 
@@ -3149,7 +3149,7 @@ Example: `mesa library drop tide-check`
 
 ### `mesa library propose <skill> --seen <string> --why <string> [--title <string>]`
 
-Send your copy of a company Skill for someone else to approve, signed with one touch; a text with a key in it is refused
+Send your copy of a company Skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused
 
 - `--seen <string>` (required): The id that mesa library diff shows, for exactly what you read
 - `--why <string>` (required): Why, in your words, for who approves it
@@ -3159,19 +3159,19 @@ Example: `mesa library propose tide-check --seen 4b825dc... --why "The harbour a
 
 ### `mesa library proposals`
 
-List the changes that wait for an approval: who signed each, their words, and whether you may approve it
+With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it
 
 Example: `mesa library proposals --json`
 
 ### `mesa library proposal <number>`
 
-Show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
+With signed approvals: show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
 
 Example: `mesa library proposal 12`
 
 ### `mesa library approve <number> --seen <string>`
 
-Approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
+With signed approvals: approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
 
 - `--seen <string>` (required): The id that mesa library proposal shows, for exactly what you read
 
@@ -3179,7 +3179,7 @@ Example: `mesa library approve 12 --seen 4b825dc...`
 
 ### `mesa library send-back <number> --why <string>`
 
-Send a change back to its author with a sentence
+With signed approvals: send a change back to its author with a sentence
 
 - `--why <string>` (required): What to change, in your words
 
@@ -3187,7 +3187,7 @@ Example: `mesa library send-back 12 --why "Name the harbour, please"`
 
 ### `mesa library history [skill] [--at <string>]`
 
-List every version of the library, or of one Skill, with who wrote and who approved it, and each change of roles
+List every version of the library, or of one Skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
 
 - `--at <string>`: Show what this version changed
 
@@ -3195,31 +3195,32 @@ Example: `mesa library history tide-check`
 
 ### `mesa library take-back <skill> --to <string> [--seen <string>]`
 
-Take a Skill back to an earlier approved version, alone and with one touch, on every Mac; without --seen it only shows the difference
+With signed approvals, take a Skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
 
 - `--to <string>` (required): The version to go back to, as mesa library history shows
 - `--seen <string>`: The id it showed, to do exactly that
 
 Example: `mesa library take-back tide-check --to 3`
 
-### `mesa library start <company> --name <string> [--repository <string>]`
+### `mesa library start <company> --name <string> [--repository <string>] [--signed]`
 
-Start a company library: a private repository on GitHub whose rules ask a second person for every change, with you as its owner; refused where GitHub cannot enforce that
+Start a company library: a private repository on GitHub, where each change is a pull request and what is merged reaches every Mac; Mesa asks GitHub to require one approval and says so when it does not
 
 - `--name <string>` (required): The company's name, as people will read it
 - `--repository <string>`: The repository's name (default mesa-library)
+- `--signed`: Two people sign each change with a touch, and each Mac checks who; refused where GitHub cannot enforce a second person
 
 Example: `mesa library start lantern-cove --name "Lantern Cove"`
 
 ### `mesa library people`
 
-Show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
+With signed approvals: show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
 
 Example: `mesa library people --json`
 
-### `mesa library invite <login> [--role <string>] [--parts <string>]`
+### `mesa library invite [login] [--role <string>] [--parts <string>]`
 
-Add a GitHub account to the library and make the link they join with; they can read everything in it
+The link others join with; with signed approvals, add a GitHub account to the library first and make the link for it
 
 - `--role <string>`: member (default), approver or admin
 - `--parts <string>`: What an approver may approve: skills, bots, notes, with commas between (default all)
@@ -3228,7 +3229,7 @@ Example: `mesa library invite noor-vale --role approver --parts skills`
 
 ### `mesa library role <login> <role> [--parts <string>] [--code <string>]`
 
-Change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything
+With signed approvals: change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything
 
 - `--parts <string>`: What an approver may approve: skills, bots, notes, with commas between (default all)
 - `--code <string>`: The code of their key, when your change is a yes to someone who waits for one
@@ -3237,7 +3238,7 @@ Example: `mesa library role noor-vale approver`
 
 ### `mesa library confirm <login> [--role <string>] [--parts <string>] [--code <string>]`
 
-Say yes to someone whom another admin added or gave a role, after you compared the code of their key with them
+With signed approvals: say yes to someone whom another admin added or gave a role, after you compared the code of their key with them
 
 - `--role <string>`: The role you mean to say yes to: member, approver or admin
 - `--parts <string>`: What that approver may approve, when it is not all
@@ -3247,7 +3248,7 @@ Example: `mesa library confirm noor-vale --role approver --code 7Q2M-K9TX-4HWB`
 
 ### `mesa library remove <login> [--anyway]`
 
-Remove someone from the library and from its repository; what they approved before stays
+With signed approvals: remove someone from the library and from its repository; what they approved before stays
 
 - `--anyway`: Even when a merged change of theirs is not signed yet, after which the library has to be started again
 
@@ -3255,7 +3256,7 @@ Example: `mesa library remove noor-vale`
 
 ### `mesa library owner [login] [--accept] [--decline] [--cancel]`
 
-Offer the ownership to an admin, or answer such an offer; the old owner becomes an admin
+With signed approvals: offer the ownership to an admin, or answer such an offer; the old owner becomes an admin
 
 - `--accept`: Become the owner
 - `--decline`: Stay an admin
@@ -3265,7 +3266,7 @@ Example: `mesa library owner cy-reed`
 
 ### `mesa library key [--new]`
 
-Show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
+With signed approvals: show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
 
 - `--new`: Make a key when this Mac has none, and send its public part
 
@@ -3273,7 +3274,7 @@ Example: `mesa library key --new`
 
 ### `mesa library accept-key <login> [--role <string>] [--parts <string>] [--code <string>] [--anyway]`
 
-Put the key someone sent into the list of people, after you compared its code with them
+With signed approvals: put the key someone sent into the list of people, after you compared its code with them
 
 - `--role <string>`: The role you mean to say yes to: member, approver or admin
 - `--parts <string>`: What that approver may approve, when it is not all
