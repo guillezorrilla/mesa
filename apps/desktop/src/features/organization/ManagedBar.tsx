@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { usePlatform } from '@/lib/MesaRoot';
 import type { CommandError } from '@/lib/useCommand';
+import { CompanyBar } from './CompanyBar';
 import { unusable } from './company';
 
 /**
@@ -25,27 +26,20 @@ export function ManagedBar(props: {
     'More: mesa doctor --json, the check named managed',
   ].join('\n');
   return (
-    <section
-      aria-label="Company settings"
-      data-testid="managed-bar"
-      className="flex shrink-0 items-center gap-3 border-b bg-state-waiting/10 px-4 py-2 text-sm"
+    <CompanyBar
+      label="Company settings"
+      testId="managed-bar"
+      icon={TriangleAlert}
+      title="Ask your IT team to fix Mesa's settings."
+      text="Mesa cannot use them, so you cannot start a session. What is running keeps running."
+      detail={error.message}
     >
-      <TriangleAlert aria-hidden className="size-4 shrink-0 text-state-waiting" />
-      <div role="status" className="min-w-0 flex-1">
-        <p>
-          <span className="font-medium">Ask your IT team to fix Mesa's settings.</span>{' '}
-          <span className="text-muted-foreground">
-            Mesa cannot use them, so you cannot start a session. What is running keeps running.
-          </span>
-        </p>
-        <p className="break-words text-xs text-muted-foreground">{error.message}</p>
-      </div>
       <Button size="sm" onClick={() => void clipboard.write(details).then(() => setCopied(true))}>
         <Copy aria-hidden /> {copied ? 'Copied' : 'Copy details for IT'}
       </Button>
       <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onCheck}>
         Check again
       </Button>
-    </section>
+    </CompanyBar>
   );
 }

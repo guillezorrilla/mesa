@@ -1,6 +1,8 @@
 // A share's address (ADR-0041), as rust/mesa-core/src/sessions/share/link.rs reads it: whole or not at all.
 
-const PAGE = 'https://mesa-hq.pages.dev';
+/** The site's address, and the one it had before, where the same pages still are. */
+const SITE = 'https://mesaai.dev';
+const BEFORE = 'https://mesa-hq.pages.dev';
 const STORE = 'https://mesa-broker.guillecoto94.workers.dev';
 const LONGEST = 2048;
 const SIGNED =
@@ -44,7 +46,6 @@ export function shareAt({ pathname, search, hash }) {
       id,
       key: hash.slice(1),
       fetch: `${STORE}/shares/${id}`,
-      page: `${PAGE}/s/${id}${hash}`,
       app: `mesa://share/${id}${hash}`,
     };
   }
@@ -57,9 +58,19 @@ export function shareAt({ pathname, search, hash }) {
     ...at,
     key: own[1],
     fetch: address,
-    page: `${PAGE}/b${hash}`,
     app: `mesa://bucket${hash}`,
   };
+}
+
+/**
+ * This page at the site's other address, for a bucket that does not answer it here. One set up before
+ * mesaai.dev lets only the address from before read it, so the page goes there by `itself`. Back is for
+ * the person to choose, for a bucket that names mesaai.dev alone and was away for a moment.
+ */
+export function elsewhere({ origin, pathname, hash }) {
+  if (pathname !== '/b') return undefined;
+  if (origin === SITE) return { itself: true, url: `${BEFORE}/b${hash}` };
+  return origin === BEFORE ? { itself: false, url: `${SITE}/b${hash}` } : undefined;
 }
 
 /** Where a report goes. */

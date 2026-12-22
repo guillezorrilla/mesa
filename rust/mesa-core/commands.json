@@ -6526,6 +6526,38 @@
       "example": "mesa slack disconnect"
     },
     {
+      "name": "sign-in",
+      "summary": "Sign in with your company's identity provider in the browser, when your company names one; the sign-in goes in the Keychain",
+      "flags": {
+        "no-open": {
+          "type": "boolean",
+          "description": "Print the link and open no browser"
+        }
+      },
+      "example": "mesa sign-in"
+    },
+    {
+      "name": "sign-in status",
+      "summary": "Show who is signed in with your company, when it was last checked, and why nothing starts",
+      "flags": {
+        "check": {
+          "type": "boolean",
+          "description": "Ask the identity provider now"
+        }
+      },
+      "example": "mesa sign-in status"
+    },
+    {
+      "name": "sign-in cancel",
+      "summary": "End a sign-in that waits for the browser",
+      "example": "mesa sign-in cancel"
+    },
+    {
+      "name": "sign-out",
+      "summary": "Sign out of your company: the sign-in leaves this Mac's Keychain, and what runs keeps running",
+      "example": "mesa sign-out"
+    },
+    {
       "name": "sources connect",
       "summary": "Sign in to a source in the browser through the broker; its token goes in the Keychain",
       "args": [

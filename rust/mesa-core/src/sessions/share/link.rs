@@ -1,6 +1,6 @@
-//! A share's link (ADR-0041). One in Mesa's own store is the page's, `https://mesa-hq.pages.dev/s/<id>#<key>`,
+//! A share's link (ADR-0041). One in Mesa's own store is the page's, `https://mesaai.dev/s/<id>#<key>`,
 //! or the app's, `mesa://share/<id>#<key>`, and names no store. One in a person's own bucket is
-//! `https://mesa-hq.pages.dev/b#<key>.<address>` or `mesa://bucket#<key>.<address>`, the address being the
+//! `https://mesaai.dev/b#<key>.<address>` or `mesa://bucket#<key>.<address>`, the address being the
 //! signed URL of its bytes. A link comes from anywhere, so one with any other part is no link.
 //! site/share/link.js reads the same forms.
 
@@ -10,11 +10,14 @@ use super::seal::Key;
 use crate::shared::base64url;
 use crate::shared::js_regex::JsRegex;
 
-/// The site whose page reads a share in a browser: the start of `PAGE` and `OWN_PAGE`.
-pub(super) const SITE: &str = "https://mesa-hq.pages.dev";
-const PAGE: &str = "https://mesa-hq.pages.dev/s/";
+/// The site whose page reads a share in a browser: a new link starts with it.
+pub(super) const SITE: &str = "https://mesaai.dev";
+/// Every address that is Mesa's site. The second was the first one, and links with it are still out
+/// there. The app, the Broker and the site have copies, which scripts/share-page.test.ts holds to these.
+pub(super) const SITES: [&str; 2] = [SITE, "https://mesa-hq.pages.dev"];
+const PAGE: &str = "/s/";
 const APP: &str = "mesa://share/";
-const OWN_PAGE: &str = "https://mesa-hq.pages.dev/b#";
+const OWN_PAGE: &str = "/b#";
 const OWN_APP: &str = "mesa://bucket#";
 
 /// The longest address a link carries, and the longest a signed one opens: 7 days.
@@ -94,7 +97,9 @@ pub(crate) struct Link {
 
 impl Link {
     pub(crate) fn parse(text: &str) -> Option<Link> {
-        if let Some(rest) = text.strip_prefix(OWN_PAGE).or(text.strip_prefix(OWN_APP)) {
+        let page = SITES.iter().find_map(|site| text.strip_prefix(site));
+        let on_page = |form| page.and_then(|page| page.strip_prefix(form));
+        if let Some(rest) = on_page(OWN_PAGE).or(text.strip_prefix(OWN_APP)) {
             let (key, address) = rest.split_once('.')?;
             let url = base64url::decode(address)?;
             // Leftover bits set, or padding, would be a second spelling of one address.
@@ -106,7 +111,7 @@ impl Link {
                 key: Key::parse(key)?,
             });
         }
-        let rest = text.strip_prefix(PAGE).or(text.strip_prefix(APP))?;
+        let rest = on_page(PAGE).or(text.strip_prefix(APP))?;
         let (id, key) = rest.split_once('#')?;
         Some(Link {
             at: At::Mesa(is_id(id).then(|| id.to_owned())?),
@@ -124,10 +129,10 @@ impl Link {
     pub(crate) fn url(&self) -> String {
         let key = self.key.text();
         match &self.at {
-            At::Mesa(id) => format!("{PAGE}{id}#{key}"),
+            At::Mesa(id) => format!("{SITE}{PAGE}{id}#{key}"),
             At::Bucket(address) => {
                 let address = base64url::encode(address.url.as_bytes());
-                format!("{OWN_PAGE}{key}.{address}")
+                format!("{SITE}{OWN_PAGE}{key}.{address}")
             }
         }
     }
@@ -148,8 +153,14 @@ pub(crate) fn hidden(text: &str) -> String {
         return text.to_owned();
     }
     KEY.with(|key| {
-        let forms = r"(\/(?:s|share)\/[\w-]{22}#|mesa-hq\.pages\.dev\/b#|mesa:\/\/bucket#)[\w.-]+";
-        key.get_or_init(|| JsRegex::new(forms, ""))
+        let forms = || {
+            let sites = SITES.map(|site| site["https://".len()..].replace('.', r"\."));
+            format!(
+                r"(\/(?:s|share)\/[\w-]{{22}}#|(?:{})\/b#|mesa:\/\/bucket#)[\w.-]+",
+                sites.join("|")
+            )
+        };
+        key.get_or_init(|| JsRegex::new(&forms(), ""))
             .replace_all(text, |m| format!("{}***", m.text(1).unwrap_or_default()))
     })
 }
@@ -161,10 +172,30 @@ mod tests {
     #[test]
     fn a_link_is_one_of_two_exact_forms() {
         let (id, key) = ("a".repeat(22), "A".repeat(43));
-        let page = format!("{PAGE}{id}#{key}");
-        for good in [page.clone(), format!("{APP}{id}#{key}")] {
+        let page = format!("https://mesaai.dev/s/{id}#{key}");
+        let before = format!("https://mesa-hq.pages.dev/s/{id}#{key}");
+        for good in [page.clone(), before, format!("{APP}{id}#{key}")] {
             assert_eq!(Link::parse(&good).unwrap().url(), page);
             assert_eq!(hidden(&good), good.replace(&key, "***"));
+        }
+        for site in SITES {
+            let name = &site["https://".len()..];
+            for not_it in [
+                format!("{site}.evil.example"),
+                format!("{site}@evil.example"),
+                format!("{site}:8443"),
+                format!("{site}."),
+                format!("{site}/evil"),
+                format!("http://{name}"),
+                format!("https://evil-{name}"),
+                format!("https://www.{name}"),
+                format!("https://evil.example/{name}"),
+                format!("https://{}", name.to_uppercase()),
+                format!(" {site}"),
+            ] {
+                let bad = format!("{not_it}/s/{id}#{key}");
+                assert!(Link::parse(&bad).is_none(), "{bad}");
+            }
         }
         let bad = [
             format!("https://mesa-hq.pages.dev.evil.example/s/{id}#{key}"),
@@ -200,8 +231,10 @@ mod tests {
         let (day, week) = ("20260101T000000Z", "604800");
         let good = address("https://s3.cove.example/lantern/mesa-shares", day, week);
         let spelled = |url: &str| base64url::encode(url.as_bytes());
-        let page = format!("{OWN_PAGE}{key}.{}", spelled(&good));
-        for form in [page.clone(), page.replace(OWN_PAGE, OWN_APP)] {
+        let page = format!("{SITE}{OWN_PAGE}{key}.{}", spelled(&good));
+        let before = page.replace(SITE, SITES[1]);
+        let app = page.replace(&format!("{SITE}{OWN_PAGE}"), OWN_APP);
+        for form in [page.clone(), before, app] {
             let link = Link::parse(&form).unwrap();
             assert_eq!((link.url(), link.id()), (page.clone(), &*"a".repeat(22)));
             let At::Bucket(at) = link.at else { panic!() };
@@ -234,7 +267,7 @@ mod tests {
         ];
         for bad in bad {
             assert!(
-                Link::parse(&format!("{OWN_PAGE}{key}.{}", spelled(&bad))).is_none(),
+                Link::parse(&format!("{SITE}{OWN_PAGE}{key}.{}", spelled(&bad))).is_none(),
                 "{bad}"
             );
         }
@@ -243,7 +276,8 @@ mod tests {
             page.replace("/b#", "/b?x#"),
             page.replace("/b#", "/b/#"),
             page.replace(&key, "A"),
-            format!("{OWN_PAGE}{key}"),
+            format!("{SITE}{OWN_PAGE}{key}"),
+            page.replace(SITE, "https://mesaai.dev.evil.example"),
         ] {
             assert!(Link::parse(&bad).is_none(), "{bad}");
         }

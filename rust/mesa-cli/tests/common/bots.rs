@@ -121,7 +121,9 @@ pub fn set(live: &Live, pairs: &[&str]) -> Value {
 
 /// Waits until the claude in session `id` has logged its SessionStart: it takes input after it.
 pub fn started(live: &Live, id: &str) {
+    let since = std::time::Instant::now();
     while !live.home.join(format!("typed-{id}")).exists() {
+        assert!(since.elapsed().as_secs() < 60, "{id} did not start");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }

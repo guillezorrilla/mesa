@@ -33,9 +33,13 @@ fn open(live: &Live, args: &[&str]) -> String {
         &["--json"],
     ]
     .concat();
-    let data = live.json(&all, &[])["data"].clone();
+    opened(&live.json(&all, &[])["data"])
+}
+
+/// The id of the session an answer says it started.
+fn opened(data: &Value) -> String {
     let id = data["id"].as_str().or(data["session"]["id"].as_str());
-    id.unwrap().to_owned()
+    id.unwrap_or_else(|| panic!("{data}")).to_owned()
 }
 
 /// The words session `id`'s agent started with, one a line.
@@ -162,14 +166,7 @@ fn a_forbidden_flag_is_on_no_launch() {
     }
     // The one that ran with it does not come back with it.
     live.json(&["stop", &before[0], "--json"], &[]);
-    let back = live.json(&["resume", &before[0], "--json"], &[])["data"].to_string();
-    let argvs = std::fs::read_dir(&live.home).unwrap().flatten();
-    let names = argvs.map(|f| f.file_name().to_string_lossy().into_owned());
-    let known = |id: &str| before.iter().chain(&after).any(|k| k == id);
-    let mut ids = names.filter_map(|n| Some(n.strip_prefix("argv-")?.to_owned()));
-    let resumed = ids
-        .find(|id| !known(id) && back.contains(id.as_str()))
-        .unwrap_or(back);
+    let resumed = opened(&live.json(&["resume", &before[0], "--json"], &[])["data"]);
     let resumed = argv(&live, &resumed);
     assert!(resumed.contains("--resume"), "{resumed}");
     assert!(!resumed.contains("dangerously"), "{resumed}");

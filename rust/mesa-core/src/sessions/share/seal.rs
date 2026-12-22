@@ -5,10 +5,10 @@ use std::io::{Read, Write};
 
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use ring::hkdf::{HKDF_SHA256, Salt};
-use ring::rand::{SecureRandom, SystemRandom};
 
 use crate::cli::output::Failure;
 use crate::shared::base64url;
+use crate::shared::random::bytes as random;
 
 /// The most bytes a sealed share may have; apps/broker/src/shares-limits.ts keeps the same.
 pub(crate) const SEALED_MAX: usize = 500_000;
@@ -20,14 +20,6 @@ const COMPANY: &[u8] = b"mesa-share-company-v1";
 
 /// A share's key. No `Debug`: it is never printed but in the share's own link.
 pub(crate) struct Key([u8; 32]);
-
-fn random<const N: usize>() -> Result<[u8; N], Failure> {
-    let mut bytes = [0u8; N];
-    SystemRandom::new()
-        .fill(&mut bytes)
-        .map_err(|_| Failure::internal("this Mac gave no random bytes"))?;
-    Ok(bytes)
-}
 
 /// A new share's id, where this Mac makes it and not the store.
 pub(super) fn new_id() -> Result<String, Failure> {

@@ -77,7 +77,7 @@ async function render(options: { shares?: ShareRow[]; store?: Partial<ShareStore
   const stdin: (string | undefined)[] = [];
   const { bridge, calls } = fakeBridge({
     'share list': () => envelope(shares),
-    'share link': () => envelope({ url: 'https://mesa-hq.pages.dev/s/x' }),
+    'share link': () => envelope({ url: 'https://mesaai.dev/s/x' }),
     'share remove': (args) => {
       shares = shares.filter(({ id }) => id !== args.at(-1));
       return envelope({ id: args.at(-1) });

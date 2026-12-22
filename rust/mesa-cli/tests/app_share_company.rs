@@ -79,7 +79,7 @@ fn it_opens_on_a_company_mac_and_says_whose_it_is_on_another() {
     // The link has the form every share's has.
     let (page, link_key) = url.split_once('#').unwrap();
     let id = share["id"].as_str().unwrap();
-    assert_eq!(page, format!("https://mesa-hq.pages.dev/s/{id}"));
+    assert_eq!(page, format!("https://mesaai.dev/s/{id}"));
     assert_eq!(link_key.len(), 43);
 
     let read = read_on(&store, &["A"], url);
@@ -239,7 +239,7 @@ fn it_works_in_a_bucket_too() {
     let made = s3.say(&live, &["share", ID, "--yes", "--store", "own"], "");
     assert_eq!(made["data"]["audience"], "company", "{made}");
     let url = made["data"]["url"].as_str().unwrap();
-    assert!(url.starts_with("https://mesa-hq.pages.dev/b#"), "{url}");
+    assert!(url.starts_with("https://mesaai.dev/b#"), "{url}");
     let read = ["share", "read", "-", "--from-host", HOST];
     assert_eq!(s3.say(&live, &read, url)["data"]["turns"], 3);
     let heard = format!("{:?}", s3.state.lock().unwrap().heard);

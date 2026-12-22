@@ -3,6 +3,7 @@ import { createCipheriv, randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { isShareLink } from '@mesa/core/browser';
 import { Window } from 'happy-dom';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
@@ -13,7 +14,7 @@ const HASH = `#${'A'.repeat(43)}`;
 
 let window: Window;
 beforeAll(() => {
-  window = new Window({ url: 'https://mesa-hq.pages.dev/s/x' });
+  window = new Window({ url: 'https://mesaai.dev/s/x' });
   vi.stubGlobal('document', window.document);
 });
 beforeEach(() => {
@@ -138,7 +139,6 @@ test('an address is a whole share link or none', async () => {
   const mesa = { pathname: `/s/${ID}`, search: '', hash: HASH };
   expect(shareAt(mesa)).toMatchObject({
     id: ID,
-    page: `https://mesa-hq.pages.dev/s/${ID}${HASH}`,
     app: `mesa://share/${ID}${HASH}`,
   });
   expect(shareAt(own(SIGNED()))).toMatchObject({
@@ -166,6 +166,40 @@ test('an address is a whole share link or none', async () => {
     expect(shareAt(bad), JSON.stringify(bad)).toBeUndefined();
 });
 
+test("a bucket that does not name this page's address is read at the one from before, once", async () => {
+  const { elsewhere } = await load('link.js');
+  const { fetched, Unreached } = await load('open.js');
+  const away = fetched({ fetch: 'x', host: 'tides.example.com' }, () =>
+    Promise.reject(new Error()),
+  );
+  await expect(away).rejects.toBeInstanceOf(Unreached);
+  const { pathname, hash } = own(SIGNED());
+  const at = (origin: string, path = pathname) => elsewhere({ origin, pathname: path, hash });
+  expect(at('https://mesaai.dev')).toEqual({
+    itself: true,
+    url: `https://mesa-hq.pages.dev/b${hash}`,
+  });
+  // Never back by itself, which would go round.
+  expect(at('https://mesa-hq.pages.dev')).toEqual({
+    itself: false,
+    url: `https://mesaai.dev/b${hash}`,
+  });
+  expect(at('http://localhost:8788')).toBeUndefined();
+  expect(at('https://mesaai.dev', `/s/${ID}`)).toBeUndefined();
+});
+
+test("each copy of the site's addresses is link.rs's", () => {
+  const read = (path: string) => readFileSync(join(SITE, '..', path), 'utf8');
+  const rust = read('rust/mesa-core/src/sessions/share/link.rs');
+  const now = rust.match(/const SITE: &str = "([^"]+)";/)?.[1] ?? '';
+  const before = rust.match(/const SITES: \[&str; 2\] = \[SITE, "([^"]+)"\];/)?.[1] ?? '';
+  expect([now, before]).toEqual(['https://mesaai.dev', 'https://mesa-hq.pages.dev']);
+  expect(read('apps/broker/src/shares.ts')).toContain(`VIEWER_ORIGINS = ['${now}', '${before}'];`);
+  const page = read('site/share/link.js');
+  expect(page).toContain(`SITE = '${now}';\nconst BEFORE = '${before}';`);
+  for (const site of [now, before]) expect(isShareLink(`${site}/s/${ID}${HASH}`)).toBe(true);
+});
+
 test('a hostile share is drawn as text: no element of its own, no image, no script link', async () => {
   const { markdown } = await load('markdown.js');
   const { changesView, patchFiles } = await load('changes.js');
@@ -179,7 +213,7 @@ test('a hostile share is drawn as text: no element of its own, no image, no scri
     `| a |\n|---|\n| ${evil} |`,
     `\`\`\`${evil}\n${evil}\n\`\`\``,
     '![x](https://evil.example/pixel.png) [run](javascript:alert(1)) [data](data:text/html,x)',
-    '[https://mesa-hq.pages.dev](https://evil.example/login)',
+    '[https://mesaai.dev](https://evil.example/login)',
     '[https://git.example.com/a](https://git.example.co)',
   ];
   page.append(...markdown(every.join('\n\n')));
@@ -191,7 +225,7 @@ test('a hostile share is drawn as text: no element of its own, no image, no scri
   const links = [...page.querySelectorAll('a')].map((a) => a.href);
   expect(links.every((href) => href.startsWith('https://'))).toBe(true);
   // A link that shows another address says where it goes.
-  expect(page.textContent).toContain('https://mesa-hq.pages.dev (evil.example)');
+  expect(page.textContent).toContain('https://mesaai.dev (evil.example)');
   expect(page.textContent).toContain('https://git.example.com/a (git.example.co)');
   expect(page.textContent).toContain(evil);
 });

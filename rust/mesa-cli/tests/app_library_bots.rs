@@ -917,3 +917,31 @@ fn a_library_with_signed_approvals_brings_its_bots_too() {
     );
     assert_eq!(parts(&improvements(&company), "waits"), ["runs-on"]);
 }
+
+/// Installing is only making a bot; what starts its sessions asks for the sign-in (ADR-0046).
+#[test]
+fn an_installed_bot_starts_nothing_until_somebody_signs_in() {
+    let company = company();
+    let live = &company.live;
+    live.managed(common::identity::required());
+    let sessions = || company.mesa(&["sessions"]);
+    let before = sessions();
+    install(&company);
+    assert_eq!(rule(&company, "Morning check")["enabled"], false);
+    improves(&company, |bot| bot["purpose"] = json!("Say it sooner."));
+    assert_eq!(shown(&company)["purpose"], "Say it sooner.");
+    for args in [
+        &["bots", "chat", "tide-watch", "--json"][..],
+        &["bots", "ask", "tide-watch", "Is it low?", "--json"],
+    ] {
+        let said = live.said(args, "", &[]);
+        assert_eq!(
+            said["error"]["code"], "sign_in_required",
+            "{args:?}: {said}"
+        );
+    }
+    company.mesa(&["automations", "enable", "Morning check"]);
+    common::bots::scheduled(live);
+    assert_eq!(company.mesa(&["automations", "tick"])["inert"], true);
+    assert_eq!(sessions(), before);
+}
