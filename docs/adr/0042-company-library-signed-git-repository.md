@@ -26,7 +26,7 @@ The owner of the project decided this after the signed way was built. It wins ov
 - **What the default trusts: whoever can merge at the host, or switch its rules off, can change a Skill on every Mac.** That is one administrator, or one stolen account with such rights. A company that does not accept this uses signed approvals.
 - In both, each Mac takes only the main branch of the library it joined. It never goes back or sideways after a force push, nor by joining again with the same invitation, and it refuses a version that breaks the content rules. It keeps the version it has, and says why in `mesa library status`, `mesa doctor` and once in the Inbox, as the host shows that version as merged (`library/merged.rs`).
 - **The first version fixes the way.** The invitation names it by its commit id, and it is signed when that commit, or any before it, holds the file `people`. So the way needs no setting of its own, no merge changes it, and an invitation to a later commit of a signed library does not make it a default one. Each Mac keeps the way it joined with, and a state that does not say is signed, the stricter one (`library/way.rs`).
-- In the default way only `skills/`, `library.yaml` and the files `bots/<name>.json` are read. The rest of the repository is the company's, so a README, a workflow or a link there does no harm. A file name that is not UTF-8 refuses the version wherever it is, as the list of files then does not read. A version's number is its place in the main branch since the first one.
+- In the default way only `skills/`, `library.yaml`, the files `bots/<name>.json` and the Markdown files under `vault/` are read. The rest of the repository is the company's, so a README, a workflow or a link there does no harm. A file name that is not UTF-8 refuses the version wherever it is, as the list of files then does not read. A version's number is its place in the main branch since the first one.
 - Mesa asks the host for a rule that wants one approval, and starts the library without it too, as a private repository on a free plan has no rules. Whoever started it then reads so for as long as it is true. The check sees whether a rule asks for an approval, and not who may pass it by.
 - Who approved a version and the link to its pull request come from the host, are shown, and decide nothing. A version is shown with an approver only when each commit since the last one has one: an approval of exactly the text that was merged, given before it was, by someone who could merge it. Else Mesa says that the host names no approver, before the repository's own words. Where the host has no rules, someone who can push may still make those words misleading, by pointing a pull request at another branch or merging by hand. And "approved by X and Y" can stand over several changes that each approved one of. It is there to find the pull request, not to prove who approved.
 - The app shows a refused version, and a missing approval rule, for as long as it is so, in Settings and in the company's tab of the Skills. An invitation that replaces a library's owner is refused in the app and typed in a terminal.
@@ -44,6 +44,18 @@ A bot runs by itself and spends its person's plan, so what an approval lets thro
 - New words can still have a rule that is on do something else, with the access its person gave it. This is what an approval of a Skill can do too.
 - A bot taken out of the library stays, as its person's own, and they are told.
 - A person proposes one by naming each part and each lesson. Mesa ticks nothing by itself and shows the file that would leave the Mac. A session may draft that, and cannot install, accept or send.
+
+### Notes (2026-12-22)
+
+A note is text that an agent reads, so whoever can merge can try to instruct every session with one (`library/notes/`).
+
+- A note is a visible `.md` file under `vault/`. Other files there are the company's own. A link in place of a note, one larger than 512 KB, one that is no text, or one whose properties are too large or too deep to read quickly refuses the version.
+- Mesa reads notes from its git copy, whose files it checks by their names, and not from the version's folder. So a session that writes to that folder changes nothing that is read.
+- A path says whose a note is: `org:` is the company's. Between equal results the person's own comes first. A company note's links lead to company notes only, and one with the name of a person's note takes no place of it.
+- **It reaches an agent as data**: with the company's name, a sentence that says so, and as text in a fence it cannot end. Characters that do not show are left out. This lowers the risk and does not end it: an agent can still believe a note, as it can any text.
+- Nothing in Mesa writes there. A save to `org:` is refused, and a change is a proposal a person sends after reading every line that would leave the Mac. It is built in the git copy, so neither vault changes.
+- The Decision model's advice does not use them, as that would send them to its provider.
+- Mesa does not follow how a proposed note stands; the pull request does.
 
 ### By the managed config (2026-12-22)
 

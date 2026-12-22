@@ -72,6 +72,8 @@ pub fn sources_of(
         vault,
         project,
         id,
+        // The company's notes are no source of the model's advice.
+        None,
     )? {
         Ok(o) => o,
         Err(failed) => return Some(Err(failed)),

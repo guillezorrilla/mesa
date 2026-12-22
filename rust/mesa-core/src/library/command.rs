@@ -124,6 +124,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         | "library accept"
         | "library leave-out"
         | "library propose-bot" => crate::library::bots::command::answer(call)?,
+        "library propose-note" => crate::library::notes::propose::propose(call)?,
         "library propose" => {
             person_only("Proposing a change to a company library")?;
             crate::library::propose::propose(call)?

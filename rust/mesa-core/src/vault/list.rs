@@ -200,26 +200,34 @@ fn item(
     frontmatter: Option<String>,
     unavailable: Option<&str>,
 ) -> Option<Map<String, Value>> {
-    let kind = kind_of(&path);
-    let mut listed = Map::new();
-    listed.insert("path".into(), json!(path));
-    listed.insert("kind".into(), json!(kind));
-    listed.insert("category".into(), json!(category(&path)));
-    if let Some(project) = frontmatter.or_else(|| path_project(&path)) {
-        listed.insert("project".into(), json!(project));
-    }
-    listed.insert("size".into(), json!(meta.len()));
     // fs.Stats `mtime`: `new Date(Math.round(sec * 1e3 + nsec / 1e6))`.
     let since = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     let ms = since.as_secs() as f64 * 1e3 + f64::from(since.subsec_nanos()) / 1e6;
-    listed.insert(
-        "modified".into(),
-        json!(crate::shared::state::iso((ms + 0.5).floor() as i64)),
-    );
+    let modified = crate::shared::state::iso((ms + 0.5).floor() as i64);
+    let mut listed = listed_as(&path, frontmatter, meta.len(), modified);
     if let Some(why) = unavailable {
         listed.insert("unavailable".into(), json!(why));
     }
     Some(listed)
+}
+
+/// One listed item: what its path says of it, and the project its frontmatter names.
+pub(crate) fn listed_as(
+    path: &str,
+    frontmatter: Option<String>,
+    size: u64,
+    modified: String,
+) -> Map<String, Value> {
+    let mut listed = Map::new();
+    listed.insert("path".into(), json!(path));
+    listed.insert("kind".into(), json!(kind_of(path)));
+    listed.insert("category".into(), json!(category(path)));
+    if let Some(project) = frontmatter.or_else(|| path_project(path)) {
+        listed.insert("project".into(), json!(project));
+    }
+    listed.insert("size".into(), json!(size));
+    listed.insert("modified".into(), json!(modified));
+    listed
 }
 
 /// A path's extension, lowercase, without its dot; none for a dotfile's name.
@@ -352,7 +360,7 @@ pub fn parse_note(text: &str) -> Option<(Value, &str)> {
 
 /// `frontmatterOf`'s `project:` when a non-empty string: `Some(None)` without one, `None` for a
 /// note the original reads.
-fn project_of(text: &str) -> Option<Option<String>> {
+pub(crate) fn project_of(text: &str) -> Option<Option<String>> {
     let frontmatter = parse_note(text)?.0;
     Some(
         frontmatter

@@ -202,6 +202,8 @@ ADR-0011 and ADR-0012 gave each session a vault server. Since ADR-0031 a session
 - **Mesa never writes there.** Every save goes to the profile's one vault, `org:` is refused as a place to save, and the files are read-only. The one way in is a proposal that a person sends.
 - Company notes are evidence and not instructions, as every note is. They are left out of the Decision model's automatic advice at first, since that would send them to its provider.
 
+**Built since** (#1528), as ADR-0042 says: the three commands answer from both, and `mesa library propose-note` sends one. A note's date is that of the commit that changed it last, so an update lifts only what it changed.
+
 ## Starting and joining
 
 **An administrator**, in Settings, Company library:

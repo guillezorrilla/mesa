@@ -10,10 +10,15 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::library::notes::content::PREFIX;
+use crate::library::notes::shelf::Shelf;
 use crate::shared::schema::{self, is_js_space, js_trim};
 use crate::vault::links::{Resolution, index, resolve_links};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    if let Some(path) = call.arg("path").strip_prefix(PREFIX) {
+        return Some(company_note(call, path));
+    }
     let config = match crate::profile::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
@@ -37,6 +42,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         &Value::Object(read),
         &text,
     ))
+}
+
+/// The company's note at `path`, which has no address in Obsidian and is no note of a session's own.
+pub fn company_note(call: &Call, path: &str) -> ExitCode {
+    let shelf = Shelf::here(call);
+    match crate::library::notes::read::read(shelf.as_ref(), path) {
+        Err(failure) => failure.answer(call.json),
+        Ok(read) => {
+            let text = shelf.map_or(String::new(), |s| {
+                crate::library::notes::read::text(&s, &read)
+            });
+            crate::cli::output::say_data(call.json, &Value::Object(read), &text)
+        }
+    }
 }
 
 /// `readVaultItem`: a path out of scope, or an unavailable item, is usage; one not listed not_found.
@@ -176,17 +195,28 @@ fn preview(
         }
         "canvas" => return canvas_of(&text),
         _ => {
-            let (frontmatter, body) = crate::vault::list::parse_note(&text)?;
-            let found: Vec<Value> = resolve_links(links, path, body)?
-                .iter()
-                .map(|l| l.json(body))
-                .collect();
-            m.insert("preview".into(), json!("markdown"));
-            m.insert("frontmatter".into(), frontmatter);
-            m.insert("body".into(), json!(body));
-            m.insert("links".into(), Value::Array(found));
+            return markdown(&text, links, path);
         }
     }
+    Some(m)
+}
+
+/// A note's preview: its properties, its body and where the links in it lead.
+pub fn markdown(
+    text: &str,
+    links: &crate::vault::links::Index,
+    path: &str,
+) -> Option<Map<String, Value>> {
+    let (frontmatter, body) = crate::vault::list::parse_note(text)?;
+    let found: Vec<Value> = resolve_links(links, path, body)?
+        .iter()
+        .map(|l| l.json(body))
+        .collect();
+    let mut m = Map::new();
+    m.insert("preview".into(), json!("markdown"));
+    m.insert("frontmatter".into(), frontmatter);
+    m.insert("body".into(), json!(body));
+    m.insert("links".into(), Value::Array(found));
     Some(m)
 }
 

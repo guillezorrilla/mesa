@@ -28,6 +28,7 @@ pub(crate) mod mark;
 pub(crate) mod merged;
 pub(crate) mod merged_history;
 pub(crate) mod news;
+pub(crate) mod notes;
 pub(crate) mod own_key;
 pub(crate) mod people;
 pub(crate) mod place;

@@ -1,6 +1,6 @@
 Usage: mesa vault context [project] [flags]
 
-A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals
+A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals, and your company's notes
 
 Flags:
   --general  The General project: the whole vault, and the sessions outside projects
