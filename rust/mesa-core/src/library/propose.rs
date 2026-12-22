@@ -35,7 +35,7 @@ pub fn propose(call: &Call) -> Said {
     let message = words(call, name)?;
     checked(call, &desk, &own, &message)?;
 
-    let main = desk.repo.tree(&parent).map_err(Failure::internal)?;
+    let main = desk.repo.sure_tree(&parent).map_err(Failure::internal)?;
     let after = replaced(&desk, &own, &main)?;
     let approvers = approvers(&desk, me, &check::differing(&main, &after))?;
 
