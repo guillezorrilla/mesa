@@ -8,7 +8,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { SetBy } from '../SetBy';
 import { SettingRow } from '../SettingRow';
+import { useCompany } from '../useSettings';
 import { MODELS } from './models';
 import { SiteResultsList } from './SiteResultsList';
 
@@ -37,6 +39,11 @@ export function DecisionModelRow(props: {
 }) {
   const { label, maker, icon, provider, secret } = MODELS[props.model];
   const connected = props.row?.set === true;
+  const company = useCompany();
+  // The model it chose still needs this person's own key.
+  const held =
+    company?.value('decisions.models') === false ||
+    (company?.sets('decisions.model') && !(props.inUse && !connected));
   return (
     <SettingRow
       icon={icon}
@@ -44,48 +51,59 @@ export function DecisionModelRow(props: {
       description={statusOf(props.model, props.row, props.inUse)}
       keywords={`${provider} ${secret} api key token connect decision model`}
       control={
-        <span className="flex items-center gap-1">
-          {!connected ? (
-            <Button size="sm" variant="secondary" disabled={props.acting} onClick={props.onConnect}>
-              Connect
-            </Button>
-          ) : (
-            !props.inUse && (
+        held ? (
+          <SetBy
+            value={props.inUse && company?.value('decisions.models') !== false ? 'In use' : 'Off'}
+          />
+        ) : (
+          <span className="flex items-center gap-1">
+            {!connected ? (
               <Button
                 size="sm"
                 variant="secondary"
                 disabled={props.acting}
-                onClick={() => props.onUse(true)}
+                onClick={props.onConnect}
               >
-                Use
+                Connect
               </Button>
-            )
-          )}
-          {connected && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            ) : (
+              !props.inUse && (
                 <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={`${label} actions`}
-                  title={`${label} actions`}
+                  size="sm"
+                  variant="secondary"
                   disabled={props.acting}
+                  onClick={() => props.onUse(true)}
                 >
-                  <MoreHorizontal aria-hidden />
+                  Use
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={props.onConnect}>Replace {secret}</DropdownMenuItem>
-                {props.inUse && (
-                  <DropdownMenuItem onSelect={() => props.onUse(false)}>
-                    Stop using
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={props.onDisconnect}>Disconnect</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </span>
+              )
+            )}
+            {connected && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`${label} actions`}
+                    title={`${label} actions`}
+                    disabled={props.acting}
+                  >
+                    <MoreHorizontal aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={props.onConnect}>Replace {secret}</DropdownMenuItem>
+                  {props.inUse && (
+                    <DropdownMenuItem onSelect={() => props.onUse(false)}>
+                      Stop using
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={props.onDisconnect}>Disconnect</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </span>
+        )
       }
     >
       <details className="group pl-7 text-xs text-muted-foreground">

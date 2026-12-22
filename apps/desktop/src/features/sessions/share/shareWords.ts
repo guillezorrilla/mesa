@@ -1,17 +1,25 @@
 import type { Config, ProjectRow, SessionRow } from '@mesa/core';
 import { counted, formatBytes } from '@mesa/core/browser';
+import { companyOf, type Decided } from '@/features/organization/company';
 import type { CommandError } from '@/lib/useCommand';
+
+export type SharingRules = Pick<Config, 'sharing'> & Decided;
 
 /** Why a session of `row` cannot be shared, when its profile or one of its projects says so. */
 export function sharingOff(
   row: SessionRow,
-  sharing: Config['sharing'] | undefined,
+  config: SharingRules | undefined,
   projects: readonly ProjectRow[] | undefined,
 ): string | undefined {
-  if (sharing?.enabled === false) return 'Sharing is off in Settings > Sharing';
+  const company = companyOf(config);
+  const off = config?.sharing?.enabled === false;
+  // Mesa cannot make a link for the company alone yet, so then it makes none.
+  if ((off && company?.sets('sharing.enabled')) || company?.value('sharing.audience') === 'company')
+    return `Turned off by ${company.name}`;
+  if (off) return 'Sharing is off in Settings > Sharing';
   const names = [row.project, ...((row.managed && row.additional) || []).map((a) => a.project)];
-  const off = projects?.find((p) => names.includes(p.name) && p.overrides.sharing === false);
-  return off && `Sharing is off for ${off.label}`;
+  const project = projects?.find((p) => names.includes(p.name) && p.overrides.sharing === false);
+  return project && `Sharing is off for ${project.label}`;
 }
 
 export const day = (at: string) =>

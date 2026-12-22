@@ -114,7 +114,7 @@ export function WorkspaceMain(props: {
           dependencySessionRequest={props.dependencySessionRequest}
           shareSessionRequest={props.shareSessionRequest}
           terminalPreferences={config.data?.terminal}
-          sharing={config.data?.sharing}
+          sharing={config.data}
           savedPrompts={prompts.data}
           promptInsertRequest={props.promptInsertRequest}
           onSelectSession={(id) => navigate({ kind: 'session', id })}

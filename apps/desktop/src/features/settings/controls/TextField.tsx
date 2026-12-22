@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Held } from '../SetBy';
 import { useSettings } from '../useSettings';
 
 /**
@@ -9,6 +10,8 @@ import { useSettings } from '../useSettings';
  */
 export function TextField(props: {
   id: string;
+  /** Its key in the config, when a company may set it. */
+  path?: string;
   value: string;
   placeholder?: string;
   className?: string;
@@ -39,33 +42,35 @@ export function TextField(props: {
     onBlur: commit,
   };
   return (
-    <span className="block">
-      {props.multiline ? (
-        <Textarea
-          {...field}
-          rows={3}
-          className={props.className ?? 'w-full font-mono text-xs'}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value);
-            setError('');
-          }}
-        />
-      ) : (
-        <Input
-          {...field}
-          className={props.className ?? 'w-64 font-mono text-xs'}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value);
-            setError('');
-          }}
-          onKeyDown={(event) => event.key === 'Enter' && commit()}
-        />
-      )}
-      {error && (
-        <span role="alert" className="mt-1 block text-xs text-destructive">
-          {error}
-        </span>
-      )}
-    </span>
+    <Held id={props.id} path={props.path} value={props.value || 'Empty'}>
+      <span className="block">
+        {props.multiline ? (
+          <Textarea
+            {...field}
+            rows={3}
+            className={props.className ?? 'w-full font-mono text-xs'}
+            onChange={(event) => {
+              setDraft(event.currentTarget.value);
+              setError('');
+            }}
+          />
+        ) : (
+          <Input
+            {...field}
+            className={props.className ?? 'w-64 font-mono text-xs'}
+            onChange={(event) => {
+              setDraft(event.currentTarget.value);
+              setError('');
+            }}
+            onKeyDown={(event) => event.key === 'Enter' && commit()}
+          />
+        )}
+        {error && (
+          <span role="alert" className="mt-1 block text-xs text-destructive">
+            {error}
+          </span>
+        )}
+      </span>
+    </Held>
   );
 }

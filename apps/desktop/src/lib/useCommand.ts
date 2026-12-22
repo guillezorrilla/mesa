@@ -66,7 +66,9 @@ export function useNewFailureAlert(read: string) {
     (error: CommandError | undefined) => {
       const last = alerted.get(client) ?? new Map<string, string>();
       alerted.set(client, last);
-      if (error && error.message !== last.get(read)) toast(error.message);
+      // The bar over the workspace says this one, once for every read (ManagedBar).
+      if (error && error.code !== 'managed_invalid' && error.message !== last.get(read))
+        toast(error.message);
       if (error) last.set(read, error.message);
       else last.delete(read);
     },

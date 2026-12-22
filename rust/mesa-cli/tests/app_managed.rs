@@ -50,6 +50,28 @@ fn a_locked_setting_shows_and_does_not_change() {
         assert!(err.contains(&why), "{err}");
     }
     assert_eq!(live.read(CONFIG), before);
+    // Its section set as it is shown changes what is beside it, and keeps the person's own there.
+    live.json(
+        &[
+            "config",
+            "set",
+            "agents.codex.sandbox",
+            "read-only",
+            "--json",
+        ],
+        &[],
+    );
+    let whole = json!({"claude": {"skipPermissions": false}, "codex": {"approvalPolicy": "never"}});
+    live.json(
+        &["config", "set", "agents", &whole.to_string(), "--json"],
+        &[],
+    );
+    let own = live.read(CONFIG);
+    assert!(
+        own.contains("approvalPolicy: never") && !own.contains("read-only"),
+        "{own}"
+    );
+    assert!(!own.contains("skipPermissions"), "{own}");
     // One beside it stays the person's, and their file gets no managed value.
     live.json(
         &["config", "set", "appearance.theme", "dark", "--json"],

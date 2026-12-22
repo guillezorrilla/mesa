@@ -71,17 +71,48 @@ fn held(dotted: &str) -> Failure {
     Failure::usage(message)
 }
 
-/// Refuses to set the profile's `dotted` when the company manages it, a part of it or what it is
-/// a part of, and any set while the managed config cannot be used.
-pub fn may_set(dotted: &str) -> Result<(), Failure> {
-    let holds = |managed: Managed| {
-        let mut keys = managed.profile.iter().map(|(key, _)| key);
-        keys.any(|key| keys::within(dotted, key) || keys::within(key, dotted))
+/// What setting the profile's `dotted` to `value` may write, none to remove it. It is refused when the
+/// company manages it, or a part of it that `value` would change, and always while the managed config
+/// cannot be used. A section set whole with the company's values in it, as it is shown, keeps the
+/// person's own from `before` in their place.
+pub fn may_set(
+    dotted: &str,
+    mut value: Option<Value>,
+    before: &Value,
+) -> Result<Option<Value>, Failure> {
+    let Some(managed) = current()? else {
+        return Ok(value);
     };
-    match current()?.is_some_and(holds) {
-        true => Err(held(dotted)),
-        false => Ok(()),
+    for (key, theirs) in &managed.profile {
+        if keys::within(dotted, key) {
+            return Err(held(dotted));
+        }
+        if !keys::within(key, dotted) {
+            continue;
+        }
+        let inside = &key[dotted.len() + 1..];
+        let given = value.as_mut().and_then(|v| parent(v, inside));
+        let Some((section, last)) = given.filter(|(s, last)| s.get(*last) == Some(theirs)) else {
+            return Err(held(dotted));
+        };
+        let own = key.split('.').fold(before, |node, key| &node[key]);
+        match own.is_null() {
+            true => section.shift_remove(last),
+            false => section.insert(last.to_owned(), own.clone()),
+        };
     }
+    Ok(value)
+}
+
+/// The map that holds `dotted` of `tree`, and its name there.
+fn parent<'a, 'k>(
+    tree: &'a mut Value,
+    dotted: &'k str,
+) -> Option<(&'a mut Map<String, Value>, &'k str)> {
+    let mut keys = dotted.split('.');
+    let last = keys.next_back()?;
+    let section = keys.try_fold(tree, |node, key| node.get_mut(key))?;
+    Some((section.as_object_mut()?, last))
 }
 
 /// What `mesa config --json` says of the Managed config beside the values it laid: `managed`, the

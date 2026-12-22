@@ -218,8 +218,12 @@ test('where sharing is off nothing is counted or sent, and a share made before c
 
 test('the profile or any of the projects of a session can keep it unshared', () => {
   const projects = [{ name: 'lantern-cove', label: 'Lantern Cove', overrides: { sharing: false } }];
-  const on = { enabled: true, store: 'mesa' } as const;
-  expect(sharingOff(row, { ...on, enabled: false }, [])).toContain('Settings > Sharing');
+  const sharing = { enabled: true, store: 'mesa' } as const;
+  const on = { sharing };
+  const off = { sharing: { ...sharing, enabled: false } };
+  expect(sharingOff(row, off, [])).toContain('Settings > Sharing');
+  const company = { managed: ['sharing.enabled'], managedOnly: { org: { name: 'Larkfield' } } };
+  expect(sharingOff(row, { ...off, ...company }, [])).toBe('Turned off by Larkfield');
   expect(sharingOff(row, on, projects as never)).toBe('Sharing is off for Lantern Cove');
   const second = { ...row, project: 'tides', additional: [{ project: 'lantern-cove' }] };
   expect(sharingOff(second as never, on, projects as never)).toContain('Lantern Cove');

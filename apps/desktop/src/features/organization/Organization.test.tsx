@@ -1,0 +1,166 @@
+// @vitest-environment happy-dom
+import type { AuditStatus, Config } from '@mesa/core';
+import { act } from 'react';
+import { expect, test } from 'vitest';
+import type { SettingsCategory } from '@/features/settings/categories';
+import { SettingsDialog } from '@/features/settings/SettingsDialog';
+import {
+  appearanceConfig,
+  click,
+  envelope,
+  failure,
+  fakeBridge,
+  renderWithMesa,
+} from '@/lib/testing';
+import { ManagedBar } from './ManagedBar';
+
+const own = () => appearanceConfig({})().data as Config;
+
+const BUCKET = {
+  kind: 's3',
+  endpoint: 'https://s3.eu-west-1.amazonaws.com',
+  bucket: 'larkfield-shares',
+  region: 'eu-west-1',
+  prefix: 'mesa-shares/',
+} as const;
+
+function managed(): Config {
+  const config = own();
+  return {
+    ...config,
+    agents: { ...config.agents, claude: { skipPermissions: false } },
+    sharing: { ...config.sharing, enabled: true, store: 'own', bucket: BUCKET },
+    managed: [
+      'agents.allowed',
+      'agents.claude.skipPermissions',
+      'org.name',
+      'sharing.bucket',
+      'sharing.store',
+    ],
+    managedOnly: { org: { name: 'Larkfield' }, agents: { allowed: ['claude', 'codex'] } },
+  } as Config;
+}
+
+const STATUS: AuditStatus = {
+  sink: { kind: 'https', to: 'https://log.larkfield.example' },
+  managed: true,
+  lastSent: new Date(Date.now() - 12 * 60_000).toISOString(),
+  pending: 0,
+  lastError: null,
+  person: 'robin@larkfield.example',
+  profiles: ['work'],
+  sends: true,
+  scheduler: true,
+};
+
+async function settings(
+  category: SettingsCategory,
+  config: Config = managed(),
+  status: Partial<AuditStatus> = {},
+) {
+  const { bridge, calls } = fakeBridge({
+    config: () => envelope(config),
+    'audit status': () => envelope({ ...STATUS, ...status }),
+    'share list': () => envelope([]),
+    'share store show': () =>
+      envelope({
+        store: 'own',
+        bucket: BUCKET,
+        key: false,
+        maxDays: 7,
+        corsRule: null,
+        setup: { provider: 'aws', make: 'key' },
+      }),
+    'share store guide': () => failure('Not in this test.'),
+  });
+  const byTestId = await renderWithMesa(
+    <SettingsDialog
+      open
+      category={category}
+      onOpenChange={() => {}}
+      doctorBusy={false}
+      onRecheck={() => {}}
+      onNavigate={() => {}}
+      onReplayTour={() => {}}
+      onChanged={() => {}}
+    />,
+    bridge,
+  );
+  return { byTestId, calls };
+}
+
+const words = () => document.body.textContent ?? '';
+
+test('a flag the company turned off reads Off with a named lock, and opens its page', async () => {
+  const { byTestId } = await settings('agents');
+  const held = byTestId('set-by')[0];
+  expect(held?.querySelector('output')?.textContent).toBe('Off');
+  expect(held?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Locked');
+  const by = held?.querySelector('button');
+  expect(by?.textContent).toBe('Set by Larkfield');
+  await click(by as HTMLElement);
+  const list = byTestId('managed-list')[0]?.textContent;
+  expect(list).toContain('Claude Code: skip permissionsOff');
+  expect(list).toContain('Agents you can startClaude Code and Codex');
+  expect(list).toContain("Larkfield's storage");
+  expect(list).not.toContain('Org');
+  expect(words()).toContain('4 settings.');
+  expect(words()).toContain('robin@larkfield.example');
+  expect(byTestId('audit-state')[0]?.textContent).toBe('Sent 12m ago');
+});
+
+test('a record that is not sent says what waits, why, and that nobody has to act', async () => {
+  const { byTestId } = await settings('organization', managed(), {
+    pending: 3,
+    lastError: 'the collector answered 503',
+    lastSent: null,
+  });
+  expect(byTestId('audit-state')[0]?.textContent).toBe('Not sent yet');
+  expect(words()).toContain('You do not have to do anything');
+  expect(words()).toContain('3 records wait for the next hour.');
+  expect(words()).toContain('the collector answered 503');
+});
+
+test('another profile than the ones collected says so', async () => {
+  const { byTestId } = await settings('organization', managed(), { sends: false });
+  expect(byTestId('audit-state')[0]?.textContent).toBe('Not from this profile');
+});
+
+test("the company's bucket asks for a key alone", async () => {
+  const { byTestId, calls } = await settings('sharing');
+  expect(words()).toContain("Larkfield's storage");
+  expect(document.querySelector('[data-testid="share-store"]')).toBeNull();
+  await click(byTestId('company-key')[0] as HTMLElement);
+  await click(byTestId('bucket-next')[0] as HTMLElement);
+  await act(async () => {});
+  const guide = calls.find((args) => args[3] === 'guide');
+  expect(guide).toEqual(expect.arrayContaining(['--only=key', '--bucket=larkfield-shares']));
+});
+
+test('without a company nothing is locked and there is no Organization', async () => {
+  const { byTestId, calls } = await settings('agents', own());
+  expect(byTestId('set-by')).toEqual([]);
+  expect(words()).not.toContain('Organization');
+  expect(calls.filter((args) => args[1] === 'audit')).toEqual([]);
+});
+
+test('the bar says why, checks again, and shows for no other failure', async () => {
+  let checks = 0;
+  const bar = (code: 'managed_invalid' | 'not_found') => (
+    <ManagedBar
+      error={{ code, message: 'org.nam is not a key Mesa knows' }}
+      busy={false}
+      onCheck={() => {
+        checks += 1;
+      }}
+    />
+  );
+  const byTestId = await renderWithMesa(bar('managed_invalid'), fakeBridge().bridge);
+  const shown = byTestId('managed-bar')[0];
+  expect(shown?.textContent).toContain('org.nam is not a key Mesa knows');
+  expect(shown?.textContent).toContain('What is running keeps running.');
+  await click([...(shown?.querySelectorAll('button') ?? [])].at(-1) as HTMLElement);
+  expect(checks).toBe(1);
+  const other = await renderWithMesa(bar('not_found'), fakeBridge().bridge);
+  expect(other('managed-bar')).toEqual([]);
+});

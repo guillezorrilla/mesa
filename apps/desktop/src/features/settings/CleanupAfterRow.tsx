@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { CleanupOnDialog } from '@/features/worktrees/cleanup/CleanupOnDialog';
+import { Held } from './SetBy';
 import { SettingRow } from './SettingRow';
 import { useSettings } from './useSettings';
 
@@ -27,14 +28,18 @@ export function CleanupAfterRow() {
       keywords="cleanup days idle automatic"
     >
       <div className="space-y-2">
-        <SegmentedControl
-          label="Remove finished worktrees by itself"
-          wide
-          value={now}
-          disabled={acting}
-          options={choices.map((days) => [days, days ? `${days} days` : 'Off'] as const)}
-          onChange={(days) => (days > 0 && (now === 0 || days < now) ? setAsked(days) : set(days))}
-        />
+        <Held path="worktrees.cleanupAfterDays" value={now ? `${now} days` : 'Off'}>
+          <SegmentedControl
+            label="Remove finished worktrees by itself"
+            wide
+            value={now}
+            disabled={acting}
+            options={choices.map((days) => [days, days ? `${days} days` : 'Off'] as const)}
+            onChange={(days) =>
+              days > 0 && (now === 0 || days < now) ? setAsked(days) : set(days)
+            }
+          />
+        </Held>
         <Muted size="xs">Checks once an hour while Mesa is open and tells you in the Inbox.</Muted>
       </div>
       {asked !== undefined && (

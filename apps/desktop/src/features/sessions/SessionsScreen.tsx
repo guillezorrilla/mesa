@@ -34,7 +34,7 @@ import { SessionActionsMenu } from './selected/SessionActionsMenu';
 import { SessionRecovery } from './selected/SessionRecovery';
 import { usePromptInsert } from './selected/usePromptInsert';
 import { useSessionPrompt } from './selected/useSessionPrompt';
-import { sharingOff } from './share/shareWords';
+import { type SharingRules, sharingOff } from './share/shareWords';
 import { TerminalTiles } from './terminals/TerminalTiles';
 import { useTerminalPanels } from './terminals/useTerminalPanels';
 import { useLookForSelected } from './useLookForSelected';
@@ -63,7 +63,7 @@ export function SessionsScreen(
     dependencySessionRequest?: { count: number; ids: string[] };
     shareSessionRequest?: { count: number; ids: string[] };
     terminalPreferences?: Config['terminal'];
-    sharing?: Config['sharing'];
+    sharing?: SharingRules;
     savedPrompts?: readonly SavedPrompt[];
     promptInsertRequest?: { session: string; text: string };
     onSelectSession?: (id: string) => void;
