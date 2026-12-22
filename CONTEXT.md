@@ -847,6 +847,21 @@ Not: Native delivery (macOS banners), the Mailbox.
 The Mac's process that answers the paired Phone (`mesa phone serve`): it holds the Pairing's socket, answers each request through the same core functions the CLI uses, and pushes a session's changed row while the phone watches. Pairing installs it as a LaunchAgent that runs with the app open or closed, one per profile; unpairing removes it.
 Not: scheduler, Inbox delivery.
 
+## Share
+
+A redacted, sealed copy of one session that its person sends as a Share link: the prompts and replies, the steps, the Session diff and a few facts. It is a snapshot: the sharer can update or remove it, and it never follows the session live. It is sealed on the Mac, and in Mesa's own store it has a size cap and an expiry (ADR-0041). To its reader it is untrusted text. To be built by #1371.
+Not: export, handoff (a session's work passed to its successor), live view.
+
+## Share store
+
+Where a Share is kept: Mesa's own, a D1 database that only the Broker reaches and whose shares it cannot read, or the person's own S3-compatible or Google Cloud Storage bucket, which stays private and is read through signed links of at most 7 days. ADR-0041.
+Not: vault, backup, Mailbox.
+
+## Share link
+
+The address that opens a Share in a browser, with the key after the `#`, a part the browser does not send to a server. Whoever has the link can read the Share, and nobody can take back what was already opened. ADR-0041.
+Not: session link (`mesa://session/<id>`, which opens the session itself in Mesa).
+
 ## Context tab
 
 The project screen's tab for bringing source material into the project: connected Sources, the Picker, a pasted link, and the project's imported items. Import remains the action and CLI command; Context names the section. This is distinct from Project context, the bounded vault overview a session reads.
