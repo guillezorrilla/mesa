@@ -831,7 +831,7 @@ Not: Ask (a label or comment on a ticket or a pull request), Slack mention.
 
 ## Broker
 
-Mesa's OAuth broker, `apps/broker`: a Cloudflare Worker that holds each Source's client secret, sends the browser to the vendor's sign-in, relays the vendor's answer to Mesa's loopback listener (`/callback/<source>`, its `state` naming the port), and exchanges or refreshes tokens. It never sees Source content or API calls. It keeps nothing but the anonymous install count (ADR-0026) in its D1 database, and forwards feedback to a private repo (ADR-0025), and carries a Pairing's Mailbox and pushes as ciphertext it cannot open (ADR-0014's 2026-11-11 amendment). Mesa's hosted one is the default; `MESA_BROKER_URL` points at a self-hosted one. ADR-0014.
+Mesa's OAuth broker, `apps/broker`: a Cloudflare Worker that holds each Source's client secret, sends the browser to the vendor's sign-in, relays the vendor's answer to Mesa's loopback listener (`/callback/<source>`, its `state` naming the port), and exchanges or refreshes tokens. It never sees Source content or API calls. It keeps nothing but the anonymous install count (ADR-0026) in its D1 database, and forwards feedback to a private repo (ADR-0025), and carries a Pairing's Mailbox and pushes as ciphertext it cannot open (ADR-0014's 2026-11-11 amendment). Mesa's hosted one is the default and has two addresses (docs/broker.md); `MESA_BROKER_URL` points at a self-hosted one. ADR-0014.
 Not: relay, proxy, auth server.
 
 ## Phone

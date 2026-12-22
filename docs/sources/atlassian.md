@@ -46,7 +46,7 @@ A 429, or a 503 with `Retry-After`, waits as `Retry-After` asks (at most 60 s; 1
 
 ## Callback route
 
-The only callback URL registered with Atlassian is the broker's:
+The only callback URL registered with Atlassian is the broker's at its old address, which `ATLASSIAN_CALLBACK` in `apps/broker/wrangler.toml` names ([docs/broker.md](../broker.md)):
 
 ```
 https://mesa-broker.guillecoto94.workers.dev/callback/atlassian
@@ -54,7 +54,7 @@ https://mesa-broker.guillecoto94.workers.dev/callback/atlassian
 
 The broker relays it to Mesa's loopback listener (`http://127.0.0.1:<port>/callback`, the port named in `state`). A self-hosted broker registers its own `https://<worker>/callback/atlassian`.
 
-The app listing's privacy policy and terms are the broker's pages:
+The app listing's privacy policy and terms are the broker's addresses, the first of which leads to `https://mesaai.dev/privacy`:
 
 - `https://mesa-broker.guillecoto94.workers.dev/privacy`
 - `https://mesa-broker.guillecoto94.workers.dev/terms`
