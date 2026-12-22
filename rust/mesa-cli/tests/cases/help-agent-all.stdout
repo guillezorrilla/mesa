@@ -45,6 +45,12 @@ Show qualified native agent operations and unsupported capabilities
 
 Example: `mesa agents`
 
+### `mesa agents models`
+
+List the models Claude Code and Codex offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
+
+Example: `mesa agents models --json`
+
 ## archive
 
 ### `mesa archive <session> [more...]`

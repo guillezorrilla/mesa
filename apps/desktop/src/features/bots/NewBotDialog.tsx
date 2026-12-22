@@ -1,21 +1,15 @@
 import type { BotSuggestion, ProjectRow } from '@mesa/core';
-import { AGENT_LABELS, GENERAL_PROJECT, startChoices } from '@mesa/core/browser';
-import { Bot } from 'lucide-react';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { said } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
-import {
-  NativeSelect,
-  NativeSelectOptGroup,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
 import { SchedulerStep } from '@/features/automations/SchedulerStep';
 import { useScheduler } from '@/features/automations/useScheduler';
+import { ModelField, type RunsWith } from '@/features/models/ModelField';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
-import { AgentMark } from '@/features/usage/AgentLabel';
 import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useOptional, useRun } from '@/lib/useCommand';
 import { BotDialogFrame } from './BotDialogFrame';
 import { ScratchPanel } from './new/ScratchPanel';
 import { SessionsPanel } from './new/SessionsPanel';
@@ -25,15 +19,6 @@ import { useNewBot } from './new/useNewBot';
 import { TourNote } from './tour/TourNote';
 import { useBotsTourContext } from './tour/useBotsTour';
 import type { Bots } from './useBots';
-
-/** The agent and the model a new bot runs with, as one choice, `claude opus`, by agent. */
-const RUNS_WITH = (['claude', 'codex'] as const).map((agent) => ({
-  label: AGENT_LABELS[agent],
-  choices: [
-    [agent, `${AGENT_LABELS[agent]} default`] as const,
-    ...startChoices(agent).models.map(({ id, label }) => [`${agent} ${id}`, label] as const),
-  ],
-}));
 
 /**
  * New bot: where to start from at the left, and the bot that gives at the right, already whole,
@@ -55,7 +40,11 @@ export function NewBotDialog(props: {
   const guided = tour?.step === 'make';
   const bot = useNewBot({ ...props, guided: guided ? { connected: tour.connected } : undefined });
   const { choice, template, suggestion, project } = bot;
-  const [runsWith, setRunsWith] = useState('');
+  const [runsWith, setRunsWith] = useState<RunsWith>({ agent: '', model: '' });
+  const { data: config } = useOptional('config.get');
+  /** What `mesa bots create` takes with no agent given; an advisor gets another than its authors'. */
+  const own = props.projects?.find(({ name }) => name === project)?.agent ?? config?.defaultAgent;
+  const defaultAgent = own === 'codex' ? 'codex' : config && 'claude';
   /** A look at the sessions: there is no bot to set up until one it found is opened. */
   const looks = choice?.kind === 'sessions';
   /** A rule switched on needs the scheduler, which Create installs first. */
@@ -73,14 +62,13 @@ export function NewBotDialog(props: {
     void act(async () => {
       if (!bot.ready) return undefined;
       if (installs && !(await scheduler.install())) return undefined;
-      const [agent, model] = runsWith.split(' ');
       const goal = bot.goal.trim();
       const given = {
         name: bot.name,
         avatar: bot.chosenAvatar,
         project: project === GENERAL_PROJECT ? undefined : project,
-        agent: agent || undefined,
-        model,
+        agent: runsWith.agent || undefined,
+        model: runsWith.model || undefined,
       };
       const start = { ...given, goal, enable: bot.on, connectLater: bot.later };
       const made = suggestion
@@ -127,25 +115,13 @@ export function NewBotDialog(props: {
                 value={project}
                 onChange={(event) => bot.setProject(event.target.value)}
               />
-              <NativeSelect
-                aria-label="Agent and model"
+              <ModelField
+                agents
+                defaultAgent={template?.id === ADVISOR ? undefined : defaultAgent}
+                label="Agent and model"
                 value={runsWith}
-                icon={(value) =>
-                  value ? <AgentMark agent={value.split(' ')[0] ?? ''} /> : <Bot />
-                }
-                onChange={(event) => setRunsWith(event.target.value)}
-              >
-                <NativeSelectOption value="">Default agent</NativeSelectOption>
-                {RUNS_WITH.map(({ label, choices }) => (
-                  <NativeSelectOptGroup key={label} label={label}>
-                    {choices.map(([value, name]) => (
-                      <NativeSelectOption key={value} value={value}>
-                        {name}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelectOptGroup>
-                ))}
-              </NativeSelect>
+                onChange={setRunsWith}
+              />
             </div>
             <Button type="button" variant="ghost" className="ml-auto" onClick={cancel}>
               Cancel

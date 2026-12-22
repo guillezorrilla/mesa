@@ -1,26 +1,15 @@
 import { CODEX_PRESETS } from '../../agents/codex/presets.js';
+import { type AgentModels, offeredName } from '../../agents/offered-models.js';
 
 // What a Structured session's model, effort and mode pickers show (#1222): each choice's id, the
-// name a person reads, and a line on what it does. The one owner of those names, for Claude Code
-// and Codex alike; the app and `mesa sessions controls` read them from here.
+// name a person reads, and a line on what it does. The models and their names are the agents' own
+// (agents/offered-models.ts).
 
 /** One entry of a picker: what Mesa sends, and what a person reads. */
 export type ControlChoice = { id: string; label: string; description?: string };
 
-/**
- * Claude's main models, as Claude Desktop lists them. shortcut: names as of Claude Code 2.1.325;
- * update them with each model release (Claude's /model lists aliases, not names).
- */
-const CLAUDE_MODELS: ControlChoice[] = [
-  { id: 'opus', label: 'Opus 5.5' },
-  { id: 'fable', label: 'Fable 5.2' },
-  { id: 'sonnet', label: 'Sonnet 5.5' },
-  { id: 'haiku', label: 'Haiku 5.5' },
-];
-/** The rest Claude Code takes by name, under More models. */
+/** What Claude Code takes by name besides its models, under More models. */
 const CLAUDE_MORE_MODELS: ControlChoice[] = [
-  { id: 'opus[1m]', label: 'Opus 5.5 (1M context)' },
-  { id: 'sonnet[1m]', label: 'Sonnet 5.5 (1M context)' },
   { id: 'best', label: 'Best available' },
   { id: 'opusplan', label: 'Opus in plan mode, Sonnet otherwise' },
 ];
@@ -49,14 +38,9 @@ const START_EFFORTS = {
   codex: ['minimal', 'low', 'medium', 'high', 'xhigh'],
 } as const;
 
-/**
- * What a session not started yet can be given: `agent`'s models and efforts. Codex's models are in
- * its own list, which only a running session has, so it names none here.
- */
-export const startChoices = (agent: 'claude' | 'codex') => ({
-  models: agent === 'claude' ? [...CLAUDE_MODELS, ...CLAUDE_MORE_MODELS] : [],
-  efforts: START_EFFORTS[agent].map((id): ControlChoice => ({ id, label: effortLabel(id) })),
-});
+/** The efforts a session of `agent` not started yet can be given. */
+export const startEfforts = (agent: 'claude' | 'codex') =>
+  START_EFFORTS[agent].map((id): ControlChoice => ({ id, label: effortLabel(id) }));
 
 /** What a session's pickers need of its controls (SessionControls). */
 type Controls = {
@@ -68,10 +52,14 @@ type Controls = {
   modelLabels?: Record<string, string>;
 };
 
-/** A model's name; an alias or id Mesa has no name for, as it is. */
-export function modelChoiceLabel(controls: Pick<Controls, 'agent' | 'modelLabels'>, id: string) {
+/** A model's name: Codex's from its session, Claude's from the models it `offered`. */
+export function modelChoiceLabel(
+  controls: Pick<Controls, 'agent' | 'modelLabels'>,
+  id: string,
+  offered?: AgentModels,
+) {
   if (controls.agent === 'codex') return controls.modelLabels?.[id] ?? id;
-  return [...CLAUDE_MODELS, ...CLAUDE_MORE_MODELS].find((m) => m.id === id)?.label ?? id;
+  return CLAUDE_MORE_MODELS.find((m) => m.id === id)?.label ?? offeredName(offered, id);
 }
 
 /** An effort as a person reads it: `xhigh` as Extra. */
@@ -84,18 +72,20 @@ export function modeChoice(agent: 'claude' | 'codex', id: string): ControlChoice
 }
 
 /**
- * A session's pickers: its main models (Claude's four, or Codex's first four), the rest under More
- * models, its efforts and its modes, each with the name a person reads.
+ * A session's pickers: its main models (those Claude `offered`, or Codex's first four), the rest
+ * under More models, its efforts and its modes, each with the name a person reads.
  */
-export function controlChoices(controls: Controls) {
-  const named = (id: string) => ({ id, label: modelChoiceLabel(controls, id) });
+export function controlChoices(controls: Controls, offered?: AgentModels) {
+  const named = (id: string) => ({ id, label: modelChoiceLabel(controls, id, offered) });
   const claude = controls.agent === 'claude';
+  // Until the list is read, the aliases the session names itself.
+  const families = offered?.models.map(({ id }) => id) ?? ['opus', 'fable', 'sonnet', 'haiku'];
   const main = claude
-    ? CLAUDE_MODELS.filter((m) => controls.models.includes(m.id))
-    : controls.models.slice(0, 4).map(named);
+    ? families.filter((id) => controls.models.includes(id))
+    : controls.models.slice(0, 4);
   const more = claude ? CLAUDE_MORE_MODELS : controls.models.slice(4).map(named);
   return {
-    models: main,
+    models: main.map(named),
     more,
     efforts: controls.efforts.map((id) => ({ id, label: effortLabel(id) })),
     modes: controls.modes.map((id) => modeChoice(controls.agent, id)),

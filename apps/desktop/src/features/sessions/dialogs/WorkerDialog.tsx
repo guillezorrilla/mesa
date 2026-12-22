@@ -1,15 +1,12 @@
 import type { SessionModel } from '@mesa/core';
+import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { ModelField } from '@/features/models/ModelField';
 import { CHILD_START_HINT } from '../start/useStartSession';
 
-const MODELS = [
-  ['', 'Default'],
-  ['sonnet', 'Sonnet'],
-  ['haiku', 'Haiku'],
-] as const;
 const EFFORTS = [
   ['', 'Default'],
   ['low', 'Low'],
@@ -25,6 +22,7 @@ export function WorkerDialog(props: {
   onStart: (task: string, how: SessionModel) => void;
   onCancel: () => void;
 }) {
+  const [model, setModel] = useState('');
   const select = (name: string, label: string, options: readonly (readonly [string, string])[]) => (
     <div className="grid gap-2">
       <Label htmlFor={`worker-${name}`}>{label}</Label>
@@ -45,7 +43,6 @@ export function WorkerDialog(props: {
       submit={{ label: 'Start', testId: 'worker-submit', disabled: props.disabled }}
       onSubmit={(form) => {
         const data = new FormData(form);
-        const model = String(data.get('model') ?? '');
         const effort = String(data.get('effort') ?? '');
         props.onStart(String(data.get('task') ?? ''), {
           ...(model ? { model } : {}),
@@ -60,7 +57,15 @@ export function WorkerDialog(props: {
         <p className="text-xs text-muted-foreground">{CHILD_START_HINT}.</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        {select('model', 'Model', MODELS)}
+        <div className="grid gap-2">
+          <Label htmlFor="worker-model">Model</Label>
+          <ModelField
+            id="worker-model"
+            label="Model"
+            value={{ agent: 'claude', model }}
+            onChange={(picked) => setModel(picked.model)}
+          />
+        </div>
         {select('effort', 'Effort', EFFORTS)}
       </div>
     </ActionDialog>

@@ -208,7 +208,8 @@ test('other output stays formatted text', async () => {
 
 test("typing /model opens the footer's model menu, not a card: a number key picks, and the keys go back to the composer", async () => {
   const { calls } = await structuredChat([], {
-    'sessions model': () => envelope({ ...controls, model: 'claude-sonnet-5-5', receipt: null }),
+    'sessions controls': () => envelope({ ...controls, model: 'claude-haiku-9-1' }),
+    'sessions model': () => envelope({ ...controls, model: 'claude-sonnet-9-1', receipt: null }),
   });
   const field = document.querySelector<HTMLTextAreaElement>('[aria-label="Message eeeeeeee"]');
   await fill(field ?? undefined, '/model');
@@ -216,7 +217,7 @@ test("typing /model opens the footer's model menu, not a card: a number key pick
   expect(sent(calls)).toEqual([]);
   const menu = document.querySelector<HTMLElement>('[role="menu"]');
   const items = [...(menu?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])];
-  expect(items.map((item) => item.textContent)).toEqual(['Sonnet 5.51', 'Haiku 5.52']);
+  expect(items.map((item) => item.textContent)).toEqual(['Sonnet 9.11', 'Haiku 9.12']);
   expect(items[1]?.getAttribute('aria-checked')).toBe('true');
   await press(menu ?? undefined, '1');
   expect(calls).toContainEqual(['--json', 'sessions', 'model', '--', 'eeeeeeee', 'sonnet']);

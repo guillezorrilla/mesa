@@ -5,6 +5,7 @@ Commands:
   about licenses                             List the third-party packages Mesa ships, with their versions and licenses
   adopt <agentSessionId>                     Import a Claude Code or Codex conversation and reopen it in a Mesa window
   agents                                     Show qualified native agent operations and unsupported capabilities
+  agents models                              List the models Claude Code and Codex offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
   archive <session> [more...]                End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
   attach <session>                           Attach to a session's tmux window here, or in your terminal app with --app
   awake [mode]                               Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it

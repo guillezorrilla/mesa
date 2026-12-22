@@ -3,11 +3,14 @@ import { Gauge, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { FreshFor } from '@/lib/useCommand';
 import { ContextRing } from '../selected/ContextRing';
 import { ModelPicker } from './ModelPicker';
 import { ModePicker } from './ModePicker';
 import { UsagePanel } from './UsagePanel';
 import { useSessionControls } from './useSessionControls';
+
+const MODELS_FRESH_MS = 30 * 60_000;
 
 /**
  * A Structured session's controls under Chat's composer (ADR-0029): model and effort, mode,
@@ -40,14 +43,17 @@ export function SessionControlsPanel(props: {
           {failure}
         </p>
       )}
-      <ModelPicker
-        controls={controls}
-        busy={pending !== undefined && pending.mode === undefined}
-        open={props.modelOpen}
-        onOpenChange={props.onModelOpenChange}
-        onPick={(change) => void apply(change)}
-        onReturnFocus={props.onReturnFocus}
-      />
+      {/* The list of models is the same in every chat: one read serves them for a while. */}
+      <FreshFor value={MODELS_FRESH_MS}>
+        <ModelPicker
+          controls={controls}
+          busy={pending !== undefined && pending.mode === undefined}
+          open={props.modelOpen}
+          onOpenChange={props.onModelOpenChange}
+          onPick={(change) => void apply(change)}
+          onReturnFocus={props.onReturnFocus}
+        />
+      </FreshFor>
       {controls.modes.length > 0 && (
         <ModePicker
           controls={controls}
