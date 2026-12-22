@@ -1,35 +1,58 @@
 import type { MoveEnd } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
-import { NamedSteps } from '@/components/NamedSteps';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
 import { type Copied, CopiedStep, type Ending } from './CopiedStep';
-import { MOVE_STEPS } from './moveWords';
-import { ProfileName } from './ProfileName';
+import { MoveStep } from './MoveStep';
 
 const ASK: Record<
   Ending,
-  { title: string; submit: string; command: 'moves.finish' | 'moves.undo' }
+  {
+    open: string;
+    title: string;
+    after: string;
+    submit: string;
+    acting: string;
+    command: 'moves.finish' | 'moves.undo';
+  }
 > = {
   finish: {
-    title: 'Remove the original?',
-    submit: 'Remove the original',
+    open: 'Remove the originals...',
+    title: 'Remove the originals?',
+    after: 'Only what was copied and checked is removed. This cannot be undone.',
+    submit: 'Remove originals',
+    acting: 'Removing...',
     command: 'moves.finish',
   },
-  undo: { title: 'Take the copy back?', submit: 'Take the copy back', command: 'moves.undo' },
+  undo: {
+    open: 'Undo the copy...',
+    title: 'Undo the copy?',
+    after: 'You can copy these projects again later.',
+    submit: 'Undo the copy',
+    acting: 'Undoing...',
+    command: 'moves.undo',
+  },
 };
 
 function endedTitle(how: Ending, { stays }: MoveEnd) {
-  if (stays.length > 0) return how === 'finish' ? 'Partly removed' : 'Partly taken back';
-  return how === 'finish' ? 'Original removed' : 'Copy taken back';
+  if (stays.length > 0) return 'Not everything was removed';
+  return how === 'finish' ? 'Originals removed' : 'Copy undone';
 }
+
+const outcome = ({ removed, stays }: MoveEnd) =>
+  stays.length > 0
+    ? `${counted(removed, 'thing')} removed, ${stays.length} left where ${stays.length === 1 ? 'it was' : 'they were'}.`
+    : 'You can close this.';
 
 /** The last step: both are kept, unless the person says otherwise and says it once more. */
 export function CopiedDialog(props: {
   copied: Copied;
   onClose: (removed: boolean) => Promise<void> | void;
+  /** Opens Mesa on the profile the copy is in. */
+  onOpen: () => Promise<void>;
 }) {
   const { copied } = props;
   const [asking, setAsking] = useState<Ending>();
@@ -37,87 +60,101 @@ export function CopiedDialog(props: {
   const [failed, setFailed] = useState<string>();
   const { acting, act } = useAct();
   const call = useCall();
-  const close = () =>
-    act(async () => {
-      await props.onClose(ended?.how === 'finish');
+  const run = (does: () => Promise<void> | void) =>
+    void act(async () => {
+      await does();
       return undefined;
     });
+  const close = () => run(() => props.onClose(ended?.how === 'finish'));
   const end = (how: Ending) =>
-    act(async () => {
+    run(async () => {
       setFailed(undefined);
       const result = await call(ASK[how].command, { id: copied.id });
-      if (result.ok) setEnded({ how, result: result.data });
-      else setFailed(result.error.message);
-      return undefined;
+      if (!result.ok) return setFailed(result.error.message);
+      setEnded({ how, result: result.data });
+      setAsking(undefined);
     });
-  const asks = ended ? undefined : asking;
-  const choices = (
-    <span className="-ml-3 flex">
-      {(['finish', 'undo'] as const).map((how) => (
-        <Button
-          key={how}
-          type="button"
-          variant="ghost"
-          data-testid={`move-${how}`}
-          onClick={() => setAsking(how)}
-        >
-          {ASK[how].submit}...
-        </Button>
-      ))}
-    </span>
+  const back = () => {
+    if (acting) return;
+    setFailed(undefined);
+    setAsking(undefined);
+  };
+  const alert = failed && (
+    <p role="alert" className="break-words text-sm text-destructive">
+      {failed}
+    </p>
   );
-  const back = (
-    <Button
-      type="button"
-      variant="ghost"
-      className="-ml-3"
-      disabled={acting}
-      onClick={() => {
-        setFailed(undefined);
-        setAsking(undefined);
-      }}
-    >
-      Back
-    </Button>
-  );
+  if (asking)
+    return (
+      <ActionDialog
+        testId="move-projects"
+        size="wide"
+        title={ASK[asking].title}
+        description={ASK[asking].after}
+        submit={{
+          label: acting ? ASK[asking].acting : ASK[asking].submit,
+          testId: 'move-end',
+          disabled: acting,
+          variant: 'destructive',
+        }}
+        onSubmit={() => end(asking)}
+        onCancel={back}
+      >
+        <CopiedStep copied={copied} asking={asking} ended={undefined} />
+        {alert}
+      </ActionDialog>
+    );
   return (
     <ActionDialog
       testId="move-projects"
       size="wide"
-      title={
-        ended ? endedTitle(ended.how, ended.result) : asks ? ASK[asks].title : 'Copied and checked'
-      }
+      title={ended ? endedTitle(ended.how, ended.result) : 'Your copy is ready'}
       description={
-        ended?.how === 'undo' ? (
-          'Nothing changed in this profile.'
-        ) : (
-          <>
-            The projects are in <ProfileName name={copied.to} /> now.
-          </>
+        ended ? outcome(ended.result) : 'Look around there first. Nothing is removed here.'
+      }
+      finished
+      submit={{ label: ended ? 'Close' : 'Keep both', testId: 'move-keep', disabled: acting }}
+      note={
+        !ended && (
+          <Button
+            type="button"
+            variant="outline"
+            className="text-foreground"
+            data-testid="move-open-profile"
+            disabled={acting}
+            onClick={() => run(props.onOpen)}
+          >
+            <span className="max-w-56 truncate">Open {copied.to} profile</span>
+          </Button>
         )
       }
-      finished={!asks}
-      submit={
-        asks
-          ? {
-              label: acting ? 'Removing...' : ASK[asks].submit,
-              testId: 'move-end',
-              disabled: acting,
-              variant: 'destructive',
-            }
-          : { label: ended ? 'Close' : 'Keep both', testId: 'move-keep', disabled: acting }
-      }
-      note={ended ? undefined : asks ? back : choices}
-      onSubmit={() => void (asks ? end(asks) : close())}
-      onCancel={() => void close()}
+      onSubmit={close}
+      onCancel={close}
     >
-      <NamedSteps steps={MOVE_STEPS} current={2} />
-      <CopiedStep copied={copied} asking={asks} ended={ended} />
-      {failed && (
-        <p role="alert" className="break-words text-sm text-destructive">
-          {failed}
-        </p>
+      {ended ? (
+        <CopiedStep copied={copied} asking={undefined} ended={ended} />
+      ) : (
+        <MoveStep at={3}>
+          <CopiedStep copied={copied} asking={undefined} ended={undefined} />
+          <div className="flex flex-wrap justify-center gap-x-2 border-t pt-3">
+            {(['finish', 'undo'] as const).map((how) => (
+              <Button
+                key={how}
+                type="button"
+                size="sm"
+                variant="link"
+                className="font-normal text-muted-foreground underline hover:text-foreground"
+                data-testid={`move-${how}`}
+                disabled={acting}
+                onClick={() => setAsking(how)}
+              >
+                {ASK[how].open}
+              </Button>
+            ))}
+          </div>
+        </MoveStep>
       )}
+      {alert}
     </ActionDialog>
   );
 }

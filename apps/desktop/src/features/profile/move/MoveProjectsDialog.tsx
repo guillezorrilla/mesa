@@ -1,7 +1,8 @@
 import type { MoveReason, ProjectMove } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
-import { NamedSteps } from '@/components/NamedSteps';
+import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/useAct';
 import { useCall, useCommand } from '@/lib/useCommand';
@@ -10,7 +11,7 @@ import { CheckStep } from './CheckStep';
 import { ChooseStep } from './ChooseStep';
 import { CopiedDialog } from './CopiedDialog';
 import type { Copied } from './CopiedStep';
-import { MOVE_STEPS } from './moveWords';
+import { MoveStep } from './MoveStep';
 import { OpenMoves } from './OpenMoves';
 import { ProfileName } from './ProfileName';
 import { useMoveDraft } from './useMoveDraft';
@@ -29,7 +30,7 @@ export function MoveProjectsDialog(props: {
 }) {
   const projects = useCommand('projects.list');
   const moves = useCommand('moves.list');
-  const { profiles } = useProfiles();
+  const { profiles, switchTo } = useProfiles();
   const others = profiles?.filter((profile) => !profile.current);
   const draft = useMoveDraft(
     props.chosen,
@@ -71,8 +72,8 @@ export function MoveProjectsDialog(props: {
         void moves.refresh();
         return undefined;
       }
-      const { move, from, to, wholeVault } = result.data;
-      setCopied({ id: move, from, to: to.profile, whole: wholeVault || kept });
+      const { move, from, to, wholeVault, projects: names } = result.data;
+      setCopied({ id: move, from, to: to.profile, whole: wholeVault || kept, projects: names });
       return undefined;
     });
   const open = (move: ProjectMove) => {
@@ -82,6 +83,7 @@ export function MoveProjectsDialog(props: {
         from: profiles?.find((profile) => profile.current)?.name ?? 'this profile',
         to: move.to,
         whole: kept,
+        projects: move.projects,
       });
     else {
       draft.setExisting(move.to);
@@ -97,7 +99,17 @@ export function MoveProjectsDialog(props: {
       {problem}
     </p>
   );
-  if (copied) return <CopiedDialog copied={copied} onClose={done} />;
+  if (copied)
+    return (
+      <CopiedDialog
+        copied={copied}
+        onClose={done}
+        onOpen={async () => {
+          await switchTo(copied.to);
+          props.onClose();
+        }}
+      />
+    );
   if (checking && plan) {
     const known = { ...asked, ...Object.fromEntries(plan.asks.map((unit) => [unit.key, unit])) };
     const open = new Set([...plan.asks.map((unit) => unit.key), ...draft.take]);
@@ -107,12 +119,12 @@ export function MoveProjectsDialog(props: {
         size="wide"
         title={
           <span className="leading-6">
-            Check what goes to <ProfileName name={plan.to.profile} />
+            Ready to copy to <ProfileName name={plan.to.profile} />
           </span>
         }
-        description="Nothing is copied yet."
+        description="The originals stay here, and your code is not touched."
         submit={{
-          label: acting ? 'Copying...' : `Copy to ${plan.to.profile}`,
+          label: acting ? 'Copying...' : `Copy ${counted(plan.projects.length, 'project')}`,
           testId: 'move-copy',
           disabled: acting || !ready || plan.projects.length === 0,
         }}
@@ -133,17 +145,18 @@ export function MoveProjectsDialog(props: {
         onSubmit={() => void copy()}
         onCancel={close}
       >
-        <NamedSteps steps={MOVE_STEPS} current={1} />
-        <CheckStep
-          plan={plan}
-          asked={Object.values(known).filter((unit) => open.has(unit.key))}
-          take={draft.take}
-          onTake={(take) => {
-            setAsked(known);
-            draft.setTake(take);
-          }}
-        />
-        {alert}
+        <MoveStep at={2}>
+          <CheckStep
+            plan={plan}
+            asked={Object.values(known).filter((unit) => open.has(unit.key))}
+            take={draft.take}
+            onTake={(take) => {
+              setAsked(known);
+              draft.setTake(take);
+            }}
+          />
+          {alert}
+        </MoveStep>
       </ActionDialog>
     );
   }
@@ -152,7 +165,7 @@ export function MoveProjectsDialog(props: {
       testId="move-projects"
       size="wide"
       title="Move projects to another profile"
-      description="They are copied first. Nothing leaves this profile until you say so."
+      description="You get a copy first. Nothing here is removed."
       submit={{ label: 'Next', testId: 'move-next', disabled: !ready }}
       onSubmit={() => {
         if (!ready) return;
@@ -162,15 +175,18 @@ export function MoveProjectsDialog(props: {
       }}
       onCancel={close}
     >
-      <NamedSteps steps={MOVE_STEPS} current={0} />
-      <OpenMoves
-        moves={moves.data?.filter(({ state }) => state === 'copied' || state === 'copying') ?? []}
-        onOpen={open}
-      />
-      {projects.data && others && (
-        <ChooseStep projects={projects.data} profiles={others} draft={draft} plan={plan} />
-      )}
-      {alert}
+      <MoveStep at={1}>
+        <OpenMoves
+          moves={moves.data?.filter(({ state }) => state === 'copied' || state === 'copying') ?? []}
+          onOpen={open}
+        />
+        {projects.data && others ? (
+          <ChooseStep projects={projects.data} profiles={others} draft={draft} plan={plan} />
+        ) : (
+          <Muted role="status">Reading your projects...</Muted>
+        )}
+        {alert}
+      </MoveStep>
     </ActionDialog>
   );
 }

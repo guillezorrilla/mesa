@@ -126,7 +126,7 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
         let verdict = match chosen {
             true => Verdict::unless(look.others(&said)),
             false if look.names.named(&said).ours => {
-                look.ask("it has no project, and names one that moves", &said)
+                look.ask("it has no project, but mentions one that you move", &said)
             }
             false => {
                 rest.insert(path.to_owned(), Vec::new());
@@ -196,9 +196,12 @@ fn linked(
             Some(_) if also.contains(&path) && !shared.contains(&path) => {
                 Verdict::unless(look.others(&said()))
             }
-            Some(from) => look.ask(&format!("{from} links it, and no project owns it"), &said()),
+            Some(from) => look.ask(
+                &format!("it has no project, but {} links to it", titled(from)),
+                &said(),
+            ),
             None if look.names.named(&path).ours => look.ask(
-                "no project owns it, and its name has one that moves",
+                "it has no project, but its name has one that you move",
                 &said(),
             ),
             None => continue,
@@ -215,6 +218,12 @@ fn linked(
         });
     }
     notes.extend(added);
+}
+
+/// What a person calls the note at `path`: its file's name.
+fn titled(path: &str) -> &str {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    name.trim_end_matches(".md")
 }
 
 fn place(
@@ -237,8 +246,7 @@ fn place(
     let after = index(&after.into_iter().collect::<Vec<&str>>());
     let mut broken = BTreeSet::new();
     for note in notes {
-        let title = note.path.rsplit('/').next().unwrap_or_default();
-        let mut unit = Unit::new(note.kind, &note.path, title.trim_end_matches(".md"));
+        let mut unit = Unit::new(note.kind, &note.path, titled(&note.path));
         let next = relinked(known, &after, &going, &note).map(String::into_bytes);
         if going.contains(&note.path) {
             let own = links(known, &note.path, &note.text).into_iter();

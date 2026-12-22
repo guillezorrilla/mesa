@@ -39,7 +39,7 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
             .filter(|_| path.starts_with("receipts/"))
             .filter(|r| r.fields.get("profile").and_then(|p| p.as_str()) == Some(&look.to.name));
         let mut unit = match &theirs {
-            Some(receipt) => Unit::new("receipt", &receipt.id, &receipt.summary),
+            Some(receipt) => super::receipts::unit(receipt),
             None => Unit::new("vault", path, path),
         };
         unit.file(look.from, shelf, None)?;

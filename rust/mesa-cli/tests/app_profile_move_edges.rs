@@ -46,7 +46,7 @@ fn what_a_note_shows_is_read_before_it_goes() {
         json!({"nodes": [{"id": "a", "type": "file", "file": "raw/both.png"}], "edges": []});
     live.write("vault/wiki/Board.canvas", &canvas.to_string());
     let said = moved(&live, &["--yes"]);
-    assert!(why(&said, "asks", "note:raw/export.csv").contains("it names quiet-harbor"));
+    assert!(why(&said, "asks", "note:raw/export.csv").contains("it also mentions quiet-harbor"));
     why(&said, "asks", "note:raw/both.png");
     why(&said, "asks", "note:raw/lantern-cove plan.pdf");
     holds_nothing_else(&live);
@@ -113,7 +113,7 @@ fn a_bot_the_target_has_by_that_name_keeps_its_sessions_here() {
     );
     assert_eq!(
         why(&said, "asks", "session:a1a1a1a1"),
-        "it is of the bot scout, which stays"
+        "it belongs to the bot scout, which stays"
     );
     assert!(!live.home.join(".mesa/work/sessions/a1a1a1a1.json").exists());
 }

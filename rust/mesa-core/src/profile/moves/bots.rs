@@ -73,14 +73,11 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
         }
         let elsewhere = |r: &&&Value| r["project"].as_str().is_some_and(|p| !look.chosen(p));
         let verdict = if !chosen {
-            look.ask(
-                "it has no project, and has to do with one that moves",
-                &said,
-            )
+            look.ask("it has no project, but works with one that you move", &said)
         } else if bot["advises"] == json!(["all"]) {
             look.ask("it advises every project", &said)
         } else if let Some(rule) = own.iter().find(elsewhere) {
-            let why = format!("its rule {} is for {}", rule["name"], rule["project"]);
+            let why = format!("its Automation {} is for {}", rule["name"], rule["project"]);
             look.ask(&why, &said)
         } else {
             Verdict::unless(look.others(&said))

@@ -1,41 +1,57 @@
 import type { MovePlan } from '@mesa/core';
 import { FolderOpen } from 'lucide-react';
+import { useState } from 'react';
 import { Muted } from '@/components/Muted';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { usePlatform } from '@/lib/MesaRoot';
 import { ProfileName } from './ProfileName';
+import type { MoveDraft } from './useMoveDraft';
 
-/** The vault a target gets when it has none of its own: where it is made, and what goes into it. */
-export function VaultChoice(props: {
-  plan: MovePlan;
-  /** What the person typed; undefined for the place Mesa suggests. */
-  vault: string | undefined;
-  /** What is wrong with it. */
-  problem: string | undefined;
-  onVault: (vault: string) => void;
-  whole: boolean;
-  onWhole: (whole: boolean) => void;
-}) {
-  const { to, from, company } = props.plan;
+/** The end of a path, enough to know the folder by: "Documents/Mesa-work". */
+const place = (path: string) => path.split('/').filter(Boolean).slice(-2).join('/');
+
+/** The new vault of a target that has none of its own: which notes go into it, and where it is. */
+export function VaultChoice({ plan, draft }: { plan: MovePlan; draft: MoveDraft }) {
+  const { to, from, company } = plan;
   const { pickFolder } = usePlatform();
-  const vault = props.vault ?? to.vault;
+  const [changing, setChanging] = useState(false);
+  const vault = draft.vault ?? to.vault;
   const name = <ProfileName name={to.profile} />;
   return (
-    <fieldset className="space-y-3" data-testid="move-vault-choice">
-      <div className="space-y-2">
-        <Label htmlFor="move-vault">New vault</Label>
+    <section className="space-y-2" aria-label="Notes" data-testid="move-vault-choice">
+      <h3 className="text-sm font-medium leading-none">Notes</h3>
+      <SegmentedControl
+        wide
+        label="Which notes go"
+        value={draft.whole ? 'whole' : 'chosen'}
+        options={[
+          ['chosen', 'Only these projects'],
+          ['whole', 'Copy everything'],
+        ]}
+        onChange={(value) => draft.setWhole(value === 'whole')}
+      />
+      {draft.whole && (
+        <p className="text-xs leading-5" data-testid="move-vault-whole">
+          Every note is copied, personal ones too. Your old vault stays as it is.
+          {company.sends && (
+            <span data-testid="move-vault-company" className="block text-state-waiting">
+              {name} is a work profile. Your personal notes would be in it.
+            </span>
+          )}
+        </p>
+      )}
+      {changing ? (
         <div className="flex gap-2">
           <Input
             id="move-vault"
+            autoFocus
+            aria-label="Folder of the new vault"
             className="font-mono text-xs"
             value={vault}
-            title={vault}
-            aria-invalid={Boolean(props.problem)}
-            aria-describedby="move-vault-why"
-            onChange={(event) => props.onVault(event.target.value)}
+            aria-invalid={Boolean(draft.vaultProblem)}
+            onChange={(event) => draft.setVault(event.target.value)}
           />
           <Button
             type="button"
@@ -45,55 +61,40 @@ export function VaultChoice(props: {
             title="Choose where the vault goes"
             onClick={async () => {
               const folder = await pickFolder();
-              if (folder) props.onVault(`${folder}/${vault.split('/').pop() || 'Mesa'}`);
+              if (folder) draft.setVault(`${folder}/${vault.split('/').pop() || 'Mesa'}`);
             }}
           >
             <FolderOpen aria-hidden />
           </Button>
         </div>
-        {props.problem && (
-          <p role="alert" className="text-xs text-destructive">
-            {props.problem}
-          </p>
-        )}
-        <Muted size="xs" id="move-vault-why" className="leading-5">
-          {to.vaultFor === 'shared' ? (
-            <>
-              {name} uses the vault of <ProfileName name={to.sharesWith ?? from} /> now. Each
-              profile has its own, so it gets a new one.
-            </>
-          ) : (
-            <>Each profile has a vault of its own. This one is made for {name}.</>
+      ) : (
+        <Muted size="xs" className="leading-5">
+          New vault:{' '}
+          <span className="break-all text-foreground" title={vault} data-testid="move-vault-place">
+            {place(vault)}
+          </span>{' '}
+          <button
+            type="button"
+            data-testid="move-vault-change"
+            className="rounded underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => setChanging(true)}
+          >
+            Change
+          </button>
+          {to.vaultFor === 'shared' && (
+            <span className="block">
+              {name} uses{' '}
+              {to.sharesWith && to.sharesWith !== from ? 'another profile' : 'this profile'}'s vault
+              today. It gets its own, and the shared one stays as it is.
+            </span>
           )}
         </Muted>
-      </div>
-      <RadioGroup
-        aria-label="What goes into the new vault"
-        value={props.whole ? 'whole' : 'chosen'}
-        onValueChange={(value) => props.onWhole(value === 'whole')}
-      >
-        <div className="flex items-start gap-2">
-          <RadioGroupItem id="move-vault-chosen" value="chosen" className="mt-0.5" />
-          <Label htmlFor="move-vault-chosen" className="font-normal leading-5">
-            Only the notes of the chosen projects
-          </Label>
-        </div>
-        <div className="flex items-start gap-2">
-          <RadioGroupItem id="move-vault-whole" value="whole" className="mt-0.5" />
-          <Label htmlFor="move-vault-whole" className="grid gap-0.5 font-normal leading-5">
-            Copy everything
-            <span className="text-xs text-muted-foreground">
-              The whole vault, with personal notes and those of other projects. The old vault always
-              stays as it is.
-            </span>
-            {company.sends && (
-              <span data-testid="move-vault-company" className="text-xs text-state-waiting">
-                Your company collects from {name}. Your personal notes would go into a work profile.
-              </span>
-            )}
-          </Label>
-        </div>
-      </RadioGroup>
-    </fieldset>
+      )}
+      {draft.vaultProblem && (
+        <p role="alert" className="text-xs text-destructive">
+          {draft.vaultProblem}
+        </p>
+      )}
+    </section>
   );
 }

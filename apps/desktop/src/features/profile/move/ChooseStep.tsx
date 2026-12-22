@@ -1,11 +1,15 @@
 import type { MovePlan, ProfileRow, ProjectRow } from '@mesa/core';
+import { useState } from 'react';
 import { Muted } from '@/components/Muted';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-import type { MoveDraft } from './useMoveDraft';
+import { PickList } from './PickList';
+import { type MoveDraft, UNCHOSEN } from './useMoveDraft';
 import { VaultChoice } from './VaultChoice';
+
+/** More than this many projects get a field to find one. */
+const FEW = 10;
 
 /** Which projects go, to which profile, and the vault of one that has none of its own. */
 export function ChooseStep(props: {
@@ -15,52 +19,48 @@ export function ChooseStep(props: {
   plan: MovePlan | undefined;
 }) {
   const { projects, draft, plan } = props;
-  const all = draft.projects.length === projects.length;
+  const [find, setFind] = useState('');
+  const wanted = find.trim().toLowerCase();
+  const shown = projects.filter((project) => project.label.toLowerCase().includes(wanted));
   return (
     <>
-      <fieldset className="space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5 pl-3">
-            <Checkbox
-              id="move-all"
-              checked={all || (draft.projects.length > 0 && 'indeterminate')}
-              onCheckedChange={() => draft.setProjects(all ? [] : projects.map((p) => p.name))}
-            />
-            <Label htmlFor="move-all">Select all</Label>
-          </div>
-          <Muted size="xs" className="tabular-nums">
-            {draft.projects.length} of {projects.length}
-          </Muted>
-        </div>
-        <ul
-          aria-label="Projects"
-          className="max-h-52 divide-y overflow-y-auto rounded-md border bg-card"
-        >
-          {projects.map((project) => (
-            <li key={project.name} className="flex items-center gap-2.5 pl-3 hover:bg-accent/50">
-              <Checkbox
-                id={`move-project-${project.name}`}
-                checked={draft.projects.includes(project.name)}
-                onCheckedChange={() => draft.toggle(project.name)}
-              />
-              <Label
-                htmlFor={`move-project-${project.name}`}
-                className="block min-w-0 flex-1 truncate py-2.5 pr-3 font-normal"
-                title={project.path}
-              >
-                {project.label}
-              </Label>
-            </li>
-          ))}
-        </ul>
-      </fieldset>
       <div className="space-y-2">
-        <Label htmlFor="move-to">To the profile</Label>
+        {projects.length > FEW && (
+          <Input
+            type="search"
+            aria-label="Find a project"
+            placeholder="Find a project"
+            value={find}
+            onChange={(event) => setFind(event.target.value)}
+            // Enter would go on to the next step.
+            onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+          />
+        )}
+        {shown.length > 0 ? (
+          <PickList
+            id="move-project"
+            label="Projects"
+            all={wanted ? `Select these ${shown.length}` : 'Select all'}
+            items={shown.map(({ name, label, path }) => ({ key: name, title: label, hint: path }))}
+            picked={draft.projects}
+            onPick={draft.setProjects}
+          />
+        ) : (
+          <Muted>{wanted ? 'No project has that name.' : 'This profile has no projects.'}</Muted>
+        )}
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="move-to">To profile</Label>
         <NativeSelect
           id="move-to"
           value={draft.existing}
           onChange={(event) => draft.setExisting(event.target.value)}
         >
+          {draft.existing === UNCHOSEN && (
+            <option value={UNCHOSEN} disabled>
+              Choose a profile
+            </option>
+          )}
           {props.profiles.map((profile) => (
             <option key={profile.name} value={profile.name}>
               {profile.name}
@@ -86,14 +86,7 @@ export function ChooseStep(props: {
         )}
       </div>
       {plan?.to.vaultFor && plan.to.profile === draft.to && !draft.problem && (
-        <VaultChoice
-          plan={plan}
-          vault={draft.vault}
-          problem={draft.vaultProblem}
-          onVault={draft.setVault}
-          whole={draft.whole}
-          onWhole={draft.setWhole}
-        />
+        <VaultChoice key={draft.to} plan={plan} draft={draft} />
       )}
     </>
   );

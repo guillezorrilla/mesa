@@ -1,10 +1,35 @@
 import type { MovePlan, MoveReason } from '@mesa/core';
-import { Fragment } from 'react';
+import { FoldGroup } from '@/components/FoldGroup';
 import { Muted } from '@/components/Muted';
-import { SegmentedControl } from '@/components/SegmentedControl';
-import { MoveList } from './MoveList';
-import { kindCounts, kindTitle } from './moveWords';
+import { type Listed, MoveList } from './MoveList';
+import { alongWords, kindIcon, kindName, listed, projectWords, sentence } from './moveWords';
+import { PickList } from './PickList';
 import { ProfileName } from './ProfileName';
+
+/** What stays whatever the person says, each with why. */
+function staying({ running, stays, clashes }: MovePlan): Listed[] {
+  return [
+    ...running.map((unit) => ({ ...unit, why: 'it still runs, and stays until it ends' })),
+    ...stays,
+    ...clashes.map((unit) => ({ ...unit, why: `another version is there already: ${unit.why}` })),
+  ];
+}
+
+/** What the company decides about these projects there. */
+function ruled({ company, goes }: MovePlan, asked: readonly MoveReason[]): Listed[] {
+  const titles = new Map([...goes, ...asked].map((unit) => [unit.key, unit.title]));
+  return [
+    ...company.refused.map((unit) => ({
+      ...unit,
+      title: titles.get(unit.key) ?? unit.key.replace(/^project:/, ''),
+    })),
+    ...company.locked.map(({ project, keys }) => ({
+      key: `project:${project}:locked`,
+      title: project,
+      why: `your company sets ${keys.join(', ')}`,
+    })),
+  ];
+}
 
 /** What goes, what the person decides, what stays, and what the company gets: before anything is copied. */
 export function CheckStep(props: {
@@ -14,100 +39,73 @@ export function CheckStep(props: {
   take: readonly string[];
   onTake: (take: string[]) => void;
 }) {
-  const { plan, asked, take } = props;
-  const { company } = plan;
+  const { plan, asked } = props;
   const name = <ProfileName name={plan.to.profile} />;
-  const names = new Map([...plan.goes, ...asked].map((unit) => [unit.key, unit.title]));
+  const along = alongWords(plan.goes);
+  const titles = new Map(plan.goes.map((unit) => [unit.key, unit.title]));
+  const projects = plan.projects.map((own) => titles.get(`project:${own}`) ?? own);
   return (
     <>
-      <ul aria-label="What goes" className="flex flex-wrap gap-1.5" data-testid="move-counts">
-        {kindCounts(plan.goes).map((count) => (
-          <li key={count} className="rounded-md border bg-card px-2 py-1 text-xs tabular-nums">
-            {count}
-          </li>
-        ))}
-      </ul>
+      <p className="break-words text-sm leading-6" data-testid="move-summary">
+        <span className="font-medium">{projectWords(projects)}</span>
+        {along ? <> will be copied, with {along}</> : ' will be copied'}.
+      </p>
       {asked.length > 0 && (
-        <section className="space-y-2">
-          <h3 className="text-sm font-medium">{asked.length} for you to decide</h3>
-          <ul className="max-h-60 divide-y overflow-y-auto rounded-md border bg-card">
-            {asked.map((unit) => (
-              <li key={unit.key} className="flex items-center gap-3 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm" title={unit.title}>
-                    {unit.title}
-                  </p>
-                  <Muted size="xs" className="break-words">
-                    {kindTitle(unit.kind)}: {unit.why}
-                  </Muted>
-                </div>
-                <SegmentedControl
-                  label={unit.title}
-                  value={take.includes(unit.key) ? 'take' : 'leave'}
-                  options={[
-                    ['leave', 'Leave here'],
-                    ['take', 'Take along'],
-                  ]}
-                  onChange={(value) =>
-                    props.onTake(
-                      value === 'take'
-                        ? [...take, unit.key]
-                        : take.filter((key) => key !== unit.key),
-                    )
-                  }
-                />
+        <section className="space-y-2" aria-label="Not sure about these">
+          <div>
+            <h3 className="text-sm font-medium">Not sure about these</h3>
+            <Muted size="xs" className="leading-5">
+              They stay here unless you tick them.
+            </Muted>
+          </div>
+          <PickList
+            id="move-take"
+            label="Not sure about these"
+            all="Take all"
+            items={asked.map((unit) => ({
+              key: unit.key,
+              title: unit.title,
+              detail: `${kindName(unit.kind)}: ${unit.why}`,
+              icon: kindIcon(unit.kind),
+            }))}
+            picked={props.take}
+            onPick={props.onTake}
+          />
+        </section>
+      )}
+      {plan.company.sends && (
+        <p
+          data-testid="move-company"
+          className="rounded-lg bg-state-waiting/10 px-3 py-2.5 text-xs leading-5"
+        >
+          <span className="font-medium">Your company sees the activity in {name}</span>: which
+          projects came, sessions, stopped commands and cost. Never your conversations or what your
+          notes say. Older activity is held back until you send it in Settings &gt; Organization.
+          {plan.wholeVault && (
+            <span className="block font-medium">
+              Your personal notes go into this work profile.
+            </span>
+          )}
+        </p>
+      )}
+      <div className="space-y-1">
+        <MoveList name="Everything that goes" items={plan.goes} />
+        <MoveList name="What stays here" items={staying(plan)} />
+        <MoveList name="Set by your company" open items={ruled(plan, asked)} />
+        <FoldGroup name="Good to know" folded>
+          <ul className="list-disc space-y-1 py-1 pl-10 text-xs leading-5 text-muted-foreground">
+            {plan.connect.length > 0 && <li>Sign in there again to {listed(plan.connect)}.</li>}
+            <li>Bots arrive paused, and Automations off.</li>
+            <li>Keys and sign-ins are never copied.</li>
+            <li>The folders with your code stay where they are.</li>
+            {plan.notes.map((note) => (
+              <li key={note} className="break-words">
+                {sentence(note)}.
               </li>
             ))}
           </ul>
-        </section>
-      )}
-      <div className="space-y-1">
-        <MoveList name="Still running, and stay until they end" items={plan.running} />
-        <MoveList name="Stay here" items={plan.stays} />
-        <MoveList name="Already there in another version, and left alone" items={plan.clashes} />
-        <MoveList
-          name="Set by your company"
-          open
-          items={[
-            ...company.refused.map((unit) => ({
-              ...unit,
-              title: names.get(unit.key) ?? unit.key.replace(/^project:/, ''),
-            })),
-            ...company.locked.map(({ project, keys }) => ({
-              key: `locked:${project}`,
-              title: project,
-              why: `your company sets ${keys.join(', ')}`,
-            })),
-          ]}
-        />
-        <MoveList
-          name="Connect again there"
-          items={plan.connect.map((title) => ({ key: title, title }))}
-        />
+        </FoldGroup>
       </div>
-      {company.sends && (
-        <div
-          data-testid="move-company"
-          className="space-y-1 rounded-md border border-state-waiting/40 bg-state-waiting/10 px-3 py-2 text-xs leading-5"
-        >
-          <p className="font-medium">Your company collects the activity record of {name}</p>
-          <p>
-            It is told that these projects came, and gets what you do there from now on. Records
-            from before are held back until you say otherwise.
-          </p>
-          {plan.wholeVault && (
-            <p className="font-medium">
-              You copy the whole vault: your personal notes go into a work profile.
-            </p>
-          )}
-        </div>
-      )}
-      <Muted size="xs" className="leading-5">
-        Bots arrive paused and Automations off. Keys and sign-ins are never copied.
-        {plan.notes.map((note) => (
-          <Fragment key={note}> {note.charAt(0).toUpperCase() + note.slice(1)}.</Fragment>
-        ))}
-      </Muted>
     </>
   );
 }

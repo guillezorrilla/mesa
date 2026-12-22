@@ -2,6 +2,9 @@ import { useState } from 'react';
 import type { MoveChoice } from '@/lib/client/moves';
 import { newProfileName } from '../profileNaming';
 
+/** No profile yet; no profile can have this name. */
+export const UNCHOSEN = '?';
+
 /**
  * What the person has chosen so far. Another target starts its vault again, so "Copy everything" is
  * never carried over to a profile a company collects.
@@ -13,11 +16,11 @@ export function useMoveDraft(chosen: string | undefined, others: readonly string
   const [vault, setVault] = useState<string>();
   const [whole, setWhole] = useState(false);
   const [take, setTake] = useState<string[]>([]);
-  // The empty name is a new profile.
-  const existing = picked ?? others?.[0] ?? '';
+  // The empty name is a new profile. With several to choose from none is chosen for the person.
+  const existing = picked ?? (others && others.length > 1 ? UNCHOSEN : (others?.[0] ?? ''));
   // This profile's own name is refused by the CLI, which says so.
   const typed = newProfileName(label, others ?? []);
-  const to = existing || typed.name;
+  const to = existing === UNCHOSEN ? '' : existing || typed.name;
   const problem = existing ? undefined : typed.problem;
   const vaultProblem =
     vault === undefined || vault.startsWith('/')
@@ -31,7 +34,7 @@ export function useMoveDraft(chosen: string | undefined, others: readonly string
   const complete =
     others !== undefined &&
     projects.length > 0 &&
-    (existing !== '' || typed.ready) &&
+    (existing ? to !== '' : typed.ready) &&
     !vaultProblem;
   const choice: MoveChoice | undefined = complete
     ? { projects, to, vault, whole, take }
@@ -43,10 +46,6 @@ export function useMoveDraft(chosen: string | undefined, others: readonly string
   return {
     projects,
     setProjects: choose,
-    toggle: (name: string) =>
-      choose(
-        projects.includes(name) ? projects.filter((own) => own !== name) : [...projects, name],
-      ),
     existing,
     setExisting: (name: string) => {
       setPicked(name);

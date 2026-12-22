@@ -40,7 +40,7 @@ function planned(args: string[]): MovePlan {
     projects: args.slice(args.indexOf('--') + 1),
     wholeVault: args.includes('--whole-vault'),
     goes: taken ? [{ ...NOTE, there: false }] : [],
-    asks: taken ? [] : [{ ...NOTE, why: 'it names my-app' }],
+    asks: taken ? [] : [{ ...NOTE, why: 'it also mentions my-app' }],
     stays: [],
     running: [],
     clashes: [],
@@ -104,6 +104,10 @@ const settled = async () => {
   }
   throw new Error('the plan was not read');
 };
+const radio = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (own) => own.textContent === label,
+  );
 const byId = (id: string) => document.getElementById(id) ?? undefined;
 const words = () => document.body.textContent ?? '';
 const enabled = (button: HTMLElement | undefined) => !(button as HTMLButtonElement).disabled;
@@ -111,7 +115,10 @@ const enabled = (button: HTMLElement | undefined) => !(button as HTMLButtonEleme
 test('Select all takes every project, and the vault is out of sight when there is nothing to choose', async () => {
   const { one, calls } = await render();
   expect(enabled(one('move-next'))).toBe(false);
-  await click(byId('move-all'));
+  await click(byId('move-project-all'));
+  // With two profiles to go to, none is chosen for the person.
+  expect(enabled(one('move-next'))).toBe(false);
+  await choose(byId('move-to'), 'studio');
   await settled();
   expect(
     calls
@@ -121,7 +128,7 @@ test('Select all takes every project, and the vault is out of sight when there i
   ).toEqual(PROJECTS.map((project) => project.name));
   expect(one('move-vault-choice')).toBeUndefined();
   expect(enabled(one('move-next'))).toBe(true);
-  await click(byId('move-all'));
+  await click(byId('move-project-all'));
   expect(enabled(one('move-next'))).toBe(false);
 });
 
@@ -129,16 +136,23 @@ test('a shared vault offers a new one, warns for a company, and never keeps Copy
   const { one, runs } = await render({ chosen: first, folder: '/h/Notes' });
   await choose(byId('move-to'), 'work');
   await settled();
+  // The end of the path is enough to know it by; the field is behind Change.
+  expect(one('move-vault-place')?.textContent).toBe('Documents/Mesa-work');
+  expect(words()).toContain("uses this profile's vault today");
+  expect(one('move-vault-company')).toBeUndefined();
+  expect(radio('Only these projects')?.getAttribute('aria-checked')).toBe('true');
+  await click(one('move-vault-change'));
   expect((byId('move-vault') as HTMLInputElement).value).toBe('/h/Documents/Mesa-work');
-  expect(words()).toContain('uses the vault of default now');
-  expect(one('move-vault-company')?.textContent).toContain('personal notes');
-  expect(byId('move-vault-chosen')?.getAttribute('aria-checked')).toBe('true');
   await click(document.querySelector<HTMLElement>('[aria-label^="Choose where"]') ?? undefined);
-  await click(byId('move-vault-whole'));
+  await click(radio('Copy everything'));
+  expect(one('move-vault-whole')?.textContent).toContain('personal ones too');
+  expect(one('move-vault-company')?.textContent).toContain('personal notes would be in it');
   await settled();
   await click(one('move-next'));
   await settled();
-  expect(one('move-company')?.textContent).toContain('your personal notes go into a work profile');
+  expect(one('move-company')?.textContent).toContain(
+    'Your personal notes go into this work profile',
+  );
   await click(one('move-copy'));
   expect(runs()).toEqual([
     [
@@ -156,28 +170,26 @@ test('a shared vault offers a new one, warns for a company, and never keeps Copy
 });
 
 test('another target starts with the chosen notes alone', async () => {
-  await render({ chosen: first });
+  const { one } = await render({ chosen: first });
   await choose(byId('move-to'), 'work');
   await settled();
-  await click(byId('move-vault-whole'));
+  await click(radio('Copy everything'));
   await choose(byId('move-to'), '');
   await fill('move-new-profile', 'Work');
   expect(words()).toContain('A profile named work already exists');
   await fill('move-new-profile', 'Client Work');
   await settled();
-  expect((byId('move-vault') as HTMLInputElement).value).toBe('/h/Documents/Mesa-client-work');
-  expect(byId('move-vault-chosen')?.getAttribute('aria-checked')).toBe('true');
+  expect(one('move-vault-place')?.textContent).toBe('Documents/Mesa-client-work');
+  expect(radio('Only these projects')?.getAttribute('aria-checked')).toBe('true');
 });
 
 test('what is unclear stays unless taken, and the original goes only on a yes of its own', async () => {
   const { one, runs, said } = await render({ chosen: first, gone: first });
+  await choose(byId('move-to'), 'studio');
   await settled();
   await click(one('move-next'));
   await settled();
-  const take = () =>
-    [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
-      (radio) => radio.textContent === 'Take along',
-    );
+  const take = () => byId(`move-take-${NOTE.key}`);
   expect(take()?.getAttribute('aria-checked')).toBe('false');
   await click(take());
   expect(enabled(one('move-copy'))).toBe(false);
@@ -188,7 +200,7 @@ test('what is unclear stays unless taken, and the original goes only on a yes of
   expect(runs().at(-1)).toContain(`--take=${NOTE.key}`);
   expect(one('move-keep')?.textContent).toBe('Keep both');
   await click(one('move-finish'));
-  expect(one('move-ask-finish')?.textContent).toContain('The old vault stays');
+  expect(one('move-ask-finish')?.textContent).toContain('leave the old vault too');
   expect(runs()).toHaveLength(1);
   await click(one('move-end'));
   expect(runs().at(-1)).toEqual([
@@ -230,7 +242,8 @@ test('Keep both leaves everything, and a later visit can still decide', async ()
   await click(one('move-open'));
   await click(one('move-finish'));
   expect(one('move-ask-finish')?.textContent).toContain('with every note in it');
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
+  expect(said).toEqual([]);
   await click(one('move-undo'));
   await click(one('move-end'));
   expect(runs().at(-1)).toContain('undo');
@@ -242,23 +255,38 @@ test('a path that is not whole keeps its field, and what was taken stays in the 
   const { one } = await render({ chosen: first });
   await choose(byId('move-to'), 'work');
   await settled();
+  await click(one('move-vault-change'));
   await fill('move-vault', 'Notes');
   expect(words()).toContain('Write the whole path');
   expect(enabled(one('move-next'))).toBe(false);
   await fill('move-vault', '/h/Notes');
   await settled();
-  const pick = (label: string) =>
-    [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
-      (radio) => radio.textContent === label,
-    );
+  const take = () => byId(`move-take-${NOTE.key}`);
   await click(one('move-next'));
-  await click(pick('Take along'));
+  await click(take());
   await settled();
   await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
   await settled();
   await click(one('move-next'));
   await settled();
-  expect(pick('Take along')?.getAttribute('aria-checked')).toBe('true');
+  expect(take()?.getAttribute('aria-checked')).toBe('true');
+});
+
+test('one unclear thing has no tick for all, and the last step opens the profile', async () => {
+  const { one, runs, calls, said } = await render({ chosen: first });
+  await choose(byId('move-to'), 'studio');
+  await settled();
+  await click(one('move-next'));
+  await settled();
+  expect(one('move-summary')?.textContent).toContain('will be copied');
+  expect(words()).toContain('Note: it also mentions my-app');
+  // A single thing to decide needs no tick for all.
+  expect(byId('move-take-all')).toBeUndefined();
+  await click(one('move-copy'));
+  await click(one('move-open-profile'));
+  expect(calls.at(-1)).toEqual(expect.arrayContaining(['profile', 'use', 'studio']));
+  expect(runs()).toHaveLength(1);
+  expect(said).toEqual(['closed']);
 });
 
 test('a move that was cut off goes on with what was chosen', async () => {
@@ -299,6 +327,7 @@ test('a copy that fails says why and can be tried again', async () => {
     chosen: first,
     copy: () => (fails ? failure('the disk is full') : undefined),
   });
+  await choose(byId('move-to'), 'studio');
   await settled();
   await click(one('move-next'));
   await settled();

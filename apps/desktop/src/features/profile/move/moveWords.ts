@@ -1,35 +1,56 @@
 import type { MoveUnit } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
+import {
+  Bot,
+  FileText,
+  FolderGit2,
+  ListChecks,
+  type LucideIcon,
+  MessageSquare,
+  Quote,
+  ScrollText,
+  Ticket,
+  Zap,
+} from 'lucide-react';
 
-export const MOVE_STEPS = ['Choose', 'Check', 'Copied'] as const;
-
-const KINDS: Record<string, string> = {
-  project: 'project',
-  session: 'session',
-  note: 'note',
-  import: 'imported item',
-  receipt: 'Receipt',
-  bot: 'bot',
-  automation: 'Automation',
-  prompt: 'saved prompt',
-  tasks: 'task list',
-  tickets: 'ticket setting',
-  vault: 'other vault file',
+/** Each kind of thing that can move: its icon, its name, and what the summary counts it as. */
+const KINDS: Record<string, { icon: LucideIcon; name: string; as?: string }> = {
+  project: { icon: FolderGit2, name: 'Project', as: 'project' },
+  session: { icon: MessageSquare, name: 'Session', as: 'session' },
+  note: { icon: FileText, name: 'Note', as: 'note' },
+  import: { icon: FileText, name: 'Imported note', as: 'note' },
+  vault: { icon: FileText, name: 'Note', as: 'note' },
+  bot: { icon: Bot, name: 'Bot', as: 'bot' },
+  automation: { icon: Zap, name: 'Automation', as: 'Automation' },
+  receipt: { icon: ScrollText, name: 'Log entry' },
+  prompt: { icon: Quote, name: 'Saved prompt' },
+  tasks: { icon: ListChecks, name: 'Task list' },
+  tickets: { icon: Ticket, name: 'Ticket setting' },
 };
 
-const kindName = (kind: string) => KINDS[kind] ?? kind;
+export const kindName = (kind: string) => KINDS[kind]?.name ?? kind;
+export const kindIcon = (kind: string) => KINDS[kind]?.icon ?? FileText;
 
-/** The kind at the start of a line: "Saved prompt". */
-export const kindTitle = (kind: string) => {
-  const name = kindName(kind);
-  return name.charAt(0).toUpperCase() + name.slice(1);
-};
+/** "a, b and c". */
+export const listed = (words: readonly string[]) =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 
-/** How many of each kind, in the order of KINDS: "73 notes". */
-export function kindCounts(units: readonly MoveUnit[]) {
-  const kinds = [...new Set([...Object.keys(KINDS), ...units.map((unit) => unit.kind)])];
-  return kinds.flatMap((kind) => {
-    const count = units.filter((unit) => unit.kind === kind).length;
-    return count ? [counted(count, kindName(kind))] : [];
-  });
+/** The projects by name, or how many when they are too many to read. */
+export const projectWords = (names: readonly string[]) =>
+  names.length > 3 ? counted(names.length, 'project') : listed(names);
+
+/** What goes along with the projects: "2 sessions, 3 notes, 1 bot and 4 more, listed below". */
+export function alongWords(units: readonly MoveUnit[]) {
+  const kinds = units.map(({ kind }) => KINDS[kind]?.as).filter((as) => as !== 'project');
+  const count = (as: string | undefined) => kinds.filter((own) => own === as).length;
+  const more = count(undefined);
+  return listed([
+    ...['session', 'note', 'bot', 'Automation']
+      .filter((as) => count(as) > 0)
+      .map((as) => counted(count(as), as)),
+    ...(more > 0 ? [`${more} more, listed below`] : []),
+  ]);
 }
+
+/** A reason of the CLI as a sentence of its own: "It also mentions tide-mill". */
+export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
