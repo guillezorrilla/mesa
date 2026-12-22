@@ -1,5 +1,5 @@
 import type { Config, ProjectRow, SessionRow } from '@mesa/core';
-import { formatBytes } from '@mesa/core/browser';
+import { counted, formatBytes } from '@mesa/core/browser';
 import type { CommandError } from '@/lib/useCommand';
 
 /** Why a session of `row` cannot be shared, when its profile or one of its projects says so. */
@@ -11,7 +11,7 @@ export function sharingOff(
   if (sharing?.enabled === false) return 'Sharing is off in Settings > Sharing';
   const names = [row.project, ...((row.managed && row.additional) || []).map((a) => a.project)];
   const off = projects?.find((p) => names.includes(p.name) && p.overrides.sharing === false);
-  return off && `${off.label} keeps its sessions unshared: its mesa.yaml says sharing: false`;
+  return off && `Sharing is off for ${off.label}`;
 }
 
 /** Whether `row` has a conversation to share: no skill run, and no plain terminal. */
@@ -23,8 +23,8 @@ export const day = (at: string) =>
 
 /** How long until `at`: "in 6 days", or its hour on the last day. */
 export function until(at: string, now = Date.now()): string {
-  const days = Math.floor((Date.parse(at) - now) / 86_400_000);
-  if (days > 0) return `in ${days} day${days === 1 ? '' : 's'}`;
+  const left = (Date.parse(at) - now) / 86_400_000;
+  if (left >= 1) return `in ${counted(Math.round(left), 'day')}`;
   return `at ${hour(at)}`;
 }
 

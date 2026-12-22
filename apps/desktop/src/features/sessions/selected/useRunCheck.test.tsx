@@ -2,7 +2,7 @@
 import type { CheckResult, TreeRow } from '@mesa/core';
 import { expect, test } from 'vitest';
 import { click, envelope, fakeBridge, managedRow, renderWithMesa, toasts } from '@/lib/testing';
-import { RunCheckButton } from './RunCheckButton';
+import { useRunCheck } from './useRunCheck';
 
 const row = {
   ...managedRow('aaaaaaaa', { worktree: { path: '/tmp/tide', branch: 'mesa/tide' } }),
@@ -22,10 +22,19 @@ const result = (over: Partial<CheckResult>): CheckResult => ({
   ...over,
 });
 
+function Probe() {
+  const { check, checking } = useRunCheck();
+  return (
+    <button type="button" disabled={checking} onClick={() => void check(row)}>
+      Check
+    </button>
+  );
+}
+
 test("Run check runs the project's check in the session's folder: a pass is one line, a failure its errors", async () => {
   let next = result({});
   const { bridge, calls } = fakeBridge({ check: () => envelope(next) });
-  const byTestId = await renderWithMesa(<RunCheckButton row={row} />, bridge);
+  const byTestId = await renderWithMesa(<Probe />, bridge);
   await click(document.querySelector('button') ?? undefined);
   expect(calls.find((args) => args[1] === 'check')).toEqual([
     '--json',

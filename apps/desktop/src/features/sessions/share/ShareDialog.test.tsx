@@ -174,7 +174,7 @@ test('the profile or any of the projects of a session can keep it unshared', () 
   const projects = [{ name: 'lantern-cove', label: 'Lantern Cove', overrides: { sharing: false } }];
   const on = { enabled: true, store: 'mesa' } as const;
   expect(sharingOff(row, { ...on, enabled: false }, [])).toContain('Settings > Sharing');
-  expect(sharingOff(row, on, projects as never)).toContain('Lantern Cove keeps its sessions');
+  expect(sharingOff(row, on, projects as never)).toBe('Sharing is off for Lantern Cove');
   const second = { ...row, project: 'tides', additional: [{ project: 'lantern-cove' }] };
   expect(sharingOff(second as never, on, projects as never)).toContain('Lantern Cove');
   expect(sharingOff({ ...row, project: 'tides' }, on, projects as never)).toBeUndefined();
@@ -183,5 +183,7 @@ test('the profile or any of the projects of a session can keep it unshared', () 
 test('an end is told in days, then by its hour', () => {
   const now = Date.parse('2026-12-20T10:00:00.000Z');
   expect(until('2026-12-27T10:00:00.000Z', now)).toBe('in 7 days');
+  // A share made a moment ago has all its days, not one less.
+  expect(until('2026-12-27T09:59:20.000Z', now)).toBe('in 7 days');
   expect(until('2026-12-20T12:00:00.000Z', now)).toMatch(/^at \d/);
 });

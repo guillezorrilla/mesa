@@ -16,24 +16,17 @@ import {
   fakeSessionEvents,
   guardrailStopped,
   managedRow,
+  menuItems,
   PROJECTS,
+  press,
   renderWithMesa,
   searchFor,
+  sessionAction,
   toasts,
   toastTexts,
 } from '@/lib/testing';
 import { FOCUSED_POLL_MS, UNFOCUSED_POLL_MS } from '@/lib/useSessionEvents';
 import { App } from './App';
-
-const button = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (element) => element.textContent?.trim() === label,
-  );
-async function renderSession(...args: Parameters<typeof renderWithMesa>) {
-  const byTestId = await renderWithMesa(...args);
-  await click(document.querySelector<HTMLElement>('[aria-label="Session actions"]') ?? undefined);
-  return byTestId;
-}
 
 const menuItem = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
@@ -121,7 +114,7 @@ test('a send typed with a warning says so in the toast, so it is not sent again'
       }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(document.querySelector<HTMLElement>('[aria-label="Session actions"]') ?? undefined);
+  await sessionAction('Send a message');
   (document.querySelector('[aria-label="Prompt for aaaaaaaa"]') as HTMLInputElement).value =
     'hello';
   await act(async () =>
@@ -143,7 +136,7 @@ test("the guardrail's ask opens a dialog with its reason and decision; Send anyw
         : guardrailStopped('ask', 'project lantern-cove has guardrail: strict'),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(document.querySelector<HTMLElement>('[aria-label="Session actions"]') ?? undefined);
+  await sessionAction('Send a message');
   const box = () =>
     document.querySelector('[aria-label="Prompt for aaaaaaaa"]') as HTMLInputElement;
   box().value = 'hello';
@@ -193,7 +186,7 @@ test("the guardrail's block is said in the toast, with no way past it in the app
     send: () => guardrailStopped('block', 'the text holds a destructive command (rm -rf)'),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(document.querySelector<HTMLElement>('[aria-label="Session actions"]') ?? undefined);
+  await sessionAction('Send a message');
   (document.querySelector('[aria-label="Prompt for aaaaaaaa"]') as HTMLInputElement).value =
     'run rm -rf /';
   await act(async () =>
@@ -217,8 +210,8 @@ test('skills launch in the terminal, and historical receipts have no primary app
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(byTestId('run-skill')).toHaveLength(0);
   expect(byTestId('nav-receipts')).toHaveLength(0);
-  await click(byTestId('row-menu')[0]);
-  expect(byTestId('session-summarise')).toHaveLength(0);
+  await sessionAction();
+  expect(menuItems().some((item) => item.textContent?.includes('ummarise'))).toBe(false);
 });
 
 test('a recorded action says its warning with its confirmation, so a missing receipt shows', async () => {
@@ -233,8 +226,8 @@ test('a recorded action says its warning with its confirmation, so a missing rec
         warning: 'no receipt: the profile has no vault yet',
       }),
   });
-  const byTestId = await renderSession(<App />, bridge);
-  await click(button('Stop'));
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await sessionAction('Stop');
   // No confirmation for what the screen shows, but its warning still does.
   expect(toastTexts(byTestId)).toEqual(['no receipt: the profile has no vault yet']);
 });
@@ -255,18 +248,19 @@ test('an action ends once Sessions shows what it did, even with a look already i
           : envelope([asking]),
       stop: () => envelope({ ...asking, outcome: 'exited', receipt: null }),
     });
-    await renderSession(<App />, bridge);
+    await renderWithMesa(<App />, bridge);
     slow = true;
     // The two-second look is in flight when Stop is pressed.
     await act(async () => vi.advanceTimersByTime(2000));
-    await click(button('Stop'));
-    expect(button('Stop')?.hasAttribute('disabled')).toBe(true);
-    await click(button('Stop'));
+    await sessionAction('Stop');
+    await sessionAction();
+    expect(menuItem('Stop')?.hasAttribute('data-disabled')).toBe(true);
+    await click(menuItem('Stop'));
     expect(calls.filter((c) => c[1] === 'stop')).toHaveLength(1);
     // That look lands, then the one after the stop: only now does the row come back.
     slow = false;
     await act(async () => release());
-    expect(button('Stop')?.hasAttribute('disabled')).toBe(false);
+    expect(menuItem('Stop')?.hasAttribute('data-disabled')).toBe(false);
   } finally {
     vi.useRealTimers();
   }
@@ -285,7 +279,7 @@ test('Sessions looks when a hook event lands, polls only as a fallback, and neve
           : envelope([asking]),
     });
     const events = fakeSessionEvents();
-    await renderSession(<App />, bridge, fakePlatform({ sessions: events.host }));
+    await renderWithMesa(<App />, bridge, fakePlatform({ sessions: events.host }));
     const looks = () => calls.filter(look).length;
     expect(looks()).toBe(1);
     // A hook event: a look at once, well within a second.
@@ -342,8 +336,8 @@ test('Hand off asks for the note, then hands the session off; one without a goal
     handoff: () =>
       envelope({ from: 'bbbbbbbb', to: 'eeeeeeee', note: '/h/.mesa/default/handoffs/eeeeeeee.md' }),
   });
-  const byTestId = await renderSession(<App />, bridge, fakePlatform({ file: '/h/note.md' }));
-  await click(button('Hand off'));
+  const byTestId = await renderWithMesa(<App />, bridge, fakePlatform({ file: '/h/note.md' }));
+  await sessionAction('Hand off');
   // Nothing to hand off with until a note is picked.
   expect(byTestId('handoff-submit')[0]?.hasAttribute('disabled')).toBe(true);
   await click(byTestId('handoff-pick')[0]);
@@ -365,8 +359,8 @@ test('a session in its own worktree cannot be kept running when it hands off', a
     sessions: () => envelope([{ ...busy, goal: 'Tidy up', worktree }] satisfies TreeRow[]),
     handoff: () => envelope({ from: 'bbbbbbbb', to: 'eeeeeeee', note: '/n.md' }),
   });
-  const byTestId = await renderSession(<App />, bridge, fakePlatform({ file: '/h/note.md' }));
-  await click(button('Hand off'));
+  const byTestId = await renderWithMesa(<App />, bridge, fakePlatform({ file: '/h/note.md' }));
+  await sessionAction('Hand off');
   expect(byTestId('handoff-keep')[0]?.hasAttribute('disabled')).toBe(true);
   await click(byTestId('handoff-pick')[0]);
   await click(byTestId('handoff-submit')[0]);
@@ -385,7 +379,7 @@ test('a resume that ends after another session was chosen keeps that choice', as
     sessions: () => envelope(done ? [successor, busy] : [exited, busy]),
     resume: () => resumed.promise,
   });
-  const byTestId = await renderSession(<App />, bridge);
+  const byTestId = await renderWithMesa(<App />, bridge);
   const card = (id: string) => byTestId('sidebar-session').find((item) => item.title.includes(id));
   const current = () =>
     byTestId('sidebar-session').find((item) => item.getAttribute('aria-current') === 'page');
@@ -407,10 +401,10 @@ test('a failed action or look shows its error in the toast', async () => {
     sessions: () => envelope([asking]),
     attach: () => failure('session ended; use mesa resume'),
   });
-  const byTestId = await renderSession(<App />, bridge);
-  await click(button('Open in terminal app'));
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await sessionAction('Open in terminal app');
   expect(byTestId('toast')[0]?.textContent).toContain('session ended; use mesa resume');
-  const broken = await renderSession(
+  const broken = await renderWithMesa(
     <App />,
     fakeBridge({ sessions: () => failure('tmux is not answering') }).bridge,
   );
@@ -428,12 +422,8 @@ test("the row menu's Rename names a session; Sessions shows the name in place of
       return envelope(named);
     },
   });
-  const byTestId = await renderSession(<App />, bridge);
-  const menu = byTestId('row-menu')[0];
-  expect(menu?.getAttribute('aria-label')).toBe('More actions for bbbbbbbb');
-  await click(menu);
-  expect(menu?.getAttribute('aria-expanded')).toBe('true');
-  await click(byTestId('session-rename')[0]);
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await sessionAction('Rename');
   (byTestId('rename-name')[0] as HTMLInputElement).value = 'tide tables';
   await click(byTestId('rename-submit')[0]);
   expect(calls).toContainEqual(['--json', 'rename', '--', 'bbbbbbbb', 'tide tables']);
@@ -475,8 +465,8 @@ test('confirmed descendant actions preview the full family and report each resul
         ],
       }),
   });
-  const byTestId = await renderSession(<App />, bridge);
-  await click(button('Stop descendants'));
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await sessionAction('Stop descendants');
   expect(byTestId('descendant-list')[0]?.textContent).toContain(child.id);
   expect(byTestId('descendant-list')[0]?.textContent?.indexOf(child.id)).toBeLessThan(
     byTestId('descendant-list')[0]?.textContent?.indexOf(parent.id) ?? 0,
@@ -491,8 +481,7 @@ test('confirmed descendant actions preview the full family and report each resul
     parent.id,
   ]);
   expect(byTestId('toast')[0]?.textContent).toContain(`${child.id}: killed`);
-  await click(byTestId('row-menu')[0]);
-  await click(byTestId('session-remove-descendants')[0]);
+  await sessionAction('Remove descendants');
   await click(byTestId('descendant-confirm')[0]);
   expect(calls).toContainEqual([
     '--json',
@@ -524,19 +513,17 @@ test("Remove, only once a session's agent exited, lists what goes and passes the
         worktree: worktree.path,
       }),
   });
-  const byTestId = await renderSession(<App />, bridge);
-  const liveMenu = byTestId('row-menu')[0];
-  await click(liveMenu);
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await sessionAction();
   // A live one is stopped first: the app never forces its window closed.
-  expect((byTestId('session-remove')[0] as HTMLButtonElement).disabled).toBe(true);
-  await click(liveMenu);
+  expect(menuItems().map((item) => item.textContent)).toContain('Stop');
+  expect(menuItems().map((item) => item.textContent)).not.toContain('Remove');
+  await press(menuItems()[0], 'Escape');
   await click(byTestId('search-trigger')[0]);
   // An ended session shows once typed.
   await searchFor('cccccccc');
   await click(byTestId('palette-hit').find((hit) => hit.textContent?.includes('cccccccc')));
-  await click(document.querySelector<HTMLElement>('[aria-label="Session actions"]') ?? undefined);
-  await click(byTestId('row-menu')[0]);
-  await click(byTestId('session-remove')[0]);
+  await sessionAction('Remove');
   const listed = () => byTestId('remove-list')[0]?.textContent;
   expect(listed()).toBe("session cccccccc's record, its hook log, and its output log");
   await click(byTestId('remove-worktree')[0]);
@@ -561,10 +548,8 @@ test("the row menu's Log shows a session's last output lines, and reads them aga
           : { session: 'cccccccc', path: null, lines: [] },
       ),
   });
-  const byTestId = await renderSession(<App />, bridge);
-  const liveMenu = byTestId('row-menu')[0];
-  await click(liveMenu);
-  await click(byTestId('session-log')[0]);
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await sessionAction('View log');
   expect(calls).toContainEqual(['--json', 'logs', '--tail', '200', '--', 'bbbbbbbb']);
   expect(byTestId('log-dialog')[0]?.textContent).toContain('Log of bbbbbbbb');
   expect(byTestId('log-lines')[0]?.textContent).toBe('Reading the tide tables\nHigh water 06:12');
@@ -583,9 +568,7 @@ test("the row menu's Log shows a session's last output lines, and reads them aga
   // An ended session shows once typed.
   await searchFor('cccccccc');
   await click(byTestId('palette-hit').find((hit) => hit.textContent?.includes('cccccccc')));
-  await click(document.querySelector<HTMLElement>('[aria-label="Session actions"]') ?? undefined);
-  await click(byTestId('row-menu')[0]);
-  await click(byTestId('session-log')[0]);
+  await sessionAction('View log');
   expect(byTestId('log-said')[0]?.textContent).toMatch(/^No output log: it has not started/);
   expect(byTestId('log-lines')).toHaveLength(0);
 });

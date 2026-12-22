@@ -80,6 +80,19 @@ export const click = (element: HTMLElement | undefined) =>
     element?.click();
   });
 
+/** The items of the menu that is open. */
+export const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+
+/** Opens the selected session's Session actions, and picks `label` when one is given. */
+export async function sessionAction(label?: string) {
+  const trigger = document.querySelector<HTMLElement>('[aria-label="Session actions"]');
+  if (trigger?.getAttribute('aria-expanded') !== 'true') await click(trigger ?? undefined);
+  if (!label) return;
+  const item = menuItems().find((each) => each.textContent?.trim() === label);
+  if (!item) throw new Error(`no session action ${label}`);
+  await click(item);
+}
+
 /** Picks `value` in a select as a person does: the change event React's onChange reads. */
 export const choose = (select: HTMLElement | undefined, value: string) =>
   act(async () => {

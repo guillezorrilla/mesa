@@ -6,9 +6,11 @@ export {
   click,
   fill,
   layoutWidth,
+  menuItems,
   pointer,
   press,
   searchFor,
+  sessionAction,
   toasts,
   toastTexts,
 } from './dom';

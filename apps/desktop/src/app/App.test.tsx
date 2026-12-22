@@ -25,12 +25,14 @@ import {
   foreignRow,
   impactReport,
   managedRow,
+  menuItems,
   nativeResponse,
   PROJECTS,
   press,
   renderWithMesa,
   report,
   searchFor,
+  sessionAction,
   toasts,
   toastTexts,
 } from '@/lib/testing';
@@ -900,7 +902,11 @@ test('project and session show scoped decisions and note changes with exact Obsi
   expect(calls).toContainEqual(['--json', 'vault', 'open', '--', 'projects/lantern-cove.md']);
   await openTab('overview');
   await click(byTestId('project-active-session')[0]);
-  await click(document.querySelector('[aria-label="Session actions"]') as HTMLElement);
+  const details = document.querySelector('[aria-label="Session details"]')?.closest('details');
+  await act(async () => {
+    if (details) details.open = true;
+    details?.dispatchEvent(new Event('toggle'));
+  });
   expect(byTestId('knowledge-context')[0]?.textContent).toContain('Chose the release plan');
   expect(byTestId('knowledge-context')[0]?.textContent).not.toContain('Updated project brief');
 });
@@ -2536,7 +2542,8 @@ test('a plain terminal opens in Sessions without coding-agent send or handoff co
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(byTestId('terminal-term0001')).toHaveLength(1);
-  await click(document.querySelector('[aria-label="Session actions"]') as HTMLElement);
+  await sessionAction();
+  expect(menuItems().map((item) => item.textContent)).not.toContain('Send a message');
   expect(document.querySelector('[aria-label="Prompt for term0001"]')).toBeNull();
   await click(document.querySelector<HTMLElement>('[role="tab"]') ?? byTestId('nav-sessions')[0]);
   expect(byTestId('session-send')).toHaveLength(0);
@@ -2622,13 +2629,7 @@ test('selected session actions launch a child terminal and a worker with its tas
     worker: () => envelope(managedRow('child002', { parent: 'parent01' })),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const actions = () => document.querySelector('[aria-label="Session actions"]') as HTMLElement;
-  await click(actions());
-  await click(
-    [...(actions().parentElement?.querySelectorAll('button') ?? [])].find((button) =>
-      button.textContent?.includes('New terminal session'),
-    ),
-  );
+  await sessionAction('New terminal here');
   expect(calls).toContainEqual([
     '--json',
     'open',
@@ -2640,10 +2641,8 @@ test('selected session actions launch a child terminal and a worker with its tas
   ]);
 
   await click(byTestId('sidebar-session')[0]);
-  await click(actions());
-  const childStart = [...(actions().parentElement?.querySelectorAll('button') ?? [])].find(
-    (button) => button.textContent?.includes('New worker'),
-  );
+  await sessionAction();
+  const childStart = menuItems().find((item) => item.textContent === 'New worker');
   expect(childStart?.title).toBe('Its news comes back to this session as child reports');
   await click(childStart);
   const dialog = byTestId('worker-dialog')[0];
@@ -2676,17 +2675,10 @@ test('selected session can fork its native conversation in place or into a workt
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const actions = () => document.querySelector('[aria-label="Session actions"]') as HTMLElement;
-  const action = (label: string) =>
-    [...(actions().parentElement?.querySelectorAll('button') ?? [])].find((button) =>
-      button.textContent?.includes(label),
-    );
-  await click(actions());
-  await click(action('Fork session'));
+  await sessionAction('Fork');
   expect(calls).toContainEqual(['--json', 'fork', '--', source.id]);
   await click(byTestId('sidebar-session')[0]);
-  await click(actions());
-  await click(action('Fork into worktree'));
+  await sessionAction('Fork into a new branch');
   expect(byTestId('fork-dialog')).toHaveLength(1);
   (byTestId('fork-branch')[0] as HTMLInputElement).value = 'try/fork';
   await click(byTestId('fork-submit')[0]);
@@ -2704,12 +2696,9 @@ test('a session across several projects offers only a fork into worktrees', asyn
     sessions: () => envelope([source]),
   });
   await renderWithMesa(<App />, bridge);
-  const actions = () => document.querySelector('[aria-label="Session actions"]') as HTMLElement;
-  await click(actions());
-  const labels = [...(actions().parentElement?.querySelectorAll('button') ?? [])].map((button) =>
-    button.textContent?.trim(),
-  );
-  expect(labels.filter((label) => label?.includes('Fork'))).toEqual(['Fork into worktree']);
+  await sessionAction();
+  const labels = menuItems().map((item) => item.textContent);
+  expect(labels.filter((label) => label?.includes('Fork'))).toEqual(['Fork into a new branch']);
 });
 
 test('project controls update profile presentation and leave the slug available when hidden', async () => {
@@ -3154,8 +3143,8 @@ test('palette inserts a saved multiline prompt in the selected session without s
   );
   const field = document.querySelector('textarea[name="prompt"]') as HTMLTextAreaElement;
   expect(field.value).toBe(text);
-  // Where the person can see it: the Session actions holding the field open, the field focused.
-  expect(field.closest('details')?.open).toBe(true);
+  // Where the person can see it: the message box open, the field focused.
+  expect(field.checkVisibility()).toBe(true);
   expect(document.activeElement).toBe(field);
   expect(calls.some((args) => args.includes('send'))).toBe(false);
 });
@@ -3297,8 +3286,7 @@ test('Open in Obsidian runs mesa vault open; a failure shows in the toast', asyn
 
 /** Sends through the selected session's actions. */
 async function send(prompt: string) {
-  const summary = document.querySelector<HTMLElement>('[aria-label="Session actions"]');
-  if (!summary?.closest('details')?.open) await click(summary ?? undefined);
+  await sessionAction('Send a message');
   const field = document.querySelector<HTMLTextAreaElement>('[aria-label="Prompt for aaaaaaaa"]');
   if (!field) throw new Error('Missing selected session prompt');
   field.value = prompt;
