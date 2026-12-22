@@ -145,7 +145,8 @@ fn claude_context(file: &Path) -> Option<Option<Value>> {
         let (Some(model), Some(at)) = (model, at) else {
             return Some(None);
         };
-        if sidechain {
+        // `<synthetic>`: a line Claude Code wrote itself, with no tokens, not a reply.
+        if sidechain || model == "<synthetic>" {
             return Some(None);
         }
         let count = |k: &str| usage.get(k).and_then(Value::as_f64).unwrap_or(0.0);
