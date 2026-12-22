@@ -66,9 +66,9 @@ pub fn laid(config: Value) -> Result<Value, Failure> {
 
 /// The answer to setting `dotted`, which the company manages.
 fn held(dotted: &str) -> Failure {
-    Failure::usage(format!(
-        "{dotted} is managed by your company and cannot be changed here"
-    ))
+    let message = format!("{dotted} is managed by your company and cannot be changed here");
+    receipt::note(dotted, &message);
+    Failure::usage(message)
 }
 
 /// Refuses to set the profile's `dotted` when the company manages it, a part of it or what it is
@@ -112,6 +112,12 @@ impl Managed {
     /// Whether the file sets `dotted`, or a part of it.
     pub fn sets(&self, dotted: &str) -> bool {
         self.names.iter().any(|name| keys::within(name, dotted))
+    }
+
+    /// Every key the file sets, dotted, and its value, a secret too.
+    pub(crate) fn each(&self) -> impl Iterator<Item = (&str, &Value)> {
+        let names = self.names.iter().map(String::as_str);
+        names.map(|key| (key, self.profile(key).unwrap_or(self.only(key))))
     }
 
     /// How many keys the file sets.

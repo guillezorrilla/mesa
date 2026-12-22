@@ -72,6 +72,13 @@ pub(super) fn remove(call: &Call) -> Result<ExitCode, ExitCode> {
         gone.map_err(refuse)?;
     }
     forget(call, &id, session).map_err(refuse)?;
+    super::sealing::tell(
+        call,
+        "share.removed",
+        session,
+        kept::is_own(&was),
+        &json!({}),
+    );
     let sessions = path_of(call, "sessions");
     let action = Action {
         kind_type: "action",

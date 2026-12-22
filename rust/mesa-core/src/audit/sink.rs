@@ -8,9 +8,10 @@ use std::time::Instant;
 use serde_json::{Value, json};
 
 use crate::audit::chain::{Batch, Chain};
-use crate::audit::deliver::{self, Missed, missed};
+use crate::audit::deliver::{Missed, missed};
 use crate::audit::event::{self, Event};
 use crate::audit::line::{Writer, sha256};
+use crate::audit::place::{self, Place};
 use crate::audit::records::{self, Scope};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -21,21 +22,6 @@ const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 /// How long one tick sends: the scheduler has other work.
 const TICK_S: u64 = 30;
-
-/// Where the sink's token is: this service, under the name `audit.sink.tokenKey` gives.
-pub const SERVICE: &str = "mesa.audit";
-
-/// Where the company's records go.
-#[derive(Clone)]
-enum Place {
-    Folder(PathBuf),
-    Https {
-        url: String,
-        token_key: String,
-    },
-    /// One this version does not send to yet.
-    Other(String),
-}
 
 /// The sink as it is for this profile.
 pub struct Sink {
@@ -59,42 +45,16 @@ pub fn of(call: &Call) -> Result<Option<Sink>, Failure> {
 pub(super) fn read(call: &Call, managed: &Managed) -> Option<Sink> {
     let profiles = names(managed.only("audit.profiles")).unwrap_or_default();
     Some(Sink {
-        place: place(managed)?,
+        place: place::of(managed)?,
         ours: profiles.contains(&crate::profile::context::current(call)),
         profiles,
         projects: names(managed.only("audit.projects")),
     })
 }
 
-fn place(managed: &Managed) -> Option<Place> {
-    let sink = managed.only("audit.sink");
-    let text = |key: &str| sink[key].as_str().map(str::to_owned);
-    let kind = text("kind");
-    match (text("dir"), text("url"), kind.as_deref()) {
-        (Some(dir), _, _) => Some(Place::Folder(dir.into())),
-        (_, Some(url), None | Some("https")) => Some(Place::Https {
-            url,
-            token_key: text("tokenKey")?,
-        }),
-        _ if sink.is_object() => Some(Place::Other(kind.unwrap_or_default())),
-        _ => None,
-    }
-}
-
 /// Where the company's records go, for `mesa doctor`.
 pub fn address(managed: &Managed) -> Option<String> {
-    place(managed)?.seen()["to"].as_str().map(str::to_owned)
-}
-
-impl Place {
-    /// Its kind and where it is, without its token.
-    fn seen(&self) -> Value {
-        match self {
-            Place::Folder(dir) => json!({"kind": "folder", "to": dir}),
-            Place::Https { url, .. } => json!({"kind": "https", "to": url}),
-            Place::Other(kind) => json!({"kind": kind, "to": null}),
-        }
-    }
+    place::of(managed)?.seen()["to"].as_str().map(str::to_owned)
 }
 
 impl Sink {
@@ -218,50 +178,7 @@ fn deliver(sink: &Sink, chain: &Chain, batch: &mut Batch, dir: &Path) -> Result<
             ));
         }
     }
-    match &sink.place {
-        Place::Folder(to) => {
-            // A share that is not mounted must not become a folder of that name on this Mac.
-            if !to.is_dir() {
-                return Err(missed(
-                    "no_folder",
-                    format!("the folder {} is not there", to.display()),
-                ));
-            }
-            let mac = place_name(&crate::audit::who::mac(), &batch.log);
-            let own = to.join(mac);
-            std::fs::create_dir_all(&own)
-                .map_err(|e| missed("not_written", format!("{}: {e}", own.display())))?;
-            deliver::folder(chain, batch, &own)
-        }
-        Place::Https { url, token_key } => {
-            let token =
-                crate::shared::keychain::answered(crate::shared::keychain::get(SERVICE, token_key))
-                    .map_err(|why| missed("no_token", why))?
-                    .filter(|token| !token.trim().is_empty())
-                    .ok_or_else(|| {
-                        let why = format!("the token {token_key} is not in this Mac's Keychain");
-                        missed("no_token", why)
-                    })?;
-            deliver::https(chain, batch, url, token.trim(), dir)
-        }
-        Place::Other(kind) => Err(missed(
-            "unknown_kind",
-            format!("this version does not send to {kind}"),
-        )),
-    }
-}
-
-/// A log's own folder in a place many Macs share: the Mac's name and the start of the log's id.
-fn place_name(mac: &str, log: &str) -> String {
-    let safe = |c: char| {
-        if c.is_ascii_alphanumeric() || c == '-' {
-            c
-        } else {
-            '-'
-        }
-    };
-    let mac: String = mac.chars().take(64).map(safe).collect();
-    format!("{mac}-{}", &log[..8.min(log.len())])
+    sink.place.deliver(chain, batch, dir)
 }
 
 /// When to go on, and an event when sending starts to fail or works again.
@@ -302,11 +219,11 @@ fn settle(call: &Call, chain: &mut Chain, sent: Result<bool, Missed>) {
     }
 }
 
-/// Keeps `token` as the one the sink asks for, under the name it gives, which it answers.
-pub fn keep_token(call: &Call, token: &str) -> Result<String, Failure> {
-    let Some(Place::Https { token_key, .. }) = of(call)?.map(|sink| sink.place) else {
-        return Err(Failure::usage("your company's audit log asks for no token"));
-    };
-    crate::shared::keychain::asked(crate::shared::keychain::set(SERVICE, &token_key, token))?;
-    Ok(token_key)
+/// Asks the person for the token or key the sink needs and keeps it; its name in the Keychain.
+pub fn keep_key(
+    call: &Call,
+    token: impl Fn() -> Result<String, Failure>,
+) -> Result<String, Failure> {
+    let none = || Failure::usage("your company's audit log asks for no token");
+    of(call)?.ok_or_else(none)?.place.keep_key(token)
 }
