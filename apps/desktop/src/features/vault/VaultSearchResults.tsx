@@ -1,6 +1,8 @@
 import { Muted } from '@/components/Muted';
 import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
+import { CompanyBadge } from './company/CompanyBadge';
+import { plainPath } from './company/companyPath';
 import { useVaultRefresh } from './useVaultLook';
 import { KIND_ICONS } from './VaultTree';
 
@@ -38,6 +40,11 @@ export function VaultSearchResults(props: {
           {said}
         </Muted>
       )}
+      {data?.problem && (
+        <p role="status" className="px-3 py-2 text-state-waiting text-xs">
+          {data.problem}
+        </p>
+      )}
       {data?.items.map((hit) => {
         const Icon = KIND_ICONS[hit.kind];
         return (
@@ -56,8 +63,11 @@ export function VaultSearchResults(props: {
             <span className="flex min-w-0 items-center gap-2 font-medium">
               <Icon aria-hidden className="size-3.5 shrink-0" />
               <span className="truncate">{hit.title}</span>
+              {hit.company !== undefined && <CompanyBadge name={hit.company} />}
             </span>
-            <span className="block truncate text-[11px] text-muted-foreground">{hit.path}</span>
+            <span className="block truncate text-[11px] text-muted-foreground">
+              {hit.company === undefined ? hit.path : plainPath(hit.path)}
+            </span>
             {hit.matches.map((match) => (
               <span
                 key={match.line}

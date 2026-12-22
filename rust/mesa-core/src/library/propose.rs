@@ -21,7 +21,7 @@ use crate::library::roles::{self, Right, Role};
 use crate::library::staff::Said;
 use crate::library::way::Way;
 
-/// A change ready to send: a Skill's folder or a bot's file, beside what the main branch has of it.
+/// A change ready to send: a Skill's folder, a bot's file or a note, beside what the main branch has of it.
 pub struct Outgoing {
     pub name: String,
     /// Its path in the library, as `ledger::item` has it.
@@ -90,7 +90,7 @@ pub fn send(
         return Err(Failure::usage(roles::refusal(Right::Propose)));
     }
     let name = &own.name;
-    let message = words(call, name)?;
+    let message = words(call, own)?;
     checked(call, desk, own, &message)?;
 
     let main = desk.repo.sure_tree(parent).map_err(Failure::internal)?;
@@ -128,7 +128,7 @@ fn pull_request(
     keep: impl FnOnce(u64) -> Result<(), Failure>,
 ) -> Said {
     let name = &own.name;
-    let message = words(call, name)?;
+    let message = words(call, own)?;
     checked(call, desk, own, &message)?;
     let main = desk.repo.sure_tree(parent).map_err(Failure::internal)?;
     let after = replaced(desk, own, &main)?;
@@ -170,14 +170,15 @@ fn kept(
 }
 
 /// What the approver reads: one line, and why.
-fn words(call: &Call, name: &str) -> Result<String, Failure> {
+fn words(call: &Call, own: &Outgoing) -> Result<String, Failure> {
     let clean = |flag| {
         let text = call.values.value(flag).unwrap_or_default();
         crate::shared::untrusted::typeable(text).trim().to_owned()
     };
     let (why, title) = (clean("why"), clean("title"));
     let title = if title.is_empty() {
-        format!("Change {name}")
+        let verb = if own.main.is_empty() { "Add" } else { "Change" };
+        format!("{verb} {}", own.name)
     } else {
         title
     };
@@ -237,7 +238,7 @@ fn checked(call: &Call, desk: &Desk, own: &Outgoing, message: &str) -> Result<()
     Ok(())
 }
 
-/// The main branch's files with the Skill or the bot as `own` has it.
+/// The main branch's files with the Skill, the bot or the note as `own` has it.
 fn replaced(desk: &Desk, own: &Outgoing, main: &[Entry]) -> Result<Vec<Entry>, Failure> {
     let mut after: Vec<Entry> = main.to_vec();
     after.retain(|e| !own.main.contains(e));

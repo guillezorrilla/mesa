@@ -26,7 +26,7 @@ pub fn history(repo: &Repo, state: &State, name: Option<&str>, at: Option<u32>) 
     let own = name.map(|name| format!("skills/{name}"));
     let paths = own
         .as_deref()
-        .map_or(vec!["skills", "bots"], |own| vec![own]);
+        .map_or(vec!["skills", "bots", "vault"], |own| vec![own]);
     let changed = repo.changed(&state.start, tip, &paths).ok_or_else(unread)?;
     let first = !tree(&all[0].1)?.is_empty();
     let is = |(n, c): &&(u32, Commit)| (*n == 1 && first) || changed.iter().any(|x| x.id == c.id);

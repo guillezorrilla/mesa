@@ -222,6 +222,7 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
                     vault,
                     &project,
                     Some(&id),
+                    crate::library::notes::shelf::Shelf::here(call).as_ref(),
                 )
             } else {
                 let limit = args
@@ -254,6 +255,9 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             };
             let vault = config["vault"].as_str().unwrap_or_default();
             let path = text("path").unwrap_or_default();
+            if let Some(path) = path.strip_prefix(crate::library::notes::content::PREFIX) {
+                return Some(crate::vault::read::company_note(call, path));
+            }
             match crate::vault::read::read_item(vault, &path) {
                 None => broken(format!("{path} does not read")),
                 Some(Err(failure)) => Some(failure.answer(true)),

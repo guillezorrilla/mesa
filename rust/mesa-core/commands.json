@@ -5889,6 +5889,40 @@
       "example": "mesa library propose-bot tide-watch --parts purpose --check"
     },
     {
+      "name": "library propose-note",
+      "summary": "Send one of your notes, or your change to a company note (org:<path>), for approval; your own vault stays as it is",
+      "args": [
+        "note"
+      ],
+      "flags": {
+        "check": {
+          "type": "boolean",
+          "description": "Send nothing: show what would leave this Mac, and the id to send it by"
+        },
+        "text": {
+          "type": "string",
+          "description": "The whole text to send in place of the note's own"
+        },
+        "to": {
+          "type": "string",
+          "description": "Where your note goes in the company's vault (default: its own path)"
+        },
+        "seen": {
+          "type": "string",
+          "description": "The id that --check shows for the same text and place"
+        },
+        "why": {
+          "type": "string",
+          "description": "Why, in your words, for who approves it"
+        },
+        "title": {
+          "type": "string",
+          "description": "What it changes, in one line"
+        }
+      },
+      "example": "mesa library propose-note wiki/harbour-limit.md --check"
+    },
+    {
       "name": "library proposals",
       "summary": "With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it",
       "args": [],
@@ -6891,7 +6925,7 @@
     },
     {
       "name": "vault read",
-      "summary": "Read one vault item: a note with its properties, links, and backlinks, or its preview",
+      "summary": "Read one vault item: a note with its properties, links, and backlinks, or its preview; org:<path> is a note of your company's",
       "args": [
         "path"
       ],
@@ -6989,7 +7023,7 @@
     },
     {
       "name": "vault search",
-      "summary": "Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases",
+      "summary": "Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases; your company's notes too, their paths with org:",
       "args": [
         "words..."
       ],
@@ -7016,7 +7050,7 @@
     },
     {
       "name": "vault context",
-      "summary": "A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals",
+      "summary": "A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals, and your company's notes",
       "args": [
         "project?"
       ],

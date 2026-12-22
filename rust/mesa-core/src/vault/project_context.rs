@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::library::notes::shelf::{ABOUT, Note, Shelf};
 use crate::sessions::record::store::GENERAL_PROJECT;
 use crate::vault::map::clip;
 
@@ -16,6 +17,7 @@ const CAP_INDEX: usize = 20;
 const CAP_NOTES: usize = 20;
 const CAP_DECISIONS: usize = 10;
 const CAP_GOALS: usize = 10;
+const CAP_ORG: usize = 10;
 const CHARS_EXCERPT: usize = 2000;
 const CHARS_HEADING: usize = 80;
 const CHARS_LINE: usize = 200;
@@ -176,12 +178,29 @@ fn hint_of(project: &str, left: &Left, empty: bool, vault: bool) -> String {
     )
 }
 
-/// `projectContext(deps, project, {exclude})` of a registered project or General.
+/// The company's notes that name `project`, then those that name none, each the newest first.
+fn org_rows(shelf: &Shelf, project: &str) -> Vec<Value> {
+    let general = project == GENERAL_PROJECT;
+    let mut notes: Vec<&Note> = shelf.of_project((!general).then_some(project)).collect();
+    let key = |note: &Note, key: &str| note.item.get(key).cloned().unwrap_or_default();
+    notes.sort_by_key(|n| std::cmp::Reverse(key(n, "modified").as_str().map(str::to_owned)));
+    notes.sort_by_key(|n| !general && key(n, "project") != project);
+    let row = |note: &&Note| {
+        let (fields, body) = crate::vault::list::parse_note(&note.text)?;
+        let title = title_of(&note.path, &fields, body)?;
+        Some(json!({"path": note.item["path"], "title": crate::shared::untrusted::clean(&title)}))
+    };
+    notes.iter().filter_map(row).collect()
+}
+
+/// `projectContext(deps, project, {exclude})` of a registered project or General, with a list of its own for
+/// the notes of the company, when there is one.
 pub fn project_context(
     dir: &Path,
     vault: &str,
     project: &str,
     exclude: Option<&str>,
+    shelf: Option<&Shelf>,
 ) -> Option<Result<Value, Failure>> {
     let general = project == GENERAL_PROJECT;
     let exists = std::fs::metadata(vault);
@@ -357,6 +376,9 @@ pub fn project_context(
     }
     lists.insert("decisions", rows);
     lists.insert("goals", goals.into_iter().take(CAP_GOALS).collect());
+    let org = shelf.map_or(Vec::new(), |shelf| org_rows(shelf, project));
+    left.lists.insert("org", org.len().saturating_sub(CAP_ORG));
+    lists.insert("org", org.into_iter().take(CAP_ORG).collect());
     let counts = general.then(|| {
         let mut counts = Map::new();
         for c in CATEGORIES {
@@ -385,10 +407,28 @@ pub fn project_context(
         for k in ["index", "notes", "decisions", "goals"] {
             c.insert(k.into(), Value::Array(lists[k].clone()));
         }
-        c.insert(
-            "more".into(),
-            json!(hint_of(project, left, empty, exists.is_ok())),
-        );
+        let mut more = hint_of(project, left, empty, exists.is_ok());
+        if let Some(shelf) = shelf {
+            c.insert("org".into(), Value::Array(lists["org"].clone()));
+            c.insert("company".into(), json!(shelf.company));
+            if !lists["org"].is_empty() || left.lists["org"] > 0 {
+                // Also said where the person has nothing of their own for the project.
+                let left = match left.lists["org"] {
+                    0 => String::new(),
+                    n => format!(
+                        ", and mesa vault search finds the {} left out",
+                        crate::impact::report::counted(n, "company note")
+                    ),
+                };
+                more = format!(
+                    "{more} mesa vault read org:<path> reads a company note{left}. {ABOUT}"
+                );
+            }
+            if let Some(why) = &shelf.problem {
+                more = format!("{more} {}.", clip(why, CHARS_LINE));
+            }
+        }
+        c.insert("more".into(), json!(more));
         Value::Object(c)
     };
     // fit: the longest list gives up its last entry first, then the hub's excerpt shortens.
@@ -397,6 +437,11 @@ pub fn project_context(
         let size = crate::shared::js_json::compact(&context).len();
         if size <= CONTEXT_BYTES {
             return Some(Ok(context));
+        }
+        // The company's notes go before anything of the person's own.
+        if lists.get_mut("org")?.pop().is_some() {
+            *left.lists.get_mut("org")? += 1;
+            continue;
         }
         let over = size - CONTEXT_BYTES;
         let longest = TRIM.iter().copied().reduce(|a, b| {
@@ -441,6 +486,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         config["vault"].as_str().unwrap_or_default(),
         &project,
         exclude.as_deref(),
+        Shelf::here(call).as_ref(),
     )? {
         Ok(context) => context,
         Err(failure) => return Some(failure.answer(json)),
@@ -523,6 +569,11 @@ fn context_text(c: &Value) -> String {
             .map(crate::vault::session_goals::goal_row)
             .collect(),
     );
+    if let Some(company) = c["company"].as_str() {
+        let rows = list("org");
+        let rows = rows.iter().map(|n| vec![text(n, "path"), text(n, "title")]);
+        section(&mut lines, &format!("from {company}"), rows.collect());
+    }
     lines.push(text(c, "more"));
     lines.join("\n")
 }

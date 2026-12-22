@@ -374,6 +374,7 @@ Commands:
   library accept <bot> <change>              Put one improvement in your bot, by the id mesa library improvements shows; a new rule arrives switched off
   library leave-out <bot> [change]           Leave one improvement out of your bot, or with no id say you have seen the ones that wait for nothing
   library propose-bot <bot>                  Send your bot, or your change to a company bot, for approval: only the parts and lessons you name; never its memory, chats, permission mode, keys, Slack or project
+  library propose-note <note>                Send one of your notes, or your change to a company note (org:<path>), for approval; your own vault stays as it is
   library proposals                          With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it
   library proposal <number>                  With signed approvals: show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
   library approve <number>                   With signed approvals: approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
@@ -451,13 +452,13 @@ Commands:
   vault list                                 List every item in the profile vault, its internals aside
   vault mcp                                  Deprecated: sessions use the mesa vault commands (ADR-0031); kept one release for sessions already running. Serve the mesa-vault tools over stdio to the live Mesa session in MESA_SESSION_ID; outside one, no tools
   vault open [note]                          Open the vault, or one item in it, in Obsidian
-  vault read <path>                          Read one vault item: a note with its properties, links, and backlinks, or its preview
+  vault read <path>                          Read one vault item: a note with its properties, links, and backlinks, or its preview; org:<path> is a note of your company's
   vault save decision                        Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing
   vault save note                            Save a note in wiki/notes/, or at --path under wiki/ or projects/<project>/, with one vault-change receipt when it changed
   vault save summary                         Save a session's summary as wiki/sessions/<id>.md, with one vault-change receipt when it changed
-  vault search [words...]                    Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases
+  vault search [words...]                    Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases; your company's notes too, their paths with org:
   vault status                               Check that the profile vault has its layout
-  vault context [project]                    A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals
+  vault context [project]                    A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals, and your company's notes
   vault goals [project]                      A project's earlier session goals, newest first, the calling session's left out
   view <project>                             Show a project's sessions side by side in one tmux window, laid out by its mesa.yaml tmux.layout, here or in your terminal app with --app
   wake <session>                             Wake a sleeping session: its conversation reopens in the same session and worktree

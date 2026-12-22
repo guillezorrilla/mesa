@@ -1,6 +1,6 @@
 Usage: mesa vault read <path> [flags]
 
-Read one vault item: a note with its properties, links, and backlinks, or its preview
+Read one vault item: a note with its properties, links, and backlinks, or its preview; org:<path> is a note of your company's
 
 Flags:
   (none)

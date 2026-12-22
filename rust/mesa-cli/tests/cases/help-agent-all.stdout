@@ -3263,6 +3263,19 @@ Send your bot, or your change to a company bot, for approval: only the parts and
 
 Example: `mesa library propose-bot tide-watch --parts purpose --check`
 
+### `mesa library propose-note <note> [--check] [--text <string>] [--to <string>] [--seen <string>] [--why <string>] [--title <string>]`
+
+Send one of your notes, or your change to a company note (org:<path>), for approval; your own vault stays as it is
+
+- `--check`: Send nothing: show what would leave this Mac, and the id to send it by
+- `--text <string>`: The whole text to send in place of the note's own
+- `--to <string>`: Where your note goes in the company's vault (default: its own path)
+- `--seen <string>`: The id that --check shows for the same text and place
+- `--why <string>`: Why, in your words, for who approves it
+- `--title <string>`: What it changes, in one line
+
+Example: `mesa library propose-note wiki/harbour-limit.md --check`
+
 ### `mesa library proposals`
 
 With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it
@@ -3891,7 +3904,7 @@ Example: `mesa vault open daily/2026-09-25`
 
 ### `mesa vault read <path>`
 
-Read one vault item: a note with its properties, links, and backlinks, or its preview
+Read one vault item: a note with its properties, links, and backlinks, or its preview; org:<path> is a note of your company's
 
 Example: `mesa vault read wiki/harbour-lights.md`
 
@@ -3934,7 +3947,7 @@ Example: `mesa vault save summary --session a1b2c3d4 --file summary.md`
 
 ### `mesa vault search [words...] [--project <string>] [--type <string>] [--limit <string>]`
 
-Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases
+Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases; your company's notes too, their paths with org:
 
 - `--project <string>`: Only the items of this project
 - `--type <string>`: Only one kind (markdown, canvas, base, attachment, other) or category (raw, wiki, projects, receipts, daily, index, log, agents, user)
@@ -3950,7 +3963,7 @@ Example: `mesa vault status`
 
 ### `mesa vault context [project] [--general]`
 
-A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals
+A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals, and your company's notes
 
 - `--general`: The General project: the whole vault, and the sessions outside projects
 

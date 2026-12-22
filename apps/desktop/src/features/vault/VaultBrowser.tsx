@@ -8,6 +8,8 @@ import {
   NativeSelectOptGroup,
   NativeSelectOption,
 } from '@/components/ui/native-select';
+import { CompanyNoteView } from './company/CompanyNoteView';
+import { isCompanyPath } from './company/companyPath';
 import { VaultReader } from './VaultReader';
 import { VaultSearchResults } from './VaultSearchResults';
 import { KIND_ICONS, VaultTree } from './VaultTree';
@@ -201,12 +203,16 @@ export function VaultBrowser({
             <VaultTree items={shown} selected={selected} onSelect={onSelect} />
           )}
         </aside>
-        <ItemDetails
-          selected={selected}
-          item={items.find((item) => item.path === selected)}
-          looks={looks}
-          onSelect={onSelect}
-        />
+        {selected && isCompanyPath(selected) ? (
+          <CompanyNoteView key={selected} path={selected} looks={looks} onSelect={onSelect} />
+        ) : (
+          <ItemDetails
+            selected={selected}
+            item={items.find((item) => item.path === selected)}
+            looks={looks}
+            onSelect={onSelect}
+          />
+        )}
       </div>
     </section>
   );

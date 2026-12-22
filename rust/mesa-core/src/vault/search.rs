@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
+use crate::library::notes::shelf::{ABOUT, Note, Shelf};
 
 pub const DEFAULT_LIMIT: usize = 50;
 const SNIPPETS: usize = 3;
@@ -62,7 +63,11 @@ fn searched(vault: &str, item: &Map<String, Value>) -> (String, Vec<String>) {
     let Ok(bytes) = std::fs::read(std::path::Path::new(vault).join(path)) else {
         return (String::new(), Vec::new());
     };
-    let text = String::from_utf8_lossy(&bytes).into_owned();
+    words_in(kind, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The same of a text that is read already.
+fn words_in(kind: &str, text: String) -> (String, Vec<String>) {
     let lines = |t: &str| t.split('\n').map(String::from).collect::<Vec<_>>();
     match kind {
         "base" => (text.clone(), lines(&text)),
@@ -167,12 +172,19 @@ pub fn search(
     text: &str,
     limit: usize,
 ) -> Option<Value> {
-    Some(hits(vault, items, text, limit))
+    Some(hits(vault, items, None, text, limit))
 }
 
 /// `searchVault(vault, text, {limit})` over `items` (listVault's, filtered); `limit` positive
-/// and `text` holding a word, both checked by the caller.
-fn hits(vault: &str, items: &[Map<String, Value>], text: &str, limit: usize) -> Value {
+/// and `text` holding a word, both checked by the caller. The notes of `company` are ranked in the same
+/// list, and where one is equal to the person's own, the person's own comes first.
+fn hits(
+    vault: &str,
+    items: &[Map<String, Value>],
+    company: Option<(&str, &[&Note])>,
+    text: &str,
+    limit: usize,
+) -> Value {
     let words = words_of(text);
     let content = if words.len() >= PARTIAL_WORDS {
         content_words(text)
@@ -181,15 +193,27 @@ fn hits(vault: &str, items: &[Map<String, Value>], text: &str, limit: usize) -> 
     };
     struct Found<'a> {
         item: &'a Map<String, Value>,
+        /// Its path in the vault it is in.
+        path: &'a str,
+        company: Option<&'a str>,
         lines: Vec<String>,
         every: bool,
         named: bool,
         held: usize,
     }
     let mut found = Vec::new();
-    for item in items {
-        let path = item["path"].as_str().unwrap_or_default().to_lowercase();
-        let (body, lines) = searched(vault, item);
+    let own = items.iter().map(|item| (item, None));
+    let theirs = company.into_iter().flat_map(|(name, notes)| {
+        let notes = notes.iter();
+        notes.map(move |note| (&note.item, Some((name, *note))))
+    });
+    for (item, theirs) in own.chain(theirs) {
+        let at = theirs.map_or(item["path"].as_str().unwrap_or_default(), |(_, n)| &n.path);
+        let path = at.to_lowercase();
+        let (body, lines) = match theirs {
+            Some((_, note)) => words_in("markdown", note.text.clone()),
+            None => searched(vault, item),
+        };
         let all = format!("{path}\n{}", body.to_lowercase());
         let every = words.iter().all(|w| all.contains(w.as_str()));
         let held = content.iter().filter(|w| all.contains(w.as_str())).count();
@@ -199,6 +223,8 @@ fn hits(vault: &str, items: &[Map<String, Value>], text: &str, limit: usize) -> 
         let named = words.iter().all(|w| path.contains(w.as_str()));
         found.push(Found {
             item,
+            path: at,
+            company: theirs.map(|(name, _)| name),
             lines,
             every,
             named,
@@ -211,6 +237,7 @@ fn hits(vault: &str, items: &[Map<String, Value>], text: &str, limit: usize) -> 
             .cmp(&a.every)
             .then(b.named.cmp(&a.named))
             .then(b.held.cmp(&a.held))
+            .then(a.company.is_some().cmp(&b.company.is_some()))
             .then_with(|| crate::shared::collate::locale_cmp(&modified(b), &modified(a)))
     });
     let total = found.len();
@@ -226,7 +253,10 @@ fn hits(vault: &str, items: &[Map<String, Value>], text: &str, limit: usize) -> 
             if let Some(project) = f.item.get("project") {
                 hit.insert("project".into(), project.clone());
             }
-            hit.insert("title".into(), json!(item_title(path, kind)));
+            hit.insert("title".into(), json!(item_title(f.path, kind)));
+            if let Some(company) = f.company {
+                hit.insert("company".into(), json!(company));
+            }
             let words = if f.every { &words } else { &content };
             hit.insert("matches".into(), Value::Array(matches_in(&f.lines, words)));
             Value::Object(hit)
@@ -292,12 +322,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(crate::cli::output::fail(json, "internal", &message));
         }
     };
-    let found = hits(vault, &items, &text, limit);
+    let shelf = Shelf::here(call);
+    let project = call.values.value("project");
+    let kind = call.values.value("type");
+    let theirs = shelf.iter().flat_map(|s| s.of_project(project));
+    let of_kind = |n: &&Note| kind.is_none_or(|k| n.item["kind"] == k || n.item["category"] == k);
+    let theirs: Vec<&Note> = theirs.filter(of_kind).collect();
+    let company = shelf.as_ref().map(|s| (s.company.as_str(), &theirs[..]));
+    let mut found = hits(vault, &items, company, &text, limit);
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let mut lines = Vec::new();
+    let mut marked = false;
     for hit in list(&found["items"]) {
-        lines.push(format!("{} ({})", text(&hit["path"]), text(&hit["kind"])));
+        let from = hit["company"].as_str().map(|name| format!(", from {name}"));
+        marked = marked || from.is_some();
+        let from = from.unwrap_or_default();
+        lines.push(format!(
+            "{} ({}{from})",
+            text(&hit["path"]),
+            text(&hit["kind"])
+        ));
         for m in list(&hit["matches"]) {
             lines.push(format!("  {}: {}", m["line"], text(&m["text"])));
         }
@@ -310,6 +355,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         count
     });
+    if marked {
+        found["about"] = json!(ABOUT);
+        lines.push(ABOUT.into());
+    }
+    if let Some(why) = shelf.and_then(|s| s.problem) {
+        lines.push(format!("! {why}"));
+        found["problem"] = json!(why);
+    }
     Some(crate::cli::output::say_data(
         json,
         &found,

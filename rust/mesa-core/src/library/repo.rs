@@ -2,6 +2,7 @@
 //! refs of Mesa's own (repo_host.rs brings them), read as they are, with no attribute, hook, replacement
 //! or checkout in between.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::library::content::File;
@@ -41,10 +42,11 @@ pub struct Repo {
 
 /// Whether `path` is a part of the library in a repository that may hold more.
 fn of_library(path: &str) -> bool {
-    // Any other file in `bots/` is the company's own, as the rest of its repository is.
+    // Any other file in `bots/` or `vault/` is the company's own, as the rest of its repository is.
     path == "library.yaml"
         || path.starts_with("skills/")
         || crate::library::bots::shelf::name(path).is_some()
+        || crate::library::notes::content::name(path).is_some()
 }
 
 /// A file in a commit's tree, before its bytes are read.
@@ -198,6 +200,30 @@ impl Repo {
     pub fn changed(&self, start: &str, tip: &str, paths: &[&str]) -> Option<Vec<Commit>> {
         let range = format!("{start}..{tip}");
         self.log(&[&["--first-parent", &range, "--"], paths].concat())
+    }
+
+    /// The newest commit up to `tip` that changed each file in `folder`, by path. A merge changes none by
+    /// itself: who wrote what it brought did.
+    pub fn last_changes(&self, tip: &str, folder: &str) -> Option<HashMap<String, Commit>> {
+        let format = "--format=%x00%H%x00%an%x00%ct";
+        let args = ["-c", "core.quotePath=false", "log", "--no-show-signature"];
+        let of = ["--name-only", "--no-renames", format, tip, "--", folder];
+        let text = self.text(&[&args[..], &of].concat())?;
+        let parts: Vec<&str> = text.split('\0').skip(1).collect();
+        let mut found = HashMap::new();
+        for [id, name, rest] in parts.as_chunks().0 {
+            let (at, files) = rest.split_once('\n').unwrap_or((rest, ""));
+            for file in files.lines().filter(|line| !line.is_empty()) {
+                found.entry(file.to_owned()).or_insert(Commit {
+                    id: (*id).into(),
+                    parents: Vec::new(),
+                    name: (*name).into(),
+                    subject: String::new(),
+                    at: at.parse().ok()?,
+                });
+            }
+        }
+        Some(found)
     }
 
     /// What of `tree` is the library's.

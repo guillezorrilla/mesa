@@ -70,6 +70,11 @@ fn check(files: &[File], shipped: &[String]) -> Result<(), String> {
         {
             return Err(format!("{} {why}", file.path));
         }
+        if crate::library::notes::content::name(&file.path).is_some()
+            && let Some(why) = crate::library::notes::content::refusal(plain(file)?)
+        {
+            return Err(format!("{} {why}", file.path));
+        }
     }
     files.iter().try_for_each(in_skill)
 }

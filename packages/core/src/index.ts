@@ -117,6 +117,7 @@ export type {
   ProposalStands,
   StartedLibrary,
 } from './library/library.js';
+export type { CompanyNote, NoteProposalLook } from './library/notes.js';
 export type { AskOwn, AskTurn, CloudAsk } from './logs/ask-history.js';
 export type { CopyFormat } from './logs/copy.js';
 export type { CloudDeploy, CloudDeploys } from './logs/deploys.js';

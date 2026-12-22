@@ -11,6 +11,20 @@ pub fn is_internal(path: &str) -> bool {
         .any(|p| INTERNALS.contains(&p.to_lowercase().as_str()))
 }
 
+/// Why `path` is out of any vault's scope as it is written, whatever is on the disk, and the path with its
+/// `.` and empty parts folded.
+pub fn written(path: &str) -> (Option<&'static str>, String) {
+    let parts: Vec<&str> = path.split('/').collect();
+    let at = parts.iter().copied().filter(|p| !p.is_empty() && *p != ".");
+    let at = at.collect::<Vec<_>>().join("/");
+    let refused = if path.starts_with('/') || parts.contains(&"..") || at.is_empty() {
+        Some("outside the vault")
+    } else {
+        is_internal(path).then_some("a vault internal")
+    };
+    (refused, at)
+}
+
 /// `outOfScope`: why the vault-relative `path` is out of the vault's scope, `Ok(None)` when it is
 /// in, with `resolve`d path (vault-relative, its `.` and empty parts folded) beside it. The real
 /// target is followed through any link to the nearest part that exists. `None` for a vault that is
@@ -19,20 +33,11 @@ pub fn out_of_scope(vault: &str, path: &str) -> Option<(Option<&'static str>, St
     if !vault.starts_with('/') {
         return None;
     }
-    let parts: Vec<&str> = path.split('/').collect();
-    let at: Vec<&str> = parts
-        .iter()
-        .copied()
-        .filter(|p| !p.is_empty() && *p != ".")
-        .collect();
-    let at = at.join("/");
+    let (refused, at) = written(path);
+    if refused.is_some() {
+        return Some((refused, at));
+    }
     let refused = |why| Some((Some(why), at.clone()));
-    if path.starts_with('/') || parts.contains(&"..") || at.is_empty() {
-        return refused("outside the vault");
-    }
-    if is_internal(path) {
-        return refused("a vault internal");
-    }
     let root = std::path::Path::new(vault);
     let present = |p: &std::path::Path| std::fs::symlink_metadata(p).is_ok();
     if !present(root) {

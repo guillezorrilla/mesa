@@ -100,6 +100,7 @@ pub(super) const SWITCHED: &[(&str, &[&str])] = &[
             "library accept",
             "library leave-out",
             "library propose-bot",
+            "library propose-note",
             "library proposals",
             "library proposal",
             "library approve",

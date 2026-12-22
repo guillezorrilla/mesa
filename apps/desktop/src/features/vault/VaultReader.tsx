@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { useOptional } from '@/lib/useCommand';
+import { ProposeOwnNote } from './company/ProposeOwnNote';
 import { explain, NoteMarkdown } from './NoteMarkdown';
 import { useOpenInObsidian } from './useOpenInObsidian';
 import { useVaultRefresh } from './useVaultLook';
@@ -126,7 +127,10 @@ function Preview({ read, onSelect }: { read: VaultRead; onSelect: Select }) {
   if (read.preview === 'markdown') {
     return (
       <>
-        <OpenInObsidian path={read.path} />
+        <div className="flex flex-wrap gap-2">
+          <OpenInObsidian path={read.path} />
+          <ProposeOwnNote path={read.path} />
+        </div>
         <Properties frontmatter={read.frontmatter} />
         <NoteMarkdown
           body={read.body}
