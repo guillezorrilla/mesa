@@ -10,7 +10,7 @@ use crate::cli::output::Failure;
 use crate::library::invitation::Invitation;
 use crate::library::join::{By, enter};
 use crate::library::news;
-use crate::library::place::{Place, State};
+use crate::library::place::{Place, State, remove};
 use crate::profile::context;
 use crate::profile::managed::{self, rules};
 
@@ -82,9 +82,11 @@ pub fn may_start() -> Result<(), Failure> {
     }
 }
 
-/// Refuses to leave the library the company put this profile in.
+/// Refuses to leave the library the company put this profile in, but no other it is still in.
 pub fn may_leave(call: &Call) -> Result<(), Failure> {
-    match ours(&context::current(call))?.is_some() {
+    let ours = ours(&context::current(call))?;
+    let state = Place::here(call).joined()?;
+    match ours.zip(state).is_some_and(|(ours, s)| is(&s, &ours)) {
         true => Err(rules::blocked(KEY, "Leaving this library is not allowed")),
         false => Ok(()),
     }
@@ -94,6 +96,7 @@ pub fn may_leave(call: &Call) -> Result<(), Failure> {
 /// the library's owner is lost. One that cannot be joined leaves what is there, and why is kept.
 pub fn follow(call: &Call) -> Result<(), Failure> {
     let place = Place::here(call);
+    linked(&place)?;
     let Some(invitation) = ours(&context::current(call))? else {
         return Ok(());
     };
@@ -108,6 +111,19 @@ pub fn follow(call: &Call) -> Result<(), Failure> {
         Err(failure) => return place.waits(&failure.message),
     }
     Ok(())
+}
+
+/// The links to its Skills, which the projects' own lead to, gone while the company turned libraries
+/// off, so an agent that Mesa did not start has none either; and there again when they are on.
+fn linked(place: &Place) -> Result<(), Failure> {
+    let (off, there) = (rules::off(SWITCH), place.skills().exists());
+    let Some(state) = place.joined()?.filter(|_| off == there) else {
+        return Ok(());
+    };
+    place.alone(|| match off {
+        true => remove(&place.skills()),
+        false => place.link_skills(&state),
+    })?
 }
 
 /// Why `profile` is not in the library the company names for it yet.

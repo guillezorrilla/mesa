@@ -178,7 +178,9 @@ fn now(call: &Call) -> Result<(Value, String), Failure> {
             (json!({"joined": false}), text.to_owned())
         }
     };
-    data["company"] = json!(decided);
+    if let Some(decided) = decided {
+        data["company"] = json!(decided);
+    }
     if let Some(why) = waiting(call)? {
         text = format!("{text}\n! not in your company's library yet: {why}");
         data["waiting"] = json!(why);

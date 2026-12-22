@@ -36,6 +36,14 @@ pub(crate) fn copy(place: &Place) -> Result<Repo, Failure> {
 pub fn take(call: &Call) -> Result<State, Failure> {
     let place = Place::here(call);
     let asked = place.require()?;
+    // Asked here, as proposing and approving look too: from another library than the one the company
+    // names nothing new is taken.
+    if let Some(why) =
+        crate::library::company::waiting(&place, &crate::profile::context::current(call))?
+    {
+        let message = format!("this profile is not in your company's library yet: {why}");
+        return Err(Failure::new("no_access", message));
+    }
     let repo = copy(&place)?;
     // Asked outside the lock, as a slow host must not hold up a person's own change.
     let reached = repo.fetch(&asked.url);

@@ -134,6 +134,8 @@ fn a_new_start_replaces_the_one_before_and_so_does_a_new_repository() {
     company.live.write(".gitconfig", &rewrite);
     names(&company, &link(moved, &again), "default");
     assert_eq!(company.takes(1)["url"], moved);
+    let told = "Your company moved you from Lantern Cove's library to Lantern Cove's";
+    assert_eq!(company.told()[..2], [told, told]);
 }
 
 #[test]
@@ -149,6 +151,40 @@ fn one_that_cannot_be_joined_says_why_and_takes_nothing_from_the_old_one() {
     assert!(doctor(&company).contains(why));
     let status = company.mesa(&["library", "status"]);
     assert_eq!(status["waiting"], why);
+    // Proposing looks at the host first, and does not bring it in either.
+    company.mesa(&["library", "change", "tide-check"]);
+    let mine = ".mesa/default/library-drafts";
+    let start = company.start.get(..12).unwrap();
+    company.live.write(
+        &format!("{mine}/{start}/tide-check/mine/SKILL.md"),
+        &skill("Add 0.6 m."),
+    );
+    let args = [
+        "library",
+        "propose",
+        "tide-check",
+        "--why=More",
+        "--seen=x",
+        "--json",
+    ];
+    let said = company.live.said(&args, "", &[]);
+    assert_eq!(said["error"]["code"], "no_access", "{said}");
+    assert!(company.says().contains("Add 0.3 m."));
+    // It is not the company's, so it may be left.
+    assert_eq!(company.mesa(&["library", "leave"])["left"], true);
+}
+
+#[test]
+fn a_first_join_that_fails_says_why() {
+    let company = company();
+    names(&company, &company.invitation(&"a".repeat(40)), "default");
+    let state = company.mesa(&["library", "take"]);
+    assert_eq!(state["joined"], false);
+    let why = state["waiting"].as_str().unwrap();
+    assert!(!why.contains("within five minutes"), "{why}");
+    assert!(doctor(&company).contains(why));
+    names(&company, &company.invitation(&company.start), "default");
+    assert!(company.takes(1)["waiting"].is_null());
 }
 
 #[test]
@@ -176,9 +212,46 @@ fn turned_off_nothing_of_it_is_used_and_nothing_is_asked() {
     let state = company.mesa(&["library", "take"]);
     assert_eq!(state, json!({"joined": false, "company": "off"}));
     assert_eq!(doctor(&company), "");
-    // On again it goes on from where it was.
+    // Nor by an agent that Mesa did not start.
+    let links = company.live.home.join(".mesa/default/library/skills");
+    assert!(!links.exists());
+    // On again it is there without a new version, and goes on from where it was.
+    company.git(&[
+        "push",
+        "-q",
+        "-f",
+        "origin",
+        &format!("{}:main", company.start),
+    ]);
     std::fs::remove_file(company.live.managed_file()).unwrap();
+    company.takes(1);
+    assert!(company.says().contains("Add 0.3 m."));
+    company.git(&["push", "-q", "-f", "origin", "main"]);
     company.takes(2);
+}
+
+#[test]
+fn the_switch_turns_off_every_command_of_it_but_looking_and_leaving() {
+    let table: Value = serde_json::from_str(include_str!("../../mesa-core/commands.json")).unwrap();
+    let company = company();
+    company.live.managed(json!({"library": {"enabled": false}}));
+    for command in table["commands"].as_array().unwrap() {
+        let name = command["name"].as_str().unwrap();
+        let answers = ["library", "library status", "library take", "library leave"];
+        if !name.starts_with("library") || answers.contains(&name) {
+            continue;
+        }
+        let mut args: Vec<String> = name.split(' ').map(str::to_owned).collect();
+        let given = command["args"].as_array().map_or(0, Vec::len);
+        args.extend(std::iter::repeat_n("x".to_owned(), given));
+        for (flag, about) in command["flags"].as_object().into_iter().flatten() {
+            if about["required"] == true {
+                args.push(format!("--{flag}=x"));
+            }
+        }
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        assert_eq!(refused(&company, &args), "library.enabled", "{name}");
+    }
 }
 
 #[test]

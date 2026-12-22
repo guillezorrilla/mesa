@@ -197,6 +197,7 @@ impl Place {
     /// Why the library the company names could not be joined at the last look; joining clears it.
     pub fn waits(&self, why: &str) -> Result<(), Failure> {
         let why = crate::shared::untrusted::clean(why);
+        std::fs::create_dir_all(&self.dir).map_err(|e| failed(&e, "mkdir", &self.dir))?;
         crate::shared::state::written(&self.dir.join("waiting"), why.as_bytes(), 0o600)
     }
 

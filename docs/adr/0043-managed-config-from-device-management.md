@@ -18,7 +18,7 @@ A company must decide which agents run, with which flags, and what leaves each M
 - What a switch turns off is asked at the one place that sends it, so the CLI, the app, a hook, the scheduler and a listener meet the same answer. A listener that launchd keeps ends without a failure, or launchd would start it again.
 - `mesa doctor --json` lists under `egress` each place Mesa sends to, with its address or `off`, and whether the company decides it.
 - Shares made before a rule stay and can always be removed. The Keychain keeps the access key of a bucket used before until its last share is gone, and each key names the bucket it is for, so a company's bucket never gets the person's key.
-- The Company library of the file is joined only by the profiles the file names, by itself, and their person cannot leave it. No profile joins another or starts one.
+- The profiles the file names join its Company library by themselves, and their person cannot leave it. No profile joins another or starts one.
 - The audit sink gets only the records of the profiles the file names. Nothing is sent when none matches.
 - The file is readable by every program of the person's. Of what it holds, the company key for shares and a sign-in client's secret are never printed.
 

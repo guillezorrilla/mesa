@@ -58,7 +58,9 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
     // Looked at in a folder of its own, so an invitation that fails leaves what is there.
     let trial = place.trial();
     // The same library again goes on from the version this Mac has.
-    let same = before.as_ref().filter(|s| s.start == invitation.start);
+    let same = before
+        .as_ref()
+        .filter(|s| s.start == invitation.start && s.url == invitation.url);
     let last = same.map(|s| s.version.commit.as_str());
     let done = tried(&trial, invitation, last).and_then(|found| {
         let Tried {
@@ -85,6 +87,8 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
             "owner": signed.then_some(&owner), "admins": admins, "approvers": approvers, "skills": skills, "means": means, "way": way,
             "from": invitation.from,
         });
+        // The library before it, for the notice of a move nobody here asked for.
+        data["instead"] = json!(before.as_ref().map(|s| &s.name));
         let replaced = before.as_ref().filter(|s| s.start != invitation.start);
         if let Some(state) = replaced
             && !signed

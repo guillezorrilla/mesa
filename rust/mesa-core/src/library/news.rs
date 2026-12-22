@@ -43,7 +43,13 @@ pub fn versions(call: &Call, state: &State, good: &[Good]) {
 /// The company's Managed config put this profile in the library of `about`, as joining answered.
 pub fn placed(call: &Call, start: &str, about: &Value) {
     let text = |key: &str| about[key].as_str().unwrap_or_default();
-    let title = format!("Your company put you in {}'s library", text("name"));
+    let title = match about["instead"].as_str() {
+        Some(old) => format!(
+            "Your company moved you from {old}'s library to {}'s",
+            text("name")
+        ),
+        None => format!("Your company put you in {}'s library", text("name")),
+    };
     let skills = about["skills"].as_array().into_iter().flatten();
     let skills: Vec<&str> = skills.filter_map(Value::as_str).collect();
     let detail = format!(
@@ -51,7 +57,12 @@ pub fn placed(call: &Call, start: &str, about: &Value) {
         skills.join(", "),
         text("means")
     );
-    tell(call, &format!("placed:{start}"), &title, &detail);
+    tell(
+        call,
+        &format!("placed:{}:{start}", text("url")),
+        &title,
+        &detail,
+    );
 }
 
 /// What the host shows as merged and this Mac does not use, once for each newest commit `main`.

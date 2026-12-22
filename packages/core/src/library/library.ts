@@ -24,8 +24,8 @@ export type OwnCopy = {
 
 /** What the company's Managed config decides of a profile's library. */
 export type LibraryDecided = {
-  /** That there is none, or which one this profile or another of the Mac is in; null when nothing. */
-  company: 'off' | 'this-profile' | 'other-profile' | null;
+  /** That there is none, or which one this profile or another of the Mac is in. */
+  company?: 'off' | 'this-profile' | 'other-profile';
   /** Why this profile is not in the library its company names yet. */
   waiting?: string;
 };

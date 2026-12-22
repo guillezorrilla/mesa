@@ -17,7 +17,7 @@ import { SettingRow } from '../SettingRow';
 export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: () => void }) {
   const { library } = props;
   const { version, name } = library;
-  const held = library.company === 'this-profile';
+  const held = library.company === 'this-profile' && !library.waiting;
   const run = useRun();
   const { acting, act } = useAct();
   const [invited, setInvited] = useState<{ link: string; access: string }>();

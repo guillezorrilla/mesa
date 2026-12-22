@@ -271,7 +271,7 @@ Any of them in the file makes it invalid, with "may not be managed". Moving one 
 | `headless.enabled` | `false`: Mesa starts no agent by itself (auto-name, git text, vault capture, Logs Ask). |
 | `sharing.audience: company`, `sharing.companyKeys` | Every new share is for the company only. See Shares. |
 | `signIn.required`, `.provider`, `.companies`, `.offlineGraceHours`, `.issuer`, `.clientId` | Company sign-in, #1516. `provider` is `google`, `microsoft` or `oidc`. `companies` is a list: Google's `hd`, Microsoft's `tid`. `offlineGraceHours` is 1 to 720, and 72 when absent. `issuer` and `clientId` are needed for `oidc`; for the other two Mesa ships its own client, and a company may put its own here. #1518 settles the flow and may change these. |
-| `library.enabled` | `false`: no Company library is used, joined or started, and the Skills of one that is joined are off. |
+| `library.enabled` | `false`: no Company library is used, joined or started, and the Skills of one that is joined are off, from the app's next look for an agent that Mesa did not start. |
 | `library.invitation`, `library.profiles` | The company's library, as the invitation `mesa library invite` gives, and the profiles that are in it. See below. |
 | `audit.sink`, `audit.profiles`, `audit.projects` | Where the records go, and which ones. See below. |
 
@@ -292,9 +292,9 @@ Decided by the owner on 2026-12-21: **only work records, never a personal profil
 ### The company's library
 
 - `library.invitation` names the repository and the first version. Which way its changes are approved follows from that version (ADR-0042). It is no secret and gives no access: each person still signs in at the host.
-- `library.profiles` lists the profiles that are in it, as `audit.profiles` does, so a company's Skills reach no personal profile. An invitation without it is an invalid file.
-- A listed profile joins by itself at the app's next look, within five minutes, or beside the next session's start. The Inbox says so once. Its person cannot leave.
-- No profile on the Mac may join another library or start one.
+- `library.profiles` lists the profiles that are in it, as `audit.profiles` does, so a company's Skills reach no personal profile by themselves. An invitation without it is an invalid file.
+- A listed profile joins by itself at the app's next look, within five minutes, or beside the next session's start. The Inbox says so once. Its person cannot leave it, and can still switch one Skill off.
+- No profile on the Mac may join another library or start one. A profile that is not listed keeps one it joined before, and may join the company's by hand.
 - With another invitation in the file, a listed profile goes over to it by itself. That is how a company gets a new start when the owner of a signed library is lost, or when someone took the repository over. Until it can be joined the Mac keeps the version it has and takes nothing new from the old one.
 - Why a profile is not in it yet shows in `mesa library status`, `mesa doctor` and Settings. When no profile on the Mac has a listed name, `doctor` says so.
 - **What this trusts:** whoever writes the managed config decides whose instructions reach the agents on every Mac.

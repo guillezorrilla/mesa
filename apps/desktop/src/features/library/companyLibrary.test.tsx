@@ -9,7 +9,6 @@ import { JoinLibraryDialog } from './JoinLibraryDialog';
 const PULL = 'https://github.com/lantern-cove/library/pull/12';
 const library: JoinedLibrary = {
   joined: true,
-  company: null,
   name: 'Lantern Cove',
   url: 'https://github.com/lantern-cove/library',
   host: 'GitHub',
@@ -176,7 +175,7 @@ test('settings keep saying what this Mac refused and that no approval is asked f
 
 test('a library is started at Bitbucket, which says what a person has to set there', async () => {
   const { bridge, calls } = fakeBridge({
-    'library status': () => envelope({ joined: false, company: null }),
+    'library status': () => envelope({ joined: false }),
     'library start': () =>
       envelope({
         host: 'Bitbucket',
