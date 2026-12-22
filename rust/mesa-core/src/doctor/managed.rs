@@ -31,11 +31,22 @@ pub(super) fn check(call: &Call) -> (Value, bool) {
                 let text = |key: &str| s[key].as_str().unwrap_or_default();
                 format!("session {} goes on: {}", text("session"), text("why"))
             });
-            let hint: Vec<String> = warned.iter().cloned().chain(above).chain(running).collect();
+            let decides = managed.sets("sharing") || managed.sets("broker");
+            let shares = match decides {
+                true => crate::sessions::share::company::refused(call),
+                false => Vec::new(),
+            };
+            let kept = shares.iter().map(|s| {
+                let text = |key: &str| s[key].as_str().unwrap_or_default();
+                format!("the share {} is still there: {}", text("id"), text("why"))
+            });
+            let all = warned.iter().cloned().chain(above).chain(running);
+            let hint: Vec<String> = all.chain(kept).collect();
             let mut row = row(warned.is_empty(), "active", &hint.join("; "));
             row["keys"] = json!(managed.count());
             row["overrides"] = json!(over);
             row["sessions"] = json!(live);
+            row["shares"] = json!(shares);
             (row, false)
         }
     }
@@ -67,9 +78,8 @@ fn unallowed(call: &Call) -> Vec<Value> {
         .iter()
         .filter(|r| !crate::sessions::start::open::is_over(r));
     let refused = live.filter_map(|r| {
-        let agent = r.get("agent").and_then(Value::as_str)?;
-        let refused = managed::rules::starts(agent).err()?;
-        Some(json!({"session": r.get("id"), "agent": agent, "why": refused.message}))
+        let refused = managed::agents::session(r).err()?;
+        Some(json!({"session": r.get("id"), "agent": r.get("agent"), "why": refused.message}))
     });
     refused.collect()
 }
@@ -81,6 +91,20 @@ fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
     let person = managed.only("org.person").as_str().unwrap_or_default();
     if person.starts_with('$') || person.contains("{{") {
         said.push("org.person was not filled in, so it names no person".to_owned());
+    }
+    // Keys whose form is known here and which nothing reads yet: a company must not believe otherwise.
+    for (key, what) in [
+        ("signIn.required", "company sign-in is not asked for"),
+        ("audit.sink", "no records are sent"),
+    ] {
+        if managed.sets(key) {
+            said.push(format!("{key} is not acted on by this version: {what}"));
+        }
+    }
+    if managed.sets("sharing.audience") {
+        let what =
+            "this version makes no share at all, as it cannot seal one for the company alone";
+        said.push(format!("sharing.audience: {what}"));
     }
     if let Some(profiles) = managed.only("audit.profiles").as_array() {
         let root = crate::profile::context::path_of(call, "root");

@@ -216,7 +216,7 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
         fields.insert("name".into(), json!(name));
     }
     // One only recorded starts nothing yet, and is no less a session of that agent.
-    crate::profile::managed::rules::starts(agent)?;
+    crate::profile::managed::agents::starts(agent)?;
     if a.no_resume {
         let record = crate::sessions::start::launch::create_record(ctx, fields)
             .ok_or_else(|| unsure("the new session's record"))?;

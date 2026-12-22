@@ -10,6 +10,9 @@ use crate::sources::item_links::{Item, ItemRef};
 
 /// `webPage`: page `r`, none when its HTML is unchanged since `previous` (its sha256).
 pub fn page(r: &ItemRef, previous: Option<&str>) -> Got<Option<Item>> {
+    if let Err(refused) = crate::profile::managed::rules::source(crate::profile::managed::WEB) {
+        return Some(Err(refused));
+    }
     let response =
         match crate::shared::http::request("GET", &r.url, &[("accept", "text/html")], None)? {
             Err(message) => return Some(Err(Failure::internal(message))),

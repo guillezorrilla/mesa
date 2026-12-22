@@ -261,7 +261,9 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     };
     let healthy = healthy && !broken;
     checks.push(managed);
-    let report = json!({"healthy": healthy, "summary": summary, "checks": checks});
+    let egress = super::egress::rows(config.as_ref().unwrap_or(&Value::Null));
+    let report =
+        json!({"healthy": healthy, "summary": summary, "checks": checks, "egress": egress});
     // A profile that was never initialised has no inbox: doctor must not create its folder.
     if config.is_some() {
         let file = crate::profile::context::path_of(call, "notifications");

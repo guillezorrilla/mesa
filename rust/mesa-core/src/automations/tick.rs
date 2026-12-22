@@ -365,7 +365,10 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let json = call.json;
     // Nobody has to look for what an advisor left waiting to reach the person.
     crate::bots::advisor::overdue::pass_on(call);
-    let enabled: Vec<&Value> = rules.iter().filter(|r| r["enabled"] == true).collect();
+    // A bot's rules see nothing while the company has bots off.
+    let bots = !crate::profile::managed::rules::off("bots.enabled");
+    let enabled = rules.iter().filter(|r| r["enabled"] == true);
+    let enabled: Vec<&Value> = enabled.filter(|r| bots || r["bot"].is_null()).collect();
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);
     let lost = || crate::automations::scheduler::refusal(file).answer(json);

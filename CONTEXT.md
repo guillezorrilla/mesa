@@ -98,7 +98,7 @@ Not: project settings, profile config (the overrides are in the project's file).
 
 ## Managed config
 
-The company's settings for Mesa on one Mac, which its device management delivers: the property list `/Library/Managed Preferences/com.guillezorrilla.mesa.plist`, owned by root and read by `mesa` alone (`rust/mesa-core/src/profile/managed/`, ADR-0042). It has the shape of `config.yaml` and some keys of its own (`org`, `agents.allowed`, `guardrail`, `audit`, `signIn` and others). Its values win over the project's and the profile's, in every profile, and nobody changes them from Mesa: setting one is a usage error, and an act they forbid is `managed_blocked`. `mesa config --json` lists its keys under `managed`. A file that is malformed, a symlink, not root's or holds an unknown key is `managed_invalid`: nothing new starts and Mesa sends nothing, while running sessions go on and can be seen, attached to and stopped. It does not stop a person with admin rights, another Mesa, or an agent run outside Mesa.
+The company's settings for Mesa on one Mac, which its device management delivers: the property list `/Library/Managed Preferences/com.guillezorrilla.mesa.plist`, owned by root and read by `mesa` alone (`rust/mesa-core/src/profile/managed/`, ADR-0042). It has the shape of `config.yaml` and some keys of its own (`org`, `agents.allowed`, `guardrail`, `audit`, `signIn` and others). Its values win over the project's and the profile's, in every profile, and nobody changes them from Mesa: setting one is a usage error, and an act they forbid is `managed_blocked`. `mesa config --json` lists its keys under `managed`, and `mesa doctor --json` lists under `egress` what Mesa sends off the Mac, where to, and whether the company decides it. A file that is malformed, a symlink, not root's or holds an unknown key is `managed_invalid`: nothing new starts and Mesa sends nothing, while running sessions go on and can be seen, attached to and stopped. It does not stop a person with admin rights, another Mesa, or an agent run outside Mesa.
 Not: policy, Guardrail, Profile, Project override, an agent's own managed settings.
 
 ## Registry
@@ -861,7 +861,7 @@ Not: export, handoff (a session's work passed to its successor), live view.
 
 ## Share store
 
-Where a Share is kept: Mesa's own, a D1 database that only the Broker reaches and whose shares it cannot read, or the person's own S3-compatible or Google Cloud Storage bucket, which stays private and is read through signed links of at most 7 days. `mesa share store set s3|gcs` saves the bucket, with its access key in the Keychain alone; `mesa share store use mesa|own` chooses where new shares go (`sharing.store`), `test` checks the bucket and `show` prints what is set. Mesa deletes nothing in a bucket by itself, and its owner pays for downloads. ADR-0041.
+Where a Share is kept: Mesa's own, a D1 database that only the Broker reaches and whose shares it cannot read, or the person's own S3-compatible or Google Cloud Storage bucket, which stays private and is read through signed links of at most 7 days. `mesa share store set s3|gcs` saves the bucket, with its access key in the Keychain alone; `mesa share store use mesa|own` chooses where new shares go (`sharing.store`), `test` checks the bucket and `show` prints what is set. The key of a bucket used before stays there until its last Share is removed. Mesa deletes nothing in a bucket by itself, and its owner pays for downloads. ADR-0041.
 Not: vault, backup, Mailbox.
 
 ## Share link

@@ -13,7 +13,7 @@ use crate::cli::output::{fail, say_data, usage_error};
 use crate::release::semver::{compare, parse};
 
 /// feeds.ts RELEASES_PAGE, FEEDS, REVOKED_LIST and UPDATE_LINK.
-const RELEASES_PAGE: &str = "https://github.com/guillezorrilla/mesa/releases";
+pub(crate) const RELEASES_PAGE: &str = "https://github.com/guillezorrilla/mesa/releases";
 const STABLE_FEED: &str =
     "https://github.com/guillezorrilla/mesa/releases/latest/download/latest.json";
 const BETA_FEED: &str = "https://github.com/guillezorrilla/mesa/releases/download/beta/latest.json";

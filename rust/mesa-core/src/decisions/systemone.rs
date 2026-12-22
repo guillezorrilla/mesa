@@ -225,6 +225,9 @@ pub fn ask(
     questions: &[Value],
     seconds: u64,
 ) -> Option<Result<Reply, Failure>> {
+    if let Err(refused) = crate::profile::managed::rules::on("decisions.models") {
+        return Some(Err(refused));
+    }
     let clef = model == "clef";
     let label = if clef { "CLEF" } else { "Jev" };
     // SYSTEM_ONE_MODELS: pinned, as ACCEPT_AT was fitted on them.

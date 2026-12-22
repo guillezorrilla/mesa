@@ -123,6 +123,8 @@ pub fn reading(answer: &Value) -> Option<Value> {
 
 /// One read now: Claude Code's limits, or why there are none (a 401 or 403 is `not-signed-in`).
 pub fn read() -> Result<Value, NoReading> {
+    crate::profile::managed::rules::on("usage.polling.claude")
+        .map_err(|refused| ("unavailable", refused.message))?;
     let token = token().ok_or(("not-signed-in", "Not signed in".to_owned()))?;
     let auth = format!("Bearer {token}");
     let headers = [

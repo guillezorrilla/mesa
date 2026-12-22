@@ -88,7 +88,7 @@ pub(crate) fn rank(name: &str) -> usize {
 /// The launch defaults of a session whose record has `permission`: that mode in place of the
 /// profile's `agents`, which every other session starts with, and what the company manages over both.
 pub(crate) fn session_defaults(agents: &Value, permission: Option<&str>) -> Value {
-    use crate::profile::managed::rules::launched;
+    use crate::profile::managed::agents::launched;
     let Some(mode) = permission.and_then(session_mode) else {
         return launched(agents.clone(), false);
     };

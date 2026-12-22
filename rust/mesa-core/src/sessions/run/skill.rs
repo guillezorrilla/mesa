@@ -111,6 +111,12 @@ pub fn run_text(
     input: &RunInput,
     on_start: &dyn Fn(&str) -> Option<()>,
 ) -> Option<Result<Map<String, Value>, Failure>> {
+    // An automation is the person's own rule; every other caller is Mesa starting an agent by itself.
+    if input.automation.is_none()
+        && let Err(refused) = crate::profile::managed::rules::on("headless.enabled")
+    {
+        return Some(Err(refused));
+    }
     let ctx = Ctx::new(call, config)?;
     let started = match start(call, &ctx, input, false)? {
         Ok(started) => started,
@@ -239,7 +245,8 @@ fn start(
     if agent == "claude"
         && !TEXT_ONLY.contains(&skill)
         && skill != "cloud-logs"
-        && let Err(refused) = crate::profile::managed::rules::mode(&agent, mode.unwrap_or_default())
+        && let Err(refused) =
+            crate::profile::managed::agents::mode(&agent, mode.unwrap_or_default())
     {
         return Some(Err(refused));
     }
@@ -666,7 +673,7 @@ fn headless(
     let prompt_word = shell_word(prompt);
     match agent {
         "codex" => {
-            let managed = |key: &str| crate::profile::managed::rules::value(key);
+            let managed = |key: &str| crate::profile::managed::agents::value(key);
             let policy = managed("agents.codex.approvalPolicy");
             // A run that only writes text needs no more, whatever the company allows.
             let sandbox = managed("agents.codex.sandbox").filter(|_| !text_only);

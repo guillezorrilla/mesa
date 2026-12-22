@@ -532,7 +532,7 @@ fn apply(
             let message = format!("mode is one of {}", modes.join(", "));
             return Err(Failure::new("usage", message));
         }
-        crate::profile::managed::rules::mode(agent, mode)?;
+        crate::profile::managed::agents::mode(agent, mode)?;
         let shared = record.get("permissionMode");
         if shared.is_some_and(|m| *m == crate::agents::permission_modes::SHARED)
             && ["bypassPermissions", "full-access"].contains(&mode)

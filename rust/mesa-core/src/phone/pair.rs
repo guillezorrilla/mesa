@@ -7,7 +7,8 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{fail, say_data};
+use crate::cli::output::{Failure, fail, say_data};
+use crate::profile::managed::rules;
 use crate::shared::launch_agent::Agent;
 
 /// `PairingError`, or another error a route's caller rethrows as it is.
@@ -61,6 +62,12 @@ pub(crate) fn plain_url(url: &str) -> bool {
     crate::sessions::input::browser_open::href(url).as_deref() == Some(url)
 }
 
+/// Refuses the phone at `broker` when the company turned the phone off or has another Broker.
+pub(crate) fn allowed(broker: &str) -> Result<(), Failure> {
+    rules::on("phone.pairing")?;
+    rules::broker(broker)
+}
+
 /// `pairingClient`'s `call`: JSON both ways, the token as a Bearer. `None` for a broker address
 /// fetch and curl could read apart.
 pub(crate) fn call(
@@ -73,6 +80,12 @@ pub(crate) fn call(
     let url = format!("{broker}{path}");
     if !plain_url(&url) {
         return None;
+    }
+    // A pairing can always be ended.
+    if method != "DELETE"
+        && let Err(refused) = allowed(broker)
+    {
+        return Some(Err(Broke::Thrown(refused.message)));
     }
     let bearer = format!("Bearer {token}");
     let mut headers = vec![("content-type", "application/json")];
@@ -395,6 +408,18 @@ pub fn status(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
         .get("phoneKey")
         .is_some_and(crate::shared::js_json::truthy);
     let not_paired = || Some(say_data(json, &json!({"paired": false}), "not paired"));
+    // Its listener is not started again.
+    if let Err(refused) = allowed(broker) {
+        if !paired {
+            return Some(refused.answer(json));
+        }
+        let mut data = json!({"paired": true, "pairingId": id, "refused": refused.message});
+        if let Some(since) = pairing.get("pairedAt") {
+            data["since"] = since.clone();
+        }
+        let text = format!("paired {id}, but nothing reaches it: {}", refused.message);
+        return Some(say_data(json, &data, &text));
+    }
     let state = match call(broker, "GET", &at(id), pairing["macToken"].as_str()?, None)? {
         Ok(state) => state,
         Err(e) if e.gone() => {

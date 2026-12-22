@@ -474,7 +474,7 @@ pub fn worker_brief(parent: &str) -> String {
 /// Why `agent` cannot start: the Managed config's refusal, else `readyAgent`'s probe,
 /// `<binary> --version` within 2 s. Asked before anything is stopped or written.
 pub(crate) fn probe(agent: &str) -> Option<crate::cli::output::Failure> {
-    if let Err(refused) = crate::profile::managed::rules::starts(agent) {
+    if let Err(refused) = crate::profile::managed::agents::starts(agent) {
         return Some(refused);
     }
     let (binary, install) = agents::binary(agent)?;
@@ -698,7 +698,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         return refuse("usage", message);
     }
     if !folders.is_empty()
-        && let Err(refused) = crate::profile::managed::rules::more_folders(&agent)
+        && let Err(refused) = crate::profile::managed::agents::more_folders(&agent)
     {
         return Some(Opened::Refused(refused));
     }

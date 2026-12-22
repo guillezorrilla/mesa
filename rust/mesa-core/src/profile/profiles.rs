@@ -319,7 +319,7 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
         )
         .chain([
             (shares.clone(), crate::sessions::share::kept::ACCOUNT),
-            (shares, crate::sessions::share::own::ACCOUNT),
+            (shares, crate::sessions::share::bucket_keys::ACCOUNT),
         ])
         .collect()
 }

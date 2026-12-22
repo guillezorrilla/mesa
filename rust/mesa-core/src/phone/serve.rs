@@ -14,9 +14,11 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{fail, say_data};
+use crate::cli::output::{Failure, fail, say_data};
 use crate::phone::mailbox::{End, Event, Mailbox};
+use crate::phone::pair::allowed;
 use crate::phone::watches::Watches;
+use crate::profile::managed::rules;
 
 /// How long a look stays good with no change seen, and how often a watching phone gets one.
 const FALLBACK_MS: i64 = 15_000;
@@ -77,6 +79,14 @@ pub fn serve(call: &Call, profile: &str, kept: &Value) -> Option<ExitCode> {
             &format!("the pairing's broker {broker} is no plain URL"),
         ));
     }
+    // No failure: launchd starts a failed listener again.
+    let ended = |why: &Failure| {
+        let data = json!({"pairingId": id, "ended": "managed"});
+        Some(say_data(json, &data, &format!("stopped: {}", why.message)))
+    };
+    if let Some(why) = rules::ends(allowed(broker)) {
+        return ended(&why);
+    }
     let root = PathBuf::from(crate::profile::context::path(call, "root")?);
     let lock_path = root.join("phone-listener.lock");
     let Ok(_lock) = crate::shared::state::Lock::wait(&lock_path, 0, 5)? else {
@@ -115,7 +125,8 @@ pub fn serve(call: &Call, profile: &str, kept: &Value) -> Option<ExitCode> {
         queue: root.join("phone-queue.json"),
     };
     match listen(call, profile, end, &paths) {
-        Ok(()) => Some(say_data(
+        Ok(Some(why)) => ended(&why),
+        Ok(None) => Some(say_data(
             json,
             &json!({"pairingId": id, "ended": "unpaired"}),
             &format!("the pairing {id} ended; stopped"),
@@ -151,7 +162,8 @@ fn keep_taken(profile: &str, pairing_id: &str, seq: u64) -> Result<(), String> {
     }
 }
 
-fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), String> {
+/// Answers the phone until its pairing ended, or for the rule that ends it.
+fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<Failure>, String> {
     let pairing_id = end.pairing_id.clone();
     let (broker, token) = (end.broker.clone(), end.token.clone());
     let live = Arc::new(Live::default());
@@ -316,9 +328,12 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
         if live.misses.load(SeqCst) > 0 {
             match still_paired() {
                 Err(message) => break Err(message),
-                Ok(false) => break Ok(()),
+                Ok(false) => break Ok(None),
                 Ok(true) => {}
             }
+        }
+        if let Some(why) = rules::ends(allowed(&broker)) {
+            break Ok(Some(why));
         }
         if live.open.load(SeqCst) && (slept || now() - dialed_at > REDIAL_MS) {
             mailbox.close();

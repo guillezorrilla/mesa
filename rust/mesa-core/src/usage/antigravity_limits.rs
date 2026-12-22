@@ -140,7 +140,8 @@ fn too_old(version: &str) -> Option<String> {
 /// agy's output until it ends, asks to sign in, or runs past READ_S (killed then); stdout and
 /// stderr as one, in `cwd`.
 fn run_usage(cwd: &Path, words: &str) -> Result<String, NoReading> {
-    crate::profile::managed::rules::starts("antigravity")
+    crate::profile::managed::rules::on("usage.limits.antigravity")
+        .and_then(|()| crate::profile::managed::agents::starts("antigravity"))
         .map_err(|refused| ("unavailable", refused.message))?;
     let mut command = Command::new("/bin/sh");
     command

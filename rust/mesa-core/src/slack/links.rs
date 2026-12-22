@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::profile::managed::rules;
 use crate::shared::state::now_ms;
 use crate::shared::ws;
 use crate::slack::api::{self, Refused};
@@ -194,6 +195,9 @@ pub(crate) fn hold(app: &str, mark: &mut Mark, mut take: impl FnMut(&Value) -> T
     loop {
         let word = heard.recv_timeout(WAIT).ok();
         let at = now_ms();
+        if rules::ends(rules::on("slack.enabled")).is_some() {
+            return stop(links, mark, at, api::TURNED_OFF.into());
+        }
         match word {
             Some(Word::Url(Ok(url))) => links.dial(&url, at),
             Some(Word::Url(Err(refused))) => {

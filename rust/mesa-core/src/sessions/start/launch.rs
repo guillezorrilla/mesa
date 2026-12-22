@@ -325,11 +325,7 @@ fn start_session(
     let runs = record
         .get("backgroundId")
         .is_some_and(crate::shared::js_json::truthy);
-    let agent = record
-        .get("agent")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    if !runs && let Err(refused) = crate::profile::managed::rules::starts(agent) {
+    if !runs && let Err(refused) = crate::profile::managed::agents::session(&record) {
         return Some(Err((refused.code, refused.message)));
     }
     // sessionWorktree: made, then its setup run, or left to a Setup session; one whose setup

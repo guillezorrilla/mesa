@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
 use crate::phone::pair::{Broke, at, broker_error, call};
+use crate::profile::managed::rules;
 
 /// push.ts `paired`: the confirmed pairing and the Mac's seal key; `Err` is the answer.
 fn paired(call_: &Call) -> Option<Result<(Value, [u8; 32]), ExitCode>> {
@@ -159,7 +160,7 @@ pub fn pushed(call_: &Call) -> Option<Result<Value, (&'static str, String)>> {
             json!({"status": status, "pushed": pushed, "failed": failed}),
         ))
     };
-    if phone["push"] == "never" {
+    if phone["push"] == "never" || rules::off("phone.pairing") {
         return outcome("off", vec![], vec![]);
     }
     let minutes = phone["awayAfter"].as_f64()?;

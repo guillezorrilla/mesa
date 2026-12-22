@@ -85,6 +85,7 @@ fn private(bucket: &Bucket, keys: &Keys, id: &str, root: &std::path::Path) -> Re
 
 pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("mesa share store test")?;
+    crate::profile::managed::rules::on("sharing.enabled")?;
     let (bucket, keys) = super::own::opened(call)?;
     let root = crate::profile::context::path_of(call, "root");
     let checks = checks(&bucket, &keys, std::path::Path::new(&root))?;

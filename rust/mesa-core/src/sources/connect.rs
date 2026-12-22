@@ -83,6 +83,9 @@ fn param(query: &str, name: &str) -> Option<String> {
 
 /// `connectSource`: the sign-in, kept as the source's connection.
 fn connect(src: &Sources, source: &str) -> Got<()> {
+    if let Err(refused) = crate::profile::managed::rules::source(source) {
+        return Some(Err(refused));
+    }
     let label = connection::label(source);
     let usage = |m: String| Some(Err(Failure::new("usage", m)));
     let listened = TcpListener::bind("127.0.0.1:0").and_then(|l| Ok((l.local_addr()?.port(), l)));

@@ -86,6 +86,7 @@ pub(super) fn parts(call: &Call) -> Result<Parts, Failure> {
 /// Refuses to share a session when the profile or one of its projects says not to; else the project
 /// that shares to the person's own store alone, if one does.
 pub(super) fn switched_on(call: &Call, id: &str) -> Result<Option<String>, Failure> {
+    super::company::may_share()?;
     let config = crate::profile::config::opened(call)?;
     if config["sharing"]["enabled"] == false {
         let message =

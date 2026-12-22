@@ -18,13 +18,23 @@ pub struct Request<'a> {
     pub body: Option<&'a str>,
 }
 
-/// `brokerUrl`: MESA_BROKER_URL, else Mesa's, without trailing slashes.
+/// `brokerUrl`: the company's, else MESA_BROKER_URL, else Mesa's, without trailing slashes.
 pub fn broker() -> String {
-    let url = std::env::var("MESA_BROKER_URL")
-        .ok()
-        .filter(|u| !u.is_empty())
-        .unwrap_or_else(|| "https://mesa-broker.guillecoto94.workers.dev".into());
+    let url = match crate::profile::managed::current() {
+        Ok(Some(managed)) => managed.only("broker.url").as_str().map(str::to_owned),
+        // Nothing is sent while the file is broken (shared/http.rs).
+        Err(_) => None,
+        Ok(None) => own_broker(),
+    };
+    let url = url.unwrap_or_else(|| "https://mesa-broker.guillecoto94.workers.dev".into());
     url.trim_end_matches('/').to_owned()
+}
+
+/// The Broker of the environment, which only a Mac without a Managed config goes by.
+pub fn own_broker() -> Option<String> {
+    let unmanaged = matches!(crate::profile::managed::current(), Ok(None));
+    let url = std::env::var("MESA_BROKER_URL").ok();
+    url.filter(|url| unmanaged && !url.is_empty())
 }
 
 /// What a call needs of the profile: its name (the Keychain's service) and its folder (the
@@ -260,6 +270,9 @@ impl Sources {
 
     /// `authorizedFetch(deps, source)(url, init)` with the caller's own headers.
     pub fn request(&self, source: &str, request: &Request) -> Got<Response> {
+        if let Err(refused) = crate::profile::managed::rules::source(source) {
+            return Some(Err(refused));
+        }
         if let Some(token) = &self.token {
             return self.send(source, token, request);
         }
@@ -339,6 +352,9 @@ pub fn broker_token(
     source: &str,
     grant: &Value,
 ) -> Got<Option<(String, Option<String>, Option<String>)>> {
+    if let Err(refused) = crate::profile::managed::rules::source(source) {
+        return Some(Err(refused));
+    }
     let now = crate::shared::state::now_ms();
     let broker = broker();
     let url = format!("{broker}/token/{source}");

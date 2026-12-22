@@ -154,6 +154,7 @@ fn started_at(record: &Map<String, Value>) -> String {
 
 /// The Home of the bot `name`, opened by one caller at a time so it has only one.
 fn home(call: &Call, name: &str) -> Result<Home, Failure> {
+    crate::profile::managed::rules::on("bots.enabled")?;
     let config = crate::profile::config::opened(call)?;
     alone(call, name, |bot| {
         let name = bot["name"].as_str().unwrap_or_default();

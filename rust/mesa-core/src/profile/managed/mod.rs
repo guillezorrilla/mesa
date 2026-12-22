@@ -4,6 +4,7 @@
 //! process that lives long is never behind it, and a file that cannot be trusted is an error that
 //! every caller has to answer: `managed_invalid`, never "nothing set".
 
+pub mod agents;
 mod file;
 pub mod gate;
 mod keys;
@@ -16,6 +17,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::output::Failure;
 
 pub use file::{Source, user_channel};
+pub(crate) use keys::WEB;
 
 /// A Managed config that holds: what it sets over the profile, and the keys only it has. It has no
 /// `Debug`, as it holds secrets.
@@ -62,13 +64,15 @@ pub fn laid(config: Value) -> Result<Value, Failure> {
     })
 }
 
+/// Whether `key` is `of` or a part of it.
+fn part(of: &str, key: &str) -> bool {
+    key.strip_prefix(of)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
 /// Refuses to set the profile's `dotted` when the company manages it, a part of it or what it is
 /// a part of, and any set while the managed config cannot be used.
 pub fn may_set(dotted: &str) -> Result<(), Failure> {
-    let part = |of: &str, key: &str| {
-        key.strip_prefix(of)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-    };
     let held = |managed: Managed| {
         let mut keys = managed.profile.iter().map(|(key, _)| key);
         keys.any(|key| part(key, dotted) || part(dotted, key))
@@ -104,6 +108,11 @@ impl Managed {
             *secret = json!(true);
         }
         only
+    }
+
+    /// Whether the file sets `dotted`, or a part of it.
+    pub fn sets(&self, dotted: &str) -> bool {
+        self.names.iter().any(|name| part(dotted, name))
     }
 
     /// How many keys the file sets.

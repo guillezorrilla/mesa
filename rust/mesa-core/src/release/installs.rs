@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
+use crate::profile::managed::rules;
 
 /// How long a ping or an erase may take: the update check runs one beside its feed reads.
 const TIMEOUT_S: u64 = 5;
@@ -52,6 +53,12 @@ fn may_send(install: Option<&Map<String, Value>>) -> bool {
     crate::shared::assets::released()
         && std::env::var("MESA_NO_INSTALL_PING").as_deref() != Ok("1")
         && install.is_none_or(|i| i["enabled"] == true)
+        && !rules::off("installs")
+}
+
+/// Whether this Mac's count is sent, for `mesa doctor`.
+pub(crate) fn sends() -> bool {
+    may_send(read(&record()).as_ref())
 }
 
 /// Never sent, or a day ago.
@@ -144,7 +151,7 @@ fn status(json: bool) -> ExitCode {
     let found = read(&record());
     let data = json!({
         "id": found.as_ref().map(|f| f["id"].clone()),
-        "enabled": found.as_ref().is_none_or(|f| f["enabled"] == true),
+        "enabled": found.as_ref().is_none_or(|f| f["enabled"] == true) && !rules::off("installs"),
         "lastSentAt": found.as_ref().and_then(|f| f.get("sent")).map(|s| s["at"].clone()),
     });
     let text = match (data["enabled"] == true, data["id"].as_str()) {
@@ -164,6 +171,9 @@ fn status(json: bool) -> ExitCode {
 /// Turns the count on or off; off also asks the broker to erase this install, unless it is a
 /// development build or the ID was made just now, so the broker never had it.
 fn switch(json: bool, enabled: bool) -> Result<ExitCode, Failure> {
+    if enabled {
+        rules::on("installs")?;
+    }
     let file = record();
     let (install, made) = ensure(&file, enabled)?;
     // Locked, so a ping that lands now cannot write the record back as it was.

@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::bucket::{Bucket, MAX_DAYS};
+use super::company;
 use super::link::{Address, At};
 use super::sigv4::Keys;
 use super::store;
@@ -42,6 +43,12 @@ impl Place {
             let message = format!("--store is mesa or own, not {other}");
             return Err(Failure::usage(message));
         }
+        let own = |failed: &dyn Fn(Failure) -> Failure| {
+            company::may_use(true)?;
+            let (bucket, keys) = super::own::opened(call).map_err(failed)?;
+            company::may_fill(&bucket)?;
+            Ok(Place::Own(bucket, keys))
+        };
         if let Some(project) = pinned {
             if given == Some("mesa") {
                 let message = format!(
@@ -49,21 +56,20 @@ impl Place {
                 );
                 return Err(Failure::usage(message));
             }
-            let own = super::own::opened(call).map_err(|failure| {
+            return own(&|failure| {
                 let message = format!(
                     "project {project} shares to your own store alone, and {}",
                     failure.message
                 );
                 Failure { message, ..failure }
-            })?;
-            return Ok(Place::Own(own.0, own.1));
+            });
         }
         let config = crate::profile::config::opened(call)?;
         let store = given.or(config["sharing"]["store"].as_str());
         if store == Some("own") {
-            let (bucket, keys) = super::own::opened(call)?;
-            return Ok(Place::Own(bucket, keys));
+            return own(&|failure| failure);
         }
+        company::may_use(false)?;
         Ok(Place::Mesa(crate::sources::fetch::broker()))
     }
 
@@ -75,16 +81,13 @@ impl Place {
         }
         let bucket = Bucket::of(&share["bucket"])
             .ok_or_else(|| Failure::internal("this share's bucket does not read"))?;
-        let (now, keys) = super::own::opened(call)?;
-        // The key goes to the bucket it was given for and no other.
-        if !bucket.beside(&now) {
-            let message = format!(
-                "this share is in {}, and your store is now {}: set the first again to change it, or remove it once its link has ended and delete the file there yourself",
-                bucket.shown(),
-                now.shown()
-            );
-            return Err(Failure::usage(message));
-        }
+        let none = || {
+            Failure::usage(format!(
+                "this share is in {}, whose access key is not in the Keychain: set that bucket again to change it, or remove it once its link has ended and delete the file there yourself",
+                bucket.shown()
+            ))
+        };
+        let keys = super::bucket_keys::of(call, &bucket)?.ok_or_else(none)?;
         Ok(Place::Own(bucket, keys))
     }
 

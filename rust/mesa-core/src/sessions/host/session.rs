@@ -147,7 +147,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             &format!("session {id} has no Claude session id"),
         ));
     }
-    if let Err(refused) = crate::profile::managed::rules::starts(&agent) {
+    if let Err(refused) = crate::profile::managed::agents::starts(&agent) {
         return Some(refused.answer(json));
     }
     // shortcut: Codex's listing reads rollouts, not processes, so only a second host is refused
@@ -264,7 +264,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         // Asked again here: anything on this Mac can write to the socket.
         let mode = text("mode").filter(|_| kind == "mode");
         if let Some(mode) = mode
-            && let Err(refused) = crate::profile::managed::rules::mode(&asked_of, mode)
+            && let Err(refused) = crate::profile::managed::agents::mode(&asked_of, mode)
         {
             return json!({"ok": false, "error": refused.message});
         }
