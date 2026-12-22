@@ -1,4 +1,4 @@
-//! What leaves in a share, redacted: key values and key shapes as `***`, the home folder as `~`, and
+//! What leaves in a share, redacted: key values, key shapes and other shares' keys as `***`, the home folder as `~`, and
 //! how many keys went.
 
 use std::cell::Cell;
@@ -40,6 +40,7 @@ impl Cleaner {
     pub(super) fn text(&self, text: &str) -> String {
         let clean = whole(text, &self.home, &self.secrets);
         let clean = crate::decisions::guardrail_patterns::without_secrets(&clean, REDACTED);
+        let clean = super::link::hidden(&clean);
         self.count(text, clean)
     }
 

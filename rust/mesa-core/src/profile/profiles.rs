@@ -298,11 +298,12 @@ fn kill_server(json: bool, name: &str) -> Result<(), ExitCode> {
     }
 }
 
-/// `KEY_PROVIDERS`, `SOURCE_IDS`, then Slack's tokens: every Keychain item a profile's name is in.
+/// `KEY_PROVIDERS`, `SOURCE_IDS`, Slack's tokens, then the shares: every Keychain item a profile's name is in.
 fn items(name: &str) -> Vec<(String, &'static str)> {
     let keys = crate::profile::keyed::keys_service(name);
     let sources = format!("mesa.{name}.sources");
     let slack = crate::slack::tokens::service(name);
+    let shares = crate::sessions::share::kept::service(name);
     ["typesafe", "cloudflare"]
         .iter()
         .map(|p| (keys.clone(), *p))
@@ -316,10 +317,11 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
                 .iter()
                 .map(|account| (slack.clone(), *account)),
         )
+        .chain([(shares, crate::sessions::share::kept::ACCOUNT)])
         .collect()
 }
 
-/// `deleteSecrets`: the model keys, every source's connection, then Slack's tokens.
+/// `deleteSecrets`: the model keys, every source's connection, Slack's tokens, then the shares.
 fn delete_secrets(name: &str) -> Result<(), String> {
     for (service, account) in items(name) {
         crate::shared::keychain::answered(crate::shared::keychain::delete(&service, account))?;
@@ -357,7 +359,7 @@ fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
     if let Some(tokens) = crate::slack::tokens::read(from).map_err(|f| f.message)? {
         crate::slack::tokens::write(to, &tokens).map_err(|f| f.message)?;
     }
-    Ok(())
+    crate::sessions::share::kept::copy(from, to)
 }
 
 /// `profile rename`: the folder, its tmux server and its Keychain items moved to the new name,

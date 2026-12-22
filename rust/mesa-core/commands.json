@@ -5507,14 +5507,14 @@
     },
     {
       "name": "share",
-      "summary": "Seal a redacted copy of a session into a file, and print the key that opens it",
+      "summary": "Share a redacted copy of a session by link, sealed so only the link opens it, or into a file",
       "args": [
         "session"
       ],
       "flags": {
         "out": {
           "type": "string",
-          "description": "The new file the sealed share goes in"
+          "description": "Seal it into this new file instead, and print its key"
         },
         "no-diff": {
           "type": "boolean",
@@ -5523,24 +5523,73 @@
         "last": {
           "type": "string",
           "description": "Only the newest turns, this many: what you said, each with all that followed"
+        },
+        "expires": {
+          "type": "string",
+          "description": "Days until the link opens nothing, 1 to 30 (default 7)"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send it without asking"
         }
       },
-      "example": "mesa share a1b2c3d4 --out tides.share"
+      "example": "mesa share a1b2c3d4 --no-diff"
+    },
+    {
+      "name": "share list",
+      "summary": "List the shares this Mac made that still open",
+      "args": [],
+      "flags": {},
+      "example": "mesa share list --json"
     },
     {
       "name": "share read",
-      "summary": "Open a sealed share with its key",
+      "summary": "Open a share, by its link or from a sealed file",
       "args": [
-        "file"
+        "share"
       ],
       "flags": {
         "key": {
           "type": "string",
-          "required": true,
-          "description": "The share's key, or - to read it from stdin"
+          "description": "A sealed file's key, or - to read it from stdin"
         }
       },
       "example": "mesa share read tides.share --key -"
+    },
+    {
+      "name": "share remove",
+      "summary": "Delete a share at the store, so its link opens nothing",
+      "args": [
+        "share"
+      ],
+      "flags": {},
+      "example": "mesa share remove a1b2c3d4"
+    },
+    {
+      "name": "share update",
+      "summary": "Send a shared session as it is now, under the same link",
+      "args": [
+        "session"
+      ],
+      "flags": {
+        "no-diff": {
+          "type": "boolean",
+          "description": "Leave the session's diff out; what was left out of the share stays out"
+        },
+        "last": {
+          "type": "string",
+          "description": "Only the newest turns, this many: what you said, each with all that followed"
+        },
+        "expires": {
+          "type": "string",
+          "description": "Days from now until the link opens nothing, 1 to 30 (default: as it was shared)"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send it without asking"
+        }
+      },
+      "example": "mesa share update a1b2c3d4"
     },
     {
       "name": "show",

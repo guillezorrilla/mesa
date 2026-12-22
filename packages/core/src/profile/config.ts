@@ -144,6 +144,8 @@ const ConfigShape = z.strictObject({
       finished: PHONE_PUSH_FIELDS.finished.default(true),
     })
     .prefault({}),
+  /** Whether sessions of this profile may be shared (CONTEXT.md, Share). */
+  sharing: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
   application: z
     .strictObject({
       warnBeforeQuit: z.boolean().default(true),

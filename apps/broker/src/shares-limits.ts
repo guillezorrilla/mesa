@@ -3,7 +3,7 @@
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/** One share as sealed, in bytes; core's SHARE_MAX is kept equal by hand. */
+/** One share as sealed, in bytes; core's SEALED_MAX is kept equal by hand. */
 export const SHARE_MAX_BYTES = 1_000_000;
 /** The least a sealed share can be: a 12-byte nonce and a 16-byte tag around something. */
 export const SHARE_MIN_BYTES = 29;

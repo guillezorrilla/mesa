@@ -3,5 +3,9 @@
 mod bundle;
 mod clean;
 pub mod command;
+pub(crate) mod kept;
+pub(crate) mod link;
 mod markdown;
+mod publish;
 mod seal;
+mod store;

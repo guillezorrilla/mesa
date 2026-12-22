@@ -1,5 +1,12 @@
 //! A session to share: a conversation with keys planted wherever a share takes text from.
 
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+
 use super::Live;
 
 pub const ID: &str = "sharecov";
@@ -72,4 +79,114 @@ pub fn conversation(live: &Live) {
     live.write("code/lantern-cove/lamp.toml", "lit = true\n");
     live.write("code/lantern-cove/keys.txt", &format!("{github}\n{aws}\n"));
     live.write("code/lantern-cove/.env.local", "COVE=cove-env-value\n");
+}
+
+/// Mesa's share store on this Mac, in memory.
+pub struct Store {
+    base: String,
+    pub state: Arc<Mutex<State>>,
+}
+
+#[derive(Default)]
+pub struct State {
+    pub shares: BTreeMap<String, Vec<u8>>,
+    /// Each request's line and body.
+    pub heard: Vec<(String, Vec<u8>)>,
+    /// What every request is answered while set.
+    pub refuses: Option<(u16, Value)>,
+}
+
+pub const EXPIRES: &str = "2099-01-08T00:00:00.000Z";
+
+fn serve(mut stream: TcpStream, state: &Mutex<State>) -> Option<()> {
+    let mut reader = BufReader::new(stream.try_clone().ok()?);
+    let mut line = String::new();
+    reader.read_line(&mut line).ok()?;
+    let (mut length, mut owner) = (0, String::new());
+    loop {
+        let mut header = String::new();
+        reader.read_line(&mut header).ok()?;
+        let Some((name, value)) = header.trim_end().split_once(": ") else {
+            break;
+        };
+        match name.to_lowercase().as_str() {
+            "content-length" => length = value.parse().ok()?,
+            "authorization" => owner = value.strip_prefix("Bearer ")?.to_owned(),
+            _ => {}
+        }
+    }
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).ok()?;
+    let mut words = line.split(' ');
+    let (method, path) = (words.next()?, words.next()?);
+    let id = path.split(['/', '?']).nth(2).unwrap_or_default().to_owned();
+    let mut state = state.lock().unwrap();
+    state.heard.push((line.trim_end().to_owned(), body.clone()));
+    let mine = owner == owner_of(&id);
+    let (status, answer) = match state.refuses.clone() {
+        Some((status, error)) => (status, error.to_string().into_bytes()),
+        None if method == "POST" => {
+            let id = format!("{:0>22}", state.heard.len());
+            state.shares.insert(id.clone(), body);
+            let made = json!({"id": id, "ownerToken": owner_of(&id), "expiresAt": EXPIRES});
+            (201, made.to_string().into_bytes())
+        }
+        None => match (method, state.shares.contains_key(&id)) {
+            (_, false) => (404, br#"{"error":"unknown_share"}"#.to_vec()),
+            ("GET", _) => (200, state.shares[&id].clone()),
+            _ if !mine => (401, br#"{"error":"unauthorized"}"#.to_vec()),
+            ("PUT", _) => {
+                state.shares.insert(id.clone(), body);
+                let kept = json!({"id": id, "expiresAt": EXPIRES});
+                (200, kept.to_string().into_bytes())
+            }
+            _ => {
+                state.shares.remove(&id);
+                (204, Vec::new())
+            }
+        },
+    };
+    let head = format!(
+        "HTTP/1.1 {status} Said\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        answer.len()
+    );
+    stream.write_all(head.as_bytes()).ok()?;
+    stream.write_all(&answer).ok()
+}
+
+pub fn owner_of(id: &str) -> String {
+    format!("{id:o>43}")
+}
+
+impl Store {
+    /// The store, with `live`'s curl and Keychain set to use it.
+    pub fn new(live: &Live) -> Store {
+        live.local_network();
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let state: Arc<Mutex<State>> = Arc::default();
+        let heard = state.clone();
+        std::thread::spawn(move || {
+            for stream in server.incoming().flatten() {
+                serve(stream, &heard);
+            }
+        });
+        Store { base, state }
+    }
+
+    pub fn env(&self) -> [(&'static str, &str); 1] {
+        [("MESA_BROKER_URL", &self.base)]
+    }
+
+    pub fn refuses(&self, answer: Option<(u16, Value)>) {
+        self.state.lock().unwrap().refuses = answer;
+    }
+
+    /// Session ID shared: what the command answered.
+    pub fn shared(&self, live: &Live, flags: &[&str]) -> Value {
+        let args = [&["share", ID, "--yes", "--json"], flags].concat();
+        let said = live.json(&args, &self.env());
+        assert_eq!(said["ok"], true, "{said}");
+        said["data"].clone()
+    }
 }

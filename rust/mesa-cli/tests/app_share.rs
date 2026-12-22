@@ -5,13 +5,19 @@
 mod common;
 
 use common::Live;
-use common::share::{ID, KEYS, conversation, no_key_in};
+use common::share::{EXPIRES, ID, KEYS, Store, conversation, no_key_in, owner_of};
 use serde_json::{Value, json};
 
 fn refused(live: &Live, args: &[&str], code: i32) -> String {
     let (status, out, err) = live.run(args, "", &[]);
     assert_eq!(status, Some(code), "mesa {args:?}\n{out}\n{err}");
     err
+}
+
+/// What a command said with --json, a refusal too.
+fn answered(live: &Live, args: &[&str], env: &[(&str, &str)]) -> Value {
+    let (_, out, err) = live.run(args, "", env);
+    serde_json::from_str(&out).unwrap_or_else(|_| panic!("mesa {args:?}\n{out}\n{err}"))
 }
 
 /// ID sealed into `name` in the case's folder with `flags`: what the command answered.
@@ -181,4 +187,248 @@ fn what_has_no_conversation_or_is_too_big_is_refused() {
     let big = refused(&live, &["share", ID, "--out", "x"], 2);
     assert!(big.contains("--no-diff") && big.contains("--last"), "{big}");
     assert!(!live.cwd.join("x").exists());
+}
+
+/// No file of the case's home but the Keychain's holds `secret`.
+fn nowhere_but_the_keychain(live: &Live, secret: &str) {
+    let mut folders = vec![live.home.clone(), live.cwd.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.ends_with("keychain") || path.is_symlink() {
+                continue;
+            }
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                let found = bytes.windows(secret.len()).any(|w| w == secret.as_bytes());
+                assert!(!found, "{} holds the secret", path.display());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_session_is_shared_by_link_updated_and_removed() {
+    let live = Live::new();
+    conversation(&live);
+    let store = Store::new(&live);
+    let made = store.shared(&live, &["--no-diff", "--expires", "3"]);
+    let (id, url) = (made["id"].as_str().unwrap(), made["url"].as_str().unwrap());
+    let key = url
+        .strip_prefix(&format!("https://mesa-hq.pages.dev/s/{id}#"))
+        .unwrap();
+    assert_eq!((key.len(), &made["expiresAt"]), (43, &json!(EXPIRES)));
+    assert_eq!(made.to_string().matches(key).count(), 1, "{made}");
+    {
+        let state = store.state.lock().unwrap();
+        assert_eq!(state.heard[0].0, "POST /shares?days=3 HTTP/1.1");
+        assert_eq!(made["bytes"], state.shares[id].len());
+    }
+
+    let record: Value =
+        serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{ID}.json"))).unwrap();
+    assert_eq!(
+        (&record["shared"]["id"], &record["shared"]["expiresAt"]),
+        (&json!(id), &json!(EXPIRES))
+    );
+
+    // Read again by its page's link and by the app's.
+    let app = format!("mesa://share/{id}#{key}");
+    for link in [url, &app] {
+        let (code, out, err) = live.run(&["share", "read", "-", "--json"], link, &store.env());
+        assert_eq!(code, Some(0), "{out}{err}");
+        let read: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(
+            (&read["data"]["turns"], &read["data"]["diff"]),
+            (&json!(3), &Value::Null)
+        );
+    }
+
+    let again = answered(&live, &["share", ID, "--yes", "--json"], &store.env());
+    assert!(
+        again["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("mesa share update"),
+        "{again}"
+    );
+
+    // The same link, new bytes; the diff the person left out stays out.
+    let before = store.state.lock().unwrap().shares[id].clone();
+    let updated = live.json(&["share", "update", ID, "--yes", "--json"], &store.env());
+    assert_eq!(
+        (&updated["data"]["url"], &updated["data"]["files"]),
+        (&json!(url), &json!(0)),
+        "{updated}"
+    );
+    {
+        let state = store.state.lock().unwrap();
+        assert!(state.shares[id] != before);
+        assert!(
+            state
+                .heard
+                .last()
+                .unwrap()
+                .0
+                .starts_with(&format!("PUT /shares/{id}?days=3 "))
+        );
+    }
+
+    let list = live.json(&["share", "list", "--json"], &store.env());
+    assert_eq!(list["data"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        (&list["data"][0]["session"], &list["data"][0]["id"]),
+        (&json!(ID), &json!(id))
+    );
+    for secret in [key, &owner_of(id)] {
+        assert!(!list.to_string().contains(secret));
+        nowhere_but_the_keychain(&live, secret);
+    }
+
+    let removed = live.json(&["share", "remove", ID, "--json"], &store.env());
+    assert_eq!(removed["data"]["id"], id, "{removed}");
+    assert!(store.state.lock().unwrap().shares.is_empty());
+    let list = live.json(&["share", "list", "--json"], &store.env());
+    assert_eq!(list["data"], json!([]));
+    assert!(
+        !live
+            .read(&format!(".mesa/default/sessions/{ID}.json"))
+            .contains("shared")
+    );
+    let (code, _, err) = live.run(&["share", "read", url], "", &store.env());
+    assert!(
+        code == Some(3) && err.contains("expired or was removed") && !err.contains(key),
+        "{err}"
+    );
+    let receipts = live.json(&["receipts", "--kind", "share", "--json"], &[]);
+    assert_eq!(receipts["data"].as_array().unwrap().len(), 3, "{receipts}");
+}
+
+#[test]
+fn nothing_is_sent_without_a_persons_yes() {
+    let live = Live::new();
+    conversation(&live);
+    let store = Store::new(&live);
+    let asked = answered(&live, &["share", ID, "--json"], &store.env());
+    let details = &asked["error"]["details"];
+    assert_eq!(
+        (&details["turns"], &details["days"]),
+        (&json!(3), &json!(7)),
+        "{asked}"
+    );
+    let window = [store.env()[0], ("MESA_SESSION_ID", "lantern1")];
+    for args in [
+        &["share", ID, "--yes", "--json"][..],
+        &["share", ID, "--out", "x", "--json"],
+        &["share", "update", ID, "--yes", "--json"],
+        &["share", "remove", ID, "--json"],
+    ] {
+        let refused = answered(&live, args, &window);
+        assert!(
+            refused["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("a person's to do"),
+            "{refused}"
+        );
+    }
+
+    live.write(
+        "code/lantern-cove/mesa.yaml",
+        "name: lantern-cove\nsharing: false\n",
+    );
+    let refused = answered(&live, &["share", ID, "--yes", "--json"], &store.env());
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("sharing: false"),
+        "{refused}"
+    );
+    live.write("code/lantern-cove/mesa.yaml", "name: lantern-cove\n");
+    live.json(
+        &["config", "set", "sharing.enabled", "false", "--json"],
+        &[],
+    );
+    let refused = answered(&live, &["share", ID, "--yes", "--json"], &store.env());
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("off in this profile"),
+        "{refused}"
+    );
+    assert!(store.state.lock().unwrap().heard.is_empty());
+    refused_days(&live, &store);
+}
+
+fn refused_days(live: &Live, store: &Store) {
+    live.json(&["config", "set", "sharing.enabled", "true", "--json"], &[]);
+    for days in ["0", "31", "week"] {
+        let args = ["share", ID, "--yes", "--expires", days, "--json"];
+        let refused = answered(live, &args, &store.env());
+        assert_eq!(refused["error"]["code"], "usage", "{refused}");
+    }
+}
+
+#[test]
+fn a_store_that_refuses_leaves_nothing_shared() {
+    let live = Live::new();
+    conversation(&live);
+    let store = Store::new(&live);
+    let at = "2026-01-02T00:00:00.000Z";
+    for (status, error, says) in [
+        (413, json!({"error": "too_large"}), "--no-diff"),
+        (
+            429,
+            json!({"error": "daily_limit", "scope": "address", "resetsAt": at}),
+            at,
+        ),
+        (429, json!({"error": "store_full", "resetsAt": at}), at),
+        (404, json!({"error": "not_found"}), "not open yet"),
+        (503, json!({"error": "not_configured"}), "not open yet"),
+    ] {
+        store.refuses(Some((status, error)));
+        let said = answered(&live, &["share", ID, "--yes", "--json"], &store.env());
+        assert!(
+            said["error"]["message"].as_str().unwrap().contains(says),
+            "{said}"
+        );
+    }
+    let nowhere = [("MESA_BROKER_URL", "http://127.0.0.1:9")];
+    let said = answered(&live, &["share", ID, "--yes", "--json"], &nowhere);
+    assert!(
+        said["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("cannot reach"),
+        "{said}"
+    );
+    let list = live.json(&["share", "list", "--json"], &store.env());
+    assert_eq!(list["data"], json!([]));
+    assert!(
+        !live
+            .read(&format!(".mesa/default/sessions/{ID}.json"))
+            .contains("shared")
+    );
+    let receipts = live.json(&["receipts", "--kind", "share", "--json"], &[]);
+    assert_eq!(receipts["data"], json!([]));
+
+    // A Keychain that keeps nothing: the share is taken back.
+    store.refuses(None);
+    live.tool(
+        "osascript",
+        "case \"$5\" in get) echo -25300 ;; *) echo -61 ;; esac\n",
+    );
+    let said = answered(&live, &["share", ID, "--yes", "--json"], &store.env());
+    assert!(
+        said["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("taken back"),
+        "{said}"
+    );
+    assert!(store.state.lock().unwrap().shares.is_empty());
 }

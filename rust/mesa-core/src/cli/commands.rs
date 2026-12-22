@@ -524,7 +524,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let done = crate::slack::command::answer(call);
             Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
         }
-        "share" | "share read" => Some(crate::sessions::share::command::answer(call)),
+        name if name == "share" || name.starts_with("share ") => {
+            Some(crate::sessions::share::command::answer(call))
+        }
         "worktrees rerun" => crate::worktrees::rerun::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs::cloud::answer(call)

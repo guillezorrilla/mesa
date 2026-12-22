@@ -353,6 +353,8 @@ const SessionRecordFields = z.strictObject({
    * and pane-died signals leave it running, as a sleep's do; one switch at a time.
    */
   switching: z.strictObject({ at: z.string() }).optional(),
+  /** Its share at Mesa's store (CONTEXT.md, Share), whose key is in the Keychain alone. */
+  shared: z.strictObject({ id: z.string(), at: z.string(), expiresAt: z.string() }).optional(),
 });
 
 export type SessionRecord = z.infer<typeof SessionRecordFields>;

@@ -3059,23 +3059,48 @@ Example: `mesa sidebar tabs --hide reviews`
 
 ## share
 
-### `mesa share <session> [--out <string>] [--no-diff] [--last <string>]`
+### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--yes]`
 
-Seal a redacted copy of a session into a file, and print the key that opens it
+Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
 
-- `--out <string>`: The new file the sealed share goes in
+- `--out <string>`: Seal it into this new file instead, and print its key
 - `--no-diff`: Leave the session's diff out
 - `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
+- `--expires <string>`: Days until the link opens nothing, 1 to 30 (default 7)
+- `--yes`: Send it without asking
 
-Example: `mesa share a1b2c3d4 --out tides.share`
+Example: `mesa share a1b2c3d4 --no-diff`
 
-### `mesa share read <file> --key <string>`
+### `mesa share list`
 
-Open a sealed share with its key
+List the shares this Mac made that still open
 
-- `--key <string>` (required): The share's key, or - to read it from stdin
+Example: `mesa share list --json`
+
+### `mesa share read <share> [--key <string>]`
+
+Open a share, by its link or from a sealed file
+
+- `--key <string>`: A sealed file's key, or - to read it from stdin
 
 Example: `mesa share read tides.share --key -`
+
+### `mesa share remove <share>`
+
+Delete a share at the store, so its link opens nothing
+
+Example: `mesa share remove a1b2c3d4`
+
+### `mesa share update <session> [--no-diff] [--last <string>] [--expires <string>] [--yes]`
+
+Send a shared session as it is now, under the same link
+
+- `--no-diff`: Leave the session's diff out; what was left out of the share stays out
+- `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
+- `--expires <string>`: Days from now until the link opens nothing, 1 to 30 (default: as it was shared)
+- `--yes`: Send it without asking
+
+Example: `mesa share update a1b2c3d4`
 
 ## show
 

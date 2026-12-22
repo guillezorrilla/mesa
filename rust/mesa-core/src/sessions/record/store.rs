@@ -246,6 +246,14 @@ fn fields() -> Vec<(&'static str, S)> {
             o(obj(vec![("at", text()), ("resets", o(text()))])),
         ),
         ("switching", o(obj(vec![("at", text())]))),
+        (
+            "shared",
+            o(obj(vec![
+                ("id", text()),
+                ("at", text()),
+                ("expiresAt", text()),
+            ])),
+        ),
     ]
 }
 

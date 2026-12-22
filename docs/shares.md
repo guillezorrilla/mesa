@@ -12,7 +12,7 @@ Nothing here is deployed yet: until it is, `mesa share` says that Mesa's store i
 4. `openssl rand -hex 32 | pnpm exec wrangler secret put SHARES_ADDRESS_KEY`. Nobody needs to keep a copy.
 5. `pnpm exec wrangler secret put SHARES_ADMIN_TOKEN`, a long random value kept in your password manager.
 6. `pnpm run deploy`. Check at once that `/privacy` answers and `mesa phone status` still does.
-7. Check the CPU at the size cap, below. If it is not inside 10 ms, set `SHARING=off`, lower `SHARE_MAX_BYTES` and core's `SHARE_MAX`, and deploy again.
+7. Check the CPU at the size cap, below. If it is not inside 10 ms, set `SHARING=off`, lower `SHARE_MAX_BYTES` and core's `SEALED_MAX`, and deploy again.
 8. Commit the `wrangler.toml` with the id, which is no secret.
 
 A deploy with an id that does not exist fails whole and leaves the running broker as it was. A deploy with the block still a comment works, with sharing `not_configured`.

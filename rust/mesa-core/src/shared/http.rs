@@ -159,7 +159,58 @@ pub fn get_no_redirect(
     sent("GET", url, headers, None, Some(seconds), "no-location")
 }
 
-/// What the requests share; `redirects` is curl's option for them.
+/// curl's options for any request; `redirects` is its option for them.
+fn options(method: &str, url: &str, headers: &[(&str, &str)], redirects: &str) -> Vec<String> {
+    let mut config = vec![
+        format!("url = {}", quoted(&target(url))),
+        format!("request = {}", quoted(method)),
+        "include".to_owned(),
+        redirects.to_owned(),
+        "silent".to_owned(),
+    ];
+    for (name, value) in headers {
+        config.push(format!("header = {}", quoted(&format!("{name}: {value}"))));
+    }
+    config
+}
+
+/// An answer whose body is bytes, not text.
+pub struct Binary {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
+/// A request that sends the bytes of file `upload`, when given, and takes back at most `max` bytes
+/// within `seconds`; it follows no redirect. `None` when there was no such answer.
+pub fn binary(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    upload: Option<&std::path::Path>,
+    max: usize,
+    seconds: u64,
+) -> Option<Binary> {
+    let mut config = options(method, url, headers, "no-location");
+    if let Some(file) = upload {
+        let from = format!("@{}", file.display());
+        config.push(format!("data-binary = {}", quoted(&from)));
+    }
+    config.push(format!("max-filesize = {max}"));
+    config.push(format!("max-time = {seconds}"));
+    let input = config.join("\n") + "\n";
+    let ran = crate::shared::process::run_bytes(CURL, &["-K", "-"], seconds + 5, Some(&input))?;
+    let (true, out) = ran? else {
+        return None;
+    };
+    let (status, _, body) = parts(&out)??;
+    // A curl older than 8.4 holds a body of no stated length to no limit.
+    (body.len() <= max).then(|| Binary {
+        status,
+        body: body.to_vec(),
+    })
+}
+
+/// What the text requests share.
 fn sent(
     method: &str,
     url: &str,
@@ -169,17 +220,8 @@ fn sent(
     redirects: &str,
 ) -> Option<Result<Response, String>> {
     let started = std::time::Instant::now();
-    let mut config = vec![
-        format!("url = {}", quoted(&target(url))),
-        format!("request = {}", quoted(method)),
-        "include".to_owned(),
-        redirects.to_owned(),
-        "compressed".to_owned(),
-        "silent".to_owned(),
-    ];
-    for (name, value) in headers {
-        config.push(format!("header = {}", quoted(&format!("{name}: {value}"))));
-    }
+    let mut config = options(method, url, headers, redirects);
+    config.push("compressed".to_owned());
     if let Some(body) = body {
         config.push(format!("data-binary = {}", quoted(body)));
     }
@@ -202,31 +244,39 @@ fn decoded(body: &[u8]) -> String {
     String::from_utf8_lossy(body).into_owned()
 }
 
+/// A response's status, its headers and its body.
+type Parts<'a> = (u16, Vec<(String, String)>, &'a [u8]);
+
 /// curl's `--include` output: each response's head (redirects' and interim ones' first), then
 /// the last one's body. `Some(None)` for output that is no response; `None` for a head that is
 /// not UTF-8.
-fn parse(out: &[u8]) -> Option<Option<Response>> {
+fn parts(out: &[u8]) -> Option<Option<Parts<'_>>> {
     let mut rest = out;
     loop {
         let Some(at) = rest.windows(4).position(|w| w == b"\r\n\r\n") else {
             return Some(None);
         };
         let (head, body) = (std::str::from_utf8(&rest[..at]).ok()?, &rest[at + 4..]);
-        let Some(response) = head_of(head) else {
+        let Some((status, headers)) = head_of(head) else {
             return Some(None);
         };
         let another = body.starts_with(b"HTTP/");
-        let (status, location) = (response.0, response.1.iter().any(|(n, _)| n == "location"));
+        let location = headers.iter().any(|(n, _)| n == "location");
         if another && ((100..200).contains(&status) || ((300..400).contains(&status) && location)) {
             rest = body;
             continue;
         }
-        return Some(Some(Response {
-            status,
-            headers: response.1,
-            body: decoded(body),
-        }));
+        return Some(Some((status, headers, body)));
     }
+}
+
+/// `parts` with the body as text.
+fn parse(out: &[u8]) -> Option<Option<Response>> {
+    Some(parts(out)?.map(|(status, headers, body)| Response {
+        status,
+        headers,
+        body: decoded(body),
+    }))
 }
 
 /// A head's status and headers, names lowercased.

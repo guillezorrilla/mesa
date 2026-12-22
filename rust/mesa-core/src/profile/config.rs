@@ -200,6 +200,7 @@ fn shape() -> S {
                 ("finished", boolean(true)),
             ])),
         ),
+        ("sharing", pre(obj(vec![("enabled", boolean(true))]))),
         (
             "application",
             pre(obj(vec![
