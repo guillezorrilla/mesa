@@ -1,4 +1,4 @@
-import { PencilLine, Sparkles } from 'lucide-react';
+import { Building2, PencilLine, Sparkles } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { Muted } from '@/components/Muted';
 import { cn } from '@/lib/utils';
@@ -6,12 +6,14 @@ import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
 import type { Choice, NewBot } from './useNewBot';
 
-/** New bot's left column: From scratch, From my sessions with what was found there, then the templates by group. */
+/** New bot's left column: From scratch, From my sessions with what was found there, From the company, then the templates by group. */
 export function StartList({ bot }: { bot: NewBot }) {
-  const { choice, templates, suggestions, broken } = bot;
+  const { choice, templates, suggestions, broken, company } = bot;
   const entry = (to: Choice, icon: ReactNode, label: string, extra?: ReactNode) => {
     const id = 'id' in to ? to.id : undefined;
-    const current = choice?.kind === to.kind && ('id' in choice ? choice.id : undefined) === id;
+    const current =
+      (choice?.kind === to.kind && ('id' in choice ? choice.id : undefined) === id) ||
+      (to.kind === 'company' && choice?.kind === 'company-bot');
     return (
       <button
         type="button"
@@ -48,6 +50,12 @@ export function StartList({ bot }: { bot: NewBot }) {
           ))}
         </ul>
       )}
+      {company.bots.length > 0 &&
+        entry(
+          { kind: 'company' },
+          <Building2 aria-hidden className={glyph} />,
+          `From ${company.company}`,
+        )}
       {templates.length > 0 && (
         <section aria-label="Templates" className="!mt-3 border-t pt-3">
           <h3 className="px-2 font-semibold text-[13px]">Templates</h3>

@@ -169,6 +169,8 @@ Terms are defined in [CONTEXT.md](CONTEXT.md), and the decisions behind the desi
 
 ## Privacy
 
+The [privacy policy](https://mesaai.dev/privacy) lists what leaves your Mac, where it goes and what is kept. In short:
+
 - **Local by default.** Your profile, session records, Receipts and vault stay on your Mac. No account and no usage analytics. Once a day Mesa sends an anonymous install ID with its version, so its maker can count installs and updates; `mesa installs off` (or Settings > General) stops it and erases it.
 - **Agents run as you,** with your own sign-in. Mesa reads Claude Code's only to ask Anthropic for your plan limits, never stores it, and Settings > Coding Agents > Poll usage turns that off.
 - **The decision model is opt-in.** Without a key, Mesa makes no model call. With CLEF or Jev, it sends short, capped excerpts for each decision; the key stays in the macOS Keychain ([what leaves your Mac](docs/decisions.md#what-text-leaves-your-mac)).

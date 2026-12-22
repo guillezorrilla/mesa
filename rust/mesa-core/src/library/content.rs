@@ -64,6 +64,13 @@ fn check(files: &[File], shipped: &[String]) -> Result<(), String> {
         let at = format!("skills/{skill}/SKILL.md");
         frontmatter(&skill, text(&at)?).map_err(|why| format!("{at} {why}"))?;
     }
+    for file in files {
+        if let Some(bot) = crate::library::bots::shelf::name(&file.path)
+            && let Some(why) = crate::library::bots::content::refusal(bot, plain(file)?)
+        {
+            return Err(format!("{} {why}", file.path));
+        }
+    }
     files.iter().try_for_each(in_skill)
 }
 
@@ -298,7 +305,10 @@ pub(crate) mod tests {
                 "skills/tide-check/more.md",
                 "Mail ada@lantern.example, see @types/node. It costs $5, or $ARGUMENTS.\n",
             ),
-            ("bots/tide-watch.json", "{}"),
+            (
+                "bots/tide-watch.json",
+                r#"{"kind": "mesa-bot", "version": 1, "name": "tide-watch", "purpose": "Watch"}"#,
+            ),
             ("vault/wiki/mar\u{e9}e.md", "4.1 m"),
         ];
         assert_eq!(why(&more), "");
@@ -364,6 +374,7 @@ pub(crate) mod tests {
             "skills/tide-check/../x",
             "skills/tide-check//x",
             "bots/x.sh",
+            "bots/x.json",
             "hooks/hooks.json",
         ] {
             assert_ne!(why(&[(path, "x")]), "", "{path}");

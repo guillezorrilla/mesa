@@ -180,6 +180,11 @@ pub(crate) fn in_library(skill: &str) -> Option<bool> {
     Some(library.iter().any(|s| s.name == skill))
 }
 
+/// Whether a bot here can have `skill`: Mesa's library has it, or the company's, on in this profile.
+pub(crate) fn usable(call: &Call, skill: &str) -> bool {
+    in_library(skill) == Some(true) || company(call).iter().any(|s| s.name == skill)
+}
+
 /// `readLibrary`: each folder's SKILL.md frontmatter, sorted by name; core's invalid_config for a
 /// folder whose SKILL.md is missing, does not read, or names another skill.
 fn read_library(dir: &str) -> Result<Vec<Skill>, Failure> {

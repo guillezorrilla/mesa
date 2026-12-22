@@ -146,6 +146,8 @@ After a theft, one person proposes to remove the key and another approver approv
 
 ## Bots
 
+**Built since** (#1527), as ADR-0042 says: `mesa library bots`, `install`, `improvements`, `accept`, `leave-out` and `propose-bot`. The cost of a run is not known, so the list only says whose plan it is.
+
 **The list.** New bot shows Lantern Cove's bots, the suggested ones first, each with its purpose, what wakes it, the Skills it needs and what it costs to run if that is known. Install shows the whole file and makes the bot. None appears or runs by itself.
 
 | Goes along (`bots/bot_file.rs`) | Never |

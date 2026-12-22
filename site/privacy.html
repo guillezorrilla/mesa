@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy policy | Mesa</title>
+<meta name="description" content="What leaves your Mac when you use Mesa, where it goes, what is kept, and how to stop it.">
+<meta name="theme-color" content="#08090b">
+<link rel="canonical" href="https://mesaai.dev/privacy">
+<link rel="icon" type="image/png" href="/img/mark.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="/"><img src="/img/mark.png" alt="" width="26" height="26">Mesa</a>
+  </div>
+</header>
+
+<main class="wrap policy">
+  <div class="policy-top">
+    <p class="kick">Privacy policy</p>
+    <h1>What leaves your Mac, and where it goes.</h1>
+    <p>Mesa is a Mac app. Your sessions, settings and notes are files on your Mac. There is no Mesa account, and the app has no usage analytics. This page lists what does go out, to whom, and how to stop it.</p>
+    <p class="policy-date">Last changed on December 22, 2026.</p>
+  </div>
+
+  <nav class="policy-index" aria-label="On this page"><a href="#service">Mesa's own service</a><a href="#others">Other services</a><a href="#company">Mesa at a company</a><a href="#mac">On your Mac</a><a href="#iphone">Mesa for iPhone</a><a href="#site">This website</a><a href="#contact">Erasing and contact</a></nav>
+
+  <div class="policy-body">
+    <section id="service">
+      <h2>Mesa's own service</h2>
+      <p>Mesa runs one small service, called the Broker, on Cloudflare. A company, or you, can point Mesa at a Broker of its own instead. It does five things.</p>
+      <article>
+        <h3>Counting installs<span>On from the start</span></h3>
+        <dl>
+          <div><dt>Goes out</dt><dd>A random number made on your Mac and tied to nothing else, Mesa's version, and whether you use the stable or the beta updates. At most once a day.</dd></div>
+          <div><dt>Is kept</dt><dd>That number, stable or beta, the first and last day it was seen, and each version with its first day. It has no end date.</dd></div>
+          <div><dt>To stop it</dt><dd>Settings, General, or <code>mesa installs off</code>. That also asks the Broker to erase what it kept.</dd></div>
+        </dl>
+      </article>
+      <article>
+        <h3>Connecting a source<span>When you connect one</span></h3>
+        <dl>
+          <div><dt>Goes out</dt><dd>To sign you in to Atlassian, Notion, ClickUp, Linear or GitHub, the sign-in code and the access tokens pass through the Broker, and pass again when a token is renewed.</dd></div>
+          <div><dt>Is kept</dt><dd>Nothing. The tokens go back to your Mac. What you read from the source goes straight to your Mac and never through the Broker.</dd></div>
+          <div><dt>To stop it</dt><dd>Disconnect the source in Settings, Connections. You can also remove Mesa in the source's own settings.</dd></div>
+        </dl>
+      </article>
+      <article>
+        <h3>Sharing a session<span>When you share one</span></h3>
+        <dl>
+          <div><dt>Goes out</dt><dd>The conversation, the steps the agent took, what slash commands printed and, unless you leave it out, the code it changed. With them go the session's title, times, agent and model, and the project's name and repository address. Mesa replaces the keys it recognizes, then seals the copy on your Mac. The key to it is in the link and on your Mac, and never at the Broker, so the Broker cannot read the copy. Anyone with the link can, unless you share it with your company alone.</dd></div>
+          <div><dt>Is kept</dt><dd>The sealed copy, its size, its dates and a hash of the token that removes it. The link ends after 7 days unless you choose otherwise, 30 at most, and the copy is deleted within a day after that. To limit uploads, a scrambled form of your network address is kept until the next day.</dd></div>
+          <div><dt>To stop it</dt><dd>Remove the share in Mesa. A share can go to storage of your own instead, and then the Broker gets nothing.</dd></div>
+        </dl>
+      </article>
+      <article>
+        <h3>Your phone<span>When you pair one</span></h3>
+        <dl>
+          <div><dt>Goes out</dt><dd>What the phone shows and what you send from it, sealed on one device and opened on the other. The Broker passes it on and cannot read it. On the same network or over Tailscale the two talk directly. A notification goes through Apple with a fixed line, such as "A session needs you", and sealed details.</dd></div>
+          <div><dt>Is kept</dt><dd>Sealed messages until they are picked up, for 7 days at most. For as long as the phone is paired: its public key, its Apple notification address, hashes of both devices' tokens, and when it was paired and each was last seen. After you unpair, all of it is deleted but the time you did, which goes after 7 days.</dd></div>
+          <div><dt>To stop it</dt><dd>Unpair the phone in Settings, Phone. Notifications can be turned off there too.</dd></div>
+        </dl>
+      </article>
+      <article>
+        <h3>Feedback and reports<span>When you send it</span></h3>
+        <dl>
+          <div><dt>Goes out</dt><dd>Your message, Mesa's version and build, and the screen you wrote it on. If you report a shared session, only its id.</dd></div>
+          <div><dt>Is kept</dt><dd>The Broker keeps no copy. It becomes an issue in a private repository on GitHub, which has no end date.</dd></div>
+          <div><dt>To stop it</dt><dd>Do not send any. To have a message deleted, write to the address below.</dd></div>
+        </dl>
+      </article>
+      <p>We have the Broker's log of requests turned off. It uses your network address to limit how often it can be asked, and keeps it in no other form than the one named under Sharing a session. Cloudflare runs the computers it is on, and its backups can hold deleted entries for longer: up to 7 days for installs and shares, and up to 30 for paired phones.</p>
+    </section>
+
+    <section id="others">
+      <h2>Other services</h2>
+      <p>These requests go straight from your Mac. Each service handles them under its own policy.</p>
+      <ul>
+        <li><b>GitHub, for updates.</b> Shortly after it starts and every 4 hours, Mesa looks for a new version. An update is downloaded from there.</li>
+        <li><b>Your agents.</b> Claude Code, Codex and Antigravity run with your own sign-in and send what you ask of them to Anthropic, OpenAI and Google.</li>
+        <li><b>Notes from your sessions.</b> When a session on a project has gone on for a while, Mesa has an agent of yours read what was said since the last time and save the decisions to your notes. That conversation goes to the agent's maker. It is on from the start, and off under Settings, General.</li>
+        <li><b>Bots and schedules, if you make them.</b> They run your agents without you, and what the agents read goes to the agents' makers.</li>
+        <li><b>Names for sessions.</b> When a session has no name, Mesa sends your first messages in it, its goal or its ticket's title to Anthropic through Claude Code, to get a short name, also when the session runs another agent. It is on from the start, and only a company's rules can turn it off. A session you name yourself is not sent.</li>
+        <li><b>Your plan limits.</b> Mesa asks for them through your agents' sign-ins. For Claude Code it reads that sign-in and sends it to Anthropic alone, without storing it. It is on from the start, and off under Settings, Coding Agents.</li>
+        <li><b>A decision model, if you add one.</b> TypeSafe or Cloudflare then gets short excerpts for each decision: your prompt or goal, lines of the session's screen, parts of your notes, or an agent's claim and its evidence. Without a key of yours, no model is asked.</li>
+        <li><b>The sources you connect.</b> Mesa reads tickets and pages from Atlassian, Notion, ClickUp, Linear and GitHub, and writes there when you ask it to, such as to assign a ticket.</li>
+        <li><b>Your code hosts.</b> Mesa reads and writes branches, pull requests and comments with the git, GitHub and Atlassian tools you are signed in to.</li>
+        <li><b>Slack, if you set it up.</b> Mesa gets the messages that mention it, reads the names of people in your workspace and posts answers, through a Slack app of your own.</li>
+        <li><b>Google Cloud, if you use Logs.</b> Mesa asks for your logs with your own Google Cloud sign-in.</li>
+        <li><b>Storage of your own, if you share there.</b> The sealed copy goes to your storage provider. It stays after the link has ended, until you or a rule of that storage deletes it. To set the storage up, you follow steps or run a command that Mesa gives you, signed in there.</li>
+        <li><b>Homebrew, if you let Mesa install a tool.</b> Mesa runs Homebrew on your Mac, which downloads the tool.</li>
+        <li><b>Pages you name.</b> A web page you import or open in Mesa is asked for as in a browser. A share in someone's own storage is fetched from there once you agree to its address.</li>
+      </ul>
+    </section>
+
+    <section id="company">
+      <h2>Mesa at a company</h2>
+      <p>A company that manages your Mac can set rules for Mesa, such as which services it may use. These send data somewhere.</p>
+      <ul>
+        <li><b>Signing in, in a coming version.</b> A company will be able to ask you to sign in with its Google, Microsoft or other account. Mesa asks that provider for your identity, email address and name, and nothing else: no mail, files or contacts. It uses them to check that you belong to the company and to name you in the records on your Mac. The sign-in goes between your Mac and the provider, and never to Mesa's service. It is kept in your Mac's Keychain, checked again about every hour you use Mesa, and deleted when you sign out or the provider refuses it.</li>
+        <li><b>The company's record.</b> A company can have Mesa send a record of what was done to a server or storage it chose: who, on which Mac, and what, for the profiles it names. Work done in such a profile before the rule came is in it too. The entry for a sign-in will have your email address. It goes to the company and not to us, so ask your company what it keeps.</li>
+        <li><b>The company's library.</b> If you join one, or your company's rules join you, Mesa fetches shared skills from the company's repository at GitHub or Bitbucket, and sends the changes you propose there, with your own sign-in.</li>
+      </ul>
+    </section>
+
+    <section id="mac">
+      <h2>On your Mac</h2>
+      <p>Settings, session records and receipts are files in the <code>.mesa</code> folder of your home folder. Your notes are plain files in the vault you chose. Tokens for your sources and Slack are in the macOS Keychain. Pages and tickets you import are saved with your notes, with the names of people that are in them.</p>
+    </section>
+
+    <section id="iphone">
+      <h2>Mesa for iPhone</h2>
+      <p>The phone app talks to your Mac as described above. It also asks Expo, the maker of the tools it is built with, for updates of itself. To join the test you give your email address in a Google form, and Apple's TestFlight delivers the app.</p>
+    </section>
+
+    <section id="site">
+      <h2>This website</h2>
+      <p>The site is served by Cloudflare. The home page counts visits with Cloudflare Web Analytics. This page and the pages that open a shared session block it. A shared session's page keeps one setting in your browser, if you turn off opening links in Mesa.</p>
+    </section>
+
+    <section id="contact">
+      <h2>Erasing and contact</h2>
+      <p>You can stop and remove most of this yourself, as each part says. For anything else, such as a message you sent, write to <a href="mailto:support@mesaai.dev">support@mesaai.dev</a>. When this page changes, the date at the top does too.</p>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">
+  <a class="logo" href="/"><img src="/img/mark.png" alt="" width="22" height="22">Mesa</a>
+  <span>The Mac app above your coding agents</span>
+</footer>
+</body>
+</html>

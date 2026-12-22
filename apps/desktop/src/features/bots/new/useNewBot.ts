@@ -3,17 +3,18 @@ import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { useState } from 'react';
 import { useCommand, useOptional, useRun } from '@/lib/useCommand';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
-import { botName, freeTitle, nameFromGoal } from '../botName';
+import { botLabel, botName, freeTitle, nameFromGoal } from '../botName';
 import type { Bots } from '../useBots';
+import { useCompanyBots } from './useCompanyBots';
 
 /** The template New bot opens on when none is asked for, and the one the bots tour opens it on. */
 const FIRST = 'ci-failures';
 const GUIDED = 'pr-review';
 
-/** What New bot can start from: an empty bot, a look at the sessions, a template or a suggestion by its id. */
+/** What New bot can start from: an empty bot, a look at the sessions, the company's bots, or a template, a suggestion or a company bot by its id. */
 export type Choice =
-  | { kind: 'scratch' | 'sessions' }
-  | { kind: 'template' | 'suggestion'; id: string };
+  | { kind: 'scratch' | 'sessions' | 'company' }
+  | { kind: 'template' | 'suggestion' | 'company-bot'; id: string };
 /** What the person changed of what a choice fills in. */
 type Draft = {
   name?: string;
@@ -98,10 +99,17 @@ export function useNewBot(props: {
 
   const draft = (choice && drafts[keyOf(choice)]) ?? {};
   const taken = (props.bots.bots ?? []).map((bot) => bot.name);
-  const typed = draft.name ?? (template ? freeTitle(template.name, taken) : '');
+  const item = choice?.kind === 'company-bot' ? choice.id : undefined;
+  const title = template?.name ?? (item && botLabel(item));
+  const typed = draft.name ?? (title ? freeTitle(title, taken) : '');
   const goal = draft.goal ?? template?.goals[0]?.text ?? '';
-  const name = typed.trim() || template ? botName(typed) : nameFromGoal(goal, taken);
+  const name = typed.trim() || title ? botName(typed) : nameFromGoal(goal, taken);
   const own = useFreshAvatar();
+  const company = useCompanyBots({
+    item,
+    name,
+    project: project === GENERAL_PROJECT ? undefined : project,
+  });
   const wrong = !name
     ? 'Use at least one letter or digit.'
     : taken.includes(name)
@@ -115,6 +123,9 @@ export function useNewBot(props: {
     choice,
     template,
     suggestion,
+    company,
+    /** The company bot that is open, by its name in the library. */
+    item,
     project,
     setProject,
     choose,
@@ -133,10 +144,11 @@ export function useNewBot(props: {
     /** Something it needs is missing, but can be connected once the bot is there. */
     later: !!template && !template.available && project !== GENERAL_PROJECT,
     ready:
-      (choice?.kind === 'scratch' ||
-        (!!template && (template.available || project !== GENERAL_PROJECT))) &&
-      !!goal.trim() &&
-      !wrong,
+      (item
+        ? company.ready
+        : (choice?.kind === 'scratch' ||
+            (!!template && (template.available || project !== GENERAL_PROJECT))) &&
+          !!goal.trim()) && !wrong,
     edit: (change: Draft) => {
       if (!choice) return;
       const key = keyOf(choice);

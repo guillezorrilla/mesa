@@ -2,6 +2,7 @@
 //! that came back. A host that does not answer is asked again at the next look.
 
 use crate::cli::dispatch::Call;
+use crate::library::bots::link;
 use crate::library::desk::Desk;
 use crate::library::draft::{Draft, Drafts};
 use crate::library::host_merges::Stands;
@@ -38,6 +39,7 @@ pub fn look(call: &Call, state: &State) {
             news::sent_back(call, state, (&name, number), said);
         }
     }
+    bots(call, state, &at);
     // Who has no key approves nothing.
     if state.way == Way::Signed && OwnKey::here(call).exists() {
         let _ = approvals(call, state, &at);
@@ -68,6 +70,36 @@ fn stands(
     });
     if saved.is_ok_and(|saved| saved) {
         news::stands(call, (&draft.name, &at.pull_page(number)), now);
+    }
+}
+
+/// How the proposals of this person's bots stand, as `stands` does for their Skills.
+fn bots(call: &Call, state: &State, at: &crate::library::host::Place) {
+    for mut link in link::all(call, &state.start).unwrap_or_default() {
+        let Some(number) = link.sent else { continue };
+        let now = match state.way {
+            Way::PullRequests => at.stands(number).ok(),
+            Way::Signed => at.pull(number).ok().map(|pull| match pull.merged {
+                Some(_) => Stands::Merged,
+                None if pull.open => Stands::Open,
+                None => Stands::Closed,
+            }),
+        };
+        let Some(now) = now.filter(|now| link.stands != Some(*now)) else {
+            continue;
+        };
+        let done = matches!(now, Stands::Merged | Stands::Closed);
+        link.stands = (!done).then_some(now);
+        link.sent = (!done).then_some(number);
+        // One of the person's own that never got in came from no library.
+        let saved = if link.proposed && now == Stands::Closed {
+            link::drop(call, &link)
+        } else {
+            link::save(call, &link)
+        };
+        if saved.is_ok() {
+            news::stands(call, (&link.item, &at.pull_page(number)), now);
+        }
     }
 }
 

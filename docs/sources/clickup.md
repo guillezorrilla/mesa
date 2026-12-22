@@ -77,4 +77,4 @@ and, for a local broker under `wrangler dev`, `localhost:8787`. The broker relay
 ## Setup (human, once)
 
 1. A Workspace owner or admin creates the app in ClickUp: Settings > ClickUp API > ClickUp API Settings > Create an App, named Mesa, with the redirect URL above.
-2. Copy its client id and secret into the broker: `pnpm -C apps/broker exec wrangler secret put CLICKUP_CLIENT_ID`, then `CLICKUP_CLIENT_SECRET`, and deploy with `pnpm -C apps/broker deploy`. For a local broker, put them in `apps/broker/.dev.vars` (git-ignored) and run `pnpm -C apps/broker exec wrangler dev --port 8787`, with `MESA_BROKER_URL=http://localhost:8787` in Mesa's environment.
+2. Copy its client id and secret into the broker: `pnpm -C apps/broker exec wrangler secret put CLICKUP_CLIENT_ID`, then `CLICKUP_CLIENT_SECRET`, and deploy with `pnpm -C apps/broker deploy`. For a local broker, put them in `apps/broker/.dev.vars` (git-ignored) with `CLICKUP_CALLBACK=http://localhost:8787/callback/clickup` ([docs/broker.md](../broker.md)) and run `pnpm -C apps/broker exec wrangler dev --port 8787`, with `MESA_BROKER_URL=http://localhost:8787` in Mesa's environment.

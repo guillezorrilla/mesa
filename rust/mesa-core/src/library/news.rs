@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use crate::cli::dispatch::Call;
+use crate::library::bots::improve::{Change, Kind};
 use crate::library::check::Good;
 use crate::library::host::Host;
 use crate::library::host_merges::{Stands, approval};
@@ -179,6 +180,49 @@ pub fn drafted(call: &Call, name: &str) {
         "It is not in use, and nothing is sent until you send it. Read it with: mesa library diff {name}"
     );
     tell(call, &format!("draft:{id}"), &title, &detail);
+}
+
+/// The company's text of the bot `name` changed: what came in by itself, what is the person's, and what waits
+/// for them. Once for each text of it, named by `blob`.
+pub fn bot_improved(
+    call: &Call,
+    state: &State,
+    (name, blob): (&str, &str),
+    itself: &[String],
+    all: &[Change],
+) {
+    let line = |label: &str, titles: Vec<String>| {
+        (!titles.is_empty()).then(|| format!("{label}: {}.", titles.join(", ")))
+    };
+    let of = |kind: Kind| {
+        all.iter()
+            .filter(|c| c.kind == kind)
+            .map(Change::title)
+            .collect()
+    };
+    let waits = line("Needs your yes", of(Kind::Waits));
+    let lines = [
+        waits,
+        line("Changed by itself", itself.to_vec()),
+        line(
+            "Yours, kept, and the library has a newer one",
+            of(Kind::Kept),
+        ),
+        Some(format!("Look at it with: mesa library improvements {name}")),
+    ];
+    let detail: Vec<String> = lines.into_iter().flatten().collect();
+    let title = format!("{} improved {name}", state.name);
+    let id = format!("bot:{}:{name}:{blob}", state.start);
+    tell(call, &id, &title, &detail.join("\n"));
+}
+
+/// The company took `item`, from which the bot `name` came, out of its library.
+pub fn bot_gone(call: &Call, state: &State, (name, item): (&str, &str)) {
+    let title = format!("{} took {item} out of its library", state.name);
+    let detail =
+        format!("Your bot {name} stays as it is, and is yours. It gets no more improvements.");
+    let id = format!("bot-gone:{}:{}:{name}", state.start, state.version.commit);
+    tell(call, &id, &title, &detail);
 }
 
 fn tell(call: &Call, id: &str, title: &str, detail: &str) {

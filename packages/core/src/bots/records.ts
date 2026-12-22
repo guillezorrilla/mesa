@@ -33,17 +33,18 @@ export type BotEach = {
   )[];
 };
 
-/** What a bot's file holds (rust/mesa-core/src/bots/bot_file.rs). */
+/** What a bot's file holds (rust/mesa-core/src/bots/bot_file.rs); one written by hand can leave out what it has none of. */
 export type BotFile = {
   name: string;
   purpose: string;
-  goals: (Pick<BotGoal, 'text' | 'state'> & { milestones: { text: string }[] })[];
-  rules: { name: string; prompt: string }[];
-  checkIns: Record<string, string>;
+  goals?: (Pick<BotGoal, 'text' | 'state'> & { milestones?: { text: string }[] })[];
+  rules?: { name: string; prompt: string }[];
+  checkIns?: Record<string, string>;
   agent: string;
   model?: string;
-  skills: string[];
-  lessons: string[];
+  effort?: string;
+  skills?: string[];
+  lessons?: string[];
 };
 /** A bot's file before it is written, then written. */
 export type BotExport = { bot: string; file: string; contents: BotFile; written: boolean };

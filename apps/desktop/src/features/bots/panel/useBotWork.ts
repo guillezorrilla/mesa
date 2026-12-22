@@ -1,6 +1,6 @@
 import type { Bot } from '@mesa/core';
 import { awaitsAnswer } from '@/features/sessions/answer/PromptCard';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand, useOptional } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import { type BotSession, homeOf } from '../useBots';
 import { openWaits } from './openWaits';
@@ -17,10 +17,9 @@ export function useBotWork(bot: Bot, session: BotSession, sessions: readonly Bot
   const proposals = useCommand('bots.proposals', { name });
   const reports = useCommand('reports.questions', { session: home?.id ?? session.id });
   const advice = useCommand('advisor.log', { name });
-  const refresh = () =>
-    Promise.all([detail, items, proposals, reports, advice].map((read) => read.refresh())).then(
-      () => {},
-    );
+  const company = useOptional('library.improvements', { bot: name });
+  const reads = [detail, items, proposals, reports, advice, company];
+  const refresh = () => Promise.all(reads.map((read) => read.refresh())).then(() => {});
   useSessionEvents(() => void refresh());
   return {
     bot,
@@ -33,7 +32,10 @@ export function useBotWork(bot: Bot, session: BotSession, sessions: readonly Bot
     proposals: proposals.data,
     /** What it was asked as an advisor, newest first. */
     advice: advice.data ?? [],
+    /** What the company improved in it, until the person has seen and answered it. */
+    improvements: company.data?.[0],
     waits: openWaits({
+      improvements: company.data?.[0],
       items: items.data,
       proposals: proposals.data,
       questions: reports.data?.questions,

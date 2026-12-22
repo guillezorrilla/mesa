@@ -28,7 +28,13 @@ pub(crate) fn changed(
         return Err(taken(&now));
     }
     crate::bots::advisor::link::checked(&mut next, bots)?;
-    fields::check(call, &next)?;
+    // A Skill it has was there when it got it: the company's may be switched off or taken out since.
+    let had = bots[at]["skills"].as_array().cloned().unwrap_or_default();
+    let mut tried = next.clone();
+    if let Some(skills) = tried["skills"].as_array_mut() {
+        skills.retain(|skill| !had.contains(skill));
+    }
+    fields::check(call, &tried)?;
     Ok((at, next))
 }
 

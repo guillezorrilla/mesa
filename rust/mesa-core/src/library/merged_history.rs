@@ -23,8 +23,11 @@ pub fn history(repo: &Repo, state: &State, name: Option<&str>, at: Option<u32>) 
         let all = repo.held(repo.sure_tree(&commit.id).map_err(Failure::internal)?);
         Ok(name.map_or(all.clone(), |name| of_skill(name, &all)))
     };
-    let path = name.map_or("skills".to_owned(), |name| format!("skills/{name}"));
-    let changed = repo.changed(&state.start, tip, &path).ok_or_else(unread)?;
+    let own = name.map(|name| format!("skills/{name}"));
+    let paths = own
+        .as_deref()
+        .map_or(vec!["skills", "bots"], |own| vec![own]);
+    let changed = repo.changed(&state.start, tip, &paths).ok_or_else(unread)?;
     let first = !tree(&all[0].1)?.is_empty();
     let is = |(n, c): &&(u32, Commit)| (*n == 1 && first) || changed.iter().any(|x| x.id == c.id);
     let rows: Vec<&(u32, Commit)> = all.iter().filter(is).collect();

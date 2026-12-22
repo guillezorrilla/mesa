@@ -12,6 +12,8 @@ import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
 import { BotDialogFrame } from './BotDialogFrame';
+import { CompanyBotPanel } from './new/CompanyBotPanel';
+import { CompanyBotsPanel } from './new/CompanyBotsPanel';
 import { ScratchPanel } from './new/ScratchPanel';
 import { SessionsPanel } from './new/SessionsPanel';
 import { StartList } from './new/StartList';
@@ -45,6 +47,8 @@ export function NewBotDialog(props: {
   const defaultAgent = useDefaultAgent(project);
   /** A look at the sessions: there is no bot to set up until one it found is opened. */
   const looks = choice?.kind === 'sessions';
+  /** The company's: nothing of one is switched on here, and its file says what it runs on. */
+  const company = choice?.kind === 'company' || !!bot.item;
   /** A rule switched on needs the scheduler, which Create installs first. */
   const installs = bot.on.length > 0 && scheduler.missing !== undefined;
   const close = () => bots.closeDialog();
@@ -69,12 +73,20 @@ export function NewBotDialog(props: {
         model: runsWith.model || undefined,
       };
       const start = { ...given, goal, enable: bot.on, connectLater: bot.later };
-      const made = suggestion
-        ? await run('bots.accept', { ...start, id: suggestion.id })
-        : template
-          ? await run('bots.createFrom', { ...start, template: template.id })
-          : await run('bots.create', { ...given, goal });
-      if (!made) return undefined;
+      const { item, name } = bot;
+      const seen = bot.company.look?.id;
+      const made = item
+        ? seen && (await run('library.install', { item, name, project: given.project, seen }))
+        : suggestion
+          ? await run('bots.accept', { ...start, id: suggestion.id })
+          : template
+            ? await run('bots.createFrom', { ...start, template: template.id })
+            : await run('bots.create', { ...given, goal });
+      if (!made) {
+        // The library's text may have changed since it was read.
+        if (item) bot.company.again();
+        return undefined;
+      }
       // The template makes an advisor advise its project; another choice is set after.
       if (template?.id === ADVISOR && bot.advises !== 'this')
         await run('bots.set', { name: made.name, change: [['advises', bot.advises]] });
@@ -113,14 +125,16 @@ export function NewBotDialog(props: {
                 value={project}
                 onChange={(event) => bot.setProject(event.target.value)}
               />
-              <ModelField
-                agents
-                // An advisor gets another agent than its authors'.
-                defaultAgent={template?.id === ADVISOR ? undefined : defaultAgent}
-                label="Agent and model"
-                value={runsWith}
-                onChange={setRunsWith}
-              />
+              {!company && (
+                <ModelField
+                  agents
+                  // An advisor gets another agent than its authors'.
+                  defaultAgent={template?.id === ADVISOR ? undefined : defaultAgent}
+                  label="Agent and model"
+                  value={runsWith}
+                  onChange={setRunsWith}
+                />
+              )}
             </div>
             <Button type="button" variant="ghost" className="ml-auto" onClick={cancel}>
               Cancel
@@ -149,7 +163,7 @@ export function NewBotDialog(props: {
           </Muted>
         </TourNote>
       )}
-      {!looks && <SchedulerStep scheduler={scheduler} className="mb-5" />}
+      {!looks && !company && <SchedulerStep scheduler={scheduler} className="mb-5" />}
       {template ? (
         <TemplatePanel
           bot={bot}
@@ -161,6 +175,10 @@ export function NewBotDialog(props: {
         />
       ) : choice?.kind === 'scratch' ? (
         <ScratchPanel bot={bot} />
+      ) : bot.item ? (
+        <CompanyBotPanel bot={bot} />
+      ) : company ? (
+        <CompanyBotsPanel bot={bot} />
       ) : looks ? (
         <SessionsPanel bot={bot} />
       ) : (

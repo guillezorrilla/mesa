@@ -7,6 +7,7 @@ import { needOf } from '../itemNeed';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
 import { AdviceCard } from './AdviceCard';
+import { ImprovementCard } from './ImprovementCard';
 import { NeedAnswer } from './NeedAnswer';
 import { NeedCard } from './NeedCard';
 import { ProposalCard } from './ProposalCard';
@@ -78,6 +79,7 @@ export function NeedsYou({ work }: { work: BotWork }) {
       {waits.proposals.map((proposal) => (
         <ProposalCard key={proposal.id} proposal={proposal} onDone={refresh} />
       ))}
+      {work.improvements && <ImprovementCard news={work.improvements} onDone={refresh} />}
       {settledProposals(work.proposals, Date.now()).map((proposal) => (
         <SettledProposal key={proposal.id} proposal={proposal} onDone={refresh} />
       ))}

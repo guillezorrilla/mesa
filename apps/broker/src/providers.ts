@@ -6,8 +6,11 @@ export type Provider = {
   scopes?: string;
   /** Extra authorize-URL parameters the vendor needs. */
   params: Record<string, string>;
-  /** The Worker secrets holding the client id and secret (`wrangler secret put`). */
-  env: { clientId: string; clientSecret: string };
+  /**
+   * The Worker secrets holding the client id and secret (`wrangler secret put`), and the variable
+   * naming the callback the vendor sends people back to; without it, the one at the address asked.
+   */
+  env: { clientId: string; clientSecret: string; callback: string };
   /**
    * How the token request carries the client id and secret: in its JSON body, or as HTTP Basic
    * (`basic`), as Notion asks.
@@ -35,34 +38,54 @@ export const PROVIDERS: Record<string, Provider> = {
     scopes:
       'read:jira-work write:jira-work read:jira-user read:board-scope:jira-software read:sprint:jira-software read:project:jira read:page:confluence read:space:confluence read:hierarchical-content:confluence search:confluence read:me offline_access',
     params: { audience: 'api.atlassian.com', response_type: 'code', prompt: 'consent' },
-    env: { clientId: 'ATLASSIAN_CLIENT_ID', clientSecret: 'ATLASSIAN_CLIENT_SECRET' },
+    env: {
+      clientId: 'ATLASSIAN_CLIENT_ID',
+      clientSecret: 'ATLASSIAN_CLIENT_SECRET',
+      callback: 'ATLASSIAN_CALLBACK',
+    },
   },
   notion: {
     authorizeUrl: 'https://api.notion.com/v1/oauth/authorize',
     tokenUrl: 'https://api.notion.com/v1/oauth/token',
     params: { owner: 'user', response_type: 'code' },
-    env: { clientId: 'NOTION_CLIENT_ID', clientSecret: 'NOTION_CLIENT_SECRET' },
+    env: {
+      clientId: 'NOTION_CLIENT_ID',
+      clientSecret: 'NOTION_CLIENT_SECRET',
+      callback: 'NOTION_CALLBACK',
+    },
     clientAuth: 'basic',
   },
   clickup: {
     authorizeUrl: 'https://app.clickup.com/api',
     tokenUrl: 'https://api.clickup.com/api/v2/oauth/token',
     params: {},
-    env: { clientId: 'CLICKUP_CLIENT_ID', clientSecret: 'CLICKUP_CLIENT_SECRET' },
+    env: {
+      clientId: 'CLICKUP_CLIENT_ID',
+      clientSecret: 'CLICKUP_CLIENT_SECRET',
+      callback: 'CLICKUP_CALLBACK',
+    },
   },
   linear: {
     authorizeUrl: 'https://linear.app/oauth/authorize',
     tokenUrl: 'https://api.linear.app/oauth/token',
     scopes: 'read,write',
     params: { response_type: 'code', prompt: 'consent' },
-    env: { clientId: 'LINEAR_CLIENT_ID', clientSecret: 'LINEAR_CLIENT_SECRET' },
+    env: {
+      clientId: 'LINEAR_CLIENT_ID',
+      clientSecret: 'LINEAR_CLIENT_SECRET',
+      callback: 'LINEAR_CALLBACK',
+    },
     tokenBody: 'form',
   },
   github: {
     authorizeUrl: 'https://github.com/login/oauth/authorize',
     tokenUrl: 'https://github.com/login/oauth/access_token',
     params: {},
-    env: { clientId: 'GITHUB_CLIENT_ID', clientSecret: 'GITHUB_CLIENT_SECRET' },
+    env: {
+      clientId: 'GITHUB_CLIENT_ID',
+      clientSecret: 'GITHUB_CLIENT_SECRET',
+      callback: 'GITHUB_CALLBACK',
+    },
     tokenBody: 'form',
   },
 };

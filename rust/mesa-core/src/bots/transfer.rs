@@ -41,7 +41,7 @@ fn text_of(path: &Path) -> Result<String, Failure> {
 
 /// What takes out of a text what must not leave the profile: each project's folder becomes its
 /// name, the profile's folder one with no name, the home folder `~`, and a key `***`.
-fn stripped(call: &Call, config: &Value) -> Result<impl Fn(&str) -> String, Failure> {
+pub(crate) fn stripped(call: &Call, config: &Value) -> Result<impl Fn(&str) -> String, Failure> {
     let registry = crate::profile::context::path_of(call, "registry");
     let projects = crate::projects::registry::registry_read(Path::new(&registry))?;
     let mut folders: Vec<(String, String)> = projects
@@ -101,12 +101,12 @@ pub(crate) fn export(call: &Call) -> Result<ExitCode, Failure> {
 }
 
 /// What an import makes of a file, and what it leaves out as this Mesa has no use for it.
-struct Plan {
+pub(crate) struct Plan {
     fields: Vec<(&'static str, String)>,
     goals: Vec<Value>,
-    rules: Vec<Value>,
+    pub rules: Vec<Value>,
     lessons: Vec<String>,
-    skipped: Vec<String>,
+    pub skipped: Vec<String>,
 }
 
 /// The fields `file` hints at that a bot here can have, added to `fields` each on its own; why not
@@ -140,7 +140,11 @@ fn hinted(
 }
 
 /// The rules and check-ins of `file` for `bot`, all off and asking before a run, and those left out.
-fn rules_of(call: &Call, file: &Value, bot: &Value) -> Result<(Vec<Value>, Vec<String>), Failure> {
+pub(crate) fn rules_of(
+    call: &Call,
+    file: &Value,
+    bot: &Value,
+) -> Result<(Vec<Value>, Vec<String>), Failure> {
     let all = crate::profile::context::path_of(call, "automations");
     let mut all = rules::rules(Path::new(&all))?;
     let here = all.len();
@@ -174,8 +178,10 @@ fn rules_of(call: &Call, file: &Value, bot: &Value) -> Result<(Vec<Value>, Vec<S
     Ok((all.split_off(here), skipped))
 }
 
-/// What `file` becomes as the bot `name`; changes nothing.
-fn plan(call: &Call, config: &Value, file: &Value, name: &str) -> Result<Plan, Failure> {
+/// What `file` becomes as the bot `name` on `--project`; changes nothing.
+pub(crate) fn plan(call: &Call, config: &Value, file: &Value, name: &str) -> Result<Plan, Failure> {
+    let purpose = file["purpose"].as_str().unwrap_or_default();
+    note::checked_purpose(config, purpose)?;
     let bots = store::list(call)?;
     if store::position(&bots, name).is_some() || note::exists(config, name) {
         let message =
@@ -209,6 +215,50 @@ fn plan(call: &Call, config: &Value, file: &Value, name: &str) -> Result<Plan, F
     })
 }
 
+/// The whole of `file`, what of it is skipped, and how the bot `name` starts.
+pub(crate) fn whole(call: &Call, file: &Value, name: &str, skipped: &[String]) -> String {
+    let mut said = crate::shared::yaml::write(file, None);
+    for skipped in skipped {
+        said.push_str(&format!("skipped {skipped}\n"));
+    }
+    said.push_str(&format!(
+        "The bot {name} gets this on {}, in the permission mode that asks, with every rule and check-in switched off and asking before a run.",
+        call.values.value("project").unwrap_or("no project")
+    ));
+    said
+}
+
+/// The bot `name` made of `file` as `plan` has it: the bot as `mesa bots show` has it, and the receipt.
+pub(crate) fn made(
+    call: &Call,
+    config: &Value,
+    (file, name): (&Value, &str),
+    plan: &Plan,
+) -> Result<(Value, note::Recorded), Failure> {
+    let new = New {
+        name: Some(name),
+        purpose: file["purpose"].as_str().or(Some("")),
+        fields: plan.fields.iter().map(|(k, v)| (*k, v.as_str())).collect(),
+        ..New::default()
+    };
+    let (bot, _, recorded) = create::made(call, config, &new, |bot, body| {
+        bot["goals"] = json!(plan.goals);
+        if let Some(bot) = bot.as_object_mut() {
+            bot.shift_remove("setup");
+        }
+        for lesson in &plan.lessons {
+            note_text::add_memory(body, &note_text::dated(lesson));
+        }
+    })?;
+    for rule in &plan.rules {
+        rules::replaced(call, &Value::Null, rule)?;
+    }
+    let mut data = shown(config, bot)?;
+    data["rules"] = json!(plan.rules);
+    data["skipped"] = json!(plan.skipped);
+    Ok((data, recorded))
+}
+
 pub(crate) fn import(call: &Call) -> Result<ExitCode, Failure> {
     let config = crate::profile::config::opened(call)?;
     crew::refuse_from_a_bot(&Crew::load(call)?, "making a bot")?;
@@ -216,44 +266,14 @@ pub(crate) fn import(call: &Call) -> Result<ExitCode, Failure> {
     let file = bot_file::read(&text_of(Path::new(&path))?)?;
     let name = call.values.value("name").or(file["name"].as_str());
     let name = name.unwrap_or_default();
-    let purpose = file["purpose"].as_str().unwrap_or_default();
-    note::checked_purpose(&config, purpose)?;
     let plan = plan(call, &config, &file, name)?;
-    let mut said = crate::shared::yaml::write(&file, None);
-    for skipped in &plan.skipped {
-        said.push_str(&format!("skipped {skipped}\n"));
-    }
-    said.push_str(&format!(
-        "The bot {name} gets this on {}, in the permission mode that asks, with every rule and check-in switched off and asking before a run.",
-        call.values.value("project").unwrap_or("no project")
-    ));
+    let said = whole(call, &file, name, &plan.skipped);
     if call.values.given("check") {
         let data = json!({"name": name, "contents": file, "skipped": plan.skipped, "made": false});
         return Ok(say_data(call.json, &data, &said));
     }
     agreed(call, &said, &format!("Make the bot {name} from this file?"))?;
-    let new = New {
-        name: Some(name),
-        purpose: Some(purpose),
-        fields: plan.fields.iter().map(|(k, v)| (*k, v.as_str())).collect(),
-        ..New::default()
-    };
-    let day = crate::shared::local_time::today();
-    let (bot, _, recorded) = create::made(call, &config, &new, |bot, body| {
-        bot["goals"] = json!(plan.goals);
-        if let Some(bot) = bot.as_object_mut() {
-            bot.shift_remove("setup");
-        }
-        for lesson in &plan.lessons {
-            note_text::add_memory(body, &format!("{day}: {lesson}"));
-        }
-    })?;
-    for rule in &plan.rules {
-        rules::replaced(call, &Value::Null, rule)?;
-    }
-    let mut data = shown(&config, bot)?;
-    data["rules"] = json!(plan.rules);
-    data["skipped"] = json!(plan.skipped);
+    let (data, recorded) = made(call, &config, (&file, name), &plan)?;
     Ok(crate::receipts::write::recorded(
         call.json,
         data,

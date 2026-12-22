@@ -194,7 +194,9 @@ test("each copy of the site's addresses is link.rs's", () => {
   const now = rust.match(/const SITE: &str = "([^"]+)";/)?.[1] ?? '';
   const before = rust.match(/const SITES: \[&str; 2\] = \[SITE, "([^"]+)"\];/)?.[1] ?? '';
   expect([now, before]).toEqual(['https://mesaai.dev', 'https://mesa-hq.pages.dev']);
-  expect(read('apps/broker/src/shares.ts')).toContain(`VIEWER_ORIGINS = ['${now}', '${before}'];`);
+  const broker = read('apps/broker/src/shares.ts');
+  expect(broker).toContain(`SITE = '${now}';`);
+  expect(broker).toContain(`VIEWER_ORIGINS = [SITE, '${before}'];`);
   const page = read('site/share/link.js');
   expect(page).toContain(`SITE = '${now}';\nconst BEFORE = '${before}';`);
   for (const site of [now, before]) expect(isShareLink(`${site}/s/${ID}${HASH}`)).toBe(true);
@@ -280,6 +282,15 @@ test('a turn is what the person said with all that follows it', async () => {
     [true, 0],
     [true, 0],
   ]);
+});
+
+test('the privacy policy runs no script, the visit counter included', () => {
+  const headers = readFileSync(join(SITE, '_headers'), 'utf8');
+  const policy = headers.match(/^\/privacy\n {2}Content-Security-Policy: (.+)$/m)?.[1] ?? '';
+  expect(policy).toContain("default-src 'none';");
+  expect(policy).not.toContain('script-src');
+  const page = readFileSync(join(SITE, 'privacy.html'), 'utf8');
+  expect(page).not.toMatch(/<script|(?:src|href)="(?!\/|#|mailto:|https:\/\/mesaai\.dev\/)/);
 });
 
 test("the pages run and fetch only what is Mesa's, by header and by tag", () => {

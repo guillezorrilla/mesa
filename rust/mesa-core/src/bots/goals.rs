@@ -80,6 +80,11 @@ pub(crate) fn change<T>(
     Ok(out)
 }
 
+/// How far a goal or a milestone is; one that does not say is active.
+pub(crate) fn state(item: &Value) -> &str {
+    item["state"].as_str().unwrap_or("active")
+}
+
 /// The milestones of `goal`.
 pub(crate) fn milestones(goal: &Value) -> &[Value] {
     goal["milestones"].as_array().map_or(&[], Vec::as_slice)

@@ -1,11 +1,11 @@
 import { feedback } from './feedback.js';
 import { type InstallsDeps, installsRoute } from './installs.js';
 import { callerKey, type Limit, unlimited } from './limit.js';
-import { PRIVACY, TERMS } from './pages.js';
+import { TERMS } from './pages.js';
 import { type PairingsDeps, pairingsRoute } from './pairings.js';
 import { PROVIDERS, type Provider } from './providers.js';
 import { json } from './respond.js';
-import { letViewerRead, type SharesDeps, sharesRoute } from './shares.js';
+import { letViewerRead, type SharesDeps, SITE, sharesRoute } from './shares.js';
 
 /** The Worker's secrets and variables. */
 export type Env = Record<string, string | undefined>;
@@ -34,7 +34,7 @@ function grant(body: unknown): Record<string, string> | undefined {
 /**
  * The broker (ADR-0014): sends the browser to a vendor's sign-in, relays the vendor's answer to
  * Mesa's loopback listener, and exchanges or refreshes tokens with the client secret only it holds.
- * It never logs a request or response body. It also serves the privacy policy and terms, opens
+ * It never logs a request or response body. It also serves the terms, sends to the site's privacy policy, opens
  * an issue from a person's feedback (ADR-0025), `limit` deciding whether a caller may send more,
  * counts anonymous installs (ADR-0026), routes each Pairing's requests to its Durable Object, and
  * keeps sealed shares (ADR-0041).
@@ -65,11 +65,11 @@ export async function handle(
     letViewerRead(answer, request, env);
     return answer;
   }
-  const pages: Record<string, string> = { '/privacy': PRIVACY, '/terms': TERMS };
-  if (request.method === 'GET' && Object.hasOwn(pages, url.pathname))
-    return new Response(pages[url.pathname], {
-      headers: { 'content-type': 'text/html; charset=utf-8' },
-    });
+  // The vendors' app listings link to both.
+  if (request.method === 'GET' && url.pathname === '/privacy')
+    return Response.redirect(`${SITE}/privacy`, 302);
+  if (request.method === 'GET' && url.pathname === '/terms')
+    return new Response(TERMS, { headers: { 'content-type': 'text/html; charset=utf-8' } });
   const [, route, source = '', extra] = url.pathname.split('/');
   if (extra !== undefined || !['authorize', 'callback', 'token'].includes(route ?? ''))
     return json(404, { error: 'not_found' });
@@ -77,7 +77,8 @@ export async function handle(
     ? PROVIDERS[source]
     : undefined;
   if (!provider) return json(404, { error: 'unknown_source' });
-  const redirectUri = `${url.origin}/callback/${source}`;
+  // Not by the address the app asked at: a vendor may know only one of the broker's (docs/broker.md).
+  const redirectUri = env[provider.env.callback] || `${url.origin}/callback/${source}`;
 
   if (route === 'callback' && request.method === 'GET') {
     const port = loopbackPort(url.searchParams.get('state'));
