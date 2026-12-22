@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::bucket::{Bucket, MAX_DAYS};
 use super::link::{Address, At};
 use super::sigv4::Keys;
-use super::store::{self, with_file};
+use super::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -171,4 +171,19 @@ pub(super) fn at(id: &str, share: &Value) -> Option<At> {
         Some(address) => Address::parse(address).map(At::Bucket),
         None => Some(At::Mesa(id.to_owned())),
     }
+}
+
+/// `sealed` in a file of the profile while `f` sends it: curl's options have its stdin.
+pub(super) fn with_file<R>(
+    root: &Path,
+    sealed: &[u8],
+    f: impl FnOnce(&Path) -> Result<R, Failure>,
+) -> Result<R, Failure> {
+    let unwritten = || Failure::internal("the sealed share could not be written to the profile");
+    let name = crate::shared::state::uuid().ok_or_else(unwritten)?;
+    let file = root.join(format!(".share-{name}.tmp"));
+    crate::shared::state::create_atomic(&file, sealed, 0o600).ok_or_else(unwritten)?;
+    let done = f(&file);
+    let _ = std::fs::remove_file(&file);
+    done
 }

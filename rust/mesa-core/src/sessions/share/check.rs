@@ -7,9 +7,8 @@ use serde_json::{Value, json};
 
 use super::bucket::{Bucket, asked};
 use super::link::SITE;
-use super::place::To;
+use super::place::{To, with_file};
 use super::sigv4::Keys;
-use super::store::with_file;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -33,6 +32,7 @@ fn checks(bucket: &Bucket, keys: &Keys, root: &std::path::Path) -> Result<Vec<Ch
     let mut checks = vec![("upload", sent)];
     let (address, _) = bucket.address(keys, &id, 1)?;
     let read = asked("GET", &address.url, &address.host, None);
+    let unread = || bad("cors", "not checked, as the object did not read".to_owned());
     let (read, page) = match read {
         Ok(answer) if answer.status == 200 && answer.body == TIDES => {
             let allowed = answer.header("access-control-allow-origin");
@@ -45,13 +45,9 @@ fn checks(bucket: &Bucket, keys: &Keys, root: &std::path::Path) -> Result<Vec<Ch
                 "a signed link does not read the object (the bucket answered {}): let the access key get objects under the prefix",
                 answer.status
             );
-            let unread = || bad("cors", "not checked, as the object did not read".to_owned());
             (Err(bad("permission", message)), Err(unread()))
         }
-        Err(failure) => {
-            let unread = bad("cors", "not checked, as the object did not read".to_owned());
-            (Err(failure), Err(unread))
-        }
+        Err(failure) => (Err(failure), Err(unread())),
     };
     checks.extend([("read", read), ("cors", page)]);
     checks.push(("private", private(bucket, keys, &id, root)));

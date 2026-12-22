@@ -1,5 +1,5 @@
 import type { ProjectRow, SharedSummary } from '@mesa/core';
-import { agentLabel, counted, GENERAL_PROJECT } from '@mesa/core/browser';
+import { agentLabel, counted, GENERAL_PROJECT, projectLabel } from '@mesa/core/browser';
 import { Bot, CopyPlus, Folder, MessagesSquare, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
@@ -23,8 +23,6 @@ export const SHARED_NOTE = (
     </span>
   </>
 );
-
-const labelOf = (project: string) => (project === GENERAL_PROJECT ? 'General' : project);
 
 /**
  * A share that opened: what it holds, whether its changes go into the person's code, and where the
@@ -153,7 +151,7 @@ export function SharedContents(props: {
           <ShareFact
             top
             icon={Folder}
-            title={`Continue in ${labelOf(project)}`}
+            title={`Continue in ${projectLabel(project)}`}
             detail={
               here || !shared.files.length ? (
                 'This session comes along as context. Nothing is sent: you type first.'

@@ -1,13 +1,10 @@
 import type { Config, SharedConversation } from '@mesa/core';
 import { agentLabel, counted } from '@mesa/core/browser';
 import { FileDiff, ShieldCheck } from 'lucide-react';
-import { useCallback } from 'react';
 import { Muted } from '@/components/Muted';
 import { Stat } from '@/components/Stat';
-import { said } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useAct } from '@/lib/useAct';
+import { useCopyCode } from '../chat/useCopyCode';
 import { SharedMessages } from './SharedMessages';
 import { day } from './shareWords';
 
@@ -22,16 +19,7 @@ export function SharedConversationView(props: {
   onOpenDiff?: () => void;
 }) {
   const { shared } = props;
-  const platform = usePlatform();
-  const { act } = useAct();
-  const copy = useCallback(
-    (code: string) =>
-      void act(async () => {
-        await platform.clipboard.write(code);
-        return said('Code copied');
-      }),
-    [act, platform],
-  );
+  const copy = useCopyCode();
   const facts = [
     `${counted(shared.turns, 'turn')} with ${agentLabel(shared.agent ?? 'an agent')}`,
     shared.startedAt && day(shared.startedAt),

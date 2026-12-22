@@ -3,13 +3,12 @@
 //! signature, which sigv4.rs checks against Amazon's own examples.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
 use super::Live;
+use super::http::{self, Answer, Request};
 
 pub const HOST: &str = "s3.cove.example";
 pub const ACCESS: &str = "AKCOVE1";
@@ -29,29 +28,14 @@ pub struct S3 {
     pub state: Arc<Mutex<State>>,
 }
 
-fn serve(mut stream: TcpStream, state: &Mutex<State>) -> Option<()> {
-    let mut reader = BufReader::new(stream.try_clone().ok()?);
-    let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
-    let mut length = 0;
-    loop {
-        let mut header = String::new();
-        reader.read_line(&mut header).ok()?;
-        let Some((name, value)) = header.trim_end().split_once(": ") else {
-            break;
-        };
-        if name.eq_ignore_ascii_case("content-length") {
-            length = value.parse().ok()?;
-        }
-    }
-    let mut body = vec![0; length];
-    reader.read_exact(&mut body).ok()?;
+fn answer(request: Request, state: &Mutex<State>) -> Option<Answer> {
+    let Request { line, body, .. } = request;
     let mut words = line.split(' ');
     let (method, target) = (words.next()?, words.next()?);
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     let object = path.strip_prefix(&format!("/{HOST}/"))?.to_owned();
     let mut state = state.lock().unwrap();
-    state.heard.push(line.trim_end().to_owned());
+    state.heard.push(line.clone());
     let who = query.split_once("X-Amz-Credential=").map(|(_, rest)| rest);
     let error = |code: &str| format!("<Error><Code>{code}</Code></Error>").into_bytes();
     let (status, answer) = match who {
@@ -77,19 +61,11 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) -> Option<()> {
     let cors = state.cors.map_or(String::new(), |origin| {
         format!("Access-Control-Allow-Origin: {origin}\r\n")
     });
-    let head = format!(
-        "HTTP/1.1 {status} Said\r\n{cors}Content-Length: {}\r\nConnection: close\r\n\r\n",
-        answer.len()
-    );
-    stream.write_all(head.as_bytes()).ok()?;
-    stream.write_all(&answer).ok()
+    Some((status, cors, answer))
 }
 
 impl S3 {
     pub fn new(live: &Live) -> S3 {
-        live.local_network();
-        let server = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", server.local_addr().unwrap());
         let state = Arc::new(Mutex::new(State {
             objects: BTreeMap::new(),
             heard: Vec::new(),
@@ -97,11 +73,7 @@ impl S3 {
             public: false,
         }));
         let shared = state.clone();
-        std::thread::spawn(move || {
-            for stream in server.incoming().flatten() {
-                serve(stream, &shared);
-            }
-        });
+        let base = http::serve(live, move |request| answer(request, &shared));
         S3 { base, state }
     }
 
@@ -112,8 +84,7 @@ impl S3 {
     /// What `args` answered with --json, `stdin` piped in.
     pub fn say(&self, live: &Live, args: &[&str], stdin: &str) -> Value {
         let args = [args, &["--json"]].concat();
-        let (_, out, err) = live.run(&args, stdin, &self.env());
-        serde_json::from_str(&out).unwrap_or_else(|_| panic!("mesa {args:?}\n{out}\n{err}"))
+        live.said(&args, stdin, &self.env())
     }
 
     /// Bucket `name` set as the person's own, with `access` as its key.

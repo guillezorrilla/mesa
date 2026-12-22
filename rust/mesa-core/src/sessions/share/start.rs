@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use super::command::{fetched, given_link};
+use super::open::{fetched, given_link};
 use super::reader::{Theirs, theirs};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -75,7 +75,7 @@ pub(crate) fn given(call: &Call, asked: Option<&str>) -> Result<Option<Shared>, 
     };
     Ok(Some(Shared {
         text: super::markdown::of(&bundle),
-        shown: super::bundle::shown(&bundle, apply),
+        shown: super::received::shown(&bundle, apply),
         patch: patch.to_owned(),
         partial: bundle["diff"]["files"]
             .as_array()

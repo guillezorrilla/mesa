@@ -1,13 +1,12 @@
 //! A session to share: a conversation with keys planted wherever a share takes text from.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
 use super::Live;
+use super::http::{self, Answer, Request};
 
 pub const ID: &str = "sharecov";
 const CONVERSATION: &str = "3c1b2f0a-27a4-4f4e-9d1e-5f0c6a529e11";
@@ -98,30 +97,15 @@ pub struct State {
 
 pub const EXPIRES: &str = "2099-01-08T00:00:00.000Z";
 
-fn serve(mut stream: TcpStream, state: &Mutex<State>) -> Option<()> {
-    let mut reader = BufReader::new(stream.try_clone().ok()?);
-    let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
-    let (mut length, mut owner) = (0, String::new());
-    loop {
-        let mut header = String::new();
-        reader.read_line(&mut header).ok()?;
-        let Some((name, value)) = header.trim_end().split_once(": ") else {
-            break;
-        };
-        match name.to_lowercase().as_str() {
-            "content-length" => length = value.parse().ok()?,
-            "authorization" => owner = value.strip_prefix("Bearer ")?.to_owned(),
-            _ => {}
-        }
-    }
-    let mut body = vec![0; length];
-    reader.read_exact(&mut body).ok()?;
+fn answer(request: Request, state: &Mutex<State>) -> Option<Answer> {
+    let owner = request.header("authorization").unwrap_or("Bearer ");
+    let owner = owner.strip_prefix("Bearer ")?.to_owned();
+    let Request { line, body, .. } = request;
     let mut words = line.split(' ');
     let (method, path) = (words.next()?, words.next()?);
     let id = path.split(['/', '?']).nth(2).unwrap_or_default().to_owned();
     let mut state = state.lock().unwrap();
-    state.heard.push((line.trim_end().to_owned(), body.clone()));
+    state.heard.push((line.clone(), body.clone()));
     let mine = owner == owner_of(&id);
     let (status, answer) = match state.refuses.clone() {
         Some((status, error)) => (status, error.to_string().into_bytes()),
@@ -146,12 +130,7 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) -> Option<()> {
             }
         },
     };
-    let head = format!(
-        "HTTP/1.1 {status} Said\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        answer.len()
-    );
-    stream.write_all(head.as_bytes()).ok()?;
-    stream.write_all(&answer).ok()
+    Some((status, String::new(), answer))
 }
 
 pub fn owner_of(id: &str) -> String {
@@ -161,16 +140,9 @@ pub fn owner_of(id: &str) -> String {
 impl Store {
     /// The store, with `live`'s curl and Keychain set to use it.
     pub fn new(live: &Live) -> Store {
-        live.local_network();
-        let server = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", server.local_addr().unwrap());
         let state: Arc<Mutex<State>> = Arc::default();
         let heard = state.clone();
-        std::thread::spawn(move || {
-            for stream in server.incoming().flatten() {
-                serve(stream, &heard);
-            }
-        });
+        let base = http::serve(live, move |request| answer(request, &heard));
         Store { base, state }
     }
 
@@ -189,6 +161,13 @@ impl Store {
         assert_eq!(said["ok"], true, "{said}");
         said["data"].clone()
     }
+}
+
+/// What `args` said as it was refused with `code`.
+pub fn refused(live: &Live, args: &[&str], code: i32) -> String {
+    let (status, out, err) = live.run(args, "", &[]);
+    assert_eq!(status, Some(code), "mesa {args:?}\n{out}\n{err}");
+    err
 }
 
 /// No file of the case's home but the Keychain's holds `secret`.
