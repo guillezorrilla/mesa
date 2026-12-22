@@ -44,7 +44,7 @@ A deploy with an id that does not exist fails whole and leaves the running broke
 ### The CPU check
 
 ```sh
-B=https://mesa-broker.guillecoto94.workers.dev
+B=https://broker.mesaai.dev
 head -c 500000 /dev/urandom > /tmp/cap.bin
 pnpm exec wrangler tail --format json > /tmp/tail.json &   # leave it running; stop it at the end
 curl -s -X POST --data-binary @/tmp/cap.bin "$B/shares?days=1"          # gives id and ownerToken
@@ -62,7 +62,7 @@ Every `outcome` must be `ok` (`exceededCpu` is the failure) and `cpuTime`, in mi
 **How much is held** (a count and bytes, never what):
 
 ```sh
-curl -s -H "authorization: Bearer <SHARES_ADMIN_TOKEN>" https://mesa-broker.guillecoto94.workers.dev/shares
+curl -s -H "authorization: Bearer <SHARES_ADMIN_TOKEN>" https://broker.mesaai.dev/shares
 ```
 
 **Turn sharing off.** Set the Worker variable `SHARING` to `off` in the Cloudflare dashboard. Uploads and views answer 503 before D1 is read, and sharers can still remove. `keep_vars` in `wrangler.toml` keeps it through a deploy.
@@ -89,6 +89,6 @@ The page reads Mesa's real store, so serve a copy of the site that names the loc
 
 ```sh
 cp -R site /tmp/site-local
-grep -rl mesa-broker.guillecoto94 /tmp/site-local | xargs sed -i '' 's#https://mesa-broker.guillecoto94.workers.dev#http://localhost:8787#g'
+grep -rl broker.mesaai.dev /tmp/site-local | xargs sed -i '' 's#https://broker.mesaai.dev#http://localhost:8787#g'
 cd apps/broker && pnpm exec wrangler pages dev /tmp/site-local --port 8788 --compatibility-date 2026-09-01
 ```

@@ -5,19 +5,23 @@ Mesa's hosted Broker (CONTEXT.md, ADR-0014) is one Worker with two addresses. Bo
 | Address | Who has it |
 | --- | --- |
 | `https://mesa-broker.guillecoto94.workers.dev` | Every Mesa up to and including 1.0.0, every phone paired with one, and the vendors' app registrations. It has no end date |
-| `https://broker.mesaai.dev` | Nobody until an app or the share page is moved to it |
+| `https://broker.mesaai.dev` | The site's share page, and every Mesa after 1.0.0 (`BROKER` in `rust/mesa-core/src/sources/fetch.rs`) |
 
 **Never take the old one away.** Naming a route in `apps/broker/wrangler.toml` makes Wrangler turn the `workers.dev` address off at the next deploy, unless the file says `workers_dev = true`. The old address also has the Worker's `name` in it. `apps/broker/src/deploy.test.ts` holds both. Do not turn it off in the dashboard either.
 
-A Pairing and a Share keep the address they were made at. Once a released app has the new address, that one has to stay too.
+A Pairing and a Share keep the address they were made at. So neither address may go.
 
-## Moving to the new address, in order
+A company whose rules set `broker.url` allows that one address alone. One that names either of these two shuts out pairings and shares made at the other: people pair again, and an old share is not updated but made anew. Without `broker.url` both work.
+
+## How it moved, in order
+
+Steps 1 and 2 were done on 2026-12-22.
 
 1. The owner deploys the Broker with both addresses: `pnpm -C apps/broker run deploy`. Cloudflare makes the DNS record and the certificate.
 2. Check both from outside: `/terms`, a Share of invented content, a Pairing's socket, and the `redirect_uri` that `/authorize/<source>?state=a.2000` names for each source. The domain has Cloudflare protections of its own, set apart from those of `workers.dev`.
 3. Merge the change that moves the share page and the app. The page moves with the merge, the app with its next release.
 
-To undo step 1 before step 3: remove `broker.mesaai.dev` under the Worker's Settings > Domains & Routes, and take the route out of `wrangler.toml`, or the next deploy brings it back.
+To undo step 3, revert the change; the old address still answers. To undo step 1, only after that and only while no released app has the new address: remove `broker.mesaai.dev` under the Worker's Settings > Domains & Routes, and take the route out of `wrangler.toml`, or the next deploy brings it back.
 
 ## The callback at each vendor
 

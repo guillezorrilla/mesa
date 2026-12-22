@@ -309,7 +309,10 @@ test("the pages run and fetch only what is Mesa's, by header and by tag", () => 
     expect(policy).not.toMatch(/unsafe|\*|data:/);
     expect(page.match(/(?:src|href)="(?!\/)[^"]*"/g)).toBeNull();
   }
-  const STORE = 'https://mesa-broker.guillecoto94.workers.dev';
+  // The page's store is the app's.
+  const fetching = readFileSync(join(SITE, '../rust/mesa-core/src/sources/fetch.rs'), 'utf8');
+  const STORE = fetching.match(/const BROKER: &str = "([^"]+)";/)?.[1];
+  expect(STORE).toBe('https://broker.mesaai.dev');
   expect(readFileSync(join(SITE, 's.html'), 'utf8')).toContain(`connect-src ${STORE};`);
   expect(readFileSync(join(SITE, 'share/link.js'), 'utf8')).toContain(`STORE = '${STORE}'`);
   for (const file of readdirSync(join(SITE, 'share')).filter((f) => f.endsWith('.js')))
