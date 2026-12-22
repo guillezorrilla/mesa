@@ -6,7 +6,7 @@ Mesa can ask each person to sign in with your company's own identity provider be
 
 | Provider | State |
 | --- | --- |
-| Google Workspace | The flow was tried with a real account |
+| Google Workspace | Tried with real accounts on 2026-12-22, on a debug build with a test client: a work account signs in, renews and signs out, and a personal one is refused |
 | Microsoft Entra ID | **Microsoft (untested)**: built from its documents, tried against a fake |
 | Okta and any other OpenID Connect provider | **Other provider (untested)**: built from its documents, tried against a fake |
 | SAML only | Not covered |

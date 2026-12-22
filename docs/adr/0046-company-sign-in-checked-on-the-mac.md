@@ -5,7 +5,7 @@ Date: 2026-12-22
 
 ## Context
 
-A company wants to require that whoever starts agents with Mesa is one of its people (#1516, epic #1378). Mesa has no accounts and no server for it, and gets neither. [docs/spikes/company-sign-in.md](../spikes/company-sign-in.md) proved the flow with a real Google account, ran 62 cases against a fake provider and lists what is untested.
+A company wants to require that whoever starts agents with Mesa is one of its people (#1516, epic #1378). Mesa has no accounts and no server for it, and gets neither. [docs/spikes/company-sign-in.md](../spikes/company-sign-in.md) proved the flow with a real Google account, ran 62 cases against a fake provider and lists what is untested. On 2026-12-22 Mesa's own code passed with real Google accounts, on a debug build with a test client: nothing started before a sign-in, a work account was accepted, Google renewed the sign-in, sign-out left nobody, and a personal account was refused (`no_company`).
 
 **It does not stop a person who controls the Mac.** All of it runs on their Mac, as them. It is a rule for people who keep to it, and proof of who signed in on an honest Mac.
 
