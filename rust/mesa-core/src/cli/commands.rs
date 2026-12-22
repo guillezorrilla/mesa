@@ -601,6 +601,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "phone push-test" => crate::phone::push::test(call),
         "phone push" => crate::phone::push::push(call),
         "sources connect" => crate::sources::connect::answer(call),
+        "sign-in" | "sign-in status" | "sign-in cancel" | "sign-out" => {
+            let done = crate::signin::command::answer(call);
+            Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
+        }
         "sources browse" => crate::sources::browse::answer(call),
         "decisions key set" => crate::decisions::key_set::answer(call),
         "tickets boards"

@@ -103,6 +103,7 @@ pub fn refusal(name: &str, given: impl Fn(&str) -> bool, json: bool) -> Option<E
             | "wait"
             | "check"
             | "sources connect"
+            | "sign-in"
             | "import"
             | "import refresh"
             | "vault capture"

@@ -26,6 +26,7 @@ mod search;
 mod serve;
 mod sessions;
 mod shared;
+mod signin;
 mod skills;
 mod slack;
 mod sources;

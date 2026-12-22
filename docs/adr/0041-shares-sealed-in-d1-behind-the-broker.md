@@ -1,7 +1,7 @@
 # ADR-0041: Shares are sealed on the Mac and kept in D1, behind the Broker
 
 Status: accepted
-Date: 2026-12-21
+Date: 2026-12-21, amended 2026-12-22 (the site's address, #1557)
 
 ## Context
 
@@ -38,7 +38,7 @@ Added on 2026-12-22 (#1519). Who has a link can read its share. A company whose 
 
 ### The link
 
-- The page's link is `https://mesa-hq.pages.dev/s/<id>#<key>` and the app's is `mesa://share/<id>#<key>`: an id of 22 base64url characters and a key of 43, compared whole. A link with anything else in it (another host, a port, a user, a query, a second fragment) is no share link.
+- The page's link is `https://mesaai.dev/s/<id>#<key>` and the app's is `mesa://share/<id>#<key>`: an id of 22 base64url characters and a key of 43, compared whole. The site's address from before 2026-12-22, `https://mesa-hq.pages.dev`, is read the same, with no end date, and no other is. A link with anything else in it (another host, a port, a user, a query, a second fragment) is no share link.
 - Any web page can hand the app a `mesa://` link, so these two never name a store. Mesa reads such a share from its own configured Broker, always. A share in someone's own bucket has forms of its own, below.
 - The app's link opens the share in Mesa (title, project, agent, turns, files). Nothing starts before the person presses Continue, and a second link does not replace a share that is on screen.
 - The key goes to the CLI on stdin (`--from-share -`, `mesa share read -`), never in argv, and is in no record, receipt, log or cache.
@@ -58,7 +58,7 @@ Added on 2026-12-22 (#1519). Who has a link can read its share. A company whose 
 - **There is no cap for each installation.** The client makes up its installation ID, so such a cap is passed by making up another. A share does not send the ID, which also keeps the install count anonymous (ADR-0026). This changes the epic's plan and #1371's `POST /shares`.
 - The daily and total caps are checked and counted in the same D1 batch as the write, so they hold strictly. The address is counted under an HMAC of the day and the address, keyed by a Worker secret that is never in D1; the rows are deleted the next day.
 - Expired shares are not served, and a daily sweep deletes them and sums the bytes held again.
-- A share is served as an attachment with `nosniff`, and CORS allows the viewer's origin alone, so it cannot be embedded or opened as a page.
+- A share is served as an attachment with `nosniff`, and CORS allows the viewer's two addresses alone, so it cannot be embedded or opened as a page.
 
 ### Cost
 
@@ -105,10 +105,11 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 
 - One S3-compatible client serves AWS S3, R2, Backblaze B2, MinIO and Google Cloud Storage, the last through its XML API with an HMAC key. No Google client is written.
 - **Signed links only**, 7 days at most. The bucket stays private. #1374's `--public` is dropped.
-- **Its link** (2026-12-21, #1374) is `https://mesa-hq.pages.dev/b#<key>.<address>` for the page and `mesa://bucket#<key>.<address>` for the app. The address is the signed GET URL of the sealed bytes in unpadded base64url, in its one spelling. Both parts are after the `#`, so neither Mesa's site nor Cloudflare learns the key, the bucket or that there is one.
+- **Its link** (2026-12-21, #1374) is `https://mesaai.dev/b#<key>.<address>` for the page and `mesa://bucket#<key>.<address>` for the app. The address is the signed GET URL of the sealed bytes in unpadded base64url, in its one spelling. Both parts are after the `#`, so neither Mesa's site nor Cloudflare learns the key, the bucket or that there is one.
 - The address is read whole or not at all, by one rule in `link.rs` and `site/share/link.js`: `https`, a dotted DNS name in lower case (no address by number, no `localhost`, no user), an optional port, folders, an id of 22 characters, then exactly the six `X-Amz-` fields of a Signature Version 4 query in their signed order, with `host` the one signed header and at most 604,800 seconds; 2,048 characters at most.
 - **Its host is whoever wrote the link's choice, so it is hostile until a person says otherwise.** The app and the CLI show the host and ask nothing of it before the person agrees: at a terminal by a question, else by `--from-host <host>`, which must be that very host. The request is one GET with no credential, no cookie and no redirect, and at most 500,000 bytes back, which open only with the link's key. What is left: the host learns the reader's network address, and a name can point inside the reader's network, where only a TLS server with a certificate for that name is answered.
 - The page for it, `/b`, has a content security policy of its own, whose `connect-src` is `https:`, since a header cannot know the bucket. Before it asks for anything the page narrows that to the link's one host with a second policy. Everything else in it is as strict as `/s`.
+- **A bucket's browser rule names the page's address** (2026-12-22, #1557). One set up before mesaai.dev names only `https://mesa-hq.pages.dev`. When a bucket does not answer the page at mesaai.dev, the page goes on at the address from before, with the same link: both are Mesa's, and what is after the `#` is sent to neither. So no rule has to be changed, and the setup leaves a rule that is there alone. New rules name both, but for the one origin that Backblaze's console takes.
 - An update puts new bytes under the same address, so the link and its end stay. A later end needs a new signature and so a new link: remove the share, and share again.
 - When a link ends, the file is still in the bucket. Mesa keeps such a share in its list, marked ended, until the person removes it, and says that deleting old files by itself is a lifecycle rule of the bucket.
 - One signer serves every request (upload, read, delete): a presigned URL with an unsigned body, checked against Amazon's published examples. Endpoints are `https` with a name; the access key goes to the bucket it was given for and no other.

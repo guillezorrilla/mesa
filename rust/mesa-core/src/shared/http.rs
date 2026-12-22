@@ -238,6 +238,36 @@ fn curl(options: &str, seconds: u64) -> Option<Result<Exit, String>> {
     crate::shared::process::run_bytes(CURL, args, seconds, Some(options)).map(Ok)
 }
 
+/// A request to the company's own identity provider: neither ~/.curlrc nor the environment has a say
+/// in it, as a proxy with a CA file of its own would answer as the provider. It follows no redirect,
+/// speaks https alone, and gives up after 15 seconds. `Err` when there was no answer.
+pub fn closed(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&str>,
+) -> Result<Response, String> {
+    // While the managed config is broken nothing is sent.
+    crate::profile::managed::current().map_err(|broken| broken.message)?;
+    let mut config = options(method, url, headers, "no-location");
+    // A debug build's mock server has no TLS.
+    if !mocked() {
+        config.push(format!("proto = {}", quoted("=https")));
+    }
+    if let Some(body) = body {
+        config.push(format!("data-binary = {}", quoted(body)));
+    }
+    config.push("connect-timeout = 5".to_owned());
+    config.push("max-time = 15".to_owned());
+    config.push("max-filesize = 1048576".to_owned());
+    let input = config.join("\n") + "\n";
+    let ran = crate::shared::process::run_bytes_bare(CURL, &["-q", "-K", "-"], 20, Some(&input));
+    let Some(Some((true, out))) = ran else {
+        return Err(FETCH_FAILED.to_owned());
+    };
+    parse(&out).flatten().ok_or(FETCH_FAILED.to_owned())
+}
+
 /// What the text requests share.
 fn sent(
     method: &str,

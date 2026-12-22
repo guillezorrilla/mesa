@@ -1,5 +1,5 @@
 //! The app cases of the vault of \`mesa profile move\`: a target with none or with this profile's gets one of
-//! its own, and the whole vault can be copied, which leaves the old one as it is (ADR-0046).
+//! its own, and the whole vault can be copied, which leaves the old one as it is (ADR-0047).
 #![cfg(debug_assertions)]
 
 #[allow(dead_code)]

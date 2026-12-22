@@ -309,9 +309,28 @@ fn together(managed: &Managed) -> Result<(), String> {
     need(required, "signIn.provider", "signIn.required")?;
     let secret = set("signIn.clientSecret");
     need(secret, "signIn.clientId", "signIn.clientSecret")?;
-    let oidc = managed.only("signIn.provider") == "oidc";
+    let provider = managed.only("signIn.provider").as_str();
+    let oidc = provider == Some("oidc");
     need(oidc, "signIn.issuer", "signIn.provider oidc")?;
-    need(oidc, "signIn.clientId", "signIn.provider oidc")
+    need(oidc, "signIn.clientId", "signIn.provider oidc")?;
+    let Some(preset) = provider.filter(|_| !oidc) else {
+        // Its issuer is the company, so a list would say nothing.
+        return match oidc && set("signIn.companies") {
+            true => Err("signIn.companies is for signIn.provider google and microsoft".into()),
+            false => Ok(()),
+        };
+    };
+    // Without a list anyone's company would do.
+    need(
+        true,
+        "signIn.companies",
+        &format!("signIn.provider {preset}"),
+    )?;
+    if set("signIn.issuer") {
+        return Err("signIn.issuer is for signIn.provider oidc".into());
+    }
+    let own = preset == "google" && set("signIn.clientId");
+    need(own, "signIn.clientSecret", "signIn.clientId of Google")
 }
 
 /// The first of `issues`, in the value at `at` or, with none, in the profile's keys. It never

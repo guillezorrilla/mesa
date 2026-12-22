@@ -1,8 +1,6 @@
 import type { AuditStatus } from '@mesa/core';
 import { counted, relativeAgo } from '@mesa/core/browser';
 import { CircleAlert, CircleCheck } from 'lucide-react';
-import { Muted } from '@/components/Muted';
-import { PersonAvatar } from '@/components/PersonAvatar';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { useMatches } from '@/features/settings/useMatches';
@@ -11,11 +9,15 @@ import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import type { Company } from './company';
 import { listedKeys, managedName, managedValue } from './managedWords';
+import { PersonRow } from './PersonRow';
+import { SignInRow } from './SignInRow';
+import { useSignInContext } from './useSignIn';
 
 /** Settings > Organization: the company, whom it knows here, its Audit log, and all it decides. */
 export function OrganizationPanel() {
   const { config, company } = useSettings();
   const status = useCommand('audit.status').data;
+  const signIn = useSignInContext();
   const keys = listedKeys(config.managed ?? []);
   const matches = useMatches(
     `organization company managed set by ${keys.map(managedName).join(' ')}`,
@@ -28,48 +30,40 @@ export function OrganizationPanel() {
         title={company.title}
         description={`${company.title} decides some settings on this Mac.`}
       >
-        {status?.person && <PersonRow person={status.person} />}
+        {signIn && <SignInRow company={company} signIn={signIn} />}
+        {status?.person && !signIn?.status?.person && (
+          <PersonRow
+            avatar={status.person.split('@')[0]}
+            title={status.person}
+            text="Who your work on this Mac is recorded for"
+          />
+        )}
         {status?.sink && <RecordRow company={company} status={status} />}
       </SettingSection>
-      <SettingSection
-        id="set"
-        title={`Set by ${company.name}`}
-        description={`${counted(keys.length, 'setting')}. To change one, ask your IT team. Every other setting is yours.`}
-      >
-        <dl
-          data-setting-row
-          hidden={!matches}
-          data-testid="managed-list"
-          className="divide-y rounded-lg border bg-card/60"
+      {keys.length > 0 && (
+        <SettingSection
+          id="set"
+          title={`Set by ${company.name}`}
+          description={`${counted(keys.length, 'setting')}. To change one, ask your IT team. Every other setting is yours.`}
         >
-          {keys.map((key) => (
-            <div key={key} className="flex items-center justify-between gap-4 px-4 py-2 text-sm">
-              <dt className="shrink-0">{managedName(key)}</dt>
-              <dd className="min-w-0 break-words text-right text-muted-foreground">
-                {managedValue(company, key)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </SettingSection>
+          <dl
+            data-setting-row
+            hidden={!matches}
+            data-testid="managed-list"
+            className="divide-y rounded-lg border bg-card/60"
+          >
+            {keys.map((key) => (
+              <div key={key} className="flex items-center justify-between gap-4 px-4 py-2 text-sm">
+                <dt className="shrink-0">{managedName(key)}</dt>
+                <dd className="min-w-0 break-words text-right text-muted-foreground">
+                  {managedValue(company, key)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </SettingSection>
+      )}
     </>
-  );
-}
-
-function PersonRow({ person }: { person: string }) {
-  const matches = useMatches(`person ${person}`);
-  return (
-    <div
-      data-setting-row
-      hidden={!matches}
-      className="flex items-center gap-3 rounded-lg border bg-card/60 px-4 py-3 [&[hidden]]:hidden"
-    >
-      <PersonAvatar name={person.split('@')[0]} className="size-8 text-xs" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm">{person}</p>
-        <Muted size="xs">Who your work on this Mac is recorded for</Muted>
-      </div>
-    </div>
   );
 }
 

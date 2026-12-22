@@ -21,7 +21,7 @@ const larkfield = (sharing: { audience?: 'company'; companyKeys?: number }) =>
   });
 
 const ID = 's'.repeat(22);
-const URL = `https://mesa-hq.pages.dev/s/${ID}#${'K'.repeat(43)}`;
+const URL = `https://mesaai.dev/s/${ID}#${'K'.repeat(43)}`;
 const row = managedRow('aaaaaaaa') as ManagedRow;
 const holds = { bytes: 48_000, turns: 6, allTurns: 6, files: 4, added: 96, removed: 21 };
 const preview = (over: Partial<SharePreview> = {}) =>

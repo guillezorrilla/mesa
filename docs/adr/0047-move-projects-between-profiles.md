@@ -1,4 +1,4 @@
-# ADR-0046: Projects move to another profile as a checked copy, and their past stays out of its Audit log
+# ADR-0047: Projects move to another profile as a checked copy, and their past stays out of its Audit log
 
 Status: accepted
 Date: 2026-12-22

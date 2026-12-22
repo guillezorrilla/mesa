@@ -1,10 +1,13 @@
 /**
  * A share's link (ADR-0041), the page's or the app's: the share's id, then its key after the `#`.
- * Links come from anywhere, so one with any other part (a host, a port, a query) is no link.
+ * Links come from anywhere, so one with any other part (a host, a port, a query) is no link. The two
+ * addresses of Mesa's site are link.rs's `SITES`.
  */
-const LINK = /^(https:\/\/mesa-hq\.pages\.dev\/s\/|mesa:\/\/share\/)[\w-]{22}#[\w-]{43}$/;
+const LINK =
+  /^(https:\/\/(?:mesaai\.dev|mesa-hq\.pages\.dev)\/s\/|mesa:\/\/share\/)[\w-]{22}#[\w-]{43}$/;
 /** One into someone's own bucket: the key, then the bucket's signed address in base64url. */
-const OWN = /^(https:\/\/mesa-hq\.pages\.dev\/b|mesa:\/\/bucket)#[\w-]{43}\.[\w-]{1,2731}$/;
+const OWN =
+  /^(https:\/\/(?:mesaai\.dev|mesa-hq\.pages\.dev)\/b|mesa:\/\/bucket)#[\w-]{43}\.[\w-]{1,2731}$/;
 
 /**
  * Whether `text` has the form of a whole share link. The CLI checks it again before it reads one, and

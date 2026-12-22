@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::link::{Address, SIGNED_MAX, SITE, is_host};
+use super::link::{Address, SIGNED_MAX, SITE, SITES, is_host};
 use super::place::To;
 use super::seal::SEALED_MAX;
 use super::sigv4::{self, Keys};
@@ -216,9 +216,9 @@ impl Bucket {
     /// The rule that lets Mesa's page read this bucket, as its provider takes it.
     pub(super) fn cors_rule(&self) -> String {
         let rule = match self.gcs {
-            true => json!([{"origin": [SITE], "method": ["GET"],
+            true => json!([{"origin": SITES, "method": ["GET"],
                 "responseHeader": ["Content-Type"], "maxAgeSeconds": 3600}]),
-            false => json!([{"AllowedOrigins": [SITE], "AllowedMethods": ["GET"],
+            false => json!([{"AllowedOrigins": SITES, "AllowedMethods": ["GET"],
                 "AllowedHeaders": [], "MaxAgeSeconds": 3600}]),
         };
         serde_json::to_string_pretty(&rule).unwrap_or_default()
@@ -248,13 +248,24 @@ pub(super) fn asked(
     host: &str,
     file: Option<&Path>,
 ) -> Result<Binary, Failure> {
+    asked_from(SITE, method, url, host, file)
+}
+
+/// `asked` as the page at `site` would.
+pub(super) fn asked_from(
+    site: &str,
+    method: &str,
+    url: &str,
+    host: &str,
+    file: Option<&Path>,
+) -> Result<Binary, Failure> {
     // A browser that kept an older copy would show it after an update.
     let headers = match file {
         Some(_) => vec![
             ("content-type", "application/octet-stream"),
             ("cache-control", "no-store"),
         ],
-        None => vec![("origin", SITE)],
+        None => vec![("origin", site)],
     };
     binary(method, url, &headers, file, SEALED_MAX, SECONDS).ok_or_else(|| {
         let message = format!("cannot reach {host}: check its address and the network");

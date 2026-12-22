@@ -93,7 +93,7 @@ make_browser_rule() {
   local now
   now=$(rules_now cors_config)
   if none_in "$now" cors_config; then
-    printf '[{"origin":["%s"],"method":["GET"],"responseHeader":["Content-Type"],"maxAgeSeconds":3600}]' "$page" >"$scratch/cors.json"
+    printf '[{"origin":["%s","%s"],"method":["GET"],"responseHeader":["Content-Type"],"maxAgeSeconds":3600}]' "$page" "$before" >"$scratch/cors.json"
     gcloud storage buckets update "gs://$name" --cors-file="$scratch/cors.json"
   else
     echo "This bucket has browser (CORS) rules already. They were left as they are."

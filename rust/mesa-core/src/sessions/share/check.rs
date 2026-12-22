@@ -5,13 +5,14 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::bucket::{Bucket, asked};
-use super::link::SITE;
+use super::bucket::{Bucket, asked, asked_from};
+use super::link::SITES;
 use super::place::{To, with_file};
 use super::setup::Provider;
 use super::sigv4::Keys;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::shared::http::Binary;
 
 const TIDES: &[u8] = b"A test of Mesa's share store. It is safe to delete.";
 
@@ -40,8 +41,17 @@ pub(super) fn checks(
     let unread = || bad("cors", "not checked, as the object did not read".to_owned());
     let (read, page) = match read {
         Ok(answer) if answer.status == 200 && answer.body == TIDES => {
-            let allowed = answer.header("access-control-allow-origin");
-            let page = matches!(allowed.as_deref(), Some("*" | SITE)).then_some(());
+            // In a bucket from before mesaai.dev the page's first address alone may read, and the page
+            // goes back there by itself (site/share/page.js).
+            let lets = |answer: &Binary, site: &str| {
+                let allowed = answer.header("access-control-allow-origin");
+                allowed.is_some_and(|allowed| allowed == "*" || allowed == site)
+            };
+            let [now, before] = SITES;
+            let page = lets(&answer, now)
+                || asked_from(before, "GET", &address.url, &address.host, None)
+                    .is_ok_and(|answer| lets(&answer, before));
+            let page = page.then_some(());
             let message = "the bucket does not let Mesa's page read it: add the CORS rule below";
             (Ok(()), page.ok_or_else(|| bad("cors", message.to_owned())))
         }

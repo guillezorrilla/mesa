@@ -4,8 +4,8 @@ import { changesView, filesOf, total } from './changes.js';
 import { conversationView } from './conversation.js';
 import { copyButton, counted, counts, el, icon } from './dom.js';
 import { backAgain, byItself, hand, onMac, setByItself } from './hand.js';
-import { shareAt } from './link.js';
-import { fetched, opened, Shut } from './open.js';
+import { elsewhere, shareAt } from './link.js';
+import { fetched, opened, Shut, Unreached } from './open.js';
 import { reportDialog } from './report.js';
 
 const page = document.getElementById('page');
@@ -29,16 +29,18 @@ function when(from, to) {
   return `${began} to ${sameDay ? '' : `${day.format(end)}, `}${time.format(end)}`;
 }
 
-/** `app`: the link the Mesa app may open where this page cannot. */
-function shut(title, detail, app) {
+/** `app`: the link the Mesa app may open where this page cannot. `there`: this page at mesaai.dev. */
+function shut(title, detail, app, there) {
   const open = { type: 'button', class: 'btn accent', on: { click: () => hand(app) } };
   const said = [el('h1', {}, title), el('p', {}, detail)];
   if (app && onMac()) said.push(el('button', open, 'Open in Mesa'));
+  if (there) said.push(el('a', { class: 'btn', href: there }, 'Try at mesaai.dev'));
   page.replaceChildren(el('main', { class: 'notice', role: 'alert' }, said));
 }
 
 function continueView(share) {
-  const command = `mesa open --from-share "${share.page}"`;
+  // The app's form of the link, which names no site, so a Mesa from before mesaai.dev reads it too.
+  const command = `mesa open --from-share "${share.app}"`;
   const auto = el('input', { type: 'checkbox', checked: byItself() });
   auto.addEventListener('change', () => setByItself(auto.checked));
   const again = { type: 'button', class: 'btn', on: { click: () => hand(share.app) } };
@@ -65,6 +67,11 @@ function continueView(share) {
           el('label', {}, auto, 'Open share links in Mesa by itself, in this browser'),
         )
       : [],
+    el(
+      'p',
+      {},
+      'Mesa 1.0.0 and older cannot open a shared session. If yours says the link is invalid, update Mesa and try again.',
+    ),
   );
 }
 
@@ -173,12 +180,14 @@ async function start() {
     draw(share, await opened(sealed, share.key), expires);
     offer();
   } catch (why) {
+    const there = why instanceof Unreached ? elsewhere(location) : undefined;
+    if (there?.itself) return location.replace(there.url);
     if (!(why instanceof Shut))
       return shut(
         'This page could not show the session',
         'Reload the page, or open the link in Mesa.',
       );
-    shut(why.message, why.detail, why.app ? share.app : undefined);
+    shut(why.message, why.detail, why.app ? share.app : undefined, there?.url);
     if (why.app) offer();
   }
 }

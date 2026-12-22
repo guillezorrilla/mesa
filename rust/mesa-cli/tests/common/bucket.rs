@@ -19,6 +19,7 @@ pub struct State {
     pub objects: BTreeMap<String, Vec<u8>>,
     /// Each request's line.
     pub heard: Vec<String>,
+    /// The page's address its browser rule names.
     pub cors: Option<&'static str>,
     pub public: bool,
     /// The key may do more than its folder needs.
@@ -33,6 +34,7 @@ pub struct S3 {
 }
 
 fn answer(request: Request, state: &Mutex<State>) -> Option<Answer> {
+    let from = request.header("origin").unwrap_or_default().to_owned();
     let Request { line, body, .. } = request;
     let mut words = line.split(' ');
     let (method, target) = (words.next()?, words.next()?);
@@ -75,7 +77,10 @@ fn answer(request: Request, state: &Mutex<State>) -> Option<Answer> {
             (_, None) => (404, error("NoSuchKey")),
         },
     };
-    let cors = state.cors.map_or(String::new(), |origin| {
+    let named = state
+        .cors
+        .filter(|allowed| *allowed == "*" || *allowed == from);
+    let cors = named.map_or(String::new(), |origin| {
         format!("Access-Control-Allow-Origin: {origin}\r\n")
     });
     Some((status, cors, answer))
@@ -86,7 +91,7 @@ impl S3 {
         let state = Arc::new(Mutex::new(State {
             objects: BTreeMap::new(),
             heard: Vec::new(),
-            cors: Some("https://mesa-hq.pages.dev"),
+            cors: Some("https://mesaai.dev"),
             public: false,
             wide: false,
             access: None,

@@ -3609,6 +3609,38 @@ Stop listening to Slack, and delete the app's tokens from the Keychain and its s
 
 Example: `mesa slack disconnect`
 
+## sign-in
+
+### `mesa sign-in [--no-open]`
+
+Sign in with your company's identity provider in the browser, when your company names one; the sign-in goes in the Keychain
+
+- `--no-open`: Print the link and open no browser
+
+Example: `mesa sign-in`
+
+### `mesa sign-in status [--check]`
+
+Show who is signed in with your company, when it was last checked, and why nothing starts
+
+- `--check`: Ask the identity provider now
+
+Example: `mesa sign-in status`
+
+### `mesa sign-in cancel`
+
+End a sign-in that waits for the browser
+
+Example: `mesa sign-in cancel`
+
+## sign-out
+
+### `mesa sign-out`
+
+Sign out of your company: the sign-in leaves this Mac's Keychain, and what runs keeps running
+
+Example: `mesa sign-out`
+
 ## sources
 
 ### `mesa sources connect <source>`

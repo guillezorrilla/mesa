@@ -55,7 +55,7 @@ export function SharedSessionDialog(props: {
           id="shared-link"
           data-testid="shared-link"
           aria-label="Share link"
-          placeholder="https://mesa-hq.pages.dev/s/..."
+          placeholder="https://mesaai.dev/s/..."
           autoComplete="off"
           spellCheck={false}
           value={pasted}

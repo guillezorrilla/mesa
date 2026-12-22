@@ -225,6 +225,7 @@ export type { AdvertisedUrl } from './sessions/window/advertised-urls.js';
 export type { Attached } from './sessions/window/attach.js';
 export type { GridGroup } from './sessions/window/grid-groups.js';
 export type { SessionLog } from './sessions/window/output-log.js';
+export type { SignInStatus } from './signin/status.js';
 export type { SkillInventoryRow } from './skills/inventory.js';
 export type { SkillSync } from './skills/sync.js';
 export type {
