@@ -1,16 +1,16 @@
 import type { NoteProposalLook } from '@mesa/core';
 import { useEffect, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
-import { ExternalLink } from '@/components/ExternalLink';
 import { Muted } from '@/components/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { LibraryChange } from '@/features/library/LibraryChange';
+import { ProposalSent } from '@/features/library/ProposalSent';
 import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
-import { isCompanyPath, plainPath } from './companyPath';
+import { isCompanyPath, noteName, plainPath } from './companyPath';
 
 /**
  * A person's own note, or their change to one of the company's, as a pull request. They may edit the text
@@ -46,17 +46,12 @@ export function ProposeNoteDialog({ note, onClose }: { note: string; onClose: ()
   const company = look?.company ?? 'your company';
   if (sent)
     return (
-      <ActionDialog
+      <ProposalSent
+        sent={sent}
         testId="propose-note-sent"
-        title={`Pull request ${sent.number} is open`}
         description={`When it is approved and merged there, everyone at ${company} can find it.`}
-        finished
-        submit={{ label: 'Done', testId: 'propose-note-done', disabled: false }}
-        onSubmit={onClose}
-        onCancel={onClose}
-      >
-        <ExternalLink href={sent.url}>{sent.url}</ExternalLink>
-      </ActionDialog>
+        onClose={onClose}
+      />
     );
   const send = () =>
     act(async () => {
@@ -147,7 +142,7 @@ export function ProposeNoteDialog({ note, onClose }: { note: string; onClose: ()
         <Input
           id="propose-note-title"
           maxLength={100}
-          placeholder={`Change ${plainPath(note).split('/').at(-1)?.replace(/\.md$/, '')}`}
+          placeholder={`${look?.new ? 'Add' : 'Change'} ${noteName(note)}`}
           value={title}
           onChange={({ target }) => setTitle(target.value)}
         />

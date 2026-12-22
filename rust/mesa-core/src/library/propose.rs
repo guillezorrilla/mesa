@@ -90,7 +90,7 @@ pub fn send(
         return Err(Failure::usage(roles::refusal(Right::Propose)));
     }
     let name = &own.name;
-    let message = words(call, name)?;
+    let message = words(call, own)?;
     checked(call, desk, own, &message)?;
 
     let main = desk.repo.sure_tree(parent).map_err(Failure::internal)?;
@@ -128,7 +128,7 @@ fn pull_request(
     keep: impl FnOnce(u64) -> Result<(), Failure>,
 ) -> Said {
     let name = &own.name;
-    let message = words(call, name)?;
+    let message = words(call, own)?;
     checked(call, desk, own, &message)?;
     let main = desk.repo.sure_tree(parent).map_err(Failure::internal)?;
     let after = replaced(desk, own, &main)?;
@@ -170,14 +170,15 @@ fn kept(
 }
 
 /// What the approver reads: one line, and why.
-fn words(call: &Call, name: &str) -> Result<String, Failure> {
+fn words(call: &Call, own: &Outgoing) -> Result<String, Failure> {
     let clean = |flag| {
         let text = call.values.value(flag).unwrap_or_default();
         crate::shared::untrusted::typeable(text).trim().to_owned()
     };
     let (why, title) = (clean("why"), clean("title"));
     let title = if title.is_empty() {
-        format!("Change {name}")
+        let verb = if own.main.is_empty() { "Add" } else { "Change" };
+        format!("{verb} {}", own.name)
     } else {
         title
     };

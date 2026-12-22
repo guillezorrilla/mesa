@@ -187,6 +187,34 @@ fn a_project_s_overview_lists_company_notes_and_cuts_them_first() {
 }
 
 #[test]
+fn between_company_notes_the_newest_change_comes_first_and_an_overview_lists_ten() {
+    let company = company();
+    let names: Vec<String> = (10..22)
+        .map(|n| format!("vault/wiki/swell-{n}.md"))
+        .collect();
+    let files: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "The swell.\n")).collect();
+    company.merge("Add swells", &files);
+    company.write(&[("vault/wiki/swell-15.md", "The swell, again.\n")]);
+    let later = "alias.later=!GIT_COMMITTER_DATE=2099-02-01T00:00:00Z git commit -q -m Later";
+    company.git(&["-c", later, "later"]);
+    company.pushed();
+    company.join();
+    company.mesa(&["library", "take"]);
+    let found = company.mesa(&["vault", "search", "swell"]);
+    assert_eq!(
+        paths(&found)[..2],
+        ["org:wiki/swell-15.md", "org:wiki/swell-10.md"]
+    );
+    let context = company.mesa(&["vault", "context", "lantern-cove"]);
+    let listed = context["org"].as_array().unwrap();
+    assert_eq!(listed.len(), 10);
+    assert_eq!(listed[0]["path"], "org:projects/lantern-cove/neap-gauge.md");
+    assert_eq!(listed[1]["path"], "org:wiki/swell-15.md");
+    let more = context["more"].as_str().unwrap();
+    assert!(more.contains("4 company notes"), "{more}");
+}
+
+#[test]
 fn orders_in_a_note_reach_an_agent_as_data() {
     let company = joined();
     let evil =

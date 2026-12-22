@@ -1,7 +1,6 @@
 import type { JoinedLibrary } from '@mesa/core';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
-import { ExternalLink } from '@/components/ExternalLink';
 import { Muted } from '@/components/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
 import { LibraryChange } from './LibraryChange';
+import { ProposalSent } from './ProposalSent';
 import { useOwnCopyDiff } from './useOwnCopyDiff';
 
 /** The exact difference of an own copy, why it is better, and then its pull request. */
@@ -27,17 +27,12 @@ export function ProposeDialog(props: {
   const [sent, setSent] = useState<{ number: number; url: string }>();
   if (sent)
     return (
-      <ActionDialog
+      <ProposalSent
+        sent={sent}
         testId="library-sent"
-        title={`Pull request ${sent.number} is open`}
         description={`When it is approved and merged there, everyone at ${library.name} gets it. This Mac goes on with your version.`}
-        finished
-        submit={{ label: 'Done', testId: 'library-sent-done', disabled: false }}
-        onSubmit={props.onClose}
-        onCancel={props.onClose}
-      >
-        <ExternalLink href={sent.url}>{sent.url}</ExternalLink>
-      </ActionDialog>
+        onClose={props.onClose}
+      />
     );
   const send = () =>
     act(async () => {

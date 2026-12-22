@@ -1,7 +1,6 @@
 import type { Bot, BotProposalLook } from '@mesa/core';
 import { useEffect, useId, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
-import { ExternalLink } from '@/components/ExternalLink';
 import { FactList } from '@/components/FactList';
 import { Muted } from '@/components/Muted';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { LibraryChange } from '@/features/library/LibraryChange';
+import { ProposalSent } from '@/features/library/ProposalSent';
 import { useAct } from '@/lib/useAct';
 import { useCall, useCommand } from '@/lib/useCommand';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
@@ -54,17 +54,12 @@ export function ProposeBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
   const close = () => bots.closeDialog();
   if (sent)
     return (
-      <ActionDialog
+      <ProposalSent
+        sent={sent}
         testId="propose-bot-sent"
-        title={`Pull request ${sent.number} is open`}
         description={`When it is approved and merged there, everyone at ${look?.company ?? 'your company'} can have it. Your bot goes on as it is.`}
-        finished
-        submit={{ label: 'Done', testId: 'propose-bot-done', disabled: false }}
-        onSubmit={close}
-        onCancel={close}
-      >
-        <ExternalLink href={sent.url}>{sent.url}</ExternalLink>
-      </ActionDialog>
+        onClose={close}
+      />
     );
   const send = () =>
     act(async () => {

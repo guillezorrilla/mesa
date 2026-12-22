@@ -144,7 +144,6 @@ fn hint_of(project: &str, left: &Left, empty: bool, vault: bool) -> String {
         ("notes", "note"),
         ("decisions", "decision"),
         ("goals", "goal"),
-        ("org", "company note"),
     ] {
         let n = left.lists.get(list).copied().unwrap_or(0);
         if n > 0 {
@@ -413,7 +412,17 @@ pub fn project_context(
             c.insert("org".into(), Value::Array(lists["org"].clone()));
             c.insert("company".into(), json!(shelf.company));
             if !lists["org"].is_empty() || left.lists["org"] > 0 {
-                more = format!("{more} mesa vault read org:<path> reads a company note. {ABOUT}");
+                // Also said where the person has nothing of their own for the project.
+                let left = match left.lists["org"] {
+                    0 => String::new(),
+                    n => format!(
+                        ", and mesa vault search finds the {} left out",
+                        crate::impact::report::counted(n, "company note")
+                    ),
+                };
+                more = format!(
+                    "{more} mesa vault read org:<path> reads a company note{left}. {ABOUT}"
+                );
             }
             if let Some(why) = &shelf.problem {
                 more = format!("{more} {}.", clip(why, CHARS_LINE));

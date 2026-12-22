@@ -45,14 +45,8 @@ fn own(call: &Call, path: &str) -> Result<String, Failure> {
 /// A name for the branch and the title: the file's, in plain letters.
 fn slug(path: &str) -> String {
     let name = path.rsplit('/').next().unwrap_or(path);
-    let name = name.trim_end_matches(".md").to_lowercase();
-    let words = name.split(|c: char| !c.is_ascii_alphanumeric());
-    let words: Vec<&str> = words.filter(|w| !w.is_empty()).collect();
-    match words.join("-").get(..60).map(str::to_owned) {
-        Some(cut) => cut.trim_end_matches('-').to_owned(),
-        None if words.is_empty() => "note".into(),
-        None => words.join("-"),
-    }
+    let slug = crate::shared::slug::truncated(name.trim_end_matches(".md"), 60);
+    if slug.is_empty() { "note".into() } else { slug }
 }
 
 fn drafted(call: &Call, repo: &Repo, main: &str) -> Result<Draft, Failure> {

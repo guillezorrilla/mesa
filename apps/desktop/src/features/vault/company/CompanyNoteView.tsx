@@ -5,11 +5,15 @@ import { Button } from '@/components/ui/button';
 import { useOptional } from '@/lib/useCommand';
 import { NoteMarkdown } from '../NoteMarkdown';
 import { useVaultRefresh } from '../useVaultLook';
-import { plainPath } from './companyPath';
+import { noteName, plainPath } from './companyPath';
 import { ProposeNoteDialog } from './ProposeNoteDialog';
 
 const day = (at: string) =>
-  new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+  new Date(at).toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: new Date(at).getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  });
 
 /** One company note: whose it is, who changed it last, and its text, which only a proposal changes. */
 export function CompanyNoteView(props: {
@@ -31,9 +35,7 @@ export function CompanyNoteView(props: {
         <div className="space-y-5">
           <header className="flex items-start justify-between gap-4">
             <div className="min-w-0 space-y-1">
-              <h3 className="break-words font-semibold text-lg">
-                {plainPath(path).split('/').at(-1)?.replace(/\.md$/, '')}
-              </h3>
+              <h3 className="break-words font-semibold text-lg">{noteName(path)}</h3>
               <Muted size="xs">
                 From {note.company}. You and your agents can read it.
                 {note.changed && ` Last changed ${day(note.changed.at)} by ${note.changed.by}.`}
