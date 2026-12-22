@@ -1,4 +1,5 @@
 import type {
+  ShareAudience,
   ShareBucket,
   ShareBucketName,
   ShareConnected,
@@ -19,6 +20,8 @@ export type ShareChoice = {
   diff: boolean;
   /** Where it goes; the profile's choice without it. */
   store?: 'mesa' | 'own';
+  /** Who can open it; the company where this Mac has its key, without it. */
+  audience?: ShareAudience;
   days?: number;
 };
 /** What a person chose for their bucket; the CLI fills in what is left out. */
@@ -35,10 +38,11 @@ export type BucketChoice = {
 };
 type Shared = Recorded<{ id: string; url: string; expiresAt: string }>;
 
-const choice = ({ session, last, diff, store, days }: ShareChoice) => [
+const choice = ({ session, last, diff, store, audience, days }: ShareChoice) => [
   ...(last ? [`--last=${last}`] : []),
   ...(diff ? [] : ['--no-diff']),
   ...(store ? [`--store=${store}`] : []),
+  ...(audience ? [`--audience=${audience}`] : []),
   ...(days ? [`--expires=${days}`] : []),
   '--',
   session,

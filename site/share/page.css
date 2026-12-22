@@ -130,6 +130,9 @@ select {
   text-align: center;
   color: var(--quiet);
 }
+.notice .btn {
+  margin-top: 28px;
+}
 .notice h1 {
   margin-bottom: 12px;
   color: var(--text);

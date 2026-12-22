@@ -5966,6 +5966,10 @@
           "type": "string",
           "description": "mesa for Mesa's store, or own for your bucket (default: the profile's choice)"
         },
+        "audience": {
+          "type": "string",
+          "description": "company for the people of your company alone, or link for anyone with the link (default: company where this Mac has a company key)"
+        },
         "yes": {
           "type": "boolean",
           "description": "Send it without asking"
