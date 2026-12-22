@@ -29,8 +29,11 @@ function when(from, to) {
   return `${began} to ${sameDay ? '' : `${day.format(end)}, `}${time.format(end)}`;
 }
 
-function shut(title, detail) {
+/** `app`: the link the Mesa app may open where this page cannot. */
+function shut(title, detail, app) {
+  const open = { type: 'button', class: 'btn accent', on: { click: () => hand(app) } };
   const said = [el('h1', {}, title), el('p', {}, detail)];
+  if (app && onMac()) said.push(el('button', open, 'Open in Mesa'));
   page.replaceChildren(el('main', { class: 'notice', role: 'alert' }, said));
 }
 
@@ -175,7 +178,7 @@ async function start() {
         'This page could not show the session',
         'Reload the page, or open the link in Mesa.',
       );
-    shut(why.message, why.detail);
+    shut(why.message, why.detail, why.app ? share.app : undefined);
     if (why.app) offer();
   }
 }

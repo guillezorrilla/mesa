@@ -203,11 +203,8 @@ fn no_flag_or_project_chooses_another_store() {
     );
     let pinned = s3.say(&live, &["share", ID, "--yes"], "");
     assert_eq!(key(&pinned), "sharing.store");
-    // Nobody can seal a share for the company alone yet, so none goes to everyone instead.
     let keys = json!([format!("{}=", "A".repeat(43))]);
     live.managed(json!({"sharing": {"audience": "company", "companyKeys": keys}}));
-    let said = s3.say(&live, &["share", ID, "--yes", "--store", "mesa"], "");
-    assert_eq!(key(&said), "sharing.audience");
     assert!(s3.state.lock().unwrap().heard.is_empty());
     let config = live.json(&["config", "--json"], &[]);
     assert!(

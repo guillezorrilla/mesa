@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use super::audience::{self, Audience};
 use super::bundle::{self, Made, Parts};
 use super::seal::{self, Key, SEALED_MAX};
 use crate::cli::dispatch::Call;
@@ -17,6 +18,8 @@ use crate::receipts::write::Action;
 pub(super) struct Sealed {
     made: Made,
     pub bytes: Vec<u8>,
+    /// Who can open it: `link` or `company`.
+    audience: &'static str,
 }
 
 impl Sealed {
@@ -62,7 +65,8 @@ impl Sealed {
             "repository": self.made.bundle["repository"], "bytes": self.bytes.len(),
             "turns": self.turns(), "allTurns": self.made.all_turns,
             "steps": bundle::steps(&self.made.bundle), "files": self.files(),
-            "added": added, "removed": removed, "replaced": self.made.replaced});
+            "added": added, "removed": removed, "replaced": self.made.replaced,
+            "audience": self.audience});
         if let Some(warning) = &self.made.warning {
             data["withoutDiff"] = json!(warning);
         }
@@ -86,7 +90,7 @@ pub(super) fn parts(call: &Call) -> Result<Parts, Failure> {
 /// Refuses to share a session when the profile or one of its projects says not to; else the project
 /// that shares to the person's own store alone, if one does.
 pub(super) fn switched_on(call: &Call, id: &str) -> Result<Option<String>, Failure> {
-    super::company::may_share()?;
+    crate::profile::managed::rules::on("sharing.enabled")?;
     let config = crate::profile::config::opened(call)?;
     if config["sharing"]["enabled"] == false {
         let message =
@@ -124,12 +128,17 @@ pub(super) fn switched_on(call: &Call, id: &str) -> Result<Option<String>, Failu
     Ok(pinned)
 }
 
-/// Session `id` without what `parts` leaves out, sealed with `key`.
-pub(super) fn sealed(call: &Call, id: &str, key: &Key, parts: &Parts) -> Result<Sealed, ExitCode> {
+/// Session `id` without what `parts` leaves out, sealed with `key` for its `audience`.
+pub(super) fn sealed(
+    call: &Call,
+    id: &str,
+    (key, audience): (&Key, &Audience),
+    parts: &Parts,
+) -> Result<Sealed, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
     let made = bundle::make(call, id, parts)?;
     let plain = made.bundle.to_string();
-    let bytes = seal::seal(key, plain.as_bytes()).map_err(refuse)?;
+    let bytes = audience.seal(key, plain.as_bytes()).map_err(refuse)?;
     if bytes.len() > SEALED_MAX || plain.len() > seal::UNPACKED_MAX {
         let message = format!(
             "this share is {} bytes sealed and {} unpacked, over the {SEALED_MAX} and {} a share may have: leave the diff out with --no-diff, or older turns with --last <turns>",
@@ -141,7 +150,12 @@ pub(super) fn sealed(call: &Call, id: &str, key: &Key, parts: &Parts) -> Result<
             "allTurns": made.all_turns});
         return Err(refuse(Failure::usage(message).with(details)));
     }
-    Ok(Sealed { made, bytes })
+    let audience = audience.name();
+    Ok(Sealed {
+        made,
+        bytes,
+        audience,
+    })
 }
 
 /// Session `id`'s project, none for a General one.
@@ -155,7 +169,8 @@ pub(super) fn project(sessions: &Path, id: &str) -> Option<String> {
 /// link or key.
 pub(super) fn tell(call: &Call, action: &'static str, session: &str, own: bool, share: &Value) {
     let sessions = crate::profile::context::path_of(call, "sessions");
-    let mut data = json!({"store": if own { "own" } else { "mesa" }, "audience": "link"});
+    let mut data = json!({"store": if own { "own" } else { "mesa" },
+        "audience": audience::name_of(share)});
     for key in ["turns", "files", "bytes", "expiresAt"] {
         if !share[key].is_null() {
             data[key] = share[key].clone();
@@ -189,7 +204,8 @@ pub(super) fn receipt(
         session: Some(id.to_owned()),
         inputs: json!({"diff": !sealed.made.bundle["diff"].is_null(), "older": sealed.made.bundle["older"]}),
         outputs: json!({"to": to, "turns": sealed.turns(), "files": sealed.files(),
-            "bytes": sealed.bytes.len(), "replaced": sealed.made.replaced}),
+            "bytes": sealed.bytes.len(), "replaced": sealed.made.replaced,
+            "audience": sealed.audience}),
         ..Action::default()
     }
 }

@@ -106,6 +106,7 @@ pub fn step(args: &[String]) -> Step {
     }
     let command = table.find(words);
     let flags = command.and_then(|c| c.get("flags"));
+    let args = &shares_last(command, args);
     let values = match args::parse(
         args,
         &|name| global(name).or_else(|| takes_string(flags, name)),
@@ -174,6 +175,23 @@ pub fn step(args: &[String]) -> Step {
         return Step::Answered(code);
     }
     Step::Run(call)
+}
+
+/// `args` of a command on a share of this Mac, an id that starts with a dash after a `--`: one in 64
+/// does, and no option looks like one.
+fn shares_last(command: Option<&Value>, args: &[String]) -> Vec<String> {
+    let takes_id =
+        command.is_some_and(|c| c["name"] == "share remove" || c["name"] == "share link");
+    let is_id = |arg: &String| arg.starts_with('-') && crate::sessions::share::link::is_id(arg);
+    if !takes_id || args.iter().any(|arg| arg == "--") {
+        return args.to_vec();
+    }
+    let (ids, mut rest): (Vec<_>, Vec<_>) = args.iter().cloned().partition(is_id);
+    if !ids.is_empty() {
+        rest.push("--".to_owned());
+        rest.extend(ids);
+    }
+    rest
 }
 
 /// cli-help's text, said; its error is a table it cannot read, an internal one.
