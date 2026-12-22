@@ -69,6 +69,8 @@ pub struct Runner {
     pid: Option<u32>,
     /// Reaped: its pid may name another process now.
     ended: std::sync::atomic::AtomicBool,
+    /// Mesa stops it: how it ends is not for the chat.
+    stopping: std::sync::atomic::AtomicBool,
 }
 
 /// A parser's field, none when it is JS `undefined` or missing.
@@ -155,6 +157,7 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         child: Mutex::new(child),
         pid,
         ended: std::sync::atomic::AtomicBool::new(false),
+        stopping: std::sync::atomic::AtomicBool::new(false),
     });
     if let Some(c) = &runner.codex {
         let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
@@ -368,10 +371,7 @@ impl Runner {
 
     /// Ends the process (SIGTERM, as `child.kill()`).
     pub fn stop(&self) {
-        self.acp(|acp| {
-            acp.stopping();
-            Vec::new()
-        });
+        self.stopping.store(true, Ordering::SeqCst);
         if let Some(pid) = self.pid.filter(|_| !self.ended.load(Ordering::SeqCst)) {
             crate::shared::process::terminate(pid);
         }
@@ -411,12 +411,14 @@ impl Runner {
                     }
                 }
             }
-            let mut unopened = Vec::new();
-            runner.acp(|acp| {
-                unopened = acp.ended();
-                Vec::new()
-            });
-            runner.tell(&unopened, &mut on_line);
+            if !runner.stopping.load(Ordering::SeqCst) {
+                let mut unopened = Vec::new();
+                runner.acp(|acp| {
+                    unopened = acp.ended();
+                    Vec::new()
+                });
+                runner.tell(&unopened, &mut on_line);
+            }
             let mut child = runner.child.lock().unwrap_or_else(|e| e.into_inner());
             *runner.stdin.lock().unwrap_or_else(|e| e.into_inner()) = None;
             let code = child.as_mut()?.wait().ok()?.code();

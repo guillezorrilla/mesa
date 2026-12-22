@@ -51,8 +51,6 @@ pub struct Acp {
     running: bool,
     /// The turn was cancelled: what it still asks is too.
     cancelling: bool,
-    /// Nothing more is to be said of how it ends: it was refused, or Mesa stops it.
-    over: bool,
     waiting: VecDeque<String>,
     /// The permission requests not answered yet, by the id Mesa gives them: theirs, and the option
     /// that allows and the one that denies.
@@ -185,17 +183,12 @@ impl Acp {
         send
     }
 
-    /// Mesa stops it: how it ends is not for the chat.
-    pub fn stopping(&mut self) {
-        self.over = true;
-    }
-
-    /// Its process ended: what the chat shows when it never had a session, as an older Antigravity
+    /// Its process ended by itself: what the chat shows when it never had a session, as an older Antigravity
     /// has no `agy acp`.
     pub fn ended(&self) -> Vec<Value> {
-        match self.over || self.session.is_some() {
-            true => Vec::new(),
-            false => did_not_start("Chat needs Antigravity CLI 1.6 or later."),
+        match self.session {
+            Some(_) => Vec::new(),
+            None => did_not_start("Chat needs Antigravity CLI 1.6 or later."),
         }
     }
 
@@ -306,14 +299,11 @@ impl Acp {
         let (result, error) = (&line["result"], &line["error"]);
         let refused = !error.is_null();
         match asked {
-            Asked::Initialize | Asked::Session if refused => {
-                self.over = true;
-                Said {
-                    events: did_not_start(&reason(error)),
-                    failed: true,
-                    ..Said::default()
-                }
-            }
+            Asked::Initialize | Asked::Session if refused => Said {
+                events: did_not_start(&reason(error)),
+                failed: true,
+                ..Said::default()
+            },
             Asked::Initialize => {
                 let mut params = json!({"cwd": self.start.cwd, "mcpServers": []});
                 let method = match &self.start.resume {
@@ -732,11 +722,8 @@ mod tests {
         let said = acp
             .read(&json!({"id": first["id"], "error": {"message": "Sign in first"}}).to_string());
         assert!(said.failed && said.events[0].to_string().contains("Sign in first"));
-        assert!(acp.ended().is_empty());
         let mut old = Acp::new(Start::default());
         old.open();
         assert!(old.ended()[0].to_string().contains("CLI 1.6 or later"));
-        old.stopping();
-        assert!(old.ended().is_empty());
     }
 }

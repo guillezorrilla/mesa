@@ -177,10 +177,7 @@ fn switch(
             true
         })
     };
-    // The mode of an Antigravity chat, which its own terminal would not start in.
-    let mode = (agent == "antigravity" && view == "structured")
-        .then(|| crate::sessions::host::controls::mode_now(call, &id))
-        .flatten();
+    let mode = crate::sessions::host::controls::mode_kept(call, &found);
     // Set once the old process is gone: a failure after it leaves the session exited, not idle.
     let gone = Cell::new(false);
     let started = (|| -> Result<Option<String>, Failure> {

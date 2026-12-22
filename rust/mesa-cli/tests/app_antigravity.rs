@@ -42,7 +42,7 @@ while IFS= read -r line; do
       turn=$id
       hook PreInvocation Count >> "$HOME/told-$MESA_SESSION_ID"
       case "$line" in
-        *touch*) echo '{"jsonrpc":"2.0","id":"ask-1","method":"session/request_permission","params":{"toolCall":{"toolCallId":"t1","name":"run_command","rawInput":{"CommandLine":"touch tide.txt"}},"options":[{"optionId":"yes","kind":"allow_once"},{"optionId":"no","kind":"reject_once"}]}}' ;;
+        *touch*) echo '{"jsonrpc":"2.0","id":"ask-1","method":"session/request_permission","params":{"toolCall":{"toolCallId":"t1","name":"run_command","rawInput":{"CommandLine":"touch tide.txt","BypassSandbox":true}},"options":[{"optionId":"yes","kind":"allow_once"},{"optionId":"no","kind":"reject_once"}]}}' ;;
         *wait*) say 'Waiting' ;;
         *) say 'Counted 3 boats'; end end_turn ;;
       esac ;;
@@ -100,7 +100,10 @@ fn a_structured_session_chats_asks_and_is_interrupted() {
     let asked = until(&live, &["prompt", &id], |p| {
         p.to_string().contains("touch tide.txt")
     });
-    assert!(asked.to_string().contains("touch tide.txt"), "{asked}");
+    assert_eq!(
+        asked["summary"], "touch tide.txt (outside its sandbox)",
+        "{asked}"
+    );
     mesa(&live, &["answer", &id, "allow"], &[]);
     chat_says(&live, &id, "Touched it");
 
@@ -165,6 +168,23 @@ fn its_mode_and_effort_stay_its_own_when_it_starts_again() {
     let kept = record(&live, &id);
     assert_eq!(kept["agentMode"], "accept-edits", "{kept}");
     assert_eq!(kept["effort"], "low", "{kept}");
+}
+
+#[test]
+fn a_chat_that_asks_hands_off_to_a_terminal_that_asks() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    live.write("note.md", "Three boats so far.");
+    let note = live.home.join("note.md").display().to_string();
+    let handed = mesa(&live, &["handoff", &id, "--note", &note], &[]);
+    let next = handed["to"].as_str().unwrap();
+    let argv = once(&live, &format!("argv-{next}"), "note");
+    assert!(argv.contains("request-review"), "{argv}");
+    assert_eq!(record(&live, next)["agentMode"], "default");
 }
 
 #[test]

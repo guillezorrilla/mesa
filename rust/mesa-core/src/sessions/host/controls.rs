@@ -461,9 +461,18 @@ fn session_controls(call: &Call, id: &str) -> Result<Map<String, Value>, Failure
     read_controls(&r, &lines, launched.as_deref())
 }
 
-/// The mode Antigravity session `id` is in, for its next start; none while it skips its checks.
-pub(crate) fn mode_now(call: &Call, id: &str) -> Option<String> {
-    let controls = session_controls(call, id).ok()?;
+/// The mode the Antigravity session of `record` starts in next (`agentMode`): its Chat's now, which
+/// its own terminal would not start in, else the one it had; none for another agent's, or while it
+/// skips its checks.
+pub(crate) fn mode_kept(call: &Call, record: &Map<String, Value>) -> Option<String> {
+    let text = |key: &str| record.get(key).and_then(Value::as_str).map(str::to_owned);
+    if text("agent")? != "antigravity" {
+        return None;
+    }
+    if text("view").as_deref() != Some("structured") {
+        return text("agentMode");
+    }
+    let controls = session_controls(call, &text("id")?).ok()?;
     let mode = controls.get("mode")?.as_str()?;
     ANTIGRAVITY_MODES.contains(&mode).then(|| mode.to_owned())
 }
