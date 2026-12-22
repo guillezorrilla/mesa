@@ -108,7 +108,10 @@ export function SharedSessionDialog(props: {
           projects={props.projects}
           value={project ?? ''}
           disabled={starting}
-          onChange={(event) => setPicked(event.target.value)}
+          onChange={(event) => {
+            setPicked(event.target.value);
+            setRefused(undefined);
+          }}
         />
         {other && (
           <Label className="items-start font-normal">
