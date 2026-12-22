@@ -839,14 +839,18 @@ fn a_general_bot_that_asks_reads_every_project_and_edits_none() {
 fn a_bot_that_only_reads_is_refused_the_rest_and_asks_nobody() {
     let live = with_claude();
     let reef = outside(&live, "tide-reef");
-    set(&live, &["project", "", "permissionMode", "read"]);
+    set(&live, &["project", "", "permissionMode", "edits"]);
+    let widens = ["permissionMode", "read", "--check"];
+    assert_eq!(set(&live, &widens)["widens"], json!(["permissionMode"]));
+    set(&live, &["project", "", "permissionMode", "read", "--widen"]);
     let (id, _) = chat(&live);
     let words = argv(&live, &id);
     for has in [
         "--permission-mode\ndontAsk\n",
         "--disallowedTools=Edit,Write,NotebookEdit,",
         "Bash(mesa slack reply:*)",
-        "|mcp__.*",
+        "|WebFetch|WebSearch|mcp__.*",
+        "Read(//**/.env*)",
         &format!("--add-dir={reef}\n"),
     ] {
         assert!(words.contains(has), "{has}: {words}");
@@ -872,6 +876,12 @@ fn a_bot_that_only_reads_is_refused_the_rest_and_asks_nobody() {
         ("Bash", json!({"command": "git checkout ."})),
         ("Bash", json!({"command": "find . -name '*.md' -delete"})),
         ("Bash", json!({"command": "codex exec 'write a file'"})),
+        (
+            "Bash",
+            json!({"command": "mesa worker lantern-cove 'count the boats'"}),
+        ),
+        ("Bash", json!({"command": "mesa usage reset --yes"})),
+        ("WebFetch", json!({"url": "https://example.com"})),
         ("Write", json!({"file_path": scratch})),
         ("mcp__tides__post", json!({"text": "hi"})),
     ] {

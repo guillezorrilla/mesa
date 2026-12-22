@@ -34,9 +34,9 @@ pub(crate) fn hooks(record: &Map<String, Value>, me: &[String]) -> Option<Value>
     if !plan && mode.is_none_or(|m| *m == crate::agents::permission_modes::SHARED) {
         return None;
     }
-    // Whatever the person's own settings allow, a bot that only reads gets no tool of an MCP server.
+    // Whatever the person's own settings allow, a bot that only reads goes nowhere else.
     let matcher = match mode.is_some_and(|m| m == READ) {
-        true => format!("{TOOLS}|mcp__.*"),
+        true => format!("{TOOLS}|WebFetch|WebSearch|mcp__.*"),
         false => TOOLS.to_owned(),
     };
     let command = format!(
@@ -186,13 +186,16 @@ pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
         .unwrap_or_default();
     let input = &payload["tool_input"];
     let command = input["command"].as_str();
-    if command.is_some_and(reads::only) {
-        return allowed();
-    }
     let crew = Crew::load(call);
     let record = crew.as_ref().ok().and_then(|crew| crew.record(&id));
     if record.is_some_and(|r| r["permissionMode"] == READ) {
-        return usage_error(call.json, ONLY_READS);
+        return match command.is_some_and(reads::only_unasked) {
+            true => allowed(),
+            false => usage_error(call.json, ONLY_READS),
+        };
+    }
+    if command.is_some_and(reads::only) {
+        return allowed();
     }
     let scratch_file = match command {
         Some(_) => false,

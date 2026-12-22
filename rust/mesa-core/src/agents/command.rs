@@ -149,19 +149,34 @@ pub fn claude_allow(launch: &Launch) -> String {
     if launch.defaults["claude"]["permissionMode"].is_null() {
         return claude_mesa_allow();
     }
-    // The vault is what other sessions trust, so a bot that only reads does not write to it.
-    let kept = session_commands().filter(|c| !only_reads(launch) || *c != "mesa vault save");
-    let mut all = allow(kept.chain(BOT_COMMANDS));
-    if only_reads(launch) {
-        all.extend(allow(READ_COMMANDS.into_iter()));
-    }
+    let mut all = match only_reads(launch) {
+        true => allow(read_commands()),
+        false => allow(session_commands().chain(BOT_COMMANDS)),
+    };
     all.extend(BOT_READS.map(|c| format!("Bash({c})")));
     all.extend(SEARCH_TOOLS.map(str::to_owned));
     format!("--allowedTools={}", all.join(","))
 }
 
-fn only_reads(launch: &Launch) -> bool {
+pub(crate) fn only_reads(launch: &Launch) -> bool {
     launch.defaults["mode"] == crate::agents::permission_modes::READ
+}
+
+/// The Mesa commands of a bot that only reads: not one that starts a session, whose project's setup
+/// runs, nor one that writes to the vault, which other sessions trust.
+fn read_commands() -> impl Iterator<Item = &'static str> {
+    let all = session_commands().chain(BOT_COMMANDS).chain(READ_COMMANDS);
+    all.filter(|c| !["mesa worker", "mesa vault save"].contains(c))
+}
+
+/// Whether a bot that only reads may run the Mesa command `words`.
+pub(crate) fn mesa_reads(words: &str) -> bool {
+    let is = |c: &str| {
+        words
+            .strip_prefix(c)
+            .is_some_and(|w| w.is_empty() || w.starts_with(' '))
+    };
+    BOT_READS.contains(&words) || read_commands().any(is)
 }
 
 /// `CLAUDE_MESA_TOOLS`: Claude Code's allow rule for each Mesa command of a headless run.
@@ -554,17 +569,14 @@ fn disallowed_tools(launch: &Launch, disallowed: &[String]) -> Option<String> {
     if only_reads(launch) {
         rules.extend(EDIT_TOOLS.map(str::to_owned));
     }
-    rules.extend(
-        launch
-            .reads
-            .map(crate::bots::reads::denied)
-            .unwrap_or_default(),
-    );
+    // Secrets are closed to one that only reads, whatever folders it has.
+    let folders = launch.reads.or(only_reads(launch).then_some(&[]));
+    rules.extend(folders.map(crate::bots::reads::denied).unwrap_or_default());
     (!rules.is_empty()).then(|| format!("--disallowedTools={}", rules.join(",")))
 }
 
 /// agents.ts `claudeDeny`: the deny rules as one shell word, none without any.
-fn claude_deny(launch: &Launch, disallowed: &[String]) -> String {
+pub(crate) fn claude_deny(launch: &Launch, disallowed: &[String]) -> String {
     disallowed_tools(launch, disallowed)
         .map_or(String::new(), |rules| format!(" {}", shell_word(&rules)))
 }
@@ -781,7 +793,17 @@ mod tests {
         assert!(claude_allow(&read).contains("Bash(mesa slack reply:*)"));
         assert!(!claude_allow(&read).contains("mesa vault save"));
         let denied = disallowed_tools(&read, &[]).unwrap();
-        assert_eq!(denied, "--disallowedTools=Edit,Write,NotebookEdit");
+        assert!(denied.starts_with("--disallowedTools=Edit,Write,NotebookEdit,Read(//**/.env*)"));
+        assert!(!claude_allow(&read).contains("mesa worker"));
+        assert!(mesa_reads("mesa usage --json") && mesa_reads("mesa slack reply a1 hi"));
+        for no in [
+            "mesa usage reset",
+            "mesa worker cove x",
+            "mesa showing",
+            "mesa vault save note",
+        ] {
+            assert!(!mesa_reads(no), "{no}");
+        }
         assert_eq!(claude_allow(&launch(&profile)), claude_mesa_allow());
         let shared = crate::agents::permission_modes::session_defaults(&profile, Some("shared"));
         let flag = claude_allow(&launch(&shared));
