@@ -83,7 +83,7 @@ pub(crate) fn session_commands() -> impl Iterator<Item = &'static str> {
 /// What a bot's Home and its workers run unasked besides, so a bot that asks first does not ask before
 /// its own work: Mesa's coordination and reads, each with its own guards, and shell commands that
 /// only read. Nothing here writes outside Mesa.
-const BOT_COMMANDS: [&str; 14] = [
+const BOT_COMMANDS: [&str; 20] = [
     "mesa worker",
     "mesa reports",
     "mesa show",
@@ -96,9 +96,29 @@ const BOT_COMMANDS: [&str; 14] = [
     "mesa bots reading",
     "mesa prs show",
     "mesa prs diff",
+    "mesa git status",
+    "mesa git diff",
+    "mesa git graph",
+    "mesa git compare",
+    "mesa git branches",
+    "mesa search",
     "pwd",
     "git status",
 ];
+
+/// Reads a bot's sessions run unasked as written only: their subcommands write.
+const BOT_READS: [&str; 6] = [
+    "mesa projects",
+    "mesa projects --json",
+    "mesa sessions",
+    "mesa sessions --json",
+    "mesa usage",
+    "mesa usage --json",
+];
+
+/// Claude Code leaves these tools out unless a rule names them. Named for a folder they are there and
+/// allow no more than its own folders do; a bare `Grep` would search the whole disk unasked.
+const SEARCH_TOOLS: [&str; 2] = ["Grep(./**)", "Glob(./**)"];
 
 /// `CLAUDE_MESA_ALLOW`: one argv word, `--allowedTools=Bash(<command>:*),...`.
 pub fn claude_mesa_allow() -> String {
@@ -121,7 +141,9 @@ pub fn claude_allow(launch: &Launch) -> String {
     if launch.defaults["claude"]["permissionMode"].is_null() {
         return claude_mesa_allow();
     }
-    let all = allow(session_commands().chain(BOT_COMMANDS));
+    let mut all = allow(session_commands().chain(BOT_COMMANDS));
+    all.extend(BOT_READS.map(|c| format!("Bash({c})")));
+    all.extend(SEARCH_TOOLS.map(str::to_owned));
     format!("--allowedTools={}", all.join(","))
 }
 
@@ -153,6 +175,8 @@ pub struct Launch<'a> {
     pub defaults: &'a Value,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
+    /// The folders a bot's Home that asks reads besides its own (bots/reads.rs); Claude Code's only.
+    pub reads: Option<&'a [String]>,
 }
 
 /// `codexSandbox`: workspace-write for extra folders unless danger-full-access is configured, or the
@@ -267,6 +291,7 @@ pub fn dangerous_flags(agent: &str, defaults: &Value, mode: Option<&str>) -> Vec
         defaults,
         model: None,
         effort: None,
+        reads: None,
     };
     launch_flags(agent, &launch, mode, &[])
         .into_iter()
@@ -407,11 +432,10 @@ pub fn host_args(
         args.extend(["--permission-mode".to_owned(), "plan".to_owned()]);
     }
     args.extend(launch_flags(agent, launch, mode, &[]));
-    if !disallowed.is_empty() {
-        args.push(format!("--disallowedTools={}", disallowed.join(",")));
-    }
+    args.extend(disallowed_tools(launch, disallowed));
     args.push(claude_allow(launch));
     args.extend(add_dir_args(agent, dirs));
+    args.extend(add_dir_args(agent, launch.reads.unwrap_or_default()));
     args
 }
 
@@ -470,9 +494,9 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
                 .map_or(String::new(), |g| format!(" --{}", goal_word(Some(g))))
         ),
         _ => {
-            let deny = claude_deny(s.disallowed);
+            let deny = claude_deny(launch, s.disallowed);
             format!(
-                "claude --session-id {}{}{}{deny} {}{}{}",
+                "claude --session-id {}{}{}{deny} {}{}{}{}",
                 s.agent_session_id?,
                 if s.mode.is_some() {
                     " --permission-mode plan"
@@ -482,6 +506,7 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
                 flags(s.mode),
                 shell_word(&claude_allow(launch)),
                 add_dirs(agent, s.dirs),
+                add_dirs(agent, launch.reads.unwrap_or_default()),
                 // Never a flag: it would get round what the settings and the company allow.
                 match s.goal {
                     Some(goal) if goal.starts_with('-') => format!(" --{}", goal_word(s.goal)),
@@ -505,15 +530,23 @@ pub struct Resume<'a> {
     pub disallowed: &'a [String],
 }
 
+/// The deny rules `disallowed` and those of the folders a Home reads, as one argument; none
+/// without any.
+fn disallowed_tools(launch: &Launch, disallowed: &[String]) -> Option<String> {
+    let mut rules = disallowed.to_vec();
+    rules.extend(
+        launch
+            .reads
+            .map(crate::bots::reads::denied)
+            .unwrap_or_default(),
+    );
+    (!rules.is_empty()).then(|| format!("--disallowedTools={}", rules.join(",")))
+}
+
 /// agents.ts `claudeDeny`: the deny rules as one shell word, none without any.
-fn claude_deny(disallowed: &[String]) -> String {
-    if disallowed.is_empty() {
-        return String::new();
-    }
-    format!(
-        " {}",
-        shell_word(&format!("--disallowedTools={}", disallowed.join(",")))
-    )
+fn claude_deny(launch: &Launch, disallowed: &[String]) -> String {
+    disallowed_tools(launch, disallowed)
+        .map_or(String::new(), |rules| format!(" {}", shell_word(&rules)))
 }
 
 /// The adapters' `resume`: the command that reopens conversation `r`;
@@ -544,13 +577,14 @@ pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String
             add_dirs(agent, r.dirs)
         ),
         _ => format!(
-            "claude --resume {}{}{}{} {}{}",
+            "claude --resume {}{}{}{} {}{}{}",
             r.conversation,
             plan(" --permission-mode plan"),
             flag_words(agent, launch, r.mode, &[]),
-            claude_deny(r.disallowed),
+            claude_deny(launch, r.disallowed),
             shell_word(&claude_allow(launch)),
-            add_dirs(agent, r.dirs)
+            add_dirs(agent, r.dirs),
+            add_dirs(agent, launch.reads.unwrap_or_default())
         ),
     })
 }
@@ -640,6 +674,7 @@ mod tests {
             defaults: &defaults,
             model: Some("opus"),
             effort: None,
+            reads: None,
         };
         let s = Start {
             id: "x",
@@ -687,6 +722,7 @@ mod tests {
             defaults,
             model: None,
             effort: None,
+            reads: None,
         };
         let bot = crate::agents::permission_modes::session_defaults(&profile, Some("ask"));
         let flag = claude_allow(&launch(&bot));
@@ -712,6 +748,12 @@ mod tests {
         ] {
             assert!(!flag.contains(&format!("Bash({asks}:*)")), "{asks}");
         }
+        // Their subcommands write, so only the listing itself is allowed.
+        for exact in ["mesa projects", "mesa sessions", "mesa usage"] {
+            assert!(flag.contains(&format!("Bash({exact} --json)")), "{exact}");
+            assert!(!flag.contains(&format!("Bash({exact}:*)")), "{exact}");
+        }
+        assert!(flag.contains(",Grep(./**),Glob(./**)"), "{flag}");
         assert_eq!(claude_allow(&launch(&profile)), claude_mesa_allow());
         let shared = crate::agents::permission_modes::session_defaults(&profile, Some("shared"));
         let flag = claude_allow(&launch(&shared));
@@ -719,6 +761,38 @@ mod tests {
         for asks in ["mesa vault save", "mesa worker", "mesa send", "mesa open"] {
             assert!(!flag.contains(asks), "{asks}");
         }
+    }
+
+    #[test]
+    fn a_home_reads_its_folders_and_edits_none_of_them() {
+        let bot = crate::agents::permission_modes::session_defaults(&json!({}), Some("ask"));
+        let folders = ["/srv/reef".to_owned()];
+        let launch = Launch {
+            defaults: &bot,
+            model: None,
+            effort: None,
+            reads: Some(&folders),
+        };
+        let resume = Resume {
+            id: "x",
+            logs: "/nowhere",
+            conversation: "u",
+            folder: "/srv",
+            mode: None,
+            dirs: &[],
+            disallowed: &[],
+        };
+        let hosted = host_args("claude", &launch, None, &[], &[]).join(" ");
+        let resumed = resume_command("claude", &launch, &resume).unwrap();
+        for line in [hosted, resumed] {
+            assert!(line.contains("--add-dir=/srv/reef"), "{line}");
+            assert!(line.contains("Read(//**/.env*)"), "{line}");
+            assert!(line.contains("Edit(//srv/reef/**)"), "{line}");
+        }
+        // Codex reads every folder in its sandbox, and an extra one is one it may write.
+        let codex = resume_command("codex", &launch, &resume).unwrap();
+        assert!(codex.contains("--sandbox=read-only"), "{codex}");
+        assert!(!codex.contains("--add-dir"), "{codex}");
     }
 
     #[test]

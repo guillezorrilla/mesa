@@ -293,6 +293,7 @@ fn start_in_place(
         None => None,
     };
     let codex_untrusted = crate::sessions::start::open::codex_untrusted(ctx, agent)?;
+    let reads = crate::bots::reads::of(found);
     // Its own model and effort come again: they are the session's, not the conversation's.
     let launch = agents::Launch {
         defaults: &crate::agents::permission_modes::session_defaults(
@@ -301,6 +302,7 @@ fn start_in_place(
         ),
         model: text("model"),
         effort: text("effort"),
+        reads: reads.as_deref(),
     };
     let command = |r: &Map<String, Value>| {
         let resume = agents::Resume {

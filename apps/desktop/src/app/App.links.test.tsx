@@ -221,3 +221,41 @@ test('a share link shows the share and starts nothing, and no later link replace
   expect(reads()).toHaveLength(1);
   expect(toastTexts(byTestId).at(-1)).toContain('Close the share that is open');
 });
+
+test('a library invitation says whose it is and joins nothing, and no later link replaces it', async () => {
+  let opened: (urls: string[]) => void = () => {};
+  const { bridge, calls } = fakeBridge({
+    'library join': () =>
+      envelope({
+        joined: false,
+        name: 'Lantern Cove',
+        repository: 'github.com/lantern-cove/library',
+        way: 'pull-requests',
+        owner: null,
+        skills: [],
+        means: 'Whoever may merge there sends instructions to the agents on this Mac.',
+        from: 'cy',
+      }),
+  });
+  const byTestId = await renderWithMesa(
+    <App />,
+    bridge,
+    fakePlatform({
+      deepLinks: {
+        current: async () => [],
+        onOpen: async (listener) => {
+          opened = listener;
+          return () => {};
+        },
+      },
+    }),
+  );
+  await act(async () => opened(['mesa://library#first']));
+  await act(async () => opened(['mesa://library#second']));
+  await act(async () => opened(['mesa://library/other#third']));
+  expect(byTestId('library-join')[0]?.textContent).toContain('Join Lantern Cove?');
+  expect(calls.filter((args) => args[1] === 'library' && args[2] === 'join')).toEqual([
+    ['--json', 'library', 'join', '--', 'mesa://library#first'],
+  ]);
+  expect(toastTexts(byTestId).at(-1)).toContain('Close the invitation that is open');
+});

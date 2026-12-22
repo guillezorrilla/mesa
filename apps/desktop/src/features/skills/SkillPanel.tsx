@@ -30,9 +30,12 @@ export function SkillPanel(props: {
   notes?: ReactNode;
   onBack: () => void;
   onSaved: () => Promise<void>;
+  /** Saves a file into the person's own copy of a read-only skill; whether it was saved. */
+  onSaveCopy?: (file: string, text: string) => Promise<boolean>;
   onDirtyChange: (dirty: boolean) => void;
 }) {
-  const { row } = props;
+  const { row, onSaveCopy } = props;
+  const editable = row.writable || onSaveCopy !== undefined;
   const run = useRun();
   const { acting, act } = useAct();
   const [file, setFile] = useState('SKILL.md');
@@ -53,7 +56,11 @@ export function SkillPanel(props: {
   useEffect(() => void open('SKILL.md'), [row.id]);
   const save = () =>
     act(async () => {
-      if (!opened || !row.writable) return undefined;
+      if (!opened || !editable) return undefined;
+      if (onSaveCopy) {
+        if (await onSaveCopy(file, draft)) setOpened({ ...opened, text: draft });
+        return undefined;
+      }
       const result = await run('skills.write', {
         id: row.id,
         project: props.project,
@@ -88,7 +95,7 @@ export function SkillPanel(props: {
               Discard
             </Button>
           )}
-          {row.writable &&
+          {editable &&
             (editing ? (
               <>
                 <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
@@ -105,7 +112,7 @@ export function SkillPanel(props: {
                 disabled={!opened}
                 onClick={() => setEditing(true)}
               >
-                <Pencil aria-hidden /> {dirty ? 'Edit (unsaved)' : 'Edit'}
+                <Pencil aria-hidden /> {dirty ? 'Edit (unsaved)' : onSaveCopy ? 'Change' : 'Edit'}
               </Button>
             ))}
         </span>
@@ -143,7 +150,7 @@ export function SkillPanel(props: {
           <SkillChips row={row} />
           <div className="space-y-1 text-xs text-muted-foreground">
             <p className="break-all font-mono">{row.path}</p>
-            {row.readOnlyReason && <p>Read-only: {row.readOnlyReason}.</p>}
+            {row.readOnlyReason && !onSaveCopy && <p>Read-only: {row.readOnlyReason}.</p>}
             {props.notes}
           </div>
           <div className="border-t pt-5">
