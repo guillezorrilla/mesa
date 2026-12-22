@@ -3,7 +3,7 @@
 /** The site's address, and the one it had before, where the same pages still are. */
 const SITE = 'https://mesaai.dev';
 const BEFORE = 'https://mesa-hq.pages.dev';
-const STORE = 'https://mesa-broker.guillecoto94.workers.dev';
+const STORE = 'https://broker.mesaai.dev';
 const LONGEST = 2048;
 const SIGNED =
   /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(:[1-9]\d{0,4})?\/(?:[\w-][\w.-]*\/)+([\w-]{22})\?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=[\w%.-]+&X-Amz-Date=(\d{8}T\d{6}Z)&X-Amz-Expires=([1-9]\d{0,5})&X-Amz-SignedHeaders=host&X-Amz-Signature=[0-9a-f]{64}$/;
