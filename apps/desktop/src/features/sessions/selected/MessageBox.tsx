@@ -1,4 +1,5 @@
 import type { ManagedRow, SavedPrompt } from '@mesa/core';
+import { takesPrompt } from '@mesa/core/browser';
 import { X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { cn } from '@/lib/utils';
@@ -9,7 +10,8 @@ import type { SessionPrompt } from './useSessionPrompt';
 
 /**
  * The selected session's message box, opened from its Session actions: a prompt with a saved one
- * or an image, and the replies its phone queued. Closed, it keeps what was typed.
+ * or an image, and the replies its phone queued, which outlive the session. Closed, it keeps
+ * what was typed.
  */
 export function MessageBox(props: {
   row: ManagedRow;
@@ -20,9 +22,10 @@ export function MessageBox(props: {
   onClose: () => void;
 }) {
   const { row, prompt, insert } = props;
+  const title = takesPrompt(row) ? 'Send a message' : 'Messages';
   return (
     <section
-      aria-label="Send a message"
+      aria-label={title}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         // A saved prompts menu's Escape bubbles here through React's tree.
@@ -36,20 +39,22 @@ export function MessageBox(props: {
       )}
     >
       <header className="flex items-center justify-between">
-        <h3 className="font-medium text-sm">Send a message</h3>
+        <h3 className="font-medium text-sm">{title}</h3>
         <IconButton label="Close the message box" icon={X} onClick={props.onClose} />
       </header>
-      <PromptComposer
-        sessionId={row.id}
-        acting={props.acting}
-        image={prompt.image}
-        promptField={insert.promptField}
-        savedPrompts={props.savedPrompts}
-        onInsert={insert.insertPrompt}
-        onSend={(text, form, image) => prompt.send(row.id, text, form, false, image)}
-        onPickImage={() => prompt.pickImage(row.id)}
-        onClearImage={prompt.clearImage}
-      />
+      {takesPrompt(row) && (
+        <PromptComposer
+          sessionId={row.id}
+          acting={props.acting}
+          image={prompt.image}
+          promptField={insert.promptField}
+          savedPrompts={props.savedPrompts}
+          onInsert={insert.insertPrompt}
+          onSend={(text, form, image) => prompt.send(row.id, text, form, false, image)}
+          onPickImage={() => prompt.pickImage(row.id)}
+          onClearImage={prompt.clearImage}
+        />
+      )}
       <QueuedMessagesPanel sessionId={row.id} />
     </section>
   );

@@ -536,6 +536,34 @@ test("Remove, only once a session's agent exited, lists what goes and passes the
   expect(byTestId('selected-session')[0]?.textContent).toContain('bbbbbbbb');
 });
 
+test('a reply the phone queued is first in the actions, also once its session ended, and can be removed', async () => {
+  const reply = { id: 'm1', session: 'cccccccc', text: 'then the docs', at: 'x', from: 'phone' };
+  let held = [{ ...reply, error: 'the session is no longer on the board' }];
+  const { bridge, calls } = fakeBridge({
+    sessions: () => envelope([exited] satisfies TreeRow[]),
+    'queue list': () => envelope(held),
+    'queue remove': () => {
+      held = [];
+      return envelope({ id: 'm1', removed: true });
+    },
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await click(byTestId('search-trigger')[0]);
+  await searchFor('cccccccc');
+  await click(byTestId('palette-hit').find((hit) => hit.textContent?.includes('cccccccc')));
+  await sessionAction();
+  expect(menuItems()[0]?.textContent).toBe('1 message from your phoneNot sent');
+  await click(menuItems()[0]);
+  const box = document.querySelector<HTMLElement>('section[aria-label="Messages"]');
+  expect(box?.classList.contains('hidden')).toBe(false);
+  expect(box?.textContent).toContain('then the docs');
+  expect(box?.querySelector('textarea')).toBeNull();
+  await click(
+    document.querySelector<HTMLElement>('[aria-label="Remove queued reply m1"]') ?? undefined,
+  );
+  expect(calls).toContainEqual(['--json', 'queue', 'remove', 'm1']);
+});
+
 test("the row menu's Log shows a session's last output lines, and reads them again on Refresh", async () => {
   let lines = ['Reading the tide tables', 'High water 06:12'];
   const { bridge, calls } = fakeBridge({

@@ -1,5 +1,5 @@
 import type { SavedPrompt, TreeRow } from '@mesa/core';
-import { takesPrompt } from '@mesa/core/browser';
+import { isRun, takesPrompt } from '@mesa/core/browser';
 import { Download, MoreVertical } from 'lucide-react';
 import { Fragment, useRef } from 'react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 import type { SessionCommands } from '../useSessionCommands';
 import { MessageBox } from './MessageBox';
+import { QueuedMessagesItem } from './QueuedMessagesItem';
 import { type SessionAction, sessionActions } from './sessionActions';
 import type { PromptInsert } from './usePromptInsert';
 import { useRunCheck } from './useRunCheck';
@@ -47,6 +48,11 @@ export function SessionActionsMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   /** Send a message was picked: the keyboard goes to its box, not back to the button. */
   const toBox = useRef(false);
+  const toMessages = () => {
+    toBox.current = takesPrompt(row);
+    insert.showPrompt();
+  };
+  const messages = row.managed && !isRun(row) && row.kind !== 'terminal';
   const groups: SessionAction[][] = row.managed
     ? sessionActions({
         row,
@@ -54,10 +60,7 @@ export function SessionActionsMenu({
         sharingOff,
         checking,
         onCheck: () => void check({ ...row, project: row.project }),
-        onMessage: () => {
-          toBox.current = true;
-          insert.showPrompt();
-        },
+        onMessage: toMessages,
         onDialog,
       })
     : [
@@ -93,6 +96,7 @@ export function SessionActionsMenu({
             insert.promptField.current?.focus();
           }}
         >
+          {messages && <QueuedMessagesItem sessionId={row.id} onSelect={toMessages} />}
           {groups.map((group, index) => (
             <Fragment key={group[0]?.label}>
               {index > 0 && <DropdownMenuSeparator />}
@@ -122,7 +126,7 @@ export function SessionActionsMenu({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      {row.managed && takesPrompt(row) && (
+      {messages && (
         <MessageBox
           row={row}
           acting={acting}

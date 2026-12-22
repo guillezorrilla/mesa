@@ -179,6 +179,19 @@ test('a session too big to share says so first, with a press that makes it fit',
   expect(byTestId('share-submit')[0]?.hasAttribute('disabled')).toBe(false);
 });
 
+test.each([
+  [
+    'a few long turns',
+    { bytes: 5_000_000, maxBytes: 1_000_000, allTurns: 4 },
+    'Share the last turn instead',
+  ],
+  ['no sizes', { allTurns: 60 }, 'Share the last 20 turns instead'],
+])('one too big with %s still has each way to make it smaller', async (_, sizes, fewer) => {
+  await dialog({ preview: () => failure('too big', 'usage', { reason: 'too_large', ...sizes }) });
+  const offered = [...document.querySelectorAll('[data-testid=share-too-big] button')];
+  expect(offered.map((button) => button.textContent)).toEqual([fewer, 'Leave the diff out']);
+});
+
 test('a shared session updates under its link and stops', async () => {
   const { byTestId, sent, calls, closed } = await dialog({ shares: [shared] });
   const text = () => byTestId('shared-dialog')[0]?.textContent;

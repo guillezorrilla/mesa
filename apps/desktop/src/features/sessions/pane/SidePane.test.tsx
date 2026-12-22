@@ -35,6 +35,7 @@ const resizeWindow = (width: number) =>
 let side: ReturnType<typeof useSidePanel>;
 let select: (id: string) => void = () => {};
 let settle: () => void = () => {};
+let toChat: (chat: boolean) => void = () => {};
 
 /** Two sessions of one project, the selected one's composer, and its side pane. */
 function Screen(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boolean }) {
@@ -42,6 +43,8 @@ function Screen(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boole
   const [idle, setIdle] = useState(false);
   select = setSelected;
   settle = () => setIdle(true);
+  const [chat, setChat] = useState(props.chat);
+  toChat = setChat;
   const state = { state: idle ? 'idle' : 'working', confidence: 1, at: 'x', source: 'hook' };
   const rows = [
     managedRow('aaaaaaaa', { lastState: state, ...props.row } as never),
@@ -51,7 +54,7 @@ function Screen(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boole
   const view = useSidePane({
     row: rows.find((row) => row.id === selected),
     side,
-    chat: props.chat,
+    chat,
   });
   return (
     <section>
@@ -101,6 +104,13 @@ test('a terminal that goes on from a share opens with the shared conversation be
   expect(side.open).toBeUndefined();
   await renderWithMesa(<Screen row={shared} />, bridge().bridge);
   expect(side.open).toBe('shared');
+  // A chat has it above its messages: the panel is put away until the terminal is back.
+  const shown = () => [...document.querySelectorAll('aside')].at(-1)?.style.display !== 'none';
+  expect(shown()).toBe(true);
+  await act(async () => toChat(true));
+  expect(shown()).toBe(false);
+  await act(async () => toChat(false));
+  expect(shown()).toBe(true);
   // Closed, it stays closed.
   await act(async () => side.close());
   await act(async () => select('bbbbbbbb'));

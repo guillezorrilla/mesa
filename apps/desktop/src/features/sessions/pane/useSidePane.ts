@@ -32,8 +32,12 @@ export function useSidePane(props: {
   const pane = useRef<HTMLElement>(null);
   const bot = useBotsContext()?.ofSession(row?.id);
   const facts = row && { row, coordinates, bot, logs };
-  const open = row && side.open;
-  const available = SIDE_PANELS.filter((panel) => facts && panel.available(facts));
+  // A chat has the shared conversation in it: the panel waits for the terminal.
+  const inChat = (panel?: SidePanelId) => Boolean(props.chat) && panel === 'shared';
+  const open = row && !inChat(side.open) ? side.open : undefined;
+  const available = SIDE_PANELS.filter(
+    (panel) => facts && !inChat(panel.id) && panel.available(facts),
+  );
   /** The switch's panels; the open one stays listed while what it needs is read again. */
   const listed = SIDE_PANELS.filter((panel) => available.includes(panel) || panel.id === open).map(
     (panel) => ({ ...panel, ...(facts && panel.face?.(facts)) }),
