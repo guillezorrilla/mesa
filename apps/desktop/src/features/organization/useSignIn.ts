@@ -74,5 +74,5 @@ export function useSignIn(asked: boolean, sessions: readonly TreeRow[]): SignIn 
 type Provider = NonNullable<SignInStatus['provider']>;
 
 /** The provider in a sentence; one that was never tried with a real account says so. */
-export const providerName = ({ id, name, tested }: Provider) =>
-  `${id === 'oidc' ? 'other provider' : name}${tested ? '' : ' (untested)'}`;
+export const providerName = ({ name, tested }: Provider) =>
+  `${name}${tested ? '' : ' (untested)'}`;

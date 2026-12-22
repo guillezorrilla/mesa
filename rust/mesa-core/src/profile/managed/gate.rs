@@ -44,6 +44,8 @@ const ANSWERS: &[&str] = &[
     "statusline",
     // Why nothing is sent.
     "audit status",
+    // It only takes a sign-in away.
+    "sign-out",
 ];
 
 /// By switch, the commands that are for nothing else. `phone serve` and `slack serve` are not here:
@@ -140,6 +142,8 @@ const WORKS: &[&str] = &[
     "answer",
     "type",
     "keys",
+    "sessions model",
+    "sessions mode",
     "image send",
     "browser annotate-send",
     "review send",

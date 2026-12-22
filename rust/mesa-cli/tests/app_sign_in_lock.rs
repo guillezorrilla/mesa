@@ -70,6 +70,9 @@ fn nothing_starts_or_is_sent_until_somebody_signs_in() {
         &["send", &running, "Go on."],
         &["answer", &running, "1"],
         &["type", &running, "Go on."],
+        &["keys", &running, "Enter"],
+        &["sessions", "model", &running, "opus"],
+        &["sessions", "mode", &running, "bypassPermissions"],
         &["force-start", &next],
         &["handoff", &running, "--note", "The tables are right."],
         &["run", "mesa-vault", "--project", "lantern-cove"],
@@ -310,6 +313,20 @@ fn a_keychain_that_does_not_answer_is_no_sign_in() {
         why(&identity.mesa(&live, OPEN)).as_deref(),
         Some("keychain")
     );
+}
+
+#[test]
+fn a_person_can_sign_out_while_the_managed_config_does_not_read() {
+    let (live, identity) = home();
+    live.managed(required());
+    identity.mesa(&live, &["sign-in"]);
+    live.managed(json!({"signIn": {"provider": "nobody"}}));
+    assert_eq!(
+        identity.mesa(&live, OPEN)["error"]["code"],
+        "managed_invalid"
+    );
+    let out = identity.mesa(&live, &["sign-out"]);
+    assert_eq!(out["data"]["signedOut"], true, "{out}");
 }
 
 #[test]

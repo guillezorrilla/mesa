@@ -44,6 +44,10 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
     let Some(slack) = settings::read(call)? else {
         return Ok(());
     };
+    // The listener comes past the gate once, when it starts, and lives for days.
+    if let Ok(Some(managed)) = crate::profile::managed::current() {
+        crate::signin::keep(call, &managed, false);
+    }
     let bots = store::list(call)?;
     let Some(bot) = store::by_id(&bots, &mention["ask"]["bot"]["id"]) else {
         let refusal = match mention["ask"].get("bot") {
