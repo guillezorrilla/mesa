@@ -71,7 +71,7 @@ pub fn first(repo: &Repo, start: &str, shipped: &[String]) -> Result<Good, Strin
 
 /// Whether `person` may approve at least a part.
 fn approves(person: &Person) -> bool {
-    let part = |part| roles::may(person.role, &person.parts, Right::Approve(part));
+    let part = |part| person.may(Right::Approve(part));
     PARTS.into_iter().any(part)
 }
 
@@ -180,7 +180,7 @@ impl Checks<'_> {
                 return Err(format!("{} approved their own change", by.login));
             }
             let known = self.roster.at(number).iter().find(|p| p.id == author);
-            if !known.is_some_and(|p| roles::may(p.role, &p.parts, Right::Propose)) {
+            if !known.is_some_and(|p| p.may(Right::Propose)) {
                 return Err("its author is not one of the library's people".into());
             }
         }
@@ -234,7 +234,7 @@ fn takes_back(
 /// Whether `by` may approve a change of `path`.
 fn allowed(by: &Person, path: &str) -> Result<(), String> {
     let right = roles::needed(path).ok_or("it changes the people, who have marks of their own")?;
-    if roles::may(by.role, &by.parts, right) {
+    if by.may(right) {
         return Ok(());
     }
     let why = roles::refusal(right);
