@@ -5654,6 +5654,127 @@
       "example": "mesa audit verify ~/audit --json"
     },
     {
+      "name": "company",
+      "summary": "Show the setup of Mesa for a company: its parts, what is filled in, and what comes next; for whoever looks after Mesa there",
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company --json"
+    },
+    {
+      "name": "company parts",
+      "summary": "Pick what to set up for the company: rules, sharing, sign-in, record, library; with none named, list them",
+      "args": [
+        "parts..."
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "The company's name, as its people read it"
+        },
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company parts rules library --name \"Lantern Cove\""
+    },
+    {
+      "name": "company set",
+      "summary": "Fill in one part: its answers as JSON on stdin, by their managed key; \"ask\": true makes agents ask before they act",
+      "args": [
+        "part"
+      ],
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company set sign-in"
+    },
+    {
+      "name": "company check",
+      "summary": "Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record or the library; nothing here changes",
+      "args": [
+        "part"
+      ],
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        },
+        "no-open": {
+          "type": "boolean",
+          "description": "Print the link of a sign-in and open no browser"
+        }
+      },
+      "example": "mesa company check library"
+    },
+    {
+      "name": "company preview",
+      "summary": "Show what the company's people will see on their Mac; no rule of it is in force",
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company preview"
+    },
+    {
+      "name": "company file",
+      "summary": "Save the configuration profile that device management takes, read back and checked, readable by you alone",
+      "flags": {
+        "to": {
+          "type": "string",
+          "description": "Where to save it (default Downloads)"
+        },
+        "for": {
+          "type": "string",
+          "description": "The product it is for, so that a record names the person: jamf, intune, iru, fleet, jumpcloud or other"
+        },
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company file --for jamf"
+    },
+    {
+      "name": "company team",
+      "summary": "Make a setup of its own for a team, which starts as everyone's and opens the same shares",
+      "args": [
+        "team"
+      ],
+      "flags": {
+        "remove": {
+          "type": "boolean",
+          "description": "Remove the team's setup"
+        }
+      },
+      "example": "mesa company team design"
+    },
+    {
+      "name": "company key",
+      "summary": "Put the key of the company's shares back in the Keychain, piped in, when this Mac no longer has it",
+      "example": "mesa company key"
+    },
+    {
+      "name": "company welcome",
+      "summary": "Show what your company set on this Mac, what it can see and what it cannot",
+      "flags": {
+        "continue": {
+          "type": "boolean",
+          "description": "You read it: make the work profile and turn on the scheduler, where the company collects a record"
+        }
+      },
+      "example": "mesa company welcome"
+    },
+    {
       "name": "library join",
       "summary": "Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile",
       "args": [

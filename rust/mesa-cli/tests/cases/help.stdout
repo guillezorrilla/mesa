@@ -359,6 +359,15 @@ Commands:
   audit include                              Let the records that came with a move from another profile into this profile's audit log; until then they are held back
   audit key                                  Keep the token of your company's audit log server, or the access key and secret of its bucket, in the Keychain; asked for, or piped in
   audit verify <folder>                      Check collected audit log files by each line's number and hash: names the first line that was changed, removed or put in, and exits 1 when there is one
+  company                                    Show the setup of Mesa for a company: its parts, what is filled in, and what comes next; for whoever looks after Mesa there
+  company parts [parts...]                   Pick what to set up for the company: rules, sharing, sign-in, record, library; with none named, list them
+  company set <part>                         Fill in one part: its answers as JSON on stdin, by their managed key; "ask": true makes agents ask before they act
+  company check <part>                       Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record or the library; nothing here changes
+  company preview                            Show what the company's people will see on their Mac; no rule of it is in force
+  company file                               Save the configuration profile that device management takes, read back and checked, readable by you alone
+  company team <team>                        Make a setup of its own for a team, which starts as everyone's and opens the same shares
+  company key                                Put the key of the company's shares back in the Keychain, piped in, when this Mac no longer has it
+  company welcome                            Show what your company set on this Mac, what it can see and what it cannot
   library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile
   library status                             Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
   library take                               Look for a newer version now, and use it when it passes every check; the app does this every few minutes

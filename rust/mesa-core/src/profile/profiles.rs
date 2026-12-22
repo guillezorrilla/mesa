@@ -323,6 +323,7 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
             (shares.clone(), crate::sessions::share::kept::ACCOUNT),
             (shares, crate::sessions::share::bucket_keys::ACCOUNT),
         ])
+        .chain(crate::company::ACCOUNTS.map(|account| (crate::company::service(name), account)))
         .collect()
 }
 
@@ -340,9 +341,16 @@ pub(crate) fn vaults(call: &Call) -> Vec<(String, std::path::PathBuf)> {
 /// What profile `name` is signed in to, by the name people know it by: only whether a key is there, never
 /// the key.
 pub(crate) fn signed_in(name: &str) -> Result<Vec<String>, String> {
-    let shares = crate::sessions::share::kept::service(name);
+    // What is kept there is no sign-in.
+    let others = [
+        crate::sessions::share::kept::service(name),
+        crate::company::service(name),
+    ];
     let mut found: Vec<String> = Vec::new();
-    for (service, account) in items(name).iter().filter(|(service, _)| *service != shares) {
+    for (service, account) in items(name)
+        .iter()
+        .filter(|(service, _)| !others.contains(service))
+    {
         let kept =
             crate::shared::keychain::answered(crate::shared::keychain::get(service, account))?;
         let label = match *account {
@@ -399,6 +407,7 @@ fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
     if let Some(tokens) = crate::slack::tokens::read(from).map_err(|f| f.message)? {
         crate::slack::tokens::write(to, &tokens).map_err(|f| f.message)?;
     }
+    crate::company::copy(from, to)?;
     crate::sessions::share::kept::copy(from, to)
 }
 

@@ -1,0 +1,141 @@
+//! The file for device management: made, read back, and written for its owner alone.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+
+use super::draft::{Draft, EVERYONE, Secrets};
+use super::parts::Part;
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
+use crate::profile::managed::{Managed, mobileconfig};
+
+/// The first picked part that has no answers yet, or why there is nothing to hand over.
+fn unfinished(call: &Call, draft: &Draft) -> Option<Failure> {
+    if draft.parts.is_empty() {
+        return Some(Failure::usage("Pick at least one part first."));
+    }
+    let left = draft.parts.iter().find(|part| !done(call, draft, **part))?;
+    let why = format!("{} is not finished yet.", left.title());
+    Some(Failure::usage(why).with(json!({"part": left.id(), "reason": "unfinished"})))
+}
+
+pub(super) fn done(call: &Call, draft: &Draft, part: Part) -> bool {
+    !draft.of(part).is_empty() && draft.looked_at(call, &[part], Secrets::Told).is_ok()
+}
+
+/// The settings of everything picked, looked at as a Mac would.
+pub(super) fn whole(call: &Call, draft: &Draft) -> Result<Managed, Failure> {
+    match unfinished(call, draft) {
+        Some(failure) => Err(failure),
+        None => draft.looked_at(call, &draft.parts, Secrets::Told),
+    }
+}
+
+/// What the file holds that others should not have.
+pub(super) fn secrets(managed: &Managed) -> Option<String> {
+    let shares = managed.sets("sharing.companyKeys");
+    let google = managed.sets("signIn.clientSecret");
+    let held = match (shares, google) {
+        (false, false) => return None,
+        (true, false) => {
+            "the key that opens your company's shares. Every Mac that gets the file can open them"
+        }
+        (false, true) => {
+            "your Google client's secret. Everyone on a Mac that gets the file can read it"
+        }
+        (true, true) => {
+            "the key that opens your company's shares and your Google client's secret. Everyone on a Mac that gets the file can read them"
+        }
+    };
+    Some(format!(
+        "This file holds {held}. Delete your copy after you upload it."
+    ))
+}
+
+/// What of `managed` nobody has tried for real.
+pub(super) fn untested(managed: &Managed) -> Vec<String> {
+    let mut said = Vec::new();
+    if let Some(provider) = crate::signin::untested(managed) {
+        said.push(format!("Signing in at {provider}"));
+    }
+    if crate::audit::sink::untested(managed) {
+        said.push("Sending the record to a server or a bucket".into());
+    }
+    let link = managed.only("library.invitation").as_str();
+    let library = link.and_then(|link| crate::library::invitation::Invitation::read(link).ok());
+    if library.is_some_and(|i| {
+        crate::library::host::Host::of(&i.url) == crate::library::host::Host::Bitbucket
+    }) {
+        said.push("A library at Bitbucket".into());
+    }
+    said.push("Every device management product: nobody has uploaded this file to one yet".into());
+    said
+}
+
+/// The file's name, which is also what device management shows.
+fn title(draft: &Draft) -> String {
+    match draft.team == EVERYONE {
+        true => format!("Mesa for {}", draft.name),
+        false => format!("Mesa for {} ({})", draft.name, draft.team),
+    }
+}
+
+/// Makes the file and writes it to `--to`, or to Downloads.
+pub(super) fn write(call: &Call, draft: &mut Draft) -> Result<(Value, String), Failure> {
+    let managed = whole(call, draft)?;
+    let settings = draft.tree(call, &draft.parts, Secrets::Real)?;
+    let uuid = || crate::shared::state::uuid().ok_or_else(|| Failure::internal("no random bytes"));
+    let (outer, inner) = (uuid()?, uuid()?);
+    let title = title(draft);
+    let label = mobileconfig::Label {
+        name: &title,
+        id: &draft.id,
+        uuids: [&outer, &inner],
+    };
+    let bytes = mobileconfig::made(&label, &settings)
+        .map_err(|why| Failure::internal(format!("the file was not made: {why}")))?;
+    let path = place(call, &title)?;
+    crate::shared::state::written(&path, &bytes, 0o600)?;
+    if managed.sets("sharing.companyKeys") {
+        draft.key_made = true;
+        draft.save(call)?;
+    }
+    let secret = secrets(&managed);
+    let person = !draft.needs_person() || managed.sets("org.person");
+    let mut lines = vec![
+        format!("Saved {}", path.display()),
+        "Mesa read it back and found no mistakes. Try it on one Mac first.".into(),
+    ];
+    lines.extend(secret.clone());
+    if !person {
+        lines.push(NOBODY.into());
+    }
+    let data = json!({"path": path, "secret": secret, "namesPeople": person,
+        "untested": untested(&managed)});
+    Ok((data, lines.join("\n")))
+}
+
+pub(super) const NOBODY: &str = "The record will not say who did what: pick a product that fills in the person with --for, or add the sign-in.";
+
+/// Where the file goes. Another file of that name is left alone.
+fn place(call: &Call, title: &str) -> Result<PathBuf, Failure> {
+    let path = match call.values.value("to") {
+        Some(to) => PathBuf::from(crate::shared::state::absolute(to)?),
+        None => {
+            let name = title.replace(['/', ':'], "-");
+            let home = crate::profile::context::home();
+            Path::new(&home)
+                .join("Downloads")
+                .join(format!("{name}.mobileconfig"))
+        }
+    };
+    let ours = |path: &Path| std::fs::read(path).is_ok_and(|b| mobileconfig::is_ours(&b));
+    match path.symlink_metadata().is_ok() && !ours(&path) {
+        true => Err(Failure::usage(format!(
+            "{} is there already and is no file of Mesa's. Choose another name.",
+            path.display()
+        ))),
+        false => Ok(path),
+    }
+}

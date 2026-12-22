@@ -3140,6 +3140,82 @@ Check collected audit log files by each line's number and hash: names the first 
 
 Example: `mesa audit verify ~/audit --json`
 
+## company
+
+### `mesa company [--team <string>]`
+
+Show the setup of Mesa for a company: its parts, what is filled in, and what comes next; for whoever looks after Mesa there
+
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company --json`
+
+### `mesa company parts [parts...] [--name <string>] [--team <string>]`
+
+Pick what to set up for the company: rules, sharing, sign-in, record, library; with none named, list them
+
+- `--name <string>`: The company's name, as its people read it
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company parts rules library --name "Lantern Cove"`
+
+### `mesa company set <part> [--team <string>]`
+
+Fill in one part: its answers as JSON on stdin, by their managed key; "ask": true makes agents ask before they act
+
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company set sign-in`
+
+### `mesa company check <part> [--team <string>] [--no-open]`
+
+Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record or the library; nothing here changes
+
+- `--team <string>`: The setup of this team, not everyone's
+- `--no-open`: Print the link of a sign-in and open no browser
+
+Example: `mesa company check library`
+
+### `mesa company preview [--team <string>]`
+
+Show what the company's people will see on their Mac; no rule of it is in force
+
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company preview`
+
+### `mesa company file [--to <string>] [--for <string>] [--team <string>]`
+
+Save the configuration profile that device management takes, read back and checked, readable by you alone
+
+- `--to <string>`: Where to save it (default Downloads)
+- `--for <string>`: The product it is for, so that a record names the person: jamf, intune, iru, fleet, jumpcloud or other
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company file --for jamf`
+
+### `mesa company team <team> [--remove]`
+
+Make a setup of its own for a team, which starts as everyone's and opens the same shares
+
+- `--remove`: Remove the team's setup
+
+Example: `mesa company team design`
+
+### `mesa company key`
+
+Put the key of the company's shares back in the Keychain, piped in, when this Mac no longer has it
+
+Example: `mesa company key`
+
+### `mesa company welcome [--continue]`
+
+Show what your company set on this Mac, what it can see and what it cannot
+
+- `--continue`: You read it: make the work profile and turn on the scheduler, where the company collects a record
+
+Example: `mesa company welcome`
+
 ## library
 
 ### `mesa library join <invitation> [--yes] [--new-owner <string>]`
