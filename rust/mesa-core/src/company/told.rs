@@ -11,6 +11,9 @@ use crate::audit::sink;
 use crate::cli::dispatch::Call;
 use crate::profile::managed::{Managed, rules};
 
+/// Everyone's first profile.
+const FIRST: &str = "default";
+
 /// The work the company collects.
 pub(super) struct Record {
     pub profiles: Vec<String>,
@@ -18,11 +21,23 @@ pub(super) struct Record {
     pub here: Vec<String>,
 }
 
-pub(super) fn record(call: &Call, managed: &Managed) -> Option<Record> {
+/// Whose Mac the words are for.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Mac {
+    /// This one, with the profiles it has.
+    This,
+    /// One of the company's people's, new to Mesa, whatever the admin has on theirs.
+    New,
+}
+
+pub(super) fn record(call: &Call, managed: &Managed, mac: Mac) -> Option<Record> {
     let profiles = sink::profiles(managed)?;
     let root = crate::profile::context::path_of(call, "root");
     let all = Path::new(&root).parent()?.to_path_buf();
-    let there = |name: &&String| all.join(name).join("config.yaml").exists();
+    let there = |name: &&String| match mac {
+        Mac::This => all.join(name).join("config.yaml").exists(),
+        Mac::New => *name == FIRST,
+    };
     Some(Record {
         here: profiles.iter().filter(there).cloned().collect(),
         profiles,
@@ -38,14 +53,13 @@ pub(super) fn listed(names: &[&str]) -> String {
     }
 }
 
-pub(super) fn told(call: &Call, managed: &Managed) -> Value {
+pub(super) fn told(managed: &Managed, record: Option<&Record>) -> Value {
     let name = managed.only("org.name").as_str();
     let company = name.unwrap_or("Your company");
-    let record = record(call, managed);
     json!({
         "company": company,
         "sets": sets(managed, company),
-        "sees": sees(record.as_ref()),
+        "sees": sees(record),
         "hides": [
             "What you ask an agent, and what it answers",
             "What your notes and files say",
@@ -93,25 +107,35 @@ fn sees(record: Option<&Record>) -> Vec<String> {
     let Some(record) = record else {
         return Vec::new();
     };
-    let names: Vec<&str> = record.profiles.iter().map(String::as_str).collect();
-    let which = match &names[..] {
-        ["default"] => {
-            "Everything in your first profile, also what you did there before".to_owned()
-        }
-        _ if record.here.is_empty() => format!("Only your work in the profile {}", listed(&names)),
-        _ => {
-            let names = listed(&names);
-            format!("Your work in the profile {names}, also what you did there before")
-        }
-    };
-    [
-        &which,
+    // The first profile has what a person did before the company asked, so it is said apart.
+    let (first, others): (Vec<&str>, Vec<&str>) = record
+        .profiles
+        .iter()
+        .map(String::as_str)
+        .partition(|name| *name == FIRST);
+    let mut which = Vec::new();
+    if !first.is_empty() {
+        which.push("Everything in your first profile, also what you did there before".to_owned());
+    }
+    let before = others
+        .iter()
+        .any(|name| record.here.iter().any(|here| here == name));
+    let names = listed(&others);
+    which.extend(match (others.is_empty(), before) {
+        (true, _) => None,
+        (_, true) => Some(format!(
+            "Your work in the profile {names}, also what you did there before"
+        )),
+        _ if first.is_empty() => Some(format!("Only your work in the profile {names}")),
+        _ => Some(format!("Your work in the profile {names}")),
+    });
+    let what = [
         "The names of your projects",
         "Your sessions, with their folder and branch",
         "The Mesa commands you and your agents run",
         "The decisions made, and what the work cost",
         "Your name and this Mac's",
     ]
-    .map(str::to_owned)
-    .to_vec()
+    .map(str::to_owned);
+    which.into_iter().chain(what).collect()
 }

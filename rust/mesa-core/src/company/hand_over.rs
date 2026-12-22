@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::draft::{Draft, EVERYONE, Secrets};
+use super::draft::{self, Draft, EVERYONE, Secrets};
 use super::parts::Part;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -85,8 +85,7 @@ fn title(draft: &Draft) -> String {
 pub(super) fn write(call: &Call, draft: &mut Draft) -> Result<(Value, String), Failure> {
     let managed = whole(call, draft)?;
     let settings = draft.tree(call, &draft.parts, Secrets::Real)?;
-    let uuid = || crate::shared::state::uuid().ok_or_else(|| Failure::internal("no random bytes"));
-    let (outer, inner) = (uuid()?, uuid()?);
+    let (outer, inner) = (draft::new_id()?, draft::new_id()?);
     let title = title(draft);
     let label = mobileconfig::Label {
         name: &title,

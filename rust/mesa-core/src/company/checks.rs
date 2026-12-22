@@ -21,7 +21,7 @@ pub(super) fn tried(call: &Call, draft: &Draft, part: Part) -> Result<(Value, St
         Part::Rules => (json!({}), "The rules are right.".into()),
         Part::Sharing => {
             if managed.sets("sharing.bucket") {
-                crate::sessions::share::check::trial(call)?;
+                crate::sessions::share::check::trial(call, &managed)?;
             }
             (json!({}), "Sharing is set up.".into())
         }

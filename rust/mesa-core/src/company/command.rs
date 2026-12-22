@@ -82,7 +82,8 @@ fn shown(call: &Call, draft: Option<&Draft>) -> (Value, String) {
     let data = json!({
         "begun": begun, "name": draft.name, "team": draft.team, "teams": draft::teams(call),
         "parts": rows, "ask": parts::asks(|key| draft.settings.get(key)),
-        "ready": whole.is_some(), "product": draft.product, "products": products::all(),
+        "ready": whole.is_some(), "locks": draft.parts.iter().any(|part| *part != Part::Library),
+        "product": draft.product, "products": products::all(),
         "secret": whole.as_ref().and_then(hand_over::secrets),
         "untested": whole.as_ref().map(hand_over::untested).unwrap_or_default(),
     });
@@ -90,11 +91,18 @@ fn shown(call: &Call, draft: Option<&Draft>) -> (Value, String) {
         let text = "Nothing is set up yet. Pick parts: mesa company parts rules library --name \"Your company\"";
         return (data, format!("{text}\n{}", listed(&none)));
     }
+    let alone = draft.parts == [Part::Library];
     let next = match (
         &whole,
         rows.iter()
             .find(|r| r["picked"] == true && r["done"] == false),
     ) {
+        (Some(_), _) if alone => format!(
+            "Nothing is locked: rules, sign-in and the activity record need device management.\nSend your people this invitation:\n{}",
+            draft.settings["library.invitation"]
+                .as_str()
+                .unwrap_or_default()
+        ),
         (Some(_), _) => {
             "Everything is filled in: mesa company preview, then mesa company file".into()
         }
@@ -110,7 +118,10 @@ fn shown(call: &Call, draft: Option<&Draft>) -> (Value, String) {
             (true, _) => "done",
             _ => "not finished",
         };
-        format!("  {}: {state}", row["title"].as_str().unwrap_or_default())
+        let notes = row["notes"].as_array().into_iter().flatten();
+        let notes = notes.filter_map(Value::as_str);
+        let line = format!("  {}: {state}", row["title"].as_str().unwrap_or_default());
+        notes.fold(line, |text, note| format!("{text}\n    ! {note}"))
     });
     let lines: Vec<String> = lines.collect();
     let text = format!("Mesa for {}\n{}\n{next}", draft.name, lines.join("\n"));

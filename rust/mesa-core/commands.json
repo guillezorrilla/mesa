@@ -6145,6 +6145,10 @@
         "signed": {
           "type": "boolean",
           "description": "Two people sign each change with a touch, and each Mac checks who; refused where GitHub cannot enforce a second person"
+        },
+        "look": {
+          "type": "boolean",
+          "description": "Say which account makes which repository, and make nothing"
         }
       },
       "example": "mesa library start lantern-cove --name \"Lantern Cove\""

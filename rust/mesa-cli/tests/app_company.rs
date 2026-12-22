@@ -133,6 +133,8 @@ fn rules_alone_need_a_name_and_a_press() {
 fn what_people_may_use_is_what_was_picked() {
     let live = live();
     picked(&live, &["rules"]);
+    let first = json_of(&live, &["company", "--json"]);
+    assert_eq!(set(&live, "rules", json!({})), first);
     let none = wrong(&live, "rules", json!({"agents.allowed": []}));
     assert_eq!(
         none,
@@ -253,6 +255,13 @@ fn own_storage_is_the_one_this_person_set_up_and_is_tried() {
     s3.state.lock().unwrap().public = true;
     let open = s3.say(&live, &["company", "check", "sharing"], "");
     assert_eq!(open["error"]["details"]["reason"], "public", "{open}");
+    // The one that is tried is the one in the file, whatever the person shares to by now.
+    s3.state.lock().unwrap().public = false;
+    s3.set(&live, "lantern-mine", ACCESS);
+    s3.state.lock().unwrap().heard.clear();
+    let other = s3.say(&live, &["company", "check", "sharing"], "");
+    assert_eq!(other["error"]["details"]["reason"], "no_key", "{other}");
+    assert!(s3.state.lock().unwrap().heard.is_empty());
     let config = given(&live);
     assert_eq!(config["sharing"]["bucket"]["bucket"], "lantern-shares");
     assert!(!live.read(FILE).contains(ACCESS));
@@ -347,10 +356,35 @@ fn a_record_goes_from_work_to_a_folder_that_was_tried() {
     );
     let preview = json_of(&live, &["company", "preview", "--json"]);
     let sees = preview["screen"]["sees"][0].as_str().unwrap();
-    assert_eq!(
-        sees,
-        "Everything in your first profile, also what you did there before"
+    let first = "Everything in your first profile, also what you did there before";
+    assert_eq!(sees, first);
+    // With another profile beside it, it is still said.
+    let both = json!({"audit.sink": {"dir": to}, "audit.profiles": ["work", "default"]});
+    let (_, out, _) = live.run(&["company", "set", "record"], &both.to_string(), &[]);
+    assert!(
+        out.contains("change or delete") && out.contains("personal work"),
+        "{out}"
     );
+    let preview = || json_of(&live, &["company", "preview", "--json"]);
+    let sees = &preview()["screen"]["sees"];
+    assert_eq!(
+        (&sees[0], &sees[1]),
+        (&json!(first), &json!("Your work in the profile work"))
+    );
+    // The admin's own profiles do not change what a new person sees.
+    set(&live, "record", json!({"audit.sink": {"dir": to}}));
+    let before = preview();
+    assert!(
+        before["screen"]["will"][0]
+            .as_str()
+            .unwrap()
+            .contains("called work")
+    );
+    live.write(
+        ".mesa/work/config.yaml",
+        &live.read(".mesa/default/config.yaml"),
+    );
+    assert_eq!(preview(), before);
 }
 
 #[test]
@@ -428,6 +462,11 @@ fn a_library_is_read_before_anyone_gets_it() {
     assert_eq!(tried["repository"], "github.com/lantern-cove/library");
     assert_eq!(tried["asksApproval"], false);
     assert!(!live.home.join(".mesa/default/library/state.json").exists());
+    let (_, out, _) = live.run(&["company"], "", &[]);
+    assert!(
+        out.contains("Nothing is locked") && out.contains(&link),
+        "{out}"
+    );
     host(&company, false);
     let open = live.said(&["company", "check", "library", "--json"], "", &[]);
     assert_eq!(open["error"]["details"]["reason"], "public", "{open}");
@@ -601,6 +640,20 @@ fn a_team_has_its_own_rules_and_the_same_key() {
     let key = live.read(SHARE_KEY);
     assert!(theirs.contains(&key) && all.contains(&key));
     assert!(theirs.contains("agents") && theirs.contains("allowed") && !all.contains("allowed"));
+    // The key is the whole company's, so one team's file does not get a new one either.
+    let kept = std::fs::read(live.home.join(SHARE_KEY)).unwrap();
+    json_of(&live, &["company", "team", "sales", "--json"]);
+    let draft = ".mesa/default/company/sales.json";
+    let never = live
+        .read(draft)
+        .replace("\"keyMade\": true", "\"keyMade\": false");
+    live.write(draft, &never);
+    std::fs::remove_file(live.home.join(SHARE_KEY)).unwrap();
+    let args = ["company", "file", "--team", "sales", "--json"];
+    let said = live.said(&args, "", &[]);
+    assert_eq!(said["error"]["details"]["reason"], "no_key", "{said}");
+    std::fs::write(live.home.join(SHARE_KEY), kept).unwrap();
+    json_of(&live, &["company", "team", "sales", "--remove", "--json"]);
     for bad in ["design", "everyone", "../../x"] {
         let said = live.said(&["company", "team", bad, "--json"], "", &[]);
         assert_eq!(said["ok"], false, "{bad}: {said}");
@@ -648,6 +701,11 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     assert_eq!(done["seen"], true, "{done}");
     assert!(live.home.join(".mesa/work/config.yaml").exists());
     assert!(live.home.join(plist).exists());
+    assert!(
+        done["sends"].as_str().unwrap().contains("on for work"),
+        "{done}"
+    );
+    assert_eq!(done["will"], json!([]));
     let default = "Library/LaunchAgents/com.mesa.automations.default.plist";
     assert!(!live.home.join(default).exists());
 

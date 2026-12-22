@@ -54,6 +54,16 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
         Way::PullRequests
     };
     let me = host.me().map_err(failed)?;
+    if call.values.given("look") {
+        let repository = at.repository();
+        let text = format!(
+            "{} would make the private repository {repository}. Nothing was made.",
+            me.login
+        );
+        let data = json!({"started": false, "host": host.name(), "account": me.login,
+            "repository": repository});
+        return Ok((data, text));
+    }
     let (rules, people) = match way {
         Way::PullRequests => {
             at.repository_for(&me, way).map_err(Failure::usage)?;

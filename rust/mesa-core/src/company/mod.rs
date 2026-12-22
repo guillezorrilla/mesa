@@ -9,7 +9,9 @@ mod draft;
 mod hand_over;
 mod parts;
 mod products;
+mod right;
 mod secrets;
+mod to_do;
 mod told;
 mod welcome;
 

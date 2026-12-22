@@ -85,7 +85,10 @@ impl Draft {
 
     /// The draft `call` is about; none when nobody began one.
     pub fn read(call: &Call) -> Result<Option<Draft>, Failure> {
-        let team = team(call)?;
+        Draft::of_team(call, team(call)?)
+    }
+
+    fn of_team(call: &Call, team: String) -> Result<Option<Draft>, Failure> {
         let file = Draft::file(call, &team);
         if !file.exists() {
             return match team == EVERYONE {
@@ -188,7 +191,7 @@ impl Draft {
         parts: &[Part],
         with: Secrets,
     ) -> Result<Map<String, Value>, Failure> {
-        let mut tree = json!({"org": {"id": slug(&self.name), "name": self.name}});
+        let mut tree = json!({"org": {"id": org_id(&self.name), "name": self.name}});
         if self.needs_person()
             && parts.contains(&Part::Record)
             && let Some(variable) = super::products::person(self.product.as_deref())
@@ -203,7 +206,7 @@ impl Draft {
         let profile = current(call);
         if tree["sharing"]["audience"] == "company" {
             let key = match with {
-                Secrets::Real => secrets::share_key(&profile, self.key_made)?,
+                Secrets::Real => secrets::share_key(&profile, self.key_made || any_key_made(call))?,
                 Secrets::Told => NO_KEY.into(),
             };
             put(&mut tree, "sharing.companyKeys", json!([key]));
@@ -238,20 +241,22 @@ impl Draft {
     }
 }
 
-fn new_id() -> Result<String, Failure> {
+/// Whether a file with the company's key was made for anyone: every team has the same one.
+fn any_key_made(call: &Call) -> bool {
+    let all = teams(call).into_iter().chain([EVERYONE.to_owned()]);
+    all.filter_map(|team| Draft::of_team(call, team).ok().flatten())
+        .any(|draft| draft.key_made)
+}
+
+pub(super) fn new_id() -> Result<String, Failure> {
     crate::shared::state::uuid().ok_or_else(|| Failure::internal("no random bytes to read"))
 }
 
 /// The company's name as an id in its records.
-fn slug(name: &str) -> String {
-    let dashed: String = name
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_alphanumeric() { c } else { '-' })
-        .collect();
-    let words: Vec<&str> = dashed.split('-').filter(|word| !word.is_empty()).collect();
-    match words.is_empty() {
+fn org_id(name: &str) -> String {
+    let slug = crate::shared::slug::word_slug(name, 60).unwrap_or_default();
+    match slug.is_empty() {
         true => "company".into(),
-        false => words.join("-"),
+        false => slug,
     }
 }

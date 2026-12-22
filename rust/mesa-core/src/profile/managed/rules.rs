@@ -23,7 +23,8 @@ pub fn blocked(key: &str, what: &str) -> Failure {
 pub fn on(key: &str) -> Result<(), Failure> {
     match current()? {
         Some(managed) if turned_off(&managed, key) => {
-            Err(blocked(key, &format!("{} turned off", named(key))))
+            let (name, verb) = named(key).unwrap_or((key, "is"));
+            Err(blocked(key, &format!("{name} {verb} turned off")))
         }
         _ => Ok(()),
     }
@@ -51,34 +52,30 @@ fn turned_off(managed: &Managed, key: &str) -> bool {
 pub(crate) fn turned_off_in(managed: &Managed) -> Vec<&str> {
     let off = managed.each().map(|(key, _)| key);
     let off = off.filter(|key| turned_off(managed, key));
-    let words = off.map(|key| (key, named(key)));
-    let words = words.filter(|(key, name)| key != name);
-    words
-        .map(|(_, name)| name.trim_end_matches(" is").trim_end_matches(" are"))
-        .collect()
+    off.filter_map(named).map(|(name, _)| name).collect()
 }
 
-/// What a switch governs, as a refusal begins.
-fn named(key: &str) -> &str {
-    match key {
-        "bots.enabled" => "Bots are",
-        "decisions.models" => "Decision models are",
-        "feedback" => "Feedback is",
-        "forges.enabled" => "Mesa's use of gh and twg is",
-        "headless.enabled" => "Starting an agent by itself is",
-        "installs" => "The anonymous install count is",
-        "library.enabled" => "The company library is",
-        "logs.cloud" => "Cloud Logs is",
-        "phone.pairing" => "The phone is",
-        "sharing.enabled" => "Sharing is",
-        "slack.enabled" => "Slack is",
-        "tools.install" => "Installing tools is",
-        "update.check" => "Checking for updates is",
-        "usage.limits.antigravity" => "Reading Antigravity's limits is",
-        "usage.polling.claude" => "Reading Claude's limits is",
-        "usage.polling.codex" => "Reading Codex's account is",
-        other => other,
-    }
+/// What a switch governs, and its verb.
+fn named(key: &str) -> Option<(&'static str, &'static str)> {
+    Some(match key {
+        "bots.enabled" => ("Bots", "are"),
+        "decisions.models" => ("Decision models", "are"),
+        "feedback" => ("Feedback", "is"),
+        "forges.enabled" => ("Mesa's use of gh and twg", "is"),
+        "headless.enabled" => ("Starting an agent by itself", "is"),
+        "installs" => ("The anonymous install count", "is"),
+        "library.enabled" => ("The company library", "is"),
+        "logs.cloud" => ("Cloud Logs", "is"),
+        "phone.pairing" => ("The phone", "is"),
+        "sharing.enabled" => ("Sharing", "is"),
+        "slack.enabled" => ("Slack", "is"),
+        "tools.install" => ("Installing tools", "is"),
+        "update.check" => ("Checking for updates", "is"),
+        "usage.limits.antigravity" => ("Reading Antigravity's limits", "is"),
+        "usage.polling.claude" => ("Reading Claude's limits", "is"),
+        "usage.polling.codex" => ("Reading Codex's account", "is"),
+        _ => return None,
+    })
 }
 
 /// Refuses `source`, a source by its id or `web` for a page, that is not one the company allows.

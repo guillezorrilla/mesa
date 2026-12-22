@@ -1,13 +1,12 @@
-//! What a person of the company sees once, and what their Continue does: makes the profile the company
-//! collects from when the Mac has none, and turns on the scheduler that sends the record. It comes from
-//! the Managed config of this Mac and never from a draft.
+//! What a person of the company sees once, and that they read it. It comes from the Managed config of this
+//! Mac and never from a draft.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
-use super::told::{self, listed};
+use super::to_do::{ToDo, scheduler_is_on};
+use super::told::{self, Mac, Record};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::managed::{self, Managed};
@@ -27,87 +26,20 @@ fn fingerprint(managed: &Managed) -> String {
     crate::audit::sha256(what.to_string().as_bytes())
 }
 
-/// Mesa itself on `profile`: its answer, or why it gave none.
-fn mesa(profile: &str, args: &[&str]) -> Result<Value, Failure> {
-    let me = crate::shared::self_path::me().unwrap_or_default();
-    let [program, before @ ..] = &me[..] else {
-        return Err(Failure::internal("Mesa does not find itself"));
-    };
-    let ran = Command::new(program)
-        .args(before)
-        .args(["--profile", profile])
-        .args(args)
-        .arg("--json")
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| Failure::internal(e.to_string()))?;
-    let said: Value = serde_json::from_slice(&ran.stdout).unwrap_or_default();
-    match ran.status.success() {
-        true => Ok(said),
-        false => Err(Failure::internal(
-            said["error"]["message"]
-                .as_str()
-                .unwrap_or("Mesa could not finish this")
-                .to_owned(),
-        )),
-    }
-}
-
-/// What Continue has still to do: the profile to make, and the ones whose scheduler is off.
-struct ToDo {
-    make: Option<String>,
-    turn_on: Vec<String>,
-}
-
-impl ToDo {
-    fn of(call: &Call, managed: &Managed, is_on: impl Fn(&str) -> bool) -> ToDo {
-        let Some(record) = told::record(call, managed) else {
-            return ToDo {
-                make: None,
-                turn_on: Vec::new(),
-            };
-        };
-        let make = match record.here.is_empty() {
-            true => record.profiles.first().cloned(),
-            false => None,
-        };
-        let on = record.here.into_iter().filter(|name| !is_on(name));
-        ToDo {
-            turn_on: on.chain(make.clone()).collect(),
-            make,
-        }
-    }
-
-    fn words(&self) -> Vec<String> {
-        let make = self.make.as_ref().map(|name| {
-            format!("Mesa makes a profile called {name} for your work, with its own notes.")
-        });
-        let names: Vec<&str> = self.turn_on.iter().map(String::as_str).collect();
-        let send = (!names.is_empty()).then(|| {
-            format!(
-                "Mesa's scheduler goes on for {}: it sends the record once an hour, also when Mesa's window is closed.",
-                listed(&names)
-            )
-        });
-        make.into_iter().chain(send).collect()
-    }
-}
-
-fn scheduler_is_on(profile: &str) -> bool {
-    mesa(profile, &["automations", "status"]).is_ok_and(|said| said["data"]["installed"] == true)
-}
-
-/// As a person's first screen shows `managed`. `will` is what Continue does.
-fn screen(call: &Call, managed: &Managed, to_do: &ToDo) -> Value {
-    let mut data = told::told(call, managed);
+/// As a person's first screen shows `managed`. `will` is what Continue does, and `sends` what is on.
+fn screen(managed: &Managed, record: Option<&Record>, to_do: &ToDo) -> Value {
+    let mut data = told::told(managed, record);
     data["signIn"] = json!(managed.only("signIn.required") == true);
     data["will"] = json!(to_do.words());
+    data["sends"] = json!(to_do.sends());
     data
 }
 
-/// The screen of a draft, on a Mac where nothing was turned on yet.
+/// The screen of a draft, on a Mac that is new to Mesa.
 pub(super) fn preview(call: &Call, managed: &Managed) -> Value {
-    screen(call, managed, &ToDo::of(call, managed, |_| false))
+    let record = told::record(call, managed, Mac::New);
+    let to_do = ToDo::of(record.as_ref(), |_| false);
+    screen(managed, record.as_ref(), &to_do)
 }
 
 pub(super) fn text(data: &Value) -> String {
@@ -134,6 +66,7 @@ pub(super) fn text(data: &Value) -> String {
             }
         }
     }
+    lines.extend(data["sends"].as_str().map(str::to_owned));
     lines.join("\n")
 }
 
@@ -148,23 +81,20 @@ pub(super) fn answer(call: &Call) -> Result<(Value, String), Failure> {
         return Ok((json!({"managed": false, "seen": true}), text));
     };
     let of = fingerprint(&managed);
-    let to_do = ToDo::of(call, &managed, scheduler_is_on);
+    let look = || {
+        let record = told::record(call, &managed, Mac::This);
+        let to_do = ToDo::of(record.as_ref(), scheduler_is_on);
+        (record, to_do)
+    };
+    let (mut record, mut to_do) = look();
     if goes_on {
-        if let Some(name) = &to_do.make {
-            mesa(name, &["profile", "create", name, "--new-vault"])?;
-        }
-        for name in &to_do.turn_on {
-            mesa(name, &["automations", "install"])?;
-        }
+        to_do.run()?;
+        (record, to_do) = look();
         let text = json!({"of": of}).to_string();
         crate::shared::state::written(&file(), text.as_bytes(), 0o600)?;
     }
     let seen = crate::shared::state::read_object(&file()).get("of") == Some(&json!(of));
-    let left = match goes_on {
-        true => ToDo::of(call, &managed, scheduler_is_on),
-        false => to_do,
-    };
-    let mut data = screen(call, &managed, &left);
+    let mut data = screen(&managed, record.as_ref(), &to_do);
     data["managed"] = json!(true);
     data["seen"] = json!(seen);
     // Keys no company's file holds, which each person gives once.
