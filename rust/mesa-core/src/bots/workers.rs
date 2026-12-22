@@ -184,6 +184,8 @@ pub(crate) fn change_mode(call: &Call, live: &[&Value], mode: &str) -> Vec<Strin
 fn keeps(sessions: &Path, id: &str, mode: &str) -> bool {
     crate::sessions::record::store::edit(sessions, id, |r| {
         r.insert("permissionMode".into(), json!(mode));
+        // One the person set in the session gives way to the bot's.
+        r.shift_remove("agentMode");
         true
     })
     .is_some()

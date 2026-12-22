@@ -1,6 +1,6 @@
 //! Permission modes: those each agent has, and the one table of a bot's modes in them (ADR-0039).
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// Claude Code's `--permission-mode` values.
 pub(crate) const CLAUDE_PERMISSION_MODES: [&str; 6] = [
@@ -20,6 +20,15 @@ pub(crate) const CODEX_PRESETS: [(&str, &str, &str); 3] = [
 
 /// Antigravity's modes, as its ACP server names them (agents/acp.rs); `default` asks each time.
 pub(crate) const ANTIGRAVITY_MODES: [&str; 4] = ["auto", "default", "accept-edits", "plan"];
+
+/// The modes `agent` can be given while it runs, in its own words.
+pub(crate) fn modes(agent: &str) -> Vec<&'static str> {
+    match agent {
+        "claude" => CLAUDE_PERMISSION_MODES.to_vec(),
+        "codex" => CODEX_PRESETS.iter().map(|p| p.0).collect(),
+        _ => ANTIGRAVITY_MODES.to_vec(),
+    }
+}
 
 /// A bot's permission mode in each agent's words.
 pub(crate) struct BotMode {
@@ -96,9 +105,27 @@ pub(crate) fn rank(name: &str) -> usize {
 /// The launch defaults of a session whose record has `permission`: that mode in place of the
 /// profile's `agents`, which every other session starts with, and what the company manages over both.
 pub(crate) fn session_defaults(agents: &Value, permission: Option<&str>) -> Value {
+    defaults(agents, permission, None)
+}
+
+/// `session_defaults` of the session of `record`, started again: Antigravity's mode is the one it
+/// had last, as its own default in a terminal (`auto`) asks less than its Chat's.
+pub(crate) fn record_defaults(agents: &Value, record: &Map<String, Value>) -> Value {
+    let text = |key: &str| record.get(key).and_then(Value::as_str);
+    let own = text("agentMode").filter(|_| text("agent") == Some("antigravity"));
+    defaults(agents, text("permissionMode"), own)
+}
+
+fn defaults(agents: &Value, permission: Option<&str>, antigravity: Option<&str>) -> Value {
     use crate::profile::managed::agents::launched;
+    let had = |mut agents: Value| {
+        if let Some(mode) = antigravity {
+            agents["antigravity"]["mode"] = json!(mode);
+        }
+        agents
+    };
     let Some(mode) = permission.and_then(session_mode) else {
-        return launched(agents.clone(), false);
+        return launched(had(agents.clone()), false);
     };
     let agents = json!({
         // What it may run unasked follows its mode (agents/command.rs `claude_allow`).
@@ -111,53 +138,37 @@ pub(crate) fn session_defaults(agents: &Value, permission: Option<&str>) -> Valu
         },
         "antigravity": {"mode": mode.antigravity},
     });
-    launched(agents, true)
+    launched(had(agents), true)
 }
 
 /// What a bot's Codex session is told: its sandbox blocks these until Codex asks for more, which
 /// it did not do by itself in the live run of ADR-0039.
 pub(crate) const CODEX_SANDBOX_NOTE: &str = "Your sandbox has no network and cannot write .git or Mesa's own files. Run git commit, git push, gh, mesa and any command that needs the network asking for escalated permissions; a DNS failure or Operation not permitted is the sandbox, not a real result.";
 
-/// What an Antigravity session is told: on `auto` its sandbox blocks these until the command asks to
+/// What every Antigravity session is told (hooks/pointer.rs): on `auto` its sandbox blocks these until the command asks to
 /// leave it, which Antigravity then reviews itself (docs/spikes/antigravity-acp.md).
 pub(crate) const ANTIGRAVITY_SANDBOX_NOTE: &str = "In auto mode your sandbox has no network and cannot write .git or Mesa's own files. Run git commit, git push, gh, mesa and any command that needs the network with run_command's BypassSandbox set to true; Could not resolve host or Operation not permitted is the sandbox, not a real result.";
 
-/// What `agent` is told of its sandbox; none for one whose sandbox needs no word.
+/// What a goal or a brief tells `agent` of its sandbox; none for one that needs no word there.
 pub(crate) fn sandbox_note(agent: &str) -> Option<&'static str> {
-    match agent {
-        "codex" => Some(CODEX_SANDBOX_NOTE),
-        "antigravity" => Some(ANTIGRAVITY_SANDBOX_NOTE),
-        _ => None,
-    }
+    (agent == "codex").then_some(CODEX_SANDBOX_NOTE)
 }
 
 /// Why the installed `agent` cannot start in `permission`, when it cannot.
 pub(crate) fn refusal(agent: &str, permission: Option<&str>) -> Option<String> {
     let mode = session_mode(permission?)?;
-    let (whose, sets) = match mode.name {
-        SHARED => (
-            "a session started from a share runs",
-            "a session started from a share needs".to_owned(),
-        ),
-        name => (
-            "a bot's sessions run",
-            format!("the bot's permissionMode {name} starts it with"),
-        ),
+    let sets = match mode.name {
+        SHARED => "a session started from a share needs".to_owned(),
+        name => format!("the bot's permissionMode {name} starts it with"),
     };
     let (word, needed) = match agent {
         "claude" => (format!("\"{}\"", mode.claude), "Claude Code 2.1.346"),
         "codex" if mode.codex_reviewer == AUTO_REVIEW => {
             ("--approve-for-me".to_owned(), "Codex 0.169.0")
         }
-        "codex" => return None,
         // `auto` came last of what its modes need.
         "antigravity" => ("auto, plan".to_owned(), "Antigravity CLI 1.6"),
-        _ => {
-            return Some(format!(
-                "{whose} claude or codex, not {agent}: it has no mode for {}",
-                mode.name
-            ));
-        }
+        _ => return None,
     };
     let (program, _) = crate::agents::command::binary(agent)?;
     let help = crate::shared::process::run(program, &["--help"], 20);
@@ -206,6 +217,23 @@ mod tests {
         assert_eq!(flags("codex", SHARED), format!("{asks}workspace-write"));
         let profile = json!({"claude": {"skipPermissions": true}});
         assert_eq!(session_defaults(&profile, None), profile);
+    }
+
+    #[test]
+    fn antigravity_starts_again_in_the_mode_it_had() {
+        let of = |record: Value| {
+            let defaults = record_defaults(
+                &json!({"antigravity": {"mode": "auto"}}),
+                record.as_object().unwrap(),
+            );
+            defaults["antigravity"]["mode"].clone()
+        };
+        assert_eq!(of(json!({"agent": "antigravity"})), "auto");
+        let had = json!({"agent": "antigravity", "agentMode": "default"});
+        assert_eq!(of(had), "default");
+        let bot = json!({"agent": "antigravity", "agentMode": "plan", "permissionMode": "edits"});
+        assert_eq!(of(bot), "plan");
+        assert_eq!(of(json!({"agent": "claude", "agentMode": "plan"})), "auto");
     }
 
     #[test]

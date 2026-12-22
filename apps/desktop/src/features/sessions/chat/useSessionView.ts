@@ -1,8 +1,8 @@
 import type { TreeRow } from '@mesa/core';
 import {
-  chattable,
   FIXED_SHORTCUTS,
   inTurn,
+  reviewable,
   type SESSION_VIEWS,
   switchable,
 } from '@mesa/core/browser';
@@ -31,7 +31,7 @@ const viewKey = (id: string) => `mesa.sessionView.${id}`;
 export function useSessionView(row: TreeRow | undefined, fallback: SessionView, act: SessionAct) {
   const run = useRun();
   const switches = Boolean(row && switchable(row));
-  const available = Boolean(row && chattable(row));
+  const available = Boolean(row && reviewable(row));
   const [kept, keep] = useKept(row ? viewKey(row.id) : undefined);
   const resumedFrom = row?.managed ? row.resumedFrom : undefined;
   const inherited = kept ?? (resumedFrom && readKept(viewKey(resumedFrom)));

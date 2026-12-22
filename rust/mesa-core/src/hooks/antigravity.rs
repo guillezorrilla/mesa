@@ -51,8 +51,9 @@ pub(crate) fn as_claude(payload: &str) -> Option<Value> {
 fn last_reply(conversation: &str) -> Option<String> {
     let home = crate::profile::context::home();
     let file = crate::agents::antigravity_lines::transcript(&home, conversation)?;
-    let turns = crate::agents::turns::read(&file, "antigravity")?;
-    let last = turns.messages.into_iter().rfind(|m| !m.tool)?;
+    let (lines, _) = crate::agents::turns::tail_lines(&file).ok()?;
+    let (messages, _) = crate::agents::turns::turns(&lines, "antigravity", false)?;
+    let last = messages.into_iter().rfind(|m| !m.tool)?;
     (last.role == "assistant").then_some(last.text)
 }
 

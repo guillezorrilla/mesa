@@ -425,7 +425,7 @@ pub(crate) fn rule_schema() -> S {
         ("preset", opt(Enum(PRESETS))),
         ("goal", opt(long())),
         ("notes", opt(Bool)),
-        ("agent", opt(Enum(&["claude", "codex", "antigravity"]))),
+        ("agent", opt(Enum(crate::profile::config::AGENTS))),
         ("guardrail", Enum(&["ask", "allow"])),
     ]);
     Judges(Box::new(shape), details)

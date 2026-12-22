@@ -34,14 +34,12 @@ export const activeSession = (s: SessionRow) => s.managed && (!exited(s) || queu
 /** A session in the Sessions tab that waits for input: what the visual alert counts. */
 export const waitingForInput = (s: SessionRow) =>
   activeSession(s) && WAITING_STATES.has(s.lastState.state);
-/** A Mesa session with an interactive agent, whose native responses Review reads. */
+/**
+ * A Mesa session with an interactive agent, whose transcript Review and the chat read; a plain
+ * terminal shows only itself.
+ */
 export const reviewable = (s: SessionRow): s is ManagedRow =>
   s.managed && s.kind === 'interactive' && s.agent !== 'terminal';
-/**
- * A Mesa session whose agent writes a transcript Mesa reads, so the app can show it as a chat
- * (sessionChat); a plain terminal shows only itself.
- */
-export const chattable = (s: SessionRow): s is ManagedRow => reviewable(s);
 /**
  * A live agent session in a window: one that switches Structured and Terminal
  * (ADR-0029), unless core says its Chat reads the transcript (`chat`).

@@ -8,10 +8,10 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use serde_json::{Value, json};
 
 use crate::agents::antigravity_lines::{model_and_effort, tool};
-use crate::agents::unasked::runs_only;
+use crate::agents::unasked::Unasked;
 
 /// The conversation, and what it starts with; an unset one is Antigravity's own.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Start {
     pub cwd: String,
     pub resume: Option<String>,
@@ -19,7 +19,7 @@ pub struct Start {
     pub effort: Option<String>,
     pub mode: Option<String>,
     /// The commands it runs with no one asked.
-    pub unasked: Vec<&'static str>,
+    pub unasked: Unasked,
 }
 
 /// What one line of its came to.
@@ -44,12 +44,15 @@ enum Asked {
 #[derive(Default)]
 pub struct Acp {
     start: Start,
-    unasked: Vec<&'static str>,
     requests: u64,
     asked: HashMap<u64, Asked>,
     session: Option<String>,
     /// A turn runs: a message now waits for its end, as the protocol takes one at a time.
     running: bool,
+    /// The turn was cancelled: what it still asks is too.
+    cancelling: bool,
+    /// Nothing more is to be said of how it ends: it was refused, or Mesa stops it.
+    over: bool,
     waiting: VecDeque<String>,
     /// The permission requests not answered yet, by the id Mesa gives them: theirs, and the option
     /// that allows and the one that denies.
@@ -75,6 +78,24 @@ fn confirmed(response: Value) -> Value {
 
 fn assistant(block: Value) -> Value {
     json!({"type": "assistant", "message": {"role": "assistant", "content": [block]}})
+}
+
+/// What the chat shows of a server with no session to go on with.
+fn did_not_start(why: &str) -> Vec<Value> {
+    let why = format!("Antigravity did not start: {why}");
+    vec![
+        assistant(json!({"type": "text", "text": why})),
+        json!({"type": "result", "subtype": "error_during_execution", "is_error": true}),
+    ]
+}
+
+fn option(options: &Value, id: &str) -> Value {
+    let mut options = options.as_array().into_iter().flatten();
+    options.find(|o| o["id"] == id).cloned().unwrap_or_default()
+}
+
+fn cancelled(rpc: &Value) -> Value {
+    json!({"jsonrpc": "2.0", "id": rpc, "result": {"outcome": {"outcome": "cancelled"}}})
 }
 
 /// An error's words, with what the server adds to them.
@@ -139,25 +160,43 @@ impl Acp {
             return Vec::new();
         };
         let option = if allow { yes } else { no };
-        let outcome = match option.is_null() {
-            true => json!({"outcome": "cancelled"}),
-            false => json!({"outcome": "selected", "optionId": option}),
-        };
+        if option.is_null() {
+            return vec![cancelled(&rpc)];
+        }
+        let outcome = json!({"outcome": "selected", "optionId": option});
         vec![json!({"jsonrpc": "2.0", "id": rpc, "result": {"outcome": outcome}})]
     }
 
     /// Stops the turn; what it still asks is cancelled with it, as the protocol wants.
     pub fn interrupt(&mut self) -> Vec<Value> {
+        if self.session.is_none() {
+            // The turn that waits for the session never starts; its end is said once there is one.
+            self.cancelling |= !self.waiting.is_empty();
+            self.waiting.clear();
+        }
         let Some(session) = self.session.clone().filter(|_| self.running) else {
             return Vec::new();
         };
+        self.cancelling = true;
         let mut send = vec![
             json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": session}}),
         ];
-        send.extend(self.prompts.drain().map(|(_, (rpc, ..))| {
-            json!({"jsonrpc": "2.0", "id": rpc, "result": {"outcome": {"outcome": "cancelled"}}})
-        }));
+        send.extend(self.prompts.drain().map(|(_, (rpc, ..))| cancelled(&rpc)));
         send
+    }
+
+    /// Mesa stops it: how it ends is not for the chat.
+    pub fn stopping(&mut self) {
+        self.over = true;
+    }
+
+    /// Its process ended: what the chat shows when it never had a session, as an older Antigravity
+    /// has no `agy acp`.
+    pub fn ended(&self) -> Vec<Value> {
+        match self.over || self.session.is_some() {
+            true => Vec::new(),
+            false => did_not_start("Chat needs Antigravity CLI 1.6 or later."),
+        }
     }
 
     /// Asks for a setting now, or keeps it for the session that is starting.
@@ -215,8 +254,8 @@ impl Acp {
     /// The session's settings as `options` (configOptions) say them: whether one changed.
     fn settings(&mut self, options: &Value) -> bool {
         let current = |id: &str| {
-            let option = options.as_array()?.iter().find(|o| o["id"] == id)?;
-            option["currentValue"].as_str().map(str::to_owned)
+            let current = &option(options, id)["currentValue"];
+            current.as_str().map(str::to_owned)
         };
         let mut changed = false;
         for (value, held) in [
@@ -268,12 +307,9 @@ impl Acp {
         let refused = !error.is_null();
         match asked {
             Asked::Initialize | Asked::Session if refused => {
-                let why = format!("Antigravity did not start: {}", reason(error));
+                self.over = true;
                 Said {
-                    events: vec![
-                        assistant(json!({"type": "text", "text": why})),
-                        json!({"type": "result", "subtype": "error_during_execution", "is_error": true}),
-                    ],
+                    events: did_not_start(&reason(error)),
                     failed: true,
                     ..Said::default()
                 }
@@ -296,24 +332,24 @@ impl Acp {
                 let id = result["sessionId"].as_str().map(str::to_owned);
                 self.session = id.or(self.start.resume.clone());
                 self.settings(&result["configOptions"]);
-                let start = std::mem::take(&mut self.start);
-                self.unasked = start.unasked;
-                let mut send = self.set(
-                    start.model.as_deref(),
-                    start.effort.as_deref(),
-                    start.mode.as_deref(),
-                );
-                send.extend(self.next_turn());
+                let start = &mut self.start;
+                let (model, effort, mode) =
+                    (start.model.take(), start.effort.take(), start.mode.take());
+                let mut send = self.set(model.as_deref(), effort.as_deref(), mode.as_deref());
                 let mut now = self.now();
                 for (key, id) in [("models", "model"), ("efforts", "thought_level")] {
-                    let options = result["configOptions"].as_array().into_iter().flatten();
-                    let option = options.into_iter().find(|o| o["id"] == id);
-                    now[key] = option.map_or(Value::Null, |o| o["options"].clone());
+                    now[key] = option(&result["configOptions"], id)["options"].clone();
                 }
                 let init = json!({"type": "system", "subtype": "init",
                     "session_id": self.session, "model": self.model});
+                let mut events = vec![init, confirmed(now)];
+                if std::mem::take(&mut self.cancelling) && self.waiting.is_empty() {
+                    events.push(json!({"type": "result", "subtype": "cancelled",
+                        "is_error": false, "session_id": self.session}));
+                }
+                send.extend(self.next_turn());
                 Said {
-                    events: vec![init, confirmed(now)],
+                    events,
                     send,
                     failed: false,
                 }
@@ -332,6 +368,7 @@ impl Acp {
             }
             Asked::Prompt => {
                 self.running = false;
+                self.cancelling = false;
                 self.prompts.clear();
                 self.calls.clear();
                 let mut events = self.flush();
@@ -444,6 +481,13 @@ impl Acp {
     /// is asked for the rest.
     fn permission(&mut self, rpc: &Value, params: &Value) -> Said {
         let call = &params["toolCall"];
+        if self.cancelling {
+            return Said {
+                events: self.call(call),
+                send: vec![cancelled(rpc)],
+                failed: false,
+            };
+        }
         let option = |kinds: &[&str]| {
             let options = params["options"].as_array().into_iter().flatten();
             let mut found = options.filter(|o| kinds.contains(&text(&o["kind"])));
@@ -463,8 +507,12 @@ impl Acp {
         self.prompts.insert(id.clone(), answers);
         let mut events = self.call(call);
         let (name, input) = named(call);
-        let command = input["command"].as_str().filter(|_| name == "Bash");
-        if command.is_some_and(|c| runs_only(c, &self.unasked)) {
+        // Another folder is another project, or another program by the same name.
+        let folder = text(&arguments(call)["Cwd"]);
+        let command = input["command"]
+            .as_str()
+            .filter(|_| name == "Bash" && (folder.is_empty() || folder == self.start.cwd));
+        if command.is_some_and(|c| self.start.unasked.allows(c)) {
             return Said {
                 events,
                 send: self.answer(&id, true),
@@ -486,17 +534,22 @@ impl Acp {
     }
 }
 
-/// A call's name and input as Claude Code's; one that names no tool is what its title says.
-fn named(call: &Value) -> (String, Value) {
-    let args = match &call["rawInput"] {
+fn arguments(call: &Value) -> &Value {
+    match &call["rawInput"] {
         Value::Object(_) => &call["rawInput"],
         _ => &call["args"],
-    };
+    }
+}
+
+/// A call's name and input as Claude Code's; one that names no tool is what its title says.
+fn named(call: &Value) -> (String, Value) {
+    let args = arguments(call);
     match text(&call["name"]) {
         "" => (text(&call["title"]).to_owned(), args.clone()),
         name => tool(name, args),
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,19 +668,48 @@ mod tests {
         let stop = acp.interrupt();
         assert_eq!(stop[0]["method"], "session/cancel");
         assert_eq!(stop[1]["result"]["outcome"]["outcome"], "cancelled");
+        // One it asks before it hears of the cancel.
+        let late = json!({"id": "2", "method": "session/request_permission", "params": {
+            "toolCall": {"toolCallId": "t2", "name": "run_command", "rawInput": {"CommandLine": "ls"}},
+            "options": [{"optionId": "yes", "kind": "allow_once"}]}});
+        let (events, send) = told(&mut acp, late);
+        assert_eq!(send[0]["result"]["outcome"]["outcome"], "cancelled");
+        assert_eq!(events.last().unwrap()["type"], "assistant");
+    }
+
+    #[test]
+    fn a_turn_interrupted_before_the_session_opens_ends() {
+        let mut acp = Acp::new(Start::default());
+        let first = acp.open();
+        acp.send("Count the boats");
+        assert!(acp.interrupt().is_empty());
+        let (_, new) = told(&mut acp, json!({"id": first["id"], "result": {}}));
+        let result = json!({"sessionId": "s1"});
+        let (events, send) = told(&mut acp, json!({"id": new[0]["id"], "result": result}));
+        assert!(send.is_empty());
+        assert_eq!(events.last().unwrap()["subtype"], "cancelled");
+        assert_eq!(acp.send("And the oars")[0]["method"], "session/prompt");
     }
 
     #[test]
     fn a_command_it_may_run_unasked_asks_no_one() {
         let (mut acp, _, _) = opened(Start {
-            unasked: vec!["mesa report"],
+            cwd: "/w".into(),
+            unasked: Unasked {
+                commands: vec!["mesa report"],
+                exact: Vec::new(),
+            },
             ..Start::default()
         });
-        let ask = |command: &str| {
+        let ask_in = |folder: &str, command: &str| {
             json!({"id": 4, "method": "session/request_permission", "params": {
-            "toolCall": {"toolCallId": command, "name": "run_command", "rawInput": {"CommandLine": command}},
+            "toolCall": {"toolCallId": format!("{folder}{command}"), "name": "run_command",
+                "rawInput": {"CommandLine": command, "Cwd": folder}},
             "options": [{"optionId": "yes", "kind": "allow_once"}]}})
         };
+        let ask = |command: &str| ask_in("/w", command);
+        let elsewhere = told(&mut acp, ask_in("/x", "mesa report done Counted"));
+        assert!(elsewhere.1.is_empty());
         let (events, send) = told(&mut acp, ask("mesa report done Counted"));
         assert_eq!(send[0]["result"]["outcome"]["optionId"], "yes");
         assert_eq!(events.last().unwrap()["type"], "assistant");
@@ -650,5 +732,11 @@ mod tests {
         let said = acp
             .read(&json!({"id": first["id"], "error": {"message": "Sign in first"}}).to_string());
         assert!(said.failed && said.events[0].to_string().contains("Sign in first"));
+        assert!(acp.ended().is_empty());
+        let mut old = Acp::new(Start::default());
+        old.open();
+        assert!(old.ended()[0].to_string().contains("CLI 1.6 or later"));
+        old.stopping();
+        assert!(old.ended().is_empty());
     }
 }

@@ -11,8 +11,6 @@ use crate::cli::output::Failure;
 use crate::shared::schema::*;
 
 const HEADER: &str = "Mesa bots: change them with mesa bots set.";
-/// The agents a bot runs on.
-pub(crate) const AGENTS: &[&str] = &["claude", "codex", "antigravity"];
 pub(crate) const NAME_CHARS: usize = 40;
 
 fn file(call: &Call) -> PathBuf {
@@ -32,7 +30,7 @@ fn schema() -> S {
         // One this version does not know shows as the name's (bots/avatar.rs).
         ("avatar", opt(line())),
         ("project", opt(line())),
-        ("agent", Enum(AGENTS)),
+        ("agent", Enum(crate::profile::config::AGENTS)),
         ("model", opt(line())),
         ("effort", opt(line())),
         ("permissionMode", opt(Enum(BOT_MODE_NAMES))),

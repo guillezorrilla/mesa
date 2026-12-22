@@ -34,12 +34,9 @@ pub struct Launch<'a> {
     /// Continue `session_id`'s conversation rather than start one.
     pub resume: bool,
     pub args: Vec<String>,
-    /// The model, effort and mode Antigravity's session is given once it is open; the other
-    /// agents have theirs in `args`.
-    pub settings: [Option<&'a str>; 3],
-    /// The commands Antigravity runs unasked, which it takes no rule for (the others have theirs
-    /// in `args` or their own files).
-    pub unasked: Vec<&'static str>,
+    /// What Antigravity's session starts with that `args` cannot say; the conversation and the
+    /// folder are filled in here.
+    pub acp: Start,
 }
 
 /// Codex's runner state: its thread, the turn running, and what waits on them.
@@ -137,14 +134,10 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
     let acp = (agent == "antigravity").then(|| {
-        let [model, effort, mode] = launch.settings.map(|s| s.map(str::to_owned));
         Mutex::new(Acp::new(Start {
             cwd: cwd.clone(),
             resume: resume.clone(),
-            model,
-            effort,
-            mode,
-            unasked: launch.unasked.clone(),
+            ..launch.acp.clone()
         }))
     });
     let state = codex.then(|| {
@@ -375,6 +368,10 @@ impl Runner {
 
     /// Ends the process (SIGTERM, as `child.kill()`).
     pub fn stop(&self) {
+        self.acp(|acp| {
+            acp.stopping();
+            Vec::new()
+        });
         if let Some(pid) = self.pid.filter(|_| !self.ended.load(Ordering::SeqCst)) {
             crate::shared::process::terminate(pid);
         }
@@ -414,6 +411,12 @@ impl Runner {
                     }
                 }
             }
+            let mut unopened = Vec::new();
+            runner.acp(|acp| {
+                unopened = acp.ended();
+                Vec::new()
+            });
+            runner.tell(&unopened, &mut on_line);
             let mut child = runner.child.lock().unwrap_or_else(|e| e.into_inner());
             *runner.stdin.lock().unwrap_or_else(|e| e.into_inner()) = None;
             let code = child.as_mut()?.wait().ok()?.code();
@@ -430,7 +433,15 @@ impl Runner {
             said = acp.read(line);
             std::mem::take(&mut said.send)
         });
-        for event in &said.events {
+        self.tell(&said.events, on_line);
+        if said.failed {
+            self.stop();
+        }
+    }
+
+    /// Antigravity's `events`, as Claude Code's lines.
+    fn tell(&self, events: &[Value], on_line: &mut impl FnMut(&str, Option<Signal>)) {
+        for event in events {
             let line = crate::shared::js_json::compact(event);
             let mut signal = self.read(&line);
             if event["subtype"] == "init" {
@@ -438,9 +449,6 @@ impl Runner {
                 signal.session_id = event["session_id"].as_str().map(str::to_owned);
             }
             on_line(&line, signal);
-        }
-        if said.failed {
-            self.stop();
         }
     }
 

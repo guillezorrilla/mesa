@@ -176,17 +176,13 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let deny = crate::bots::advisor::link::deny_again(call, &agent, &record);
     let reads = crate::bots::reads::of(&record);
     let launch = crate::agents::command::Launch {
-        defaults: &crate::agents::permission_modes::session_defaults(
-            &config["agents"],
-            text("permissionMode"),
-        ),
+        defaults: &crate::agents::permission_modes::record_defaults(&config["agents"], &record),
         model: text("model"),
         effort: text("effort"),
         reads: reads.as_deref(),
     };
     let mode = text("mode").filter(|m| !m.is_empty());
-    let settings_now = crate::agents::command::acp_settings(&launch, mode);
-    let unasked = crate::agents::command::unasked_commands(&launch);
+    let acp = crate::agents::command::acp_start(&launch, mode);
     let mut args = crate::agents::command::host_args(&agent, &launch, mode, &dirs, &deny);
     let hooks = crate::shared::self_path::me()
         .and_then(|me| crate::bots::advisor::plan::hooks(&record, &me));
@@ -227,8 +223,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         session_id,
         resume,
         args,
-        settings: settings_now,
-        unasked,
+        acp,
     };
     let runner = crate::agents::runner::start(&agent, &launched);
     {

@@ -3,7 +3,7 @@
 //! (agents/claude/hook-state.ts, agents/codex/hook-state.ts). A line with a broken character still
 //! reads (`js_json::parse_lossy`); one that is not JSON is skipped.
 
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufRead, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
@@ -53,6 +53,24 @@ pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<Strin
     let at = |e: &Map<String, Value>| e["at"].as_str().unwrap_or_default().to_owned();
     events.sort_by(|a, b| crate::shared::collate::locale_cmp(&at(a), &at(b)));
     Some(events)
+}
+
+/// Whether session `id`'s log has an event named `event`, read no further than the first.
+pub fn has(dir: &Path, id: &str, event: &str) -> Option<bool> {
+    let file = dir.join(format!("{id}.jsonl"));
+    if !crate::profile::context::is_session_id(id) || !file.exists() {
+        return Some(false);
+    }
+    let mut log = std::io::BufReader::new(std::fs::File::open(file).ok()?);
+    let mut line = Vec::new();
+    while log.read_until(b'\n', &mut line).ok()? > 0 {
+        let said = crate::shared::js_json::parse_lossy(&String::from_utf8_lossy(&line));
+        if said.is_some_and(|e| e["event"] == event) {
+            return Some(true);
+        }
+        line.clear();
+    }
+    Some(false)
 }
 
 /// `scanHookEvents` from `offset`: each complete line after it that is an event (from 0 when the
@@ -209,6 +227,8 @@ mod tests {
         std::fs::write(dir.join("ab12cd34.jsonl"), log).unwrap();
         let events = read(&dir, "ab12cd34").unwrap();
         assert_eq!(events.len(), 2);
+        let has = |event| has(&dir, "ab12cd34", event).unwrap();
+        assert!(has("Stop") && !has("UserPromptSubmit"));
         assert_eq!(
             events[0]["payload"]["tool_response"]
                 .as_str()

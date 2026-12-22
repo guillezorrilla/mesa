@@ -246,7 +246,7 @@ fn antigravity_models(home: &Path) -> Option<(Vec<Offered>, Option<String>)> {
         .filter(|ran| ran.ok)
         .map(|ran| antigravity_rows(&ran.stdout))
         .unwrap_or_default();
-    let settings = std::fs::read_to_string(home.join(".gemini/antigravity-cli/settings.json"));
+    let settings = std::fs::read_to_string(crate::agents::antigravity::settings_path(home));
     let settings: Value = serde_json::from_str(&settings.unwrap_or_default()).unwrap_or_default();
     let set = base_name(text(&settings, "model"));
     let default = rows

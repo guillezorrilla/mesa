@@ -9,15 +9,15 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::permission_modes::{ANTIGRAVITY_MODES, CLAUDE_PERMISSION_MODES, CODEX_PRESETS};
+use crate::agents::antigravity_lines::model_and_effort;
+use crate::agents::permission_modes::{ANTIGRAVITY_MODES, CODEX_PRESETS, modes, record_defaults};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
 /// launch-flags.ts CLAUDE_MODEL_ALIASES.
 const CLAUDE_MODEL_ALIASES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
-/// launch-flags.ts EFFORTS.
-const CLAUDE_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
-const CODEX_EFFORTS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
+/// What an Antigravity started with `--dangerously-skip-permissions` runs in, whatever mode it names.
+const SKIPS: &str = "skip-permissions";
 /// control-choices.ts CLAUDE_MODES, in Claude Desktop's order.
 const CLAUDE_MODES: [&str; 5] = ["auto", "manual", "acceptEdits", "plan", "bypassPermissions"];
 /// How long a change waits for the agent to confirm it, and how often it looks.
@@ -29,9 +29,10 @@ const POLL_MS: u64 = 25;
 fn agent_modes(agent: &str, started: Option<&str>) -> Vec<&'static str> {
     let (risky, all): (&str, Vec<&'static str>) = match agent {
         "claude" => ("bypassPermissions", CLAUDE_MODES.to_vec()),
-        "codex" => ("full-access", CODEX_PRESETS.iter().map(|p| p.0).collect()),
-        // Its one that skips the checks is a start flag, not a mode.
-        _ => ("", ANTIGRAVITY_MODES.to_vec()),
+        "codex" => ("full-access", modes(agent)),
+        // Its one that skips the checks is a start flag, not a mode, and no mode undoes it.
+        _ if started == Some(SKIPS) => (SKIPS, vec![SKIPS]),
+        _ => ("", modes(agent)),
     };
     all.into_iter()
         .filter(|m| *m != risky || started == Some(risky))
@@ -136,11 +137,13 @@ fn structured_agent(r: &Map<String, Value>) -> Result<&'static str, Failure> {
 fn launch_mode(agents: &Value, r: &Map<String, Value>) -> Option<String> {
     let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
     let agent = text("agent").filter(|a| *a != "codex")?;
+    let defaults = record_defaults(agents, r);
+    if agent == "antigravity" && defaults[agent]["skipPermissions"] == true {
+        return Some(SKIPS.into());
+    }
     if text("mode").is_some() {
         return Some("plan".into());
     }
-    let defaults =
-        crate::agents::permission_modes::session_defaults(agents, text("permissionMode"));
     if agent == "antigravity" {
         return defaults[agent]["mode"].as_str().map(str::to_owned);
     }
@@ -174,12 +177,8 @@ pub fn read_controls(
         Vec::new()
     };
     c.insert("models".into(), json!(models));
-    let efforts = match agent {
-        "claude" => json!(CLAUDE_EFFORTS),
-        "codex" => json!(CODEX_EFFORTS),
-        _ => json!(crate::agents::antigravity_lines::EFFORTS),
-    };
-    c.insert("efforts".into(), efforts);
+    let efforts = crate::agents::command::efforts(agent);
+    c.insert("efforts".into(), json!(efforts));
     c.insert("modes".into(), json!([]));
     if claude {
         // Claude Code's own default on its paid plans; Codex names its own in its model list.
@@ -295,32 +294,28 @@ pub fn read_controls(
         "modes".into(),
         json!(agent_modes(agent, started.as_deref())),
     );
+    if launched == Some(SKIPS) {
+        c.insert("mode".into(), json!(SKIPS));
+    }
     Ok(c)
 }
 
 /// The models and thinking levels an Antigravity session offers (agents/acp.rs), when it says them.
 fn antigravity_models(c: &mut Map<String, Value>, response: &Value) {
-    let ids = |options: &Value| -> Option<Vec<String>> {
-        let options = options.as_array()?.iter();
-        Some(
-            options
-                .filter_map(|o| o["value"].as_str().map(str::to_owned))
-                .collect(),
-        )
-    };
-    let (Some(models), Some(efforts)) = (ids(&response["models"]), ids(&response["efforts"]))
-    else {
-        return;
-    };
-    let labels: Map<String, Value> = response["models"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|o| Some((o["value"].as_str()?.to_owned(), o["name"].clone())))
-        .collect();
-    c.insert("models".into(), json!(models));
-    c.insert("modelLabels".into(), Value::Object(labels));
-    c.insert("efforts".into(), json!(efforts));
+    for key in ["models", "efforts"] {
+        let Some(options) = response[key].as_array() else {
+            continue;
+        };
+        let ids: Vec<&Value> = options.iter().map(|o| &o["value"]).collect();
+        c.insert(key.into(), json!(ids));
+        if key == "models" {
+            let label = |o: &Value| Some((o["value"].as_str()?.to_owned(), o["name"].clone()));
+            c.insert(
+                "modelLabels".into(),
+                options.iter().filter_map(label).collect(),
+            );
+        }
+    }
 }
 
 /// A Codex app-server line as readControls reads it: a thread's model and preset, the model list.
@@ -466,6 +461,13 @@ fn session_controls(call: &Call, id: &str) -> Result<Map<String, Value>, Failure
     read_controls(&r, &lines, launched.as_deref())
 }
 
+/// The mode Antigravity session `id` is in, for its next start; none while it skips its checks.
+pub(crate) fn mode_now(call: &Call, id: &str) -> Option<String> {
+    let controls = session_controls(call, id).ok()?;
+    let mode = controls.get("mode")?.as_str()?;
+    ANTIGRAVITY_MODES.contains(&mode).then(|| mode.to_owned())
+}
+
 /// `mesa sessions controls <session>`.
 pub fn controls(call: &Call) -> ExitCode {
     let json = call.json;
@@ -555,6 +557,11 @@ fn apply(
 ) -> Result<Map<String, Value>, Failure> {
     let (record, text) = read(call, id)?;
     let agent = structured_agent(&record)?;
+    let antigravity = agent == "antigravity";
+    // An id of its with a thinking level asks for both.
+    let effort = effort.or(model
+        .filter(|_| antigravity)
+        .and_then(|m| model_and_effort(m).1));
     if model.is_none() && effort.is_none() && mode.is_none() {
         return Err(Failure::new("usage", "pass a model, an effort or a mode"));
     }
@@ -562,11 +569,7 @@ fn apply(
         return Err(Failure::new("usage", why));
     }
     if let Some(mode) = mode {
-        let modes: Vec<&str> = match agent {
-            "claude" => CLAUDE_PERMISSION_MODES.to_vec(),
-            "codex" => CODEX_PRESETS.iter().map(|p| p.0).collect(),
-            _ => ANTIGRAVITY_MODES.to_vec(),
-        };
+        let modes = modes(agent);
         if !modes.contains(&mode) {
             let message = format!("mode is one of {}", modes.join(", "));
             return Err(Failure::new("usage", message));
@@ -641,14 +644,25 @@ fn apply(
             waited += POLL_MS;
         }
     }
-    if model.is_some() || effort.is_some_and(|e| !e.is_empty()) {
+    // A model of Antigravity's brings an effort of its own.
+    let now = match antigravity && model.is_some() {
+        true => session_controls(call, id)?,
+        false => Map::new(),
+    };
+    let kept = effort.filter(|e| !e.is_empty());
+    let kept = kept.or(now.get("effort").and_then(Value::as_str));
+    let mode = mode.filter(|m| antigravity && !m.is_empty());
+    if model.is_some() || kept.is_some() || mode.is_some() {
         let dir = crate::profile::context::path_of(call, "sessions");
         let written = crate::sessions::record::store::edit(Path::new(&dir), id, |r| {
             if let Some(m) = model {
                 r.insert("model".into(), json!(m));
             }
-            if let Some(e) = effort.filter(|e| !e.is_empty()) {
+            if let Some(e) = kept {
                 r.insert("effort".into(), json!(e));
+            }
+            if let Some(m) = mode {
+                r.insert("agentMode".into(), json!(m));
             }
             true
         });

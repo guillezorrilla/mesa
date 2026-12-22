@@ -127,10 +127,10 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
             );
             return Err(Failure::usage(message));
         }
-        "agent" if !crate::bots::store::AGENTS.contains(&text) => {
+        "agent" if !crate::profile::config::AGENTS.contains(&text) => {
             return Err(Failure::usage(format!(
                 "a bot's agent is {}, not {text}",
-                crate::bots::store::AGENTS.join(", ")
+                crate::profile::config::AGENTS.join(", ")
             )));
         }
         "permissionMode" if !BOT_MODE_NAMES.contains(&text) => {

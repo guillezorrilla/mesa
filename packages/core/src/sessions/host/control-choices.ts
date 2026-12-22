@@ -39,6 +39,8 @@ const ANTIGRAVITY_CHOICES: ControlChoice[] = [
   { id: 'default', label: 'Request review', description: 'Asks before edits and commands' },
   { id: 'accept-edits', label: 'Accept edits', description: 'Asks before it runs a command' },
   { id: 'plan', label: 'Plan', description: 'Create a plan before making changes' },
+  // Not one of its modes: what it runs in when started with its checks off.
+  { id: 'skip-permissions', label: 'Bypass permissions', description: 'Accepts all permissions' },
 ];
 const MODE_CHOICES: Record<Agent, readonly ControlChoice[]> = {
   claude: CLAUDE_MODES,

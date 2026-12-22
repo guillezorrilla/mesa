@@ -51,6 +51,9 @@ pub(crate) fn tool(name: &str, args: &Value) -> (String, Value) {
             if let Some(why) = args["toolSummary"].as_str() {
                 input["description"] = json!(why);
             }
+            if args["BypassSandbox"] == true {
+                input["BypassSandbox"] = json!(true);
+            }
             ("Bash", input)
         }
         "write_file" => (

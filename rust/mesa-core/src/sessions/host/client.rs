@@ -176,9 +176,8 @@ pub fn request(line: &str) -> Result<Value, String> {
         "mode" => {
             use crate::agents::permission_modes as modes;
             let known = |m: &str| {
-                modes::CLAUDE_PERMISSION_MODES.contains(&m)
-                    || modes::CODEX_PRESETS.iter().any(|p| p.0 == m)
-                    || modes::ANTIGRAVITY_MODES.contains(&m)
+                let agents = crate::profile::config::AGENTS.iter();
+                agents.into_iter().any(|a| modes::modes(a).contains(&m))
             };
             match given.get("mode") {
                 Some(mode @ Value::String(m)) if known(m) => {

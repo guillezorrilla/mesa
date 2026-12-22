@@ -177,6 +177,10 @@ fn switch(
             true
         })
     };
+    // The mode of an Antigravity chat, which its own terminal would not start in.
+    let mode = (agent == "antigravity" && view == "structured")
+        .then(|| crate::sessions::host::controls::mode_now(call, &id))
+        .flatten();
     // Set once the old process is gone: a failure after it leaves the session exited, not idle.
     let gone = Cell::new(false);
     let started = (|| -> Result<Option<String>, Failure> {
@@ -219,6 +223,9 @@ fn switch(
         let stopped = crate::shared::state::now_iso();
         let record = crate::sessions::record::store::edit(sessions, &id, |current| {
             current.insert("view".into(), json!(to));
+            if let Some(mode) = &mode {
+                current.insert("agentMode".into(), json!(mode));
+            }
             // Idle from now, as after a wake: the new process's hooks speak next.
             let mut state = current["lastState"].clone();
             state["state"] = json!("idle");
@@ -294,10 +301,7 @@ fn start_in_place(
     let reads = crate::bots::reads::of(found);
     // Its own model and effort come again: they are the session's, not the conversation's.
     let launch = agents::Launch {
-        defaults: &crate::agents::permission_modes::session_defaults(
-            &ctx.config["agents"],
-            text("permissionMode"),
-        ),
+        defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &record),
         model: text("model"),
         effort: text("effort"),
         reads: reads.as_deref(),

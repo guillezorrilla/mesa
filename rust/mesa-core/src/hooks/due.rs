@@ -39,10 +39,7 @@ pub(crate) fn capture_due(config: &Option<Value>, s: &Record, events: &Path) -> 
     let sent = s["events"]
         .as_array()
         .is_some_and(|e| e.iter().any(|e| e["type"] == "send"));
-    let prompted = || -> Option<bool> {
-        let logged = crate::hooks::events::read(events, s["id"].as_str()?)?;
-        Some(logged.iter().any(|e| e["event"] == "UserPromptSubmit"))
-    };
+    let prompted = || crate::hooks::events::has(events, s["id"].as_str()?, "UserPromptSubmit");
     if !goal && !sent && !prompted()? {
         return Some(false);
     }

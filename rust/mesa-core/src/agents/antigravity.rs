@@ -25,7 +25,7 @@ pub fn hooks_path(home: &Path) -> PathBuf {
 fn mcp_path(home: &Path) -> PathBuf {
     home.join(".gemini/config/mcp_config.json")
 }
-fn rules_path(home: &Path) -> PathBuf {
+pub(crate) fn settings_path(home: &Path) -> PathBuf {
     home.join(".gemini/antigravity-cli/settings.json")
 }
 
@@ -241,7 +241,7 @@ fn read_mounts(home: &Path) -> Judged<Mounts> {
             return Some(Err(m));
         }
     }
-    let rules_file = rules_path(home);
+    let rules_file = settings_path(home);
     let rules = match read(&rules_file)? {
         Ok(loaded) => loaded,
         Err(message) => return Some(Err(message)),
@@ -275,7 +275,7 @@ fn read_mounts(home: &Path) -> Judged<Mounts> {
 fn mount_status(home: &Path, read: &Result<Mounts, String>) -> Value {
     let mut status = json!({
         "path": mcp_path(home).to_str(),
-        "rulePath": rules_path(home).to_str(),
+        "rulePath": settings_path(home).to_str(),
         "left": read.as_ref().is_ok_and(|m| m.left),
     });
     if let Err(conflict) = read {
@@ -327,7 +327,7 @@ pub fn remove_mounts(home: &Path) -> Option<Value> {
         let mut next = m.rules.settings.clone();
         next.insert("permissions".into(), Value::Object(permissions));
         save(
-            &rules_path(home),
+            &settings_path(home),
             &m.rules,
             &next,
             r#"{"permissions":{"allow":[]}}"#,

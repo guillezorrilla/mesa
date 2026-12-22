@@ -99,7 +99,14 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
                         tool: e["toolName"].as_str()?.to_owned(),
                         input: e["input"].clone(),
                         suggestions: e["suggestions"].as_array()?.clone(),
-                        about: None,
+                        // Antigravity's, which its own card shows too.
+                        about: (e["input"]["BypassSandbox"] == true).then(|| {
+                            let tool = e["toolName"].as_str().unwrap_or_default();
+                            format!(
+                                "{} (outside its sandbox)",
+                                tool_summary(tool, Some(&e["input"]))
+                            )
+                        }),
                     };
                     set(w, &mut pending);
                 }

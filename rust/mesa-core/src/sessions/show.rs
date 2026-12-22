@@ -38,17 +38,20 @@ fn hooks(agent: &str, home: &Path, me: &[String]) -> Judged<Value> {
 
 const UNREADABLE: &str = "Native hook configuration could not be read";
 
+/// The hook event that brings `agent` Mesa's words: `event`, or Antigravity's one for all of them.
+fn told_at<'a>(agent: &str, event: &'a str) -> &'a str {
+    match agent {
+        "antigravity" => "PreInvocation",
+        _ => event,
+    }
+}
+
 /// `instructionStatus` of a Claude Code or Codex session, its identity unchanged.
 fn instructions(agent: &str, hooks: &Result<Value, String>) -> Value {
     let Ok(h) = hooks else {
         return status("conflicting", UNREADABLE);
     };
-    // Antigravity's start has no words for its agent: its first prompt brings them.
-    let start = if agent == "antigravity" {
-        "PreInvocation"
-    } else {
-        "SessionStart"
-    };
+    let start = told_at(agent, "SessionStart");
     if h["stale"] == true {
         status(
             "conflicting",
@@ -116,11 +119,7 @@ fn decisions(
             "Another native conversation took over; reopen through Mesa",
         )
     } else {
-        let asked = if r["agent"] == "antigravity" {
-            "PreInvocation"
-        } else {
-            "UserPromptSubmit"
-        };
+        let asked = told_at(r["agent"].as_str().unwrap_or_default(), "UserPromptSubmit");
         match hooks.clone()? {
             Err(_) => status("conflicting", UNREADABLE),
             Ok(h) if h["events"][asked] != true => {

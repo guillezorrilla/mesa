@@ -55,7 +55,7 @@ pub(crate) fn default_agent(
         None => Value::Null,
     };
     let agent = own.as_str().or(config["defaultAgent"].as_str());
-    let agent = agent.filter(|a| store::AGENTS.contains(a));
+    let agent = agent.filter(|a| crate::profile::config::AGENTS.contains(a));
     Ok(agent.unwrap_or("claude").to_owned())
 }
 

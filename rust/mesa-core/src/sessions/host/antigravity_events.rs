@@ -37,7 +37,7 @@ impl Log {
 
     /// Whether the last event is the turn's own end.
     fn stopped(&self) -> bool {
-        crate::hooks::signals::read(&self.events, &self.id)
+        crate::hooks::events::read_tail(&self.events, &self.id, Some(64 * 1024))
             .and_then(|events| events.last().map(|e| e["event"] == "Stop"))
             .unwrap_or(false)
     }

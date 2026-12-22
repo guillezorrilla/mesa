@@ -597,7 +597,7 @@ pub fn folder(call: &Call, r: &Map<String, Value>) -> Option<Result<String, Exit
 /// suggestion.
 pub fn folded(lines: &[&str], folder: &str, agent: &str, history: Vec<Value>) -> Option<Folded> {
     let items = journal_items(lines, folder, agent)?;
-    if agent == "antigravity" {
+    if agent == "antigravity" && !history.is_empty() {
         return Some((beside(history, items, &hosted(lines)?), None));
     }
     Some((merge(history, items)?, suggestion(lines, agent)?))

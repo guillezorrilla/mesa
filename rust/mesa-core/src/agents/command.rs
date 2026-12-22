@@ -8,6 +8,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::agents::permission_modes::AUTO_REVIEW;
+use crate::agents::unasked::Unasked;
 use crate::shared::process::shell_word;
 
 /// `AGENT_LABELS`.
@@ -132,29 +133,35 @@ fn shared(launch: &Launch) -> bool {
     launch.defaults["mode"] == crate::agents::permission_modes::SHARED
 }
 
+fn of_bot(launch: &Launch) -> bool {
+    !shared(launch) && !launch.defaults["claude"]["permissionMode"].is_null()
+}
+
 /// The commands a session started with `launch` runs unasked: a bot's (its mode is in its defaults,
-/// agents/permission_modes.rs) also runs `BOT_COMMANDS`. One started from a share asks before it
+/// agents/permission_modes.rs) also runs `BOT_COMMANDS` and `BOT_READS`. One started from a share asks before it
 /// writes to the vault, which other sessions trust.
-pub fn unasked_commands(launch: &Launch) -> Vec<&'static str> {
-    if shared(launch) {
-        return session_commands()
-            .filter(|c| *c != "mesa vault save")
-            .collect();
-    }
-    if launch.defaults["claude"]["permissionMode"].is_null() {
-        return session_commands().collect();
-    }
-    session_commands().chain(BOT_COMMANDS).collect()
+fn unasked(launch: &Launch) -> Unasked {
+    let (commands, exact) = if shared(launch) {
+        let kept = session_commands().filter(|c| *c != "mesa vault save");
+        (kept.collect(), Vec::new())
+    } else if of_bot(launch) {
+        let commands = session_commands().chain(BOT_COMMANDS);
+        (commands.collect(), BOT_READS.to_vec())
+    } else {
+        (session_commands().collect(), Vec::new())
+    };
+    Unasked { commands, exact }
 }
 
 /// `claude_mesa_allow` for a session started with `launch`. One started from a share reads the
 /// share unasked.
 pub fn claude_allow(launch: &Launch) -> String {
-    let mut rules = allow(unasked_commands(launch).into_iter());
+    let unasked = unasked(launch);
+    let mut rules = allow(unasked.commands.into_iter());
+    rules.extend(unasked.exact.iter().map(|c| format!("Bash({c})")));
     if shared(launch) {
         rules.push(SHARED_FILES.to_owned());
-    } else if !launch.defaults["claude"]["permissionMode"].is_null() {
-        rules.extend(BOT_READS.map(|c| format!("Bash({c})")));
+    } else if of_bot(launch) {
         rules.extend(SEARCH_TOOLS.map(str::to_owned));
     }
     format!("--allowedTools={}", rules.join(","))
@@ -406,8 +413,8 @@ fn deny(agent: &str, gh: &[&str]) -> Vec<String> {
 
 /// The adapters' `hostArgs`: what `mesa host` gives its agent as argv words (ADR-0029), Claude
 /// Code's start flags without the session id or a goal, Codex's `app-server` `-c` overrides
-/// (launch-flags.ts `codexServerOverrides`), Antigravity's `acp` flags, which has none for its model,
-/// effort and mode (`acp_settings`).
+/// (launch-flags.ts `codexServerOverrides`), Antigravity's `acp` flags, which has none for what
+/// `acp_start` gives.
 pub fn host_args(
     agent: &str,
     launch: &Launch,
@@ -477,10 +484,17 @@ pub fn host_args(
     args
 }
 
-/// The model, effort and mode Antigravity's ACP session is given once it is open.
-pub fn acp_settings<'a>(launch: &Launch<'a>, mode: Option<&'a str>) -> [Option<&'a str>; 3] {
-    let mode = mode.or(launch.defaults["antigravity"]["mode"].as_str());
-    [launch.model, launch.effort, mode]
+/// What Antigravity's ACP session is given once it is open, and what it runs unasked, which its
+/// server takes no rule for.
+pub fn acp_start(launch: &Launch, mode: Option<&str>) -> crate::agents::acp::Start {
+    let own = |v: Option<&str>| v.map(str::to_owned);
+    crate::agents::acp::Start {
+        model: own(launch.model),
+        effort: own(launch.effort),
+        mode: own(mode.or(launch.defaults["antigravity"]["mode"].as_str())),
+        unasked: unasked(launch),
+        ..Default::default()
+    }
 }
 
 fn flag_words(agent: &str, launch: &Launch, mode: Option<&str>, dirs: &[String]) -> String {
@@ -635,6 +649,15 @@ pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String
 
 use std::os::unix::fs::DirBuilderExt;
 
+/// The efforts `agent` takes.
+pub(crate) fn efforts(agent: &str) -> &'static [&'static str] {
+    match agent {
+        "claude" => &["low", "medium", "high", "xhigh", "max"],
+        "codex" => &["minimal", "low", "medium", "high", "xhigh"],
+        _ => &crate::agents::antigravity_lines::EFFORTS,
+    }
+}
+
 /// `requireSessionModel`: a model or effort the agent cannot start with, as core words it.
 pub fn session_model_refusal(
     agent: &str,
@@ -673,11 +696,7 @@ pub fn session_model_refusal(
             ));
         }
     }
-    let levels: &[&str] = match agent {
-        "claude" => &["low", "medium", "high", "xhigh", "max"],
-        "codex" => &["minimal", "low", "medium", "high", "xhigh"],
-        _ => &crate::agents::antigravity_lines::EFFORTS,
-    };
+    let levels = efforts(agent);
     match effort {
         Some(e) if !levels.contains(&e) => Some(format!(
             "{agent} --effort is one of {}, not {e}",
@@ -687,7 +706,7 @@ pub fn session_model_refusal(
     }
 }
 
-/// `requireGoalCommandRuns`: a goal opening `/goal` where it would not run.
+/// `requireGoalCommandRuns`: a goal opening `/goal` whose condition is too long to run.
 pub fn goal_command_refusal(goal: Option<&str>, agent: &str) -> Option<String> {
     // goalCondition: /^\/goal(?:\s([\s\S]*))?$/, every line after it, trimmed.
     let rest = goal?.strip_prefix("/goal")?;
@@ -696,11 +715,6 @@ pub fn goal_command_refusal(goal: Option<&str>, agent: &str) -> Option<String> {
         Some(c) if crate::shared::schema::is_js_space(c) => &rest[c.len_utf8()..],
         Some(_) => return None,
     };
-    if !supports(agent, "goal") {
-        return Some(format!(
-            "{agent} has no /goal command and would take the goal as plain text: start it with claude, codex or antigravity, or drop /goal"
-        ));
-    }
     let length = crate::shared::schema::js_trim(condition)
         .encode_utf16()
         .count();
@@ -862,8 +876,6 @@ mod tests {
         assert!(
             session_model_refusal("antigravity", Some("gemini-helium"), Some("xhigh")).is_none()
         );
-        assert!(goal_command_refusal(Some("/goal x"), "terminal").is_some());
-        assert!(goal_command_refusal(Some("/goalx"), "terminal").is_none());
         assert!(goal_command_refusal(Some("/goal x"), "antigravity").is_none());
     }
 }

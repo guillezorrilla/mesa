@@ -17,14 +17,17 @@ ADR-0029 weighed ACP as an adapter in front of every agent and left it, to look 
 - Its transcripts are read as Claude Code's by one module too, `agents/antigravity_lines.rs`, so chat history, context use, vault capture and replies come from the readers there are.
 - State comes from its hooks: `PreInvocation`, `PostToolUse` and `Stop`, in the one entry `mesa hooks install` writes. What no hook says, a permission asked for and a turn that ends without `Stop`, the host logs in Structured view and the screen tells in Terminal view.
 - A bot's modes map to its own: `ask` to `default`, `edits` to `accept-edits`, `trust` to `auto`. In a Terminal, asking each time is given by `--settings` for that launch only, since `--mode` has no word for it and nothing may change the person's own settings.
-- Its `auto` review asks about Mesa's own commands too, and it takes no allow rule for one launch. In Structured view the host answers for the commands Claude Code and Codex already run unasked (ADR-0031), when the request is one such command and nothing else: no chain, redirect, substitution or variable. In Terminal view the person answers.
+- Its `auto` review asks about Mesa's own commands too, and it takes no allow rule for one launch. In Structured view the host answers for the commands Claude Code and Codex already run unasked (ADR-0031), when the request is one such command, in the session's own folder, and nothing else: no chain, redirect, substitution or variable. In Terminal view the person answers.
+- A mode set in the Chat, and the one a Chat is in when it goes to Terminal, is kept on the record as `agentMode`, and the session starts in it again: a Chat asks by default and Antigravity's own terminal does not, so leaving it unsaid would let the agent do more than the person saw. A bot's new mode replaces it.
+- What the company manages (`agents.antigravity.mode` and `sandbox`, ADR-0043) holds over a bot's mode, a shared one's and one set in the Chat, as Codex's does.
+- A command that asks to leave the sandbox says so on its permission card.
 - A denial ends its turn, so a typed reason goes to it as its next message.
 - It is offered where it is installed: `mesa agents models` has an `antigravity` list only then, and the app's pickers follow that list.
 
 ## Consequences
 
 - An Antigravity session can be a Worker, a Bot, asleep and woken, captured to the vault, and switched between Chat and Terminal with its conversation kept.
-- An older `agy` has no `acp`, `auto` or `Stop`: a bot's mode is refused with the version it needs, and Doctor names the version this was checked on.
+- An older `agy` has no `acp`, `auto` or `Stop`: its Chat says it needs 1.6 or later, a bot's mode is refused with the version it needs, and Doctor names the version this was checked on.
 - The hook entry grew from one event to three, so an older install reads as stale until Update hooks.
 - Its native history, search, adoption and fork are still out: `agy` has no list of conversations or fork that Mesa has qualified. A permission prompt in its Terminal is answered there.
 - A plan check by an advisor asks Antigravity for its plan and cannot hold it, as with Codex.

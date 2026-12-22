@@ -17,9 +17,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { modelAgents } from '@/features/models/modelAgents';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useCommand, useOptional, useRun } from '@/lib/useCommand';
 import { AutomationWhenField } from './AutomationWhenField';
 import { InstallFailure } from './SchedulerStep';
 import { cronOf } from './schedule';
@@ -110,6 +111,7 @@ export function AutomationRuleDialog(props: {
   // The fields as last typed, for the sentence; taken again on each change.
   const [fields, setFields] = useState<FormData>();
   const projects = useCommand('projects.list');
+  const agents = modelAgents(useOptional('agents.models').data, from?.agent);
   const run = useRun();
   const { act, acting } = useAct();
   const scheduler = useScheduler();
@@ -296,7 +298,7 @@ export function AutomationRuleDialog(props: {
                   <label htmlFor="automation-agent">Agent</label>
                 </SectionLabel>
                 <NativeSelect id="automation-agent" name="agent" defaultValue={from?.agent}>
-                  {AGENT_NAMES.map((agent) => (
+                  {agents.map((agent) => (
                     <option key={agent} value={agent}>
                       {AGENT_LABELS[agent]}
                     </option>

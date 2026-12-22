@@ -201,9 +201,8 @@ pub(crate) fn plan(
                 // Antigravity's start has no words for its agent, so its first prompt brings them.
                 if agent == "antigravity" {
                     let events = crate::profile::context::path_of(call, "events");
-                    let events =
-                        crate::hooks::signals::read(Path::new(&events), asking["id"].as_str()?)?;
-                    if !crate::hooks::signals::prompted(&events)
+                    let id = asking["id"].as_str()?;
+                    if !crate::hooks::events::has(Path::new(&events), id, "UserPromptSubmit")?
                         && let Some(cwd) = cwd_of(call, asking)?
                     {
                         plan.instruction = started_pointer(call, asking, &cwd, &config()?)?;

@@ -7,7 +7,7 @@ mod common;
 
 use common::Live;
 use common::bots::{inside, mesa, once, record, refused, scout};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The conversation the fake agy has.
 const CONVERSATION: &str = "0123abcd-0000-4000-8000-00000000000a";
@@ -143,6 +143,80 @@ fn a_structured_sessions_model_effort_and_mode_change_while_it_runs() {
     assert_eq!(now["modelLabels"]["gemini-argon"], "Gemini Argon", "{now}");
     let (code, message) = refused(&live, &["sessions", "mode", &id, "manual"], &[]);
     assert_eq!(code, "usage", "{message}");
+}
+
+#[test]
+fn its_mode_and_effort_stay_its_own_when_it_starts_again() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    // The Chat asks, and the terminal's own default does not.
+    mesa(&live, &["sessions", "view", &id, "terminal"], &[]);
+    let argv = once(&live, &format!("argv-{id}"), "--conversation");
+    assert!(argv.contains("request-review"), "{argv}");
+    mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    let controls = ["sessions", "controls", &id];
+    until(&live, &controls, |c| c["models"][0] == "gemini-neon");
+    mesa(&live, &["sessions", "mode", &id, "accept-edits"], &[]);
+    mesa(&live, &["sessions", "model", &id, "gemini-argon-low"], &[]);
+    let kept = record(&live, &id);
+    assert_eq!(kept["agentMode"], "accept-edits", "{kept}");
+    assert_eq!(kept["effort"], "low", "{kept}");
+}
+
+#[test]
+fn what_the_company_manages_holds_for_a_bot() {
+    let live = home();
+    scout(&live);
+    mesa(
+        &live,
+        &["bots", "set", "scout", "agent", "antigravity"],
+        &[],
+    );
+    live.managed(json!({"agents": {"antigravity": {"mode": "default", "sandbox": true}}}));
+    let chat = mesa(&live, &["bots", "chat", "scout"], &[]);
+    let id = chat["id"].as_str().unwrap();
+    let argv = once(&live, &format!("argv-{id}"), "acp");
+    assert!(argv.contains("--sandbox"), "{argv}");
+    let controls = until(&live, &["sessions", "controls", id], |c| {
+        c["models"][0] == "gemini-neon" && c["mode"] == "default"
+    });
+    assert_eq!(controls["mode"], "default", "{controls}");
+    let (code, message) = refused(&live, &["sessions", "mode", id, "auto"], &[]);
+    assert_eq!(code, "managed_blocked", "{message}");
+    mesa(&live, &["sessions", "mode", id, "plan"], &[]);
+}
+
+#[test]
+fn a_session_with_its_checks_off_says_so() {
+    let live = home();
+    let agents = "{antigravity: {skipPermissions: true}}";
+    mesa(&live, &["config", "set", "agents", agents], &[]);
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    let controls = mesa(&live, &["sessions", "controls", &id], &[]);
+    assert_eq!(controls["mode"], "skip-permissions", "{controls}");
+    assert_eq!(controls["modes"], json!(["skip-permissions"]));
+}
+
+#[test]
+fn an_antigravity_with_no_chat_says_what_it_needs() {
+    let live = home();
+    live.tool(
+        "agy",
+        &AGY.replace("[ \"$1\" = acp ] ||", "[ \"$1\" = acp ] && exit 2;"),
+    );
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Chat needs Antigravity CLI 1.6 or later");
 }
 
 #[test]
