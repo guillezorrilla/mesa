@@ -78,11 +78,10 @@ binding = "DB"
 database_name = "mesa-installs"
 database_id = "df55b0bc-37c0-4c9b-a4e0-4bee88c4f260"
 
-# Sealed shares (ADR-0041), in a database of their own that is not made yet. A deploy with an id
-# that does not exist fails whole, so this stays a comment until docs/shares.md is followed; without
-# it the share routes answer not_configured and everything else works.
-# [[d1_databases]]
-# binding = "SHARES"
-# database_name = "mesa-shares"
-# database_id = "<the id wrangler d1 create mesa-shares prints>"
-# migrations_dir = "migrations-shares"
+# Sealed shares (ADR-0041), in a database of their own (docs/shares.md). A deploy with an id that
+# does not exist fails whole; without this the share routes answer not_configured.
+[[d1_databases]]
+binding = "SHARES"
+database_name = "mesa-shares"
+database_id = "e21cde83-8468-4280-9795-78669f59745a"
+migrations_dir = "migrations-shares"

@@ -950,8 +950,8 @@ test('an IPv6 /64 is one address, however it is written', async () => {
 test("bytes count against an address's day, everyone's day and what is held, each with its reset", async () => {
   const { create, send, db, held } = await sharesBroker();
   const big = sealed(SHARE_MAX_BYTES);
-  // 1,333,334 characters each: seven fit an address's 10 million.
-  for (let i = 0; i < 7; i += 1) expect((await create(big)).status).toBe(201);
+  // 666,667 characters each: 14 fit an address's 10 million.
+  for (let i = 0; i < 14; i += 1) expect((await create(big)).status).toBe(201);
   expect(await create(big)).toMatchObject({ status: 429, scope: 'address' });
   const count = (uploads: number, chars: number) =>
     db

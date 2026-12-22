@@ -36,7 +36,7 @@ Links outlive the version of Mesa that made them, so the store, the seal and the
 
 | Limit | Number |
 | --- | --- |
-| One share, sealed | 1,000,000 bytes |
+| One share, sealed | 500,000 bytes |
 | Expiry | 7 days by default, 30 at most, counted again from an update |
 | One network address, a day | 20 uploads and 10 MB |
 | One network address, a minute | 5 uploads, 60 views (approximate) |
@@ -96,7 +96,7 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 - **Signed links only**, 7 days at most. The bucket stays private. #1374's `--public` is dropped.
 - **Its link** (2026-12-21, #1374) is `https://mesa-hq.pages.dev/b#<key>.<address>` for the page and `mesa://bucket#<key>.<address>` for the app. The address is the signed GET URL of the sealed bytes in unpadded base64url, in its one spelling. Both parts are after the `#`, so neither Mesa's site nor Cloudflare learns the key, the bucket or that there is one.
 - The address is read whole or not at all, by one rule in `link.rs` and `site/share/link.js`: `https`, a dotted DNS name in lower case (no address by number, no `localhost`, no user), an optional port, folders, an id of 22 characters, then exactly the six `X-Amz-` fields of a Signature Version 4 query in their signed order, with `host` the one signed header and at most 604,800 seconds; 2,048 characters at most.
-- **Its host is whoever wrote the link's choice, so it is hostile until a person says otherwise.** The app and the CLI show the host and ask nothing of it before the person agrees: at a terminal by a question, else by `--from-host <host>`, which must be that very host. The request is one GET with no credential, no cookie and no redirect, and at most 1,000,000 bytes back, which open only with the link's key. What is left: the host learns the reader's network address, and a name can point inside the reader's network, where only a TLS server with a certificate for that name is answered.
+- **Its host is whoever wrote the link's choice, so it is hostile until a person says otherwise.** The app and the CLI show the host and ask nothing of it before the person agrees: at a terminal by a question, else by `--from-host <host>`, which must be that very host. The request is one GET with no credential, no cookie and no redirect, and at most 500,000 bytes back, which open only with the link's key. What is left: the host learns the reader's network address, and a name can point inside the reader's network, where only a TLS server with a certificate for that name is answered.
 - The page for it, `/b`, has a content security policy of its own, whose `connect-src` is `https:`, since a header cannot know the bucket. Before it asks for anything the page narrows that to the link's one host with a second policy. Everything else in it is as strict as `/s`.
 - An update puts new bytes under the same address, so the link and its end stay. A later end needs a new signature and so a new link: remove the share, and share again.
 - When a link ends, the file is still in the bucket. Mesa keeps such a share in its list, marked ended, until the person removes it, and says that deleting old files by itself is a lifecycle rule of the bucket.
@@ -118,4 +118,4 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 - The Broker's privacy page must say that sealed shares are kept until they expire, that a keyed hash of the uploader's address is kept for a day, and that D1's backups hold both for 7 days more.
 - A few people acting together can use up a day's uploads. Links already sent still open, and an own bucket still works.
 - The size, expiry and caps are constants in the Broker and can change without a new link format. The algorithm can change only with a new version in the associated data.
-- #1371 must check that a share at the size cap stays inside 10 ms of CPU on the deployed Broker. If it does not, the cap comes down.
+- The size cap came down from 1,000,000 to 500,000 bytes on 2026-12-21, when the Broker went live: the free plan allows 10 ms of CPU a request, and uploads took 11, 18 and 11 ms at 1,000,000 bytes, 11 and 11 at 700,000, 5 at 450,000, 2 and 3 at 200,000 and 1 to 2 at 30,000. Views at 1,000,000 took 2 to 4. All were answered. The largest of 128 real sessions was 447 KB sealed.

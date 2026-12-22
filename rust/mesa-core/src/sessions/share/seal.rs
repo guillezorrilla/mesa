@@ -10,7 +10,7 @@ use crate::cli::output::Failure;
 use crate::shared::base64url;
 
 /// The most bytes a sealed share may have; apps/broker/src/shares-limits.ts keeps the same.
-pub(crate) const SEALED_MAX: usize = 1_000_000;
+pub(crate) const SEALED_MAX: usize = 500_000;
 /// Where a reader stops unpacking.
 pub(crate) const UNPACKED_MAX: usize = 20_000_000;
 const AAD: &[u8] = b"mesa-share-v1";

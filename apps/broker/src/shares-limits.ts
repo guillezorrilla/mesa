@@ -3,8 +3,11 @@
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/** One share as sealed, in bytes; core's SEALED_MAX is kept equal by hand. */
-export const SHARE_MAX_BYTES = 1_000_000;
+/**
+ * One share as sealed, in bytes; core's SEALED_MAX is kept equal by hand. An upload of 450 KB took
+ * 5 ms of the free plan's 10 on the deployed Broker, one of 700 KB 11.
+ */
+export const SHARE_MAX_BYTES = 500_000;
 /** The least a sealed share can be: a 12-byte nonce and a 16-byte tag around something. */
 export const SHARE_MIN_BYTES = 29;
 
