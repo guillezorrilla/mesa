@@ -377,9 +377,10 @@ fn before_the_start() -> Company {
 const RULES: &str = r#"[{"type": "deletion", "ruleset_id": 1}, {"type": "non_fast_forward", "ruleset_id": 1},
   {"type": "pull_request", "ruleset_id": 1, "parameters": {"required_approving_review_count": 1,
    "dismiss_stale_reviews_on_push": true, "require_last_push_approval": true}}]"#;
-const START: [&str; 7] = [
+const START: [&str; 8] = [
     "library",
     "start",
+    "--signed",
     "lantern-cove",
     "--name",
     "Lantern Cove",

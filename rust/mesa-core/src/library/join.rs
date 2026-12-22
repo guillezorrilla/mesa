@@ -8,12 +8,15 @@ use crate::cli::output::Failure;
 use crate::library::check::{self, Checks, Good};
 use crate::library::invitation::Invitation;
 use crate::library::ledger::Ledger;
+use crate::library::merged;
 use crate::library::place::{Place, Refused, State, remove};
 use crate::library::repo::Repo;
 use crate::library::role_marks::Roster;
 use crate::library::roles::Role;
 use crate::library::take::{copy, shipped};
+use crate::library::way::Way;
 
+const MERGES: &str = "Joining lets whoever may merge into this repository send instructions to the agents on this Mac: what is merged there arrives by itself.";
 const MEANS: &str = "Joining lets this library's approvers send instructions to the agents on this Mac: approved Skills arrive by themselves.";
 
 /// `mesa library join`: without `--yes`, only what joining means.
@@ -38,8 +41,12 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
     }
     // Looked at in a folder of its own, so an invitation that fails leaves what is there.
     let trial = place.trial();
-    let done = tried(&trial, invitation).and_then(|found| {
+    // The same library again goes on from the version this Mac has.
+    let same = before.as_ref().filter(|s| s.start == invitation.start);
+    let last = same.map(|s| s.version.commit.as_str());
+    let done = tried(&trial, invitation, last).and_then(|found| {
         let Tried {
+            way,
             good,
             ledger,
             roster,
@@ -51,40 +58,58 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
             of.map(|p| p.login.clone()).collect()
         };
         let [owner, admins, approvers] = [Role::Owner, Role::Admin, Role::Approver].map(who);
+        let owner = owner.into_iter().next().unwrap_or_default();
+        let signed = way == Way::Signed;
+        let means = if signed { MEANS } else { MERGES };
         let repository = format!("github.com/{}", at.repository());
         let skills = crate::library::content::skills(&good.files);
         let mut data = json!({
             "joined": yes, "name": name, "url": invitation.url, "repository": repository,
             "profile": crate::profile::context::current(call), "version": good.number,
-            "owner": owner[0], "admins": admins, "approvers": approvers, "skills": skills, "means": MEANS,
+            "owner": owner, "admins": admins, "approvers": approvers, "skills": skills, "means": means, "way": way,
             "from": invitation.from,
         });
         let replaced = before.as_ref().filter(|s| s.start != invitation.start);
+        if let Some(state) = replaced
+            && !signed
+        {
+            let message = format!(
+                "this profile is in {}'s library already, from another start. If its people told you to join again, leave it first: mesa library leave",
+                state.name
+            );
+            return Err(Failure::usage(message));
+        }
         let warning = replaced.map(|state| {
             let now = replaces(&place, state);
             data["replaces"] = json!({"name": state.name, "owner": now});
-            replacing(state, now.as_deref(), &owner[0])
+            replacing(state, now.as_deref(), &owner)
         });
         let from = match &invitation.from {
             Some(from) => format!("The invitation says it is from {from}. Mesa cannot check that."),
             None => "The invitation does not say who it is from.".into(),
         };
+        let people = if signed {
+            format!(
+                "Every change is signed by two people.\nowner: {owner}\nadmins: {}\napprovers: {}",
+                admins.join(", "),
+                approvers.join(", ")
+            )
+        } else {
+            "Changes are pull requests there, approved by that repository's own rules.".into()
+        };
         let about = format!(
-            "{}{name}, at {repository}\n{from}\nowner: {}\nadmins: {}\napprovers: {}\nSkills: {}\n{MEANS}",
+            "{}{name}, at {repository}\n{from}\n{people}\nSkills: {}\n{means}",
             warning.unwrap_or_default(),
-            owner[0],
-            admins.join(", "),
-            approvers.join(", "),
             skills.join(", "),
         );
         if !yes {
             let how = match replaced {
-                Some(_) => format!("--yes --new-owner {}", owner[0]),
+                Some(_) => format!("--yes --new-owner {}", owner),
                 None => "--yes".into(),
             };
             return Ok((data, format!("{about}\nTo go on, run it again with {how}.")));
         }
-        if replaced.is_some() && call.values.value("new-owner") != Some(owner[0].as_str()) {
+        if replaced.is_some() && call.values.value("new-owner") != Some(owner.as_str()) {
             let message = format!("{about}\nTo go on, name the new owner with --new-owner");
             return Err(Failure::usage(message));
         }
@@ -93,6 +118,9 @@ pub fn enter(call: &Call, invitation: &Invitation, yes: bool) -> Result<(Value, 
             url: invitation.url.clone(),
             start: invitation.start.clone(),
             name,
+            way,
+            started: before.as_ref().is_some_and(|s| s.started),
+            asks_approval: before.as_ref().and_then(|s| s.asks_approval),
             joined_at: before.as_ref().map_or(now.clone(), |s| s.joined_at.clone()),
             version: (&good).into(),
             ledger,
@@ -144,22 +172,35 @@ fn replacing(state: &State, old: Option<&str>, new: &str) -> String {
 /// The newest good version of the library `invitation` names, fetched into `trial`, its people, and
 /// every mark that was refused.
 struct Tried {
+    way: Way,
     good: Good,
     ledger: Ledger,
     roster: Roster,
     refused: Vec<Refused>,
 }
 
-fn tried(trial: &Place, invitation: &Invitation) -> Result<Tried, Failure> {
+fn tried(trial: &Place, invitation: &Invitation, last: Option<&str>) -> Result<Tried, Failure> {
     let shipped = shipped()?;
-    let repo = copy(trial)?;
-    repo.fetch(&invitation.url).map_err(|why| {
+    // The main branch first, which says what else there is.
+    let mut repo = Repo {
+        way: Way::PullRequests,
+        ..copy(trial)?
+    };
+    let fetched = |repo: &Repo| {
+        repo.fetch(&invitation.url).map_err(|why| {
         let message = format!(
             "the library could not be read; are you signed in to GitHub and invited there? {why}"
         );
         Failure::internal(message)
-    })?;
+        })
+    };
+    fetched(&repo)?;
     let unusable = |why: String| Failure::usage(format!("this library cannot be used: {why}"));
+    repo.way = Way::of(&repo, &invitation.start).map_err(unusable)?;
+    if repo.way == Way::PullRequests {
+        return by_merges(&repo, invitation, last, &shipped).map_err(unusable);
+    }
+    fetched(&repo)?;
     let first = check::first(&repo, &invitation.start, &shipped).map_err(unusable)?;
     // Its people may be the ones the new start was made to be rid of.
     if repo.started_again(&invitation.start) {
@@ -179,10 +220,34 @@ fn tried(trial: &Place, invitation: &Invitation) -> Result<Tried, Failure> {
     let good = walked.good.pop().unwrap_or(first);
     walked.refused.retain(|(n, _)| *n > good.number);
     Ok(Tried {
+        way: Way::Signed,
         refused: Refused::all(walked.refused, &roster.refused),
         good,
         ledger: walked.ledger,
         roster,
+    })
+}
+
+/// The same where the host merges the changes: its main branch as it is.
+fn by_merges(
+    repo: &Repo,
+    invitation: &Invitation,
+    last: Option<&str>,
+    shipped: &[String],
+) -> Result<Tried, String> {
+    let start = &invitation.start;
+    if !repo.in_main(start) {
+        return Err("the version this invitation names is not in the library's main branch".into());
+    }
+    let merges = crate::library::host::place(&invitation.url)?.merges();
+    let newest = merged::newest(repo, (start, last), shipped, &merges.unwrap_or_default());
+    let good = newest.map_err(|(_, why)| why)?;
+    Ok(Tried {
+        way: Way::PullRequests,
+        ledger: Ledger::start(good.number, &good.commit),
+        good,
+        roster: Roster::nobody(),
+        refused: Vec::new(),
     })
 }
 

@@ -1,6 +1,7 @@
-//! `mesa library start`: a private repository at the company's host with the rules that ask for a second
-//! person, its first version signed for by nobody but named by its commit id, and this Mac in it. Where
-//! the host does not have the rules in force, nothing is started.
+//! `mesa library start`: a private repository at the company's host, its first version, which the
+//! invitation names by its commit id, and this Mac in it. Changes are pull requests there, and Mesa asks
+//! the host to ask for one approval; with `--signed` two people sign each change, and nothing is started
+//! where the host does not have the rules for that in force.
 
 use serde_json::{Value, json};
 
@@ -8,12 +9,13 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::content::File;
 use crate::library::desk::failed;
-use crate::library::host::{Host, Refusal};
+use crate::library::host::{Account, Host, Place as At, Refusal};
 use crate::library::invitation::Invitation;
 use crate::library::own_key::OwnKey;
 use crate::library::people::{self, Person};
 use crate::library::place::{Place, remove};
 use crate::library::roles::{PARTS, Role};
+use crate::library::way::Way;
 
 const NAME: &str = "mesa-library";
 
@@ -34,37 +36,28 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
     let url = format!("https://github.com/{}/{repository}", call.arg("company"));
     let at = crate::library::host::place(&url).map_err(Failure::usage)?;
     let me = Host::GitHub.me().map_err(failed)?;
-    let free = || {
-        let message = format!(
-            "{} needs a paid GitHub plan: Team or Enterprise for an organisation, Pro for a personal account. On the free plan GitHub cannot make a second person approve each change of a private repository. Move it to a paid plan, then try again. Nothing was started.",
-            at.owner
-        );
-        Failure::new("host_plan", message)
+    let way = if call.values.given("signed") {
+        Way::Signed
+    } else {
+        Way::PullRequests
     };
-    if at.plan(&me).as_deref() == Some("free") {
-        return Err(free());
-    }
-    let key = OwnKey::here(call).made()?;
-    at.repository_for(&me).map_err(Failure::usage)?;
-    let rules = at
-        .prepare_rules()
-        .map_err(|refusal: Refusal| match refusal.status {
-            Some(403) if refusal.said.contains("Upgrade") => free(),
-            _ => failed(refusal),
-        })?;
-    let owner = Person {
-        key: Some(key),
-        ..Person::new(me.clone(), Role::Owner, PARTS.to_vec())
+    let (rules, people) = match way {
+        Way::PullRequests => {
+            at.repository_for(&me, way).map_err(Failure::usage)?;
+            (None, None)
+        }
+        Way::Signed => {
+            let (rules, owner) = two_people(call, &at, &me)?;
+            (Some(rules), Some(people::written(&[owner])))
+        }
     };
     let file = |path: &str, text: String| File {
         path: path.into(),
         executable: false,
         bytes: text.into_bytes(),
     };
-    let files = [
-        file("library.yaml", about),
-        file("people", people::written(&[owner])),
-    ];
+    let mut files = vec![file("library.yaml", about)];
+    files.extend(people.map(|people| file("people", people)));
     let trial = Place::here(call).trial();
     let first = crate::library::take::copy(&trial).and_then(|repo| {
         let tree = repo.entries(&files).and_then(|all| repo.tree_of(&all));
@@ -77,24 +70,86 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
     });
     let _ = remove(&trial.dir);
     let first = first?;
-    at.enforce(rules).map_err(|why| {
-        let message = format!(
-            "no library was started: {why}. Delete {}/{} on GitHub before you try again.",
-            at.owner, at.name
-        );
-        Failure::new("host_rules", message)
-    })?;
+    let asks = match rules {
+        None => at.ask_approval(),
+        Some(rules) => {
+            at.enforce(rules).map_err(|why| {
+                let message = format!(
+                    "no library was started: {why}. Delete {}/{} on GitHub before you try again.",
+                    at.owner, at.name
+                );
+                Failure::new("host_rules", message)
+            })?;
+            (true, String::new())
+        }
+    };
     let invitation = Invitation {
         url,
         start: first,
         name: name.into(),
         from: Some(me.login),
     };
-    let (joined, _) = crate::library::join::enter(call, &invitation, true)?;
-    let data = json!({"started": true, "repository": joined["repository"], "name": joined["name"], "owner": joined["owner"], "state": joined["state"]});
+    let (mut joined, _) = crate::library::join::enter(call, &invitation, true)?;
+    let (link, repository) = (invitation.link(), at.repository());
+    let mut data = json!({
+        "started": true, "repository": joined["repository"], "name": joined["name"],
+        "way": way, "owner": joined["owner"], "state": joined["state"].take(),
+    });
+    if way == Way::Signed {
+        let text = format!(
+            "{name}'s library is ready, in the private repository {repository}. Every change to what is shared needs a second person, you too.\nNext: mesa library invite <GitHub name> --role admin"
+        );
+        return Ok((data, text));
+    }
+    let place = Place::here(call);
+    let state = place.alone(|| {
+        let mut state = place.require()?;
+        (state.started, state.asks_approval) = (true, Some(asks.0));
+        place.save(&state)?;
+        Ok::<_, Failure>(state)
+    })??;
+    data["state"] = json!(state);
+    data["invitation"] = json!(link);
+    data["said"] = json!(asks.1);
+    let warning = match (asks.0, &*asks.1) {
+        (true, _) => String::new(),
+        (false, "") => format!("\n! {NO_APPROVAL}"),
+        (false, said) => format!("\n! {NO_APPROVAL} GitHub said: {said}"),
+    };
     let text = format!(
-        "{name}'s library is ready, in the private repository {}/{}. Every change to what is shared needs a second person, you too.\nNext: mesa library invite <GitHub name> --role admin",
-        at.owner, at.name
+        "{name}'s library is ready, in the private repository {repository}. A change is a pull request there, and what is merged reaches every Mac.{warning}\nNext: give people access at https://github.com/{repository}/settings/access, and send them this:\n{link}"
     );
     Ok((data, text))
+}
+
+/// What whoever started a library reads for as long as it is so.
+pub const NO_APPROVAL: &str = "GitHub does not ask for an approval in this repository, so one person alone can change a Skill on every Mac. Add a rule for the branch main there that requires a pull request with one approval; for a private repository that needs a paid plan.";
+
+/// What a library with signed approvals has before its first version: a repository whose rules, by their
+/// id not in force yet, ask for a second person, and its owner with their key. Nothing is started where
+/// the host has no such rules.
+fn two_people(call: &Call, at: &At, me: &Account) -> Result<(u64, Person), Failure> {
+    let free = || {
+        let message = format!(
+            "{} needs a paid GitHub plan: Team or Enterprise for an organisation, Pro for a personal account. On the free plan GitHub cannot make a second person approve each change of a private repository. Move it to a paid plan, then try again. Nothing was started.",
+            at.owner
+        );
+        Failure::new("host_plan", message)
+    };
+    if at.plan(me).as_deref() == Some("free") {
+        return Err(free());
+    }
+    let key = OwnKey::here(call).made()?;
+    at.repository_for(me, Way::Signed).map_err(Failure::usage)?;
+    let rules = at
+        .prepare_rules()
+        .map_err(|refusal: Refusal| match refusal.status {
+            Some(403) if refusal.said.contains("Upgrade") => free(),
+            _ => failed(refusal),
+        })?;
+    let owner = Person {
+        key: Some(key),
+        ..Person::new(me.clone(), Role::Owner, PARTS.to_vec())
+    };
+    Ok((rules, owner))
 }

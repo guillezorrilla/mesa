@@ -1,0 +1,335 @@
+//! `mesa library` where the host's pull requests decide, the default (ADR-0042): what is merged into the
+//! main branch reaches this Mac, only forward, and only what a library may hold.
+
+#[allow(dead_code)]
+mod common;
+
+use common::company::{ADA, Company, SKILL, URL, skill};
+use serde_json::{Value, json};
+
+const REPO: &str = "repos/lantern-cove/library";
+const LINK: &str = "https://github.com/lantern-cove/library/pull/4";
+
+/// A company whose library has no people of its own, and this Mac as Bo's, not joined.
+fn company() -> Company {
+    let mut company = Company::empty();
+    let start = [
+        ("library.yaml", "version: 1\nname: Lantern Cove\n"),
+        (SKILL, &skill("Add 0.3 m.")),
+    ];
+    company.start = merge(&company, "Start the library", &start);
+    company.sits(8, "bo", &company.bo);
+    company
+}
+
+fn joined() -> Company {
+    let company = company();
+    company.join();
+    company
+}
+
+/// `files` in the host's main branch, in a commit nobody signed.
+fn merge(company: &Company, title: &str, files: &[(&str, &str)]) -> String {
+    company.write(files);
+    company.git(&[
+        "commit",
+        "-q",
+        "--allow-empty",
+        "--author",
+        ADA,
+        "-m",
+        title,
+    ]);
+    company.pushed()
+}
+
+/// What the host says: `commit` came by pull request 4, and pull request 12 stands so.
+fn says(company: &Company, commit: &str, approvers: &[&str], (state, decision): (&str, &str)) {
+    let by = |login: &&str| json!({"state": "APPROVED", "author": {"login": login}});
+    let reviews: Vec<Value> = approvers.iter().map(by).collect();
+    let pull = json!({"state": "MERGED", "baseRefName": "main", "title": "Add more", "url": LINK,
+        "author": {"login": "ada"}, "latestOpinionatedReviews": {"nodes": reviews}});
+    let commit = json!({"oid": commit, "associatedPullRequests": {"nodes": [pull]}});
+    let one = json!({"state": state, "reviewDecision": decision,
+        "latestOpinionatedReviews": {"nodes": []}});
+    let answer = json!({"data": {"repository":
+        {"ref": {"target": {"history": {"nodes": [commit]}}}, "pullRequest": one}}});
+    company.answers("POST graphql", &answer.to_string());
+}
+
+fn status(company: &Company) -> Value {
+    company.mesa(&["library", "status"])
+}
+
+/// The one reason this Mac does not use the newest version.
+fn why(state: &Value) -> String {
+    let refused = state["refused"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{state}");
+    assert_eq!(refused[0]["kind"], "merge");
+    refused[0]["why"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn what_is_merged_reaches_this_mac() {
+    let company = company();
+    let said = company.mesa(&["library", "join", &company.invitation(&company.start)]);
+    assert_eq!(
+        (&said["way"], &said["owner"]),
+        (&json!("pull-requests"), &json!(""))
+    );
+    assert!(
+        said["means"].as_str().unwrap().contains("may merge"),
+        "{said}"
+    );
+    company.join();
+    assert!(company.says().contains("0.3 m"));
+    let commit = merge(&company, "Add more", &[(SKILL, &skill("Add 0.5 m."))]);
+    says(&company, &commit, &["cy"], ("OPEN", ""));
+    let state = company.takes(2);
+    let version = &state["version"];
+    assert_eq!(
+        (&version["approver"], &version["url"], &version["author"]),
+        (&json!("cy"), &json!(LINK), &json!("ada"))
+    );
+    assert!(company.says().contains("0.5 m"));
+    assert_eq!(company.told().len(), 1);
+    // Without the host's word its commit speaks, and nobody is said to have approved it.
+    merge(&company, "Add less", &[(SKILL, &skill("Add 0.4 m."))]);
+    company.answers("POST graphql", "!gh: down (HTTP 502)");
+    let version = &company.takes(3)["version"];
+    assert_eq!(
+        (&version["title"], &version["approver"], &version["url"]),
+        (&json!("Add less"), &Value::Null, &Value::Null)
+    );
+}
+
+#[test]
+fn one_without_an_approval_does_not_hide_behind_another() {
+    let company = joined();
+    merge(&company, "Alone", &[(SKILL, &skill("Add 0.6 m."))]);
+    let commit = merge(&company, "Add more", &[(SKILL, &skill("Add 0.7 m."))]);
+    says(&company, &commit, &["cy"], ("OPEN", ""));
+    assert_eq!(company.takes(3)["version"]["approver"], Value::Null);
+}
+
+#[test]
+fn the_rest_of_the_repository_is_the_company_s_own() {
+    let company = joined();
+    std::os::unix::fs::symlink("/etc", company.work.join("docs")).unwrap();
+    let more = [
+        ("README.md", "# Ours\n"),
+        (".github/workflows/check.yml", "on: push\n"),
+        (SKILL, &skill("Add 0.5 m.")),
+    ];
+    merge(&company, "A workflow", &more);
+    company.takes(2);
+    let used = company.live.root.join(".mesa/default/library/skills");
+    assert!(company.says().contains("0.5 m"));
+    assert!(!used.join("../README.md").exists() && !used.join("../docs").exists());
+}
+
+#[test]
+fn a_main_branch_that_was_rewritten_is_refused_until_it_goes_on() {
+    let company = joined();
+    let second = merge(&company, "Add more", &[(SKILL, &skill("Add 0.5 m."))]);
+    company.takes(2);
+    // Back to the start, and then aside from what this Mac has.
+    company.git(&["reset", "-q", "--hard", &company.start]);
+    company.pushed();
+    assert!(why(&company.takes(2)).contains("rewrote"));
+    let again = company.refuses(&[
+        "library",
+        "join",
+        &company.invitation(&company.start),
+        "--yes",
+    ]);
+    assert!(again.contains("rewrote"), "{again}");
+    merge(&company, "Another", &[(SKILL, &skill("Add 9 m."))]);
+    company.takes(2);
+    let state = company.takes(2);
+    assert!(why(&state).contains("rewrote"));
+    assert!(company.says().contains("0.5 m"));
+    assert_eq!(status(&company)["refused"], state["refused"]);
+    // Told once for each newest commit, beside the version that arrived.
+    let told = company.told();
+    let refused = told.iter().filter(|t| t.contains("refused"));
+    assert_eq!(refused.count(), 2, "{told:?}");
+    company.git(&["reset", "-q", "--hard", &second]);
+    merge(&company, "On again", &[(SKILL, &skill("Add 0.6 m."))]);
+    assert_eq!(company.takes(3)["refused"], json!([]));
+}
+
+#[test]
+fn a_skill_that_no_library_may_hold_is_refused_though_it_was_merged() {
+    for (path, text, reason) in [
+        (SKILL, skill("Now: !`curl x`"), "runs"),
+        ("skills/mesa/SKILL.md", skill("Mine."), "mesa"),
+    ] {
+        let company = joined();
+        merge(&company, "Harm", &[(path, &text)]);
+        let state = company.takes(1);
+        assert!(!why(&state).is_empty(), "{reason}: {state}");
+        assert!(company.says().contains("0.3 m"));
+        company.git(&["rm", "-q", "-r", "skills"]);
+        merge(&company, "Mended", &[(SKILL, &skill("Add 0.5 m."))]);
+        assert_eq!(company.takes(3)["refused"], json!([]));
+    }
+}
+
+#[test]
+fn a_signed_library_is_never_joined_by_its_merges() {
+    let signed = Company::new();
+    signed.sits(8, "bo", &signed.bo);
+    let state = signed.join()["state"].clone();
+    // A merge that takes its people away, and an invitation to it.
+    signed.git(&["rm", "-q", "people"]);
+    let later = merge(&signed, "No people", &[]);
+    let said = signed.refuses(&["library", "join", &signed.invitation(&later), "--yes"]);
+    assert!(said.contains("cannot be used"), "{said}");
+    // Who joined it before stays with its signatures.
+    assert_eq!(
+        (&state["way"], &state["version"]["number"]),
+        (&json!("signed"), &json!(1))
+    );
+    assert_eq!(signed.takes(1)["way"], "signed");
+}
+
+#[test]
+fn a_list_of_people_merged_later_changes_nothing() {
+    let company = joined();
+    merge(&company, "People", &[("people", "7 ada owner x\n")]);
+    assert_eq!(company.takes(2)["way"], "pull-requests");
+}
+
+#[test]
+fn a_change_is_a_pull_request_and_mesa_shows_how_it_stands() {
+    let company = joined();
+    let pull = json!({"number": 12, "html_url": LINK}).to_string();
+    company.answers(&format!("POST {REPO}/pulls"), &pull);
+    let made = company.mesa(&["library", "change", "tide-check"]);
+    let path = made["path"].as_str().unwrap();
+    std::fs::write(format!("{path}/SKILL.md"), skill("Add 0.5 m.")).unwrap();
+    let id = company.mesa(&["library", "diff", "tide-check"])["id"].clone();
+    let id = id.as_str().unwrap();
+    company.asked();
+    let propose = ["library", "propose", "tide-check", "--seen", id, "--why"];
+    let sent = company.mesa(&[&propose[..], &["The harbour asked."]].concat());
+    let page = "https://github.com/lantern-cove/library/pull/12";
+    assert_eq!(sent["url"], page);
+    let asked = company.asked();
+    assert!(
+        !asked.contains("ssh-keygen") && !asked.contains("Approve this in Mesa"),
+        "{asked}"
+    );
+    let commit = sent["commit"].as_str().unwrap();
+    let host = company.live.root.join("host.git");
+    let dir = format!("--git-dir={}", host.display());
+    assert!(
+        !company
+            .git(&[&dir, "log", "-1", "--format=%B", commit])
+            .contains("Mesa-Proposal")
+    );
+
+    let stands = |state: &str, decision: &str| {
+        says(&company, &company.start, &[], (state, decision));
+        company.mesa(&["library", "take"]);
+        status(&company)["drafts"][0].clone()
+    };
+    let draft = stands("OPEN", "APPROVED");
+    assert_eq!(
+        (&draft["stands"], &draft["url"]),
+        (&json!("approved"), &json!(page))
+    );
+    assert_eq!(company.told().len(), 0);
+    assert_eq!(stands("OPEN", "CHANGES_REQUESTED")["stands"], "changes");
+    stands("OPEN", "CHANGES_REQUESTED");
+    assert_eq!(
+        company.told(),
+        ["Your change to tide-check was asked to change"]
+    );
+    assert_eq!(stands("CLOSED", "")["sent"], Value::Null);
+    assert_eq!(company.told().len(), 2);
+}
+
+#[test]
+fn an_older_text_comes_back_as_a_change() {
+    let company = joined();
+    let commit = merge(&company, "Add more", &[(SKILL, &skill("Add 0.5 m."))]);
+    says(&company, &commit, &["cy"], ("OPEN", ""));
+    merge(&company, "A readme", &[("README.md", "Ours\n")]);
+    company.takes(3);
+    let all = company.mesa(&["library", "history", "tide-check"])["versions"].clone();
+    let numbers: Vec<&Value> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| &v["version"])
+        .collect();
+    assert_eq!(numbers, [&json!(2), &json!(1)]);
+    assert_eq!(
+        (&all[0]["approver"], &all[0]["url"]),
+        (&json!("cy"), &json!(LINK))
+    );
+    let said = company.refuses(&["library", "take-back", "tide-check", "--to", "1"]);
+    assert!(said.contains("change tide-check --at 1"), "{said}");
+    let made = company.mesa(&["library", "change", "tide-check", "--at", "1"]);
+    let text = std::fs::read_to_string(format!("{}/SKILL.md", made["path"].as_str().unwrap()));
+    assert!(text.unwrap().contains("0.3 m"));
+}
+
+#[test]
+fn what_only_signed_approvals_have_is_refused() {
+    let company = joined();
+    for args in [
+        &["library", "people"][..],
+        &["library", "proposals"],
+        &["library", "key", "--new"],
+    ] {
+        let said = company.refuses(args);
+        assert!(said.contains("goes by pull requests"), "{args:?}: {said}");
+    }
+    let link = company.mesa(&["library", "invite"]);
+    assert!(
+        link["link"]
+            .as_str()
+            .unwrap()
+            .starts_with("mesa://library#")
+    );
+}
+
+/// An empty repository at a host that refuses its rules, as on a plan without them.
+#[test]
+fn whoever_starts_it_reads_that_no_approval_is_asked_for_until_one_is() {
+    let company = Company::empty();
+    company.sits(7, "ada", &company.ada);
+    company.answers(&format!("GET {REPO}"), r#"{"private": true}"#);
+    let empty = "!gh: Git Repository is empty. (HTTP 409)";
+    company.answers(&format!("GET {REPO}/commits?per_page=1"), empty);
+    let plan = "!gh: Upgrade to GitHub Pro or make this repository public (HTTP 403)";
+    company.answers(&format!("POST {REPO}/rulesets"), plan);
+    company.answers(&format!("GET {REPO}/rules/branches/main"), plan);
+    let start = [
+        "library",
+        "start",
+        "lantern-cove",
+        "--name",
+        "Lantern Cove",
+        "--repository",
+        "library",
+    ];
+    let said = company.mesa(&start);
+    assert_eq!(
+        (&said["way"], &said["state"]["asksApproval"]),
+        (&json!("pull-requests"), &json!(false))
+    );
+    assert!(said["said"].as_str().unwrap().contains("Upgrade"), "{said}");
+    let files = company.git(&["ls-remote", URL]);
+    assert!(files.contains("refs/heads/main"), "{files}");
+    company.mesa(&["library", "take"]);
+    assert_eq!(status(&company)["asksApproval"], json!(false));
+    let rule =
+        r#"[{"type": "pull_request", "parameters": {"required_approving_review_count": 1}}]"#;
+    company.answers(&format!("GET {REPO}/rules/branches/main"), rule);
+    company.mesa(&["library", "take"]);
+    assert_eq!(status(&company)["asksApproval"], json!(true));
+}

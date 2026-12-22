@@ -7,10 +7,14 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::check::{self, Checks, Good};
 use crate::library::draft::Drafts;
+use crate::library::host_merges::Merge;
+use crate::library::ledger::Ledger;
+use crate::library::merged;
 use crate::library::news;
 use crate::library::place::{Place, Refused, State};
 use crate::library::repo::{APPROVED, ROLES, Repo};
 use crate::library::role_marks::{RoleChange, Roster};
+use crate::library::way::Way;
 
 /// The names of the Skills Mesa ships, which no company Skill may take.
 pub(crate) fn shipped() -> Result<Vec<String>, Failure> {
@@ -19,7 +23,10 @@ pub(crate) fn shipped() -> Result<Vec<String>, Failure> {
 
 pub(crate) fn copy(place: &Place) -> Result<Repo, Failure> {
     let open = Repo::open(&place.repo());
-    open.ok_or_else(|| Failure::internal("git could not open the library's copy"))
+    let repo = open.ok_or_else(|| Failure::internal("git could not open the library's copy"))?;
+    // One that nobody joined yet is looked at as the stricter kind until its first version says.
+    let way = place.joined()?.map_or(Way::Signed, |state| state.way);
+    Ok(Repo { way, ..repo })
 }
 
 /// One look: the repository asked, the newest good version taken, and the state as it is then. What
@@ -30,6 +37,7 @@ pub fn take(call: &Call) -> Result<State, Failure> {
     let repo = copy(&place)?;
     // Asked outside the lock, as a slow host must not hold up a person's own change.
     let reached = repo.fetch(&asked.url);
+    let said = Said::ask(&asked, &repo);
     let mut was = Vec::new();
     let (state, news) = place.alone(|| {
         let mut state = place.require()?;
@@ -39,19 +47,51 @@ pub fn take(call: &Call) -> Result<State, Failure> {
         was = state.refused.clone();
         state.checked_at = crate::shared::state::now_iso();
         state.problem = reached.err();
-        let news = if state.problem.is_none() {
-            newer(&place, &repo, &mut state)?
-        } else {
-            News::default()
+        state.asks_approval = said.asks_approval.or(state.asks_approval);
+        let news = match state.way {
+            _ if state.problem.is_some() => News::default(),
+            Way::Signed => newer(&place, &repo, &mut state)?,
+            Way::PullRequests => merged(&place, &repo, &mut state, &said.merges)?,
         };
         place.save(&state)?;
         Ok::<_, Failure>((state, news))
     })??;
     crate::library::audit::looked(call, &state, !news.good.is_empty(), &was);
     news::versions(call, &state, &news.good);
+    news::refused(call, &state, repo.main());
     news::roles(call, &state, &news.roles);
     news::paused(call, &state, &news.paused);
     Ok(state)
+}
+
+/// What the host says beside its commits, asked outside the lock too.
+#[derive(Default)]
+struct Said {
+    merges: Vec<Merge>,
+    asks_approval: Option<bool>,
+}
+
+impl Said {
+    fn ask(state: &State, repo: &Repo) -> Said {
+        let at = crate::library::host::place(&state.url).ok();
+        let Some(at) = at.filter(|_| state.way == Way::PullRequests) else {
+            return Said::default();
+        };
+        let new = repo.main().is_some_and(|main| main != state.version.commit);
+        Said {
+            // Without an answer the commits' own words are shown.
+            merges: if new {
+                at.merges().unwrap_or_default()
+            } else {
+                Vec::new()
+            },
+            asks_approval: if state.started {
+                at.asks_approval().ok()
+            } else {
+                None
+            },
+        }
+    }
 }
 
 /// The version `number`, which this person signed, taken by this Mac like any other's.
@@ -97,16 +137,13 @@ fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<News, Failure>
         roster: &roster,
         shipped: &shipped()?,
     };
-    let was = state.clone();
     let last = (state.version.number, state.version.commit.clone());
     let walked = checks.walk(last, state.ledger.clone());
+    let was = state.clone();
     state.ledger = walked.ledger;
     let mut paused = Vec::new();
     if let Some(newest) = walked.good.last() {
-        place.uses(newest)?;
-        state.version = newest.into();
-        paused = Drafts::of(place, state).settle(repo, &was, state);
-        place.link_skills(state)?;
+        paused = used(place, repo, (&was, state), newest)?;
     }
     let mut refused = walked.refused;
     refused.retain(|(n, _)| *n > state.version.number);
@@ -118,6 +155,51 @@ fn newer(place: &Place, repo: &Repo, state: &mut State) -> Result<News, Failure>
         good: walked.good,
         roles,
         paused,
+    })
+}
+
+/// `newest` in use from now on, in `now`, which was `was`: the Skills whose own copy went out of use.
+fn used(
+    place: &Place,
+    repo: &Repo,
+    (was, now): (&State, &mut State),
+    newest: &Good,
+) -> Result<Vec<String>, Failure> {
+    place.uses(newest)?;
+    now.version = newest.into();
+    let paused = Drafts::of(place, now).settle(repo, was, now);
+    place.link_skills(now)?;
+    Ok(paused)
+}
+
+/// The main branch as the host merged it, in use when it only went on and holds what a library may.
+fn merged(
+    place: &Place,
+    repo: &Repo,
+    state: &mut State,
+    merges: &[Merge],
+) -> Result<News, Failure> {
+    state.refused.clear();
+    let last = state.version.commit.clone();
+    if repo.main().as_deref() == Some(&last) {
+        return Ok(News::default());
+    }
+    let newest = merged::newest(repo, (&state.start, Some(&last)), &shipped()?, merges);
+    let good = match newest {
+        Ok(good) => good,
+        Err((number, why)) => {
+            let kind = "merge".to_owned();
+            state.refused.push(Refused { kind, number, why });
+            return Ok(News::default());
+        }
+    };
+    let was = state.clone();
+    state.ledger = Ledger::start(good.number, &good.commit);
+    let paused = used(place, repo, (&was, state), &good)?;
+    Ok(News {
+        good: vec![good],
+        paused,
+        ..News::default()
     })
 }
 

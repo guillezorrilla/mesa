@@ -26,6 +26,8 @@ pub struct Good {
     pub author: String,
     /// The approver's name at the host; none for the first version, which the Mac was given.
     pub approver: Option<String>,
+    /// Its pull request's page, where the host merges the changes.
+    pub url: Option<String>,
     /// When its approver says they signed it, in seconds.
     pub at: Option<i64>,
     pub files: Vec<File>,
@@ -305,6 +307,7 @@ fn takes_back(
         title: format!("{name} is back as it was in version {to}"),
         author: String::new(),
         approver: Some(by.login.clone()),
+        url: None,
         at: None,
         files: Vec::new(),
     };
@@ -343,7 +346,7 @@ fn held(repo: &Repo, entries: &[Entry], shipped: &[String]) -> Result<Vec<File>,
 }
 
 /// Words from the repository, as a line may show them.
-fn short(text: &str) -> String {
+pub fn short(text: &str) -> String {
     let text = crate::shared::untrusted::clean(text);
     text.chars().take(200).collect()
 }
@@ -356,6 +359,7 @@ fn described(number: u32, commit: &Commit) -> Good {
         title: short(&commit.subject),
         author: short(&commit.name),
         approver: None,
+        url: None,
         at: None,
         files: Vec::new(),
     }

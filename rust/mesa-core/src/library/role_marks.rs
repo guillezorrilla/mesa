@@ -39,6 +39,18 @@ pub struct Roster {
 }
 
 impl Roster {
+    /// Of a library that has no people of its own.
+    pub fn nobody() -> Roster {
+        Roster {
+            first: Vec::new(),
+            start: (0, String::new()),
+            last: String::new(),
+            gone: Vec::new(),
+            changes: Vec::new(),
+            refused: Vec::new(),
+        }
+    }
+
     /// The changes since the first version, `start` with the number `first_number` and `first` as its
     /// people, each checked against the one before it.
     pub fn read(repo: &Repo, start: &str, first_number: u32, first: Vec<Person>) -> Roster {

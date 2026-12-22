@@ -12,7 +12,7 @@ Date: 2026-12-21. Issue: #1388, epic #1378. No code shipped: the prototype lived
 - **A company needs Skills first, then bots, then notes.** Guardrail patterns and Automations are better left out of the repository.
 - **Git is the right base**, with one real cost: everyone needs an account at the company's git host.
 - **Proven later** (#1526): a real GitHub repository with its rules, on a free public one ([below](#on-a-real-github-repository)). An approval key behind Touch ID, on one Mac ([below](#a-key-behind-touch-id)). **Not proven:** private repositories on a paid plan.
-- **Changed since:** `approvers` became `people`, with four roles; roles change by marks of their own, and one person takes a change back. ADR-0042 is what holds.
+- **Changed since:** `approvers` became `people`, with four roles; roles change by marks of their own, and one person takes a change back. Since 2026-12-22 a normal pull request at the host is the default, and the two locks here are an add-on, signed approvals. ADR-0042 is what holds.
 
 ## What a company needs first
 

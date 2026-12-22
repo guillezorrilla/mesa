@@ -28,10 +28,7 @@ impl Place {
 
     /// The branch `head` asked to be merged: the proposal's number and address.
     pub fn propose(&self, head: &str, title: &str, why: &str) -> Result<(u64, String), Refusal> {
-        let body = json!({
-            "title": title, "head": head, "base": "main",
-            "body": format!("{why}\n\nApprove this in Mesa: an approval on GitHub alone reaches no Mac."),
-        });
+        let body = json!({"title": title, "head": head, "base": "main", "body": why});
         let asked = self.asked(&["-X", "POST", &self.path("/pulls")], Some(&body))?;
         let number = asked["number"].as_u64().ok_or_else(Refusal::unread)?;
         let url = asked["html_url"].as_str().unwrap_or_default();

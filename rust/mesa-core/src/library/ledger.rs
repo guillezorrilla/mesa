@@ -122,7 +122,7 @@ impl Ledger {
             let older = repo.sure_tree(older)?;
             tree.extend(of(&older, name).into_iter().cloned());
         }
-        Ok(tree)
+        Ok(repo.held(tree))
     }
 
     /// The version `number` at `commit`, which two people made of the one at `last`: an item is held

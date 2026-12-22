@@ -1,4 +1,4 @@
-# ADR-0042: A company library is a signed git repository that a profile reads and never writes
+# ADR-0042: A company library is a git repository that a profile reads and never writes
 
 Status: accepted
 Date: 2026-12-21
@@ -16,7 +16,20 @@ A company wants its people to share Skills, bots and notes and to improve them f
 - A profile reads its versions from read-only folders and never writes into one. A profile still owns one vault, the only one Mesa writes to. Work and personal stay two profiles.
 - Nobody's use is counted for the company.
 
-### Skills, bots and notes: two people, two locks
+### Two ways to approve (2026-12-22)
+
+The owner of the project decided this after the signed way was built. It wins over what is below, which is now the add-on.
+
+- **Pull requests, the default.** A change is a normal pull request at the host, made there, with git, or by Mesa. The company's own rules there say who approves. What is merged into the main branch reaches every Mac by itself, with no key, touch or role in Mesa.
+- **Signed approvals, an add-on**, started with `mesa library start --signed`: everything below about marks, keys, roles and taking back. It has no screens yet.
+- **What the default trusts: whoever can merge at the host, or switch its rules off, can change a Skill on every Mac.** That is one administrator, or one stolen account with such rights. A company that does not accept this uses signed approvals.
+- In both, each Mac takes only the main branch of the library it joined. It never goes back or sideways after a force push, nor by joining again with the same invitation, and it refuses a version that breaks the content rules. It keeps the version it has, and says why in `mesa library status`, `mesa doctor` and once in the Inbox, as the host shows that version as merged (`library/merged.rs`).
+- **The first version fixes the way.** The invitation names it by its commit id, and it is signed when that commit, or any before it, holds the file `people`. So the way needs no setting of its own, no merge changes it, and an invitation to a later commit of a signed library does not make it a default one. Each Mac keeps the way it joined with, and a state that does not say is signed, the stricter one (`library/way.rs`).
+- In the default way only `skills/` and `library.yaml` are read. The rest of the repository is the company's, so a README, a workflow or a link there does no harm. A version's number is its place in the main branch since the first one.
+- Mesa asks the host for a rule that wants one approval, and starts the library without it too, as a private repository on a free plan has no rules. Whoever started it then reads so for as long as it is true. The check sees whether a rule asks for an approval, and not who may pass it by.
+- Who approved a version and the link to its pull request come from the host, are shown, and decide nothing. A version is shown with an approver only when each commit since the last one has one.
+
+### Skills, bots and notes: two people, two locks, with signed approvals
 
 - **The host** lets nothing into the main branch that a second person did not approve, administrators included, and a library is not started where it cannot.
 - **Each Mac** uses a version only when its first version is the one it was given; its mark is signed with the approval key of someone who could approve when it was made; the signature is for its number; it follows the last good version in a straight line; each part of it was signed by the one of the library's people who wrote it, and that is not its approver, nor someone the approver added or set the key of, unless the approver is the owner; it is in the main branch; and it holds only what a library may, within the approver's part. Mesa checks the signature itself (`rust/mesa-core/src/library/signature.rs`): only an SSH key that needs a touch counts, and only when the signature says there was one. A check that cannot decide refuses.
@@ -101,6 +114,7 @@ A company wants its people to share Skills, bots and notes and to improve them f
 
 ## Consequences
 
+- In the default way, whoever can merge at the host can change a Skill on every Mac, and Mesa adds only that no Mac goes back or takes what no library may hold. The rest of this list is about signed approvals.
 - A stolen push right, or a stolen approver's key, changes nothing while the host's rules are on. An approver's key together with accounts at the host changes everything.
 - After a theft, an admin takes the key out alone, or the owner when it is an admin's. When it is the owner's, the company starts the library again.
 - Everyone needs an account at the git host, and the company a plan whose private repositories have rules.

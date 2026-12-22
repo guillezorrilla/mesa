@@ -3,6 +3,7 @@
 
 use crate::cli::dispatch::Call;
 use crate::library::check::Good;
+use crate::library::host_merges::Stands;
 use crate::library::place::State;
 use crate::library::role_marks::RoleChange;
 use crate::library::roles::Right;
@@ -11,8 +12,17 @@ use crate::library::roles::Right;
 pub fn versions(call: &Call, state: &State, good: &[Good]) {
     let Some(newest) = good.last() else { return };
     let line = |g: &Good| {
-        let by = g.approver.as_deref().unwrap_or_default();
         let title = g.title.trim_end_matches('.');
+        if let Some(url) = &g.url {
+            let by = g.approver.as_deref();
+            let by = by.map_or("GitHub names no approver for all of it".into(), |by| {
+                format!("approved by {by}")
+            });
+            return format!("{title}. From {}, {by}. {url}", g.author);
+        }
+        let Some(by) = &g.approver else {
+            return format!("{title}. From {}.", g.author);
+        };
         if g.author.is_empty() {
             return format!("{title}. Taken back by {by}.");
         }
@@ -23,6 +33,41 @@ pub fn versions(call: &Call, state: &State, good: &[Good]) {
     // By its number: a version that takes something back has the commit of the one before.
     let id = format!("{}:{}", state.start, newest.number);
     tell(call, &id, &title, &detail.join("\n"));
+}
+
+/// What the host shows as merged and this Mac does not use, once for each newest commit `main`.
+pub fn refused(call: &Call, state: &State, main: Option<String>) {
+    let merge = state.refused.iter().find(|r| r.kind == "merge");
+    let (Some(refused), Some(main)) = (merge, main) else {
+        return;
+    };
+    let title = format!("This Mac refused the newest version of {}", state.name);
+    let detail = format!(
+        "{}.\nGitHub shows it as merged. This Mac keeps version {} until it is mended there.",
+        refused.why.trim_end_matches('.'),
+        state.version.number
+    );
+    tell(
+        call,
+        &format!("refused:{}:{main}", state.start),
+        &title,
+        &detail,
+    );
+}
+
+/// How this person's pull request for `name` stands now, when that asks something of them.
+pub fn stands(call: &Call, (name, page): (&str, &str), stands: Stands) {
+    if !matches!(stands, Stands::Changes | Stands::Closed) {
+        return;
+    }
+    let title = format!("Your change to {name} {}", stands.words());
+    let id = crate::shared::state::uuid().unwrap_or_default();
+    tell(
+        call,
+        &format!("pull:{id}"),
+        &title,
+        &format!("Read why at {page}"),
+    );
 }
 
 /// A notice for each change in `changes`, unless this Mac's person is known to be neither the owner
