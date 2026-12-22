@@ -11,6 +11,8 @@ Mesa's hosted Broker (CONTEXT.md, ADR-0014) is one Worker with two addresses. Bo
 
 A Pairing and a Share keep the address they were made at. So neither address may go.
 
+A company whose rules set `broker.url` allows that one address alone. One that names either of these two shuts out pairings and shares made at the other: people pair again, and an old share is not updated but made anew. Without `broker.url` both work.
+
 ## How it moved, in order
 
 Steps 1 and 2 were done on 2026-12-22.
@@ -19,7 +21,7 @@ Steps 1 and 2 were done on 2026-12-22.
 2. Check both from outside: `/terms`, a Share of invented content, a Pairing's socket, and the `redirect_uri` that `/authorize/<source>?state=a.2000` names for each source. The domain has Cloudflare protections of its own, set apart from those of `workers.dev`.
 3. Merge the change that moves the share page and the app. The page moves with the merge, the app with its next release.
 
-To undo step 3, revert the change; the old address still answers. To undo step 1, and only while no released app has the new address: remove `broker.mesaai.dev` under the Worker's Settings > Domains & Routes, and take the route out of `wrangler.toml`, or the next deploy brings it back.
+To undo step 3, revert the change; the old address still answers. To undo step 1, only after that and only while no released app has the new address: remove `broker.mesaai.dev` under the Worker's Settings > Domains & Routes, and take the route out of `wrangler.toml`, or the next deploy brings it back.
 
 ## The callback at each vendor
 
