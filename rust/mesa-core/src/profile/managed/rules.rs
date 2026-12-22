@@ -8,7 +8,7 @@ use super::{Managed, current};
 use crate::cli::output::Failure;
 
 /// The code of an act the company's rules forbid.
-const BLOCKED: &str = "managed_blocked";
+pub(super) const BLOCKED: &str = "managed_blocked";
 
 /// Refuses an act the company's rules forbid, said as `what` with the `key` that forbids it. Every
 /// `managed_blocked` there is comes from here, so a record of refusals is kept from here; what the
@@ -42,6 +42,7 @@ pub fn ends(refused: Result<(), Failure>) -> Option<Failure> {
 
 /// A switch only the managed file has, or one of the profile's that it sets.
 fn turned_off(managed: &Managed, key: &str) -> bool {
+    debug_assert!(super::keys::known(key), "{key} is no managed key");
     let set = managed.profile(key).unwrap_or(managed.only(key));
     *set == false || *set == "off"
 }

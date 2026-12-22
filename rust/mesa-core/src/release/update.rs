@@ -82,8 +82,12 @@ fn channel_command(call: &Call) -> ExitCode {
 }
 
 /// `channel()`: the config's, else one that follows the running version; a config that is
-/// missing or does not read (`configIfAny`) gives the default.
+/// missing or does not read (`configIfAny`) gives the default. The company's stands above both; while
+/// its file is broken no update command answers (managed/gate.rs).
 fn channel(call: &Call) -> String {
+    if let Some(theirs) = crate::profile::managed::agents::value("update.channel") {
+        return theirs;
+    }
     let file = crate::profile::context::path_of(call, "config");
     let config = crate::profile::config::read(std::path::Path::new(&file))
         .ok()

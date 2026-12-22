@@ -44,7 +44,7 @@ pub fn plan(call: &Call, ctx: &Ctx, id: &str) -> Option<Vec<Due>> {
 }
 
 /// Starts what `plan` found due: whether one started, and the warnings.
-pub fn start(ctx: &Ctx, due: Vec<Due>) -> (bool, Option<String>) {
+pub fn start(call: &Call, ctx: &Ctx, due: Vec<Due>) -> (bool, Option<String>) {
     let mut started = false;
     let mut warning = None;
     for Due { queued, prepared } in due {
@@ -59,7 +59,8 @@ pub fn start(ctx: &Ctx, due: Vec<Due>) -> (bool, Option<String>) {
                 crate::sessions::start::launch::join_warnings(warned, unkept)
             }
             Some(Ok(None)) => None,
-            Some(Err((_, message))) => {
+            Some(Err((code, message))) => {
+                crate::profile::managed::receipt::unasked(call, code, &message);
                 Some(format!("queued session {id} did not start: {message}"))
             }
             None => Some(format!(

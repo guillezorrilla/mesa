@@ -36,9 +36,7 @@ pub fn may_set(dotted: &str) -> Result<(), Failure> {
     let managed = super::current()?;
     let over = OVER.iter().find(|(own, _)| *own == dotted);
     match over.zip(managed) {
-        Some(((_, key), managed)) if managed.profile(key).is_some() => Err(Failure::usage(
-            format!("{dotted} is managed by your company and cannot be changed here"),
-        )),
+        Some(((_, key), managed)) if managed.profile(key).is_some() => Err(super::held(dotted)),
         _ => Ok(()),
     }
 }

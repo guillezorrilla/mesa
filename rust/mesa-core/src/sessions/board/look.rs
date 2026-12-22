@@ -471,7 +471,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
     {
         for after in &due_after {
             if let Some(due) = crate::sessions::start::queue_start::plan(call, &ctx, after) {
-                changed |= crate::sessions::start::queue_start::start(&ctx, due).0;
+                changed |= crate::sessions::start::queue_start::start(call, &ctx, due).0;
             }
         }
     }

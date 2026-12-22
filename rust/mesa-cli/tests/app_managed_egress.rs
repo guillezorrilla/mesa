@@ -415,3 +415,14 @@ fn with_everything_off_a_full_run_sends_nothing() {
     assert!(sent(&live).contains("curl "), "{}", sent(&live));
     live.json(&["stop", &id, "--json"], &env);
 }
+
+#[test]
+fn the_managed_channel_holds_beside_a_profile_that_does_not_read() {
+    let live = Live::new();
+    let channel = |live: &Live| live.json(&["update", "channel", "--json"], &[])["data"].clone();
+    live.write(".mesa/default/config.yaml", "vault: [\n");
+    let own = channel(&live)["channel"].clone();
+    let theirs = if own == "beta" { "stable" } else { "beta" };
+    live.managed(json!({"update": {"channel": theirs}}));
+    assert_eq!(channel(&live)["channel"], theirs);
+}

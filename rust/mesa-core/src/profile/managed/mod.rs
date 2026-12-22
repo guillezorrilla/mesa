@@ -64,23 +64,22 @@ pub fn laid(config: Value) -> Result<Value, Failure> {
     })
 }
 
-/// Whether `key` is `of` or a part of it.
-fn part(of: &str, key: &str) -> bool {
-    key.strip_prefix(of)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+/// The answer to setting `dotted`, which the company manages.
+fn held(dotted: &str) -> Failure {
+    Failure::usage(format!(
+        "{dotted} is managed by your company and cannot be changed here"
+    ))
 }
 
 /// Refuses to set the profile's `dotted` when the company manages it, a part of it or what it is
 /// a part of, and any set while the managed config cannot be used.
 pub fn may_set(dotted: &str) -> Result<(), Failure> {
-    let held = |managed: Managed| {
+    let holds = |managed: Managed| {
         let mut keys = managed.profile.iter().map(|(key, _)| key);
-        keys.any(|key| part(key, dotted) || part(dotted, key))
+        keys.any(|key| keys::within(dotted, key) || keys::within(key, dotted))
     };
-    match current()?.is_some_and(held) {
-        true => Err(Failure::usage(format!(
-            "{dotted} is managed by your company and cannot be changed here"
-        ))),
+    match current()?.is_some_and(holds) {
+        true => Err(held(dotted)),
         false => Ok(()),
     }
 }
@@ -112,7 +111,7 @@ impl Managed {
 
     /// Whether the file sets `dotted`, or a part of it.
     pub fn sets(&self, dotted: &str) -> bool {
-        self.names.iter().any(|name| part(dotted, name))
+        self.names.iter().any(|name| keys::within(name, dotted))
     }
 
     /// How many keys the file sets.
@@ -134,6 +133,13 @@ impl Managed {
     fn over(&self, mut config: Value) -> Value {
         for (key, value) in &self.profile {
             put(&mut config, key, value.clone());
+        }
+        // Codex's bypass leaves out its policy and its sandbox, so one the company sets turns it off.
+        let sets = |key: &str| self.profile(key).is_some();
+        if !sets("agents.codex.bypass")
+            && (sets("agents.codex.sandbox") || sets("agents.codex.approvalPolicy"))
+        {
+            put(&mut config, "agents.codex.bypass", json!(false));
         }
         // Codex without a sandbox is its bypass by another name, whatever it asks about.
         if config["agents"]["codex"]["sandbox"] == "danger-full-access"

@@ -400,6 +400,8 @@ pub fn at_turn_end(
     records: &[Value],
     hold: f64,
 ) -> Option<String> {
+    // Nothing is sent to a session while the managed config is broken; the reports wait.
+    crate::profile::managed::current().ok()?;
     let file = crate::profile::context::path_of(call, "reports");
     let events = crate::profile::context::path_of(call, "events");
     let claimed = claim_at_turn_end(Path::new(&file), Path::new(&events), records, hold, parent)?;

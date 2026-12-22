@@ -120,6 +120,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
             Some(Ok(data))
         }
         Err(failure) => {
+            crate::profile::managed::receipt::unasked(call, failure.code, &failure.message);
             let message = crate::shared::redact::whole(&failure.message, &home, &secrets);
             // Nothing was done: no receipt until the run is tried again, and none for a skip.
             if failure.code == wake::SKIPPED {

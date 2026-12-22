@@ -260,6 +260,21 @@ fn sessions_that_run_go_on_and_hooks_record_while_it_is_broken() {
         .unwrap()
         .to_owned();
     common::bots::started(&live, &id);
+    live.session("cld00001", json!({"parent": id}));
+    for set in [["childReports", "true"], ["reportHoldSeconds", "0"]] {
+        live.json(
+            &[
+                "config",
+                "set",
+                &format!("sessions.{}", set[0]),
+                set[1],
+                "--json",
+            ],
+            &[],
+        );
+    }
+    let child = [("MESA_SESSION_ID", "cld00001")];
+    live.json(&["report", "done", "The tide is read.", "--json"], &child);
     live.managed(json!({"instals": false}));
     let shown = live.json(&["sessions", "--json"], &[]);
     assert!(shown.to_string().contains(&id));
@@ -268,5 +283,22 @@ fn sessions_that_run_go_on_and_hooks_record_while_it_is_broken() {
     assert!(events.contains("UserPromptSubmit"), "{events}");
     let (code, _) = refused(&live, &["send", &id, "hello"], &[]);
     assert_eq!(code, "managed_invalid");
+    // A child's report waits: it would set the parent to work.
+    let inside = [("MESA_SESSION_ID", id.as_str())];
+    let stop = || {
+        let conversation = common::bots::record(&live, &id)["agentSessionId"].clone();
+        let payload = json!({"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "Waiting.", "session_id": conversation});
+        live.run(
+            &["hook", "claude", "--continues"],
+            &payload.to_string(),
+            &inside,
+        )
+        .1
+    };
+    let held = stop();
+    assert!(!held.contains("The tide is read."), "{held}");
+    std::fs::remove_file(live.managed_file()).unwrap();
+    let given = stop();
+    assert!(given.contains("The tide is read."), "{given}");
     live.json(&["stop", &id, "--json"], &[]);
 }

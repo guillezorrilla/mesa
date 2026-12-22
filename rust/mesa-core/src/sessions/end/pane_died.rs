@@ -101,7 +101,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let code = say_data(json, &data, "");
     // startAfter, once this call recorded the exit; tmux drops what its hook prints.
     if let Some((ctx, due)) = queue.filter(|_| ending.wrote.get()) {
-        crate::sessions::start::queue_start::start(&ctx, due);
+        crate::sessions::start::queue_start::start(call, &ctx, due);
     }
     Some(code)
 }

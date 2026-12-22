@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::profile::managed::{self, Managed, WEB, rules};
+use crate::sources::calls;
 use crate::sources::connection::SOURCES;
 
 /// One row: what is sent, where to (none: nothing is), and the managed keys that govern it.
@@ -16,11 +17,11 @@ struct Row<'a> {
 /// Where a source's API is.
 fn api(source: &str) -> &'static str {
     match source {
-        "atlassian" => "https://api.atlassian.com",
-        "notion" => "https://api.notion.com",
-        "clickup" => "https://api.clickup.com",
-        "linear" => "https://api.linear.app",
-        _ => "https://api.github.com",
+        "atlassian" => crate::tickets::jira::API,
+        "notion" => calls::NOTION_API,
+        "clickup" => calls::CLICKUP_API,
+        "linear" => calls::LINEAR_API,
+        _ => calls::GITHUB_API,
     }
 }
 

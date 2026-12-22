@@ -274,7 +274,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     }
     // startAfter, once the event is written; what it prints the agent never reads.
     if let Some((ctx, due)) = plan.queue {
-        crate::sessions::start::queue_start::start(&ctx, due);
+        crate::sessions::start::queue_start::start(call, &ctx, due);
     }
     // A UserPromptSubmit answers with the prompt's advice as additionalContext (promptContext).
     let advice = plan.advise.and_then(|(asking, prompt)| {

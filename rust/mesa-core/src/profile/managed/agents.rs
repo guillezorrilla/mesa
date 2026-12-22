@@ -59,8 +59,8 @@ pub fn launched(mut agents: Value, of_mode: bool) -> Value {
     agents
 }
 
-/// The managed value of the profile's `dotted`, for a launch the profile has no say in; none while
-/// the file is broken, when nothing starts.
+/// The managed value of the profile's `dotted`, for one the profile has no say in; none while the
+/// file is broken, when nothing starts.
 pub fn value(dotted: &str) -> Option<String> {
     let managed = current().ok()??;
     managed.profile(dotted)?.as_str().map(str::to_owned)

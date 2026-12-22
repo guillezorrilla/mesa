@@ -186,7 +186,7 @@ pub fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
         return None;
     }
     let due = crate::sessions::start::queue_start::plan(call, ctx, id)?;
-    crate::sessions::start::queue_start::start(ctx, due).1
+    crate::sessions::start::queue_start::start(call, ctx, due).1
 }
 
 /// How a run ended: its result, the receipt its output landed with, and what could not be recorded.

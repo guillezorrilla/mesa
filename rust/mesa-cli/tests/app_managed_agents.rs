@@ -119,15 +119,27 @@ fn an_agent_that_is_not_allowed_starts_nowhere_and_leaves_a_receipt() {
         assert_eq!(kept, left + 1, "{args:?}");
         left = kept;
     }
-    let ran = bots::tick(&{
-        bots::scheduled(&live);
-        live
-    });
+    bots::scheduled(&live);
+    let ran = bots::tick(&live);
     assert!(
         ran.to_string()
             .contains("Codex (codex) is not allowed by your company"),
         "{ran}"
     );
+    assert_eq!(blocked(&live).len(), left + 1);
+}
+
+#[test]
+fn a_queued_start_that_is_refused_leaves_a_receipt() {
+    let live = home("{}");
+    let first = open(&live, &[]);
+    bots::started(&live, &first);
+    let next = open(&live, &["--agent", "codex", "--after", &first]);
+    live.managed(json!({"agents": {"allowed": ["claude"]}}));
+    live.json(&["stop", &first, "--json"], &[]);
+    let shown = live.json(&["show", &next, "--json"], &[]).to_string();
+    assert!(shown.contains("\"failed\""), "{shown}");
+    assert_eq!(blocked(&live).len(), 1);
 }
 
 #[test]
@@ -167,7 +179,7 @@ fn a_forbidden_flag_is_on_no_launch() {
 fn codex_runs_with_the_managed_policy_and_sandbox() {
     let live = home("{codex: {bypass: true}}");
     live.managed(json!({"agents": {"codex": {
-        "bypass": false, "sandbox": "read-only", "approvalPolicy": "on-request",
+        "sandbox": "read-only", "approvalPolicy": "on-request",
     }}}));
     let argv = argv(&live, &open(&live, &["--agent", "codex"]));
     assert!(argv.contains("--sandbox=read-only"), "{argv}");

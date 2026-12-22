@@ -173,12 +173,18 @@ pub fn serve(
     let (stopped, held) = (stop.clone(), peers.clone());
     std::thread::spawn(move || {
         let mut asked = Instant::now();
+        let mut shut = false;
         while !stopped.load(Ordering::SeqCst) {
             if asked.elapsed() > ASK {
-                if crate::profile::managed::rules::on(rule).is_err() {
+                let refused = crate::profile::managed::rules::on(rule);
+                shut = refused.is_err();
+                if shut {
                     for peer in held.lock().map(|p| p.clone()).unwrap_or_default() {
                         peer.close();
                     }
+                }
+                // A broken managed config may be mended, and peers are taken again then.
+                if crate::profile::managed::rules::ends(refused).is_some() {
                     return;
                 }
                 asked = Instant::now();
@@ -187,7 +193,7 @@ pub fn serve(
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
             };
-            if !admit(from.ip()) || tcp.set_nonblocking(false).is_err() {
+            if shut || !admit(from.ip()) || tcp.set_nonblocking(false).is_err() {
                 continue;
             }
             let (out, sends) = channel();

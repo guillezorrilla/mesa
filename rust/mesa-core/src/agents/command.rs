@@ -482,7 +482,11 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
                 flags(s.mode),
                 shell_word(&claude_allow(launch)),
                 add_dirs(agent, s.dirs),
-                goal_word(s.goal)
+                // Never a flag: it would get round what the settings and the company allow.
+                match s.goal {
+                    Some(goal) if goal.starts_with('-') => format!(" --{}", goal_word(s.goal)),
+                    _ => goal_word(s.goal),
+                }
             )
         }
     })
@@ -649,6 +653,12 @@ mod tests {
         let c = start_command("claude", &launch, &s).unwrap();
         assert!(c.starts_with("claude --session-id u --dangerously-skip-permissions --model opus '--allowedTools=Bash(mesa vault context:*),"));
         assert!(c.ends_with(" 'it'\\''s'"));
+        let goal = Some("--dangerously-skip-permissions");
+        let c = start_command("claude", &launch, &Start { goal, ..s }).unwrap();
+        assert!(
+            c.ends_with(" -- --dangerously-skip-permissions")
+                || c.ends_with(" -- '--dangerously-skip-permissions'")
+        );
     }
 
     #[test]

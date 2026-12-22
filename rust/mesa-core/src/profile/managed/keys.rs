@@ -197,10 +197,15 @@ fn is_company_key(text: &str) -> bool {
 }
 
 /// Whether `dotted` is `of` or inside it.
-fn within(dotted: &str, of: &str) -> bool {
+pub(super) fn within(dotted: &str, of: &str) -> bool {
     dotted
         .strip_prefix(of)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+/// Whether a managed config may hold `dotted`, so a rule asked by a misspelled key is found in a test.
+pub(super) fn known(dotted: &str) -> bool {
+    PROFILE.contains(&dotted) || only().iter().any(|(key, _)| *key == dotted)
 }
 
 /// The settings of `tree`, each known and well formed, or what is wrong with the first that is not.
