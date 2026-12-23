@@ -293,6 +293,8 @@ fn the_original_goes_on_a_yes_of_its_own() {
     );
     let done = live.json(&finish, &[])["data"].clone();
     assert_eq!(done["stays"], json!([]), "{done:#}");
+    // The note, its project, the session that ended and the other project: what went before is not counted.
+    assert_eq!(done["removed"], 4, "{done:#}");
     assert_eq!(moves(&live)[0]["state"], "finished");
     let registry = live.read(".mesa/default/registry.yaml");
     assert!(
@@ -399,9 +401,16 @@ fn a_copy_is_taken_back() {
     let target = profile(&live, "work", "work-vault");
     let said = moved(&live, &["--yes"]);
     let id = said["move"].as_str().unwrap();
-    let undone =
-        live.json(&["profile", "moves", "undo", id, "--yes", "--json"], &[])["data"].clone();
+    // What changed there stays, and goes once it is as it was.
+    let lamp = live.read("work-vault/wiki/Lamp oil.md");
+    live.write("work-vault/wiki/Lamp oil.md", &format!("{lamp}More."));
+    let undo = ["profile", "moves", "undo", id, "--yes", "--json"];
+    let first = live.json(&undo, &[])["data"].clone();
+    live.write("work-vault/wiki/Lamp oil.md", &lamp);
+    let undone = live.json(&undo, &[])["data"].clone();
     assert_eq!(undone["stays"], json!([]), "{undone:#}");
+    let stayed = first["stays"].as_array().unwrap().len();
+    assert_eq!(undone["removed"], stayed, "{first:#} {undone:#}");
     assert_eq!(profile(&live, "default", "vault"), before);
     let [own, vault] = profile(&live, "work", "work-vault");
     assert_eq!(vault, target[1]);

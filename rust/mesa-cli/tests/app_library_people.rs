@@ -453,3 +453,36 @@ fn a_library_does_not_start_where_one_person_could_change_it() {
         });
     }
 }
+
+#[test]
+fn an_account_its_company_manages_can_be_invited() {
+    let company = Company::at_cys();
+    let account = r#"{"id": 4, "login": "ada_lantern"}"#;
+    company.answers("GET users/ada_lantern", account);
+    company.answers("GET user/4", account);
+    company.asked();
+    let said = company.mesa(&["library", "invite", "ada_lantern"]);
+    assert_eq!(said["host"], json!({"set": true}));
+    let asked = company.asked();
+    assert!(
+        asked.contains(&format!("PUT {REPO}/collaborators/ada_lantern ")),
+        "{asked}"
+    );
+    assert_eq!(row(&company, "ada_lantern")["role"], "member");
+    company.asked();
+    for odd in [
+        "_",
+        "_ada",
+        "ada_",
+        "ada__cove",
+        "a_b_c",
+        "ada_co-ve",
+        "ada_x/..",
+        "ada_x?y",
+        "ada_x y",
+    ] {
+        company.refuses(&["library", "invite", odd]);
+        let asked = company.asked();
+        assert!(!asked.contains("GET users/"), "{odd}: {asked}");
+    }
+}

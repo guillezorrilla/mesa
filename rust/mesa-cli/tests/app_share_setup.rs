@@ -577,6 +577,26 @@ fn cloudflare_and_backblaze_pages_connect_and_say_where_the_bucket_is() {
     // With no paste, the key there is and the new days.
     let days = connect(&s3, &live, "r2", &[&eu[..], &["--days", "12"]].concat(), "");
     assert_eq!(days["data"]["setup"]["days"], 12, "{days}");
+    // What is not said again stays as it was set.
+    let own = ["--folder", "harbour", "--key", "harbour-key"];
+    let said = connect(&s3, &live, "r2", &[&eu[..], &own].concat(), &page);
+    assert_eq!(said["data"]["bucket"]["prefix"], "harbour/", "{said}");
+    let rule = [&["--only", "rule"], &NEW[..], &["--days", "20"]].concat();
+    let said = connect(&s3, &live, "r2", &rule, "");
+    assert_eq!(said["data"]["bucket"]["prefix"], "harbour/", "{said}");
+    let setup = &said["data"]["setup"];
+    assert_eq!(
+        (&setup["place"], &setup["key"], &setup["days"]),
+        (&json!("eu"), &json!("harbour-key"), &json!(20))
+    );
+    let said = connect(
+        &s3,
+        &live,
+        "r2",
+        &[&rule[..], &["--folder", "tides"]].concat(),
+        "",
+    );
+    assert_eq!(said["data"]["bucket"]["prefix"], "tides/", "{said}");
 
     let id = format!("004{}", "0".repeat(22));
     s3.state.lock().unwrap().access = Some(id.clone());

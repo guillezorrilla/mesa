@@ -1,5 +1,6 @@
 //! `mesa library move`: the library copied to the other host with its history, and the Macs that go there, or
 //! do not.
+#![cfg(debug_assertions)]
 
 #[allow(dead_code)]
 mod common;

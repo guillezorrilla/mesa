@@ -58,7 +58,7 @@ impl Repo {
         let format = "--format=%x00%H%x00%an%x00%ct";
         let args = ["-c", "core.quotePath=false", "log", "--no-show-signature"];
         let of = ["--name-only", "--no-renames", format, tip, "--", folder];
-        let text = self.text(&[&args[..], &of].concat())?;
+        let text = self.said(&[&args[..], &of].concat())?;
         let parts: Vec<&str> = text.split('\0').skip(1).collect();
         let mut found = HashMap::new();
         for [id, name, rest] in parts.as_chunks().0 {
@@ -87,10 +87,17 @@ impl Repo {
         self.log(&[&range, "--"])
     }
 
+    /// What git says of commits, whose names and subjects need not be UTF-8. What a signature is over is
+    /// read by `message` and `tag`, which take nothing else.
+    fn said(&self, args: &[&str]) -> Option<String> {
+        let bytes = self.bytes(args, None)?;
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
     fn log(&self, of: &[&str]) -> Option<Vec<Commit>> {
         let format = "--format=%H%x00%P%x00%an%x00%ct%x00%s";
         let log = [&["log", "--no-show-signature", format][..], of].concat();
-        self.text(&log)?
+        self.said(&log)?
             .lines()
             .map(|line| match line.split('\0').collect::<Vec<_>>()[..] {
                 [id, parents, name, at, subject] => Some(Commit {

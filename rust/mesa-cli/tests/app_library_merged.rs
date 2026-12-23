@@ -1,5 +1,6 @@
 //! `mesa library` where the host's pull requests decide, the default (ADR-0042): what is merged into the
 //! main branch reaches this Mac, only forward, and only what a library may hold.
+#![cfg(debug_assertions)]
 
 #[allow(dead_code)]
 mod common;
@@ -400,4 +401,45 @@ fn a_copy_is_read_beside_what_this_mac_uses_before_it_is_used() {
         (&json!(false), &json!(false))
     );
     assert!(company.says().contains("0.9 m"));
+}
+
+#[test]
+fn a_name_that_is_not_utf_8_in_the_history_keeps_nobody_out() {
+    let mut company = Company::empty();
+    company.sits(8, "bo", &company.bo);
+    company.merge("Before the library", &[("README.md", "Ours\n")]);
+    company.in_latin1();
+    let start = [
+        ("library.yaml", "version: 1\nname: Lantern Cove\n"),
+        (SKILL, &skill("Add 0.3 m.")),
+    ];
+    company.start = company.merge("Start the library", &start);
+    company.join();
+    assert!(company.says().contains("0.3 m"));
+    company.merge("Add more", &[(SKILL, &skill("Add 0.5 m."))]);
+    company.in_latin1();
+    company.pushed();
+    company.takes(2);
+    assert!(company.says().contains("0.5 m"));
+}
+
+#[test]
+fn a_look_keeps_what_was_answered_while_the_host_was_asked() {
+    let company = joined();
+    company.mesa(&["library", "change", "tide-check"]);
+    let id = &company.start[..12];
+    let draft = format!("library-drafts/{id}/tide-check/draft.json");
+    let sent = json!({"name": "tide-check", "used": false, "sent": 12, "stands": null});
+    company
+        .live
+        .write(&format!(".mesa/default/{draft}"), &sent.to_string());
+    says(&company, &company.start, &[], ("OPEN", "APPROVED"));
+    let answered = ("\"used\":false", "\"used\":true");
+    company.answered_during("POST graphql", "reviewDecision", &draft, answered);
+    company.mesa(&["library", "take"]);
+    let draft = status(&company)["drafts"][0].clone();
+    assert_eq!(
+        (&draft["used"], &draft["stands"]),
+        (&json!(true), &json!("approved"))
+    );
 }

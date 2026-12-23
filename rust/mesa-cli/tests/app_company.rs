@@ -946,3 +946,21 @@ fn a_server_of_ones_own_is_asked_before_its_address_is_kept() {
         ])
     );
 }
+
+#[test]
+fn a_new_team_is_neither_looked_over_nor_sent() {
+    let live = live();
+    json_of(&live, &["company", "parts", "--name", "Larkfield"]);
+    set(&live, "rules", json!({"ask": true, "guardrail": "strict"}));
+    for part in ["library", "sharing", "sign-in", "record", "server"] {
+        json_of(&live, &["company", "later", part]);
+    }
+    json_of(&live, &["company", "checked"]);
+    json_of(&live, &["company", "sent", "macs"]);
+    let everyone = json_of(&live, &["company", "sent", "people"]);
+    assert_eq!(steps(&everyone)[7..], ["done", "done", "done"]);
+    let team = json_of(&live, &["company", "team", "design"]);
+    assert_eq!(steps(&team)[7..], ["to-do", "locked", "locked"]);
+    let everyone = json_of(&live, &["company"]);
+    assert_eq!(steps(&everyone)[7..], ["done", "done", "done"]);
+}

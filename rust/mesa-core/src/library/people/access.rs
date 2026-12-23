@@ -204,10 +204,11 @@ fn invite(call: &Call, at: &At, email: &str, may: May) -> Result<(Value, String)
 
 fn end(call: &Call, at: &At) -> Result<(Value, String), Failure> {
     let word = call.arg("who");
-    match Who::read(word)? {
+    let who = Who::read(word)?;
+    match &who {
         Who::Team(slug) => at.keep_team_out(slug),
         Who::Person(login) => at.keep_login_out(login),
-        Who::Invited(id) => at.uninvite_email(id),
+        Who::Invited(id) => at.uninvite_email(*id),
         Who::Email(_) => {
             return Err(wrong(
                 "Take back an invitation by its id: mesa library access shows it.",
@@ -216,10 +217,31 @@ fn end(call: &Call, at: &At) -> Result<(Value, String), Failure> {
     }
     .map_err(refused)?;
     noted(call, at, "library.access_ended", json!({}));
+    if let Who::Person(login) = who {
+        uninvited(at, login)?;
+    }
     let text = format!(
         "{word} was taken off the list. Someone may still get in by a team or by the organization's own settings."
     );
     Ok((json!({"ended": true, "who": word}), text))
+}
+
+/// Refuses to call `login` off the list while an invitation of theirs is open, or may be.
+fn uninvited(at: &At, login: &str) -> Result<(), Failure> {
+    let why = match at.is_invited(login) {
+        Ok(Some(false)) => return Ok(()),
+        Ok(Some(true)) => "their invitation is still open".to_owned(),
+        Ok(None) => "an open invitation there does not say whose it is, and may be theirs".into(),
+        Err(refusal) => format!(
+            "Mesa could not read whether an invitation of theirs is open: {}",
+            refusal.said
+        ),
+    };
+    let page = at.access_page();
+    let message = format!(
+        "GitHub was asked to end {login}'s access, but {why}. They may still get in: look at {page}"
+    );
+    Err(Failure::new("host_refused", message))
 }
 
 /// No name and no address goes into the Audit log.

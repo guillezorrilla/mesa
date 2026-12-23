@@ -145,7 +145,17 @@ fn described(
                 Make::Key => known(&c.bucket),
                 _ => c.days,
             };
-            (c.bucket, c.place, c.folder, days, c.key)
+            // Nothing pasted is the bucket as it is set: what was not said again stays.
+            let is_set = pasted.keys.is_none() && before["bucket"] == c.bucket.as_str();
+            let stays = |flag: &str, set: &Value, new: String| match set.as_str() {
+                Some(set) if is_set && call.values.value(flag).is_none() => set.to_owned(),
+                _ => new,
+            };
+            let folder = stays("folder", &before["prefix"], c.folder);
+            let folder = folder.trim_end_matches('/').to_owned();
+            let place = stays("place", &before["made"]["place"], c.place);
+            let key = stays("key", &before["made"]["key"], c.key);
+            (c.bucket, place, folder, days, key)
         }
     };
     let prefix = format!("{folder}/");

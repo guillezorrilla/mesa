@@ -63,6 +63,12 @@ fn team(slug: &str, name: &Value, detail: String) -> Who {
     }
 }
 
+/// Whether `invitation` is of `login`, which GitHub takes in any case.
+fn is_of(invitation: &Value, login: &str) -> bool {
+    let theirs = invitation["login"].as_str();
+    theirs.is_some_and(|theirs| theirs.eq_ignore_ascii_case(login))
+}
+
 impl Place {
     pub(super) fn org(&self, rest: &str) -> String {
         format!("orgs/{}{rest}", self.owner)
@@ -176,16 +182,31 @@ impl Place {
         self.tell("DELETE", &path, None)
     }
 
+    fn invitations(&self) -> Result<Vec<Value>, Refusal> {
+        self.rows("invitations", "{id, login: .invitee.login, expired}")
+    }
+
+    /// Ends the invitations of `login` and then their own right.
     pub fn keep_login_out(&self, login: &str) -> Result<(), Refusal> {
-        let invited = "{id, login: .invitee.login}";
-        for i in self.rows("invitations", invited)? {
-            if let (true, Some(id)) = (i["login"] == login, i["id"].as_u64()) {
+        for i in self.invitations()? {
+            if let (true, Some(id)) = (is_of(&i, login), i["id"].as_u64()) {
                 let path = self.path(&format!("/invitations/{id}"));
-                return self.tell("DELETE", &path, None);
+                self.tell("DELETE", &path, None)?;
             }
         }
         let path = self.path(&format!("/collaborators/{login}"));
         self.tell("DELETE", &path, None)
+    }
+
+    /// Whether an invitation of `login` is open; none when one is that does not say whose it is.
+    pub fn is_invited(&self, login: &str) -> Result<Option<bool>, Refusal> {
+        let mut open = self.invitations()?;
+        open.retain(|i| i["expired"] != true);
+        if open.iter().any(|i| is_of(i, login)) {
+            return Ok(Some(true));
+        }
+        let all_named = open.iter().all(|i| i["login"].is_string());
+        Ok(all_named.then_some(false))
     }
 
     /// Whether everyone in the organisation may open its repositories, as far as it says so.

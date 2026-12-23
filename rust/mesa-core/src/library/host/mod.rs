@@ -87,6 +87,19 @@ pub(super) fn clean(text: &Value) -> String {
     crate::shared::text::untrusted::clean(text.as_str().unwrap_or_default())
 }
 
+/// Whether an account at GitHub can have the name `login`: letters, digits and hyphens, and for one that
+/// a company manages an underscore and the company's short name after it.
+fn is_login(login: &str) -> bool {
+    let (name, company) = match login.split_once('_') {
+        Some((name, company)) => (name, Some(company)),
+        None => (login, None),
+    };
+    let plain = |b: u8| b.is_ascii_alphanumeric();
+    !name.is_empty()
+        && name.bytes().all(|b| plain(b) || b == b'-')
+        && company.is_none_or(|short| !short.is_empty() && short.bytes().all(plain))
+}
+
 impl Host {
     /// What the host did not do, in words that came with no HTTP status.
     pub fn refusal(self, said: impl Into<String>) -> Refusal {
@@ -187,10 +200,7 @@ impl Host {
 
     /// The account with the name `login`.
     pub fn named(self, login: &str) -> Result<Account, Refusal> {
-        let plain = login
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
-        if login.is_empty() || !plain {
+        if !is_login(login) {
             let said = format!("{} is not a GitHub name", login.escape_debug());
             return Err(Refusal {
                 host: Host::GitHub,

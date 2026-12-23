@@ -21,7 +21,8 @@ const AGY: &str = r##"case "$1" in
   models) printf 'gemini-neon-low\tGemini Neon (Low)\ngemini-neon-high\tGemini Neon (High)\ngemini-argon-high\tGemini Argon (High)\n'; exit 0 ;;
 esac
 conversation=0123abcd-0000-4000-8000-00000000000a
-printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
+argv="$HOME/argv-$MESA_SESSION_ID"
+printf '%s\n' "$@" > "$argv.new" && mv "$argv.new" "$argv"
 [ "$1" = acp ] || exec cat > "$HOME/typed-$MESA_SESSION_ID"
 hook() { printf '{"conversationId":"%s","rootConversationId":"%s","hookEventName":"%s","invocationNum":0,"lastUserInput":"%s"}' "$conversation" "$conversation" "$1" "$2" | mesa hook antigravity; }
 model=gemini-neon level=high mode=default

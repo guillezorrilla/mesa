@@ -540,3 +540,28 @@ fn an_object_a_session_forged_is_not_shown_or_sent() {
     let why = company.refuses(&["library", "diff", "tide-check"]);
     assert!(why.contains("was changed by something else"), "{why}");
 }
+
+#[test]
+fn a_look_keeps_what_was_answered_while_the_host_was_asked() {
+    let company = at_bos();
+    write(&company, &skill("Add 0.5 m."));
+    let file = format!(
+        "library-drafts/{}/tide-check/draft.json",
+        &company.start[..12]
+    );
+    let sent = json!({"name": "tide-check", "used": false, "sent": 12, "stands": null});
+    let path = format!(".mesa/default/{file}");
+    company.live.write(&path, &sent.to_string());
+    let closed = json!({"number": 12, "head": {"sha": company.start}, "state": "closed",
+        "merged_at": null, "merge_commit_sha": null, "base": {"ref": "main"}});
+    let call = format!("GET {REPO}/pulls/12");
+    company.answers(&call, &closed.to_string());
+    let answered = ("\"used\":false", "\"used\":true");
+    company.answered_during(&call, "pulls/12", &file, answered);
+    company.mesa(&["library", "take"]);
+    let draft: Value = serde_json::from_str(&company.live.read(&path)).unwrap();
+    assert_eq!(
+        (&draft["used"], &draft["sent"]),
+        (&json!(true), &Value::Null)
+    );
+}

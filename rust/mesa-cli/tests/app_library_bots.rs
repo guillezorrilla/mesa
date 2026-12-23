@@ -1,6 +1,7 @@
 //! The company's bots (`mesa library bots`, `bot`, `install`, `improvements`, `accept`, `leave-out` and
 //! `propose-bot`): installed from the list with everything off, improved field by field where only text comes
 //! by itself, and proposed without anything of their person's.
+#![cfg(debug_assertions)]
 
 #[allow(dead_code)]
 mod common;
@@ -933,4 +934,30 @@ fn an_installed_bot_starts_nothing_until_somebody_signs_in() {
     common::bots::scheduled(live);
     assert_eq!(company.mesa(&["automations", "tick"])["inert"], true);
     assert_eq!(sessions(), before);
+}
+
+#[test]
+fn a_look_keeps_what_was_answered_while_the_host_was_asked() {
+    let company = installed();
+    let path = ".mesa/default/library-bots.json";
+    let mut links: Value = serde_json::from_str(&company.live.read(path)).unwrap();
+    links[0]["sent"] = json!(12);
+    let links = serde_json::to_string_pretty(&links).unwrap();
+    company.live.write(path, &links);
+    let one = json!({"state": "OPEN", "reviewDecision": "APPROVED", "latestOpinionatedReviews": {"nodes": []}});
+    let answer = json!({"data": {"repository": {"pullRequest": one}}});
+    company.answers("POST graphql", &answer.to_string());
+    let answered = ("\"gone\": false", "\"gone\": true");
+    company.answered_during(
+        "POST graphql",
+        "reviewDecision",
+        "library-bots.json",
+        answered,
+    );
+    company.mesa(&["library", "take"]);
+    let links: Value = serde_json::from_str(&company.live.read(path)).unwrap();
+    assert_eq!(
+        (&links[0]["gone"], &links[0]["stands"]),
+        (&json!(true), &json!("approved"))
+    );
 }
