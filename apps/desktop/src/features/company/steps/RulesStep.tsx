@@ -42,21 +42,22 @@ export function RulesStep(props: { guide: CompanyGuide; setup: CompanySetup; par
   ]);
   const [more, setMore] = useState(MORE.map(({ id }) => id).filter((id) => answers[id] !== false));
   const all = agents.length === AGENT_NAMES.length;
-  const answer = async () => {
+  const answer = () => {
     // Nothing is decided for anyone, so there is no rule.
     const none = all && ways.length === 0 && more.length === MORE.length;
-    const next = none
-      ? await guide.later('rules')
-      : await guide.set('rules', {
-          ask: ways.includes('ask'),
-          ...(ways.includes('strict') && { guardrail: 'strict' }),
-          // All of them is no rule, so a new agent is not shut out.
-          ...(!all && { 'agents.allowed': agents }),
-          ...Object.fromEntries(
-            MORE.filter(({ id }) => !more.includes(id)).map(({ id }) => [id, false]),
-          ),
-        });
-    if (next) guide.next(next);
+    return none
+      ? guide.notNow('rules')
+      : guide.onward(
+          guide.set('rules', {
+            ask: ways.includes('ask'),
+            ...(ways.includes('strict') && { guardrail: 'strict' }),
+            // All of them is no rule, so a new agent is not shut out.
+            ...(!all && { 'agents.allowed': agents }),
+            ...Object.fromEntries(
+              MORE.filter(({ id }) => !more.includes(id)).map(({ id }) => [id, false]),
+            ),
+          }),
+        );
   };
   return (
     <Question

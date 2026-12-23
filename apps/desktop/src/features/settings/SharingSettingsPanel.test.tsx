@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import type { ShareGuide, ShareGuideStep, ShareProvider, ShareRow, ShareStore } from '@mesa/core';
 import { act } from 'react';
-import { expect, test } from 'vitest';
-import { click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
-import { SettingsDialog } from './SettingsDialog';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { click, envelope, failure, fakeBridge, fill } from '@/lib/testing';
+import { renderSettings } from './settingsFixture';
 
 const BUCKET = {
   kind: 's3',
@@ -131,19 +131,7 @@ async function render(options: { shares?: ShareRow[]; store?: Partial<ShareStore
         corsRule: '[{"AllowedMethods":["GET"]}]',
       }),
   });
-  const byTestId = await renderWithMesa(
-    <SettingsDialog
-      open
-      category="sharing"
-      onOpenChange={() => {}}
-      doctorBusy={false}
-      onRecheck={() => {}}
-      onNavigate={() => {}}
-      onReplayTour={() => {}}
-      onChanged={() => {}}
-    />,
-    bridge,
-  );
+  const byTestId = await renderSettings(bridge, { category: 'sharing' });
   const shareCalls = () => calls.filter((args) => args[1] === 'share').map((args) => args.slice(2));
   return { byTestId, calls, stdin, shareCalls };
 }
@@ -158,10 +146,12 @@ const SETUP = {
   key: 'mesa-shares',
 } as const;
 const LINE = 'mesa-bucket:aws:tide-pool:lantern-secret:end';
-const wait = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const next = (byTestId: (id: string) => HTMLElement[]) => click(byTestId('bucket-next')[0]);
 const pick = (id: string) =>
   click(document.querySelector<HTMLElement>(`[data-testid="choice-${id}"]`) ?? undefined);
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
 test('a new bucket is one command and one paste, whose secret goes on stdin alone', async () => {
   const { byTestId, calls, stdin, shareCalls } = await render();

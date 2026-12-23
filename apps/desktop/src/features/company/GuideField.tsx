@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -37,9 +38,7 @@ export function GuideField({
       {(mine || hint) && (
         <div id={`${id}-said`}>
           {mine ? (
-            <p role="alert" className="text-destructive text-xs">
-              {mine}
-            </p>
+            <ErrorLine className="text-xs">{mine}</ErrorLine>
           ) : (
             <Muted size="xs">{hint}</Muted>
           )}

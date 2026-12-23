@@ -3,7 +3,7 @@ import type { JoinedLibrary, OwnCopy, OwnCopyDiff, SkillInventoryRow } from '@me
 import { expect, test } from 'vitest';
 import { LibrarySettingsPanel } from '@/features/settings/LibrarySettingsPanel';
 import { SkillsTab } from '@/features/skills/SkillsTab';
-import { click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
+import { button, click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { JoinLibraryDialog } from './JoinLibraryDialog';
 
 const PULL = 'https://github.com/lantern-cove/library/pull/12';
@@ -81,8 +81,6 @@ const row: SkillInventoryRow = {
   disabledFor: [],
   precedence: 'only-discovered-source',
 };
-const button = (text: string) =>
-  [...document.querySelectorAll('button')].find((one) => one.textContent?.trim() === text);
 const text = () => document.body.textContent ?? '';
 const last = (calls: string[][], command: string) =>
   calls.filter((args) => args[1] === 'library' && args[2] === command).at(-1);
@@ -244,31 +242,37 @@ test('a copy a session wrote is read before it is used', async () => {
   expect(last(calls, 'change')?.slice(-3)).toEqual(['--seen=seen-1', '--', 'tide-check']);
 });
 
-test('an invitation joins nothing before the person says so', async () => {
-  const about = {
-    joined: false,
-    name: 'Lantern Cove',
-    repository: 'github.com/lantern-cove/library',
-    way: 'pull-requests',
-    owner: null,
-    skills: ['tide-check'],
-    means: 'Whoever may merge there sends instructions to the agents on this Mac.',
-    from: 'cy',
-  };
-  const { bridge, calls } = fakeBridge({ 'library join': () => envelope(about) });
-  let joined = false;
+const MEANS = 'Whoever may merge there sends instructions to the agents on this Mac.';
+/** The dialog of an invitation, which `about` says more of; and the calls. */
+async function invited(about: object, onJoined = () => {}) {
+  const { bridge, calls } = fakeBridge({
+    'library join': () =>
+      envelope({
+        joined: false,
+        name: 'Lantern Cove',
+        repository: 'github.com/lantern-cove/library',
+        way: 'pull-requests',
+        owner: null,
+        skills: ['tide-check'],
+        means: MEANS,
+        from: null,
+        ...about,
+      }),
+  });
   await renderWithMesa(
-    <JoinLibraryDialog
-      invitation="mesa://library#abc"
-      onCancel={() => {}}
-      onJoined={() => {
-        joined = true;
-      }}
-    />,
+    <JoinLibraryDialog invitation="mesa://library#abc" onCancel={() => {}} onJoined={onJoined} />,
     bridge,
   );
+  return calls;
+}
+
+test('an invitation joins nothing before the person says so', async () => {
+  let joined = false;
+  const calls = await invited({ from: 'cy' }, () => {
+    joined = true;
+  });
   expect(last(calls, 'join')).not.toContain('--yes');
-  expect(text()).toContain(about.means);
+  expect(text()).toContain(MEANS);
   expect(text()).toContain('The invitation says it is from cy. Mesa cannot check who sent it.');
   await click(button('Join'));
   expect(last(calls, 'join')).toContain('--yes');
@@ -276,24 +280,12 @@ test('an invitation joins nothing before the person says so', async () => {
 });
 
 test('an invitation that replaces an owner is not taken here', async () => {
-  const { bridge } = fakeBridge({
-    'library join': () =>
-      envelope({
-        joined: false,
-        name: 'Lantern Cove',
-        repository: 'github.com/lantern-cove/library',
-        way: 'signed',
-        owner: 'eve',
-        skills: [],
-        means: 'Its approvers send instructions.',
-        from: null,
-        replaces: { name: 'Lantern Cove', owner: 'ada' },
-      }),
+  await invited({
+    way: 'signed',
+    owner: 'eve',
+    skills: [],
+    replaces: { name: 'Lantern Cove', owner: 'ada' },
   });
-  await renderWithMesa(
-    <JoinLibraryDialog invitation="mesa://library#abc" onCancel={() => {}} onJoined={() => {}} />,
-    bridge,
-  );
   expect(text()).toContain('This replaces the owner of Lantern Cove');
   expect((button('Join') as HTMLButtonElement).disabled).toBe(true);
 });
@@ -303,24 +295,7 @@ test('a library that moved shows the old and the new place, and is taken by the 
     from: 'github.com/lantern-cove/library',
     to: 'bitbucket.org/lantern-cove/library',
   };
-  const { bridge, calls } = fakeBridge({
-    'library join': () =>
-      envelope({
-        joined: false,
-        name: 'Lantern Cove',
-        repository: moves.to,
-        way: 'pull-requests',
-        owner: null,
-        skills: ['tide-check'],
-        means: 'Whoever may merge there sends instructions.',
-        from: null,
-        moves,
-      }),
-  });
-  await renderWithMesa(
-    <JoinLibraryDialog invitation="mesa://library#abc" onCancel={() => {}} onJoined={() => {}} />,
-    bridge,
-  );
+  const calls = await invited({ repository: moves.to, moves });
   expect(text()).toContain("Did Lantern Cove's library move?");
   expect(text()).toContain(moves.from);
   expect(text()).toContain('could copy it');

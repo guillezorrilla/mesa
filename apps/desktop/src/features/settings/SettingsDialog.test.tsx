@@ -10,10 +10,9 @@ import {
   fakeBridge,
   fakePlatform,
   PROJECTS,
-  renderWithMesa,
   toasts,
 } from '@/lib/testing';
-import { SettingsDialog } from './SettingsDialog';
+import { renderSettings } from './settingsFixture';
 
 const base = async () =>
   ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
@@ -26,25 +25,10 @@ const doctor: DoctorReport = {
   ],
 };
 const render = (
-  bridge: Parameters<typeof renderWithMesa>[1],
+  bridge: Parameters<typeof renderSettings>[0],
   category?: 'git',
   platform = fakePlatform(),
-) =>
-  renderWithMesa(
-    <SettingsDialog
-      open
-      onOpenChange={() => {}}
-      category={category}
-      doctor={doctor}
-      doctorBusy={false}
-      onRecheck={() => {}}
-      onNavigate={() => {}}
-      onReplayTour={() => {}}
-      onChanged={() => {}}
-    />,
-    bridge,
-    platform,
-  );
+) => renderSettings(bridge, { category, doctor }, platform);
 const nav = (label: string) =>
   [
     ...document.querySelectorAll<HTMLButtonElement>('[aria-label="Settings categories"] button'),

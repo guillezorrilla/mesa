@@ -2,9 +2,9 @@
 import type { Config, HooksStatus, KeyProvider, KeyRow } from '@mesa/core';
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
-import { click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
+import { click, envelope, failure, fakeBridge, fill } from '@/lib/testing';
 import type { SettingsCategory } from './categories';
-import { SettingsDialog } from './SettingsDialog';
+import { renderSettings } from './settingsFixture';
 
 /** Waits for `check` to pass: a Connect saves, refreshes, then reads the hooks before it closes. */
 const settled = (check: () => void) =>
@@ -94,19 +94,7 @@ async function render(
       return envelope({ model: state.model, changed: true });
     },
   });
-  await renderWithMesa(
-    <SettingsDialog
-      open
-      onOpenChange={() => {}}
-      category={options.category ?? 'decisions'}
-      doctorBusy={false}
-      onRecheck={() => {}}
-      onNavigate={() => {}}
-      onReplayTour={() => {}}
-      onChanged={() => {}}
-    />,
-    bridge,
-  );
+  await renderSettings(bridge, { category: options.category ?? 'decisions' });
   return { state, calls };
 }
 

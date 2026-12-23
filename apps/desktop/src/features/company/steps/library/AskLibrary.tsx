@@ -68,7 +68,7 @@ export function AskLibrary(props: {
       onNext={() => void (from === 'have' ? look() : make())}
       other={{
         label: 'Not now',
-        onClick: () => void guide.later('library').then((next) => next && guide.next(next)),
+        onClick: () => void guide.notNow('library'),
       }}
     >
       <div className="grid gap-2">

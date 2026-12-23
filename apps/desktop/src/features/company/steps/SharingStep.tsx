@@ -52,9 +52,7 @@ export function SharingStep(props: {
       given={who}
       next="Continue"
       disabled={!who}
-      onNext={() =>
-        who && void guide.set('sharing', ANSWERS[who]).then((next) => next && guide.next(next))
-      }
+      onNext={() => who && void guide.onward(guide.set('sharing', ANSWERS[who]))}
     >
       <ChoiceCards label="Who" value={who} choices={choices} onChange={setWho} />
     </Question>

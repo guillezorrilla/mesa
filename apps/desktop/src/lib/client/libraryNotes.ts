@@ -1,4 +1,5 @@
 import type { CompanyNote, NoteProposalLook } from '@mesa/core';
+import { type ProposalWords, proposalArgs, type SentProposal } from './library';
 import { commandWith } from './spec';
 
 /** `text` is sent in place of the note's own, and `to` is its place in the company's vault. */
@@ -19,16 +20,9 @@ export const libraryNoteCommands = {
     '--',
     args.note,
   ]),
-  'library.proposeNote': commandWith<
-    Proposal & { seen: string; title: string; why: string },
-    { number: number; url: string }
-  >(({ seen, title, why, ...args }) => [
+  'library.proposeNote': commandWith<Proposal & ProposalWords, SentProposal>((args) => [
     ...proposing(args),
-    `--seen=${seen}`,
-    ...(title ? [`--title=${title}`] : []),
-    `--why=${why}`,
-    '--',
-    args.note,
+    ...proposalArgs(args, args.note),
   ]),
 };
 

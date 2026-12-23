@@ -7,9 +7,9 @@ import { Input } from '@/components/ui/input';
 import { JoinLibraryDialog } from '@/features/library/JoinLibraryDialog';
 import { StartLibraryDialog } from '@/features/library/StartLibraryDialog';
 import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
 import { SetBy } from '../SetBy';
 import { SettingRow } from '../SettingRow';
+import { LookNow } from './LookNow';
 
 /** Before a library is joined: open an invitation, or start one, where the company leaves that open. */
 export function NoLibrary(props: { decided: LibraryDecided; onChanged: () => void }) {
@@ -17,8 +17,7 @@ export function NoLibrary(props: { decided: LibraryDecided; onChanged: () => voi
   const [pasted, setPasted] = useState('');
   const [invitation, setInvitation] = useState<string>();
   const [starting, setStarting] = useState(false);
-  const run = useRun();
-  const { acting, act } = useAct();
+  const action = useAct();
   // Rows, as a section without one hides itself.
   if (company === 'off')
     return (
@@ -38,21 +37,7 @@ export function NoLibrary(props: { decided: LibraryDecided; onChanged: () => voi
         title="This profile is not in your company's library yet"
         description={waiting}
         keywords="library company skills"
-        control={
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={acting}
-            onClick={() =>
-              void act(async () => {
-                if (await run('library.take')) props.onChanged();
-                return undefined;
-              })
-            }
-          >
-            Look now
-          </Button>
-        }
+        control={<LookNow {...action} onChanged={props.onChanged} />}
       />
     );
   return (

@@ -2,6 +2,7 @@ import type { ShareRow } from '@mesa/core';
 import { counted, formatBytes } from '@mesa/core/browser';
 import { Check, Copy, RefreshCw, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { ErrorLine } from '@/components/ErrorLine';
 import { FactList } from '@/components/FactList';
 import { Muted } from '@/components/Muted';
 import { Stat } from '@/components/Stat';
@@ -140,11 +141,7 @@ export function SharedDialog(props: {
             ]}
           />
         </div>
-        {failure && (
-          <p role="alert" data-testid="share-error" className="text-sm text-destructive">
-            {failure}
-          </p>
-        )}
+        <ErrorLine data-testid="share-error">{failure}</ErrorLine>
         <DialogFooter className="sm:justify-between">
           <Button
             variant="outline"

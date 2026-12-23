@@ -2,6 +2,7 @@ import type { MoveReason, ProjectMove } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
 import { RetryAlert } from '@/components/RetryAlert';
 import { Button } from '@/components/ui/button';
@@ -96,11 +97,7 @@ export function MoveProjectsDialog(props: {
 
   const unread = projects.error ?? unlisted;
   const problem = failed ?? error;
-  const alert = problem && (
-    <p role="alert" className="break-words text-sm text-destructive">
-      {problem}
-    </p>
-  );
+  const alert = <ErrorLine className="break-words">{problem}</ErrorLine>;
   if (copied)
     return (
       <CopiedDialog

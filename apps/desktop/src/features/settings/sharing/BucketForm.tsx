@@ -1,6 +1,7 @@
 import type { ShareStore, ShareStoreTest } from '@mesa/core';
 import { LockKeyhole } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -145,11 +146,7 @@ export function BucketForm(props: {
           key,
         )}
       </div>
-      {failure && (
-        <p role="alert" className="text-sm text-destructive">
-          {failure}
-        </p>
-      )}
+      <ErrorLine>{failure}</ErrorLine>
       <div className="flex items-center gap-2">
         <p className="mr-auto flex items-center gap-2 text-xs text-muted-foreground">
           <LockKeyhole aria-hidden className="size-3.5" /> Keys stay in the Keychain

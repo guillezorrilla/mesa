@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { AgentLimits } from '@mesa/core';
 import { expect, test } from 'vitest';
-import { click, envelope, fakeBridge, renderWithMesa, toastTexts } from '@/lib/testing';
+import { button, click, envelope, fakeBridge, renderWithMesa, toastTexts } from '@/lib/testing';
 import { LimitRoster } from './LimitRoster';
 
 const hit: AgentLimits = {
@@ -32,10 +32,6 @@ const render = (agent: AgentLimits, bridge = fakeBridge().bridge, onChanged = ()
     bridge,
   );
 const callout = () => document.querySelector('[data-testid="reset-callout"]');
-const button = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (item) => item.textContent?.trim() === label,
-  );
 
 test('the Codex row offers a reset only while a limit is hit and a credit exists', async () => {
   await render(hit);

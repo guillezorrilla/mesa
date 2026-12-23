@@ -24,20 +24,16 @@ export function LibraryReady(props: {
     repository: library?.repository ?? '',
   };
   const skills = library?.skills.length ?? 0;
-  const go = async () => {
-    const next = part.done && part.picked ? setup : await guide.set('library', {});
-    if (next) guide.next(next);
-  };
   return (
     <Question
       guide={guide}
       title="Your shared library is ready"
       why={`It is in ${at.repository}${skills ? `, with ${counted(skills, 'skill')}` : ''}. You choose who gets it when you invite people.`}
       next="Continue"
-      onNext={() => void go()}
+      onNext={() => void guide.onward(part.done && part.picked ? setup : guide.set('library', {}))}
       other={{
         label: part.picked ? 'Leave it out' : 'Not now',
-        onClick: () => void guide.later('library').then((next) => next && guide.next(next)),
+        onClick: () => void guide.notNow('library'),
       }}
     >
       {library?.way !== 'signed' && library?.asksApproval !== true && (

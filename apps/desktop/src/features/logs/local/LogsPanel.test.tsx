@@ -2,7 +2,7 @@
 import type { LogSource } from '@mesa/core';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
+import { button, click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { LogsPanel } from './LogsPanel';
 import { CLOSED_POLL_MS, LOGS_POLL_MS, useLogWatch } from './useLogWatch';
 
@@ -69,8 +69,6 @@ function Harness(props: {
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-const button = (text: string) =>
-  [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === text);
 const menuItem = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
     item.textContent?.includes(text),

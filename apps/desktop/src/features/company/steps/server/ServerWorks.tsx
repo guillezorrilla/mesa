@@ -1,13 +1,13 @@
 import type { CompanyPart, CompanyServer } from '@mesa/core';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
+import { listed } from '@/lib/listed';
 import { useOptional } from '@/lib/useCommand';
 import { Caution } from '../../Caution';
 import { GuideRow } from '../../GuideRow';
 import { Question } from '../../Question';
 import type { CompanyGuide } from '../../useCompanyGuide';
-
-const listed = new Intl.ListFormat('en', { type: 'conjunction' });
 
 const rows = (server: CompanyServer): [title: string, line: string][] => [
   [
@@ -55,9 +55,7 @@ export function ServerWorks(props: {
       {!server && !error && <Muted>Asking what is set up...</Muted>}
       {error && (
         <div className="flex items-center justify-between gap-3">
-          <p role="alert" className="min-w-0 break-words text-destructive text-sm">
-            {error.message}
-          </p>
+          <ErrorLine className="min-w-0 break-words">{error.message}</ErrorLine>
           <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
             Try again
           </Button>

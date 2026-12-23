@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { usePlatform } from '@/lib/MesaRoot';
 
@@ -41,11 +42,7 @@ export function CopyMessage(props: {
       >
         {copied ? 'Copied' : 'Copy the message'}
       </Button>
-      {error && (
-        <p role="alert" className="mt-2 text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <ErrorLine className="mt-2">{error}</ErrorLine>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { Config, SignInStatus } from '@mesa/core';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SessionStart } from '@/features/sessions/SessionStart';
 import {
   appearanceConfig,
@@ -79,6 +79,9 @@ async function show(status: () => SignInStatus, more: Parameters<typeof fakeBrid
   return calls.filter((args) => args[1]?.startsWith('sign-'));
 }
 
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
 test('nobody signed in: the bar offers the provider, and nothing starts until it is done', async () => {
   let status = OUT;
   await show(() => status, {
@@ -123,7 +126,7 @@ test('while the browser is open the bar has the link, and cancelling says nothin
   await renderWithMesa(<Screen />, bridge, platform);
   await click(button('Sign in with Google'));
   expect(bar()?.textContent).toContain('Go to your browser to sign in.');
-  await act(() => new Promise((done) => setTimeout(done, 2_100)));
+  await act(() => vi.advanceTimersByTimeAsync(2_100));
   await click(button('Copy sign-in link'));
   expect(copied).toEqual([url]);
   await click(button('Cancel'));
@@ -143,7 +146,6 @@ test('offline for too long: the bar asks to go online, and checks again', async 
   expect(bar()?.textContent).not.toContain('Go online');
   status = IN;
   await click(button('Check again'));
-  expect(bar()).toBeNull();
   expect(bar()).toBeNull();
 });
 

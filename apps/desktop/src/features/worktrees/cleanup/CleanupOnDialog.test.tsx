@@ -3,7 +3,7 @@ import type { Config } from '@mesa/core';
 import { act } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '@/app/App';
-import { SettingsDialog } from '@/features/settings/SettingsDialog';
+import { renderSettings } from '@/features/settings/settingsFixture';
 import { click, envelope, fakeBridge, managedRow, PROJECTS, renderWithMesa } from '@/lib/testing';
 import { CLEANUP_PASS_MS } from './useCleanupPass';
 
@@ -33,19 +33,7 @@ const configOf = async (cleanupAfterDays: number) => {
   return () => envelope({ ...healthy.data, worktrees: { ...worktrees, cleanupAfterDays } });
 };
 const settings = (bridge: Parameters<typeof renderWithMesa>[1]) =>
-  renderWithMesa(
-    <SettingsDialog
-      open
-      onOpenChange={() => {}}
-      category="git"
-      doctorBusy={false}
-      onRecheck={() => {}}
-      onNavigate={() => {}}
-      onReplayTour={() => {}}
-      onChanged={() => {}}
-    />,
-    bridge,
-  );
+  renderSettings(bridge, { category: 'git' });
 const dialog = () => document.querySelector<HTMLElement>('[data-testid="cleanup-on"]');
 const option = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(

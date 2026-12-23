@@ -38,13 +38,8 @@ export function PeopleStep({ guide, setup }: { guide: CompanyGuide; setup: Compa
       title="Invite your people"
       why={`One link gets them Mesa${library ? ' and your shared skills' : ''}.${setup.locks ? ' Send it once the file is on your Macs.' : ''}`}
       next="Finish"
-      quiet={!ready}
       disabled={!ready}
-      onNext={() =>
-        copied
-          ? void guide.sent('people').then((next) => next && guide.next(next))
-          : guide.go('end')
-      }
+      onNext={() => (copied ? void guide.onward(guide.sent('people')) : guide.go('end'))}
       note={
         !ready &&
         (gave ? 'Copy the message to finish.' : `Add your people on ${library?.host} to finish.`)

@@ -5,6 +5,7 @@ import type {
   CompanyBotLook,
   CompanyBots,
 } from '@mesa/core';
+import { type ProposalWords, proposalArgs, type SentProposal } from './library';
 import { command, commandWith, type Recorded } from './spec';
 
 type Install = { item: string; name?: string; project?: string };
@@ -46,16 +47,9 @@ export const libraryBotCommands = {
     '--',
     args.bot,
   ]),
-  'library.proposeBot': commandWith<
-    Proposal & { seen: string; title: string; why: string },
-    { number: number; url: string }
-  >(({ seen, title, why, ...args }) => [
+  'library.proposeBot': commandWith<Proposal & ProposalWords, SentProposal>((args) => [
     ...proposing(args),
-    `--seen=${seen}`,
-    ...(title ? [`--title=${title}`] : []),
-    `--why=${why}`,
-    '--',
-    args.bot,
+    ...proposalArgs(args, args.bot),
   ]),
 };
 

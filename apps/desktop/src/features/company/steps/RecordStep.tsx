@@ -94,7 +94,7 @@ export function RecordStep({ guide, part }: { guide: CompanyGuide; part: Company
       other={{
         label: 'Not now',
         always: true,
-        onClick: () => void guide.later('record').then((next) => next && guide.next(next)),
+        onClick: () => void guide.notNow('record'),
       }}
     >
       <ChoiceCards label="Place" value={place} choices={PLACES} onChange={setPlace} />

@@ -19,7 +19,7 @@ export function CheckStep({ guide, setup }: { guide: CompanyGuide; setup: Compan
       why="They see it once, when they first open Mesa."
       next="It looks right"
       disabled={!data}
-      onNext={() => void guide.checked().then((next) => next && guide.next(next))}
+      onNext={() => void guide.onward(guide.checked())}
     >
       <div className="grid items-start gap-8 @4xl:grid-cols-[minmax(0,6fr)_minmax(0,4fr)]">
         <article

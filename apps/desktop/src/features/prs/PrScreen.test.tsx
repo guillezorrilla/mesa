@@ -3,6 +3,7 @@ import type { PrDetail, PrList, TreeRow } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import { App } from '@/app/App';
 import {
+  button,
   click,
   diffMeta,
   envelope,
@@ -77,10 +78,6 @@ const tab = (name: string) =>
   );
 const selectedTab = () =>
   document.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? '';
-const button = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (b) => b.textContent?.trim() === label,
-  );
 
 beforeEach(() => localStorage.clear());
 

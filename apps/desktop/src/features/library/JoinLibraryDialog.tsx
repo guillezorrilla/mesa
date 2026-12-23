@@ -2,6 +2,7 @@ import type { LibraryInvitation } from '@mesa/core';
 import { EyeOff, Library, LogOut } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
+import { ErrorLine } from '@/components/ErrorLine';
 import { FactList } from '@/components/FactList';
 import { Muted } from '@/components/Muted';
 import { said } from '@/components/Toast';
@@ -43,11 +44,7 @@ export function JoinLibraryDialog(props: {
         onSubmit={() => void look()}
         onCancel={props.onCancel}
       >
-        {error && (
-          <p role="alert" className="break-words text-sm text-destructive">
-            {error.message}
-          </p>
-        )}
+        <ErrorLine className="break-words">{error?.message}</ErrorLine>
       </ActionDialog>
     );
   const { replaces, moves } = about;
@@ -139,11 +136,7 @@ export function JoinLibraryDialog(props: {
           in a terminal with mesa library join.
         </Muted>
       )}
-      {error && (
-        <p role="alert" className="break-words text-sm text-destructive">
-          {error.message}
-        </p>
-      )}
+      <ErrorLine className="break-words">{error?.message}</ErrorLine>
     </ActionDialog>
   );
 }

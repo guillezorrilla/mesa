@@ -64,7 +64,7 @@ export function SignInStep({ guide, part }: { guide: CompanyGuide; part: Company
       other={{
         label: 'Not now',
         always: true,
-        onClick: () => void guide.later('sign-in').then((next) => next && guide.next(next)),
+        onClick: () => void guide.notNow('sign-in'),
       }}
     >
       <div className="grid gap-2">

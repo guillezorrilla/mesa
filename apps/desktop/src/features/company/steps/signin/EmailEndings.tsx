@@ -1,3 +1,4 @@
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -54,9 +55,7 @@ export function EmailEndings(props: {
       </div>
       <div id="endings-said">
         {wrong ? (
-          <p role="alert" className="text-destructive text-xs">
-            {wrong}
-          </p>
+          <ErrorLine className="text-xs">{wrong}</ErrorLine>
         ) : (
           <Muted size="xs">
             Does your company use more than one? Add them all. An account with any of them can sign

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { MovePlan, ProjectMove } from '@mesa/core';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   choose,
   click,
@@ -103,18 +103,25 @@ async function render(
 }
 /** The plan of what is chosen now is read: the button that goes on is on again. */
 const settled = async () => {
-  for (let tries = 0; tries < 150; tries++) {
-    await act(async () => new Promise((done) => setTimeout(done, 20)));
-    const next = document.querySelector<HTMLButtonElement>(
-      '[data-testid="move-next"], [data-testid="move-copy"]',
-    );
-    if (next && !next.disabled) return;
-  }
-  throw new Error('the plan was not read');
+  await act(() => vi.advanceTimersByTimeAsync(250));
+  const next = document.querySelector<HTMLButtonElement>(
+    '[data-testid="move-next"], [data-testid="move-copy"]',
+  );
+  if (!next || next.disabled) throw new Error('the plan was not read');
 };
 const byId = (id: string) => document.getElementById(id) ?? undefined;
+/** Studio is chosen, and what goes there is on screen. */
+const toCheck = async (one: (id: string) => HTMLElement | undefined) => {
+  await choose(byId('move-to'), 'studio');
+  await settled();
+  await click(one('move-next'));
+  await settled();
+};
 const words = () => document.body.textContent ?? '';
 const enabled = (button: HTMLElement | undefined) => !(button as HTMLButtonElement).disabled;
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
 test('Select all takes every project, and the vault is out of sight when there is nothing to choose', async () => {
   const { one, calls } = await render();
@@ -190,10 +197,7 @@ test('another target starts with the chosen notes alone', async () => {
 
 test('what is unclear stays unless taken, and the original goes only on a yes of its own', async () => {
   const { one, runs, said } = await render({ chosen: first, gone: first });
-  await choose(byId('move-to'), 'studio');
-  await settled();
-  await click(one('move-next'));
-  await settled();
+  await toCheck(one);
   const take = () => byId(`move-take-${NOTE.key}`);
   expect(take()?.getAttribute('aria-checked')).toBe('false');
   await click(take());
@@ -279,10 +283,7 @@ test('a path that is not whole keeps its field, and what was taken stays in the 
 
 test('one unclear thing has no tick for all, and the last step opens the profile', async () => {
   const { one, runs, calls, said } = await render({ chosen: first });
-  await choose(byId('move-to'), 'studio');
-  await settled();
-  await click(one('move-next'));
-  await settled();
+  await toCheck(one);
   expect(one('move-summary')?.textContent).toContain('will be copied');
   expect(words()).toContain('Note: it also mentions my-app');
   // A single thing to decide needs no tick for all.
@@ -332,10 +333,7 @@ test('a copy that fails says why and can be tried again', async () => {
     chosen: first,
     copy: () => (fails ? failure('the disk is full') : undefined),
   });
-  await choose(byId('move-to'), 'studio');
-  await settled();
-  await click(one('move-next'));
-  await settled();
+  await toCheck(one);
   await click(one('move-copy'));
   expect(document.querySelector('[role="alert"]')?.textContent).toBe('the disk is full');
   fails = false;
@@ -347,10 +345,7 @@ test('a copy that fails says why and can be tried again', async () => {
 
 test('a profile that does not open leaves the last step where it is', async () => {
   const { one, said } = await render({ chosen: first, use: () => failure('it is locked') });
-  await choose(byId('move-to'), 'studio');
-  await settled();
-  await click(one('move-next'));
-  await settled();
+  await toCheck(one);
   await click(one('move-copy'));
   await click(one('move-open-profile'));
   expect(said).toEqual([]);
@@ -388,10 +383,7 @@ test('what still runs, what is there already and what the company rules out is n
       },
     },
   });
-  await choose(byId('move-to'), 'studio');
-  await settled();
-  await click(one('move-next'));
-  await settled();
+  await toCheck(one);
   expect(words()).toContain('The agent codex is not allowed there');
   await click(
     [...document.querySelectorAll('button')].find((own) =>

@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { button, click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
 import { AddLogSourceDialog } from './AddLogSourceDialog';
 import { LOGS_POLL_MS } from './useLogWatch';
 
 afterEach(() => vi.useRealTimers());
 
-const button = (text: string) =>
-  [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === text);
 const tick = (ms = 10) => act(async () => vi.advanceTimersByTimeAsync(ms));
 const choose = (kind: string) =>
   click(document.querySelector<HTMLElement>(`[role="radio"][value="${kind}"]`) ?? undefined);

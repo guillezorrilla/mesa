@@ -16,7 +16,7 @@ export function CompanyStep({ guide, setup }: { guide: CompanyGuide; setup: Comp
       fields={['name']}
       next="Continue"
       disabled={!name.trim()}
-      onNext={() => void guide.name(name).then((next) => next && guide.next(next))}
+      onNext={() => void guide.onward(guide.name(name))}
     >
       <GuideField
         field="name"

@@ -1,14 +1,9 @@
 import type { JoinedLibrary } from '@mesa/core';
-import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
 import { LibraryChange } from './LibraryChange';
-import { ProposalSent } from './ProposalSent';
+import { ProposalDialog } from './ProposalDialog';
 import { useOwnCopyDiff } from './useOwnCopyDiff';
 
 /** The exact difference of an own copy, why it is better, and then its pull request. */
@@ -20,80 +15,34 @@ export function ProposeDialog(props: {
 }) {
   const { library, skill } = props;
   const call = useCall();
-  const { acting, act } = useAct();
-  const { diff, error, setError, again } = useOwnCopyDiff(skill);
-  const [title, setTitle] = useState('');
-  const [why, setWhy] = useState('');
-  const [sent, setSent] = useState<{ number: number; url: string }>();
-  if (sent)
-    return (
-      <ProposalSent
-        sent={sent}
-        testId="library-sent"
-        description={`When it is approved and merged there, everyone at ${library.name} gets it. This Mac goes on with your version.`}
-        onClose={props.onClose}
-      />
-    );
-  const send = () =>
-    act(async () => {
-      if (!diff) return undefined;
-      setError(undefined);
-      const result = await call('library.propose', { skill, seen: diff.id, title, why });
-      if (result.ok) {
-        setSent(result.data);
-        props.onSent();
-      } else {
-        setError(result.error.message);
-        // What was read may have changed since: it is shown again before it can be sent.
-        await again();
-      }
-      return undefined;
-    });
+  const look = useOwnCopyDiff(skill);
+  const { diff, error } = look;
   return (
-    <ActionDialog
-      testId="library-propose"
+    <ProposalDialog
+      ids={{
+        dialog: 'library-propose',
+        send: 'library-propose-send',
+        sent: 'library-sent',
+        fields: 'library',
+      }}
       title={`Propose this to ${library.name}?`}
       description="It opens a pull request. Your change, your reason and your name are sent, and nothing else leaves this Mac."
-      size="list"
-      note="Whoever can open the library can read it, for good."
-      submit={{
-        label: acting ? 'Sending...' : 'Open the pull request',
-        testId: 'library-propose-send',
-        disabled: acting || !why.trim() || !diff || diff.behind || diff.files.length === 0,
-      }}
-      onSubmit={() => void send()}
-      onCancel={props.onClose}
+      after={`When it is approved and merged there, everyone at ${library.name} gets it. This Mac goes on with your version.`}
+      why="Why is it better?"
+      placeholder={`Change ${skill}`}
+      look={look}
+      blocked={!diff || diff.behind || diff.files.length === 0}
+      send={(words) => diff && call('library.propose', { skill, seen: diff.id, ...words })}
+      onSent={props.onSent}
+      onClose={props.onClose}
     >
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
       {diff?.behind && (
         <p className="text-sm text-state-waiting">
           {library.name} changed this skill just now. Close this and read your version again.
         </p>
       )}
       {diff ? <LibraryChange files={diff.files} /> : !error && <Muted>Comparing...</Muted>}
-      <div className="grid gap-1.5">
-        <Label htmlFor="library-title">What it changes, in one line</Label>
-        <Input
-          id="library-title"
-          maxLength={100}
-          placeholder={`Change ${skill}`}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="library-why">Why is it better?</Label>
-        <Textarea
-          id="library-why"
-          rows={3}
-          value={why}
-          onChange={(event) => setWhy(event.target.value)}
-        />
-      </div>
-    </ActionDialog>
+    </ProposalDialog>
   );
 }

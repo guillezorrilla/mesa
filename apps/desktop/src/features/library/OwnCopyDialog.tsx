@@ -1,5 +1,6 @@
 import type { JoinedLibrary } from '@mesa/core';
 import { ActionDialog } from '@/components/ActionDialog';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
 import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
@@ -44,11 +45,7 @@ export function OwnCopyDialog(props: {
       }
       onCancel={props.onClose}
     >
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
       {diff?.behind && (
         <p className="text-sm text-state-waiting">
           {library.name} changed this skill after you made your version. What is taken out below may

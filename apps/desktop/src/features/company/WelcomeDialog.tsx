@@ -1,6 +1,7 @@
 import type { CompanyWelcome } from '@mesa/core';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { providerName, useSignInContext } from '@/features/organization/useSignIn';
@@ -107,11 +108,7 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
           )}
         </div>
       )}
-      {error && !told.needs.recordKey && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      {error && !told.needs.recordKey && <ErrorLine>{error}</ErrorLine>}
     </ActionDialog>
   );
 }

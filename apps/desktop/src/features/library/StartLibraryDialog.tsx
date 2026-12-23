@@ -1,6 +1,7 @@
 import type { LibraryHost, StartedLibrary } from '@mesa/core';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
+import { ErrorLine } from '@/components/ErrorLine';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -100,11 +101,7 @@ export function StartLibraryDialog(props: { onClose: () => void }) {
           onChange={(event) => setName(event.target.value)}
         />
       </div>
-      {error && (
-        <p role="alert" className="break-words text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <ErrorLine className="break-words">{error}</ErrorLine>
     </ActionDialog>
   );
 }

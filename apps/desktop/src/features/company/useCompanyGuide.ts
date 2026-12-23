@@ -69,6 +69,13 @@ export function useCompanyGuide(team: string | undefined) {
     if (next) read.mutate(() => next);
     return next;
   };
+  const next = (now = setup) => now && go(firstLeft(now));
+  /** Goes on once `answer` is kept; one that was refused stays. */
+  const onward = async (answer: CompanySetup | Promise<CompanySetup | undefined>) => {
+    const now = await answer;
+    if (now) next(now);
+  };
+  const later = async (part: CompanyPartId) => kept(await run('company.later', { team, part }));
   return {
     team,
     setup,
@@ -81,12 +88,14 @@ export function useCompanyGuide(team: string | undefined) {
     go,
     /** What was said of the last answer goes. */
     clear: () => go(step),
-    /** Opens the first step that `next` leaves to do. */
-    next: (next = setup) => next && go(firstLeft(next)),
+    /** Opens the first step that `now` leaves to do. */
+    next,
+    onward,
     name: async (name: string) => kept(await run('company.parts', { team, name, parts: [] })),
     set: async (part: CompanyPartId, answers: Record<string, unknown>) =>
       kept(await run('company.set', { team, part, answers })),
-    later: async (part: CompanyPartId) => kept(await run('company.later', { team, part })),
+    later,
+    notNow: (part: CompanyPartId) => onward(later(part)),
     checked: async () => kept(await run('company.checked', { team })),
     sent: async (to: 'macs' | 'people') => kept(await run('company.sent', { team, to })),
     /** Tries what was answered for real; `key` goes nowhere else. */

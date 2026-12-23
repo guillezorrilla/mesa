@@ -1,6 +1,7 @@
 import type { MovePlan } from '@mesa/core';
 import { FolderOpen } from 'lucide-react';
 import { useState } from 'react';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Button } from '@/components/ui/button';
@@ -92,11 +93,7 @@ export function VaultChoice({ plan, draft }: { plan: MovePlan; draft: MoveDraft 
           )}
         </Muted>
       )}
-      {draft.vaultProblem && (
-        <p role="alert" className="text-xs text-destructive">
-          {draft.vaultProblem}
-        </p>
-      )}
+      <ErrorLine className="text-xs">{draft.vaultProblem}</ErrorLine>
     </section>
   );
 }

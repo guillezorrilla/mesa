@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { click, envelope, fill } from '@/lib/testing';
 import {
   button,
@@ -17,7 +17,10 @@ import {
 } from './guideFixture';
 
 /** What is asked a moment after the typing stops was answered. */
-const settled = () => act(async () => new Promise((done) => setTimeout(done, 450)));
+const settled = () => act(() => vi.advanceTimersByTimeAsync(450));
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
 const LOOK = {
   repository: 'lark/agent-skills',
   url: 'https://github.com/lark/agent-skills',

@@ -2,6 +2,7 @@
 import { createRef } from 'react';
 import { expect, test } from 'vitest';
 import {
+  button,
   click,
   envelope,
   fakeBridge,
@@ -32,8 +33,6 @@ async function render(folder: string | null = null) {
   );
   return { byTestId, calls: fake.calls, platform };
 }
-const button = (text: string) =>
-  [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
 
 test('the switcher lists the profiles, marks the active one, and switches to another', async () => {
   const { byTestId, calls, platform } = await render();

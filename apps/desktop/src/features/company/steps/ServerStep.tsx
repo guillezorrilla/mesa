@@ -44,9 +44,7 @@ export function ServerStep({ guide, part }: { guide: CompanyGuide; part: Company
       working={own ? 'Asking your server...' : undefined}
       disabled={own && !url.trim()}
       onNext={() =>
-        void (own
-          ? guide.set('server', { [URL]: url.trim() })
-          : guide.later('server').then((next) => next && guide.next(next)))
+        void (own ? guide.set('server', { [URL]: url.trim() }) : guide.notNow('server'))
       }
     >
       <ChoiceCards label="Server" value={whose} choices={CHOICES} onChange={setWhose} />

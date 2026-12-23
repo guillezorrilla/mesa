@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { CompanyGuide } from './useCompanyGuide';
@@ -18,12 +19,10 @@ export function Question(props: {
   /** What its button says while it works. */
   working?: string;
   disabled?: boolean;
-  /** The step's real button is above, so this one is quiet. */
-  quiet?: boolean;
   onNext: () => void;
   /** The other way on: "Not now", "Back" or "Turn it off"; `always` also while it works. */
   other?: { label: string; onClick: () => void; always?: boolean };
-  /** Beside the buttons. */
+  /** Beside the buttons: what to press above first, so this step's own button is quiet. */
   note?: string | false;
   children?: ReactNode;
 }) {
@@ -65,16 +64,14 @@ export function Question(props: {
       </fieldset>
       <div aria-live="polite" className="empty:hidden">
         {wrong && !(wrong.field && fields.includes(wrong.field)) && (
-          <p role="alert" className="break-words text-destructive text-sm">
-            {wrong.message}
-          </p>
+          <ErrorLine className="break-words">{wrong.message}</ErrorLine>
         )}
       </div>
       <footer className="flex flex-wrap items-center gap-3">
         <Button
           type="submit"
           size="lg"
-          variant={props.quiet ? 'outline' : 'default'}
+          variant={props.note ? 'outline' : 'default'}
           data-testid="step-next"
           disabled={props.disabled || busy}
         >

@@ -25,6 +25,18 @@ const started = ({ company, name, host }: NewLibrary, more: string[]) => [
   company,
 ];
 
+export type SentProposal = { number: number; url: string };
+/** `seen` is the id of what the person read. */
+export type ProposalWords = { seen: string; title: string; why: string };
+/** The end of the argv that proposes `what`. */
+export const proposalArgs = ({ seen, title, why }: ProposalWords, what: string) => [
+  `--seen=${seen}`,
+  ...(title ? [`--title=${title}`] : []),
+  `--why=${why}`,
+  '--',
+  what,
+];
+
 /** The profile's Company library (CONTEXT.md). */
 export const libraryCommands = {
   /** Looks for a newer version and uses it when it passes every check. */
@@ -139,19 +151,9 @@ export const libraryCommands = {
     '--',
     skill,
   ]),
-  /** `seen` is the id of the difference the person read. */
-  'library.propose': commandWith<
-    { skill: string; seen: string; title: string; why: string },
-    { number: number; url: string }
-  >(({ skill, seen, title, why }) => [
-    'library',
-    'propose',
-    `--seen=${seen}`,
-    ...(title ? [`--title=${title}`] : []),
-    `--why=${why}`,
-    '--',
-    skill,
-  ]),
+  'library.propose': commandWith<{ skill: string } & ProposalWords, SentProposal>(
+    ({ skill, ...words }) => ['library', 'propose', ...proposalArgs(words, skill)],
+  ),
   'library.history': commandWith<{ skill: string }, { versions: LibraryVersion[] }>(({ skill }) => [
     'library',
     'history',

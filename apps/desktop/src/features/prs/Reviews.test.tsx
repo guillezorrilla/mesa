@@ -3,6 +3,7 @@ import type { PrList, PrRow, PrSetupRow } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
+  button,
   click,
   envelope,
   fakeBridge,
@@ -65,10 +66,6 @@ const groupTitles = () =>
 const radio = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
     (b) => b.textContent === name,
-  );
-const button = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (b) => b.textContent?.trim() === label,
   );
 
 beforeEach(() => localStorage.clear());

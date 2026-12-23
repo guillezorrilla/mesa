@@ -24,25 +24,14 @@ const move = (choice: MoveChoice, how: '--dry-run' | '--yes') => [
   ...choice.projects,
 ];
 
+const end = (how: 'finish' | 'undo') =>
+  commandWith<{ id: string }, MoveEnd>(({ id }) => ['profile', 'moves', how, '--yes', '--', id]);
+
 /** Moving projects to another profile (CONTEXT.md, Project move). */
 export const movesCommands = {
   'moves.plan': commandWith<MoveChoice, MovePlan>((choice) => move(choice, '--dry-run')),
   'moves.copy': commandWith<MoveChoice, MovePlan>((choice) => move(choice, '--yes')),
   'moves.list': command<ProjectMove[]>('profile', 'moves'),
-  'moves.finish': commandWith<{ id: string }, MoveEnd>(({ id }) => [
-    'profile',
-    'moves',
-    'finish',
-    '--yes',
-    '--',
-    id,
-  ]),
-  'moves.undo': commandWith<{ id: string }, MoveEnd>(({ id }) => [
-    'profile',
-    'moves',
-    'undo',
-    '--yes',
-    '--',
-    id,
-  ]),
+  'moves.finish': end('finish'),
+  'moves.undo': end('undo'),
 };

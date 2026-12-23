@@ -10,8 +10,6 @@ export type Start = {
   provider?: ShareProvider | 'other';
   /** The company's bucket: only a key for it is made. */
   theirs?: boolean;
-  /** Set up for everyone in a company, by whoever looks after Mesa there. */
-  company?: boolean;
   choice?: Omit<BucketChoice, 'provider'>;
 };
 type Options = Required<Pick<BucketChoice, 'bucket' | 'place' | 'folder' | 'days' | 'key'>>;
@@ -87,7 +85,6 @@ export function useBucketSetup(start: Start = {}) {
   };
 
   return {
-    company: start.company,
     provider,
     make,
     options,

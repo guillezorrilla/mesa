@@ -7,6 +7,7 @@ import { NumberedStep } from '@/components/NumberedStep';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { listed } from '@/lib/listed';
 import { useCommand } from '@/lib/useCommand';
 import { Caution } from '../Caution';
 import { CopyMessage, MessageToSend } from '../MessageToSend';
@@ -14,7 +15,6 @@ import { Question } from '../Question';
 import { TeamFiles } from '../TeamFiles';
 import type { CompanyGuide } from '../useCompanyGuide';
 
-const listed = new Intl.ListFormat('en', { type: 'conjunction' });
 /** Whoever sets it up may not know; the person the message goes to does. */
 const UNKNOWN = 'unknown';
 
@@ -38,7 +38,7 @@ export function MacsStep(props: Props) {
       title="Your Macs need nothing"
       why="You only share skills, so there are no rules to turn on."
       next="Continue"
-      onNext={() => void guide.sent('macs').then((next) => next && guide.next(next))}
+      onNext={() => void guide.onward(guide.sent('macs'))}
     />
   );
 }
@@ -67,11 +67,8 @@ function FileForMacs({ guide, setup, onTeam }: Props) {
       title="Turn it on for your Macs"
       why="Your rules start to work when one file is added to the app that manages your Macs. Send this to the person who looks after it."
       next="Continue"
-      quiet={!ready}
       disabled={!ready}
-      onNext={() =>
-        copied ? void guide.sent('macs').then((next) => next && guide.next(next)) : guide.next()
-      }
+      onNext={() => (copied ? void guide.onward(guide.sent('macs')) : guide.next())}
       note={!ready && (saved ? 'Copy the message to go on.' : 'Save the file to go on.')}
     >
       <MessageToSend text={message.data?.message}>
