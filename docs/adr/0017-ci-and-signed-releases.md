@@ -83,3 +83,7 @@ Measured on `macos-latest` (3 cores, 7 GB) on 2026-12-22:
 - The built suite, one test binary after another, took 708 s and passed. Side by side it took 413 to 475 s with 3 at once and 356 to 427 s with 6, but a test failed in 1 of 3 rounds with 3 and in both with 6, a different one each time but for one (run 51225504104). It stays one after another. The whole suite is therefore no faster than before; it runs less often.
 
 The limit is the one of 2026-12-15, a little wider: a change that breaks only on macOS, in a test outside `rust-mac`, is found on main.
+
+## Amendment 2026-12-23: rust-test in four parts
+
+`rust-test` took 6.7 to 7.5 minutes and was the slowest check of a pull request: about 110 s of building, then 190 test programs one after another for 290 to 320 s. It now runs as four jobs, `verify.sh rust-test 1/4` to `4/4`. A part has every fourth test file by name, read from cargo, so a new file is in one without a list to keep, and it builds only its own; the first has the unit and doc tests too. Side by side on one machine stays ruled out (the amendment of 2026-12-22): here each part has a machine of its own. Three parts would have split the same files unevenly, 75, 141 and 96 s, against 63 to 90 s with four. `rust-lint` and each part stop after 10 minutes, as a test that hung had run for 20 (run 51441959100).

@@ -1,6 +1,7 @@
 #!/bin/sh
 # The merge gate. `pnpm verify` runs every stage; .github/workflows/ci.yml runs each stage as its
 # own job in parallel (`pnpm verify <stage> [vitest args]`), and its `verify` job needs them all.
+# `rust-test 2/4` is the second of four parts of rust-test, for as many jobs.
 # `rust-mac` is a part of rust-test, for its `native` job alone.
 set -eu
 cd "$(dirname "$0")/.."
@@ -37,8 +38,20 @@ if run rust-lint; then
 fi
 if run rust-test; then
   # The app cases (rust/mesa-cli/tests, which need tmux) and each ported crate's recorded cases
-  # (tests/cases.rs).
-  cargo test --quiet --workspace --no-fail-fast --manifest-path rust/Cargo.toml
+  # (tests/cases.rs). A part has every nth test file, by name; the first has the unit and doc tests too.
+  part=''
+  [ "$stage" = all ] || part=${1:-}
+  files=''
+  if [ -n "$part" ]; then
+    files=$(cargo metadata --no-deps --format-version 1 --manifest-path rust/Cargo.toml |
+      jq -r '.packages[].targets[] | select(.kind == ["test"]) | .name' | LC_ALL=C sort -u |
+      awk -v k="${part%/*}" -v n="${part#*/}" 'NR % n == k % n { print "--test", $0 }')
+    [ -n "$files" ] || { echo "verify: no tests in part $part" >&2; exit 1; }
+    case $part in 1/*) files="--lib --bins $files" ;; esac
+  fi
+  # shellcheck disable=SC2086 # a flag a name
+  cargo test --quiet --workspace --no-fail-fast --manifest-path rust/Cargo.toml $files
+  case $part in 1/*) cargo test --quiet --workspace --doc --manifest-path rust/Cargo.toml ;; esac
 fi
 # The part of rust-test a pull request runs on a Mac: mesa-core's unit tests and the app cases of what
 # depends on macOS. The one list of them, by the parts in ci.yml's MAC_PATHS; to add one, name its file
