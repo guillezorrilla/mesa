@@ -38,14 +38,16 @@ export function LibraryReady(props: {
     >
       {library?.way !== 'signed' && library?.asksApproval !== true && (
         <Caution>
-          Anyone who can write there can change a skill for everyone. On {at.host},{' '}
-          {library?.rulesPage ? (
-            <ExternalLink href={library.rulesPage}>ask for a second person's approval</ExternalLink>
-          ) : (
-            "ask for a second person's approval"
+          Anyone who can write there can change a skill for everyone.{' '}
+          {at.host === 'Bitbucket'
+            ? "Asking for a second person's approval needs Bitbucket's Premium plan."
+            : "Asking for a second person's approval in a private repository needs a paid GitHub plan."}
+          {library?.rulesPage && (
+            <>
+              {' '}
+              With that plan, <ExternalLink href={library.rulesPage}>turn it on</ExternalLink>.
+            </>
           )}
-          .{at.host === 'Bitbucket' && ' Bitbucket only enforces that on its Premium plan.'}
-          {at.host === 'GitHub' && ' For a private repository, GitHub needs a paid plan for that.'}
         </Caution>
       )}
       {library?.way === 'signed' ? (

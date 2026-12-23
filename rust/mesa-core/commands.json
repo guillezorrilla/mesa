@@ -5833,7 +5833,7 @@
     },
     {
       "name": "library join",
-      "summary": "Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile",
+      "summary": "Join the company library an invitation names: who it is from and what joining means, and with --yes its skills in every project of this profile",
       "args": [
         "invitation"
       ],
@@ -5855,7 +5855,7 @@
     },
     {
       "name": "library status",
-      "summary": "Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why",
+      "summary": "Show this profile's company library: the version in use, its skills, and the versions this Mac refused and why",
       "args": [],
       "flags": {},
       "example": "mesa library status --json"
@@ -5869,7 +5869,7 @@
     },
     {
       "name": "library skill",
-      "summary": "Turn a company Skill on or off for this profile on this Mac",
+      "summary": "Turn a company skill on or off for this profile on this Mac",
       "args": [
         "name"
       ],
@@ -5884,14 +5884,14 @@
     },
     {
       "name": "library change",
-      "summary": "Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this",
+      "summary": "Make your own copy of a company skill on this Mac and use it here; a session's copy is not in use until you run this",
       "args": [
         "skill"
       ],
       "flags": {
         "from": {
           "type": "string",
-          "description": "A folder to take the text from, as for a new Skill (default: the library's text)"
+          "description": "A folder to take the text from, as for a new skill (default: the library's text)"
         },
         "at": {
           "type": "string",
@@ -5914,7 +5914,7 @@
     },
     {
       "name": "library diff",
-      "summary": "Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by",
+      "summary": "Show exactly what your copy of a company skill would change, hidden characters written out, and the id to send it by",
       "args": [
         "skill"
       ],
@@ -5928,7 +5928,7 @@
     },
     {
       "name": "library drop",
-      "summary": "Give up your copy of a company Skill, and use the library's again",
+      "summary": "Give up your copy of a company skill, and use the library's again",
       "args": [
         "skill"
       ],
@@ -5937,7 +5937,7 @@
     },
     {
       "name": "library propose",
-      "summary": "Send your copy of a company Skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused",
+      "summary": "Send your copy of a company skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused",
       "args": [
         "skill"
       ],
@@ -5961,7 +5961,7 @@
     },
     {
       "name": "library bots",
-      "summary": "List the company's bots, the suggested ones first: what each is for, what wakes it and the Skills it needs. None runs until you install it and switch it on, and it runs on your plan",
+      "summary": "List the company's bots, the suggested ones first: what each is for, what wakes it and the skills it needs. None runs until you install it and switch it on, and it runs on your plan",
       "args": [],
       "flags": {},
       "example": "mesa library bots"
@@ -6152,7 +6152,7 @@
     },
     {
       "name": "library history",
-      "summary": "List every version of the library, or of one Skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals",
+      "summary": "List every version of the library, or of one skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals",
       "args": [
         "skill?"
       ],
@@ -6166,7 +6166,7 @@
     },
     {
       "name": "library take-back",
-      "summary": "With signed approvals, take a Skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at",
+      "summary": "With signed approvals, take a skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at",
       "args": [
         "skill"
       ],
@@ -6448,7 +6448,7 @@
     },
     {
       "name": "library leave",
-      "summary": "Leave the company library: its Skills go from every project of this profile",
+      "summary": "Leave the company library: its skills go from every project of this profile",
       "args": [],
       "flags": {},
       "example": "mesa library leave"

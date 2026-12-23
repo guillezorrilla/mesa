@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::journal::{self, Journal};
+use super::journal::{self, End, Journal};
 use super::plan::Plan;
 use super::side::{Fresh, Side};
 use super::{copy, ends};
@@ -48,10 +48,9 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
                     j.at
                 )];
                 if let Some(left) = &j.left {
-                    let place = if left.how == "undo" {
-                        &*j.to
-                    } else {
-                        "this profile"
+                    let place = match left.how {
+                        End::Undo => &*j.to,
+                        End::Finish => "this profile",
                     };
                     let not = left.stays.iter();
                     lines.extend(not.map(|unit| {

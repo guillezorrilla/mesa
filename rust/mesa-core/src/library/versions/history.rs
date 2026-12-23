@@ -46,7 +46,7 @@ pub fn history(call: &Call) -> Said {
         .filter(|i| !same(before(*i), &texts[*i]))
         .collect();
     if let Some(name) = name.filter(|_| changed.is_empty()) {
-        let message = format!("{} never had a Skill {name}", desk.state.name);
+        let message = format!("{} never had a skill {name}", desk.state.name);
         return Err(Failure::new("not_found", message));
     }
     if let Some(number) = version(call, "at")? {

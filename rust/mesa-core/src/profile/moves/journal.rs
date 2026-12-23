@@ -61,10 +61,17 @@ pub(super) struct Journal {
     pub kept: Vec<Kept>,
 }
 
+/// Which end of a move: the original goes, or the copy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum End {
+    Finish,
+    Undo,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Left {
-    /// `finish` or `undo`.
-    pub how: String,
+    pub how: End,
     /// `{key, title, why}` of each.
     pub stays: Vec<Value>,
 }

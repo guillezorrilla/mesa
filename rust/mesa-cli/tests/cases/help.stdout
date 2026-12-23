@@ -372,15 +372,15 @@ Commands:
   company team <team>                        Make a setup of its own for a team, which starts as everyone's and opens the same shares
   company key                                Put the key of the company's shares back in the Keychain, piped in, when this Mac no longer has it
   company welcome                            Show what your company set on this Mac, what it can see and what it cannot
-  library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile
-  library status                             Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
+  library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its skills in every project of this profile
+  library status                             Show this profile's company library: the version in use, its skills, and the versions this Mac refused and why
   library take                               Look for a newer version now, and use it when it passes every check; the app does this every few minutes
-  library skill <name>                       Turn a company Skill on or off for this profile on this Mac
-  library change <skill>                     Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this
-  library diff <skill>                       Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by
-  library drop <skill>                       Give up your copy of a company Skill, and use the library's again
-  library propose <skill>                    Send your copy of a company Skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused
-  library bots                               List the company's bots, the suggested ones first: what each is for, what wakes it and the Skills it needs. None runs until you install it and switch it on, and it runs on your plan
+  library skill <name>                       Turn a company skill on or off for this profile on this Mac
+  library change <skill>                     Make your own copy of a company skill on this Mac and use it here; a session's copy is not in use until you run this
+  library diff <skill>                       Show exactly what your copy of a company skill would change, hidden characters written out, and the id to send it by
+  library drop <skill>                       Give up your copy of a company skill, and use the library's again
+  library propose <skill>                    Send your copy of a company skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused
+  library bots                               List the company's bots, the suggested ones first: what each is for, what wakes it and the skills it needs. None runs until you install it and switch it on, and it runs on your plan
   library bot <name>                         Show the whole of a company bot as it would be made here, what this Mesa skips, and the id to install it by
   library install <name>                     Make a company bot on this Mac, from exactly what you read: every rule and check-in switched off, and a permission mode that asks
   library improvements [bot]                 List what the company improved in your bots: what changed by itself, what you changed and keep, and what waits for your yes as it makes the bot run, reach or cost more
@@ -392,8 +392,8 @@ Commands:
   library proposal <number>                  With signed approvals: show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
   library approve <number>                   With signed approvals: approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
   library send-back <number>                 With signed approvals: send a change back to its author with a sentence
-  library history [skill]                    List every version of the library, or of one Skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
-  library take-back <skill>                  With signed approvals, take a Skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
+  library history [skill]                    List every version of the library, or of one skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
+  library take-back <skill>                  With signed approvals, take a skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
   library start <company>                    Start a company library: a private repository on GitHub or Bitbucket, where each change is a pull request and what is merged reaches every Mac; Mesa says so when no approval is required there, and asks GitHub to require one
   library look <repository>                  Look which skills a repository of your company holds, which are ready to share and which need a change first; nothing is changed there
   library adopt <repository>                 Make a repository that has skills already your company's library where it is: opens a pull request that adds library.yaml, and with --merged uses it once your team merged that
@@ -410,7 +410,7 @@ Commands:
   library owner [login]                      With signed approvals: offer the ownership to an admin, or answer such an offer; the old owner becomes an admin
   library key                                With signed approvals: show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
   library accept-key <login>                 With signed approvals: put the key someone sent into the list of people, after you compared its code with them
-  library leave                              Leave the company library: its Skills go from every project of this profile
+  library leave                              Leave the company library: its skills go from every project of this profile
   share <session>                            Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
   share link <share>                         Print the link of a share this Mac made again
   share list                                 List the shares this Mac made, with when each link ends

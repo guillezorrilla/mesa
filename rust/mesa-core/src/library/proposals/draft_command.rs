@@ -71,7 +71,7 @@ pub fn skill(call: &Call) -> Result<&str, Failure> {
         return Ok(name);
     }
     Err(Failure::usage(
-        "a Skill's name is of lower-case letters, digits and hyphens",
+        "a skill's name is of lower-case letters, digits and hyphens",
     ))
 }
 
@@ -154,7 +154,7 @@ pub fn change(call: &Call) -> Said {
         let shared = draft::shared(&repo, &state, name)?;
         if shared.is_empty() && old.is_none() && from.is_none() && older.is_none() {
             let message = format!(
-                "{} has no Skill {name}; give the folder of a new one with --from",
+                "{} has no skill {name}; give the folder of a new one with --from",
                 state.name
             );
             return Err(Failure::new("not_found", message));
@@ -206,7 +206,7 @@ pub fn change(call: &Call) -> Said {
     let used = if !person {
         "It is not in use until this Mac's person has read it and says so: mesa library diff --to-use, then mesa library change."
     } else if off {
-        "The Skill is switched off on this Mac, your copy too."
+        "The skill is switched off on this Mac, your copy too."
     } else {
         "This Mac uses it as it is now, in place of the library's. After you edit it, run this again."
     };

@@ -455,7 +455,7 @@ fn library() -> Company {
 
 fn host(company: &Company, private: bool) {
     let body = format!(
-        "case \"$*\" in\n  *rules/branches*) echo '[]' ;;\n  *protection*) echo '(HTTP 404)' >&2; exit 1 ;;\n  *graphql*) echo '{{}}' ;;\n  *repos/lantern-cove/library*) echo '{{\"private\": {private}}}' ;;\n  *) exit 1 ;;\nesac\n"
+        "case \"$*\" in\n  *rules/branches*) echo '[]' ;;\n  *protection*) echo 'gh: Branch not protected (HTTP 404)' >&2; exit 1 ;;\n  *graphql*) echo '{{}}' ;;\n  *repos/lantern-cove/library*) echo '{{\"private\": {private}}}' ;;\n  *) exit 1 ;;\nesac\n"
     );
     company.live.tool("gh", &body);
 }

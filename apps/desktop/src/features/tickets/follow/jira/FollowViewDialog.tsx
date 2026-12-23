@@ -1,5 +1,6 @@
 import type { ViewQuery } from '@mesa/core';
 import { useState } from 'react';
+import { CHOICE_CARD } from '@/components/controls/ChoiceCards';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -109,8 +110,8 @@ export function FollowViewDialog(props: {
               setKind(value);
             }}
             className={cn(
-              'grid gap-0.5 rounded-xl border p-3 text-left hover:bg-accent/60',
-              kind === value && 'border-primary bg-accent',
+              CHOICE_CARD,
+              'grid gap-0.5 py-3 text-left aria-[pressed=false]:hover:bg-accent',
             )}
           >
             <span className="text-sm font-medium">{label}</span>

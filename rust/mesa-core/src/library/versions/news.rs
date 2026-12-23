@@ -54,7 +54,7 @@ pub fn placed(call: &Call, start: &str, about: &Value) {
     let skills = about["skills"].as_array().into_iter().flatten();
     let skills: Vec<&str> = skills.filter_map(Value::as_str).collect();
     let detail = format!(
-        "Its Skills are on: {}.\n{}",
+        "Its skills are on: {}.\n{}",
         skills.join(", "),
         text("means")
     );

@@ -81,8 +81,11 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
             "not in use"
         };
         let stands = serde_json::from_value::<Stands>(d["stands"].clone()).ok();
-        let sent = stands.zip(d["url"].as_str());
-        let sent = sent.map(|(stands, url)| format!("; {url} {}", stands.words()));
+        // The host has not said yet how a new one stands.
+        let sent = d["url"].as_str().map(|url| match stands {
+            Some(stands) => format!("; {url} {}", stands.words()),
+            None => format!("; proposed: {url}"),
+        });
         format!(
             "  your copy of {}, {used}{}",
             d["name"].as_str().unwrap_or_default(),
@@ -94,10 +97,10 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
         let by = approval(Host::of(&state.url), v.approver.as_deref());
         lines.insert(1, format!("  {by}{}", url.collect::<String>()));
     }
-    if state.started && state.asks_approval == Some(false) {
+    if state.asks_approval == Some(false) {
         lines.push(format!(
             "! {}",
-            crate::library::setup::start::no_approval(Host::of(&state.url))
+            crate::library::setup::start::no_approval(Host::of(&state.url), state.started)
         ));
     }
     let refused = state.refused.iter();

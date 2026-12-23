@@ -40,13 +40,18 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
           </p>
         </Warning>
       )}
-      {library.started && library.asksApproval === false && (
+      {library.asksApproval === false && (
         <Warning
           testId="library-no-approval"
           title={`${library.host} does not ask for an approval`}
         >
-          <p>One person alone can change a skill on every Mac. {library.approvalRule}</p>
-          {library.rulesPage && (
+          <p>
+            One person alone can change a skill on every Mac.{' '}
+            {library.started
+              ? library.approvalRule
+              : `Whoever set up the library can change that on ${library.host}.`}
+          </p>
+          {library.started && library.rulesPage && (
             <ExternalLink href={library.rulesPage}>
               Open the settings on {library.host}
             </ExternalLink>

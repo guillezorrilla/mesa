@@ -14,7 +14,6 @@ use crate::cli::output::{Failure, say_data};
 use crate::profile::context::{path_of, person_only};
 use crate::receipts::write::{Action, record_or_warn, recorded};
 use crate::shared::formats::js_json::str_of;
-use crate::sources::fetch::is_mesas;
 
 /// The share `named` is, by its id or its session's.
 pub(super) fn known(call: &Call, named: &str) -> Result<(String, Value), Failure> {
@@ -126,8 +125,8 @@ pub(super) fn list(call: &Call) -> Result<ExitCode, ExitCode> {
             row.insert(key.to_owned(), share[key].clone());
         }
         row.insert("own".to_owned(), json!(kept::is_own(share)));
-        let elsewhere = !kept::is_own(share) && !is_mesas(str_of(share, "store"));
-        row.insert("ownServer".to_owned(), json!(elsewhere));
+        let server = super::place::own_server(kept::is_own(share), str_of(share, "store"));
+        row.insert("ownServer".to_owned(), json!(server));
         row.insert("audience".to_owned(), json!(audience::name_of(share)));
         row.insert("ended".to_owned(), json!(kept::ended(share)));
         let session = Value::Object(get(sessions, str_of(share, "session")).unwrap_or_default());

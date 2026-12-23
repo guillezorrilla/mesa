@@ -109,7 +109,7 @@ These were built from the vendors' documents and tested against fakes:
 - every device management product, and a file that one delivered to a managed Mac
 - sign-in with Microsoft, Okta and any other provider but Google
 - a library at Bitbucket, and moving one there or back
-- making a library of a repository that has skills, and adding people to one from Mesa
+- adding people to a library from Mesa
 - a server of your own at Cloudflare, set up from `wrangler.company.toml`
 - the activity record to Splunk, Datadog, a bucket or another address
 

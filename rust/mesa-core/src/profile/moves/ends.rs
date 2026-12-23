@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::copy::Shelves;
 use super::item::Shelf;
-use super::journal::{Journal, Kept, Left, State};
+use super::journal::{End, Journal, Kept, Left, State};
 use super::shelves::files;
 use super::shelves::lists::{self, List};
 use super::side::{self, Side};
@@ -127,26 +127,23 @@ impl<'a> Sorted<'a> {
     }
 }
 
-/// What an end did; its move is `state` once nothing of it stays, and else keeps what does.
+/// What the end `how` did. The move is over once nothing stays; else it keeps what does, if anything went.
 fn ended(
     (removed, stays): (usize, Vec<Value>),
     mut journal: Journal,
     from: &Side,
-    state: State,
+    how: End,
 ) -> Result<Value, Failure> {
-    journal.left = None;
+    let again = journal.left.as_ref().is_some_and(|left| left.how == how);
     if stays.is_empty() {
-        journal.state = state;
-    } else {
-        let how = if state == State::Undone {
-            "undo"
-        } else {
-            "finish"
+        journal.state = match how {
+            End::Finish => State::Finished,
+            End::Undo => State::Undone,
         };
-        journal.left = Some(Left {
-            how: how.to_owned(),
-            stays: stays.clone(),
-        });
+        journal.left = None;
+    } else if removed > 0 || again {
+        let stays = stays.clone();
+        journal.left = Some(Left { how, stays });
     }
     journal.save(from)?;
     Ok(json!({"move": journal.id, "removed": removed, "stays": stays}))
@@ -228,7 +225,7 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
         sorted.remove(&from, |kept| kept.was.clone())?;
         sorted.say(&from);
         let done = (sorted.removed.len(), sorted.stays);
-        ended(done, journal, &from, State::Finished)
+        ended(done, journal, &from, End::Finish)
     })
 }
 
@@ -296,7 +293,7 @@ pub(super) fn undo(call: &Call, id: &str) -> Result<Value, Failure> {
         // The log has said that they came, and nothing is taken out of a log.
         sorted.say(&to);
         let done = (sorted.removed.len(), sorted.stays);
-        ended(done, journal, &from, State::Undone)
+        ended(done, journal, &from, End::Undo)
     })
 }
 

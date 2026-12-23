@@ -81,7 +81,7 @@ export function MoveProjectsDialog(props: {
       return undefined;
     });
   const open = (move: ProjectMove) => {
-    if (move.state === 'copied')
+    if (move.state === 'copied' || move.left)
       setCopied({
         id: move.id,
         from: profiles?.find((profile) => profile.current)?.name ?? 'this profile',

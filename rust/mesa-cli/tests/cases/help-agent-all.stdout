@@ -3253,7 +3253,7 @@ Example: `mesa company welcome`
 
 ### `mesa library join <invitation> [--yes] [--new-owner <string>] [--new-place <string>]`
 
-Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile
+Join the company library an invitation names: who it is from and what joining means, and with --yes its skills in every project of this profile
 
 - `--yes`: Join; without it, only say what joining means
 - `--new-owner <string>`: The new owner's name, to agree to an invitation that replaces the owner of the library you are in
@@ -3263,7 +3263,7 @@ Example: `mesa library join 'mesa://library#eyJ2Ijox...' --yes`
 
 ### `mesa library status`
 
-Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
+Show this profile's company library: the version in use, its skills, and the versions this Mac refused and why
 
 Example: `mesa library status --json`
 
@@ -3275,7 +3275,7 @@ Example: `mesa library take --json`
 
 ### `mesa library skill <name> --enabled <string>`
 
-Turn a company Skill on or off for this profile on this Mac
+Turn a company skill on or off for this profile on this Mac
 
 - `--enabled <string>` (required): true or false
 
@@ -3283,9 +3283,9 @@ Example: `mesa library skill tide-check --enabled false`
 
 ### `mesa library change <skill> [--from <string>] [--at <string>] [--file <string>] [--text <string>] [--seen <string>]`
 
-Make your own copy of a company Skill on this Mac and use it here; a session's copy is not in use until you run this
+Make your own copy of a company skill on this Mac and use it here; a session's copy is not in use until you run this
 
-- `--from <string>`: A folder to take the text from, as for a new Skill (default: the library's text)
+- `--from <string>`: A folder to take the text from, as for a new skill (default: the library's text)
 - `--at <string>`: Take the text of this earlier version, to ask for it back
 - `--file <string>`: The file of your copy that --text replaces, such as SKILL.md
 - `--text <string>`: That file's whole new text
@@ -3295,7 +3295,7 @@ Example: `mesa library change tide-check`
 
 ### `mesa library diff <skill> [--to-use]`
 
-Show exactly what your copy of a company Skill would change, hidden characters written out, and the id to send it by
+Show exactly what your copy of a company skill would change, hidden characters written out, and the id to send it by
 
 - `--to-use`: Compare with the text this Mac uses, to use yours and not to send it
 
@@ -3303,13 +3303,13 @@ Example: `mesa library diff tide-check`
 
 ### `mesa library drop <skill>`
 
-Give up your copy of a company Skill, and use the library's again
+Give up your copy of a company skill, and use the library's again
 
 Example: `mesa library drop tide-check`
 
 ### `mesa library propose <skill> --seen <string> --why <string> [--title <string>]`
 
-Send your copy of a company Skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused
+Send your copy of a company skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused
 
 - `--seen <string>` (required): The id that mesa library diff shows, for exactly what you read
 - `--why <string>` (required): Why, in your words, for who approves it
@@ -3319,7 +3319,7 @@ Example: `mesa library propose tide-check --seen 4b825dc... --why "The harbour a
 
 ### `mesa library bots`
 
-List the company's bots, the suggested ones first: what each is for, what wakes it and the Skills it needs. None runs until you install it and switch it on, and it runs on your plan
+List the company's bots, the suggested ones first: what each is for, what wakes it and the skills it needs. None runs until you install it and switch it on, and it runs on your plan
 
 Example: `mesa library bots`
 
@@ -3416,7 +3416,7 @@ Example: `mesa library send-back 12 --why "Name the harbour, please"`
 
 ### `mesa library history [skill] [--at <string>]`
 
-List every version of the library, or of one Skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
+List every version of the library, or of one skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
 
 - `--at <string>`: Show what this version changed
 
@@ -3424,7 +3424,7 @@ Example: `mesa library history tide-check`
 
 ### `mesa library take-back <skill> --to <string> [--seen <string>]`
 
-With signed approvals, take a Skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
+With signed approvals, take a skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
 
 - `--to <string>` (required): The version to go back to, as mesa library history shows
 - `--seen <string>`: The id it showed, to do exactly that
@@ -3568,7 +3568,7 @@ Example: `mesa library accept-key noor-vale --role member --code 7Q2M-K9TX-4HWB`
 
 ### `mesa library leave`
 
-Leave the company library: its Skills go from every project of this profile
+Leave the company library: its skills go from every project of this profile
 
 Example: `mesa library leave`
 

@@ -30,7 +30,7 @@ pub fn title(part: &str) -> String {
         "goals" => "Its goals".into(),
         "runs-on" => "What it runs on".into(),
         "lessons" => "Its lessons".into(),
-        "skill" => format!("The Skill {name}"),
+        "skill" => format!("The skill {name}"),
         "check-in" => format!("The {name} check-in"),
         "rule" => format!("When {name} runs"),
         "prompt" => format!("What {name} asks"),

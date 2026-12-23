@@ -89,7 +89,7 @@ fn sets(managed: &Managed, company: &str) -> Vec<String> {
         said.push("Stricter checks on risky commands".into());
     }
     if managed.only("signIn.required") == true {
-        said.push("Sign-in with your work account".into());
+        said.push("You must sign in with your work account".into());
     }
     if managed.only("sharing.audience") == "company" {
         said.push(format!("Only people at {company} can open what you share"));

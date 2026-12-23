@@ -178,12 +178,14 @@ impl Found {
         self.skills.iter().filter(|s| s.why.is_none())
     }
 
-    /// What of `skills/` a library here has to leave out.
-    pub fn leaves_out(&self) -> Vec<String> {
-        let skills = self.skills.iter().filter(|s| !s.setup && s.why.is_some());
-        let mut out: Vec<String> = skills.map(|s| s.name.clone()).collect();
-        out.extend(self.loose.iter().cloned());
-        out
+    /// What of `skills/` a library here has to leave out, each with why.
+    pub fn leaves_out(&self) -> Vec<(&str, &str)> {
+        let skills = self.skills.iter().filter(|s| !s.setup);
+        let skills = skills.filter_map(|s| Some((&*s.name, s.why.as_deref()?)));
+        let loose = self.loose.iter();
+        skills
+            .chain(loose.map(|name| (&**name, "it is not the folder of a skill")))
+            .collect()
     }
 
     /// The tree of all its files with the `library.yaml` that makes it `company`'s library, or why it cannot be one
@@ -213,7 +215,12 @@ impl Found {
         if !self.ready().any(|s| !s.setup) {
             return Err("Mesa does not change your team's own setup in .claude/skills.".into());
         }
-        let about = content::about(company, &self.leaves_out());
+        let out: Vec<String> = self
+            .leaves_out()
+            .iter()
+            .map(|(n, _)| n.to_string())
+            .collect();
+        let about = content::about(company, &out);
         let about = about.ok_or("the company's name does not fit")?;
         let unread = || "its files do not read".to_owned();
         let mut all = repo.listed(&self.tip)?;

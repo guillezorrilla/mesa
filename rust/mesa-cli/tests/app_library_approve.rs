@@ -239,7 +239,7 @@ fn a_change_goes_back_with_a_sentence() {
         "Name the harbour, please.",
     ];
     let why = company.refuses(&back);
-    assert!(why.contains("may approve Skills"), "{why}");
+    assert!(why.contains("may approve skills"), "{why}");
     company.at(9, "cy", &company.cy);
     company.refuses(&["library", "send-back", "12", "--why", " "]);
     assert!(!acted(&company.asked()));

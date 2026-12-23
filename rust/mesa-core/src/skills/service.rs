@@ -174,6 +174,35 @@ fn is_company_link(entry: &str) -> bool {
     matches!(inside.split('/').collect::<Vec<_>>()[..], [_, "library", "skills", name] if entry.ends_with(&format!("/{name}")))
 }
 
+/// Takes the links into `skills`, the folder of a company library that was left, out of every project
+/// of this profile and its worktrees; the ones that could not be removed.
+pub(crate) fn unlink(call: &Call, skills: &Path) -> Vec<String> {
+    let registry = crate::profile::context::path_of(call, "registry");
+    let registry = crate::projects::registry::registry(Path::new(&registry)).unwrap_or_default();
+    let roots = registry
+        .iter()
+        .filter_map(|e| absolute(e["path"].as_str()?));
+    let folders = roots.flat_map(|root| {
+        let trees = crate::git::command::worktrees(&root).unwrap_or_default();
+        let trees = trees.into_iter().map(|(path, _)| path);
+        std::iter::once(root).chain(trees).collect::<Vec<_>>()
+    });
+    let mut kept = Vec::new();
+    for folder in folders {
+        for dir in SKILL_DIRS {
+            let dir = format!("{folder}/{dir}");
+            for (name, _) in entries_or_none(&dir) {
+                let entry = format!("{dir}/{name}");
+                let ours = fs::read_link(&entry).is_ok_and(|to| to == skills.join(&name));
+                if ours && fs::remove_file(&entry).is_err() {
+                    kept.push(entry);
+                }
+            }
+        }
+    }
+    kept
+}
+
 /// Whether Mesa's library has `skill` (`requireSkill`); `None` when readLibrary refuses a folder.
 pub(crate) fn in_library(skill: &str) -> Option<bool> {
     let library = read_library(&library_dir().ok()?).ok()?;

@@ -104,7 +104,7 @@ impl Place {
 
     /// Whether it is a server other than Mesa's, whose shares the page of a link cannot read.
     pub(super) fn is_own_server(&self) -> bool {
-        matches!(self, Place::Mesa(store) if !crate::sources::fetch::is_mesas(store))
+        own_server(self.is_own(), &self.name())
     }
 
     /// The most bytes a sealed share may have here: a company's own Broker says it itself.
@@ -184,6 +184,11 @@ impl Place {
             Place::Own(bucket, keys) => bucket.call(keys, To::Remove, id, None),
         }
     }
+}
+
+/// Whether `store`, no bucket of the person's `own`, is a server other than Mesa's.
+pub(super) fn own_server(own: bool, store: &str) -> bool {
+    !own && !crate::sources::fetch::is_mesas(store)
 }
 
 /// Where the bytes of `share`, one of this Mac's, are for its link.

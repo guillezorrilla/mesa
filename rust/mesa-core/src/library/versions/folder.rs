@@ -73,7 +73,7 @@ pub fn read(dir: &Path) -> Result<Vec<File>, Failure> {
             let about = entry.metadata().map_err(unread)?;
             bytes += about.len();
             if found.len() == FILES || bytes > BYTES {
-                let message = format!("{} is larger than a Skill may be", dir.display());
+                let message = format!("{} is larger than a skill may be", dir.display());
                 return Err(Failure::usage(message));
             }
             found.push(File {

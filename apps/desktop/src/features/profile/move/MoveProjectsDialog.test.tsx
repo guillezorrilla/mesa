@@ -234,31 +234,34 @@ test('what is unclear stays unless taken, and the original goes only on a yes of
   expect(calls.filter((args) => args.includes('--archived'))).toHaveLength(2);
 });
 
-test('a copy that was only partly undone says what is left there and why', async () => {
-  const stays = [{ key: 'note:a.md', title: 'Lamp oil', why: 'it changed in studio since' }];
-  const moves = [
-    {
-      id: 'eeee5555',
-      to: 'studio',
-      at: '',
-      projects: [first],
-      state: 'copied',
-      wholeVault: false,
-      take: [],
-      left: { how: 'undo', stays },
-    },
-  ] as ProjectMove[];
-  const { one, runs, said } = await render({ moves });
-  expect(words()).toContain('Part of it is still in studio');
-  expect(words()).toContain('Lamp oilIt changed in studio since');
-  expect(words()).not.toContain('The originals are still here');
-  // It goes on with the undo alone: with the copy half gone, no other choice is right.
-  await click(one('move-open'));
-  await click(one('move-end'));
-  expect(runs().at(-1)).toEqual(expect.arrayContaining(['undo', 'eeee5555']));
-  await click(one('move-keep'));
-  expect(said).toEqual(['closed']);
-});
+test.each(['copied', 'copying'])(
+  'a copy (%s) that was only partly undone says what is left there and why',
+  async (state) => {
+    const stays = [{ key: 'note:a.md', title: 'Lamp oil', why: 'it changed in studio since' }];
+    const moves = [
+      {
+        id: 'eeee5555',
+        to: 'studio',
+        at: '',
+        projects: [first],
+        state,
+        wholeVault: false,
+        take: [],
+        left: { how: 'undo', stays },
+      },
+    ] as ProjectMove[];
+    const { one, runs, said } = await render({ moves });
+    expect(words()).toContain('Part of it is still in studio');
+    expect(words()).toContain('Lamp oilIt changed in studio since');
+    expect(words()).not.toContain('The originals are still here');
+    // It goes on with the undo alone: with the copy half gone, no other choice is right.
+    await click(one('move-open'));
+    await click(one('move-end'));
+    expect(runs().at(-1)).toEqual(expect.arrayContaining(['undo', 'eeee5555']));
+    await click(one('move-keep'));
+    expect(said).toEqual(['closed']);
+  },
+);
 
 test('Keep both leaves everything, and a later visit can still decide', async () => {
   const moves = [

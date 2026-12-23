@@ -61,7 +61,7 @@ fn check(files: &[File], shipped: &[String]) -> Result<(), String> {
     }
     for skill in folders(files.iter().map(|f| &*f.path), "skills/") {
         if shipped.contains(&skill) {
-            return Err(format!("{skill} is the name of a Skill that Mesa ships"));
+            return Err(format!("{skill} is the name of a skill that Mesa ships"));
         }
         let at = format!("skills/{skill}/SKILL.md");
         frontmatter(&skill, text(&at)?).map_err(|why| format!("{at} {why}"))?;

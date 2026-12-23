@@ -96,6 +96,48 @@ fn what_is_merged_reaches_this_mac() {
     );
 }
 
+/// GitHub names a commit's pull request only a moment after the merge, and the pull request its commit
+/// at once.
+#[test]
+fn a_version_that_just_arrived_has_its_pull_request() {
+    let company = joined();
+    let commit = company.merge("Add more (#4)", &[(SKILL, &skill("Add 0.5 m."))]);
+    says(&company, "another commit", &["cy"], ("OPEN", ""));
+    let file = company.answer("POST graphql");
+    let mut answer: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let repository = &mut answer["data"]["repository"];
+    let row = &mut repository["ref"]["target"]["history"]["nodes"][0];
+    let mut pull = row["associatedPullRequests"]["nodes"][0].take();
+    *row = json!({"oid": commit, "associatedPullRequests": {"nodes": []}});
+    pull["mergeCommit"] = json!({"oid": commit});
+    repository["pullRequests"] = json!({"nodes": [pull]});
+    company.answers("POST graphql", &answer.to_string());
+    let version = company.takes(2)["version"].clone();
+    assert_eq!(
+        (&version["title"], &version["url"], &version["approver"]),
+        (&json!("Add more"), &json!(LINK), &json!("cy"))
+    );
+}
+
+/// Whoever joined may not read the older kind of rule, and reads that there is none all the same.
+#[test]
+fn everyone_reads_that_no_approval_is_asked_for() {
+    let company = company();
+    let rules = format!("GET {REPO}/rules/branches/main");
+    let branch = format!("GET {REPO}/branches/main");
+    company.answers(&rules, "[]");
+    company.answers(&branch, r#"{"protected": false}"#);
+    company.join();
+    let said = || company.live.run(&["library", "status"], "", &[]).1;
+    assert!(said().contains("one person alone can change a skill"));
+    assert!(said().contains("Whoever set up the library can change that on GitHub."));
+    // One there that this person may not read says nothing either way.
+    company.answers(&branch, r#"{"protected": true}"#);
+    company.mesa(&["library", "leave"]);
+    company.join();
+    assert_eq!(status(&company)["asksApproval"], Value::Null);
+}
+
 #[test]
 fn one_without_an_approval_does_not_hide_behind_another() {
     let company = joined();
@@ -234,6 +276,9 @@ fn a_change_is_a_pull_request_and_mesa_shows_how_it_stands() {
     let sent = company.mesa(&[&propose[..], &["The harbour asked."]].concat());
     let page = "https://github.com/lantern-cove/library/pull/12";
     assert_eq!(sent["url"], page);
+    let (_, said, _) = company.live.run(&["library", "status"], "", &[]);
+    let line = format!("your copy of tide-check, in use; proposed: {page}");
+    assert!(said.contains(&line), "{said}");
     let asked = company.asked();
     assert!(
         !asked.contains("ssh-keygen") && !asked.contains("Approve this in Mesa"),

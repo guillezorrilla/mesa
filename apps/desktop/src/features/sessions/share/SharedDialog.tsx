@@ -31,7 +31,7 @@ export function SharedDialog(props: {
   onClose: () => void;
 }) {
   const { share, off } = props;
-  const opens = notInBrowser(share);
+  const mesaOnly = notInBrowser(share);
   const call = useCall();
   const { clipboard } = usePlatform();
   const [link, setLink] = useState<string>();
@@ -100,7 +100,7 @@ export function SharedDialog(props: {
             {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
             {copied ? 'Copied' : 'Copy link'}
           </Button>
-          {opens && <Muted className="basis-full">{opens}</Muted>}
+          {mesaOnly && <Muted className="basis-full">{mesaOnly}</Muted>}
         </div>
         {off ? (
           <Muted size="xs">{off}. The link works until you stop sharing.</Muted>
