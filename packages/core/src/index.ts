@@ -62,6 +62,16 @@ export type {
 export type { CheckResult } from './checks/check-text.js';
 export type { CommandReference } from './command-reference.js';
 export type { SlashCommand } from './commands/catalog.js';
+export type {
+  CompanyCheck,
+  CompanyFile,
+  CompanyPart,
+  CompanyPartId,
+  CompanyProduct,
+  CompanyScreen,
+  CompanySetup,
+  CompanyWelcome,
+} from './company/setup.js';
 export type { DailyResult } from './daily/service.js';
 export type { ScopedContext } from './decisions/context.js';
 export type { GuardrailCheck } from './decisions/guardrail.js';

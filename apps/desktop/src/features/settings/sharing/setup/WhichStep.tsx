@@ -1,6 +1,6 @@
+import { ChoiceCards } from '@/components/ChoiceCards';
 import { Muted } from '@/components/Muted';
-import { ChoiceCards } from './ChoiceCards';
-import { StepFoot } from './StepFoot';
+import { StepFoot } from '@/components/StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
 
 const WHICH = [

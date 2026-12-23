@@ -265,6 +265,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   sessions: () => envelope([] satisfies SessionRow[]),
   // The status bar reads the plan limits on every screen: no agent installed.
   'usage limits': () => envelope({ agents: [] }),
+  'company welcome': () => envelope({ managed: false, seen: true }),
   'library take': () => envelope({ joined: false }),
   'library status': () => envelope({ joined: false }),
   'library bots': () => failure('this profile has not joined a company library'),

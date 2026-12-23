@@ -4,6 +4,7 @@ import { auditCommands } from './audit';
 import { automationsCommands } from './automations';
 import { botsCommands } from './bots';
 import { botWorkCommands } from './botWork';
+import { companyCommands } from './company';
 import { decisionsCommands } from './decisions';
 import { doctorCommands } from './doctor';
 import { feedbackCommands } from './feedback';
@@ -54,6 +55,7 @@ const COMMANDS = {
   ...automationsCommands,
   ...botsCommands,
   ...botWorkCommands,
+  ...companyCommands,
   ...decisionsCommands,
   ...sessionsCommands,
   ...shareCommands,

@@ -1,11 +1,11 @@
 import { CircleCheck } from 'lucide-react';
 import { Muted } from '@/components/Muted';
+import { StepFoot } from '@/components/StepFoot';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { MoreOptions, OptionRow } from './MoreOptions';
-import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
 import { useNameCheck } from './useNameCheck';
 

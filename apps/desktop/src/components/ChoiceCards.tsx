@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Muted } from '@/components/Muted';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -9,6 +10,7 @@ export function ChoiceCards<Id extends string>(props: {
   choices: readonly (readonly [id: Id, label: string, line: string])[];
   onChange: (id: Id) => void;
 }) {
+  const base = useId();
   return (
     <RadioGroup
       aria-label={props.label}
@@ -19,10 +21,15 @@ export function ChoiceCards<Id extends string>(props: {
       {props.choices.map(([id, label, line]) => (
         <Label
           key={id}
-          htmlFor={`bucket-${id}`}
+          htmlFor={`${base}-${id}`}
           className="flex items-start gap-3 rounded-lg border bg-card/60 px-4 py-2 font-normal leading-normal has-[[data-state=checked]]:border-state-waiting"
         >
-          <RadioGroupItem id={`bucket-${id}`} value={id} className="mt-0.5" />
+          <RadioGroupItem
+            data-testid={`choice-${id}`}
+            id={`${base}-${id}`}
+            value={id}
+            className="mt-0.5"
+          />
           <span>
             {label}
             <Muted size="xs">{line}</Muted>

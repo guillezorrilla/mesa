@@ -29,6 +29,19 @@ export const libraryCommands = {
     '--',
     company,
   ]),
+  /** Which account would make which repository; nothing is made. */
+  'library.look': commandWith<
+    { company: string; name: string; host: LibraryHost },
+    { host: LibraryHost; account: string; repository: string }
+  >(({ company, name, host }) => [
+    'library',
+    'start',
+    '--look',
+    `--name=${name}`,
+    `--host=${host.toLowerCase()}`,
+    '--',
+    company,
+  ]),
   'library.invite': command<{ link: string; access: string }>('library', 'invite'),
   'library.skill': commandWith<{ name: string; enabled: boolean }, unknown>(({ name, enabled }) => [
     'library',
