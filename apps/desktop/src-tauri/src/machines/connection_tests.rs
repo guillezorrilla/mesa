@@ -29,7 +29,12 @@ while read -r line; do
     *) echo "$line" >> "$1/asked"; data=$id
        case $(cat "$1/mode") in
          drop) exit 255 ;;
-         back) echo ok > "$1/mode"; printf '{"id":%s,"here":true,"code":0,"stdout":"","stderr":""}\n' "$id"; continue ;;
+         slow) echo back > "$1/mode"; slow=$id; continue ;;
+         back) if [ -n "$slow" ]; then
+                 (sleep 1; printf '{"id":%s,"code":0,"stdout":"{\\"ok\\":true}","stderr":""}\n' "$slow") &
+                 exec 0</dev/null
+               fi
+               echo ok > "$1/mode"; printf '{"id":%s,"here":true,"code":0,"stdout":"","stderr":""}\n' "$id"; continue ;;
        esac ;;
   esac
   printf '{"id":%s,"code":0,"stdout":"{\\"ok\\":true,\\"data\\":%s}","stderr":""}\n' "$id" "$(printf '%s' "$data" | sed 's/"/\\"/g')"
@@ -38,6 +43,10 @@ done
 
 impl Fake {
     fn new(mode: &str) -> Fake {
+        Fake::with(mode, Duration::from_secs(30))
+    }
+
+    fn with(mode: &str, try_for: Duration) -> Fake {
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!("mesa-machine-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -61,7 +70,7 @@ impl Fake {
                 retries: [ms(50), ms(50), ms(50), Duration::from_secs(600)],
                 look: ms(100),
                 ping: ms(300),
-                try_for: Duration::from_secs(30),
+                try_for,
                 resend: Duration::from_secs(5),
             },
         );
@@ -199,4 +208,19 @@ fn a_follow_goes_over_the_same_connection_both_ways() {
     fake.until("both lines there", || fake.count("asked") == 2);
     assert!(lines.recv().is_err());
     assert_eq!(fake.count("starts"), 1);
+}
+
+#[test]
+fn a_call_still_running_when_mesa_there_is_replaced_gets_its_answer() {
+    let fake = Fake::with("slow", Duration::from_secs(3));
+    fake.until("a connection", || fake.phase() == Phase::Connected);
+    // The connection is older than one try may take.
+    std::thread::sleep(Duration::from_millis(3200));
+    let connection = fake.connection.clone();
+    let slow = std::thread::spawn(move || connection.call(&["clone".to_owned()], None));
+    fake.until("the slow call there", || fake.count("asked") == 1);
+    assert_eq!(fake.call()["ok"], true);
+    assert_eq!(slow.join().unwrap().unwrap()["ok"], true);
+    let told = fake.told.lock().unwrap().clone();
+    assert!(told.contains(&"Reconnecting".to_owned()), "{told:?}");
 }

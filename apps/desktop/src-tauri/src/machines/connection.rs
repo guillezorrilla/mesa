@@ -319,11 +319,8 @@ impl Connection {
         std::thread::spawn(move || {
             for (id, line) in queued {
                 writer.written(id, true);
-                if writeln!(stdin, "{line}")
-                    .and_then(|()| stdin.flush())
-                    .is_err()
-                {
-                    // The end of a request is its line's: without it nothing ran.
+                // One write, so what is cut is cut inside the JSON, and nothing ran.
+                if stdin.write_all(format!("{line}\n").as_bytes()).is_err() {
                     writer.written(id, false);
                 }
             }
@@ -397,6 +394,7 @@ impl Connection {
             return;
         }
         let here = said["here"] == true;
+        let first = here && link.lines.is_some();
         if let Some(wait) = link.waiting.remove(&id) {
             let _ = wait.answers.send(match here {
                 true => Answer::Unrun,
@@ -404,9 +402,14 @@ impl Connection {
             });
         }
         if here {
-            // Mesa there was replaced: this server ends once what it still runs has answered.
+            // Mesa there was replaced: this server ends once what it still runs has answered, which
+            // it has `try_for` for.
             link.lines = None;
-            state.status.state = Phase::Reconnecting;
+        }
+        if first {
+            link.since = Instant::now();
+            drop(state);
+            self.turn(|s| s.status.state = Phase::Reconnecting);
         }
     }
 

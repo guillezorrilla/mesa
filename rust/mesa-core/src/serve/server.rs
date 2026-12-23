@@ -3,7 +3,8 @@
 //! its own (serve/call.rs), and its reply `{"id","code","stdout","stderr"}` is one stdout line when
 //! it ends, in any order. A call handed back is the caller's to run in its own process
 //! (`{"here":true}`). While it serves, it answers `mesa` starts on the profile's Command socket too
-//! (serve/socket.rs, ADR-0032).
+//! (serve/socket.rs, ADR-0032). For a caller on a machine it does more: serve/open.rs and
+//! serve/changes.rs (ADR-0048).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::ExitCode;
@@ -13,7 +14,8 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::serve::call::{Asked, Input, Outcome};
-use crate::serve::open::{Open, watch};
+use crate::serve::changes::watch;
+use crate::serve::open::Open;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let socket = crate::profile::context::path(call, "commandSocket")?;
@@ -76,11 +78,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         let (server, open) = (server.clone(), open.clone());
         if wants == Wants::Follow {
+            open.starting(&id);
             std::thread::spawn(move || {
                 let line = |text: &str| {
                     server.write(&json!({"id": id, "line": text}).to_string());
                 };
-                match open.follow(&id, &args, line) {
+                let ended = open.follow(&id, &args, line);
+                open.done(&id);
+                match ended {
                     Ok(code) => server.reply(&id, code, "", ""),
                     Err(why) => server.reply(&id, 2, "", &format!("mesa serve: {why}\n")),
                 }

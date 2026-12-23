@@ -5,7 +5,7 @@ const LOCAL = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1?\])(?=
 /** Why a page a machine serves to itself does not open here; none for any other page. */
 export const notReached = (url: string, machine: string) =>
   LOCAL.test(url)
-    ? `This page is served on ${machine} for itself, so this Mac cannot open it.`
+    ? `This page is served on ${machine} for itself, so it does not open here.`
     : undefined;
 
 const refused = (message: string) => ({ ok: false, error: { code: 'usage', message } });
@@ -28,9 +28,9 @@ export function machineBridge(
       return why ? refused(why) : mac(args, stdin);
     }
     if (group === 'files' && verb === 'open')
-      return refused(`This file is on ${machine}, so an editor on this Mac cannot open it.`);
+      return refused(`This file is on ${machine}, so an editor here cannot open it.`);
     if (group === 'vault' && verb === 'open')
-      return refused(`This vault is on ${machine}, so Obsidian on this Mac cannot open it.`);
+      return refused(`This vault is on ${machine}, so Obsidian here cannot open it.`);
     const reply = await there(args, stdin);
     if ((reply as { ok?: boolean } | null)?.ok) answered();
     return reply;

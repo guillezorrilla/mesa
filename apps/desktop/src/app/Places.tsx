@@ -3,11 +3,12 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AddMachineDialog } from '@/features/machines/AddMachineDialog';
 import { MachineDoor } from '@/features/machines/MachineDoor';
 import { type AskedPath, PathDialog } from '@/features/machines/PathDialog';
+import { MacNotifications } from '@/features/notifications/MacNotifications';
 import { MesaRoot } from '@/lib/bridge/MesaRoot';
 import type { MachineStatus, NotificationTarget, Platform } from '@/lib/bridge/platform';
 import { type Bridge, createClient } from '@/lib/client';
 import { machineBridge, notReached } from '@/lib/place/machineBridge';
-import { type Place, PlaceContext } from '@/lib/place/usePlace';
+import { type Place, PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
 
 /** The bridge and the platform to a machine, or to this Mac with none. */
 export type Hosts = {
@@ -24,6 +25,8 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
   const [machine, setMachine] = useState<string>();
   const [status, setStatus] = useState<MachineStatus>();
   const [back, setBack] = useState(0);
+  /** The `back` whose sessions were read. */
+  const [readBack, setReadBack] = useState(0);
   const [readAt, setReadAt] = useState<number>();
   const [known, setKnown] = useState<MachineList>();
   const [adding, setAdding] = useState(false);
@@ -31,10 +34,11 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
   const shown = useRef<string>(undefined);
   const last = useRef<{ state?: MachineStatus['state']; read?: number }>({});
   const target = useRef<NotificationTarget>(undefined);
-  const mac = useMemo(
-    () => ({ client: createClient(hosts.bridge()), platform: hosts.platform() }),
-    [hosts],
-  );
+  const guard = useRef<(go: () => void) => void>(undefined);
+  const mac = useMemo(() => {
+    const bridge = hosts.bridge();
+    return { bridge, client: createClient(bridge), platform: hosts.platform() };
+  }, [hosts]);
 
   const refreshKnown = useCallback(async () => {
     // Without the list the menu has this Mac alone; Settings says what is wrong with it.
@@ -57,13 +61,13 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
     return () => void listening.then((stop) => stop());
   }, [mac, heard]);
 
-  const show = useCallback(
+  const change = useCallback(
     (name?: string, opens?: NotificationTarget) => {
       target.current = opens;
-      if (shown.current === name) return;
       shown.current = name;
       last.current = {};
       setBack(0);
+      setReadBack(0);
       setReadAt(undefined);
       setMachine(name);
       setStatus(name ? { state: 'connecting', version: null } : undefined);
@@ -78,38 +82,63 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
     },
     [mac, heard],
   );
+  const show = useCallback(
+    (name?: string, opens?: NotificationTarget) => {
+      if (shown.current === name) return;
+      if (guard.current) guard.current(() => change(name, opens));
+      else change(name, opens);
+    },
+    [change],
+  );
+
+  const root = useMemo(() => {
+    if (!machine) return { bridge: mac.bridge, platform: mac.platform };
+    const bridge = machineBridge(machine, hosts.bridge(machine), mac.bridge, () => {
+      last.current.read = Date.now();
+    });
+    return { bridge, platform: machinePlatform(machine, hosts.platform(machine), setAsked) };
+  }, [hosts, mac, machine]);
+
+  // Back after a loss, a call that was lost may have run: actions wait until its sessions are read.
+  const connected = status?.state === 'connected';
+  useEffect(() => {
+    if (!machine || !connected || back < 2) return;
+    let active = true;
+    void createClient(root.bridge)
+      .call('sessions.list')
+      .catch(() => undefined)
+      .then(() => active && setReadBack(back));
+    return () => {
+      active = false;
+    };
+  }, [machine, connected, back, root]);
+  const live = !machine || (connected && (back < 2 || readBack === back));
+  const takeTarget = useCallback(() => {
+    const taken = target.current;
+    target.current = undefined;
+    return taken;
+  }, []);
 
   const place = useMemo<Place>(
     () => ({
       machine,
       status,
-      live: !machine || status?.state === 'connected',
+      live,
       back,
       readAt,
       known,
       refreshKnown,
       mac: mac.client,
       show,
-      takeTarget: () => {
-        const taken = target.current;
-        target.current = undefined;
-        return taken;
-      },
+      takeTarget,
+      guard,
       connect: () => {
         if (machine) void mac.platform.machines.connect(machine);
       },
       add: () => setAdding(true),
     }),
-    [machine, status, back, readAt, known, refreshKnown, mac, show],
+    [machine, status, live, back, readAt, known, refreshKnown, mac, show, takeTarget],
   );
-  const root = useMemo(() => {
-    if (!machine) return { bridge: hosts.bridge(), platform: mac.platform };
-    const bridge = machineBridge(machine, hosts.bridge(machine), hosts.bridge(), () => {
-      last.current.read = Date.now();
-    });
-    return { bridge, platform: machinePlatform(machine, hosts.platform(machine), setAsked) };
-  }, [hosts, mac, machine]);
-
   return (
     <PlaceContext value={place}>
       <MesaRoot key={machine ?? ''} {...root}>
@@ -117,6 +146,13 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
         {adding && <AddMachineDialog onClose={() => setAdding(false)} />}
         {asked && <PathDialog asked={asked} onDone={() => setAsked(undefined)} />}
       </MesaRoot>
+      {machine && (
+        <PlaceContext value={THIS_MAC}>
+          <MesaRoot bridge={mac.bridge} platform={mac.platform}>
+            <MacNotifications />
+          </MesaRoot>
+        </PlaceContext>
+      )}
     </PlaceContext>
   );
 }

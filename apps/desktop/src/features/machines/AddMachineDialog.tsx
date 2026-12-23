@@ -1,5 +1,4 @@
 import type { MachineTest } from '@mesa/core';
-import { CircleCheck, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ChoiceCards } from '@/components/controls/ChoiceCards';
 import { CopyField } from '@/components/controls/CopyField';
@@ -12,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { useAct } from '@/lib/calls/useAct';
 import { PlaceContext, THIS_MAC, usePlace } from '@/lib/place/usePlace';
 import { RulesNotice } from './RulesNote';
+import { TestResult } from './TestResult';
 
 const LINES = `Host my-machine
   HostName the address of the machine
@@ -62,8 +62,9 @@ export function AddMachineDialog({ onClose }: { onClose: () => void }) {
   };
 
   const ready = added?.test?.ok || added?.test?.step === 'version';
+  const failed = Boolean(added?.test) && !ready;
   const submit = added
-    ? added.test && !ready
+    ? failed
       ? { label: acting ? 'Testing' : 'Test again', run: () => void act(() => test(added.name)) }
       : {
           label: `Open ${added.name}`,
@@ -78,11 +79,19 @@ export function AddMachineDialog({ onClose }: { onClose: () => void }) {
       <ActionDialog
         testId="add-machine-dialog"
         size="wide"
-        title={added ? `${added.name} is added` : 'Add machine'}
+        title={
+          failed
+            ? `${added?.name} is added, but not ready yet`
+            : added
+              ? `${added.name} is added`
+              : 'Add machine'
+        }
         description={
-          added
-            ? 'Switch to it from the profile menu, at any time.'
-            : 'Mesa runs on another computer, so its sessions go on while this Mac sleeps.'
+          failed
+            ? 'It stays in your list. Follow the step below, then test again.'
+            : added
+              ? 'Switch to it from the profile menu, at any time.'
+              : 'Mesa runs on another computer, so its sessions go on while this Mac sleeps.'
         }
         cancel={added ? 'Close' : 'Cancel'}
         submit={{
@@ -104,12 +113,14 @@ export function AddMachineDialog({ onClose }: { onClose: () => void }) {
                     <p className="text-sm font-medium">Its name in your SSH config</p>
                     <Muted size="xs">Mesa reads ~/.ssh/config and never changes it.</Muted>
                   </div>
-                  <ChoiceCards
-                    label="Machine"
-                    value={alias}
-                    choices={free.map((name) => [name, name] as const)}
-                    onChange={setPicked}
-                  />
+                  <div className="max-h-64 overflow-y-auto">
+                    <ChoiceCards
+                      label="Machine"
+                      value={alias}
+                      choices={free.map((name) => [name, name] as const)}
+                      onChange={setPicked}
+                    />
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="machine-profile">Profile on the machine</Label>
@@ -151,20 +162,5 @@ export function AddMachineDialog({ onClose }: { onClose: () => void }) {
         <ErrorLine>{error}</ErrorLine>
       </ActionDialog>
     </PlaceContext>
-  );
-}
-
-/** What a test found; nothing yet while it runs. */
-export function TestResult({ test }: { test: MachineTest | undefined }) {
-  if (!test) return <Muted role="status">Trying it.</Muted>;
-  return (
-    <p role="status" data-testid="machine-test" className="flex gap-2 text-sm">
-      {test.ok ? (
-        <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-state-idle" />
-      ) : (
-        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-state-waiting" />
-      )}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{test.message}</span>
-    </p>
   );
 }

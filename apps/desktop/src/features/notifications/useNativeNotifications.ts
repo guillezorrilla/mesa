@@ -8,16 +8,14 @@ import { usePlace } from '@/lib/place/usePlace';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /**
- * Sends the pending native notifications while the system allows them, now, when a hook event
- * lands and on the fallback poll (useSessionEvents), and opens a clicked one's target (including
- * the one that launched the app) through `navigate`, which must be stable, on the machine it came from. Each notice is sent at
- * most once: one delivery runs at a time. Core claims each notice across the app and scheduler
- * before sending, so a failed mark leaves it pending rather than sounding it again every poll. A
- * failed send loses only the banner; the Inbox keeps the notice.
+ * Sends the pending native notifications of one Mesa, this Mac's or a machine's, while the system
+ * allows them: now, when a hook event lands and on the fallback poll (useSessionEvents). Each
+ * notice is sent at most once: one delivery runs at a time. Core claims each notice across the app
+ * and scheduler before sending, so a failed mark leaves it pending rather than sounding it again
+ * every poll. A failed send loses only the banner; the Inbox keeps the notice.
  */
-export function useNativeNotifications(navigate: (view: WorkspaceView) => void) {
+export function useDeliverNotifications() {
   const { notifications } = usePlatform();
-  const { machine, show, takeTarget } = usePlace();
   const call = useCall();
   const alertNew = useNewFailureAlert('native notifications');
   const busy = useRef(false);
@@ -58,6 +56,16 @@ export function useNativeNotifications(navigate: (view: WorkspaceView) => void) 
       window.clearTimeout(again.current);
     };
   }, []);
+}
+
+/**
+ * Delivers the shown place's notifications, and opens a clicked one's target (including the one
+ * that launched the app) through `navigate`, which must be stable, on the machine it came from.
+ */
+export function useNativeNotifications(navigate: (view: WorkspaceView) => void) {
+  useDeliverNotifications();
+  const { notifications } = usePlatform();
+  const { machine, show, takeTarget } = usePlace();
   useEffect(() => {
     let active = true;
     let stop: (() => void) | undefined;

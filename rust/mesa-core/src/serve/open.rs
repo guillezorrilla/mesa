@@ -1,24 +1,22 @@
 //! What `mesa serve` keeps for a caller on a machine (ADR-0048), who has only this stream: a call's
-//! stdin asked for when the command reads it, a chat followed as it is written, and a line when
-//! the sessions change.
+//! stdin asked for when the command reads it, and a chat followed as it is written.
 //!   caller: {"id","args","ask":true}     server: {"id","stdin":true}; caller: {"id","stdin":"..."}
 //!   caller: {"id","args","follow":true}  server: {"id","line":"..."} for each line it prints;
 //!           caller: {"id","input":"..."} to write to it, {"id","end":true} to end it
-//!   caller: {"id","events":true}         server: {"event":"sessions"} after each change
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use serde_json::Value;
 
 /// A line for a call already open, by its id.
 enum Waits {
     Stdin(Sender<String>),
+    /// A follow whose process has not started: an end that comes now is kept by its absence.
+    Starting,
     Follow(ChildStdin, u32),
 }
 
@@ -89,6 +87,11 @@ impl Open {
         }
     }
 
+    /// Call `id` is a follow, said before anything else is read of the caller.
+    pub fn starting(&self, id: &Value) {
+        self.keep(id, Waits::Starting);
+    }
+
     /// Runs `args`, a chat's follow and nothing else, giving each line it prints; its exit code.
     pub fn follow(&self, id: &Value, args: &[String], line: impl Fn(&str)) -> Result<u8, String> {
         let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -104,8 +107,12 @@ impl Open {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| e.to_string())?;
-        if let Some(stdin) = child.stdin.take() {
-            self.keep(id, Waits::Follow(stdin, child.id()));
+        // Ended meanwhile, it is stopped, and its output ends below.
+        if let (Some(stdin), Ok(mut open)) = (child.stdin.take(), self.0.lock()) {
+            match open.get_mut(&id.to_string()) {
+                Some(waits) => *waits = Waits::Follow(stdin, child.id()),
+                None => crate::serve::call::stop(child.id()),
+            }
         }
         if let Some(stdout) = child.stdout.take() {
             for text in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
@@ -119,64 +126,9 @@ impl Open {
     }
 }
 
-/// How often the folders are looked at.
-const LOOK: Duration = Duration::from_millis(700);
-
-/// Calls `changed` when a hook wrote an event or a session came or went, until it says to stop.
-/// shortcut: a look at each file's size and time, not the system's own watch, which would be a new
-/// dependency here; worth it once a profile keeps thousands of event files.
-pub fn watch(sessions: &Path, changed: impl Fn() -> bool) {
-    let mut last = seen(sessions);
-    loop {
-        std::thread::sleep(LOOK);
-        let now = seen(sessions);
-        if now != last {
-            last = now;
-            if !changed() {
-                return;
-            }
-        }
-    }
-}
-
-/// The event files with their sizes and times, and the names of the session records: a record's
-/// own changes are left out, as reading the sessions writes some.
-fn seen(sessions: &Path) -> Vec<(std::ffi::OsString, u64, Option<std::time::SystemTime>)> {
-    let entries = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten();
-    let mut all: Vec<_> = entries(&sessions.join("events"))
-        .filter_map(|entry| {
-            let meta = entry.metadata().ok()?;
-            Some((entry.file_name(), meta.len(), meta.modified().ok()))
-        })
-        .chain(
-            entries(sessions)
-                .filter(|entry| entry.path().extension().is_some_and(|e| e == "json"))
-                .map(|entry| (entry.file_name(), 0, None)),
-        )
-        .collect();
-    all.sort();
-    all
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_hooks_line_and_a_new_session_are_changes_and_a_look_is_none() {
-        let dir = std::env::temp_dir().join(format!("mesa-open-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("events")).unwrap();
-        std::fs::write(dir.join("a.json"), "{}").unwrap();
-        let first = seen(&dir);
-        std::fs::write(dir.join("a.json"), "{\"looked\":1}").unwrap();
-        assert_eq!(seen(&dir), first);
-        std::fs::write(dir.join("events/a.jsonl"), "{}\n").unwrap();
-        let second = seen(&dir);
-        assert_ne!(second, first);
-        std::fs::write(dir.join("b.json"), "{}").unwrap();
-        assert_ne!(seen(&dir), second);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
 
     #[test]
     fn only_a_chat_is_followed() {

@@ -60,9 +60,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const last = useRef(0);
   const words = useWords();
   // What failed while a machine was away is over once it is back.
-  const { back } = usePlace();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each time it is back.
-  useEffect(() => setMessages((all) => (all.length ? [] : all)), [back]);
+  const { live } = usePlace();
+  useEffect(() => {
+    if (live) setMessages((all) => (all.length ? [] : all));
+  }, [live]);
   const dismiss = useCallback(
     (id: number) => setMessages((all) => all.filter((m) => m.id !== id)),
     [],

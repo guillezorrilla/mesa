@@ -50,6 +50,7 @@ const ANSWERS: &[&str] = &[
     "machines",
     "machines list",
     "machines test",
+    "machines terminal",
 ];
 
 /// By switch, the commands that are for nothing else. `phone serve` and `slack serve` are not here:

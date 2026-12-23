@@ -82,8 +82,10 @@ test('the profile menu switches the window to a machine, and never shows both', 
   expect(byTestId('machine-bar')).toEqual([]);
   // Another profile is another launch of the app, on this Mac.
   expect(byTestId('new-profile')).toEqual([]);
-  // Of the Mac's own Mesa nothing is asked but its list of machines.
-  expect(mac.calls.slice(asked).filter(([, group]) => group !== 'machines')).toEqual([]);
+  // Of the Mac's own Mesa nothing is asked but its list of machines and its notifications.
+  expect(
+    mac.calls.slice(asked).filter(([, group]) => group !== 'machines' && group !== 'notifications'),
+  ).toEqual([]);
 
   await click(choice('This Mac'));
   expect(machines.calls.at(-1)).toBe('show this Mac');
@@ -217,4 +219,31 @@ test('a refused machine says why and stays in the dialog', async () => {
   expect(byTestId('add-machine-dialog')[0]?.querySelector('[role="alert"]')?.textContent).toBe(
     'the settings of your company cannot be read',
   );
+});
+
+test('after a loss, actions and what was said wait until the sessions are read again', async () => {
+  let answer: (() => void) | undefined;
+  let holds = false;
+  const { byTestId, box, say } = await open(
+    {},
+    {
+      sessions: async () => {
+        if (holds) await new Promise<void>((go) => (answer = go));
+        return envelope([managedRow('bbbbbbbb')]);
+      },
+    },
+  );
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  await click(byTestId('sidebar-session')[0]);
+  expect(actionsOff()).toBe(false);
+  await say('tide-box', 'away');
+  holds = true;
+  const asked = box.calls.length;
+  await say('tide-box', 'connected');
+  expect(box.calls.slice(asked).map(([, group]) => group)).toContain('sessions');
+  expect(actionsOff()).toBe(true);
+  holds = false;
+  await act(async () => answer?.());
+  expect(actionsOff()).toBe(false);
 });

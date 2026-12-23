@@ -1,9 +1,9 @@
 import type { SignInStatus } from '@mesa/core';
 import { Copy, Lock } from 'lucide-react';
 import { useState } from 'react';
+import { WorkspaceBar } from '@/components/status/WorkspaceBar';
 import { Button } from '@/components/ui/button';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
-import { CompanyBar } from './CompanyBar';
 import type { Company } from './company';
 import { providerName, type SignIn } from './useSignIn';
 
@@ -68,7 +68,7 @@ export function SignInBar({ signIn, company }: { signIn: SignIn; company: Compan
   if (signIn.waiting) {
     const url = status.waiting?.url;
     return (
-      <CompanyBar
+      <WorkspaceBar
         {...bar}
         title="Go to your browser to sign in."
         text={`Mesa continues by itself. ${RUNNING}`}
@@ -84,13 +84,13 @@ export function SignInBar({ signIn, company }: { signIn: SignIn; company: Compan
         <Button size="sm" variant="ghost" onClick={() => void signIn.cancel()}>
           Cancel
         </Button>
-      </CompanyBar>
+      </WorkspaceBar>
     );
   }
   if (!signIn.locked) return null;
   if (status.problem)
     return (
-      <CompanyBar
+      <WorkspaceBar
         {...bar}
         title="Ask your IT team to fix the sign-in."
         text={`Nobody can sign in with ${company.name} on this Mac. ${RUNNING}`}
@@ -99,7 +99,7 @@ export function SignInBar({ signIn, company }: { signIn: SignIn; company: Compan
     );
   const { signIn: again, ...words } = lockedWords(status, company);
   return (
-    <CompanyBar {...bar} {...words}>
+    <WorkspaceBar {...bar} {...words}>
       {again ? (
         <Button size="sm" onClick={() => void signIn.start()}>
           Sign in with {providerName(status.provider)}
@@ -109,6 +109,6 @@ export function SignInBar({ signIn, company }: { signIn: SignIn; company: Compan
           Check again
         </Button>
       )}
-    </CompanyBar>
+    </WorkspaceBar>
   );
 }

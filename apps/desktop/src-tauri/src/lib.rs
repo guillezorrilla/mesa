@@ -158,3 +158,17 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod tests {
+    /// WebKit suspends a hidden page after about 4 minutes unless the window asks for less: the
+    /// page then answers nothing until it is shown (ADR-0048, "The hidden page").
+    #[test]
+    fn a_hidden_window_is_slowed_and_never_suspended() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        for window in config["app"]["windows"].as_array().unwrap() {
+            assert_eq!(window["backgroundThrottling"], "throttle");
+        }
+    }
+}

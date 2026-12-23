@@ -38,8 +38,8 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
             </p>
           ))}
           <p>
-            {library.way === 'pull-requests' && `${library.host} shows it as merged. `}This Mac
-            keeps version {version.number} until it is mended there.
+            {library.way === 'pull-requests' && `${library.host} shows it as merged. `}
+            <PlaceText>This Mac keeps version {version.number} until it is mended there.</PlaceText>
           </p>
         </Warning>
       )}

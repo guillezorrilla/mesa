@@ -1,7 +1,7 @@
 import { ArrowLeftRight, Unplug } from 'lucide-react';
 import { said } from '@/components/status/Toast';
+import { WorkspaceBar } from '@/components/status/WorkspaceBar';
 import { Button } from '@/components/ui/button';
-import { CompanyBar } from '@/features/organization/CompanyBar';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
@@ -16,7 +16,7 @@ export function MachineBar() {
   if (!live) {
     const trying = status.state !== 'away';
     return (
-      <CompanyBar
+      <WorkspaceBar
         label="Machine"
         testId="machine-bar"
         icon={Unplug}
@@ -26,7 +26,7 @@ export function MachineBar() {
         <Button size="sm" disabled={trying} onClick={connect}>
           {trying ? 'Connecting' : 'Connect'}
         </Button>
-      </CompanyBar>
+      </WorkspaceBar>
     );
   }
   if (!known || !status.version || status.version === known.version) return null;
@@ -40,7 +40,7 @@ export function MachineBar() {
     );
   };
   return (
-    <CompanyBar
+    <WorkspaceBar
       label="Machine"
       testId="machine-bar"
       icon={ArrowLeftRight}
@@ -50,6 +50,6 @@ export function MachineBar() {
       <Button size="sm" disabled={acting} onClick={() => void act(update)}>
         {acting ? 'Updating' : `Update ${machine}`}
       </Button>
-    </CompanyBar>
+    </WorkspaceBar>
   );
 }

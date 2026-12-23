@@ -1,6 +1,6 @@
-/** The time of day: 7:03 PM. */
-export const clock = (at: string | Date) =>
-  new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+import { clock } from '@/lib/time/clock';
+
+export { clock };
 
 /** Whether two times are on one day here. */
 export const sameDay = (a: string | number | Date, b: string | number | Date) =>

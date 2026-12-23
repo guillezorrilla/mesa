@@ -511,7 +511,7 @@ function AppShell() {
                   onRegistered={projectRegistered}
                 />
               )}
-              {workspace.pendingView && (
+              {workspace.leaving && (
                 <UnsavedFilesDialog
                   onDiscard={workspace.discardPending}
                   onCancel={workspace.cancelPending}

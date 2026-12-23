@@ -1,5 +1,5 @@
 import type { MachineList } from '@mesa/core';
-import { createContext, useContext } from 'react';
+import { createContext, type RefObject, useContext } from 'react';
 import type { MachineStatus, NotificationTarget } from '../bridge/platform';
 import type { Client } from '../client';
 
@@ -8,7 +8,7 @@ export type Place = {
   /** None is this Mac. */
   machine?: string;
   status?: MachineStatus;
-  /** Whether what is asked reaches it; always, on this Mac. */
+  /** Whether it is connected and its sessions were read since; always, on this Mac. */
   live: boolean;
   /** Raised each time the connection is back, so what was read before is read again. */
   back: number;
@@ -23,6 +23,8 @@ export type Place = {
   show: (machine?: string, target?: NotificationTarget) => void;
   /** What the place was shown to open, once. */
   takeTarget: () => NotificationTarget | undefined;
+  /** Set while leaving would lose something: asks first, then runs what it is given. */
+  guard: RefObject<((go: () => void) => void) | undefined>;
   /** Tries the connection now. */
   connect: () => void;
   /** Opens the Add machine dialog. */
@@ -35,6 +37,7 @@ export const THIS_MAC: Place = {
   refreshKnown: async () => {},
   show: () => {},
   takeTarget: () => undefined,
+  guard: { current: undefined },
   connect: () => {},
   add: () => {},
 };

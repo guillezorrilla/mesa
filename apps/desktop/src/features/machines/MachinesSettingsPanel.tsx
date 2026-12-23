@@ -7,9 +7,9 @@ import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { useAct } from '@/lib/calls/useAct';
 import { type Place, PlaceContext, THIS_MAC, usePlace } from '@/lib/place/usePlace';
-import { TestResult } from './AddMachineDialog';
 import { MachineState } from './MachineState';
 import { RulesNote } from './RulesNote';
+import { TestResult } from './TestResult';
 
 /** Settings > Machines: the list this Mac keeps, whatever the window shows. */
 export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {

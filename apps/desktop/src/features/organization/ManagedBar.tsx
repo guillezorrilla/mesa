@@ -1,9 +1,9 @@
 import { Copy, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { WorkspaceBar } from '@/components/status/WorkspaceBar';
 import { Button } from '@/components/ui/button';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import type { CommandError } from '@/lib/calls/useCommand';
-import { CompanyBar } from './CompanyBar';
 import { unusable } from './company';
 
 /**
@@ -26,7 +26,7 @@ export function ManagedBar(props: {
     'More: mesa doctor --json, the check named managed',
   ].join('\n');
   return (
-    <CompanyBar
+    <WorkspaceBar
       label="Company settings"
       testId="managed-bar"
       icon={TriangleAlert}
@@ -40,6 +40,6 @@ export function ManagedBar(props: {
       <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onCheck}>
         Check again
       </Button>
-    </CompanyBar>
+    </WorkspaceBar>
   );
 }

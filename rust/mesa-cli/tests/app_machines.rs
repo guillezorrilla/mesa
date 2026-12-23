@@ -336,6 +336,8 @@ fn a_company_mac_says_its_rules_stop_here() {
     assert_eq!(list["data"]["companyRules"], "not_applied");
     two.mac
         .json(&["--machine", "tide", "sessions", "--json"], &[]);
+    let terminal = ["machines", "terminal", "tide", "--", "echo", "two  words"];
+    assert_eq!(two.mac.run(&terminal, "", &[]).1, "two  words\n");
 }
 
 /// The stream the app keeps: events, a chat followed and a call at once.

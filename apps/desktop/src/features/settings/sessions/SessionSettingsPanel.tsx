@@ -23,6 +23,7 @@ import {
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { usePlace } from '@/lib/place/usePlace';
 import { ChoiceField } from '../controls/ChoiceField';
 import { ToggleField } from '../controls/ToggleField';
 import { SettingRow } from '../SettingRow';
@@ -68,6 +69,7 @@ const REPORT_HOLD = [
  */
 export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
   const { config, save, company } = useSettings();
+  const { machine } = usePlace();
   const allowed = company?.value('agents.allowed') as readonly Agent[] | undefined;
   // The one in use stays listed, so the field says what it is.
   const agents = AGENT_NAMES.filter(
@@ -304,27 +306,30 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
           }
         />
       </SettingSection>
-      <SettingSection
-        id="keep-awake"
-        title="Sleep"
-        description="Whether the Mac may idle-sleep while the app is open"
-      >
-        <SettingRow
-          icon={Coffee}
-          title="Keep the Mac awake"
-          description="Stop the Mac from idle-sleeping, always or while any session is working, so a long turn does not stall. Only while the app is open; the display can still sleep."
-          htmlFor="sessions-keep-awake"
-          keywords="sleep caffeinate awake power idle"
-          control={
-            <ChoiceField
-              id="sessions-keep-awake"
-              path="sessions.keepAwake"
-              value={config.sessions.keepAwake}
-              options={KEEP_AWAKE_MODES.map((mode) => [mode, KEEP_AWAKE_LABELS[mode]] as const)}
-            />
-          }
-        />
-      </SettingSection>
+      {/* A machine's sessions go on while the Mac sleeps. */}
+      {!machine && (
+        <SettingSection
+          id="keep-awake"
+          title="Sleep"
+          description="Whether the Mac may idle-sleep while the app is open"
+        >
+          <SettingRow
+            icon={Coffee}
+            title="Keep the Mac awake"
+            description="Stop the Mac from idle-sleeping, always or while any session is working, so a long turn does not stall. Only while the app is open; the display can still sleep."
+            htmlFor="sessions-keep-awake"
+            keywords="sleep caffeinate awake power idle"
+            control={
+              <ChoiceField
+                id="sessions-keep-awake"
+                path="sessions.keepAwake"
+                value={config.sessions.keepAwake}
+                options={KEEP_AWAKE_MODES.map((mode) => [mode, KEEP_AWAKE_LABELS[mode]] as const)}
+              />
+            }
+          />
+        </SettingSection>
+      )}
       <SettingSection
         id="reviews"
         title="PR reviews"
