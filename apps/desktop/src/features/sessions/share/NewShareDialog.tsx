@@ -124,6 +124,7 @@ export function NewShareDialog(props: {
           <AudienceFact
             company={company}
             audience={audience}
+            ownServer={preview?.ownServer ?? false}
             disabled={sharing}
             onPick={(who) => choose(() => setAsked(who))}
             onShow={() => show('organization')}

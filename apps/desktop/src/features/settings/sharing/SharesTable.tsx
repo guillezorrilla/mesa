@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { day, shareError, until } from '@/features/sessions/share/shareWords';
+import { day, notInBrowser, shareError, until } from '@/features/sessions/share/shareWords';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
@@ -34,7 +34,7 @@ export function SharesTable() {
       const link = await call('share.link', { share: share.id });
       if (!link.ok) return { text: shareError(link.error), tone: 'alert' };
       await clipboard.write(link.data.url);
-      return said('Copied the link');
+      return said(['Copied the link.', notInBrowser(share)].filter(Boolean).join(' '));
     });
   const stop = (share: ShareRow) =>
     act(async () => {
@@ -88,7 +88,7 @@ export function SharesTable() {
                     {share.ended ? 'Expired' : until(share.expiresAt)}
                   </TableCell>
                   <TableCell className="text-muted-foreground" title={share.store}>
-                    {share.own ? 'Own bucket' : 'Mesa'}
+                    {share.own ? 'Own bucket' : share.ownServer ? 'Own server' : 'Mesa'}
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-end gap-1">

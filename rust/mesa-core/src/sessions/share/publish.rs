@@ -66,6 +66,7 @@ fn agreed(
         let mut details = sealed.data();
         details["store"] = json!(store);
         details["own"] = json!(place.is_own());
+        details["ownServer"] = json!(place.is_own_server());
         details["days"] = json!(days);
         details["reason"] = json!("not_agreed");
         let message = format!("{leaves}\nNothing was sent: pass --yes to send it");
@@ -107,6 +108,7 @@ fn said(
     let mut data = sealed.data();
     data["id"] = json!(link.id());
     data["own"] = json!(place.is_own());
+    data["ownServer"] = json!(place.is_own_server());
     data["url"] = json!(link.url());
     data["expiresAt"] = json!(at);
     let action_of = match did {
@@ -118,6 +120,7 @@ fn said(
         true => {
             " The file stays in your bucket after that, until you remove the share or a lifecycle rule of the bucket deletes it. You pay your provider for each download."
         }
+        false if place.is_own_server() => " The link opens in Mesa, not in a browser.",
         false => "",
     };
     let text = format!(

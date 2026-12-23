@@ -1,4 +1,4 @@
-import type { Config, ProjectRow, SessionRow, ShareAudience } from '@mesa/core';
+import type { Config, ProjectRow, SessionRow, ShareAudience, ShareRow } from '@mesa/core';
 import { counted, formatBytes } from '@mesa/core/browser';
 import { type Company, companyOf, type Decided } from '@/features/organization/company';
 import type { CommandError } from '@/lib/calls/useCommand';
@@ -31,6 +31,12 @@ export const companyOnly = (company: Company | undefined) =>
 /** Who can read a share, as a sentence begins. */
 export const readers = (audience: ShareAudience, company: Company | undefined) =>
   audience === 'company' ? `People at ${company?.name ?? 'your company'}` : 'Anyone with the link';
+
+/** Said beside the link of a share that the page in a browser cannot open; none for the others. */
+export const notInBrowser = (share: Pick<ShareRow, 'ownServer' | 'audience'>) =>
+  share.ownServer || share.audience === 'company'
+    ? 'The link opens in Mesa, not in a browser.'
+    : undefined;
 
 export const day = (at: string) =>
   new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });

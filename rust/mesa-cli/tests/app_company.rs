@@ -428,6 +428,23 @@ fn a_server_for_the_record_gets_one_line_and_its_token_is_not_kept() {
     assert!(setup["untested"].to_string().contains("server or a bucket"));
 }
 
+#[test]
+fn the_file_is_saved_without_a_downloads_folder_or_says_why_not() {
+    let live = Live::new();
+    live.local_network();
+    picked(&live, &["rules"]);
+    json_of(&live, &["company", "file"]);
+    assert!(live.home.join(FILE).is_file());
+
+    let downloads = live.home.join("Downloads");
+    std::fs::remove_dir_all(&downloads).unwrap();
+    std::fs::write(&downloads, "").unwrap();
+    let said = live.said(&["company", "file", "--json"], "", &[]);
+    let why = message(&said);
+    assert!(why.starts_with("There is no folder"), "{said}");
+    assert!(!said.to_string().contains("ENOENT"), "{said}");
+}
+
 /// A library at its host, private or not, and this Mac's person in it.
 fn library() -> Company {
     let company = Company::merged();

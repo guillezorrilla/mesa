@@ -102,6 +102,11 @@ impl Place {
         matches!(self, Place::Own(..))
     }
 
+    /// Whether it is a server other than Mesa's, whose shares the page of a link cannot read.
+    pub(super) fn is_own_server(&self) -> bool {
+        matches!(self, Place::Mesa(store) if !crate::sources::fetch::is_mesas(store))
+    }
+
     /// The most bytes a sealed share may have here: a company's own Broker says it itself.
     pub(super) fn most(&self) -> usize {
         let Place::Mesa(store) = self else {

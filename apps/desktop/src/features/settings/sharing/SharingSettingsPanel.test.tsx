@@ -18,6 +18,7 @@ const share = (over: Partial<ShareRow>): ShareRow => ({
   at: '2026-12-18T10:00:00.000Z',
   expiresAt: '2999-01-01T00:00:00.000Z',
   store: 'https://broker.example',
+  ownServer: false,
   own: false,
   audience: 'link',
   ended: false,

@@ -32,6 +32,7 @@ const preview = (over: Partial<SharePreview> = {}) =>
     steps: 23,
     replaced: 2,
     own: false,
+    ownServer: false,
     audience: 'link',
     days: 7,
     ...over,
@@ -44,6 +45,7 @@ const shared: ShareRow = {
   expiresAt: '2999-01-01T00:00:00.000Z',
   store: 'https://broker.example',
   own: false,
+  ownServer: false,
   audience: 'link',
   ended: false,
   diff: true,
@@ -243,6 +245,17 @@ test.each([
   await dialog({ preview: () => failure('too big', 'usage', { reason: 'too_large', ...sizes }) });
   const offered = [...document.querySelectorAll('[data-testid=share-too-big] button')];
   expect(offered.map((button) => button.textContent)).toEqual([fewer, 'Leave the diff out']);
+});
+
+test('a link that opens only in Mesa says so beside it', async () => {
+  const words = async (over: Partial<ShareRow>) => {
+    const { byTestId } = await dialog({ shares: [{ ...shared, ...over }] });
+    return byTestId('shared-dialog').at(-1)?.textContent;
+  };
+  expect(await words({})).not.toContain('not in a browser');
+  const own = await words({ ownServer: true });
+  expect(own).toContain('The link opens in Mesa, not in a browser.');
+  expect(own).not.toContain("Mesa's store");
 });
 
 test('a shared session updates under its link and stops', async () => {

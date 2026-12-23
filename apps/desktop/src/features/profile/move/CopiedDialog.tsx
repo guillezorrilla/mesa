@@ -99,7 +99,7 @@ export function CopiedDialog(props: {
   onOpen: () => Promise<void>;
 }) {
   const { copied } = props;
-  const [asking, setAsking] = useState<Ending>();
+  const [asking, setAsking] = useState(copied.left);
   const [ended, setEnded] = useState<{ how: Ending; result: MoveEnd }>();
   const [failed, setFailed] = useState<string>();
   const { acting, act } = useAct();
@@ -120,6 +120,7 @@ export function CopiedDialog(props: {
     });
   const back = () => {
     if (acting) return;
+    if (copied.left) return close();
     setFailed(undefined);
     setAsking(undefined);
   };

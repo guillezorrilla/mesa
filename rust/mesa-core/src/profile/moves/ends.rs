@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::copy::Shelves;
 use super::item::Shelf;
-use super::journal::{Journal, Kept, State};
+use super::journal::{Journal, Kept, Left, State};
 use super::shelves::files;
 use super::shelves::lists::{self, List};
 use super::side::{self, Side};
@@ -127,17 +127,28 @@ impl<'a> Sorted<'a> {
     }
 }
 
-/// What an end did; its move is `state` once nothing of it stays.
+/// What an end did; its move is `state` once nothing of it stays, and else keeps what does.
 fn ended(
     (removed, stays): (usize, Vec<Value>),
     mut journal: Journal,
     from: &Side,
     state: State,
 ) -> Result<Value, Failure> {
+    journal.left = None;
     if stays.is_empty() {
         journal.state = state;
-        journal.save(from)?;
+    } else {
+        let how = if state == State::Undone {
+            "undo"
+        } else {
+            "finish"
+        };
+        journal.left = Some(Left {
+            how: how.to_owned(),
+            stays: stays.clone(),
+        });
     }
+    journal.save(from)?;
     Ok(json!({"move": journal.id, "removed": removed, "stays": stays}))
 }
 

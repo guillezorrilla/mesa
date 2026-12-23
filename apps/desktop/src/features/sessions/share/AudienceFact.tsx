@@ -10,6 +10,8 @@ import { companyOnly, readers } from './shareWords';
 export function AudienceFact(props: {
   company: Company;
   audience: ShareAudience;
+  /** It goes to a server the page in a browser does not read. */
+  ownServer: boolean;
   disabled: boolean;
   onPick: (audience: ShareAudience) => void;
   /** Opens the company's page. */
@@ -29,7 +31,13 @@ export function AudienceFact(props: {
     <ShareFact
       icon={Users}
       title="Who can open it"
-      detail={audience === 'company' ? 'In Mesa on their work Mac' : 'In a browser or in Mesa'}
+      detail={
+        audience === 'company'
+          ? 'In Mesa on their work Mac'
+          : props.ownServer
+            ? 'In Mesa, not in a browser'
+            : 'In a browser or in Mesa'
+      }
       control={
         <NativeSelect
           aria-label="Who can open it"

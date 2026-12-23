@@ -13,6 +13,8 @@ export type Copied = {
   to: string;
   whole: boolean;
   projects: readonly string[];
+  /** It was ended before, and not all of it could go. */
+  left?: Ending;
 };
 export type Ending = 'finish' | 'undo';
 

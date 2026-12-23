@@ -202,7 +202,7 @@ test('another target starts with the chosen notes alone', async () => {
 });
 
 test('what is unclear stays unless taken, and the original goes only on a yes of its own', async () => {
-  const { one, runs, said } = await render({ chosen: first, gone: first });
+  const { one, runs, calls, said } = await render({ chosen: first, gone: first });
   await toCheck(one);
   const take = () => byId(`move-take-${NOTE.key}`);
   expect(take()?.getAttribute('aria-checked')).toBe('false');
@@ -230,6 +230,34 @@ test('what is unclear stays unless taken, and the original goes only on a yes of
   expect(said).toEqual([]);
   await click(one('move-keep'));
   expect(said).toEqual(['removed', 'closed']);
+  // The sidebar's count of them is read again.
+  expect(calls.filter((args) => args.includes('--archived'))).toHaveLength(2);
+});
+
+test('a copy that was only partly undone says what is left there and why', async () => {
+  const stays = [{ key: 'note:a.md', title: 'Lamp oil', why: 'it changed in studio since' }];
+  const moves = [
+    {
+      id: 'eeee5555',
+      to: 'studio',
+      at: '',
+      projects: [first],
+      state: 'copied',
+      wholeVault: false,
+      take: [],
+      left: { how: 'undo', stays },
+    },
+  ] as ProjectMove[];
+  const { one, runs, said } = await render({ moves });
+  expect(words()).toContain('Part of it is still in studio');
+  expect(words()).toContain('Lamp oilIt changed in studio since');
+  expect(words()).not.toContain('The originals are still here');
+  // It goes on with the undo alone: with the copy half gone, no other choice is right.
+  await click(one('move-open'));
+  await click(one('move-end'));
+  expect(runs().at(-1)).toEqual(expect.arrayContaining(['undo', 'eeee5555']));
+  await click(one('move-keep'));
+  expect(said).toEqual(['closed']);
 });
 
 test('Keep both leaves everything, and a later visit can still decide', async () => {
@@ -242,6 +270,7 @@ test('Keep both leaves everything, and a later visit can still decide', async ()
       state: 'copied',
       wholeVault: true,
       take: [],
+      left: null,
     },
     {
       id: 'cccc3333',
@@ -251,6 +280,7 @@ test('Keep both leaves everything, and a later visit can still decide', async ()
       state: 'finished',
       wholeVault: false,
       take: [],
+      left: null,
     },
   ] as ProjectMove[];
   const { one, runs, said } = await render({ moves });
@@ -311,6 +341,7 @@ test('a move that was cut off goes on with what was chosen', async () => {
       state: 'copying',
       wholeVault: false,
       take: [NOTE.key],
+      left: null,
     },
   ] as ProjectMove[];
   const { one, runs, said } = await render({ moves, chosen: first });
