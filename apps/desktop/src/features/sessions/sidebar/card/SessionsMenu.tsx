@@ -6,6 +6,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { usePlace } from '@/lib/place/usePlace';
 import { MarkUnreadItem } from './MarkUnreadItem';
 
 /**
@@ -25,9 +26,10 @@ export function SessionsMenu(props: {
   /** The card. */
   children: ReactNode;
 }) {
+  const { live } = usePlace();
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild onContextMenu={props.onOpen}>
+      <ContextMenuTrigger asChild disabled={!live} onContextMenu={props.onOpen}>
         <div>{props.children}</div>
       </ContextMenuTrigger>
       <ContextMenuContent>

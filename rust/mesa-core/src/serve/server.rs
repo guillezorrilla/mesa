@@ -3,7 +3,8 @@
 //! its own (serve/call.rs), and its reply `{"id","code","stdout","stderr"}` is one stdout line when
 //! it ends, in any order. A call handed back is the caller's to run in its own process
 //! (`{"here":true}`). While it serves, it answers `mesa` starts on the profile's Command socket too
-//! (serve/socket.rs, ADR-0032).
+//! (serve/socket.rs, ADR-0032). For a caller on a machine it does more: serve/open.rs and
+//! serve/changes.rs (ADR-0048).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::ExitCode;
@@ -12,7 +13,9 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::serve::call::{Input, Outcome};
+use crate::serve::call::{Asked, Input, Outcome};
+use crate::serve::changes::watch;
+use crate::serve::open::Open;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let socket = crate::profile::context::path(call, "commandSocket")?;
@@ -32,9 +35,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
     };
     let mut calls = Vec::new();
+    let open = Open::default();
     let mut lines = Lines::new(std::io::stdin().lock());
     while let Some(line) = lines.next_line() {
         if crate::shared::formats::schema::js_trim(&line).is_empty() {
+            continue;
+        }
+        if open.take(&line) {
             continue;
         }
         let Some(request) = parse_request(&line) else {
@@ -43,7 +50,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             server.reply(&Value::Null, code, &stdout, "");
             continue;
         };
-        let Request { id, args, stdin } = request;
+        let Request {
+            id,
+            args,
+            stdin,
+            wants,
+        } = request;
+        if wants == Wants::Events {
+            let sessions = crate::profile::context::path_of(call, "sessions");
+            let events = server.clone();
+            watch(sessions.into(), move || {
+                events.write(r#"{"event":"sessions"}"#)
+            });
+            server.reply(&id, 0, "", "");
+            continue;
+        }
         let Some(args) = args else {
             let (code, stdout) = refused("mesa serve: not a request line");
             server.reply(&id, code, &stdout, "");
@@ -53,9 +74,35 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             server.here(&id);
             continue;
         }
-        let server = server.clone();
+        let (server, open) = (server.clone(), open.clone());
+        if wants == Wants::Follow {
+            open.starting(&id);
+            std::thread::spawn(move || {
+                let line = |text: &str| {
+                    server.write(&json!({"id": id, "line": text}).to_string());
+                };
+                let ended = open.follow(&id, &args, line);
+                open.done(&id);
+                match ended {
+                    Ok(code) => server.reply(&id, code, "", ""),
+                    Err(why) => server.reply(&id, 2, "", &format!("mesa serve: {why}\n")),
+                }
+            });
+            continue;
+        }
+        let input = if wants == Wants::Ask {
+            let (given, server, id) = (open.stdin(&id), server.clone(), id.clone());
+            Input::Ask(Box::new(move || {
+                server.write(&json!({"id": id, "stdin": true}).to_string());
+                given.recv().map_or(Asked::Missing, Asked::Text)
+            }))
+        } else {
+            Input::Given(stdin)
+        };
         calls.push(std::thread::spawn(move || {
-            match crate::serve::call::run(&args, None, Input::Given(stdin), |_| {}) {
+            let outcome = crate::serve::call::run(&args, None, input, |_| {});
+            open.done(&id);
+            match outcome {
                 Some(Outcome::Reply {
                     code,
                     stdout,
@@ -67,6 +114,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
         }));
     }
+    open.close();
     for call in calls {
         let _ = call.join();
     }
@@ -90,11 +138,13 @@ struct Server {
 }
 
 impl Server {
-    fn write(&self, line: &str) {
+    /// Whether the caller still reads.
+    fn write(&self, line: &str) -> bool {
         let _guard = self.out.lock();
         let mut out = std::io::stdout().lock();
-        let _ = out.write_all(format!("{line}\n").as_bytes());
-        let _ = out.flush();
+        out.write_all(format!("{line}\n").as_bytes())
+            .and_then(|()| out.flush())
+            .is_ok()
     }
 
     fn reply(&self, id: &Value, code: u8, stdout: &str, stderr: &str) {
@@ -113,6 +163,16 @@ struct Request {
     id: Value,
     args: Option<Vec<String>>,
     stdin: String,
+    wants: Wants,
+}
+
+/// What a caller with this stream alone asks for (serve/open.rs).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Wants {
+    Answer,
+    Ask,
+    Follow,
+    Events,
 }
 
 /// serve.ts `parseRequest`: `args` is missing when the line is no request, `id` null when it has
@@ -122,6 +182,7 @@ fn parse_request(line: &str) -> Option<Request> {
         id,
         args: None,
         stdin: String::new(),
+        wants: Wants::Answer,
     };
     let Some(value) = crate::shared::formats::js_json::parse(line)? else {
         return Some(none(Value::Null));
@@ -147,11 +208,22 @@ fn parse_request(line: &str) -> Option<Request> {
         Some(Value::String(s)) => Some(s.clone()),
         _ => None,
     };
+    let is = |key: &str| map.get(key) == Some(&Value::Bool(true));
+    let wants = match () {
+        () if is("events") => Wants::Events,
+        () if is("follow") => Wants::Follow,
+        () if is("ask") => Wants::Ask,
+        () => Wants::Answer,
+    };
+    if wants == Wants::Events {
+        return Some(Request { wants, ..none(id) });
+    }
     Some(match (args, stdin) {
         (Some(args), Some(stdin)) => Request {
             id,
             args: Some(args),
             stdin,
+            wants,
         },
         _ => none(id),
     })

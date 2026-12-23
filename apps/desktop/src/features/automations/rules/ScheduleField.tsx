@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { PlaceText } from '@/lib/place/PlaceText';
 import { INTERVALS, REPEATS, scheduleOf, WEEKDAYS } from './schedule';
 
 /**
@@ -19,7 +20,7 @@ export function ScheduleField(props: {
   const field = (id: string, label: string, shown: boolean, control: ReactNode) => (
     <div hidden={!shown}>
       <Label htmlFor={`automation-${id}`} className="pb-1 text-xs text-muted-foreground">
-        {label}
+        <PlaceText>{label}</PlaceText>
       </Label>
       {control}
     </div>

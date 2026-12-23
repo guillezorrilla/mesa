@@ -1,0 +1,257 @@
+// @vitest-environment happy-dom
+import type { MachineList } from '@mesa/core';
+import { act } from 'react';
+import { beforeEach, expect, test } from 'vitest';
+import {
+  button,
+  click,
+  envelope,
+  failure,
+  fakeBridge,
+  fakeMachines,
+  fakePlatform,
+  fill,
+  managedRow,
+  PROJECTS,
+  renderWithMesa,
+  toastTexts,
+} from '@/lib/testing';
+import { HEALTHY } from '@/lib/testing/healthy';
+import { App } from './App';
+import { Places } from './Places';
+
+const BOX = { name: 'tide-box', alias: 'tide-box', profile: 'default' };
+const COMPANY = { companyRules: 'not_applied', company: 'Lantern Cove' } as const;
+
+beforeEach(() => localStorage.clear());
+
+/** The app with one machine, each place over its own fake mesa. */
+async function open(
+  list: Partial<MachineList> = {},
+  there: Parameters<typeof fakeBridge>[0] = {},
+  here: Parameters<typeof fakeBridge>[0] = {},
+) {
+  const known = { machines: [BOX], version: '1.4.0', ...list };
+  const mac = fakeBridge({
+    projects: () => envelope(PROJECTS),
+    sessions: () => envelope([managedRow('aaaaaaaa', { name: 'On the Mac' })]),
+    'machines list': () => envelope(known),
+    ...here,
+  });
+  const box = fakeBridge({
+    projects: () => envelope(PROJECTS),
+    sessions: () => envelope([managedRow('bbbbbbbb', { name: 'On the box' })]),
+    resize: () => envelope({}),
+    ...there,
+  });
+  const machines = fakeMachines();
+  const platform = fakePlatform({ machines: machines.host });
+  const byTestId = await renderWithMesa(
+    <Places hosts={{ bridge: (name) => (name ? box : mac).bridge, platform: () => platform }}>
+      <App />
+    </Places>,
+    mac.bridge,
+    platform,
+  );
+  const say = (...news: Parameters<typeof machines.say>) => act(async () => machines.say(...news));
+  return { byTestId, mac, box, machines, platform, say };
+}
+const choice = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('[data-testid="place-choice"]')].find((each) =>
+    each.textContent?.startsWith(name),
+  );
+/** The session's own buttons sit in one fieldset, which turns them off together. */
+const actionsOff = () =>
+  document.querySelector('[aria-label="Archive session"]')?.closest('fieldset')?.disabled;
+const sessions = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-testid="sidebar-session"]')].map(
+    (card) => card.dataset.sessionId,
+  );
+
+test('the profile menu switches the window to a machine, and never shows both', async () => {
+  const look = { theme: 'dark', font: 'system', fontSize: 14, density: 'comfortable' };
+  const config = (HEALTHY.config?.([]) as { data: object } | undefined)?.data;
+  const { byTestId, machines, mac, box, say } = await open(
+    {},
+    {},
+    { config: () => envelope({ ...config, appearance: { ...look, colorVision: 'default' } }) },
+  );
+  expect(sessions()).toEqual(['aaaaaaaa']);
+  await click(choice('tide-box'));
+  expect(machines.calls).toEqual(['show tide-box']);
+  expect(byTestId('machine-door')[0]?.textContent).toContain('Connecting');
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(box.calls).toEqual([]);
+  const asked = mac.calls.length;
+
+  await say('tide-box', 'connected');
+  expect(sessions()).toEqual(['bbbbbbbb']);
+  expect(byTestId('profile-button-machine')[0]?.textContent).toBe('tide-boxConnected');
+  expect(byTestId('machine-bar')).toEqual([]);
+  // Another profile is another launch of the app, on this Mac.
+  expect(byTestId('new-profile')).toEqual([]);
+  // Of the Mac's own Mesa nothing is asked but its list of machines and its notifications.
+  expect(
+    mac.calls.slice(asked).filter(([, group]) => group !== 'machines' && group !== 'notifications'),
+  ).toEqual([]);
+
+  await click(choice('This Mac'));
+  expect(machines.calls.at(-1)).toBe('show this Mac');
+  expect(sessions()).toEqual(['aaaaaaaa']);
+});
+
+test('a session on a machine says so in its header, not in its row', async () => {
+  const { byTestId, say } = await open();
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  expect(byTestId('sidebar-session')[0]?.textContent).not.toContain('tide-box');
+  await click(byTestId('sidebar-session')[0]);
+  expect(byTestId('session-machine')[0]?.textContent).toBe('tide-box');
+});
+
+test('a machine that is away keeps what was read, greyed, with its actions off, until it is back', async () => {
+  let away = false;
+  const lost = { ok: false, error: { code: 'machine_away', message: 'tide-box is away' } };
+  const { byTestId, machines, box, say } = await open(
+    {},
+    {
+      sessions: () => (away ? lost : envelope([managedRow('bbbbbbbb')])),
+      projects: () => (away ? lost : envelope(PROJECTS)),
+    },
+  );
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  await click(byTestId('sidebar-session')[0]);
+  away = true;
+  await say('tide-box', 'away');
+  const bar = byTestId('machine-bar')[0];
+  expect(bar?.textContent).toMatch(
+    /Not connected to tide-box\. Trying again\. What you see was read at .+ Actions are off until it is back\./,
+  );
+  expect(sessions()).toEqual(['bbbbbbbb']);
+  expect(byTestId('sidebar-session')[0]?.textContent).toContain('Read at');
+  expect(actionsOff()).toBe(true);
+  // Nothing on screen names how it is reached.
+  expect(document.body.textContent).not.toMatch(/ssh|mesa serve/i);
+
+  await click(button('Connect'));
+  expect(machines.calls.at(-1)).toBe('connect tide-box');
+  await say('tide-box', 'reconnecting');
+  expect(byTestId('machine-bar')[0]?.querySelector('button')?.textContent).toBe('Connecting');
+
+  away = false;
+  const asked = box.calls.length;
+  await say('tide-box', 'connected');
+  expect(byTestId('machine-bar')).toEqual([]);
+  expect(toastTexts(byTestId)).toEqual([]);
+  expect(box.calls.slice(asked).map(([, group]) => group)).toContain('projects');
+  expect(actionsOff()).toBe(false);
+});
+
+test('a machine that never answers offers Connect and the way back', async () => {
+  const { byTestId, say } = await open();
+  await click(choice('tide-box'));
+  await say('tide-box', 'away', null);
+  expect(byTestId('machine-door')[0]?.textContent).toContain('Not connected');
+  await click(button('Back to your Mac'));
+  expect(sessions()).toEqual(['aaaaaaaa']);
+});
+
+test('versions that differ are said, with an update of the machine', async () => {
+  const { byTestId, box, say } = await open(
+    {},
+    { 'update install': () => envelope({ outcome: 'installed', latest: '1.4.0' }) },
+  );
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected', '1.3.0');
+  expect(byTestId('machine-bar')[0]?.textContent).toContain(
+    'Your Mac has Mesa 1.4.0. tide-box has 1.3.0.',
+  );
+  await click(button('Update tide-box'));
+  expect(box.calls).toContainEqual(['--json', 'update', 'install']);
+  expect(toastTexts(byTestId)).toEqual(['tide-box has Mesa 1.4.0 now']);
+});
+
+test("a company's rules are said to stop at the machine, with nothing to dismiss", async () => {
+  const { byTestId, say } = await open({ machines: [{ ...BOX, ...COMPANY }], ...COMPANY });
+  expect(byTestId('rules-note')).toEqual([]);
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  expect(byTestId('rules-note')[0]?.textContent?.trim()).toBe(
+    "Lantern Cove's rules do not apply here",
+  );
+  expect(byTestId('rules-note')[0]?.querySelector('button')).toBeNull();
+});
+
+test('adding a machine picks a name from the SSH config, tries it, and opens it', async () => {
+  const { byTestId, mac, machines } = await open(
+    { machines: [], ...COMPANY },
+    {},
+    {
+      'machines hosts': () => envelope(['tide-box', 'shore']),
+      'machines add': () => envelope(BOX),
+      'machines test': () =>
+        envelope({ ...BOX, ok: false, step: 'mesa', message: 'mesa is not on tide-box.' }),
+    },
+  );
+  await click(byTestId('add-machine')[0]);
+  expect(byTestId('rules-notice')[0]?.textContent).toContain(
+    "Lantern Cove's rules do not apply on this machine. They hold on your Mac only.",
+  );
+  await fill('machine-profile', 'work');
+  await click(byTestId('submit-machine')[0]);
+  expect(mac.calls).toContainEqual([
+    '--json',
+    'machines',
+    'add',
+    '--machine-profile=work',
+    '--',
+    'tide-box',
+  ]);
+  expect(byTestId('machine-test')[0]?.textContent).toBe('mesa is not on tide-box.');
+  expect(byTestId('submit-machine')[0]?.textContent).toBe('Test again');
+  expect(machines.calls).toEqual([]);
+});
+
+test('a refused machine says why and stays in the dialog', async () => {
+  const { byTestId } = await open(
+    { machines: [] },
+    {},
+    {
+      'machines hosts': () => envelope(['tide-box']),
+      'machines add': () => failure('the settings of your company cannot be read'),
+    },
+  );
+  await click(byTestId('add-machine')[0]);
+  await click(byTestId('submit-machine')[0]);
+  expect(byTestId('add-machine-dialog')[0]?.querySelector('[role="alert"]')?.textContent).toBe(
+    'the settings of your company cannot be read',
+  );
+});
+
+test('after a loss, actions and what was said wait until the sessions are read again', async () => {
+  let answer: (() => void) | undefined;
+  let holds = false;
+  const { byTestId, box, say } = await open(
+    {},
+    {
+      sessions: async () => {
+        if (holds) await new Promise<void>((go) => (answer = go));
+        return envelope([managedRow('bbbbbbbb')]);
+      },
+    },
+  );
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  await click(byTestId('sidebar-session')[0]);
+  expect(actionsOff()).toBe(false);
+  await say('tide-box', 'away');
+  holds = true;
+  const asked = box.calls.length;
+  await say('tide-box', 'connected');
+  expect(box.calls.slice(asked).map(([, group]) => group)).toContain('sessions');
+  expect(actionsOff()).toBe(true);
+  holds = false;
+  await act(async () => answer?.());
+  expect(actionsOff()).toBe(false);
+});

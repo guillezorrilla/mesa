@@ -1,20 +1,20 @@
 import { FINISHED_HOLD_MS } from '@mesa/core/browser';
 import { useCallback, useEffect, useRef } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
-import type { NativeNotice } from '@/lib/bridge/platform';
+import type { NotificationTarget } from '@/lib/bridge/platform';
 import { useCall, useNewFailureAlert } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { usePlace } from '@/lib/place/usePlace';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /**
- * Sends the pending native notifications while the system allows them, now, when a hook event
- * lands and on the fallback poll (useSessionEvents), and opens a clicked one's target (including
- * the one that launched the app) through `navigate`, which must be stable. Each notice is sent at
- * most once: one delivery runs at a time. Core claims each notice across the app and scheduler
- * before sending, so a failed mark leaves it pending rather than sounding it again every poll. A
- * failed send loses only the banner; the Inbox keeps the notice.
+ * Sends the pending native notifications of one Mesa, this Mac's or a machine's, while the system
+ * allows them: now, when a hook event lands and on the fallback poll (useSessionEvents). Each
+ * notice is sent at most once: one delivery runs at a time. Core claims each notice across the app
+ * and scheduler before sending, so a failed mark leaves it pending rather than sounding it again
+ * every poll. A failed send loses only the banner; the Inbox keeps the notice.
  */
-export function useNativeNotifications(navigate: (view: WorkspaceView) => void) {
+export function useDeliverNotifications() {
   const { notifications } = usePlatform();
   const call = useCall();
   const alertNew = useNewFailureAlert('native notifications');
@@ -56,15 +56,30 @@ export function useNativeNotifications(navigate: (view: WorkspaceView) => void) 
       window.clearTimeout(again.current);
     };
   }, []);
+}
+
+/**
+ * Delivers the shown place's notifications, and opens a clicked one's target (including the one
+ * that launched the app) through `navigate`, which must be stable, on the machine it came from.
+ */
+export function useNativeNotifications(navigate: (view: WorkspaceView) => void) {
+  useDeliverNotifications();
+  const { notifications } = usePlatform();
+  const { machine, show, takeTarget } = usePlace();
   useEffect(() => {
     let active = true;
     let stop: (() => void) | undefined;
-    const open = (target: NativeNotice['target']) => {
-      if (active)
+    const open = (target: NotificationTarget) => {
+      if (!active) return;
+      if ((target.machine ?? undefined) !== machine) show(target.machine ?? undefined, target);
+      else
         navigate(
           target.kind === 'session' ? { kind: 'session', id: target.id } : { kind: target.kind },
         );
     };
+    // The click that brought the window to this place.
+    const brought = takeTarget();
+    if (brought) open(brought);
     // A click comes as an event and is also kept for a launch; taking it here too means a later
     // takeOpened never replays it.
     void notifications
@@ -83,5 +98,5 @@ export function useNativeNotifications(navigate: (view: WorkspaceView) => void) 
       active = false;
       stop?.();
     };
-  }, [notifications, navigate]);
+  }, [notifications, navigate, machine, show, takeTarget]);
 }

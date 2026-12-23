@@ -5450,6 +5450,64 @@
       "example": "mesa send a1b2c3d4 \"run the tests, then summarise the failures\""
     },
     {
+      "name": "machines",
+      "summary": "List the machines this Mac knows: Mesa on another computer, reached over SSH. mesa --machine <name> <command> runs a command on one",
+      "example": "mesa machines --json"
+    },
+    {
+      "name": "machines list",
+      "summary": "List the machines this Mac knows",
+      "example": "mesa machines list --json"
+    },
+    {
+      "name": "machines add",
+      "summary": "Add a machine by its name in your SSH config; Mesa never changes that file and keeps no address and no key",
+      "args": [
+        "alias"
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "What Mesa calls it (default: the alias)"
+        },
+        "machine-profile": {
+          "type": "string",
+          "description": "The profile on the machine (default: default)"
+        }
+      },
+      "example": "mesa machines add tide-pool --machine-profile work"
+    },
+    {
+      "name": "machines test",
+      "summary": "Try a machine and say which step fails: SSH, a host not known yet, Mesa not there, or another version",
+      "args": [
+        "name"
+      ],
+      "example": "mesa machines test tide-pool --json"
+    },
+    {
+      "name": "machines remove",
+      "summary": "Take a machine off this Mac's list; what is on it stays there",
+      "args": [
+        "name"
+      ],
+      "example": "mesa machines remove tide-pool"
+    },
+    {
+      "name": "machines hosts",
+      "summary": "List the names in your SSH config a machine can be added by",
+      "example": "mesa machines hosts --json"
+    },
+    {
+      "name": "machines terminal",
+      "summary": "Run a command in a terminal on a machine (the app runs a session's attach argv through it)",
+      "args": [
+        "name",
+        "words..."
+      ],
+      "example": "mesa machines terminal tide-pool -- tmux ls"
+    },
+    {
       "name": "serve",
       "summary": "Serve the app's commands on stdin and stdout, one JSON request and one reply a line (started by the app)",
       "example": "printf '%s\\n' '{\"id\":1,\"args\":[\"--json\",\"sessions\"]}' | mesa serve"
@@ -7084,7 +7142,7 @@
     },
     {
       "name": "update install",
-      "summary": "Open Mesa.app (starting it if closed) to download, verify and offer the newer Mesa; Install there",
+      "summary": "Install the newer Mesa: on a Mac in Mesa.app, which opens to offer it; on Linux here, checked first",
       "example": "mesa update install"
     },
     {

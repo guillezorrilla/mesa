@@ -19,6 +19,7 @@ import type { Company } from '@/features/organization/company';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { type CommandError, useCall, useCommand } from '@/lib/calls/useCommand';
 import type { ShareChoice } from '@/lib/client/sessions/share';
+import { PlaceText } from '@/lib/place/PlaceText';
 import { AudienceFact } from './AudienceFact';
 import { ShareFact } from './ShareFact';
 import { ShareTooBig } from './ShareTooBig';
@@ -97,7 +98,7 @@ export function NewShareDialog(props: {
           preview && (
             <>
               <LockKeyhole aria-hidden className="size-3.5" />
-              {formatBytes(preview.bytes)}, encrypted on this Mac
+              <PlaceText>{formatBytes(preview.bytes)}, encrypted on this Mac</PlaceText>
             </>
           )
         )

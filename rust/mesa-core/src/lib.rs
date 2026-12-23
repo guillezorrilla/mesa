@@ -14,6 +14,7 @@ mod hooks;
 mod impact;
 mod library;
 mod logs;
+mod machines;
 mod notifications;
 mod phone;
 mod pr_events;
@@ -39,5 +40,6 @@ mod worktrees;
 
 pub use cli::route::dispatch;
 pub use cli::unanswered;
+pub use machines::elsewhere;
 pub use serve::served;
 pub use shared::system::own_programs;

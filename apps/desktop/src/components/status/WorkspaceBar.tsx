@@ -1,8 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-/** The bar over the workspace for what the company asks before anything new starts; `children` are its buttons. */
-export function CompanyBar(props: {
+/** The bar over the workspace for what is wrong with all of it, such as what the company asks for or a machine that is away; `children` are its buttons. */
+export function WorkspaceBar(props: {
   label: string;
   testId: string;
   icon: LucideIcon;

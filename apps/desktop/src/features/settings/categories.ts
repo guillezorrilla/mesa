@@ -8,6 +8,7 @@ import {
   GitBranch,
   Keyboard,
   type LucideIcon,
+  Server,
   Settings,
   Share2,
   SlidersHorizontal,
@@ -26,6 +27,7 @@ export type SettingsCategory =
   | 'notifications'
   | 'agents'
   | 'connections'
+  | 'machines'
   | 'phone'
   | 'sharing'
   | 'library'
@@ -131,6 +133,12 @@ export const CATEGORIES: {
     label: 'Connections',
     icon: Cable,
     sections: [['sources', 'Sources']],
+  },
+  {
+    id: 'machines',
+    label: 'Machines',
+    icon: Server,
+    sections: [['machines', 'Your machines']],
   },
   {
     id: 'phone',

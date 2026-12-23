@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useBotsContext } from '@/features/bots/useBots';
 import { useSignInContext } from '@/features/organization/useSignIn';
+import { LiveActions } from '@/lib/place/LiveActions';
 import type { SessionPreset } from './useStartSession';
 
 /**
@@ -30,11 +31,13 @@ export function NewSessionMenu(props: {
   const signIn = useSignInContext();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="secondary" size="icon-sm" aria-label="New session">
-          <Plus aria-hidden className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
+      <LiveActions>
+        <DropdownMenuTrigger asChild>
+          <Button variant="secondary" size="icon-sm" aria-label="New session">
+            <Plus aria-hidden className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+      </LiveActions>
       <DropdownMenuContent align="start" className="w-60">
         <DropdownMenuLabel>Recent projects</DropdownMenuLabel>
         {projects

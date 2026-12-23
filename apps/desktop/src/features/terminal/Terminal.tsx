@@ -14,6 +14,7 @@ import { fromBase64 } from '@/lib/bridge/bytes';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { oneAtATime } from '@/lib/calls/oneAtATime';
 import { useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
 import { useInterfaceDark } from '@/lib/window/useInterfaceDark';
 import { PhoneHoldChip } from './PhoneHoldChip';
 import { droppedPaths, terminalInputForKey } from './terminalInput';
@@ -89,6 +90,8 @@ export function Terminal(props: {
   paletteRef.current = palette;
   const platform = usePlatform();
   const run = useRun();
+  const { back } = usePlace();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `back` attaches again once a machine is back.
   useEffect(() => {
     const el = host.current;
     if (!el) return;
@@ -251,7 +254,7 @@ export function Terminal(props: {
       refit.current = null;
       takeBack.current = null;
     };
-  }, [platform, run, props.sessionId]);
+  }, [platform, run, props.sessionId, back]);
   // Selecting another session (or opening a new one) puts the cursor in its agent.
   useEffect(() => {
     if (props.focus) xterm.current?.focus();

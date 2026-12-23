@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { followRoute } from '@/lib/bridge/followRoutes';
 import { useFollowRoutes, usePlatform } from '@/lib/bridge/MesaRoot';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { usePlace } from '@/lib/place/usePlace';
 import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
 import { CHAT_PAGE, type ChatRead, transcriptHolds } from './useChat';
 
@@ -47,6 +48,13 @@ export function useFollowedChat(sessionId: string, sent?: SentPrompt): ChatRead 
   /** Bumped to open a new follow after one ended. */
   const [opening, setOpening] = useState(0);
   const ended = useRef(false);
+  /** Ends what waits on an answer of the follow that runs. */
+  const lost = useRef<() => void>(undefined);
+  const { live } = usePlace();
+  // The follow goes on by itself once the machine is back, but not what was asked over it.
+  useEffect(() => {
+    if (!live) lost.current?.();
+  }, [live]);
   const [state, setState] = useState<{ count: number; chat?: SessionChat }>({ count });
   /** The prompt the agent waits on, as this session's stream last said; none before it says. */
   const [asked, setAsked] = useState<{ session: string; prompt: PendingPrompt | null }>();
@@ -67,6 +75,7 @@ export function useFollowedChat(sessionId: string, sent?: SentPrompt): ChatRead 
       if (routes.get(sessionId) === channel.route) routes.delete(sessionId);
       channel.end();
     };
+    lost.current = channel.end;
     ended.current = false;
     void (async () => {
       try {

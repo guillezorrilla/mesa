@@ -21,6 +21,7 @@ export { fakeBridge } from './fakeBridge';
 export {
   fakeFileDrops,
   fakeFollows,
+  fakeMachines,
   fakePlatform,
   fakeSessionEvents,
   fakeTerminals,

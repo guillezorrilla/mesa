@@ -4,6 +4,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import type { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
+import { PlaceText } from '@/lib/place/PlaceText';
 import { AskLine } from '../AskLine';
 import { PeopleField } from '../PeopleField';
 import { DefaultBotField } from './DefaultBotField';
@@ -55,7 +56,9 @@ export function SlackPanel(props: {
       )}
       {deaf && (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-state-waiting text-xs">{deaf.why}</p>
+          <p className="text-state-waiting text-xs">
+            <PlaceText>{deaf.why}</PlaceText>
+          </p>
           {deaf.start && (
             <Button
               type="button"

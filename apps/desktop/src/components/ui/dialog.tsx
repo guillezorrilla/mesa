@@ -3,6 +3,7 @@
 import { XIcon } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import type * as React from 'react';
+import { useWords } from '@/lib/place/words';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
 
@@ -106,18 +107,25 @@ function DialogFooter({
   );
 }
 
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+function DialogTitle({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Title>) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn('text-lg leading-none font-semibold', className)}
       {...props}
-    />
+    >
+      {useWords()(children)}
+    </DialogPrimitive.Title>
   );
 }
 
 function DialogDescription({
   className,
+  children,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Description>) {
   return (
@@ -125,7 +133,9 @@ function DialogDescription({
       data-slot="dialog-description"
       className={cn('text-sm text-muted-foreground', className)}
       {...props}
-    />
+    >
+      {useWords()(children)}
+    </DialogPrimitive.Description>
   );
 }
 

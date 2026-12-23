@@ -11,6 +11,7 @@ import {
 import { useToast } from '@/components/status/Toast';
 import { useClient } from '../bridge/MesaRoot';
 import type { CallArgs, Client, CommandName, DataOf } from '../client';
+import { usePlace } from '../place/usePlace';
 
 /**
  * Calls a command and resolves with its envelope, for a caller that reads a failure's code; a
@@ -74,8 +75,13 @@ export function useNewFailureAlert(read: string) {
     [toast, client, read],
   );
 }
-/** What the bar over the workspace says, once for every read (ManagedBar, SignInBar). */
-const SAID_BY_THE_BAR: readonly CommandError['code'][] = ['managed_invalid', 'sign_in_required'];
+/** What the bar over the workspace says, once for every read (ManagedBar, SignInBar, MachineBar). */
+const SAID_BY_THE_BAR: readonly CommandError['code'][] = [
+  'managed_invalid',
+  'sign_in_required',
+  'machine_away',
+  'machine_lost',
+];
 /** The failure last alerted of each read, per client. */
 const alerted = new WeakMap<Client, Map<string, string>>();
 
@@ -248,14 +254,19 @@ function useRead<K extends CommandName>(
     [cached, key],
   );
 
+  // A machine that is back may have changed meanwhile, however fresh the reply was.
+  const { back } = usePlace();
+  const readBack = useRef(back);
   useEffect(() => {
     const at = repliedAtOf(client).get(key);
-    const fresh = freshFor > 0 && at !== undefined && Date.now() - at < freshFor;
+    const same = readBack.current === back;
+    readBack.current = back;
+    const fresh = same && freshFor > 0 && at !== undefined && Date.now() - at < freshFor;
     if (!fresh) void refresh();
     return () => {
       request.current++;
     };
-  }, [refresh, client, key, freshFor]);
+  }, [refresh, client, key, freshFor, back]);
 
   return {
     data: state.key === key ? state.data : (cached.get(key) as DataOf<K> | undefined),

@@ -1,5 +1,15 @@
 import { ArrowRight, CircleCheck, type LucideIcon, TriangleAlert, X } from 'lucide-react';
-import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { usePlace } from '@/lib/place/usePlace';
+import { useWords } from '@/lib/place/words';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 
@@ -48,6 +58,12 @@ const ToastContext = createContext<(text: string, tone?: Tone, link?: ToastLink)
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<(Message & { id: number })[]>([]);
   const last = useRef(0);
+  const words = useWords();
+  // What failed while a machine was away is over once it is back.
+  const { live } = usePlace();
+  useEffect(() => {
+    if (live) setMessages((all) => (all.length ? [] : all));
+  }, [live]);
   const dismiss = useCallback(
     (id: number) => setMessages((all) => all.filter((m) => m.id !== id)),
     [],
@@ -89,7 +105,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {/* min-w-0 and wrapping anywhere: a long path never pushes Dismiss out of view. */}
               <div className="grid min-w-0 gap-1">
                 <pre className="whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">
-                  {m.text}
+                  {words(m.text)}
                 </pre>
                 {m.link && (
                   <Button

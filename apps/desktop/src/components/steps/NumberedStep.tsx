@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { PlaceText } from '@/lib/place/PlaceText';
 import { cn } from '@/lib/utils';
 
 /**
@@ -31,7 +32,7 @@ export function NumberedStep(props: {
           <div className="grid gap-0.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium">
-                {props.title}
+                <PlaceText>{props.title}</PlaceText>
                 {props.done && <span className="sr-only">, done</span>}
               </p>
               {props.action}

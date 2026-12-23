@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCall, useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
 import { useWindowFocused } from '@/lib/window/useWindowFocused';
 
 /** How often the title bar asks which advertised URLs listen, while the window has focus. */
@@ -21,12 +22,14 @@ export const PORTS_POLL_MS = 10_000;
  * The title bar's Advertised URLs: a Globe with how many still listen (or may: lsof could not
  * tell), hidden at none. Its menu lists each under its session's name, opens one in the default
  * browser, and goes to the session. Polls `mesa ports` every 10 s while the window has focus, one
- * at a time; a failed poll is quiet.
+ * at a time; a failed poll is quiet. None on a machine.
  */
 export function PortsMenu(props: { onSession: (id: string) => void }) {
   const call = useCall();
   const run = useRun();
-  const focused = useWindowFocused();
+  // A port of a machine's is not this Mac's: nothing to open.
+  const { machine } = usePlace();
+  const focused = useWindowFocused() && !machine;
   const [all, setAll] = useState<AdvertisedUrl[]>([]);
   const polling = useRef(false);
   useEffect(() => {

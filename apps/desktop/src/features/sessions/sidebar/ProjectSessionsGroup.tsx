@@ -2,6 +2,7 @@ import type { ProjectRow } from '@mesa/core';
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CountPill } from '@/components/figures/CountPill';
+import { LiveActions } from '@/lib/place/LiveActions';
 import { nameColor } from '@/lib/text/nameColor';
 import { cn } from '@/lib/utils';
 import { ProjectNewSessionMenu } from '../start/ProjectNewSessionMenu';
@@ -79,7 +80,9 @@ export function ProjectSessionsGroup(props: {
             className="bg-muted text-[10px] leading-4 font-medium text-muted-foreground tabular-nums"
           />
         )}
-        <ProjectNewSessionMenu project={project} onNewSession={props.onNewSession} />
+        <LiveActions>
+          <ProjectNewSessionMenu project={project} onNewSession={props.onNewSession} />
+        </LiveActions>
       </div>
       {((count > 0 && !closed) || startingHere) && (
         <div

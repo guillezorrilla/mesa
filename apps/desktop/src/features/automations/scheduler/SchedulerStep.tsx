@@ -1,6 +1,7 @@
 import { CalendarClock, X } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
+import { PlaceText } from '@/lib/place/PlaceText';
 import { cn } from '@/lib/utils';
 import type { Scheduler } from './useScheduler';
 
@@ -34,10 +35,12 @@ export function SchedulerStep(props: {
         )}
       </h3>
       <p className="mt-1 text-muted-foreground text-xs leading-relaxed">
-        Bots need it to work by themselves: Heartbeat, check-ins, automations, and asks from tickets
-        and pull requests. Chat works without it. {stopped ? 'It is' : 'It adds'} one small
-        background job on this Mac, which you can remove in Automations
-        {stopped && ', and it is not running'}.
+        <PlaceText>
+          Bots need it to work by themselves: Heartbeat, check-ins, automations, and asks from
+          tickets and pull requests. Chat works without it. {stopped ? 'It is' : 'It adds'} one
+          small background job on this Mac, which you can remove in Automations
+          {stopped && ', and it is not running'}.
+        </PlaceText>
       </p>
       <InstallButton
         scheduler={scheduler}
@@ -56,7 +59,9 @@ export function SchedulerOffer(props: {
 }) {
   return (
     <div data-testid="scheduler-offer" className="text-xs">
-      <p>It needs Mesa's scheduler, one small background job on this Mac.</p>
+      <p>
+        <PlaceText>It needs Mesa's scheduler, one small background job on this Mac.</PlaceText>
+      </p>
       <InstallButton
         scheduler={props.scheduler}
         label="Install and turn on"

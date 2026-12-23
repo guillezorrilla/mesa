@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SettingsCategory } from '@/features/settings/categories';
 import type { PrRef } from '@/lib/client/projects/prs';
+import { usePlace } from '@/lib/place/usePlace';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import type { Overlay } from './navigation';
 
@@ -12,7 +13,9 @@ import type { Overlay } from './navigation';
 export function useWorkspaceNavigation() {
   const [view, setView] = useState<WorkspaceView>({ kind: 'sessions' });
   const [filesDirty, setFilesDirty] = useState(false);
-  const [pendingView, setPendingView] = useState<WorkspaceView>();
+  /** Where the person was going when unsaved file edits held them back. */
+  const [leave, setLeave] = useState<() => void>();
+  const { guard } = usePlace();
   // The session, project and pull request last shown, so going back to one keeps it.
   const [lastSession, setLastSession] = useState<string>();
   const [lastProject, setLastProject] = useState<string>();
@@ -51,11 +54,20 @@ export function useWorkspaceNavigation() {
         view.kind === 'project' &&
         (next.kind !== 'project' || next.name !== view.name)
       )
-        setPendingView(next);
+        setLeave(() => () => setView(next));
       else setView(next);
     },
     [filesDirty, overlay, view],
   );
+  // Another place is another tree, which would drop the edits too.
+  const holds = filesDirty && view.kind === 'project';
+  useEffect(() => {
+    if (!holds) return;
+    guard.current = (go) => setLeave(() => go);
+    return () => {
+      guard.current = undefined;
+    };
+  }, [guard, holds]);
   const navigateRef = useRef(navigate);
   useEffect(() => {
     navigateRef.current = navigate;
@@ -75,8 +87,8 @@ export function useWorkspaceNavigation() {
   /** Leaves the project for the held-back view, dropping its unsaved file edits. */
   const discardPending = () => {
     setFilesDirty(false);
-    if (pendingView) setView(pendingView);
-    setPendingView(undefined);
+    leave?.();
+    setLeave(undefined);
   };
   return {
     view,
@@ -90,10 +102,11 @@ export function useWorkspaceNavigation() {
     closeGuide,
     filesDirty,
     setFilesDirty,
-    pendingView,
+    /** Whether it asks before unsaved file edits are lost. */
+    leaving: Boolean(leave),
     discardPending,
     /** Stays on the project, keeping its unsaved file edits. */
-    cancelPending: () => setPendingView(undefined),
+    cancelPending: () => setLeave(undefined),
     lastSession,
     lastProject,
     lastPr,

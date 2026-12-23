@@ -1,11 +1,12 @@
 import type { Agent, ProjectRow, TreeRow } from '@mesa/core';
 import { GENERAL_PROJECT, projectLabel, recoverable, sessionTitle } from '@mesa/core/browser';
-import { Archive, PanelLeft, PanelRight } from 'lucide-react';
+import { Archive, PanelLeft, PanelRight, Server } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { AutomationBanner } from '@/features/automations/AutomationBanner';
 import { BotMark } from '@/features/bots/avatar/BotMark';
+import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import type { ShownView } from '../chat/view/useSessionView';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
@@ -20,7 +21,7 @@ const VIEWS = [
 ] as const;
 
 /**
- * The selected session's bar: its project and title, details, Terminal | Chat (with a transcript
+ * The selected session's bar: its machine when it is on one, its project and title, details, Terminal | Chat (with a transcript
  * to show), agent, the side pane's toggle, Archive, and then `children` (its Session actions menu).
  */
 export function SelectedSessionBar({
@@ -55,12 +56,22 @@ export function SelectedSessionBar({
   onView: (view: ShownView) => void;
   children?: ReactNode;
 }) {
+  const { machine } = usePlace();
   const PaneIcon = pane?.left ? PanelLeft : PanelRight;
   return (
     <div
       data-testid="selected-session"
       className="flex min-h-12 shrink-0 items-center gap-2 border-b bg-card/40 px-4 text-sm"
     >
+      {machine && (
+        <>
+          <span data-testid="session-machine" className="flex min-w-0 items-center gap-1.5">
+            <Server aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate">{machine}</span>
+          </span>
+          <span className="text-muted-foreground">/</span>
+        </>
+      )}
       <Button
         variant="ghost"
         size="sm"

@@ -601,6 +601,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "phone serve" => crate::phone::pair::serve(call),
         "attach" => crate::sessions::window::attach::answer(call),
         "serve" => crate::serve::server::answer(call),
+        "machines" | "machines list" | "machines add" | "machines test" | "machines remove"
+        | "machines hosts" | "machines terminal" => crate::machines::command::answer(call),
         "phone beta" => crate::phone::beta::answer(call),
         "phone push-test" => crate::phone::push::test(call),
         "phone push" => crate::phone::push::push(call),

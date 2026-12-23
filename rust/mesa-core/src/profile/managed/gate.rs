@@ -46,6 +46,11 @@ const ANSWERS: &[&str] = &[
     "audit status",
     // It only takes a sign-in away.
     "sign-out",
+    // A machine added before still opens; adding one is refused.
+    "machines",
+    "machines list",
+    "machines test",
+    "machines terminal",
 ];
 
 /// By switch, the commands that are for nothing else. `phone serve` and `slack serve` are not here:

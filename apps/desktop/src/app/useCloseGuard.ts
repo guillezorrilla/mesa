@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
 
 /**
  * Guards closing the window once the config has loaded: asks first when the profile warns before
@@ -13,6 +14,7 @@ export function useCloseGuard(config: Config | undefined) {
   const { lifecycle } = usePlatform();
   const run = useRun();
   const toast = useToast();
+  const { live } = usePlace();
   const [quitOpen, setQuitOpen] = useState(false);
   const closing = useRef(false);
   const approvedClose = useRef(false);
@@ -21,7 +23,8 @@ export function useCloseGuard(config: Config | undefined) {
     if (closing.current) return;
     closing.current = true;
     try {
-      if (config?.application?.backupOnClose && !(await run('backup.create'))) return;
+      // A machine that is away cannot be asked, and closing the window ends nothing there.
+      if (live && config?.application?.backupOnClose && !(await run('backup.create'))) return;
       if (cancelClose.current) return;
       approvedClose.current = true;
       await lifecycle.close();
@@ -35,7 +38,7 @@ export function useCloseGuard(config: Config | undefined) {
       approvedClose.current = false;
       closing.current = false;
     }
-  }, [config?.application?.backupOnClose, lifecycle, run, toast]);
+  }, [config?.application?.backupOnClose, lifecycle, live, run, toast]);
   useEffect(() => {
     if (!config) return;
     let active = true;

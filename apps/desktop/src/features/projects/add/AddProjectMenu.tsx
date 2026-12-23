@@ -7,6 +7,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+import { LiveActions } from '@/lib/place/LiveActions';
+
 export type ProjectAddRequest = {
   kind: 'local' | 'import' | 'discover';
   returnFocus: HTMLElement | null;
@@ -19,9 +21,11 @@ export function AddProjectMenu(props: {
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger ref={trigger} asChild>
-        {props.children}
-      </DropdownMenuTrigger>
+      <LiveActions>
+        <DropdownMenuTrigger ref={trigger} asChild>
+          {props.children}
+        </DropdownMenuTrigger>
+      </LiveActions>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuItem
           onSelect={() => props.onSelect({ kind: 'local', returnFocus: trigger.current })}
