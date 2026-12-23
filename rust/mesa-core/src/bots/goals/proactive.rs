@@ -238,7 +238,7 @@ fn change(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Result<Exit
         })
         .collect();
     if any_on(choices) {
-        lines.extend(scheduler::missing(call, true).map(str::to_owned));
+        lines.extend(scheduler::missing(call, true));
     }
     let data = json!({"bot": name, "proactive": block});
     Ok(say_data(call.json, &data, &lines.join("\n")))

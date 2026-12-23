@@ -1,6 +1,6 @@
 # ADR-0014: Sources sign in through a Mesa-hosted OAuth broker; tokens live in the Keychain
 
-Status: accepted, amended 2026-11-11 (the phone, #902)
+Status: accepted, amended 2026-11-11 (the phone, #902) and 2026-12-23 (files on Linux, ADR-0049)
 Date: 2026-10-01
 
 ## Context

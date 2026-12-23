@@ -180,6 +180,15 @@ pub fn record(
     ))
 }
 
+/// What `record` gave, with another warning beside its own.
+pub fn also(
+    (receipt, warning): (Value, Option<String>),
+    more: Option<String>,
+) -> (Value, Option<String>) {
+    let all: Vec<String> = warning.into_iter().chain(more).collect();
+    (receipt, (!all.is_empty()).then(|| all.join("; ")))
+}
+
 /// `recordedOutput`: `data` with its receipt, and the warning as a field and a last text line.
 pub fn recorded(
     json: bool,

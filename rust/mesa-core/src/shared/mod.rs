@@ -1,4 +1,4 @@
-//! Helpers every domain shares: JSON, YAML, TOML and regexes as JavaScript reads them, processes, state files, locks, time, HTTP and the Keychain.
+//! Helpers every domain shares: JSON, YAML, TOML and regexes as JavaScript reads them, processes, state files, locks, time, HTTP, and what a Mac and Linux do each their way: secrets and services.
 
 pub mod assets;
 pub mod formats;
@@ -14,5 +14,6 @@ pub mod programs;
 pub mod random;
 pub mod self_path;
 pub mod state;
+pub mod system;
 pub mod text;
 pub mod text_file;

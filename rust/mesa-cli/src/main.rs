@@ -5,10 +5,11 @@ mod cli;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-use mesa_core::{dispatch, served, unanswered};
+use mesa_core::{dispatch, own_programs, served, unanswered};
 
 fn main() -> ExitCode {
     served::take();
+    own_programs();
     unanswered::report();
     let argv: Vec<OsString> = std::env::args_os().collect();
     if let Ok(matches) = cli::command().try_get_matches_from(&argv) {

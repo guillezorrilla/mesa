@@ -12,47 +12,47 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::hooks::file::{self as hook_file, HOOKS_UPDATE_HINT};
+use crate::shared::programs::install::how;
+use crate::shared::system::{self, System};
 
-const OBSIDIAN_INSTALL: &str = "brew install --cask obsidian";
 const REQUIREMENT: &str =
     "tmux and at least one agent (claude or codex or antigravity) are required";
+const REQUIREMENT_LINUX: &str =
+    "tmux, git and at least one agent (claude or codex or antigravity) are required";
 const NOT_INSTALLED: &str = "not installed: run `mesa hooks install`";
 
-/// BINARIES: tmux, the agents (each one's versionArgs and install), then the PR CLIs.
-const BINARIES: [(&str, &str, &str, &str); 6] = [
-    ("tmux", "-V", "required", "brew install tmux"),
-    (
-        "claude",
-        "--version",
-        "agent",
-        "brew install --cask claude-code",
-    ),
-    ("codex", "--version", "agent", "brew install --cask codex"),
-    (
-        "agy",
-        "--version",
-        "agent",
-        "https://antigravity.google/docs/cli/install/",
-    ),
-    ("gh", "--version", "optional", "brew install gh"),
-    (
-        "twg",
-        "--version",
-        "optional",
-        "brew install atlassian/twg/twg",
-    ),
-];
+/// What doctor looks for: tmux, the agents (each one's versionArgs), then the PR CLIs. Linux has git to install too.
+fn binaries() -> Vec<(&'static str, &'static str, &'static str)> {
+    let mut all = vec![
+        ("tmux", "-V", "required"),
+        ("claude", "--version", "agent"),
+        ("codex", "--version", "agent"),
+        ("agy", "--version", "agent"),
+        ("gh", "--version", "optional"),
+        ("twg", "--version", "optional"),
+    ];
+    if system::linux() {
+        all.insert(1, ("git", "--version", "required"));
+    }
+    all
+}
 
 /// `doctor install` (doctor/install.ts `installRequirement`): an installable requirement's
 /// Homebrew command, run with 15 minutes for a cask download.
 pub fn install(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let name = call.arg("name");
-    let installable: Vec<(&str, &str)> = BINARIES
+    if let Err(refused) = system::needs_mac("doctor install, which uses Homebrew,") {
+        let hint = "; mesa doctor says how to install each program here";
+        let message = refused.message + hint;
+        return Some(crate::cli::output::fail(json, refused.code, &message));
+    }
+    let installable: Vec<(&str, &str)> = binaries()
         .iter()
-        .filter(|b| b.3.starts_with("brew "))
-        .map(|b| (b.0, b.3))
-        .chain([("obsidian", OBSIDIAN_INSTALL)])
+        .map(|b| b.0)
+        .chain(["obsidian"])
+        .map(|name| (name, how(name)))
+        .filter(|(_, how)| how.starts_with("brew "))
         .collect();
     let Some((_, command)) = installable.iter().find(|(n, _)| *n == name) else {
         let names: Vec<&str> = installable.iter().map(|(n, _)| *n).collect();
@@ -162,10 +162,11 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
 
     let me = crate::shared::self_path::me();
     let me = me.as_deref();
+    let needed = binaries();
     let (binaries, obsidian, tmux_hook, leftovers) = std::thread::scope(|s| {
-        let probes: Vec<_> = BINARIES
+        let probes: Vec<_> = needed
             .iter()
-            .map(|b| s.spawn(move || probe(b.0, b.1, b.3)))
+            .map(|b| s.spawn(move || probe(b.0, b.1, how(b.0))))
             .collect();
         let obsidian = s.spawn(obsidian_check);
         let tmux_hook = s.spawn(|| tmux_hook(&socket, &profile, me));
@@ -185,29 +186,30 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     });
     let binaries = binaries?;
 
-    let agent_ok = BINARIES
+    let agent_ok = needed
         .iter()
         .zip(&binaries)
         .any(|(b, c)| b.2 == "agent" && c["ok"] == true);
     let healthy = agent_ok
-        && BINARIES
+        && needed
             .iter()
             .zip(&binaries)
             .all(|(b, c)| b.2 != "required" || c["ok"] == true);
     let mut checks = Vec::new();
-    for (b, mut check) in BINARIES.iter().zip(binaries) {
+    for (b, mut check) in needed.iter().zip(binaries) {
         let ok = check["ok"] == true;
         let blocking = b.2 == "required" || (b.2 == "agent" && !agent_ok);
         check.insert("status".into(), json!(status_of(ok, blocking)));
-        if !ok && b.3.starts_with("brew ") {
-            check.insert("install".into(), json!(b.3));
+        if !ok && how(b.0).starts_with("brew ") {
+            check.insert("install".into(), json!(how(b.0)));
         }
         checks.push(Value::Object(check));
     }
-    let mut rest = vec![
-        obsidian.unwrap_or_else(|| unread("obsidian")),
-        profile_dir(&root).unwrap_or_else(|| unread("profile dir")),
-    ];
+    let mut rest = match system::here() {
+        System::Mac => vec![obsidian.unwrap_or_else(|| unread("obsidian"))],
+        System::Linux => super::linux::checks(&crate::profile::context::current(call)),
+    };
+    rest.push(profile_dir(&root).unwrap_or_else(|| unread("profile dir")));
     if let Some(config) = &config {
         rest.push(json!({"name": "config keys", "ok": true, "path": config_file, "hint": ""}));
         rest.extend(decisions(config).unwrap_or_else(|| vec![unread("decisions")]));
@@ -256,6 +258,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     let (mut managed, broken) = super::managed::check(call);
     managed["status"] = json!(status_of(managed["ok"] == true, broken));
     let summary = match (healthy, broken) {
+        (false, _) if system::linux() => REQUIREMENT_LINUX.to_owned(),
         (false, _) => REQUIREMENT.to_owned(),
         (true, true) => managed["hint"].as_str().unwrap_or_default().to_owned(),
         (true, false) => "ready".to_owned(),
@@ -422,8 +425,8 @@ fn obsidian_check() -> Option<Value> {
             "name": "obsidian",
             "ok": false,
             "registered": false,
-            "hint": format!("Obsidian 1.12.7+ not found at {bundle}; install with `{OBSIDIAN_INSTALL}`"),
-            "install": OBSIDIAN_INSTALL,
+            "hint": format!("Obsidian 1.12.7+ not found at {bundle}; install with `{}`", how("obsidian")),
+            "install": how("obsidian"),
         }));
     };
     let plist = "/Applications/Obsidian.app/Contents/Info.plist";

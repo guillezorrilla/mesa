@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
+use crate::shared::system::{self, System};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -106,9 +107,9 @@ pub fn run(
     all.extend_from_slice(args);
     crate::shared::process::run_input("tmux", &all, 5, input).ok_or_else(|| {
         let message = if crate::shared::programs::which::on_path("tmux") {
-            "tmux did not answer within 5 s"
+            "tmux did not answer within 5 s".to_owned()
         } else {
-            "tmux not found on PATH; install with `brew install tmux`"
+            crate::shared::programs::install::no_tmux()
         };
         Failed::new("tmux_unavailable", message)
     })
@@ -386,20 +387,20 @@ fn parse_window(line: &str) -> Option<Value> {
 
 /// What a tmux call that must answer did: tmux missing or hung is core's tmux_unavailable.
 pub enum Called {
-    Unavailable(&'static str),
+    Unavailable(String),
     Ran(crate::shared::process::Ran),
 }
 
 /// One call on the profile's server (backend.ts `tmux`): `-u -L <socket> -f /dev/null` first.
 pub fn call(socket: &str, args: &[&str]) -> Called {
     if !crate::shared::programs::which::on_path("tmux") {
-        return Called::Unavailable("tmux not found on PATH; install with `brew install tmux`");
+        return Called::Unavailable(crate::shared::programs::install::no_tmux());
     }
     let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
     all.extend_from_slice(args);
     match crate::shared::process::run("tmux", &all, 5) {
         Some(ran) => Called::Ran(ran),
-        None => Called::Unavailable("tmux did not answer within 5 s"),
+        None => Called::Unavailable("tmux did not answer within 5 s".into()),
     }
 }
 
@@ -466,17 +467,14 @@ fn server_options() -> Vec<String> {
     ] {
         add(&["set-option", o[0], o[1], o[2]]);
     }
+    // tmux hands a copy to the terminal too (set-clipboard), which is all a machine with no clipboard has.
+    let copy = match system::here() {
+        System::Mac => &["copy-pipe-and-cancel", "LC_ALL=en_US.UTF-8 pbcopy"][..],
+        System::Linux => &["copy-pipe-and-cancel"],
+    };
     for table in ["copy-mode", "copy-mode-vi"] {
-        add(&[
-            "bind-key",
-            "-T",
-            table,
-            "MouseDragEnd1Pane",
-            "send-keys",
-            "-X",
-            "copy-pipe-and-cancel",
-            "LC_ALL=en_US.UTF-8 pbcopy",
-        ]);
+        let bind = ["bind-key", "-T", table, "MouseDragEnd1Pane"];
+        add(&[&bind[..], &["send-keys", "-X"], copy].concat());
     }
     let lines = "#{?@mesa-wheel-lines,#{@mesa-wheel-lines},5}";
     for table in ["copy-mode", "copy-mode-vi"] {
@@ -522,6 +520,22 @@ pub fn nested_agent_vars() -> Vec<String> {
         .collect()
 }
 
+/// Whether `words` started the server in a unit of its own, where the system has one to give and no
+/// server runs: the sessions then outlive the service or the sign-in that opened the first.
+fn started_apart(socket: &str, words: &[&str]) -> bool {
+    if !crate::shared::system::linux()
+        || matches!(call(socket, &["list-sessions"]), Called::Ran(ran) if ran.ok)
+    {
+        return false;
+    }
+    let args = [&["-u", "-L", socket, "-f", "/dev/null"][..], words].concat();
+    let apart = crate::shared::launch_agent::run_apart("tmux", &args).is_some();
+    if !apart && let Some(why) = crate::shared::launch_agent::unattended() {
+        eprintln!("mesa: tmux, with every session in it: {why}");
+    }
+    apart
+}
+
 /// `ensureServer`: starts the profile's server, or updates it, with Mesa's options and hook.
 fn ensure_server(socket: &str, me: &[String], profile: &str) -> Result<(), (&'static str, String)> {
     let mut args: Vec<String> = vec!["start-server".into()];
@@ -537,8 +551,11 @@ fn ensure_server(socket: &str, me: &[String], profile: &str) -> Result<(), (&'st
         pane_died_hook(me, profile),
     ]);
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if started_apart(socket, &words) {
+        return Ok(());
+    }
     match call(socket, &words) {
-        Called::Unavailable(m) => Err(("tmux_unavailable", m.to_owned())),
+        Called::Unavailable(m) => Err(("tmux_unavailable", m)),
         Called::Ran(ran) if ran.ok => Ok(()),
         Called::Ran(ran) => Err(("internal", failed("could not start tmux", &ran))),
     }
@@ -641,7 +658,7 @@ pub fn open_window(
         call(socket, &words)
     };
     let has = match call(socket, &["has-session", "-t", &session]) {
-        Called::Unavailable(m) => return Err(("tmux_unavailable", m.to_owned())),
+        Called::Unavailable(m) => return Err(("tmux_unavailable", m)),
         Called::Ran(ran) => ran.ok,
     };
     let mut opened = open(has);
@@ -657,7 +674,7 @@ pub fn open_window(
         opened = open(true);
     }
     match opened {
-        Called::Unavailable(m) => Err(("tmux_unavailable", m.to_owned())),
+        Called::Unavailable(m) => Err(("tmux_unavailable", m)),
         Called::Ran(ran) if ran.ok => Ok(()),
         Called::Ran(ran) => Err((
             "internal",

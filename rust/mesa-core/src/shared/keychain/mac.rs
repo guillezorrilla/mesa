@@ -2,8 +2,6 @@
 //! the binary every Mesa item trusts. A value is read, written or deleted as core does it, and an
 //! osascript that fails, does not start or runs past its 60 s is core's internal error.
 
-use std::process::ExitCode;
-
 const OSASCRIPT: &str = "/usr/bin/osascript";
 
 /// The same script core runs, word for word.
@@ -64,30 +62,12 @@ pub fn get(service: &str, account: &str) -> Option<Result<Option<String>, String
     call("get", service, account, None)
 }
 
-/// `set`: values are printable ASCII.
+/// `set`, of printable ASCII.
 pub fn set(service: &str, account: &str, value: &str) -> Option<Result<(), String>> {
-    if !value.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
-        return Some(Err("a Keychain value must be printable ASCII".into()));
-    }
     Some(call("set", service, account, Some(value))?.map(|_| ()))
 }
 
 /// `delete`: false when there was nothing to delete.
 pub fn delete(service: &str, account: &str) -> Option<Result<bool, String>> {
     Some(call("delete", service, account, None)?.map(|found| found.is_some()))
-}
-
-/// The Keychain's answer, `None` (one this module did not read) as its error.
-pub fn answered<T>(read: Option<Result<T, String>>) -> Result<T, String> {
-    read.unwrap_or_else(|| Err("the Keychain's answer could not be read".into()))
-}
-
-/// `answered`, its failure as a command refuses with it.
-pub(crate) fn asked<T>(read: Option<Result<T, String>>) -> Result<T, crate::cli::output::Failure> {
-    answered(read).map_err(crate::cli::output::Failure::internal)
-}
-
-/// A Keychain failure as the command's answer: core's MesaError('internal').
-pub fn failed(json: bool, message: &str) -> ExitCode {
-    crate::cli::output::fail(json, "internal", message)
 }

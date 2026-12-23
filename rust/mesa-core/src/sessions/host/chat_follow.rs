@@ -62,14 +62,16 @@ fn followed_session(argv: &[String]) -> Option<&str> {
 /// shortcut: a child the front door hands to the original may be forwarded to the app's command
 /// socket, where the in-process run is not; run the call in this process once calls can be.
 fn run(words: &[String]) -> Value {
-    let ran = std::env::current_exe().and_then(|me| {
-        std::process::Command::new(me)
-            .arg("--json")
-            .args(words)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-    });
+    let ran = crate::shared::self_path::exe()
+        .ok_or(std::io::ErrorKind::NotFound.into())
+        .and_then(|me| {
+            std::process::Command::new(me)
+                .arg("--json")
+                .args(words)
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+        });
     let internal =
         |message: &str| json!({"ok": false, "error": {"code": "internal", "message": message}});
     match ran {

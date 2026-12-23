@@ -127,6 +127,10 @@ fn idle_seconds(ioreg: &str) -> Option<f64> {
 
 /// away.ts `isAway`: the screen locked, or no input for `minutes`; a probe that fails is at the desk.
 fn away(minutes: f64) -> bool {
+    // Nobody sits at a machine that is reached over SSH.
+    if crate::shared::system::linux() {
+        return true;
+    }
     let ioreg =
         |args: &[&str]| crate::shared::process::run("/usr/sbin/ioreg", args, 5).filter(|r| r.ok);
     let hid = ioreg(&["-c", "IOHIDSystem", "-d", "4"]);
@@ -247,7 +251,7 @@ pub fn pushed(call_: &Call) -> Option<Result<Value, (&'static str, String)>> {
         sends.push((item["id"].as_str()?.to_owned(), body));
     }
     let url = format!("{broker}{}/push", at(id));
-    if crate::sessions::input::browser_open::href(&url).as_deref() != Some(url.as_str()) {
+    if !crate::phone::pair::plain_url(&url) {
         return None;
     }
     let claimed = crate::notifications::inbox::claim_pushes(

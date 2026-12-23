@@ -91,7 +91,7 @@ fn tickets(call: &Call, place: &str, project: &str, uses: &Uses) -> Value {
             return json!({"state": "not-connected", "reason": format!("{name} is not connected"), "connect": source});
         }
         None => {
-            return json!({"state": "unavailable", "reason": "The Keychain does not answer"});
+            return json!({"state": "unavailable", "reason": crate::shared::keychain::said("The Keychain does not answer")});
         }
     }
     if uses.tracker.as_deref() != Some(place) || !uses.views {

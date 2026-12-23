@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::agents::permission_modes::AUTO_REVIEW;
 use crate::agents::unasked::Unasked;
 use crate::shared::process::shell_word;
+use crate::shared::programs::install::how;
 
 /// `AGENT_LABELS`.
 pub fn label(agent: &str) -> &str {
@@ -24,9 +25,9 @@ pub fn label(agent: &str) -> &str {
 /// `AGENT_EXECUTABLES` and each agent's `install`; `None` for a name Mesa does not know.
 pub fn binary(agent: &str) -> Option<(&'static str, &'static str)> {
     match agent {
-        "claude" => Some(("claude", "brew install --cask claude-code")),
-        "codex" => Some(("codex", "brew install --cask codex")),
-        "antigravity" => Some(("agy", "https://antigravity.google/docs/cli/install/")),
+        "claude" => Some(("claude", how("claude"))),
+        "codex" => Some(("codex", how("codex"))),
+        "antigravity" => Some(("agy", how("agy"))),
         _ => None,
     }
 }

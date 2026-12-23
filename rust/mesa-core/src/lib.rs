@@ -40,3 +40,4 @@ mod worktrees;
 pub use cli::route::dispatch;
 pub use cli::unanswered;
 pub use serve::served;
+pub use shared::system::own_programs;

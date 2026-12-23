@@ -185,7 +185,7 @@ fn secret(name: &str) -> Result<String, Missed> {
     let read = read.map(|text| text.trim().to_owned());
     read.filter(|text| !text.is_empty()).ok_or_else(|| {
         let why = format!("the token {name} is not in this Mac's Keychain: mesa audit key");
-        missed("no_token", why)
+        missed("no_token", crate::shared::keychain::said(&why))
     })
 }
 

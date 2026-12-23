@@ -41,6 +41,9 @@ require() {
 version=$(sh scripts/release/version.sh)
 case $version in *-beta.*) beta=1 ;; *) beta=0 ;; esac
 dmg="Mesa_${version}_universal.dmg"
+# mesa for Linux as linux.sh makes it, a file an architecture, kept in LINUX until build.sh signs them.
+LINUX=release/linux
+linux_x86_64="Mesa_${version}_linux_x86_64.gz" linux_aarch64="Mesa_${version}_linux_aarch64.gz"
 
 # adhoc: APPLE_SIGNING_IDENTITY "-" makes an ad-hoc signed test build, never notarised or published.
 adhoc=0

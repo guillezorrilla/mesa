@@ -31,6 +31,8 @@ pub mod share;
 #[allow(dead_code)]
 pub mod slack;
 #[allow(dead_code)]
+pub mod systemd;
+#[allow(dead_code)]
 pub mod touch;
 
 use std::collections::BTreeMap;
@@ -71,7 +73,7 @@ const REFUSED: [&str; 8] = [
 ];
 // Tools scripted to answer as the recorder's did: gh installed (a seven-character version, as the
 // recorder's gh was: doctor's version column is as wide as its longest version) and signed out, an empty
-// Keychain (keychain.rs's JXA get and delete find no item, errSecItemNotFound), and a launchd
+// Keychain (keychain/mac.rs's JXA get and delete find no item, errSecItemNotFound), and a launchd
 // that holds no Mesa agent yet and takes bootstrap and bootout (the runner's real one did);
 // anything else they are asked is refused.
 const SCRIPTED: [(&str, &str); 3] = [
@@ -97,11 +99,12 @@ const SCRIPTED: [(&str, &str); 3] = [
     ),
 ];
 // Absolute paths the binary runs through MESA_TEST_BIN that only read, so they run for real.
-const READERS: [&str; 7] = [
+const READERS: [&str; 8] = [
     "/bin/sh",
     "/bin/zsh",
     "/usr/bin/env",
     "/usr/bin/id",
+    "/usr/bin/uname",
     "/usr/sbin/ioreg",
     "/usr/sbin/scutil",
     "/usr/libexec/PlistBuddy",
@@ -189,6 +192,8 @@ pub struct Live {
     pub cwd: PathBuf,
     pub bin: PathBuf,
     pub tmux: PathBuf,
+    /// Which one the binary acts on, whichever runs the case.
+    pub system: &'static str,
 }
 
 #[allow(dead_code)]
@@ -200,6 +205,7 @@ impl Live {
             cwd: root.join("cwd"),
             bin: root.join("bin"),
             tmux: root.join("tmux"),
+            system: "macos",
             root,
         };
         for dir in [&live.cwd, &live.bin, &live.tmux] {
@@ -208,6 +214,13 @@ impl Live {
         copy_tree(template(), &live.home);
         lay_out_home(&live.home);
         fake_tools(&live.bin, &live.root);
+        live
+    }
+
+    /// The same on Linux, with no user manager yet.
+    pub fn linux() -> Live {
+        let mut live = Live::new();
+        live.system = "linux";
         live
     }
 
@@ -221,6 +234,7 @@ impl Live {
             ("TMUX_TMPDIR", self.tmux.clone().into()),
             // The case's own, never this Mac's: no file until `managed` writes one.
             ("MESA_TEST_MANAGED_CONFIG", self.managed_file().into()),
+            ("MESA_TEST_SYSTEM", self.system.into()),
             ("NO_COLOR", "1".into()),
             ("TZ", "UTC".into()),
         ]

@@ -82,10 +82,10 @@ impl Place {
         let bucket = Bucket::of(&share["bucket"])
             .ok_or_else(|| Failure::internal("this share's bucket does not read"))?;
         let none = || {
-            Failure::usage(format!(
+            Failure::usage(crate::shared::keychain::said(&format!(
                 "this share is in {}, whose access key is not in the Keychain: set that bucket again to change it, or remove it once its link has ended and delete the file there yourself",
                 bucket.shown()
-            ))
+            )))
         };
         let keys = super::bucket::keys::of(call, &bucket)?.ok_or_else(none)?;
         Ok(Place::Own(bucket, keys))

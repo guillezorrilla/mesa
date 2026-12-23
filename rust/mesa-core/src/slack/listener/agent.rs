@@ -1,4 +1,4 @@
-//! The listener's LaunchAgent: installed, and started over, when Slack is connected, gone when it is not.
+//! The listener's service: installed, and started over, when Slack is connected, gone when it is not.
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -6,12 +6,12 @@ use crate::shared::launch_agent::Agent;
 use crate::shared::self_path::me;
 use crate::slack::listener::mark;
 
-/// The profile's LaunchAgent for the listener.
+/// The profile's service for the listener.
 pub(crate) fn agent(call: &Call) -> Result<Agent, Failure> {
-    Agent::slack(call).ok_or_else(|| Failure::internal("no home folder for the LaunchAgent"))
+    Agent::slack(call).ok_or_else(|| Failure::internal("no home folder for the service"))
 }
 
-/// The LaunchAgent running from the start: a listener that ran reads the tokens kept now. `anew`
+/// The service running from the start: a listener that ran reads the tokens kept now. `anew`
 /// when the person connects, after which no mention was missed.
 pub(crate) fn install(call: &Call, anew: bool) -> Result<(), Failure> {
     mark::retire(&mark::file(call), anew)
@@ -22,7 +22,7 @@ pub(crate) fn install(call: &Call, anew: bool) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The LaunchAgent gone, and any listener told to end.
+/// The service gone, and any listener told to end.
 pub(crate) fn uninstall(call: &Call) -> Result<bool, Failure> {
     let agent = agent(call)?;
     let installed = agent.exists();

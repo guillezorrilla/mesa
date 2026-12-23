@@ -194,23 +194,27 @@ fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
             let text = format!("the app opens profile {name}");
             Ok(say_data(json, &json!({"profile": name}), &text))
         }
-        "profile open" => match crate::shared::process::exec("/usr/bin/open", &[root], 5, None) {
-            Some(Ok(_)) => Ok(say_data(
-                json,
-                &json!({"profile": name, "dir": root}),
-                &format!("opened {root}"),
-            )),
-            failed => {
-                let detail = failed
-                    .and_then(Result::err)
-                    .unwrap_or_else(|| "open did not answer".into());
-                Err(fail(
+        "profile open" => {
+            crate::shared::system::needs_mac("opening a folder in Finder")
+                .map_err(|refused| refused.answer(json))?;
+            match crate::shared::process::exec("/usr/bin/open", &[root], 5, None) {
+                Some(Ok(_)) => Ok(say_data(
                     json,
-                    "internal",
-                    &format!("cannot open {root}: {detail}"),
-                ))
+                    &json!({"profile": name, "dir": root}),
+                    &format!("opened {root}"),
+                )),
+                failed => {
+                    let detail = failed
+                        .and_then(Result::err)
+                        .unwrap_or_else(|| "open did not answer".into());
+                    Err(fail(
+                        json,
+                        "internal",
+                        &format!("cannot open {root}: {detail}"),
+                    ))
+                }
             }
-        },
+        }
         // "profile remove", the last the unit routes here.
         _ => {
             if name == crate::profile::context::current(call) {
@@ -275,10 +279,7 @@ fn running(home: &str, name: &str, doing: &str) -> Option<String> {
         ("slack", "Slack listener", "slack serve --uninstall"),
     ]
     .iter()
-    .find(|(agent, ..)| {
-        let plist = format!("{home}/Library/LaunchAgents/com.mesa.{agent}.{name}.plist");
-        Path::new(&plist).exists()
-    })
+    .find(|(agent, ..)| crate::shared::launch_agent::installed(home, agent, name))
     .map(|(_, what, command)| {
         format!(
             "cannot {doing} profile {name}: its {what} is installed; run mesa --profile {name} {command} first"
@@ -434,6 +435,9 @@ fn rename_in(call: &Call) -> Result<ExitCode, ExitCode> {
     named(json, to)?;
     let next = paths(&home, to);
     let (old_root, next_root) = (at(&old, "root"), at(&next, "root"));
+    if crate::shared::keychain::is_the_folder(Path::new(next_root)) {
+        return Err(usage_error(json, crate::profile::init::SECRETS));
+    }
     if Path::new(next_root).exists() {
         return Err(usage_error(json, &format!("profile {to} already exists")));
     }

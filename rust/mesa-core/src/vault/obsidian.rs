@@ -67,6 +67,9 @@ pub(crate) fn known(list: &Path) -> Vec<String> {
 
 /// `obsidian manager` (`openVaultManager`): `open obsidian://choose-vault`.
 pub fn manager(call: &Call) -> Option<ExitCode> {
+    if let Err(refused) = crate::shared::system::needs_mac("opening Obsidian") {
+        return Some(refused.answer(call.json));
+    }
     open_uri(call.json, "obsidian://choose-vault")
 }
 
@@ -109,6 +112,9 @@ const REGISTERED: &str = "/usr/local/bin/obsidian";
 /// knows twice by name refused.
 pub fn open(call: &Call) -> Option<ExitCode> {
     let json = call.json;
+    if let Err(refused) = crate::shared::system::needs_mac("opening the vault in Obsidian") {
+        return Some(refused.answer(json));
+    }
     let config = match crate::profile::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),

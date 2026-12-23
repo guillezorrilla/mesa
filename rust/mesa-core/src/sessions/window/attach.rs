@@ -59,7 +59,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         &["list-panes", "-t", &exact, "-F", "#{pane_id}"],
     ) {
         crate::sessions::window::tmux::Called::Unavailable(message) => {
-            return Some(fail(json, "tmux_unavailable", message));
+            return Some(fail(json, "tmux_unavailable", &message));
         }
         crate::sessions::window::tmux::Called::Ran(ran) if !ran.ok => {
             return Some(crate::sessions::record::store::session_ended(json));
@@ -105,6 +105,7 @@ pub(crate) fn open_in_app(
     name: &str,
     argv: &[String],
 ) -> Result<(), String> {
+    crate::shared::system::needs_mac("opening a terminal app").map_err(|f| f.message)?;
     let path = match std::env::var_os("PATH") {
         None => String::new(),
         Some(p) if p.is_empty() => String::new(),

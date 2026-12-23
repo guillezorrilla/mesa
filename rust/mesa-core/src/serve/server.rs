@@ -80,7 +80,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 /// a server of the new code, as the original's does when tsc rewrites it.
 fn binary() -> Option<(u64, i64, i64)> {
     use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::metadata(std::env::current_exe().ok()?).ok()?;
+    let meta = std::fs::metadata(crate::shared::self_path::exe()?).ok()?;
     Some((meta.ino(), meta.mtime(), meta.mtime_nsec()))
 }
 

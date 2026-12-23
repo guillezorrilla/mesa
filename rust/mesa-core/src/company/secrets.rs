@@ -19,9 +19,9 @@ pub(super) fn share_key(profile: &str, made: bool) -> Result<String, Failure> {
         return Ok(key);
     }
     if made {
-        return Err(Failure::usage(
+        return Err(Failure::usage(keychain::said(
             "This Mac's Keychain no longer has your company's key. It is in the file you gave your device management: put it back with mesa company key.",
-        )
+        ))
         .with(serde_json::json!({"reason": "no_key", "part": "sharing"})));
     }
     let key = crate::shared::formats::base64url::standard(&crate::shared::random::bytes::<32>()?);
@@ -39,8 +39,10 @@ pub(super) fn keep_share_key(profile: &str, key: &str) -> Result<(), Failure> {
 
 pub(super) fn google(profile: &str) -> Result<String, Failure> {
     asked(keychain::get(&service(profile), GOOGLE))?.ok_or_else(|| {
-        Failure::usage("Give your Google client's secret again: this Mac's Keychain has none.")
-            .with(serde_json::json!({"part": "sign-in", "field": "signIn.clientSecret"}))
+        Failure::usage(keychain::said(
+            "Give your Google client's secret again: this Mac's Keychain has none.",
+        ))
+        .with(serde_json::json!({"part": "sign-in", "field": "signIn.clientSecret"}))
     })
 }
 

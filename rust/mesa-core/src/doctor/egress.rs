@@ -215,7 +215,8 @@ fn services(config: &Value) -> Vec<Row<'static>> {
         ),
         row(
             "Installing a tool",
-            unless("tools.install", "Homebrew, through brew"),
+            unless("tools.install", "Homebrew, through brew")
+                .filter(|_| !crate::shared::system::linux()),
             &["tools.install"],
         ),
         row(

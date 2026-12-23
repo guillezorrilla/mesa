@@ -23,6 +23,10 @@ fi
   echo "release: no Google client of Mesa's: sign-in with Google needs a company's own client" >&2
 
 if [ $adhoc = 0 ]; then
+  for file in "$linux_x86_64" "$linux_aarch64"; do
+    [ -f "$LINUX/$file" ] ||
+      { echo "release: no $LINUX/$file; the workflow Linux build makes it (docs/release.md)" >&2; exit 1; }
+  done
   require APPLE_API_KEY APPLE_API_ISSUER TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
   api_key_file
   # CI: the certificate goes into a keychain of its own, which the workflow deletes after.
@@ -94,6 +98,15 @@ overrides="\"macOS\":{\"bundleVersion\":\"$build_number\"}"
 cp "$BUNDLE/dmg/$dmg" "$DIST/"
 [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] ||
   cp "$BUNDLE/macos/Mesa.app.tar.gz" "$BUNDLE/macos/Mesa.app.tar.gz.sig" "$DIST/"
+
+# --- mesa for Linux, signed for `mesa update` as this version ------------------------------
+if [ $adhoc = 0 ]; then
+  for file in "$linux_x86_64" "$linux_aarch64"; do
+    cp "$LINUX/$file" "$DIST/"
+    pnpm --dir apps/desktop exec tauri signer sign --app-version "$version" "$PWD/$DIST/$file" >/dev/null
+    [ -s "$DIST/$file.sig" ] || { echo "release: $file was not signed" >&2; exit 1; }
+  done
+fi
 
 # --- Smoke checks: the bundled mesa's slices run and report this version --------------------
 mesa="$BUNDLE/macos/Mesa.app/Contents/MacOS/mesa"

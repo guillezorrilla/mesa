@@ -1,6 +1,6 @@
 # Releasing Mesa
 
-A release is a signed, notarised, stapled universal DMG with the `mesa` CLI inside the app, published as a GitHub Release with the update archive, `latest.json`, `SHA256SUMS` and build provenance. There is no Homebrew cask: the DMG installs Mesa and the in-app updater (#429) updates it. The design is in [ADR-0017](adr/0017-ci-and-signed-releases.md). The same scripts run in CI and by hand:
+A release is a signed, notarised, stapled universal DMG with the `mesa` CLI inside the app, published as a GitHub Release with the update archive, `mesa` for Linux, `latest.json`, `SHA256SUMS` and build provenance. There is no Homebrew cask: the DMG installs Mesa and the in-app updater (#429) updates it. The design is in [ADR-0017](adr/0017-ci-and-signed-releases.md). The same scripts run in CI and by hand:
 
 | Command | Script | What it does |
 | --- | --- | --- |
@@ -9,9 +9,22 @@ A release is a signed, notarised, stapled universal DMG with the `mesa` CLI insi
 | `pnpm check:version` | same, `--check` | Fails on drift; part of `pnpm verify` |
 | `pnpm release:build` | `scripts/release/build.sh` | Builds the Rust `mesa` (rust/mesa-cli) for both arches, the app with it inside as `Contents/MacOS/mesa`, the DMG and update archive into `release/dist`, then runs `release:sign` |
 | `pnpm release:sign` | `scripts/release/sign.sh` | Signs, notarises and staples the DMG, then checks Gatekeeper and the entitlements |
+| (run by the workflow Linux build) | `scripts/release/linux.sh` | Builds `mesa` for the Linux machine it runs on into `release/linux` |
 | `pnpm release:publish` | `scripts/release/publish.sh` | Creates the GitHub Release `v<version>` and uploads every asset |
 
-`vX.Y.Z` is a stable release. `vX.Y.Z-beta.N` is a prerelease on the beta channel, which also replaces `latest.json` on the fixed prerelease `beta`. A release holds `Mesa_X.Y.Z_universal.dmg`, `Mesa_universal.dmg` (the same file under a name that stays the same), `Mesa.app.tar.gz`, `Mesa.app.tar.gz.sig`, `latest.json` and `SHA256SUMS`. Release notes are the version's section of `CHANGELOG.md`.
+`vX.Y.Z` is a stable release. `vX.Y.Z-beta.N` is a prerelease on the beta channel, which also replaces `latest.json` on the fixed prerelease `beta`. A release holds `Mesa_X.Y.Z_universal.dmg`, `Mesa_universal.dmg` (the same file under a name that stays the same), `Mesa.app.tar.gz`, `Mesa.app.tar.gz.sig`, `Mesa_X.Y.Z_linux_x86_64.gz` and `Mesa_X.Y.Z_linux_aarch64.gz` each with its `.sig`, `install.sh`, `latest.json` and `SHA256SUMS`. Release notes are the version's section of `CHANGELOG.md`.
+
+## mesa for Linux
+
+`.github/workflows/linux-build.yml` runs `linux.sh` on an x86-64 and an arm64 runner, each in an Ubuntu 22.04 container, whose glibc (2.35) is then the oldest the files run on. Each file has to print its version there. The workflow holds no secret and publishes nothing. The Release workflow calls it, puts both files in `release/linux`, and `build.sh` signs them with the updater's key, each for this version, so `mesa update install` refuses an older release that a feed offers as a new one. They get build provenance as the DMG does. `publish.sh` writes the version and the two checksums into `install.sh` (ADR-0049).
+
+A pull request that changes how the files are made runs the same workflow: that is the dry run. People install with:
+
+```sh
+curl -fsSL https://github.com/guillezorrilla/mesa/releases/latest/download/install.sh | sh
+```
+
+The files have no sign-in client of Mesa's, as no company rules are read on Linux.
 
 ## Release notes
 
@@ -30,7 +43,7 @@ The executable carries `CHANGELOG.md` as an asset, so the notes work offline: af
    pnpm --dir apps/desktop tauri signer generate -w ~/.tauri/mesa.key
    ```
 
-   Put the public key, the contents of `~/.tauri/mesa.key.pub`, into `apps/desktop/src-tauri/tauri.release.conf.json` as `plugins.updater.pubkey`, and commit it. It is public.
+   Put the public key, the contents of `~/.tauri/mesa.key.pub`, into `apps/desktop/src-tauri/tauri.conf.json` as `plugins.updater.pubkey`, and commit it. It is public.
 5. Store the secrets. Each command reads the value from a file or a prompt, so nothing lands in shell history.
 
    For CI, in the `release` environment:
@@ -104,6 +117,9 @@ On a Mac with the setup above, with `main` checked out at the version commit:
 
 ```sh
 pnpm install --frozen-lockfile
+gh workflow run linux-build.yml --ref main -R guillezorrilla/mesa    # mesa for Linux; wait for it
+gh run download <its run id> -R guillezorrilla/mesa --dir release/linux
+mv release/linux/*/*.gz release/linux/
 pnpm release:build      # builds, signs, notarises (several minutes)
 pnpm release:publish    # creates the tag v<version> at HEAD and the release
 ```
@@ -114,7 +130,7 @@ A test build needs no secrets. `APPLE_SIGNING_IDENTITY=- pnpm release:build` mak
 
 ## Updates and revoking a version
 
-Installed copies read `latest.json` from the channel they follow (ADR-0018): beta reads the `beta` prerelease's and stable's, stable only `releases/latest`. A beta release must keep replacing `latest.json` on `beta`, and a stable release must be the repository's latest release. `mesa update check --json` shows what an installed copy sees. The app is the only installer: its updater downloads the archive, verifies its signature with the public key in `tauri.conf.json`, and replaces the bundle when a person chooses Install. `mesa update install` downloads nothing; it opens the installed Mesa.app with `mesa://update/install` (starting it if closed), and the app offers the update.
+Installed copies read `latest.json` from the channel they follow (ADR-0018): beta reads the `beta` prerelease's and stable's, stable only `releases/latest`. A beta release must keep replacing `latest.json` on `beta`, and a stable release must be the repository's latest release. `mesa update check --json` shows what an installed copy sees. On a Mac the app is the only installer: its updater downloads the archive, verifies its signature with the public key in `tauri.conf.json`, and replaces the bundle when a person chooses Install. `mesa update install` downloads nothing; it opens the installed Mesa.app with `mesa://update/install` (starting it if closed), and the app offers the update. On Linux it downloads the file, checks its signature with the same key, and replaces the binary (ADR-0049).
 
 To revoke a version, so every copy running it blocks with the reason until it updates, upload `revoked.json` to the `beta` prerelease. `version` is one version or a semver range:
 

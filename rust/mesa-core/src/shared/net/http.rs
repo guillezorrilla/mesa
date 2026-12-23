@@ -6,6 +6,8 @@
 use serde_json::Value;
 
 const CURL: &str = "/usr/bin/curl";
+/// More than the heads of an answer and its redirects take.
+const HEADS: u64 = 1 << 20;
 
 pub struct Response {
     pub status: u16,
@@ -208,14 +210,32 @@ pub fn binary(
         let from = format!("@{}", file.display());
         config.push(format!("data-binary = {}", quoted(&from)));
     }
+    bytes(config, max, seconds)
+}
+
+/// The file at `url`, of at most `max` bytes and within `seconds`, wherever over https it is redirected.
+pub fn download(url: &str, max: usize, seconds: u64) -> Option<Vec<u8>> {
+    let mut config = options("GET", url, &[], "location");
+    // A debug build's mock server has no TLS.
+    if !mocked() {
+        config.push(format!("proto = {}", quoted("=https")));
+        config.push(format!("proto-redir = {}", quoted("=https")));
+    }
+    bytes(config, max, seconds)
+        .filter(|answer| answer.status == 200)
+        .map(|answer| answer.body)
+}
+
+/// The answer to a request of `config`'s options, of at most `max` bytes and within `seconds`.
+fn bytes(mut config: Vec<String>, max: usize, seconds: u64) -> Option<Binary> {
     config.push(format!("max-filesize = {max}"));
     config.push(format!("max-time = {seconds}"));
     let input = config.join("\n") + "\n";
-    let (true, out) = curl(&input, seconds + 5)?.ok()?? else {
+    let (true, out) = curl(&input, seconds + 5, max as u64 + HEADS)?.ok()?? else {
         return None;
     };
     let (status, headers, body) = parts(&out)??;
-    // A curl older than 8.4 holds a body of no stated length to no limit.
+    // A curl older than 8.4 holds a body of no stated length to no limit, but for HEADS above it.
     (body.len() <= max).then(|| Binary {
         status,
         headers,
@@ -226,16 +246,16 @@ pub fn binary(
 /// Whether curl exited well, and its output; none past its time.
 type Exit = Option<(bool, Vec<u8>)>;
 
-/// curl run with `options` on its stdin, for at most `seconds`. While there is a Managed config the
+/// curl run with `options` on its stdin, for at most `seconds` and `most` bytes of output. While there is a Managed config the
 /// person's ~/.curlrc is not read, as it can name a proxy or turn certificate checks off; while that
 /// config is broken nothing is sent, and the error says why.
-fn curl(options: &str, seconds: u64) -> Option<Result<Exit, String>> {
+fn curl(options: &str, seconds: u64, most: u64) -> Option<Result<Exit, String>> {
     let args: &[&str] = match crate::profile::managed::current() {
         Ok(None) => &["-K", "-"],
         Ok(Some(_)) => &["-q", "-K", "-"],
         Err(broken) => return Some(Err(broken.message)),
     };
-    crate::shared::process::run_bytes(CURL, args, seconds, Some(options)).map(Ok)
+    crate::shared::process::run_bytes_at_most(CURL, args, seconds, Some(options), most).map(Ok)
 }
 
 /// A request to the company's own identity provider: neither ~/.curlrc nor the environment has a say
@@ -288,7 +308,7 @@ fn sent(
     }
     let input = config.join("\n") + "\n";
     // undici gives up on a server silent for 300 s (headersTimeout, bodyTimeout): fetch failed.
-    let ran = match curl(&input, 300)? {
+    let ran = match curl(&input, 300, u64::MAX)? {
         Ok(ran) => ran,
         Err(why) => return Some(Err(why)),
     };

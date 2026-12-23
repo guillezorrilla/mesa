@@ -80,6 +80,17 @@ fn launch(
     input: Option<&[u8]>,
     signal: i32,
 ) -> Option<Launched> {
+    launch_reading(command, seconds, input, signal, u64::MAX)
+}
+
+/// `launch` that keeps at most `most` bytes of its output: past them its pipe closes, which ends it.
+fn launch_reading(
+    command: &mut Command,
+    seconds: u64,
+    input: Option<&[u8]>,
+    signal: i32,
+    most: u64,
+) -> Option<Launched> {
     if let Err(refused) = allowed(command) {
         return Some(Launched::NoStart(refused));
     }
@@ -100,7 +111,7 @@ fn launch(
     let read = |mut pipe: Box<dyn Read + Send>| {
         thread::spawn(move || {
             let mut out = Vec::new();
-            pipe.read_to_end(&mut out).map(|_| out)
+            pipe.by_ref().take(most).read_to_end(&mut out).map(|_| out)
         })
     };
     if let Some(input) = input {
@@ -222,11 +233,19 @@ pub fn run_bytes(
     seconds: u64,
     input: Option<&str>,
 ) -> Option<Option<(bool, Vec<u8>)>> {
-    bytes_of(
-        Command::new(self::program(program)).args(args),
-        seconds,
-        input,
-    )
+    run_bytes_at_most(program, args, seconds, input, u64::MAX)
+}
+
+/// `run_bytes` for a program whose output may have no end: one that says more than `most` bytes fails.
+pub fn run_bytes_at_most(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    input: Option<&str>,
+    most: u64,
+) -> Option<Option<(bool, Vec<u8>)>> {
+    let mut command = Command::new(self::program(program));
+    bytes_of(command.args(args), seconds, input, most)
 }
 
 /// `run_bytes` with nothing of this process's environment.
@@ -237,15 +256,17 @@ pub fn run_bytes_bare(
     input: Option<&str>,
 ) -> Option<Option<(bool, Vec<u8>)>> {
     let mut command = Command::new(self::program(program));
-    bytes_of(command.args(args).env_clear(), seconds, input)
+    bytes_of(command.args(args).env_clear(), seconds, input, u64::MAX)
 }
 
 fn bytes_of(
     command: &mut Command,
     seconds: u64,
     input: Option<&str>,
+    most: u64,
 ) -> Option<Option<(bool, Vec<u8>)>> {
-    match launch(command, seconds, input.map(str::as_bytes), SIGKILL)? {
+    let input = input.map(str::as_bytes);
+    match launch_reading(command, seconds, input, SIGKILL, most)? {
         Launched::Done(status, out, _) => Some(Some((status.success(), out))),
         Launched::TimedOut(_) => Some(None),
         Launched::NoStart(_) => None,
@@ -406,5 +427,19 @@ mod ran_tests {
         )
         .unwrap_or_else(|| panic!("sh ran"));
         assert_eq!(ran.detail(), Some("A\u{FFFD}B\u{FFFD}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_bytes_at_most;
+
+    #[test]
+    fn output_without_end_ends_at_its_limit() {
+        let (ok, out) = run_bytes_at_most("/usr/bin/yes", &[], 20, None, 1000)
+            .flatten()
+            .unwrap();
+        assert!(!ok);
+        assert_eq!(out.len(), 1000);
     }
 }

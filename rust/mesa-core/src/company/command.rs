@@ -81,7 +81,8 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "company key" => {
             person_only("Giving your company's key")?;
             secrets::keep_share_key(&current(call), piped()?.trim())?;
-            let text = "The company's key is in this Mac's Keychain.".to_owned();
+            let text =
+                crate::shared::keychain::said("The company's key is in this Mac's Keychain.");
             (json!({"kept": true}), text)
         }
         // "company welcome", the last the unit routes here.

@@ -79,7 +79,7 @@ pub fn run(
         folder.0.join("reply"),
     );
     let (ours, theirs) = UnixStream::pair().ok()?;
-    let mut command = Command::new(std::env::current_exe().ok()?);
+    let mut command = Command::new(crate::shared::self_path::exe()?);
     command
         .args(argv)
         .stdin(Stdio::from(OwnedFd::from(theirs)))

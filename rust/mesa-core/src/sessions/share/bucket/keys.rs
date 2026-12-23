@@ -17,7 +17,9 @@ use crate::shared::keychain::{self, asked};
 pub(crate) const ACCOUNT: &str = "bucket";
 
 fn unread() -> Failure {
-    Failure::internal("the bucket's key in the Keychain does not read")
+    Failure::internal(keychain::said(
+        "the bucket's key in the Keychain does not read",
+    ))
 }
 
 fn read(call: &Call) -> Result<Option<Value>, Failure> {
