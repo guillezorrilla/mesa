@@ -81,6 +81,11 @@ fn title(draft: &Draft) -> String {
     }
 }
 
+/// What the file is saved as.
+pub(super) fn file_name(draft: &Draft) -> String {
+    format!("{}.mobileconfig", title(draft).replace(['/', ':'], "-"))
+}
+
 /// Makes the file and writes it to `--to`, or to Downloads.
 pub(super) fn write(call: &Call, draft: &mut Draft) -> Result<(Value, String), Failure> {
     let managed = whole(call, draft)?;
@@ -94,7 +99,7 @@ pub(super) fn write(call: &Call, draft: &mut Draft) -> Result<(Value, String), F
     };
     let bytes = mobileconfig::made(&label, &settings)
         .map_err(|why| Failure::internal(format!("the file was not made: {why}")))?;
-    let path = place(call, &title)?;
+    let path = place(call, &file_name(draft))?;
     crate::shared::state::written(&path, &bytes, 0o600)?;
     if managed.sets("sharing.companyKeys") {
         draft.key_made = true;
@@ -118,15 +123,12 @@ pub(super) fn write(call: &Call, draft: &mut Draft) -> Result<(Value, String), F
 pub(super) const NOBODY: &str = "The record will not say who did what: pick a product that fills in the person with --for, or add the sign-in.";
 
 /// Where the file goes. Another file of that name is left alone.
-fn place(call: &Call, title: &str) -> Result<PathBuf, Failure> {
+fn place(call: &Call, name: &str) -> Result<PathBuf, Failure> {
     let path = match call.values.value("to") {
         Some(to) => PathBuf::from(crate::shared::state::absolute(to)?),
         None => {
-            let name = title.replace(['/', ':'], "-");
             let home = crate::profile::context::home();
-            Path::new(&home)
-                .join("Downloads")
-                .join(format!("{name}.mobileconfig"))
+            Path::new(&home).join("Downloads").join(name)
         }
     };
     let ours = |path: &Path| std::fs::read(path).is_ok_and(|b| mobileconfig::is_ours(&b));

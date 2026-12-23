@@ -35,16 +35,17 @@ pub fn address(managed: &Managed) -> Option<String> {
     Some(issuer.trim_end_matches("/{tenantid}/v2.0").to_owned())
 }
 
-/// A sign-in as `managed` asks for it, tried by whoever sets it up: who it was. Nothing of it is kept or
+/// A sign-in as `managed` asks for it, tried by whoever sets it up: who it was, and the company as the
+/// provider names it. Nothing of it is kept or
 /// noted, and the sign-in this Mac has stays as it is.
 pub(crate) fn trial(
     managed: &Managed,
     show: impl Fn(&str) -> Result<(), Failure>,
-) -> Result<Option<String>, Failure> {
+) -> Result<(Option<String>, String), Failure> {
     let none = || Failure::usage("no sign-in is set up");
     let provider = provider::of(managed).ok_or_else(none)?;
     let person = connect::tried(managed, &provider, show)?.person;
-    Ok(person.email.or(person.name))
+    Ok((person.email.or(person.name), person.company))
 }
 
 /// Whether `managed` names a provider nobody signed in at for real, and its name.

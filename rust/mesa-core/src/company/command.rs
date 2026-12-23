@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use super::draft::{self, Draft};
 use super::hand_over;
 use super::parts::{self, Part};
-use super::{checks, products, secrets, welcome};
+use super::{checks, message, products, secrets, steps, welcome};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context::{current, person_only};
@@ -22,6 +22,34 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "company parts" => pick(call)?,
         "company set" => set(call)?,
         "company check" => check(call)?,
+        "company later" => changed(call, |draft| {
+            let part = Part::named(call.arg("part"))?;
+            draft.parts.retain(|picked| *picked != part);
+            draft.later.retain(|later| *later != part);
+            draft.later.push(part);
+            draft
+                .later
+                .sort_by_key(|p| Part::ALL.iter().position(|q| q == p));
+            Ok(())
+        })?,
+        "company checked" => changed(call, |draft| steps::check(call, draft))?,
+        "company sent" => changed(call, |draft| steps::send(call, draft, call.arg("to")))?,
+        "company message" => {
+            let draft = Draft::required(call)?;
+            let to = steps::to_whom(call.arg("to"))?;
+            if !steps::is_checked(call, &draft) {
+                return Err(steps::unchecked());
+            }
+            let all = message::all(&draft, &hand_over::whole(call, &draft)?);
+            let text = all[to]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| Failure::usage("Your Macs need nothing: you only share skills."))?;
+            (
+                json!({"to": to, "message": text, "link": all["link"]}),
+                text,
+            )
+        }
         "company team" => team(call)?,
         "company preview" => {
             let managed = hand_over::whole(call, &Draft::required(call)?)?;
@@ -64,6 +92,18 @@ fn piped() -> Result<String, Failure> {
     String::from_utf8(piped).map_err(|_| Failure::usage("what was piped in is no text"))
 }
 
+/// The setup after `change`, which is a person's to make.
+fn changed(
+    call: &Call,
+    change: impl FnOnce(&mut Draft) -> Result<(), Failure>,
+) -> Result<(Value, String), Failure> {
+    person_only("Setting Mesa up for a company")?;
+    let mut draft = Draft::required(call)?;
+    change(&mut draft)?;
+    draft.save(call)?;
+    Ok(shown(call, Some(&draft)))
+}
+
 /// The setup as it stands. Never a secret.
 fn shown(call: &Call, draft: Option<&Draft>) -> (Value, String) {
     let none = Draft::default();
@@ -82,7 +122,8 @@ fn shown(call: &Call, draft: Option<&Draft>) -> (Value, String) {
     let data = json!({
         "begun": begun, "name": draft.name, "team": draft.team, "teams": draft::teams(call),
         "parts": rows, "ask": parts::asks(|key| draft.settings.get(key)),
-        "ready": whole.is_some(), "locks": draft.parts.iter().any(|part| *part != Part::Library),
+        "ready": whole.is_some(), "locks": message::locks(draft), "steps": steps::all(call, draft),
+        "messages": whole.as_ref().map(|managed| message::all(draft, managed)),
         "product": draft.product, "products": products::all(),
         "secret": whole.as_ref().and_then(hand_over::secrets),
         "untested": whole.as_ref().map(hand_over::untested).unwrap_or_default(),
@@ -192,6 +233,7 @@ fn pick(call: &Call) -> Result<(Value, String), Failure> {
     let all = all?;
     if !all.is_empty() {
         draft.parts = Part::ALL.into_iter().filter(|p| all.contains(p)).collect();
+        draft.later.retain(|part| !all.contains(part));
     }
     for part in draft.parts.clone() {
         if let Some(first) = part.first().filter(|_| draft.of(part).is_empty()) {
@@ -215,6 +257,13 @@ fn set(call: &Call) -> Result<(Value, String), Failure> {
     let secret = secret.as_ref().and_then(Value::as_str).map(str::trim);
     let answers = part.answers(call, given)?;
     draft.answer(part, answers);
+    draft.later.retain(|later| *later != part);
+    if !draft.has(part) {
+        draft.parts.push(part);
+        draft
+            .parts
+            .sort_by_key(|p| Part::ALL.iter().position(|q| q == p));
+    }
     draft.looked_at(call, &[part], super::draft::Secrets::Told)?;
     let own_google = draft.settings.get("signIn.provider") == Some(&json!("google"))
         && draft.settings.contains_key("signIn.clientId");

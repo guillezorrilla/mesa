@@ -90,6 +90,9 @@ const PRODUCTS: &[Product] = &[
     },
 ];
 
+/// Whoever sets it up may not know which one it is; the person the message goes to does.
+pub(super) const UNKNOWN: &str = "unknown";
+
 fn known(id: Option<&str>) -> Option<&'static Product> {
     PRODUCTS.iter().find(|product| Some(product.id) == id)
 }
@@ -99,8 +102,20 @@ pub(super) fn person(id: Option<&str>) -> Option<&'static str> {
     known(id)?.person
 }
 
+/// Its name and its steps; those of any other for one nobody knows.
+pub(super) fn steps(id: Option<&str>) -> (Option<&'static str>, &'static [&'static str]) {
+    let named = known(id).filter(|product| product.id != "other");
+    let steps = named
+        .or_else(|| known(Some("other")))
+        .map_or(&[][..], |p| p.steps);
+    (named.map(|product| product.name), steps)
+}
+
 /// `id` as one of them, or the ids there are.
 pub(super) fn named(id: &str) -> Result<&'static str, String> {
+    if id == UNKNOWN {
+        return Ok(UNKNOWN);
+    }
     let ids: Vec<&str> = PRODUCTS.iter().map(|product| product.id).collect();
     known(Some(id))
         .map(|product| product.id)

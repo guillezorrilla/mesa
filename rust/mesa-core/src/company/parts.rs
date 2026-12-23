@@ -50,6 +50,15 @@ impl Part {
         Part::Library,
     ];
 
+    /// The same in the order an admin is asked.
+    pub const GUIDE: [Part; 5] = [
+        Part::Rules,
+        Part::Library,
+        Part::Sharing,
+        Part::SignIn,
+        Part::Record,
+    ];
+
     pub fn id(self) -> &'static str {
         match self {
             Part::Rules => "rules",
@@ -69,9 +78,9 @@ impl Part {
     pub fn title(self) -> &'static str {
         match self {
             Part::Rules => "Rules for agents",
-            Part::Sharing => "Sharing",
-            Part::SignIn => "Sign-in",
-            Part::Record => "Activity record",
+            Part::Sharing => "Shared sessions",
+            Part::SignIn => "Work sign-in",
+            Part::Record => "Record of the work",
             Part::Library => "Shared skills and bots",
         }
     }

@@ -35,6 +35,12 @@ pub(super) struct Draft {
     pub key_made: bool,
     /// By part, the answers its last good check was of.
     pub passed: Map<String, Value>,
+    /// The parts whose answer is "not now".
+    pub later: Vec<Part>,
+    /// All the answers as they were when someone looked them over.
+    pub checked: Value,
+    /// The same when they were sent, by whom they went to.
+    pub sent: Map<String, Value>,
 }
 
 /// Whether the secrets are in the settings, or only that they are there.

@@ -5745,6 +5745,59 @@
       "example": "mesa company file --for jamf"
     },
     {
+      "name": "company later",
+      "summary": "Answer \"not now\" for one part, which leaves it out; what was filled in is kept",
+      "args": [
+        "part"
+      ],
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team"
+        }
+      },
+      "example": "mesa company later record"
+    },
+    {
+      "name": "company checked",
+      "summary": "Say that you looked over what your people will read; a later change has to be looked over again",
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team"
+        }
+      },
+      "example": "mesa company checked"
+    },
+    {
+      "name": "company message",
+      "summary": "Print the message to send: to whoever looks after your Macs, with the file, or to your people, with the link",
+      "args": [
+        "to"
+      ],
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team"
+        }
+      },
+      "example": "mesa company message macs"
+    },
+    {
+      "name": "company sent",
+      "summary": "Mark the message to macs or people as sent; Mesa sends nothing itself",
+      "args": [
+        "to"
+      ],
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team"
+        }
+      },
+      "example": "mesa company sent people"
+    },
+    {
       "name": "company team",
       "summary": "Make a setup of its own for a team, which starts as everyone's and opens the same shares",
       "args": [

@@ -92,5 +92,12 @@ pub fn refused(no: &No, provider: &Provider, managed: &Managed) -> Failure {
     } else {
         "sign_in_refused"
     };
-    Failure::new(kind, why).with(json!({"reason": code}))
+    let theirs = match no {
+        No::Refused { about, .. } if code == "company" => about.as_deref(),
+        _ => None,
+    };
+    Failure::new(kind, why).with(match theirs {
+        Some(theirs) => json!({"reason": code, "company": theirs}),
+        None => json!({"reason": code}),
+    })
 }

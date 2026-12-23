@@ -27,10 +27,10 @@ pub(super) fn tried(call: &Call, draft: &Draft, part: Part) -> Result<(Value, St
         }
         Part::SignIn => {
             let show = crate::signin::command::browser(call);
-            let person = crate::signin::trial(&managed, show)?;
+            let (person, company) = crate::signin::trial(&managed, show)?;
             let who = person.as_deref().unwrap_or("someone with no address");
             let text = format!("It works. You signed in as {who}, and Mesa kept nothing of it.");
-            (json!({"person": person}), text)
+            (json!({"person": person, "company": company}), text)
         }
         Part::Record => {
             crate::audit::sink::trial(call, &managed)?;

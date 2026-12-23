@@ -310,7 +310,13 @@ fn a_sign_in_is_tried_and_nothing_of_it_is_kept() {
     let setup = json_of(&live, &["company", "--json"]);
     assert_eq!(setup["parts"][2]["passed"], false);
     let other = identity.mesa(&live, &["company", "check", "sign-in"]);
-    assert_eq!(other["error"]["details"]["reason"], "company", "{other}");
+    let details = json!({"reason": "company", "company": "larkfield.example"});
+    assert_eq!(other["error"]["details"], details, "{other}");
+    // Both endings of a company that has two let the account in.
+    let both = json!({"signIn.companies": ["gull.example", "larkfield.example"], "signIn.clientId": CLIENT});
+    set(&live, "sign-in", both);
+    let tried = identity.mesa(&live, &["company", "check", "sign-in"]);
+    assert_eq!(tried["data"]["company"], "larkfield.example", "{tried}");
     let config = given(&live);
     assert_eq!(config["managedOnly"]["signIn"]["clientSecret"], true);
 }
@@ -745,4 +751,60 @@ fn a_company_without_a_record_turns_nothing_on() {
         (&json!([]), &json!(false))
     );
     assert!(!live.home.join("Library/LaunchAgents").exists());
+}
+
+/// How each step stands, in the order the guide asks.
+fn steps(setup: &Value) -> Vec<String> {
+    let all = setup["steps"].as_array().unwrap().iter();
+    all.map(|s| s["state"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
+    let live = live();
+    let json = |args: &[&str]| json_of(&live, &[args, &["--json"]].concat());
+    let refused = |args: &[&str]| {
+        let said = live.said(&[args, &["--json"]].concat(), "", &[]);
+        assert_eq!(said["ok"], false, "{said}");
+        said["error"]["details"]["reason"].clone()
+    };
+    let setup = json(&["company", "parts", "--name", "Larkfield"]);
+    let open = [
+        "done", "to-do", "to-do", "to-do", "to-do", "to-do", "locked", "locked", "locked",
+    ];
+    assert_eq!(steps(&setup), open);
+    set(&live, "rules", json!({"ask": true, "guardrail": "strict"}));
+    assert_eq!(refused(&["company", "checked"]), "unanswered");
+    for part in ["library", "sharing", "sign-in", "record"] {
+        json(&["company", "later", part]);
+    }
+    assert_eq!(refused(&["company", "message", "macs"]), "unchecked");
+    assert_eq!(refused(&["company", "sent", "macs"]), "unchecked");
+    json(&["company", "checked"]);
+    json(&["company", "file", "--for", "jamf"]);
+    let said = json(&["company", "message", "macs"])["message"].clone();
+    let said = said.as_str().unwrap();
+    assert!(said.contains("to our Macs with Jamf Pro?"), "{said}");
+    assert!(
+        said.contains("Mesa for Larkfield.mobileconfig\n\n1. Open Computers"),
+        "{said}"
+    );
+    assert!(!said.contains("holds a key"), "{said}");
+    json(&["company", "sent", "macs"]);
+    let sent = json(&["company", "sent", "people"]);
+    let all = [
+        "done", "done", "not-now", "not-now", "not-now", "not-now", "done", "done", "done",
+    ];
+    assert_eq!(steps(&sent), all);
+    assert_eq!(sent["messages"]["link"], "https://mesaai.dev/join");
+
+    // An answer changed later is looked over and sent again, and put back it is as it was sent.
+    let changed = set(&live, "sharing", json!({"sharing.audience": "company"}));
+    assert_eq!(steps(&changed)[6..], ["to-do", "locked", "locked"]);
+    let said = changed["messages"]["macs"].as_str().unwrap();
+    assert!(said.contains("The file holds a key"), "{said}");
+    let back = json(&["company", "later", "sharing"]);
+    assert_eq!(back["parts"][1]["answers"]["sharing.audience"], "company");
+    assert_eq!(steps(&back), all);
 }
