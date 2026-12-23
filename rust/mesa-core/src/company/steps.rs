@@ -77,6 +77,8 @@ fn said(draft: &Draft, part: Part) -> Option<String> {
             _ => "Your own provider".into(),
         },
         Part::Record => "On".into(),
+        Part::Server if !draft.has(part) => "Mesa's".into(),
+        Part::Server => text("broker.url")?.trim_start_matches("https://").into(),
     })
 }
 
@@ -98,8 +100,9 @@ pub(super) fn all(call: &Call, draft: &Draft) -> Value {
     let mut steps = vec![step("company", "Your company", word(named, true), name)];
     for part in Part::GUIDE {
         let state = match draft.later.contains(&part) {
-            true => "not-now",
-            false => word(answered(call, draft, part), named),
+            // Mesa's server is an answer, and nothing is left out by it.
+            true if part != Part::Server => "not-now",
+            _ => word(answered(call, draft, part), named),
         };
         steps.push(step(part.id(), part.title(), state, said(draft, part)));
     }

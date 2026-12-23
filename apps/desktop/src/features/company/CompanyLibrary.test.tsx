@@ -164,7 +164,7 @@ async function atPeople(cli: ReturnType<typeof fakeSetup>) {
   await click(by('check-strict'));
   await next();
   await next();
-  await leaveOut('sign-in', 'record');
+  await leaveOut('sign-in', 'record', 'server');
   await click(by('step-sharing'));
   await click(by('choice-anyone'));
   await next();

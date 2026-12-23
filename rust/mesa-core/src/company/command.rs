@@ -209,6 +209,11 @@ fn notes(draft: &Draft, part: Part) -> Vec<&'static str> {
         Part::Sharing if answers.contains_key("sharing.bucket") => {
             said.push("Your provider may charge for the storage. Each person adds a key once.");
         }
+        Part::Server if !answers.is_empty() => {
+            said.push("A Mac that used Mesa's server before has to pair its phone and connect its ticket tools again.");
+            said.push("Phone notifications do not arrive with a server of your own yet.");
+            said.push("Shared sessions open in Mesa, not in a browser.");
+        }
         _ => {}
     }
     said
@@ -264,6 +269,10 @@ fn set(call: &Call) -> Result<(Value, String), Failure> {
     let secret = secret.as_ref().and_then(Value::as_str).map(str::trim);
     let answers = part.answers(call, given)?;
     draft.answer(part, answers);
+    if part == Part::Server {
+        // It was asked just now, or it would not be an answer.
+        draft.pass(part);
+    }
     draft.later.retain(|later| *later != part);
     if !draft.has(part) {
         draft.parts.push(part);

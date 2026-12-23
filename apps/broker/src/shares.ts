@@ -7,8 +7,8 @@ import {
   DEFAULT_DAYS,
   expiry,
   MAX_DAYS,
-  SHARE_MAX_BYTES,
   SHARE_MIN_BYTES,
+  type ShareLimits,
 } from './shares-limits.js';
 import { hmac, randomToken, sha256 } from './tokens.js';
 
@@ -32,7 +32,7 @@ type Upload = {
 
 /** Where shares are kept: D1 in the Worker (shares-d1.ts), SQLite in tests. */
 export type ShareStore = {
-  write: (upload: Upload, now: number) => Promise<Refused | undefined>;
+  write: (upload: Upload, now: number, limits: ShareLimits) => Promise<Refused | undefined>;
   read: (id: string, now: number) => Promise<{ sealed: string; expiresAt: number } | undefined>;
   remove: (id: string, ownerHash: string) => Promise<Refused | undefined>;
   held: () => Promise<{ shares: number; bytes: number }>;
@@ -113,6 +113,7 @@ async function upload(
   request: Request,
   env: Env,
   deps: SharesDeps,
+  limits: ShareLimits,
   existing?: { id: string; token: string },
 ) {
   const now = deps.now().getTime();
@@ -121,8 +122,8 @@ async function upload(
   if (!(await deps.uploads(network))) return tooMany('rate_limited', now + 60_000, now);
   const days = daysOf(new URL(request.url));
   if (days === undefined) return json(400, { error: 'bad_days', maxDays: MAX_DAYS });
-  const bytes = await bodyWithin(request, SHARE_MAX_BYTES);
-  if (!bytes) return json(413, { error: 'too_large', maxBytes: SHARE_MAX_BYTES });
+  const bytes = await bodyWithin(request, limits.maxBytes);
+  if (!bytes) return json(413, { error: 'too_large', maxBytes: limits.maxBytes });
   if (bytes.length < SHARE_MIN_BYTES) return json(400, { error: 'bad_request' });
   let id = existing?.id ?? randomToken(16);
   // `mesa share remove <id>` would read a leading dash as a flag.
@@ -141,6 +142,7 @@ async function upload(
       expiresAt,
     },
     now,
+    limits,
   );
   if (refused) return refusedAnswer(refused, now);
   return existing
@@ -174,13 +176,14 @@ async function route(
   path: string,
   env: Env,
   deps: SharesDeps | undefined,
+  limits: ShareLimits,
 ): Promise<Response> {
   const [, , id, extra] = path.split('/');
   const { method } = request;
   const off = env.SHARING === 'off';
   if (id === undefined && method === 'POST') {
     if (off) return json(503, { error: 'sharing_off' });
-    return deps ? upload(request, env, deps) : json(503, { error: 'not_configured' });
+    return deps ? upload(request, env, deps, limits) : json(503, { error: 'not_configured' });
   }
   const token = bearer(request);
   if (id === undefined && method === 'GET') {
@@ -196,7 +199,7 @@ async function route(
   if (!deps) return json(503, { error: 'not_configured' });
   if (method === 'GET') return view(request, id as string, deps);
   if (!token) return json(401, { error: 'unauthorized' });
-  if (method === 'PUT') return upload(request, env, deps, { id: id as string, token });
+  if (method === 'PUT') return upload(request, env, deps, limits, { id: id as string, token });
   const now = deps.now().getTime();
   if (!(await deps.views(networkOf(callerKey(request)))))
     return tooMany('rate_limited', now + 60_000, now);
@@ -215,8 +218,9 @@ export async function sharesRoute(
   path: string,
   env: Env,
   deps: SharesDeps | undefined,
+  limits: ShareLimits,
 ): Promise<Response> {
-  const answer = await route(request, path, env, deps).catch(() =>
+  const answer = await route(request, path, env, deps, limits).catch(() =>
     json(500, { error: 'store_failed' }),
   );
   if (request.method === 'GET') letViewerRead(answer, request, env);

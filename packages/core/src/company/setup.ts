@@ -1,7 +1,8 @@
 import type { LibraryHost } from '../library/library.js';
+import type { SourceId } from '../sources/sources.js';
 
 /** The parts of a Company setup (CONTEXT.md). */
-export type CompanyPartId = 'rules' | 'sharing' | 'sign-in' | 'record' | 'library';
+export type CompanyPartId = 'rules' | 'sharing' | 'sign-in' | 'record' | 'library' | 'server';
 
 /** A step of the guide: the name, a part, the look over, and each message sent. */
 export type CompanyStepId = 'company' | CompanyPartId | 'check' | 'macs' | 'people';
@@ -68,6 +69,17 @@ export type CompanySetup = {
   untested: string[];
 };
 
+/** A company's own Broker (CONTEXT.md), by which of its parts are set up. */
+export type CompanyServer = {
+  /** The ticket tools people can connect there. */
+  sources: { id: SourceId; label: string }[];
+  /** The largest share it takes; none without shared sessions. */
+  shareMaxBytes: number | null;
+  phone: boolean;
+  notifications: boolean;
+  feedback: boolean;
+};
+
 /** What a try of one part found. */
 export type CompanyCheck = {
   part: CompanyPartId;
@@ -78,6 +90,7 @@ export type CompanyCheck = {
   /** Only whether a library's changes need a second person; none when Mesa could not see it. */
   asksApproval?: boolean | null;
   rulesPage?: string | null;
+  server?: CompanyServer;
 };
 
 /** What a person of the company is told. */

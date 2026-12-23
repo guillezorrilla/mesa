@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 
 use super::link::{At, is_id};
 use super::place::{Placed, To, with_file};
-use super::seal::SEALED_MAX;
 use crate::cli::output::Failure;
 use crate::shared::http::{Binary, binary};
 use crate::shared::schema::{S, obj, parse};
+use crate::sources::about::SHARE_MOST;
 
 const SECONDS: u64 = 60;
 const OTHERWISE: &str = "seal it into a file with --out <file>";
@@ -31,7 +31,7 @@ fn call(
     let bearer = owner.map(|token| format!("Bearer {token}"));
     let mut headers = vec![("content-type", "application/octet-stream")];
     headers.extend(bearer.as_deref().map(|b| ("authorization", b)));
-    let answer = binary(method, &url, &headers, upload, SEALED_MAX, SECONDS).ok_or_else(|| {
+    let answer = binary(method, &url, &headers, upload, SHARE_MOST, SECONDS).ok_or_else(|| {
         let message =
             format!("cannot reach the share store at {store}: check the network and try again");
         let details = json!({"reason": "unreachable"});

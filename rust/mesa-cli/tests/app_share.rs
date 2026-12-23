@@ -430,3 +430,43 @@ fn a_shares_id_that_starts_with_a_dash_is_no_option() {
     let message = said["error"]["message"].as_str().unwrap();
     assert!(message.contains("Unknown option"), "{said}");
 }
+
+#[test]
+fn a_company_s_own_store_takes_a_larger_share_when_it_says_so() {
+    let live = Live::new();
+    conversation(&live);
+    let store = Store::new(&live);
+    // Digits that no compression makes small.
+    let mut n: u64 = 7;
+    let mut digits = |_| {
+        n = n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(11);
+        format!("{:08} ", (n >> 33) % 100_000_000)
+    };
+    // One message is cut when it is long, so there are many.
+    let turns: Vec<String> = (0..100)
+        .map(|_| (0..1_700).map(&mut digits).collect())
+        .collect();
+    let lines = turns.iter().map(|text| {
+        let line = json!({"type": "user", "timestamp": "2026-01-01T10:02:00.000Z",
+            "message": {"role": "user", "content": text}});
+        format!("{line}\n")
+    });
+    let folder = live.home.join(".claude/projects/-lantern");
+    let file = std::fs::read_dir(folder).unwrap().next().unwrap().unwrap();
+    let said = std::fs::read_to_string(file.path()).unwrap();
+    std::fs::write(file.path(), said + &lines.collect::<String>()).unwrap();
+
+    for most in [None, Some(500_000)] {
+        store.state.lock().unwrap().most = most;
+        let said = live.said(&["share", ID, "--yes", "--json"], "", &store.env());
+        assert_eq!(said["error"]["details"]["maxBytes"], 500_000, "{said}");
+    }
+    store.state.lock().unwrap().most = Some(1_400_000);
+    let made = store.shared(&live, &[]);
+    let bytes = made["bytes"].as_u64().unwrap();
+    assert!((500_001..=1_400_000).contains(&bytes), "{bytes}");
+    // Whoever gets the link reads all of it.
+    let url = made["url"].as_str().unwrap();
+    let read = live.json(&["share", "read", url, "--json"], &store.env());
+    assert!(read["data"].to_string().contains(turns[99][..80].trim()));
+}

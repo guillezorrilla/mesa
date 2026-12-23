@@ -44,7 +44,7 @@ Before the live run: `apps/broker/src/broker.test.ts` covers the exchange, the r
 
 ## Consequences
 
-- Mesa depends on a service its owner runs. If the broker is down, connecting and refreshing fail, while an unexpired access token keeps working. If it moves or stops, connections need reconnecting (to a self-hosted broker, through `MESA_BROKER_URL`).
+- Mesa depends on a service its owner runs. If the broker is down, connecting and refreshing fail, while an unexpired access token keeps working. If it moves or stops, connections need reconnecting (to a self-hosted broker, through `MESA_BROKER_URL`, or a company's `broker.url`).
 - Anyone holding the client secret could impersonate Mesa's vendor apps, so it lives only in the Worker's secrets, never in this repository.
 - A new source (ClickUp perhaps later) is a row in `providers.ts`, a row in core's `SOURCES` table (how its API names the account and the sites), and its vendor app registered with the broker's callback.
 - Keychain values must be printable ASCII (`security -w` prints any other value as hex), so the connection is written as JSON with non-ASCII characters escaped.
@@ -80,3 +80,27 @@ The hosted broker also answers at `https://broker.mesaai.dev`. The `workers.dev`
 `redirect_uri` was made from the address the app asked at, so an app at a new address would have failed at every vendor that did not know it. It is now `<SOURCE>_CALLBACK` in `wrangler.toml` where that is set, for the authorize URL and the code's exchange alike, whichever address was asked. All five start at the old address. An app moves without waiting for a vendor, and a vendor without waiting for an app; two of the five do not say whether they take a second callback. Without the variable it is the address asked, as before. A self-hosted broker takes the `[[routes]]` and the `[vars]` out of `wrangler.toml`, as they name Mesa's own, and puts its own database ids in.
 
 `/privacy` leads to the site's policy, the one text there is. The order of the move, and the callbacks to register, are in [docs/broker.md](../broker.md).
+
+## Amendment, 2026-12-22: a company's own Broker (#1584)
+
+A company can run the Broker in its own Cloudflare account and set its own limits for shares. The code is the same. Its configuration starts from `apps/broker/wrangler.company.toml`, which holds nothing of Mesa's, so `wrangler.toml` no longer has to be edited by anyone else. The limits are variables over the constants of ADR-0041; Mesa's Broker sets none. One that cannot be makes every route answer 500 `bad_limits` with the variable's name and its range.
+
+`GET /about` says that the address is a Broker and which parts are set up: the sources with an app, the largest share, phones, notifications, feedback. It needs no token and names no secret's value. The guide asks it before the address is kept as `broker.url`, and a Mac asks it before a sign-in that the Broker may not have and before it gives up on a share over 500,000 bytes.
+
+### Proposal: phone notifications for a company's Broker. Not built, and not decided
+
+Apple takes a push for Mesa's phone app only with Mesa's key, and that key stays in Mesa's Broker. So a company's Broker would have to ask Mesa's to send it.
+
+1. The phone app asks Mesa's Broker for a **push ticket** and gives its device token. Mesa's Broker sends a code to that phone by push, and the ticket works only once the phone sent the code back. So nobody gets a ticket for a phone that is not theirs.
+2. The phone gives the ticket to the company's Broker, in place of its device token.
+3. For a notice, the company's Broker sends Mesa's the ticket, the kind (`input` or `finished`) and the sealed notice. Mesa's Broker sends the fixed alert with the ciphertext, as it does today.
+
+**What Mesa's Broker would see:** the phone's device token, which ticket is used, the kind, the ciphertext with its size and time, and the network address that asks. **What it would not see:** a session's text, a project's name, the keys, the company's name, or who the person is. The company's Broker would not see the device token.
+
+**Against abuse:** a ticket reaches one phone, can send only the two fixed alerts, stops when the phone unpairs or Apple says that the phone is gone, and ends after 30 days unless the app renews it. A limit for each network address, and at most 200 pushes a day for one ticket.
+
+**Against cost:** Apple charges nothing for a push. Mesa's Broker is on Workers Free, which fails and never bills. All companies together get at most 10,000 pushes a day, a tenth of the plan's requests, and one variable turns the whole of it off. Refused requests count against the plan too, so a flood could still use up the day, as it can on every open route today; it would cost no money.
+
+**The other ways** are worse: giving a company the key lets it push to every phone with Mesa and cannot be taken back from one company alone, and a phone app of the company's own needs its own Apple account, build and release.
+
+**Recommendation:** build it as its own issue once a company runs its own Broker and asks for it. It needs a release of the phone app. Until then the guide, the page people read and docs/broker.md say that notifications do not arrive.

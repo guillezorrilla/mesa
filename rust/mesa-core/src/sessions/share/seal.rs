@@ -10,7 +10,8 @@ use crate::cli::output::Failure;
 use crate::shared::base64url;
 use crate::shared::random::bytes as random;
 
-/// The most bytes a sealed share may have; apps/broker/src/shares-limits.ts keeps the same.
+/// The most bytes a sealed share may have, but at a Broker that says it takes more
+/// (`Place::most`); apps/broker/src/shares-limits.ts keeps the same.
 pub(crate) const SEALED_MAX: usize = 500_000;
 /// Where a reader stops unpacking.
 pub(crate) const UNPACKED_MAX: usize = 20_000_000;

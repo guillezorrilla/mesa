@@ -69,6 +69,7 @@ export type {
   CompanyPartId,
   CompanyProduct,
   CompanyScreen,
+  CompanyServer,
   CompanySetup,
   CompanyStep,
   CompanyStepId,

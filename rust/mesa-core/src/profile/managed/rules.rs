@@ -8,7 +8,7 @@ use super::{Managed, current};
 use crate::cli::output::Failure;
 
 /// The code of an act the company's rules forbid.
-pub(super) const BLOCKED: &str = "managed_blocked";
+pub(crate) const BLOCKED: &str = "managed_blocked";
 
 /// Refuses an act the company's rules forbid, said as `what` with the `key` that forbids it. Every
 /// `managed_blocked` there is comes from here, so a record of refusals is kept from here; what the

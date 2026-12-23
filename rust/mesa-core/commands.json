@@ -5666,7 +5666,7 @@
     },
     {
       "name": "company parts",
-      "summary": "Pick what to set up for the company: rules, sharing, sign-in, record, library; with none named, list them",
+      "summary": "Pick what to set up for the company: rules, sharing, sign-in, record, library, server; with none named, list them",
       "args": [
         "parts..."
       ],
@@ -5698,7 +5698,7 @@
     },
     {
       "name": "company check",
-      "summary": "Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record or the library; nothing here changes",
+      "summary": "Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record, the library or your own server; nothing here changes",
       "args": [
         "part"
       ],
@@ -5746,7 +5746,7 @@
     },
     {
       "name": "company later",
-      "summary": "Answer \"not now\" for one part, which leaves it out; what was filled in is kept",
+      "summary": "Answer \"not now\" for one part, which leaves it out, or Mesa's own for server; what was filled in is kept",
       "args": [
         "part"
       ],

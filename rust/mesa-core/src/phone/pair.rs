@@ -65,7 +65,13 @@ pub(crate) fn plain_url(url: &str) -> bool {
 /// Refuses the phone at `broker` when the company turned the phone off or has another Broker.
 pub(crate) fn allowed(broker: &str) -> Result<(), Failure> {
     rules::on("phone.pairing")?;
-    rules::broker(broker)
+    rules::broker(broker).map_err(|failure| match failure.code == rules::BLOCKED {
+        true => Failure {
+            message: "Your company uses another Mesa server now: pair your phone again".into(),
+            ..failure
+        },
+        false => failure,
+    })
 }
 
 /// `pairingClient`'s `call`: JSON both ways, the token as a Bearer. `None` for a broker address

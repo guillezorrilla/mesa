@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::bucket::{Bucket, MAX_DAYS};
 use super::company;
 use super::link::{Address, At};
+use super::seal::SEALED_MAX;
 use super::sigv4::Keys;
 use super::store;
 use crate::cli::dispatch::Call;
@@ -100,6 +101,19 @@ impl Place {
 
     pub(super) fn is_own(&self) -> bool {
         matches!(self, Place::Own(..))
+    }
+
+    /// The most bytes a sealed share may have here: a company's own Broker says it itself.
+    pub(super) fn most(&self) -> usize {
+        let Place::Mesa(store) = self else {
+            return SEALED_MAX;
+        };
+        if crate::sources::fetch::is_mesas(store) {
+            return SEALED_MAX;
+        }
+        let about = crate::sources::about::look(store).ok();
+        let most = about.and_then(|about| about["shareMaxBytes"].as_u64());
+        most.map_or(SEALED_MAX, |n| n as usize)
     }
 
     /// What this Mac keeps of a share here, over what every share has.

@@ -102,6 +102,20 @@ fn sets(managed: &Managed, company: &str) -> Vec<String> {
     if managed.sets("library.invitation") {
         said.push(format!("You get {company}'s shared skills and bots"));
     }
+    if managed.sets("broker.url") {
+        let phone = managed.only("phone.pairing") != false;
+        let (notices, pair) = match phone {
+            true => (
+                ", so phone notifications do not arrive yet",
+                "pair your phone and ",
+            ),
+            false => ("", ""),
+        };
+        said.push(format!("Mesa uses {company}'s own server{notices}"));
+        said.push(format!(
+            "If you used Mesa before, {pair}connect your ticket tools again"
+        ));
+    }
     let off = rules::turned_off_in(managed);
     if !off.is_empty() {
         said.push(format!("Turned off: {}", listed(&off)));

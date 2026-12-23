@@ -93,6 +93,8 @@ pub struct State {
     pub heard: Vec<(String, Vec<u8>)>,
     /// What every request is answered while set.
     pub refuses: Option<(u16, Value)>,
+    /// The largest share it says it takes at `/about`, as a company's own Broker does.
+    pub most: Option<usize>,
 }
 
 pub const EXPIRES: &str = "2099-01-08T00:00:00.000Z";
@@ -104,6 +106,11 @@ fn answer(request: Request, state: &Mutex<State>) -> Option<Answer> {
     let mut words = line.split(' ');
     let (method, path) = (words.next()?, words.next()?);
     // Behind MESA_TEST_BASE_URL the store's host comes first.
+    if path.ends_with("/about") {
+        let most = state.lock().unwrap().most;
+        let about = json!({"broker": "mesa", "sources": [], "shareMaxBytes": most});
+        return Some((200, String::new(), about.to_string().into_bytes()));
+    }
     let path = &path[path.find("/shares")?..];
     let id = path.split(['/', '?']).nth(2).unwrap_or_default().to_owned();
     let mut state = state.lock().unwrap();

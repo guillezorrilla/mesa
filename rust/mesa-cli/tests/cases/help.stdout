@@ -360,12 +360,12 @@ Commands:
   audit key                                  Keep the token of your company's audit log server, or the access key and secret of its bucket, in the Keychain; asked for, or piped in
   audit verify <folder>                      Check collected audit log files by each line's number and hash: names the first line that was changed, removed or put in, and exits 1 when there is one
   company                                    Show the setup of Mesa for a company: its parts, what is filled in, and what comes next; for whoever looks after Mesa there
-  company parts [parts...]                   Pick what to set up for the company: rules, sharing, sign-in, record, library; with none named, list them
+  company parts [parts...]                   Pick what to set up for the company: rules, sharing, sign-in, record, library, server; with none named, list them
   company set <part>                         Fill in one part: its answers as JSON on stdin, by their managed key; "ask": true makes agents ask before they act
-  company check <part>                       Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record or the library; nothing here changes
+  company check <part>                       Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record, the library or your own server; nothing here changes
   company preview                            Show what the company's people will see on their Mac; no rule of it is in force
   company file                               Save the configuration profile that device management takes, read back and checked, readable by you alone
-  company later <part>                       Answer "not now" for one part, which leaves it out; what was filled in is kept
+  company later <part>                       Answer "not now" for one part, which leaves it out, or Mesa's own for server; what was filled in is kept
   company checked                            Say that you looked over what your people will read; a later change has to be looked over again
   company message <to>                       Print the message to send: to whoever looks after your Macs, with the file, or to your people, with the link
   company sent <to>                          Mark the message to macs or people as sent; Mesa sends nothing itself

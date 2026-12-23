@@ -1,3 +1,4 @@
+import { about } from './about.js';
 import { feedback } from './feedback.js';
 import { type InstallsDeps, installsRoute } from './installs.js';
 import { callerKey, type Limit, unlimited } from './limit.js';
@@ -6,6 +7,7 @@ import { type PairingsDeps, pairingsRoute } from './pairings.js';
 import { PROVIDERS, type Provider } from './providers.js';
 import { json } from './respond.js';
 import { letViewerRead, type SharesDeps, SITE, sharesRoute } from './shares.js';
+import { shareLimits } from './shares-limits.js';
 
 /** The Worker's secrets and variables. */
 export type Env = Record<string, string | undefined>;
@@ -37,7 +39,7 @@ function grant(body: unknown): Record<string, string> | undefined {
  * It never logs a request or response body. It also serves the terms, sends to the site's privacy policy, opens
  * an issue from a person's feedback (ADR-0025), `limit` deciding whether a caller may send more,
  * counts anonymous installs (ADR-0026), routes each Pairing's requests to its Durable Object, and
- * keeps sealed shares (ADR-0041).
+ * keeps sealed shares (ADR-0041). One whose own limits do not read does nothing but say so.
  */
 export async function handle(
   request: Request,
@@ -49,10 +51,14 @@ export async function handle(
   shares?: SharesDeps,
 ): Promise<Response> {
   const url = new URL(request.url);
+  const limits = shareLimits(env);
+  if (typeof limits === 'string') return json(500, { error: 'bad_limits', message: limits });
+  if (url.pathname === '/about' && request.method === 'GET')
+    return json(200, about(env, { shares: !!shares, pairings: !!pairings }, limits));
   if (url.pathname === '/pairings' || url.pathname.startsWith('/pairings/'))
     return pairingsRoute(request, url.pathname, pairings);
   if (url.pathname === '/shares' || url.pathname.startsWith('/shares/'))
-    return sharesRoute(request, url.pathname, env, shares);
+    return sharesRoute(request, url.pathname, env, shares, limits);
   if (url.pathname === '/installs' || url.pathname.startsWith('/installs/')) {
     const [status, body] = await installsRoute(request, url.pathname, installs);
     return json(status, body);

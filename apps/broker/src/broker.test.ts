@@ -7,7 +7,13 @@ import type { Limit } from './limit.js';
 import { paired } from './pairing-harness.js';
 import type { SharesDeps } from './shares.js';
 import { d1Shares } from './shares-d1.js';
-import { ADDRESS_DAY, EVERYONE_DAY, HELD_MAX_CHARS, SHARE_MAX_BYTES } from './shares-limits.js';
+import {
+  ADDRESS_DAY,
+  EVERYONE_DAY,
+  HELD_MAX_CHARS,
+  SHARE_MAX_BYTES,
+  shareLimits,
+} from './shares-limits.js';
 
 const ENV: Env = {
   ATLASSIAN_CLIENT_ID: 'client-1',
@@ -1133,4 +1139,91 @@ test('no console call is made while a share is kept, read and removed', async ()
   await send('GET', `/shares/${id}`);
   await send('DELETE', `/shares/${id}`, { token });
   for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+});
+
+test('without limits of its own a broker has those of today, written out here', async () => {
+  expect(shareLimits({})).toEqual({
+    maxBytes: 500_000,
+    address: { uploads: 20, chars: 10_000_000 },
+    everyone: { uploads: 1000, chars: 40_000_000 },
+    heldChars: 400_000_000,
+  });
+});
+
+test("a broker's own limits hold, larger or smaller", async () => {
+  const large = await sharesBroker({ SHARE_MAX_KB: '1400' });
+  expect((await large.create(sealed(1_400_000))).status).toBe(201);
+  const over = await large.create(sealed(1_400_001));
+  expect([over.status, await over.answer.json()]).toEqual([
+    413,
+    { error: 'too_large', maxBytes: 1_400_000 },
+  ]);
+  const few = await sharesBroker({
+    SHARE_ADDRESS_DAY_UPLOADS: '1',
+    SHARE_EVERYONE_DAY_UPLOADS: '2',
+  });
+  expect((await few.create()).status).toBe(201);
+  expect(await few.create()).toMatchObject({ status: 429, scope: 'address' });
+  expect((await few.create(sealed(), '/shares', '198.51.100.9')).status).toBe(201);
+  expect(await few.create(sealed(), '/shares', '198.51.100.10')).toMatchObject({
+    status: 429,
+    scope: 'everyone',
+  });
+  const mb = sealed(750_000);
+  const sizes = { SHARE_MAX_KB: '750' };
+  for (const [name, said] of [
+    ['SHARE_ADDRESS_DAY_MB', { error: 'daily_limit', scope: 'address' }],
+    ['SHARE_EVERYONE_DAY_MB', { error: 'daily_limit', scope: 'everyone' }],
+    ['SHARE_HELD_MB', { error: 'store_full' }],
+  ] as const) {
+    const { create } = await sharesBroker({ ...sizes, [name]: '1' });
+    expect((await create(mb)).status).toBe(201);
+    expect(await create()).toMatchObject({ status: 429, ...said });
+  }
+});
+
+test.each([
+  ['SHARE_MAX_KB', '1401', 1400],
+  ['SHARE_HELD_MB', '9001', 9000],
+  ['SHARE_ADDRESS_DAY_UPLOADS', '0', 1_000_000],
+  ['SHARE_ADDRESS_DAY_MB', 'ten', 9000],
+  ['SHARE_EVERYONE_DAY_UPLOADS', '', 1_000_000],
+  ['SHARE_EVERYONE_DAY_MB', '1.5', 9000],
+])('a broker with %s = "%s" does nothing but say so', async (name, value, most) => {
+  const { send, db } = await sharesBroker({ [name]: value });
+  const message = `${name} must be a whole number from 1 to ${most}`;
+  for (const [method, path] of [
+    ['GET', '/about'],
+    ['POST', '/shares'],
+    ['GET', '/authorize/github?state=n1.49152'],
+  ] as const) {
+    const answer = await send(method, path);
+    expect([answer.status, await answer.json()]).toEqual([500, { error: 'bad_limits', message }]);
+  }
+  expect(db.prepare('SELECT COUNT(*) AS n FROM shares').get().n).toBe(0);
+});
+
+test('a broker says which of its parts are set up, and no value of a secret', async () => {
+  const bare = await handle(new Request(`${BROKER}/about`), {}, vendor().upstream);
+  expect(await bare.json()).toEqual({
+    broker: 'mesa',
+    sources: [],
+    shareMaxBytes: null,
+    phone: false,
+    notifications: false,
+    feedback: false,
+  });
+  const { send } = await sharesBroker({
+    SHARE_MAX_KB: '700',
+    GITHUB_CLIENT_ID: 'github-client',
+    GITHUB_CLIENT_SECRET: 'github-secret',
+    // Half set up is not set up.
+    LINEAR_CLIENT_ID: 'linear-client',
+  });
+  const answer = await send('GET', '/about');
+  const said = await answer.text();
+  expect(JSON.parse(said)).toMatchObject({ sources: ['github'], shareMaxBytes: 700_000 });
+  expect(said).not.toMatch(/github-(client|secret)/);
+  const off = await send('GET', '/about', { env: { SHARING: 'off' } });
+  expect(await off.json()).toMatchObject({ shareMaxBytes: null });
 });

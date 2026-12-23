@@ -6,6 +6,8 @@ use serde_json::{Map, Value, json};
 use super::parts::{Part, wrong};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::sessions::share::bucket::is_endpoint;
+use crate::sources::{about, fetch::is_mesas};
 
 /// The bucket this profile shares to, which the company's people will too.
 pub(super) fn own_bucket(call: &Call) -> Result<Value, Failure> {
@@ -87,4 +89,36 @@ pub(super) fn record(given: &Map<String, Value>) -> Result<(), Failure> {
         true => Ok(()),
         false => wrong("audit.sink", "Say where the record goes."),
     }
+}
+
+/// A server of the company's own, which is asked before its address is kept.
+pub(super) fn server(given: &mut Map<String, Value>) -> Result<(), Failure> {
+    let typed = given.get("broker.url").and_then(Value::as_str);
+    let host = typed.unwrap_or_default().trim_end_matches('/');
+    let host = host.to_lowercase();
+    let url = match host.contains("://") {
+        true => host,
+        false => format!("https://{host}"),
+    };
+    if !is_endpoint(&url) {
+        let why = "Type the address alone, such as https://mesa-broker.larkfield.workers.dev.";
+        return Err(wrong(Part::Server, "broker.url", why));
+    }
+    if is_mesas(&url) {
+        let why = "This is Mesa's own server. Pick Mesa's instead.";
+        return Err(wrong(Part::Server, "broker.url", why));
+    }
+    asked(&url)?;
+    given.insert("broker.url".into(), json!(url));
+    Ok(())
+}
+
+/// What the server at `url` says of itself.
+pub(super) fn asked(url: &str) -> Result<Value, Failure> {
+    about::look(url).map_err(|failure| {
+        let mut details = failure.details.clone().unwrap_or_default();
+        details["part"] = json!(Part::Server.id());
+        details["field"] = json!("broker.url");
+        failure.with(details)
+    })
 }

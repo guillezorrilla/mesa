@@ -15,13 +15,15 @@ fn file() -> PathBuf {
     Path::new(&crate::profile::context::home()).join(".mesa/company-welcome.json")
 }
 
-/// What the company can see, as one hash: when that changes a person is told again.
+/// What the company can see and the server it uses, as one hash: when that changes a person is told
+/// again.
 fn fingerprint(managed: &Managed) -> String {
     let what = json!([
         managed.only("org.name"),
         managed.only("audit.sink"),
         managed.only("audit.profiles"),
         managed.only("signIn.required"),
+        managed.only("broker.url"),
     ]);
     crate::audit::sha256(what.to_string().as_bytes())
 }

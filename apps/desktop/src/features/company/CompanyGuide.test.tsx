@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest';
-import { choose, click, failure, fill } from '@/lib/testing';
-import { by, fakeSetup, leaveOut, next, open, refusal, step, text } from './guideFixture';
+import { choose, click, envelope, failure, fill } from '@/lib/testing';
+import { by, fakeSetup, leaveOut, next, notNow, open, refusal, step, text } from './guideFixture';
 
 const state = (id: string) => by(`step-${id}`)?.dataset.state;
 const said = (id: string) => document.getElementById(`company-${id}-said`)?.textContent;
@@ -13,7 +13,7 @@ test('every question is answered, looked over, then sent, and a change starts th
   expect(state('check')).toBe('locked');
   await next();
   expect(JSON.parse(cli.stdin[0] ?? '')).toEqual({ ask: true, guardrail: 'strict' });
-  await leaveOut('library', 'sign-in', 'record');
+  await leaveOut('library', 'sign-in', 'record', 'server');
   expect(step()).toBe('sharing');
   // Nothing is picked for the admin here.
   expect((by('step-next') as HTMLButtonElement).disabled).toBe(true);
@@ -102,6 +102,7 @@ test('a folder that cannot be used says why and can be passed by, then the file 
   await click(by('step-sharing'));
   await click(by('choice-off'));
   await next();
+  await leaveOut('server');
   await click(by('step-record'));
   await next();
   expect(JSON.parse(cli.stdin.at(-1) ?? '')).toEqual({
@@ -132,4 +133,58 @@ test("a record's token goes on stdin alone, and goes nowhere but the try", async
   expect(text()).toContain('The record is on');
   expect(text()).toContain('Whoever can open the folder can change the record.');
   expect(said('audit.sink.url')).toBeUndefined();
+});
+
+test("Mesa's server is picked already, and is an answer", async () => {
+  const cli = fakeSetup();
+  await open(cli);
+  await click(by('step-server'));
+  await next();
+  expect(state('server')).toBe('done');
+  expect(cli.ran('company', 'later')).toEqual([['--json', 'company', 'later', '--', 'server']]);
+  expect(cli.stdin).toEqual([]);
+});
+
+test('a server of its own is asked before it is kept, then says what it has', async () => {
+  let there = false;
+  const cli = fakeSetup();
+  const works = cli.bridge;
+  const bridge: typeof works = async (args, stdin) => {
+    if (args[2] === 'set' && !there)
+      return refusal('Nothing answers there.', { field: 'broker.url' });
+    return args[2] === 'check'
+      ? envelope({
+          part: 'server',
+          passed: true,
+          message: '',
+          server: {
+            sources: [{ id: 'linear', label: 'Linear' }],
+            shareMaxBytes: 1_000_000,
+            phone: true,
+            notifications: false,
+            feedback: false,
+          },
+        })
+      : works(args, stdin);
+  };
+  await open({ ...cli, bridge });
+  await click(by('step-server'));
+  await click(by('choice-own'));
+  expect((by('step-next') as HTMLButtonElement).disabled).toBe(true);
+  await fill('company-broker.url', 'https://broker.larkfield.example');
+  await next();
+  expect(said('broker.url')).toBe('Nothing answers there.');
+  expect(state('server')).toBe('to-do');
+  there = true;
+  await next();
+  expect(JSON.parse(cli.stdin.at(-1) ?? '')).toEqual({
+    'broker.url': 'https://broker.larkfield.example',
+  });
+  expect(text()).toContain('Your server works');
+  expect(by('company-server')?.textContent).toBe(
+    'Shared sessionsUp to 1000 KB eachTicket toolsLinearThe phoneSet up',
+  );
+  expect(text()).toContain('Pair the phone again.');
+  await notNow();
+  expect(text()).toContain('Whose server should Mesa use?');
 });

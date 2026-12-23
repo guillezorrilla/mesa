@@ -45,7 +45,13 @@ fn share(call: &Call) -> Result<ExitCode, ExitCode> {
     let file = crate::shared::state::absolute(out).map_err(refuse)?;
     let key = Key::new().map_err(refuse)?;
     let audience = Audience::chosen(call.values.value("audience")).map_err(refuse)?;
-    let sealed = sealed(call, id, (&key, &audience), &parts(call).map_err(refuse)?)?;
+    let sealed = sealed(
+        call,
+        id,
+        (&key, &audience),
+        &parts(call).map_err(refuse)?,
+        None,
+    )?;
     match crate::shared::state::create_atomic(Path::new(&file), &sealed.bytes, 0o600) {
         Some(true) => {}
         Some(false) => {

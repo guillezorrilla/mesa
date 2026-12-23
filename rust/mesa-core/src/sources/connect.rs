@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sources::connection;
-use crate::sources::fetch::{Got, Sources, broker, broker_token};
+use crate::sources::fetch::{Got, Sources, broker, broker_token, is_mesas, not_there};
 
 const PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><title>Mesa</title><p>Signed in. You can close this tab and return to Mesa.</p>";
 
@@ -26,6 +26,16 @@ fn param(query: &str, name: &str) -> Option<String> {
 fn connect(src: &Sources, source: &str) -> Got<()> {
     if let Err(refused) = crate::profile::managed::rules::source(source) {
         return Some(Err(refused));
+    }
+    // A company's own Broker may leave a source out, which its sign-in page would say to nobody.
+    let own = Some(broker()).filter(|broker| !is_mesas(broker));
+    let about = own.and_then(|broker| crate::sources::about::look(&broker).ok());
+    let has = |about: &Value| {
+        let named = about["sources"].as_array().into_iter().flatten();
+        named.into_iter().any(|named| named["id"] == source)
+    };
+    if about.is_some_and(|about| !has(&about)) {
+        return Some(Err(not_there(source)));
     }
     let label = connection::label(source);
     let usage = |m: String| Some(Err(Failure::new("usage", m)));

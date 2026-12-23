@@ -10,6 +10,7 @@ import { MacsStep } from './steps/MacsStep';
 import { PeopleStep } from './steps/PeopleStep';
 import { RecordStep } from './steps/RecordStep';
 import { RulesStep } from './steps/RulesStep';
+import { ServerStep } from './steps/ServerStep';
 import { SharingStep } from './steps/SharingStep';
 import { SignInStep } from './steps/SignInStep';
 import { type CompanyGuide, useCompanyGuide } from './useCompanyGuide';
@@ -86,5 +87,7 @@ function Step(props: Omit<Props, 'team'> & { guide: CompanyGuide; setup: Company
       return <SignInStep guide={guide} part={part} />;
     case 'record':
       return <RecordStep guide={guide} part={part} />;
+    case 'server':
+      return <ServerStep guide={guide} part={part} />;
   }
 }

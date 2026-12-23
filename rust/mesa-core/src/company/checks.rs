@@ -39,7 +39,35 @@ pub(super) fn tried(call: &Call, draft: &Draft, part: Part) -> Result<(Value, St
             (json!({"to": to}), text)
         }
         Part::Library => library(call, managed.only("library.invitation"))?,
+        Part::Server => {
+            let url = managed.only("broker.url").as_str().unwrap_or_default();
+            let about = super::right::asked(url)?;
+            let text = server(&about);
+            (json!({"server": about}), text)
+        }
     })
+}
+
+/// Which parts of the company's own server are set up.
+fn server(about: &Value) -> String {
+    let sources = about["sources"].as_array().into_iter().flatten();
+    let names: Vec<&str> = sources.filter_map(|s| s["label"].as_str()).collect();
+    let tools = match names.is_empty() {
+        true => "none yet".to_owned(),
+        false => super::told::listed(&names),
+    };
+    let shares = match about["shareMaxBytes"].as_u64() {
+        Some(most) => format!("up to {} KB each", most / 1000),
+        None => "not set up".into(),
+    };
+    let phone = match (about["phone"] == true, about["notifications"] == true) {
+        (false, _) => "not set up",
+        (_, true) => "works",
+        _ => "works, but its notifications do not arrive",
+    };
+    format!(
+        "It works. This is a Mesa server.\n  Shared sessions: {shares}\n  Ticket tools: {tools}\n  The phone: {phone}"
+    )
 }
 
 fn library(call: &Call, link: &Value) -> Result<(Value, String), Failure> {
