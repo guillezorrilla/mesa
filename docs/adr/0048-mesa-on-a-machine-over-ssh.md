@@ -18,6 +18,14 @@ The owner wants sessions that go on day and night, whatever the Mac does. The ap
 
 How secrets are kept on Linux, the systemd units, the retry rule, events over SSH, the setting in a release app and the vault's copy on the Mac are proposed in the spike and decided in the issues that build them.
 
+## How the connection works (#1604, 2026-12-23)
+
+- **One connection per window.** The app keeps one `mesa serve` on the machine it shows, started by `mesa --machine <name> serve`, which becomes the one SSH command core writes. That command asks nothing and forwards nothing. An alias is letters, digits, `.`, `_` and `-`, and never starts with `-`.
+- **The retry rule.** A lost connection is tried again after 1, 2 and 5 s, then every 15 s, and at once when the Mac wakes, its network changes or the person presses Connect.
+- **What is sent again.** A call the machine handed back unrun goes again on the new connection. One that was sent and lost may have run: it fails with `machine_lost` and is not repeated. While the machine is away a call fails with `machine_away`.
+- **`mesa serve` carries more**, as a machine's caller has only that stream: `{"id","args","ask":true}` asks for a call's stdin when the command reads it, `{"id","args","follow":true}` streams a chat, and `{"id","events":true}` writes `{"event":"sessions"}` when a session changes.
+- **The hidden page.** WebKit suspends a page about 4 minutes after its window is hidden, on a Mac with no machine too: its timers stop, and it answers again when the window shows. The app now asks for `backgroundThrottling: "throttle"`, which slows a hidden page instead. macOS 14 and newer have it; on an older one the page still sleeps.
+
 ## Consequences
 
 - Work goes on with the Mac asleep: a 10 minute session finished on the VM, and the row in the app was right 7 s after the wake.
@@ -25,7 +33,7 @@ How secrets are kept on Linux, the systemd units, the retry rule, events over SS
 - A person who can sign in to the machine as its user has everything on it: the vault, the agents' sign-ins and Mesa's secrets.
 - What the app shows can be old when the network is away, so it has to say when it is not connected.
 - Company rules, the Company sign-in and the company's copy of the Audit log do not cover work on a machine.
-- Twice the app's page stopped answering, with its window hidden, after the machine had been away. The cause is open, and the issue that builds the connection has to find it.
+- Twice in the spike the app's page stopped answering, with its window hidden, after the machine had been away. The machine had no part in it: see "The hidden page" below.
 - The app must stop saying "this Mac" about a machine, and features that open something on the Mac (an editor, Finder, a browser on a local port) need their own answer.
 
 ## Evidence

@@ -51,6 +51,7 @@
 | hooks | What an agent's hooks run (`mesa hook`), the hook files Mesa installs, and the event log they write. |
 | impact | Impact: what sessions achieved, from their records and receipts. |
 | logs | Logs: local servers' logs, and Cloud Logs through gcloud (queries, errors, incidents, asks, deploys, volume). |
+| machines | Machines: Mesa on another computer over SSH, its list, its test and `mesa --machine` (ADR-0048). |
 | notifications | The Inbox: its items, delivery and Doctor's findings. |
 | phone | The phone: pairing, the sealed protocol, the mailbox, pushes and `mesa phone serve`'s answers. |
 | pr_events | PR events forwarded into the sessions on their branches. |

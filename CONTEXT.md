@@ -171,8 +171,12 @@ The unix socket the Command server also answers on while it serves, `~/.mesa/<pr
 
 ## Machine
 
-A Linux computer that runs all of Mesa, with its own profile, vault, tmux server and agent sign-ins, and that the Mac app drives over SSH (ADR-0048). It is named by an alias in the person's SSH config, and Mesa holds neither its address nor a key. Commands go to its `mesa serve`, and a terminal through `ssh -tt`. A Managed config on the Mac does not apply on it. The `mesa` for Linux keeps secrets in `~/.mesa/secrets/` where a Mac has the Keychain, and its services are systemd units where a Mac has LaunchAgents, so what other entries say of the Keychain and LaunchAgents holds for these on a machine (ADR-0049). The app does not reach a machine yet: `docs/spikes/mesa-on-a-vm.md` has what was measured. In other entries "this machine" and "the machine" are the computer Mesa itself runs on, and a process called the Mac's, such as the Phone listener, runs on the machine when Mesa does.
+A Linux computer that runs all of Mesa, with its own profile, vault, tmux server and agent sign-ins, and that the Mac app drives over SSH (ADR-0048). It is named by an alias in the person's SSH config, and Mesa holds neither its address nor a key. Commands go to its `mesa serve`, and a terminal through `ssh -tt`. A Managed config on the Mac does not apply on it. The `mesa` for Linux keeps secrets in `~/.mesa/secrets/` where a Mac has the Keychain, and its services are systemd units where a Mac has LaunchAgents, so what other entries say of the Keychain and LaunchAgents holds for these on a machine (ADR-0049). `mesa machines add|list|test|remove` keep the list on the Mac, in `~/.mesa/.machines.json`: a name, the alias and the profile there. `mesa --machine <name> <command>` runs a command there, and the app's window shows either this Mac or one machine, its Place. Not: Place (what the window shows), worker. In other entries "this machine" and "the machine" are the computer Mesa itself runs on, and a process called the Mac's, such as the Phone listener, runs on the machine when Mesa does.
 Not: the Mac the app runs on, a worktree, a Phone, a Share.
+
+## Place
+
+What the app's window shows: this Mac, or one Machine, chosen in the menu of the profile button. Never both on one Board. Everything the page asks names its place, so a call for a machine is answered there or fails, and never runs on the Mac. While a machine is not connected, its place keeps what was last read, with the time, and its actions are off.
 
 ## Command card
 
