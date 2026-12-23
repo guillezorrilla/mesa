@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 stage=${1:-all}
-case $stage in all | checks | test | mobile | rust-lint | rust-test | native) ;; *) echo "usage: pnpm verify [checks|test|mobile|rust-lint|rust-test|native] [vitest args]" >&2; exit 2 ;; esac
+case $stage in all | checks | test | mobile | rust-lint | rust-test | rust-mac | native) ;; *) echo "usage: pnpm verify [checks|test|mobile|rust-lint|rust-test|rust-mac|native] [vitest args]" >&2; exit 2 ;; esac
 [ $# -gt 0 ] && shift
 run() { [ "$stage" = all ] || [ "$stage" = "$1" ]; }
 
@@ -38,6 +38,22 @@ if run rust-test; then
   # The app cases (rust/mesa-cli/tests, which need tmux) and each ported crate's recorded cases
   # (tests/cases.rs).
   cargo test --quiet --workspace --no-fail-fast --manifest-path rust/Cargo.toml
+fi
+# The part of rust-test a pull request runs on a Mac: mesa-core's unit tests and the app cases of what
+# depends on macOS. The one list of them, by the parts in ci.yml's MAC_PATHS; to add one, name its file
+# in rust/mesa-cli/tests. Cargo fails on a name that is no test. Not in `all`, whose rust-test has them.
+if [ "$stage" = rust-mac ]; then
+  set -- app_keys app_slack \
+    app_automations app_awake app_phone \
+    app_doctor app_interrupt app_run app_stop app_usage \
+    app_sign_in app_sign_in_lock \
+    app_managed app_managed_agents app_managed_egress app_managed_share \
+    app_about app_installs app_update app_whats_new \
+    app_open app_panel app_ports app_resize app_send app_sessions app_type app_view app_windows
+  echo "rust-mac: mesa-core and $*"
+  # shellcheck disable=SC2046 # a flag a name
+  cargo test --quiet --no-fail-fast --manifest-path rust/Cargo.toml --package mesa-core --package mesa-cli \
+    --lib $(printf -- '--test %s ' "$@")
 fi
 if run native; then
   cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml
