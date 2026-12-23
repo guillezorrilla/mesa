@@ -156,7 +156,7 @@ impl Host {
         let body = body.map(Value::to_string).unwrap_or_default();
         let ran = crate::shared::process::run_input("gh", &args, 30, Some(body.as_bytes()));
         let refusal = |said: &str| {
-            let said = crate::shared::text::untrusted::cut(said, 300);
+            let said = crate::shared::text::untrusted::cut_at_word(said, 300);
             let status = said
                 .split_once("(HTTP ")
                 .and_then(|(_, s)| s.get(..3)?.parse().ok());

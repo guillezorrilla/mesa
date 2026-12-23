@@ -45,36 +45,121 @@ fn an_approval_is_asked_for_only_where_nothing_gets_around_it() {
     assert!(!asks(&two));
 }
 
+fn who(id: &str) -> Value {
+    json!({"account_id": id, "uuid": format!("{{{id}}}"), "display_name": id})
+}
+
+fn at(minute: u32) -> String {
+    format!("2026-12-22T10:{minute:02}:00.123456+00:00")
+}
+
+/// Pull request 4 as twg gives a merged one: it says who merged it and not when.
+fn pull() -> Value {
+    json!({"id": 4, "title": "Add more", "state": "MERGED", "author": who("ada"), "closed_by": who("ada"),
+        "created_on": at(1), "updated_on": at(31),
+        "source": {"commit": {"hash": "bbb"}}, "destination": {"branch": {"name": "main"}},
+        "merge_commit": {"hash": "0123456789ab"},
+        "participants": [{"user": who("cy"), "approved": true}, {"user": who("ada"), "approved": true}, {"user": who("bo"), "approved": false}]})
+}
+
+fn update(minute: u32, hash: &str) -> Value {
+    json!({"pull_request": {"id": 4}, "update": {"date": at(minute), "state": "OPEN", "author": who("ada"), "source": {"commit": {"hash": hash}}}})
+}
+
+fn merged(minute: u32) -> Value {
+    let mut merged = update(minute, "bbb");
+    merged["update"]["state"] = json!("MERGED");
+    merged
+}
+
+fn yes(minute: u32, by: &str) -> Value {
+    json!({"pull_request": {"id": 4}, "approval": {"date": at(minute), "user": who(by)}})
+}
+
+/// Pushed twice, the second time at minute 10, and merged at minute 30, with `more`.
+fn with(more: &[Value]) -> Vec<Value> {
+    let all = [
+        update(1, "aaa"),
+        update(10, "bbb"),
+        update(12, "bbb"),
+        merged(30),
+    ];
+    [&all[..], more].concat()
+}
+
+fn by(pull: &Value, events: &[Value]) -> Vec<String> {
+    let merge = merge(pull, events, |n| n.to_string());
+    merge.unwrap().approvers
+}
+
 #[test]
 fn only_an_approval_of_what_was_merged_counts() {
-    let who = |id: &str| json!({"account_id": id, "uuid": id, "display_name": id});
-    let at = |minute: u32| format!("2026-12-22T10:{minute:02}:00.123456+00:00");
-    let pull = json!({"id": 4, "title": "Add more", "state": "MERGED", "author": who("ada"),
-        "source": {"commit": {"hash": "bbb"}}, "destination": {"branch": {"name": "main"}},
-        "merge_commit": {"hash": "0123456789ab"}, "closed_on": at(30),
-        "participants": [{"user": who("cy"), "approved": true}, {"user": who("ada"), "approved": true}, {"user": who("bo"), "approved": false}]});
-    let update = |minute: u32, hash: &str| json!({"pull_request": {"id": 4}, "update": {"date": at(minute), "author": who("ada"), "source": {"commit": {"hash": hash}}}});
-    let yes = |minute: u32, by: &str| json!({"pull_request": {"id": 4}, "approval": {"date": at(minute), "user": who(by)}});
-    let by = |events: Vec<Value>| merge(&pull, &events, |n| n.to_string()).unwrap().approvers;
-    let pushed = || vec![update(1, "aaa"), update(10, "bbb"), update(12, "bbb")];
-    let with = |more: Value| [pushed(), vec![more]].concat();
-    assert_eq!(by(with(yes(11, "cy"))), ["cy"]);
-    for other in [yes(5, "cy"), yes(40, "cy"), yes(11, "ada"), yes(11, "bo")] {
-        assert!(by(with(other.clone())).is_empty(), "{other}");
+    assert_eq!(by(&pull(), &with(&[yes(11, "cy")])), ["cy"]);
+    // One of the older text, given again after the last commit.
+    assert_eq!(by(&pull(), &with(&[yes(5, "cy"), yes(11, "cy")])), ["cy"]);
+    for (why, more) in [
+        ("before the last commit", vec![yes(5, "cy")]),
+        ("in the second of the last commit", vec![yes(10, "cy")]),
+        ("after the merge", vec![yes(40, "cy")]),
+        ("in the second of the merge", vec![yes(30, "cy")]),
+        (
+            "taken away, and given again after the merge",
+            vec![yes(11, "cy"), yes(40, "cy")],
+        ),
+        ("the author's own", vec![yes(11, "ada")]),
+        ("taken away", vec![yes(11, "bo")]),
+    ] {
+        assert!(by(&pull(), &with(&more)).is_empty(), "{why}");
     }
-    assert!(by(vec![yes(11, "cy")]).is_empty());
-    let many = (0..EVENTS).map(|_| yes(11, "cy")).collect();
-    assert!(by([pushed(), many].concat()).is_empty());
-    // Who pushed the merged text to another's branch does not approve it.
-    let mut pushed_by_cy = pushed();
-    pushed_by_cy[1]["update"]["author"] = who("cy");
-    assert!(by([pushed_by_cy.clone(), vec![yes(11, "cy")]].concat()).is_empty());
-    pushed_by_cy[1]["update"]["author"] = Value::Null;
-    assert!(by([pushed_by_cy, vec![yes(11, "cy")]].concat()).is_empty());
-    let mut elsewhere = pull.clone();
+    let mut elsewhere = pull();
     elsewhere["destination"]["branch"]["name"] = json!("next");
     assert!(merge(&elsewhere, &[], |n| n.to_string()).is_none());
-    let mut short = pull.clone();
+    let mut short = pull();
     short["merge_commit"]["hash"] = json!("");
     assert!(merge(&short, &[], |n| n.to_string()).is_none());
+}
+
+#[test]
+fn nobody_is_named_when_it_is_not_known_when_it_was_merged() {
+    let mut events = with(&[yes(11, "cy")]);
+    events.remove(3);
+    assert!(by(&pull(), &events).is_empty(), "no merge in the log");
+    let mut undated = merged(30);
+    undated["update"]["date"] = json!("yesterday");
+    events.push(undated);
+    assert!(by(&pull(), &events).is_empty(), "a merge without a moment");
+    // A change of its title after the merge says MERGED too, and is not the merge.
+    events.push(merged(50));
+    events.push(yes(40, "cy"));
+    assert!(by(&pull(), &events).is_empty(), "only a later one is dated");
+    assert!(by(&pull(), &with(&[merged(50), yes(40, "cy")])).is_empty());
+    assert_eq!(by(&pull(), &with(&[merged(50), yes(11, "cy")])), ["cy"]);
+}
+
+#[test]
+fn nobody_is_named_when_it_is_not_known_who_pushed_what() {
+    assert!(by(&pull(), &[merged(30), yes(11, "cy")]).is_empty());
+    let many = vec![yes(11, "cy"); EVENTS];
+    assert!(by(&pull(), &with(&many)).is_empty(), "not the whole log");
+    // Who pushed the merged text to another's branch does not approve it.
+    let pushed_by = |who: Value| {
+        let mut events = with(&[yes(11, "cy")]);
+        events[1]["update"]["author"] = who;
+        by(&pull(), &events)
+    };
+    assert_eq!(pushed_by(who("di")), ["cy"]);
+    assert!(pushed_by(who("cy")).is_empty());
+    assert!(pushed_by(Value::Null).is_empty());
+    // Nor when somebody is written with one of their two ids alone.
+    assert!(pushed_by(json!({"uuid": "{cy}", "display_name": "cy"})).is_empty());
+    let mut nobodys = pull();
+    nobodys["author"] = Value::Null;
+    assert!(by(&nobodys, &with(&[yes(11, "cy")])).is_empty());
+    // One that does not read may be another commit after the approval.
+    for (key, to) in [("date", json!(null)), ("source", json!(null))] {
+        let mut unread = update(20, "ccc");
+        unread["update"][key] = to;
+        let more = [yes(11, "cy"), unread, update(21, "bbb")];
+        assert!(by(&pull(), &with(&more)).is_empty(), "{key}");
+    }
 }

@@ -165,6 +165,17 @@ pub fn cut(text: &str, most: usize) -> String {
     clean(text).chars().take(most).collect()
 }
 
+/// `cut`, but at the end of a word, for a sentence of another program that a person reads.
+pub fn cut_at_word(text: &str, most: usize) -> String {
+    let line = clean(text);
+    let kept: String = line.chars().take(most).collect();
+    if line[kept.len()..].is_empty() || line[kept.len()..].starts_with(' ') {
+        return kept;
+    }
+    let whole = kept.rsplit_once(' ').map(|(whole, _)| whole.to_owned());
+    whole.unwrap_or(kept)
+}
+
 /// `short(text, max)`: up to `max` UTF-16 units of `clean(text)`, cut with `...`; a cut through a
 /// surrogate pair drops its half (JS keeps it).
 pub fn short(text: &str, max: usize) -> Option<String> {
@@ -189,6 +200,20 @@ mod tests {
         assert_eq!(short("abcdef", 5).as_deref(), Some("ab..."));
         assert_eq!(short("abc", 3).as_deref(), Some("abc"));
         assert_eq!(short("a\u{1f600}cdef", 5).as_deref(), Some("a..."));
+    }
+
+    #[test]
+    fn a_sentence_is_cut_between_two_words() {
+        for (most, kept) in [
+            (3, "run"),
+            (5, "run"),
+            (8, "run twg"),
+            (9, "run twg"),
+            (40, "run twg setup"),
+        ] {
+            assert_eq!(cut_at_word("run  twg setup", most), kept, "{most}");
+        }
+        assert_eq!(cut_at_word("abcdef", 3), "abc");
     }
 
     #[test]

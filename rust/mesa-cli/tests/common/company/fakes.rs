@@ -69,14 +69,15 @@ fn signs_as_ssh_keygen() {
     std::fs::write(dir.join("signature"), signature).unwrap();
 }
 
-/// twg: each call is a line in `twg-log`; its answer is the file of its first words, and one without is
-/// refused.
+/// twg: each call is a line in `twg-log`; its answer is the file of its first words. One that starts with
+/// `!` is a refusal, and so is one that is not there.
 const TWG: &str = r#"#!/bin/sh
 D='[dir]'
 echo "$*" >> "$D/twg-log"
 case "$1 $2" in 'bitbucket repo'|'bitbucket pull-requests') name="$2-$3" ;; *) name=$1 ;; esac
 [ "$3" = branch-restriction ] && name=rules
 [ -f "$D/$name" ] || { echo "$name: not found" >&2; exit 1; }
+if [ "$(head -c 1 "$D/$name")" = '!' ]; then tail -c +2 "$D/$name" >&2; exit 1; fi
 cat "$D/$name"
 "#;
 
