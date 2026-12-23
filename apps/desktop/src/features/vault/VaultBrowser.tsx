@@ -3,6 +3,7 @@ import { matchesVaultFilter, VAULT_CATEGORIES, VAULT_KINDS } from '@mesa/core/br
 import { FileText, Link2Off, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Muted } from '@/components/Muted';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   NativeSelect,
   NativeSelectOptGroup,
@@ -102,6 +103,7 @@ export function VaultBrowser({
   const [type, setType] = useState('');
   const [draft, setDraft] = useState(initial);
   const [query, setQuery] = useState(initial.trim());
+  const [all, setAll] = useState(false);
   const items = inventory.items;
   const projects = [
     ...new Set(items.flatMap((item) => (item.project ? [item.project] : []))),
@@ -182,6 +184,16 @@ export function VaultBrowser({
             </NativeSelectOptGroup>
           </NativeSelect>
         </div>
+        {query && (
+          <div className="flex items-center gap-2 text-xs">
+            <Checkbox
+              id="vault-search-all"
+              checked={all}
+              onCheckedChange={(checked) => setAll(checked === true)}
+            />
+            <label htmlFor="vault-search-all">Include everything</label>
+          </div>
+        )}
         {(project || type) && !query && (
           <Muted data-testid="vault-shown" size="xs">
             {shown.length} of {inventory.total} shown
@@ -196,6 +208,7 @@ export function VaultBrowser({
               text={query}
               project={project || undefined}
               type={type || undefined}
+              all={all}
               selected={selected}
               onSelect={onSelect}
             />

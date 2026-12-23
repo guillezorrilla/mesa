@@ -79,3 +79,9 @@ Captures were now saving too little. Of the capture runs since #880's bar (2026-
 The same session showed a second cause. A capture read its messages from the last 2 MiB of the transcript file alone (MESSAGE_TAIL), and tool output had grown that file to 23 MiB by its first capture, so the run saw only its last 12 of 60 minutes; the design talk came before them, and the mark then moved past it for good. A capture now reads the whole transcript when the tail starts after its mark, and takes the oldest 100,000 characters of its new messages rather than the newest, leaving the rest for the next capture. Replayed on that hour's conversation with Haiku, the capture returned the Office's design decisions in 6 of 6 runs.
 
 Evidence: `packages/core/src/vault/capture/capture.test.ts`, a transcript past its 2 MiB tail is read whole; `skills/vault-capture/SKILL.md`, The bar; the counts come from the profile's run records (`sessions/runs/*.json`, a capture run's `result` `[]`), read 2026-12-07.
+
+## Amended 2026-12-22: a capture may supersede another session's decision (#1570)
+
+A decision that a session changed, but that another session had saved, stayed in the vault beside the new one, and both read as current. A capture's decision may now name it, `supersedes: <path>`: the earlier note keeps its text and links the new one, and search and context leave it out. The skill asks for it only when the conversation clearly settled the change. The refusals are those of `mesa vault save decision --supersedes`; one that is refused does not fail the capture, since the new decision is still worth keeping: the earlier note stays as it was, and the receipt says why.
+
+Evidence: `rust/mesa-cli/tests/app_vault_supersede.rs`.

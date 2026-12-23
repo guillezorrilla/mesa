@@ -62,16 +62,18 @@ export const vaultCommands = {
     '--',
     path,
   ]),
-  'vault.search': commandWith<{ text: string; project?: string; type?: string }, VaultSearch>(
-    ({ text, project, type }) => [
-      'vault',
-      'search',
-      ...(project ? ['--project', project] : []),
-      ...(type ? ['--type', type] : []),
-      '--',
-      text,
-    ],
-  ),
+  'vault.search': commandWith<
+    { text: string; project?: string; type?: string; all?: boolean },
+    VaultSearch
+  >(({ text, project, type, all }) => [
+    'vault',
+    'search',
+    ...(project ? ['--project', project] : []),
+    ...(type ? ['--type', type] : []),
+    ...(all ? ['--all'] : []),
+    '--',
+    text,
+  ]),
   'vault.status': command<VaultStatus>('vault', 'status'),
   /** Obsidian's vaults and a suggested new folder, for a first vault; needs no profile. */
   'obsidian.vaults': command<VaultChoices>('obsidian', 'vaults'),

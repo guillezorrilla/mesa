@@ -8,13 +8,15 @@ import { KIND_ICONS } from './VaultTree';
 
 /**
  * `mesa vault search` for `text` under the screen's project and type filters: each item with its
- * numbered snippets, newest first after those whose path names every word. One selects its item.
+ * numbered snippets, newest first after those whose path names every word, and how many were left
+ * out unless `all`. One selects its item.
  */
 export function VaultSearchResults(props: {
   looks: number;
   text: string;
   project?: string;
   type?: string;
+  all: boolean;
   selected?: string;
   onSelect: (path: string) => void;
 }) {
@@ -22,6 +24,7 @@ export function VaultSearchResults(props: {
     text: props.text,
     project: props.project,
     type: props.type,
+    all: props.all,
   });
   useVaultRefresh(props.looks, found.busy, found.refresh);
   const data = found.data;
@@ -33,11 +36,15 @@ export function VaultSearchResults(props: {
       ? `No items match ${what}.`
       : `${data.total} ${data.total === 1 ? 'item matches' : 'items match'} ${what}.` +
         (data.truncated ? ` Showing the first ${data.items.length}.` : '');
+  const left = data?.leftOut
+    ? ` ${data.leftOut} left out: history, replaced decisions and weak matches.`
+    : '';
   return (
     <section aria-label="Vault search results" data-testid="vault-results" className="min-w-0 py-1">
       {said && (
         <Muted data-testid="vault-results-said" size="xs" className="px-3 py-2">
           {said}
+          {left}
         </Muted>
       )}
       {data?.problem && (

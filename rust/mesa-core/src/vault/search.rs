@@ -1,15 +1,18 @@
 //! vault/search.ts `searchVault` and `mesa vault search`: the vault's items with every word of
-//! the query in them, case aside, or 2 content words of a longer one, ranked, each with up to 3
-//! snippets.
+//! the query in them, case aside, or half the content words (2 at least) of a longer one, ranked, each
+//! with up to 3 snippets. History and superseded decisions are left out unless asked for.
 
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
+use crate::library::notes::content::PREFIX;
 use crate::library::notes::shelf::{ABOUT, Note, Shelf};
 
-pub const DEFAULT_LIMIT: usize = 50;
+const DEFAULT_LIMIT: usize = 10;
+/// The limit of a search of everything.
+const ALL_LIMIT: usize = 50;
 const SNIPPETS: usize = 3;
 const SNIPPET_LENGTH: usize = 200;
 /// How much of a long line a snippet keeps before the word it found.
@@ -165,25 +168,39 @@ fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
     matches
 }
 
-/// `hits` for callers that take an Option; always `Some`.
+/// Whether the item records what happened, or was put away, and is no current knowledge.
+fn is_history(item: &Map<String, Value>) -> bool {
+    let path = item["path"].as_str().unwrap_or_default();
+    ["receipts", "log", "index"].contains(&item["category"].as_str().unwrap_or_default())
+        || path
+            .strip_prefix(PREFIX)
+            .unwrap_or(path)
+            .starts_with("archive/")
+}
+
+/// The current knowledge `text` finds, 2 content words of a longer one enough: a whole goal is
+/// searched for here, and its caller weighs what is found.
 pub fn search(
     vault: &str,
     items: &[Map<String, Value>],
     text: &str,
     limit: usize,
 ) -> Option<Value> {
-    Some(hits(vault, items, None, text, limit))
+    let out = |item: &Map<String, Value>, _| is_history(item) || item.contains_key("supersededBy");
+    Some(hits(vault, items, None, text, limit, &out))
 }
 
 /// `searchVault(vault, text, {limit})` over `items` (listVault's, filtered); `limit` positive
 /// and `text` holding a word, both checked by the caller. The notes of `company` are ranked in the same
-/// list, and where one is equal to the person's own, the person's own comes first.
+/// list, and where one is equal to the person's own, the person's own comes first. A match that `out`
+/// says, given whether it is weak (under half the content words), is only counted, as `leftOut`.
 fn hits(
     vault: &str,
     items: &[Map<String, Value>],
     company: Option<(&str, &[&Note])>,
     text: &str,
     limit: usize,
+    out: &dyn Fn(&Map<String, Value>, bool) -> bool,
 ) -> Value {
     let words = words_of(text);
     let content = if words.len() >= PARTIAL_WORDS {
@@ -202,6 +219,7 @@ fn hits(
         held: usize,
     }
     let mut found = Vec::new();
+    let mut left_out = 0;
     let own = items.iter().map(|item| (item, None));
     let theirs = company.into_iter().flat_map(|(name, notes)| {
         let notes = notes.iter();
@@ -218,6 +236,10 @@ fn hits(
         let every = words.iter().all(|w| all.contains(w.as_str()));
         let held = content.iter().filter(|w| all.contains(w.as_str())).count();
         if !every && held < PARTIAL_HELD {
+            continue;
+        }
+        if out(item, !every && held * 2 < content.len()) {
+            left_out += 1;
             continue;
         }
         let named = words.iter().all(|w| path.contains(w.as_str()));
@@ -262,7 +284,7 @@ fn hits(
             Value::Object(hit)
         })
         .collect();
-    json!({"total": total, "truncated": total > limit, "items": hits})
+    json!({"total": total, "truncated": total > limit, "leftOut": left_out, "items": hits})
 }
 
 /// `text.toLocaleLowerCase().split(/\s+/).filter(Boolean)`.
@@ -288,6 +310,7 @@ fn item_title(path: &str, kind: &str) -> String {
 /// `mesa vault search <words...>`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
+    let all = call.values.given("all");
     let limit = match call.values.value("limit") {
         Some(l) if !crate::cli::checks::whole_number(l) => {
             let message = format!("--limit must be a whole number, not {l}");
@@ -296,6 +319,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Some(l) => crate::shared::schema::js_trim(l)
             .parse::<usize>()
             .unwrap_or(usize::MAX),
+        None if all => ALL_LIMIT,
         None => DEFAULT_LIMIT,
     };
     let config = match crate::profile::config::loaded(call) {
@@ -329,7 +353,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let of_kind = |n: &&Note| kind.is_none_or(|k| n.item["kind"] == k || n.item["category"] == k);
     let theirs: Vec<&Note> = theirs.filter(of_kind).collect();
     let company = shelf.as_ref().map(|s| (s.company.as_str(), &theirs[..]));
-    let mut found = hits(vault, &items, company, &text, limit);
+    // A category asked for by its name is wanted whole.
+    let category = kind.is_some_and(|k| crate::vault::list::CATEGORIES.contains(&k));
+    let out = |item: &Map<String, Value>, weak| {
+        !all && (weak || item.contains_key("supersededBy") || !category && is_history(item))
+    };
+    let mut found = hits(vault, &items, company, &text, limit, &out);
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let mut lines = Vec::new();
@@ -355,6 +384,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         count
     });
+    if let Some(n) = found["leftOut"].as_u64().filter(|n| *n > 0) {
+        let more = format!(
+            "{n} left out (receipts, the log, the index, archive/, superseded decisions, weak matches): --all searches them too"
+        );
+        found["more"] = json!(more);
+        lines.push(more);
+    }
     if marked {
         found["about"] = json!(ABOUT);
         lines.push(ABOUT.into());
@@ -368,4 +404,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         &found,
         &lines.join("\n"),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // What the Decision model weighs is found by a whole goal, which few notes hold half of.
+    #[test]
+    fn two_words_of_a_goal_find_knowledge_and_no_history() {
+        let dir = std::env::temp_dir().join(format!("mesa-search-{}", std::process::id()));
+        let paths = ["wiki/tides.md", "receipts/tides.md", "archive/tides.md"];
+        for path in paths {
+            std::fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(path), "The harbour lantern.\n").unwrap();
+        }
+        let vault = dir.to_string_lossy();
+        let items = crate::vault::list::inventory(&vault).unwrap();
+        let goal = "Paint the harbour lantern before every winter ferry timetable changes";
+        let found = search(&vault, &items, goal, 10).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found["total"], 1);
+        assert_eq!(found["items"][0]["path"], "wiki/tides.md");
+    }
 }

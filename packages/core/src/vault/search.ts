@@ -19,6 +19,8 @@ export type VaultHit = {
 export type VaultSearch = {
   total: number;
   truncated: boolean;
+  /** How many matches it left out: history, superseded decisions and weak matches; none with `--all`. */
+  leftOut: number;
   items: VaultHit[];
   /** Why the company's notes are not among them. */
   problem?: string;
