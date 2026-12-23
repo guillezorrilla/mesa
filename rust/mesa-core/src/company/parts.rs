@@ -160,6 +160,10 @@ impl Part {
                 if given.get("agents.allowed") == Some(&json!([])) {
                     return Err(wrong(self, "agents.allowed", "Pick at least one agent."));
                 }
+                if given.is_empty() {
+                    let why = "Choose at least one rule, or go back and leave this part out.";
+                    return Err(wrong(self, "rules", why));
+                }
             }
             Part::Sharing if given.get("sharing.store") == Some(&json!("own")) => {
                 if !given.contains_key("sharing.bucket") {

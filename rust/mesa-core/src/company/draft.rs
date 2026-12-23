@@ -166,7 +166,6 @@ impl Draft {
         self.settings
             .retain(|key, _| !part.keys().contains(&key.as_str()));
         self.settings.extend(answers);
-        self.passed.shift_remove(part.id());
     }
 
     /// Whether the last check of `part` was of these answers and went well.

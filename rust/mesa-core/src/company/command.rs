@@ -220,7 +220,10 @@ fn set(call: &Call) -> Result<(Value, String), Failure> {
         && draft.settings.contains_key("signIn.clientId");
     if part == Part::SignIn && own_google {
         match secret.filter(|secret| !secret.is_empty()) {
-            Some(secret) => secrets::keep_google(&current(call), secret)?,
+            Some(secret) => {
+                secrets::keep_google(&current(call), secret)?;
+                draft.passed.shift_remove(part.id());
+            }
             None => drop(secrets::google(&current(call))?),
         }
     }

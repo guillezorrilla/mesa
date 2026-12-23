@@ -135,6 +135,8 @@ fn what_people_may_use_is_what_was_picked() {
     picked(&live, &["rules"]);
     let first = json_of(&live, &["company", "--json"]);
     assert_eq!(set(&live, "rules", json!({})), first);
+    let nothing = wrong(&live, "rules", json!({"ask": false}));
+    assert!(nothing.1.contains("at least one rule"), "{nothing:?}");
     let none = wrong(&live, "rules", json!({"agents.allowed": []}));
     assert_eq!(
         none,
