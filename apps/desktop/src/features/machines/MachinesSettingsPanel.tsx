@@ -146,14 +146,15 @@ function MachineRow(props: { machine: Machine; place: Place; onOpen: () => void 
       {(machine.company || machine.copy || tried || asking) && (
         <div className="space-y-2">
           <RulesNote company={machine.company} />
-          <VaultCopyNote copy={machine.copy} />
+          <VaultCopyNote machine={machine.name} copy={machine.copy} place={place} />
           {tried && !tried.error && <TestResult test={tried.test} />}
           <ErrorLine>{tried?.error}</ErrorLine>
           {asking && (
             <div className="flex items-center gap-3 text-sm">
               <p className="flex-1">
                 Takes {machine.name} off this Mac's list. Its sessions, vault and sign-ins stay on
-                the machine, and your SSH config is not changed.
+                the machine, and so does its copy here. Your SSH config is not changed. To delete
+                the machine itself, use Add machine, Guide me, How to delete it.
               </p>
               <Button
                 size="sm"

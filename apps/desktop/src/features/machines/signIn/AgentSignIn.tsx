@@ -13,6 +13,7 @@ const REASONS: Record<string, string> = {
   'no-page': 'It gave no sign-in page that Mesa knows.',
   refused: 'It did not sign in.',
   'timed-out': 'The sign-in took too long.',
+  unseen: 'The machine does not show it as signed in yet.',
   lost: 'The connection ended before the sign-in did.',
 };
 
@@ -25,7 +26,8 @@ export function AgentSignIn(props: {
   name: string;
   /** What signs in from a terminal there, shown when this does not work. */
   commands: readonly string[];
-  onDone: () => void;
+  /** Reads the machine again, and ends once it did. */
+  onDone: () => Promise<void>;
 }) {
   const { state, start, give } = useSignIn(props.machine, props.agent, props.onDone);
   const field = useRef<HTMLInputElement>(null);

@@ -132,7 +132,10 @@ fn change<R>(edit: impl FnOnce(&mut Vec<Machine>) -> Result<R, Failure>) -> Resu
 
 pub fn add(machine: &Machine) -> Result<(), Failure> {
     change(|all| {
-        if all.iter().any(|m| m.name == machine.name) {
+        if all
+            .iter()
+            .any(|m| m.name.eq_ignore_ascii_case(&machine.name))
+        {
             return Err(Failure::new(
                 "usage",
                 format!("there is a machine {} already", machine.name),

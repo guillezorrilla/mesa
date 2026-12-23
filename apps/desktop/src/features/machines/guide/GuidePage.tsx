@@ -116,7 +116,7 @@ export function GuidePage({ onView }: PageProps) {
           {last && !removing && <RulesNotice company={known?.company} />}
           <ErrorLine>{error}</ErrorLine>
           <div className="flex items-center justify-between gap-2">
-            {at > 1 && cloud.remove && !removing ? (
+            {at > 0 && given && cloud.remove && !removing ? (
               <Button variant="link" className="px-0" onClick={() => remove(true)}>
                 How to delete it
               </Button>

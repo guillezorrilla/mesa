@@ -11,7 +11,7 @@ use serde_json::json;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context::{current, home, path_of};
-use crate::shared::kept_git::{BRANCH, KeptGit};
+use crate::vault::kept_git::{BRANCH, KeptGit};
 
 /// How often a vault with a history is looked at while a caller waits for news of it.
 const LOOK: Duration = Duration::from_secs(3);
@@ -49,7 +49,7 @@ impl Kept {
 
     /// The vault as it is now in its history; the newest commit.
     fn keep(&self, vault: &Path) -> Result<Option<String>, Failure> {
-        self.locked(|| KeptGit::open(&self.repository, vault, None)?.keep())
+        self.locked(|| KeptGit::open(&self.repository, vault, None)?.keep(false))
     }
 }
 
@@ -149,6 +149,11 @@ fn take(call: &Call) -> Result<ExitCode, Failure> {
         "sessions": path_of(call, "sessions"),
     });
     let shown = place.to_string_lossy();
+    if crate::vault::layout::accepts(&place) == Some(false) {
+        // Obsidian's folder says that this is a vault, and it is not sent.
+        std::fs::create_dir_all(place.join(".obsidian"))
+            .map_err(|e| Failure::internal(format!("cannot lay out {shown}: {e}")))?;
+    }
     crate::profile::init::create(&paths, &shown, None, None)?;
     let data = json!({"vault": place, "head": head});
     Ok(say_data(

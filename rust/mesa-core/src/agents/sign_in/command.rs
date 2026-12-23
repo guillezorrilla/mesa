@@ -26,16 +26,6 @@ pub fn accounts(call: &Call) -> ExitCode {
     say_data(call.json, &json!(all), &lines.join("\n"))
 }
 
-/// Refuses a session: a sign-in is the person's.
-pub fn person_only() -> Result<(), Failure> {
-    match crate::profile::context::window_id() {
-        Some(_) => Err(Failure::usage(
-            "signing in is for a person: run it outside a Mesa session",
-        )),
-        None => Ok(()),
-    }
-}
-
 /// The agent a call names.
 pub fn named(agent: &str) -> Result<&'static super::ways::Way, Failure> {
     way(agent).ok_or_else(|| {
@@ -45,7 +35,7 @@ pub fn named(agent: &str) -> Result<&'static super::ways::Way, Failure> {
 }
 
 pub fn sign_in(call: &Call) -> ExitCode {
-    let checked = person_only()
+    let checked = crate::profile::context::person_only("Signing in")
         .and_then(|()| named(call.arg("agent")))
         .and_then(|way| match crate::shared::system::linux() {
             true => Ok(way),

@@ -6,7 +6,7 @@ import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Muted } from '@/components/text/Muted';
 import { Button, buttonVariants } from '@/components/ui/button';
 import type { GuideStep } from './clouds/cloud';
-import { fill, type Values } from './values';
+import { fill, type Values, waits } from './values';
 
 /** Steps of the guide with the person's values in them, counted on from `from`. */
 export function GuideSteps(props: {
@@ -37,9 +37,17 @@ export function GuideSteps(props: {
             )
           }
         >
-          {step.commands?.map((command) => (
-            <Command key={command} value={fill(command, values)} />
-          ))}
+          {step.commands
+            ?.map((command) => fill(command, values))
+            .map((command) =>
+              waits(command) ? (
+                <Muted key={command} size="xs">
+                  Give the address first.
+                </Muted>
+              ) : (
+                <Command key={command} value={command} />
+              ),
+            )}
           {step.trial && <Trial flags={step.trial} />}
           {step.ask && props.ask}
           {step.check && props.check}

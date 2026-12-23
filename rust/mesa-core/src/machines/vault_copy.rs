@@ -8,13 +8,13 @@ use serde_json::{Value, json};
 use super::store::Machine;
 use super::vault::There;
 use crate::cli::output::Failure;
-use crate::shared::kept_git::{BRANCH, KeptGit};
+use crate::vault::kept_git::{BRANCH, KeptGit};
 
 /// How it stands with a copy, as its record keeps it.
 pub struct Copy {
     folder: PathBuf,
     /// When it was last the same as the vault there.
-    at: Option<String>,
+    pub at: Option<String>,
     head: Option<String>,
     /// The files that stopped it, changed or made here.
     files: Vec<String>,
@@ -75,6 +75,11 @@ impl Copy {
         })
     }
 
+    /// Whether it waits for the person: it was changed here, or cannot go on.
+    pub fn stopped(&self) -> bool {
+        self.why.is_some() || !self.files.is_empty()
+    }
+
     pub fn words(&self) -> String {
         let folder = self.folder.display();
         if let Some(why) = &self.why {
@@ -99,27 +104,37 @@ pub fn sync(machine: &Machine) -> Result<Copy, Failure> {
         return Err(Failure::usage(message));
     }
     locked(&folder_of(&machine.name), || {
-        let mut copy = Copy::read(&machine.name).unwrap_or_else(|| Copy {
+        let known = Copy::read(&machine.name);
+        let ours = known.is_some();
+        let mut copy = known.unwrap_or_else(|| Copy {
             folder: super::vault::copies().join(format!("{} (copy for reading)", machine.name)),
             at: None,
             head: None,
             files: Vec::new(),
             why: None,
         });
-        follow(machine, &there, &mut copy)?;
-        let kept = crate::shared::state::change_json(&record(&machine.name), |_| {
-            crate::shared::state::Change::<(), ()>::Next(copy.json(), ())
-        });
-        kept.and_then(Result::ok)
-            .ok_or_else(|| Failure::internal("the state of the copy could not be kept"))?;
+        follow(machine, &there, &mut copy, ours)?;
+        keep(machine, &copy)?;
         Ok(copy)
     })
 }
 
-fn follow(machine: &Machine, there: &There, copy: &mut Copy) -> Result<(), Failure> {
+fn keep(machine: &Machine, copy: &Copy) -> Result<(), Failure> {
+    crate::shared::state::change_json(&record(&machine.name), |_| {
+        crate::shared::state::Change::<(), ()>::Next(copy.json(), ())
+    })
+    .and_then(Result::ok)
+    .ok_or_else(|| Failure::internal("the state of the copy could not be kept"))
+}
+
+/// The commit of the machine's that was laid out last.
+const LAID: &str = "refs/laid";
+
+/// `ours` is a folder Mesa made before.
+fn follow(machine: &Machine, there: &There, copy: &mut Copy, ours: bool) -> Result<(), Failure> {
     let repository = folder_of(&machine.name).join("copy.git");
     let gone = !copy.folder.exists();
-    if copy.at.is_none() && !gone && !empty(&copy.folder) {
+    if !ours && !gone && !empty(&copy.folder) {
         let message = format!(
             "{} is there already, and is not Mesa's",
             copy.folder.display()
@@ -142,9 +157,9 @@ fn follow(machine: &Machine, there: &There, copy: &mut Copy) -> Result<(), Failu
         .commit("refs/there")
         .ok_or_else(|| Failure::internal(format!("{} sent no vault", machine.name)))?;
     let same_vault = |git: &KeptGit| {
-        git.commit("HEAD").is_none()
+        git.commit(LAID).is_none()
             || git
-                .run(&["merge-base", "--is-ancestor", "HEAD", "refs/there"])
+                .run(&["merge-base", "--is-ancestor", LAID, "refs/there"])
                 .is_ok()
     };
     if !same_vault(&git) {
@@ -167,87 +182,22 @@ fn follow(machine: &Machine, there: &There, copy: &mut Copy) -> Result<(), Failu
             &format!("+{BRANCH}:refs/there"),
         ])?;
     }
-    copy.why = unfit(&git.run(&["ls-tree", "-r", "-z", "--name-only", "refs/there"])?);
+    copy.why = None;
     copy.files = Vec::new();
-    if copy.why.is_some() {
-        return Ok(());
-    }
-    if git.commit("HEAD").is_none() {
-        git.run(&["read-tree", "-m", "-u", "refs/there"])?;
-        git.run(&["update-ref", BRANCH, &new])?;
-    } else {
-        let (changed, missing) = touched(&git)?;
-        if !changed.is_empty() {
-            copy.files = changed;
-            return Ok(());
+    // Kept before any file is, so a run that is cut off is gone on with.
+    keep(machine, copy)?;
+    match crate::vault::laid_out::lay_out(&git, "refs/there") {
+        Err(why) => copy.why = Some(why),
+        Ok(changed) if !changed.is_empty() => copy.files = changed,
+        Ok(_) => {
+            git.run(&["update-ref", LAID, &new])?;
+            copy.head = Some(new);
+            copy.at = Some(crate::shared::state::now_iso());
         }
-        for some in missing.chunks(200) {
-            let mut words = vec!["checkout-index", "-q", "--"];
-            words.extend(some.iter().map(String::as_str));
-            git.run(&words)?;
-        }
-        // Refuses by itself what was changed since.
-        git.run(&["merge", "-q", "--ff-only", "--no-verify", "refs/there"])?;
     }
-    copy.head = Some(new);
-    copy.at = Some(crate::shared::state::now_iso());
     Ok(())
 }
 
 fn empty(folder: &Path) -> bool {
     std::fs::read_dir(folder).is_ok_and(|mut found| found.next().is_none())
-}
-
-/// The files changed or made in the copy, and those taken out of it. What an app keeps for itself
-/// (Obsidian's settings, the Finder's) is neither.
-fn touched(git: &KeptGit) -> Result<(Vec<String>, Vec<String>), Failure> {
-    let (mut changed, mut missing) = (Vec::new(), Vec::new());
-    let said = git.run(&[
-        "status",
-        "--porcelain",
-        "-z",
-        "--no-renames",
-        "--untracked-files=all",
-        "--ignored",
-    ])?;
-    for line in said.split('\0').filter(|line| line.len() > 3) {
-        let (state, file) = line.split_at(3);
-        if crate::vault::scope::is_internal(file) {
-            continue;
-        }
-        match state {
-            " D " => missing.push(file.to_owned()),
-            _ => changed.push(file.to_owned()),
-        }
-    }
-    Ok((changed, missing))
-}
-
-/// Why the machine's files cannot be laid out here: Obsidian runs what is in its folder, and two names
-/// that differ by their capitals are one file on a Mac.
-fn unfit(names: &str) -> Option<String> {
-    let mut seen = std::collections::HashSet::new();
-    for name in names.split('\0').filter(|name| !name.is_empty()) {
-        if crate::vault::scope::is_internal(name) {
-            return Some(format!("The machine sent {name}, which no copy takes."));
-        }
-        if !seen.insert(name.to_lowercase()) {
-            return Some(format!(
-                "Two notes on the machine differ only by capitals, which a Mac cannot keep: {name}. Rename one there."
-            ));
-        }
-    }
-    None
-}
-
-#[cfg(test)]
-mod tests {
-    use super::unfit;
-
-    #[test]
-    fn a_plugin_and_two_names_a_mac_has_as_one_are_not_laid_out() {
-        assert_eq!(unfit("wiki/tides.md\0log.md\0"), None);
-        assert!(unfit("a/.Obsidian/plugins/x/main.js\0").is_some());
-        assert!(unfit("wiki/Tides.md\0wiki/tides.md\0").is_some());
-    }
 }

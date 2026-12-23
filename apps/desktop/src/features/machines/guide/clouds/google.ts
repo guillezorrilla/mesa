@@ -1,5 +1,8 @@
 import { type Cloud, connect, LEAVE } from './cloud';
 
+/** gcloud with a sign-in of this machine's own, whatever Terminal window it runs in. */
+const GCLOUD = 'CLOUDSDK_CONFIG=$HOME/.config/mesa-<name> gcloud';
+
 /** As docs/spikes/mesa-on-a-vm.md ran it, checked against Google's docs on 2026-12-23. */
 export const google: Cloud<'google'> = {
   id: 'google',
@@ -66,17 +69,15 @@ export const google: Cloud<'google'> = {
       steps: [
         {
           title: 'Sign in on this Mac',
-          line: 'In Terminal, with the gcloud tool installed. Keep this Terminal window for the next steps.',
+          line: 'In Terminal, with the gcloud tool installed. The first word keeps this sign-in apart from any other.',
           open: ['Get gcloud', 'https://docs.cloud.google.com/sdk/docs/install-sdk'],
-          commands: [
-            'export CLOUDSDK_CONFIG=$HOME/.config/mesa-<name>\ngcloud auth login && gcloud config set project <project>',
-          ],
+          commands: [`${GCLOUD} auth login`],
         },
         {
           title: 'Create it',
           line: 'Programs on it get no access to your cloud account.',
           commands: [
-            'gcloud compute instances create <name> --project=<project> --zone=<zone> --machine-type=e2-medium \\\n  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \\\n  --boot-disk-size=30GB --boot-disk-type=pd-balanced --boot-disk-auto-delete \\\n  --no-service-account --no-scopes',
+            `${GCLOUD} compute instances create <name> --project=<project> --zone=<zone> --machine-type=e2-medium \\\n  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \\\n  --boot-disk-size=30GB --boot-disk-type=pd-balanced --boot-disk-auto-delete \\\n  --no-service-account --no-scopes`,
           ],
           trial: '--max-run-duration=12h --instance-termination-action=DELETE',
         },
@@ -88,14 +89,13 @@ export const google: Cloud<'google'> = {
         {
           title: 'Give the machine the key',
           commands: [
-            'echo "<user>:$(cat ~/.ssh/<name>.pub)" > ~/.ssh/<name>.google\ngcloud compute instances add-metadata <name> --project=<project> --zone=<zone> --metadata-from-file=ssh-keys=$HOME/.ssh/<name>.google',
+            `echo "<user>:$(cat ~/.ssh/<name>.pub)" > ~/.ssh/<name>.google\n${GCLOUD} compute instances add-metadata <name> --project=<project> --zone=<zone> --metadata-from-file=ssh-keys=$HOME/.ssh/<name>.google`,
           ],
         },
       ],
     },
     connect({
-      proxy:
-        'env CLOUDSDK_CONFIG=$HOME/.config/mesa-<name> gcloud compute start-iap-tunnel <name> 22 --listen-on-stdin --project=<project> --zone=<zone>',
+      proxy: `env ${GCLOUD} compute start-iap-tunnel <name> 22 --listen-on-stdin --project=<project> --zone=<zone>`,
     }),
   ],
   remove: [
@@ -104,14 +104,14 @@ export const google: Cloud<'google'> = {
       title: 'Delete the machine with its disk',
       line: 'In Terminal on this Mac. Stopping it is not enough: its disk still costs.',
       commands: [
-        'export CLOUDSDK_CONFIG=$HOME/.config/mesa-<name>\ngcloud compute instances delete <name> --project=<project> --zone=<zone> --delete-disks=all',
+        `${GCLOUD} compute instances delete <name> --project=<project> --zone=<zone> --delete-disks=all`,
       ],
     },
     {
       title: 'See that nothing is left that costs',
       line: 'Each must list 0 items.',
       commands: [
-        'for what in instances disks addresses snapshots; do\n  gcloud compute $what list --project=<project>\ndone\ngcloud compute images list --no-standard-images --project=<project>',
+        `for what in instances disks addresses snapshots; do\n  ${GCLOUD} compute $what list --project=<project>\ndone\n${GCLOUD} compute images list --no-standard-images --project=<project>`,
       ],
     },
   ],

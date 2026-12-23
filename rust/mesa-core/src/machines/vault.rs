@@ -12,7 +12,7 @@ use super::store::{self, Machine};
 use super::vault_copy::{self, Copy};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::shared::kept_git::{BRANCH, KeptGit};
+use crate::vault::kept_git::{BRANCH, KeptGit};
 
 /// The machine's vault and where its history is, both as it says.
 pub(super) struct There {
@@ -34,7 +34,7 @@ impl There {
                 .ok_or_else(|| Failure::internal(format!("{} named no {key}", machine.name)))
         };
         Ok(There {
-            vault: text("vault"),
+            vault: said["vault"].as_str().map(link::plain),
             place: path("place")?,
             free: said["free"] == true,
             address: format!("{}:{}", machine.alias, path("repository")?),
@@ -71,17 +71,14 @@ fn new(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
 
 fn made(call: &Call, machine: &Machine, vault: &str) -> Result<ExitCode, Failure> {
     // Its first steps are those of `machines setup`, so the machine opens on its sessions.
-    link::data(machine, &["config", "set", "onboarding.status", "complete"])?;
+    // Without it the vault is there all the same.
+    let _ = link::data(machine, &["config", "set", "onboarding.status", "complete"]);
     let text = format!("{} has its vault at {vault} now", machine.name);
     Ok(say_data(call.json, &json!({"vault": vault}), &text))
 }
 
 fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
-    if crate::profile::context::window_id().is_some() {
-        return Err(Failure::usage(
-            "copying the vault to a machine is for a person: run it outside a Mesa session",
-        ));
-    }
+    crate::profile::context::person_only("Copying the vault to a machine")?;
     let config = crate::profile::config::opened(call)?;
     let vault = config["vault"].as_str().unwrap_or_default().to_owned();
     crate::vault::scope::folder_failure(&vault)?;
@@ -93,12 +90,16 @@ fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
             there.place, machine.name
         )));
     }
+    let mut said = format!(
+        "All notes in {vault} are copied to {}. Everyone who can read that machine's disk can read them. The vault on this Mac is not changed.",
+        machine.name
+    );
+    if let Some(company) = super::command::company() {
+        said.push_str(&format!(" {company}'s rules do not apply there."));
+    }
     crate::decisions::guardrail::gate::agreed(
         call,
-        &format!(
-            "All notes in {vault} are copied to {}. Everyone who can read that machine's disk can read them. The vault on this Mac is not changed.",
-            machine.name
-        ),
+        &said,
         "Copy it?",
         "this copies every note to the machine: pass --yes to agree",
         "nothing was copied",
@@ -107,7 +108,7 @@ fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     let sent = folder.join("sent.git");
     vault_copy::locked(&folder, || {
         let git = KeptGit::open(&sent, Path::new(&vault), Some(super::ssh::for_git()))?;
-        git.keep()?;
+        git.keep(true)?;
         // The machine has no vault, so what an earlier try left there is no one's.
         git.run(&[
             "push",
@@ -120,6 +121,8 @@ fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
         std::fs::remove_dir_all(&sent)
             .map_err(|e| Failure::internal(format!("cannot remove {}: {e}", sent.display())))
     })?;
+    // They are there from here on, whatever comes next.
+    super::command::note(call, "machine.vault_sent", machine);
     let taken = link::data(machine, &["vault", "history", "--take"])?;
     let place = taken["vault"].as_str().unwrap_or(&there.place);
     made(call, machine, place)

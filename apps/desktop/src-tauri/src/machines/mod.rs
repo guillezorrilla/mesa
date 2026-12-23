@@ -6,8 +6,9 @@ mod connection;
 mod network;
 
 use std::process::Command;
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -66,12 +67,24 @@ pub fn terminal(machine: &str, words: Vec<String>) -> Result<Vec<String>, String
     Ok(argv)
 }
 
+/// Before a copy that failed is tried again.
+const AGAIN: Duration = Duration::from_secs(5);
+
 /// Brings this Mac's copy of `machine`'s vault in step after each news given to it, if there is a copy,
-/// then says `machine://vault`. News that comes while it works is one more turn. It ends with its sender.
+/// then says `machine://vault`. News that comes while it works is one more turn, and one that failed is tried
+/// again. It ends with its sender.
 fn keep_copy(app: AppHandle, machine: String) -> Sender<()> {
     let (news, heard) = channel();
     std::thread::spawn(move || {
-        while heard.recv().is_ok() {
+        let mut failed = false;
+        loop {
+            let ended = match failed {
+                true => heard.recv_timeout(AGAIN) == Err(RecvTimeoutError::Disconnected),
+                false => heard.recv().is_err(),
+            };
+            if ended {
+                return;
+            }
             while heard.try_recv().is_ok() {}
             let words = ["--json", "machines", "vault", "sync", "--if-copied", "--"];
             let args: Vec<String> = words
@@ -79,8 +92,8 @@ fn keep_copy(app: AppHandle, machine: String) -> Sender<()> {
                 .into_iter()
                 .chain([machine.clone()])
                 .collect();
-            // One that failed leaves the copy and when it was in step, and the next news tries again.
-            let _ = crate::bridge::run(&args, None);
+            // One that failed leaves the copy and when it was in step.
+            failed = !crate::bridge::run(&args, None).is_ok_and(|said| said["ok"] == true);
             let _ = app.emit("machine://vault", &machine);
         }
     });

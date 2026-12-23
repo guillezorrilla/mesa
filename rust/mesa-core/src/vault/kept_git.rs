@@ -25,9 +25,12 @@ const SETTINGS: [&str; 8] = [
     "protocol.ext.allow=never",
 ];
 
+#[derive(Clone)]
 pub struct KeptGit {
     pub dir: PathBuf,
     pub folder: PathBuf,
+    /// What git holds the folder's files against.
+    pub index: PathBuf,
     /// The command git reaches the other computer with.
     pub ssh: Option<String>,
 }
@@ -38,6 +41,7 @@ impl KeptGit {
         let git = KeptGit {
             dir: dir.to_owned(),
             folder: folder.to_owned(),
+            index: dir.join("index"),
             ssh,
         };
         if !dir.join("HEAD").exists() {
@@ -54,10 +58,13 @@ impl KeptGit {
 
     /// Git's output, or its own words for why not.
     pub fn run(&self, args: &[&str]) -> Result<String, Failure> {
+        self.run_with(args, b"")
+    }
+
+    pub fn run_with(&self, args: &[&str], input: &[u8]) -> Result<String, Failure> {
         let dir = self.dir.to_string_lossy();
         let folder = self.folder.to_string_lossy();
-        let index = self.dir.join("index");
-        let index = index.to_string_lossy();
+        let index = self.index.to_string_lossy();
         let init = args.first() == Some(&"init");
         let mut env = vec![
             ("GIT_DIR", &*dir),
@@ -89,7 +96,7 @@ impl KeptGit {
             words.extend(["-C", &*folder]);
         }
         words.extend(args);
-        let ran = crate::shared::process::run_input_env("git", &words, SECONDS, b"", &env)
+        let ran = crate::shared::process::run_input_env("git", &words, SECONDS, input, &env)
             .ok_or_else(|| Failure::internal("git did not start, or did not end"))?;
         match ran.ok {
             true => Ok(ran.stdout),
@@ -110,7 +117,14 @@ impl KeptGit {
 
     /// Takes away what a git that was killed left locked: callers hold a lock of their own.
     pub fn unlock(&self) {
-        for lock in ["index.lock", "HEAD.lock", "refs/heads/vault.lock"] {
+        for lock in [
+            "index.lock",
+            "next.lock",
+            "HEAD.lock",
+            "refs/heads/vault.lock",
+            "refs/there.lock",
+            "refs/laid.lock",
+        ] {
             let _ = std::fs::remove_file(self.dir.join(lock));
         }
     }
@@ -121,9 +135,12 @@ impl KeptGit {
     ///
     /// shortcut: a git repository inside the folder is kept as its commit alone, without its files;
     /// upgrade when people keep repositories in a vault.
-    pub fn keep(&self) -> Result<Option<String>, Failure> {
+    ///
+    /// One that git cannot read fails it when `all` must be there, and else keeps the state it had, so it
+    /// does not hold up the others.
+    pub fn keep(&self, all: bool) -> Result<Option<String>, Failure> {
         self.unlock();
-        let left_out: Vec<String> = crate::vault::scope::INTERNALS
+        let left_out: Vec<String> = super::scope::INTERNALS
             .iter()
             .flat_map(|name| {
                 [
@@ -132,9 +149,16 @@ impl KeptGit {
                 ]
             })
             .collect();
-        let mut add = vec!["add", "-A", "-f", "--", "."];
+        let mut add = vec!["add", "-A", "-f"];
+        if !all {
+            add.push("--ignore-errors");
+        }
+        add.extend(["--", "."]);
         add.extend(left_out.iter().map(String::as_str));
-        self.run(&add)?;
+        let added = self.run(&add);
+        if all {
+            added?;
+        }
         let last = self.commit("HEAD");
         let tree = self.run(&["write-tree"])?;
         let kept = self.run(&["rev-parse", "--verify", "-q", "HEAD^{tree}"]);

@@ -70,7 +70,7 @@ export const connect = (of: { proxy?: string; moved?: string } = {}): Part => ({
         ]),
     {
       title: 'Add it to your SSH config',
-      line: 'Paste this in Terminal on this Mac. You add the lines, Mesa never changes that file.',
+      line: 'Paste this in Terminal on this Mac. Does the file have a Host <name> already? Then change that one, as SSH takes the first. Mesa never changes that file.',
       commands: [config(of.proxy ?? '')],
     },
     {
@@ -87,7 +87,7 @@ export const connect = (of: { proxy?: string; moved?: string } = {}): Part => ({
 export const LEAVE: GuideStep[] = [
   {
     title: 'Sign out on the machine',
-    line: 'Unpair the phone and sign out of each agent. Deleting the disk does not end a sign-in.',
+    line: 'Open it with ssh <name>. Unpair the phone and sign out of each agent. Deleting the disk does not end a sign-in.',
     commands: ['mesa phone unpair', 'claude auth logout', 'agy logout', 'codex logout'],
   },
   { title: 'Copy off what you want to keep' },

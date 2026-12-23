@@ -53,6 +53,7 @@ pub const ACTIONS: &[&str] = &[
     "records.included",
     "machine.added",
     "machine.removed",
+    "machine.vault_sent",
     "signin.in",
     "signin.out",
     "signin.refused",

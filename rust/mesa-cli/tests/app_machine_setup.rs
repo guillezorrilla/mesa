@@ -133,7 +133,7 @@ fn each_step_is_read_off_the_machine() {
         .json(&["machines", "vault", "new", "tide", "--json"], &[]);
     let config = two.there.read(".mesa/default/config.yaml");
     assert!(config.contains("status: complete"), "{config}");
-    claude(&two, "https://claude.ai/oauth");
+    claude(&two, "https://claude.ai/oauth/authorize");
     two.there.write("in", "");
     let said = two.mac.json(&SETUP, &[]);
     for (id, now) in [
@@ -202,12 +202,16 @@ fn a_machine_without_mesa_or_with_another_says_what_to_run() {
 #[test]
 fn a_sign_in_opens_the_agents_page_and_keeps_no_code() {
     let two = Two::new();
-    claude(&two, "https://claude.ai/oauth?a=1");
+    claude(&two, "https://claude.ai/oauth/authorize?a=1");
     two.mac.tool("open", "echo \"$1\" >> \"$HOME/opened\"\n");
     let mut sign_in = SignIn::start(&two, "claude");
-    let page = json!({"type": "page", "url": "https://claude.ai/oauth?a=1", "code": null});
+    let page =
+        json!({"type": "page", "url": "https://claude.ai/oauth/authorize?a=1", "code": null});
     assert_eq!(sign_in.next(), page);
-    assert_eq!(two.mac.read("opened"), "https://claude.ai/oauth?a=1\n");
+    assert_eq!(
+        two.mac.read("opened"),
+        "https://claude.ai/oauth/authorize?a=1\n"
+    );
     sign_in.code("half-a-code");
     assert_eq!(sign_in.next()["type"], "again");
     sign_in.code("good#code");
@@ -230,7 +234,7 @@ fn a_sign_in_opens_the_agents_page_and_keeps_no_code() {
 #[test]
 fn no_other_page_is_opened() {
     let two = Two::new();
-    claude(&two, "https://claude.ai.example.com/oauth");
+    claude(&two, "https://claude.ai.example.com/oauth/authorize");
     two.mac.tool("open", "echo \"$1\" >> \"$HOME/opened\"\n");
     // A machine that says one by itself is not believed either.
     let line = r#"{"type":"page","url":"https://example.com/","code":null}"#;
@@ -334,8 +338,77 @@ fn a_note_saved_there_is_read_here_and_an_edit_here_is_never_lost() {
     // Taken away, the machine's come back.
     std::fs::remove_file(here.join("tides.md")).unwrap();
     std::fs::remove_file(here.join("mine.md")).unwrap();
-    assert_eq!(two.mac.json(&SYNC, &[])["data"]["files"], json!([]));
+    let said = two.mac.json(&SYNC, &[])["data"].clone();
+    assert_eq!((&said["files"], &said["why"]), (&json!([]), &Value::Null));
     assert_eq!(read(here.join("tides.md")), "low at seven\n");
+}
+
+/// What a machine that was broken into could send.
+#[test]
+fn nothing_that_runs_comes_with_the_notes() {
+    let two = Two::new();
+    let there = vault(&two);
+    let odd = [
+        ".ob\u{17f}idian/plugins/x/main.js",
+        "box/HEAD",
+        "box/config",
+        "open-me.command",
+        ".envrc",
+    ];
+    for file in odd {
+        let path = there.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "x").unwrap();
+    }
+    std::fs::write(there.join("tides.md"), "low\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let run = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(there.join("tides.md"), run).unwrap();
+    // One that git cannot keep does not hold up the others.
+    let empty = Command::new("/usr/bin/git")
+        .args(["init", "-q"])
+        .arg(there.join("kit"))
+        .env("HOME", &two.there.home)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status();
+    assert!(empty.unwrap().success());
+    two.mac.json(&SYNC, &[]);
+    let here = copy(&two);
+    let mode = std::fs::metadata(here.join("tides.md"))
+        .unwrap()
+        .permissions();
+    assert_eq!(mode.mode() & 0o111, 0);
+    for file in odd {
+        assert!(!here.join(file).exists(), "{file}");
+    }
+}
+
+/// A run that was killed is gone on with, and its files are not taken for the person's.
+#[test]
+fn a_copy_that_was_cut_off_is_finished() {
+    let two = Two::new();
+    let there = vault(&two);
+    std::fs::write(there.join("tides.md"), "low\n").unwrap();
+    two.mac.json(&SYNC, &[]);
+    let state = two.mac.home.join(".mesa/.machine-vaults/tide.vault");
+    std::fs::remove_file(state.join("copy.git/index")).unwrap();
+    std::fs::write(state.join("copy.git/index.lock"), "").unwrap();
+    std::fs::remove_file(copy(&two).join("index.md")).unwrap();
+    let said = two.mac.json(&SYNC, &[]);
+    assert_eq!(said["data"]["files"], json!([]), "{said}");
+    assert_eq!(said["data"]["why"], Value::Null);
+    assert!(copy(&two).join("index.md").exists());
+    // A folder that became a file, with the Finder's own in it, is said and not lost.
+    std::fs::create_dir_all(there.join("d.md")).unwrap();
+    std::fs::write(there.join("d.md/a.md"), "a\n").unwrap();
+    two.mac.json(&SYNC, &[]);
+    std::fs::write(copy(&two).join("d.md/.DS_Store"), "x").unwrap();
+    std::fs::remove_dir_all(there.join("d.md")).unwrap();
+    std::fs::write(there.join("d.md"), "file\n").unwrap();
+    let said = two.mac.json(&SYNC, &[]);
+    assert!(said["data"]["why"].is_string(), "{said}");
+    assert!(copy(&two).join("d.md/.DS_Store").exists());
+    assert_eq!(self::state(&two.mac.json(&SETUP, &[]), "copy"), "todo");
 }
 
 #[test]

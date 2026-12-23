@@ -12,7 +12,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
 /// The programs Mesa and its agents use on a machine, by Debian's and Ubuntu's names.
-const TOOLS: &str = "sudo apt-get install -y tmux git curl ca-certificates python3 rsync make dbus-user-session bubblewrap";
+const TOOLS: &str = "sudo apt-get update && sudo apt-get install -y tmux git curl ca-certificates python3 rsync make dbus-user-session bubblewrap";
 
 /// The steps in their order: each may need the ones before it. The last word is whether it can be
 /// left out.
@@ -169,10 +169,14 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
             (some, line.to_owned(), vec![])
         }
         "copy" => {
-            let done =
-                super::vault::copy_of(&machine.name).is_some_and(|copy| !copy["at"].is_null());
-            let line = "A copy to read here, also while the machine is off. It follows the machine over the same SSH connection.";
-            (done, line.to_owned(), vec![])
+            let copy = super::vault_copy::Copy::read(&machine.name);
+            let stopped = copy.as_ref().filter(|copy| copy.stopped());
+            let line = "A copy of its notes and attachments to read here, also while the machine is off. It follows the machine over the same SSH connection.";
+            (
+                stopped.is_none() && copy.as_ref().is_some_and(|copy| copy.at.is_some()),
+                stopped.map_or(line.to_owned(), |copy| copy.words()),
+                vec![],
+            )
         }
         "phone" => {
             let done = seen.phone["paired"] == true;
@@ -190,7 +194,13 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
                 }
             };
             let way = crate::agents::sign_in::ways::way(agent);
-            let commands = way.map(|way| way.command()).into_iter().collect();
+            let install = crate::agents::command::binary(agent)
+                .filter(|_| !is("installed"))
+                .map(|(_, install)| install.to_owned());
+            let commands = install
+                .into_iter()
+                .chain(way.map(|way| way.command()))
+                .collect();
             (is("signedIn"), line.to_owned(), commands)
         }
     }

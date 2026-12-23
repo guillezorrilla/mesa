@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useStep } from './useStep';
 
-export type StepProps = { machine: string; onDone: () => void };
+export type StepProps = { machine: string; onDone: () => Promise<void> };
 
 /** The services that open its sessions again after a restart. */
 export function OpenAgain({ machine, onDone }: StepProps) {

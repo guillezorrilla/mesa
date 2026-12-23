@@ -31,7 +31,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// The company whose rules hold on this Mac and not on a machine, said wherever a machine is
 /// (ADR-0048): a file that cannot be used is still a company's.
-fn company() -> Option<String> {
+pub(super) fn company() -> Option<String> {
     match crate::profile::managed::current() {
         Ok(None) => None,
         Ok(Some(managed)) => Some(managed.company().to_owned()),
@@ -122,7 +122,7 @@ fn remove(call: &Call) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &machine.json(), &text))
 }
 
-fn note(call: &Call, action: &'static str, machine: &Machine) {
+pub(super) fn note(call: &Call, action: &'static str, machine: &Machine) {
     crate::audit::event::note(
         call,
         crate::audit::event::Event {

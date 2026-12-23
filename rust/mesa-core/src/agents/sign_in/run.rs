@@ -109,13 +109,12 @@ mod tests {
     #[test]
     fn a_page_is_said_once_it_is_whole() {
         let claude = way("claude").unwrap();
-        let text =
-            "Opening browser\r\nhttps://claude.ai/oauth?a=1\r\nPaste code here if prompted > ";
-        assert!(page(claude, "visit:\r\nhttps://claude.ai/oa").is_none());
-        assert!(page(claude, "https://claude.ai/oauth?a=1\r\n").is_none());
-        let url = "https://claude.ai/oauth?a=1".to_owned();
+        let text = "Opening browser\r\nhttps://claude.ai/oauth/authorize?a=1\r\nPaste code here if prompted > ";
+        assert!(page(claude, "visit:\r\nhttps://claude.ai/oauth/au").is_none());
+        assert!(page(claude, "https://claude.ai/oauth/authorize?a=1\r\n").is_none());
+        let url = "https://claude.ai/oauth/authorize?a=1".to_owned();
         assert_eq!(page(claude, text), Some(Said::Page { url, code: None }));
-        let elsewhere = "https://example.com/oauth\r\nPaste code here > ";
+        let elsewhere = "https://example.com/oauth/authorize\r\nPaste code here > ";
         assert!(page(claude, elsewhere).is_none());
     }
 

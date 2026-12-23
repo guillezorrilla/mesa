@@ -77,7 +77,7 @@ export const aws: Cloud<'aws'> = {
     },
     connect({
       moved:
-        'Security groups, <name>, Edit inbound rules: choose My IP again, then Save rules. The machine gets another address too when you stop and start it.',
+        'Security groups, <name>, Edit inbound rules: choose My IP again, then Save rules. The machine gets another address too when you stop and start it: change HostName in ~/.ssh/config.',
     }),
   ],
   remove: [

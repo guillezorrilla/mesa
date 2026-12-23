@@ -6,14 +6,14 @@ use std::process::ExitCode;
 
 use super::link::{Link, Turn};
 use super::store;
-use crate::agents::sign_in::command::{named, person_only};
+use crate::agents::sign_in::command::named;
 use crate::agents::sign_in::talk::{Said, Talk, Why};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::interrupt;
 
 pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
-    person_only()?;
+    crate::profile::context::person_only("Signing in")?;
     let machine = store::find(call.arg("name"))?;
     let way = named(call.arg("agent"))?;
     let mut link = Link::open(&machine)?;
@@ -23,6 +23,8 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let mut end = Err(Why::Lost);
     // Codes go only to an agent that asked for one.
     let mut asked = false;
+    // One page a sign-in.
+    let mut paged = false;
     link.follow(&args, |line| {
         if interrupt::pressed() {
             return Turn::Stop;
@@ -43,7 +45,8 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 let code_is_plain = code
                     .as_deref()
                     .is_none_or(crate::agents::sign_in::ways::is_page_code);
-                let Some(url) = way.page(&url).filter(|_| code_is_plain) else {
+                let first = !std::mem::replace(&mut paged, true);
+                let Some(url) = way.page(&url).filter(|_| code_is_plain && first) else {
                     end = Err(Why::NoPage);
                     return Turn::Stop;
                 };

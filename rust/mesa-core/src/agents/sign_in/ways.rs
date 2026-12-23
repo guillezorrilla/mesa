@@ -5,8 +5,10 @@ pub struct Way {
     pub agent: &'static str,
     /// The words after its program.
     pub words: &'static [&'static str],
-    /// The hosts its page is at. No other address is opened.
-    hosts: &'static [&'static str],
+    /// The host and path its page is at. No other address is opened.
+    pages: &'static [(&'static str, &'static str)],
+    /// What the address must say, for a host where other programs sign in too.
+    says: &'static [(&'static str, &'static str)],
     /// What it prints when it waits for the code its page gives; none when the person types its own
     /// code on the page.
     pub asks: Option<&'static str>,
@@ -17,19 +19,33 @@ pub const WAYS: [Way; 3] = [
     Way {
         agent: "claude",
         words: &["auth", "login"],
-        hosts: &["claude.ai", "claude.com", "platform.claude.com"],
+        pages: &[
+            ("claude.ai", "/oauth/authorize"),
+            ("claude.com", "/cai/oauth/authorize"),
+            ("platform.claude.com", "/oauth/authorize"),
+        ],
+        says: &[],
         asks: Some("Paste code here"),
     },
     Way {
         agent: "antigravity",
         words: &["login", "--no-browser"],
-        hosts: &["accounts.google.com"],
+        pages: &[("accounts.google.com", "/o/oauth2/auth")],
+        // Antigravity itself, so a machine cannot ask for the person's Google account for another program.
+        says: &[
+            (
+                "client_id",
+                "884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com",
+            ),
+            ("redirect_uri", "https://antigravity.google/oauth-callback"),
+        ],
         asks: Some("Paste the authorization code"),
     },
     Way {
         agent: "codex",
         words: &["login", "--device-auth"],
-        hosts: &["auth.openai.com"],
+        pages: &[("auth.openai.com", "/codex/device")],
+        says: &[],
         asks: None,
     },
 ];
@@ -66,7 +82,11 @@ impl Way {
             && url.password().is_none()
             && url
                 .host_str()
-                .is_some_and(|host| self.hosts.contains(&host))
+                .is_some_and(|host| self.pages.contains(&(host, url.path())))
+            && self.says.iter().all(|(key, value)| {
+                let mut said = url.query_pairs().filter(|(name, _)| name == key);
+                said.next().is_some_and(|(_, is)| is == *value) && said.next().is_none()
+            })
             && url.as_str().len() <= 2048;
         own.then(|| url.as_str().to_owned())
     }
@@ -86,10 +106,11 @@ mod tests {
         );
         for other in [
             "http://claude.ai/oauth",
-            "https://claude.ai.example.com/",
-            "https://claude.ai@example.com/",
-            "https://me:x@claude.ai/",
-            "https://claude.ai:8443/",
+            "https://claude.ai/public/artifacts/x",
+            "https://claude.ai.example.com/oauth/authorize",
+            "https://claude.ai@example.com/oauth/authorize",
+            "https://me:x@claude.ai/oauth/authorize",
+            "https://claude.ai:8443/oauth/authorize",
             "https://accounts.google.com/",
             "file:///etc/passwd",
             "javascript:alert(1)",
@@ -97,6 +118,18 @@ mod tests {
         ] {
             assert!(claude.page(other).is_none(), "{other}");
         }
+    }
+
+    #[test]
+    fn googles_page_is_for_antigravity_alone() {
+        let way = way("antigravity").unwrap();
+        let page = |client: &str, more: &str| {
+            way.page(&format!("https://accounts.google.com/o/oauth2/auth?client_id={client}&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback{more}")).is_some()
+        };
+        let own = way.says[0].1;
+        assert!(page(own, "&state=x"));
+        assert!(!page("other.apps.googleusercontent.com", ""));
+        assert!(!page(own, "&client_id=other"));
     }
 
     #[test]

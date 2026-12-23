@@ -181,7 +181,7 @@ Not: onboarding (this Mac's first steps, "Set up Mesa").
 
 ## Vault copy
 
-A folder on the Mac with the notes of a Machine's vault, only for reading: `~/Mesa vaults/<name> (copy for reading)`, kept in step by git over SSH while the window shows the machine (`mesa machines vault sync`, ADR-0050). A file changed in it stops the sync until it is moved away. The machine's vault is the one that counts.
+A folder on the Mac with the notes and attachments of a Machine's vault, only for reading: `~/Mesa vaults/<name> (copy for reading)`, kept in step by git over SSH while the window shows the machine (`mesa machines vault sync`, ADR-0050). A file changed in it stops the sync until it is moved away. The machine's vault is the one that counts.
 Not: a backup, the profile's vault, a sync both ways.
 
 ## Place

@@ -25,6 +25,9 @@ export const clean = (field: Field, value: string) =>
         .replace(/[^A-Za-z0-9._:-]/g, '')
         .replace(/^-+/, '');
 
+/** Whether `text` still waits for one of them. */
+export const waits = (text: string) => /<(name|user|project|zone|ip)>/.test(text);
+
 /** `text` with the person's values in place; one not given yet keeps its placeholder. */
 export const fill = (text: string, values: Values) =>
   text.replace(

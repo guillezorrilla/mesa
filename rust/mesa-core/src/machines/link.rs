@@ -65,7 +65,7 @@ impl Link {
         let mut lines = BufReader::new(stdout).split(b'\n');
         let version = next(&mut lines, 0).and_then(|reply| {
             let envelope: Value = serde_json::from_str(reply["stdout"].as_str()?).ok()?;
-            envelope["data"].as_str().map(str::to_owned)
+            envelope["data"].as_str().map(plain)
         });
         let Some(version) = version else {
             drop(stdin);
@@ -189,6 +189,7 @@ pub fn read(reply: &Reply) -> Result<Value, Failure> {
     }
     let message = envelope["error"]["message"].as_str();
     let message = message.unwrap_or("the machine gave no answer Mesa can read");
+    let message = plain(message);
     let there = envelope["error"]["code"].clone();
     Err(Failure::new("machine_refused", message).with(json!({"code": there})))
 }
@@ -210,6 +211,13 @@ pub fn call(
         "machine_away",
         format!("Mesa on {} is being replaced: try again", machine.name),
     ))
+}
+
+/// A machine's words without what a terminal obeys.
+pub fn plain(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect()
 }
 
 fn no_pipe() -> Failure {

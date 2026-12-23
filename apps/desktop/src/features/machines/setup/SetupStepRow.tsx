@@ -21,7 +21,7 @@ const DONE: Record<SetupStepId, string> = {
   phone: 'Paired',
 };
 
-export type Look = (change?: { skip?: SetupStepId; unskip?: SetupStepId }) => void;
+export type Look = (change?: { skip?: SetupStepId; unskip?: SetupStepId }) => Promise<void>;
 
 /** One step of a setup: its state, and what does it while it is the open one. */
 export function SetupStepRow(props: {
@@ -50,7 +50,11 @@ export function SetupStepRow(props: {
           {state === 'skipped' && (
             <>
               <Muted size="xs">Skipped</Muted>
-              <Button {...small} aria-label={`Do ${title}`} onClick={() => onLook({ unskip: id })}>
+              <Button
+                {...small}
+                aria-label={`Do ${title}`}
+                onClick={() => void onLook({ unskip: id })}
+              >
                 Do it
               </Button>
             </>
@@ -67,7 +71,11 @@ export function SetupStepRow(props: {
             </Button>
           )}
           {open && step.canSkip && (
-            <Button {...small} aria-label={`Skip ${title}`} onClick={() => onLook({ skip: id })}>
+            <Button
+              {...small}
+              aria-label={`Skip ${title}`}
+              onClick={() => void onLook({ skip: id })}
+            >
               Skip
             </Button>
           )}
@@ -116,7 +124,7 @@ function StepBody(props: { machine: string; step: SetupStep; looking: boolean; o
             className="w-fit"
             disabled={looking}
             aria-label={`Check ${step.title}`}
-            onClick={done}
+            onClick={() => void done()}
           >
             {looking ? 'Checking' : 'Check'}
           </Button>

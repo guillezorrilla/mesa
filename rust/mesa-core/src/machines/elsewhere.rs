@@ -73,6 +73,10 @@ fn run(name: &str, args: &[String], json: bool) -> Result<ExitCode, Failure> {
         ["machines", ..] => Err(Failure::usage(
             "mesa machines is about this Mac: run it without --machine",
         )),
+        // The machine does not know that a session asks.
+        ["agents", "sign-in", ..] => Err(Failure::usage(format!(
+            "sign in with mesa machines sign-in {name} <agent>"
+        ))),
         _ => Ok(shown(link::call(&machine, args, own_stdin)?)),
     }
 }

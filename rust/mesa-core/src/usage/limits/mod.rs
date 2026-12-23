@@ -29,10 +29,7 @@ use crate::usage::polling::{antigravity_poll, provider_poll};
 fn missing(agent: &str, claude: Option<&Value>, file: &Path, off: Option<&str>) -> Value {
     let status = match agent {
         "claude" if claude.is_some_and(|a| a["loggedIn"] == false) => "not-signed-in",
-        "codex"
-            if crate::shared::process::run("codex", &["login", "status"], 10)
-                .is_some_and(|r| !r.ok) =>
-        {
+        "codex" if crate::agents::sign_in::accounts::signed_in("codex") == Some(false) => {
             "not-signed-in"
         }
         "antigravity" if crate::usage::polling::antigravity_poll::loading(file) => "loading",

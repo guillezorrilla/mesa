@@ -12,7 +12,7 @@ export type SignInState =
  * An agent's sign-in on a machine: `start` runs it, `give` passes on the code the page gave, which is
  * kept nowhere, and `onDone` runs once the machine says it is signed in. It ends with the screen.
  */
-export function useSignIn(machine: string, agent: string, onDone: () => void) {
+export function useSignIn(machine: string, agent: string, onDone: () => Promise<void>) {
   const { machines, follow } = usePlatform();
   const [state, setState] = useState<SignInState>({ at: 'idle' });
   const open = useRef<{ id?: string; stop?: () => void; over: boolean }>(undefined);
@@ -43,7 +43,11 @@ export function useSignIn(machine: string, agent: string, onDone: () => void) {
       else {
         end();
         setState(line.ok ? { at: 'checking' } : { at: 'failed', reason: line.reason });
-        if (line.ok) done.current();
+        // Still here after the machine was read again: it does not show as signed in.
+        if (line.ok)
+          void done
+            .current()
+            .then(() => open.current || setState({ at: 'failed', reason: 'unseen' }));
       }
     };
     try {

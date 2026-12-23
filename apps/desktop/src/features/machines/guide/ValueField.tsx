@@ -46,7 +46,7 @@ export function ValueField(props: {
         id={`${id}-line`}
         className={taken ? 'text-state-failed text-xs' : 'text-muted-foreground text-xs'}
       >
-        {taken ? 'This name is in use. Choose another.' : line}
+        {taken ? 'This name is in use. Choose another. To delete that machine, see below.' : line}
       </p>
     </div>
   );

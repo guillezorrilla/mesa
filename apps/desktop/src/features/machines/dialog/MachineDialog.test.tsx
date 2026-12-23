@@ -199,4 +199,7 @@ test('an agent whose page asks for a code shows it, and its end reads the machin
   const before = mac.calls.length;
   await say({ type: 'end', ok: true, reason: null });
   expect(mac.calls.slice(before)).toContainEqual(['--json', 'machines', 'setup', '--', 'tide']);
+  // The machine still does not show it: no spinner without an end.
+  expect(text()).toContain('does not show it as signed in yet');
+  expect(button('Try again')).toBeTruthy();
 });

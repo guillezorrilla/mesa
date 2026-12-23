@@ -81,7 +81,7 @@ export function SetupPage(props: {
             onShow={() => setPicked(step.id)}
             onLook={(change) => {
               setPicked(change?.unskip);
-              void look(change);
+              return look(change);
             }}
           />
         ))}

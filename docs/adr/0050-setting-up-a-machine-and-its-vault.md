@@ -10,10 +10,11 @@ ADR-0048 has the whole of Mesa on a Linux machine, the vault and the agents' sig
 ## Decision
 
 - **A step is done when the machine shows it.** `mesa machines setup <name>` reads the machine each time and keeps only which steps the person skipped. It installs nothing. What needs `sudo` is a command to copy: Mesa never runs `sudo`.
-- **An agent signs in by its own program, from inside Mesa.** `mesa agents sign-in <agent>` on the machine runs the agent's own sign-in in a hidden terminal, and `mesa machines sign-in` on the Mac opens the page it prints. Only an `https` address at that agent's own sign-in hosts is opened, and the Mac checks it again, whatever the machine says. The code the person pastes crosses on stdin, never in an argument, a log, an error or a record. No sign-in leaves the machine.
+- **An agent signs in by its own program, from inside Mesa.** `mesa agents sign-in <agent>` on the machine runs the agent's own sign-in in a hidden terminal, and `mesa machines sign-in` on the Mac opens the page it prints. Only that agent's own page is opened, by its host and path, and for Google by the program that asks, once a sign-in. The Mac checks it again, whatever the machine says. The code the person pastes crosses on stdin, never in an argument, a log, an error or a record. No sign-in leaves the machine.
 - **The vault lives on the machine**, new or copied once from the Mac after a yes. The copy never changes the Mac's vault.
 - **The Mac keeps a copy for reading**, in `~/Mesa vaults/<name> (copy for reading)`. Its history is a git repository beside the vault, `~/.mesa/<profile>/vault-history.git`, not in it. While a caller waits for news, `mesa serve` commits what changed every 3 s and says `{"event":"vault"}`; the app then fetches.
 - **Git is the second thing that crosses SSH.** ADR-0048 said only `mesa serve` does. Git runs over the same alias and options, with no shell text of the person's, and with the person's git settings, hooks and filters left out. There is no remote at another service.
+- **The machine is not trusted with the Mac.** The copy takes notes and attachments alone (the kinds Obsidian opens, and plain text), under names without a leading dot, and never as files that can be run. So no plugin, git repository, shell or editor setting arrives with the notes. Links are left out.
 - **One way, and nothing is written over.** A file changed in the copy stops the sync, which names it and leaves both versions. Edits do not go back to the machine.
 
 ## Why git
@@ -24,8 +25,9 @@ It moves only what changed, checks what it received, and tells an edit from an o
 
 - The vault's past versions stay on the machine and on the Mac: deleting a note does not remove it from the history.
 - The copy moves on only while the window shows the machine. The app says when it was last in step.
-- When an agent changes what its sign-in prints, or the host of its page, the sign-in fails with the command to run in a terminal, until `agents/sign_in/ways.rs` is updated.
-- A git repository inside a vault is kept as its commit alone.
+- When an agent changes what its sign-in prints, or the address of its page, the sign-in fails with the command to run in a terminal, until `agents/sign_in/ways.rs` is updated.
+- A git repository inside a vault is kept as its commit alone, and a file of another kind stays on the machine.
+- Git and a reply of the machine have no limit of size, so a machine that was broken into could fill the Mac's disk or memory.
 
 ## Evidence
 
