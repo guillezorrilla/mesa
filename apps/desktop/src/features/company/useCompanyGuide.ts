@@ -95,6 +95,7 @@ export function useCompanyGuide(team: string | undefined) {
     set: async (part: CompanyPartId, answers: Record<string, unknown>) =>
       kept(await run('company.set', { team, part, answers })),
     later,
+    /** Leaves `part` out and goes on. */
     notNow: (part: CompanyPartId) => onward(later(part)),
     checked: async () => kept(await run('company.checked', { team })),
     sent: async (to: 'macs' | 'people') => kept(await run('company.sent', { team, to })),

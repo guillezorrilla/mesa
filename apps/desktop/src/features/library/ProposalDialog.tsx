@@ -38,7 +38,9 @@ export function ProposalDialog(props: {
   const [sent, setSent] = useState<SentProposal>();
   if (sent)
     return (
+      // A dialog of its own, so it takes the focus and is read out.
       <ActionDialog
+        key="sent"
         testId={ids.sent}
         title={`Pull request ${sent.number} is open`}
         description={props.after}

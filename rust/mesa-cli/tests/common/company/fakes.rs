@@ -131,10 +131,10 @@ impl Company {
         self.answers("GET user", &account);
         self.answers(&format!("GET users/{login}"), &account);
         self.answers(&format!("GET user/{id}"), &account);
-        let about = "GET repos/lantern-cove/library";
-        if !dir.join(named(about)).exists() {
+        let about = format!("GET {REPO}");
+        if !dir.join(named(&about)).exists() {
             self.answers(
-                about,
+                &about,
                 r#"{"private": true, "owner": {"type": "Organization"}}"#,
             );
         }
@@ -204,15 +204,13 @@ impl Company {
         let path = format!("{REPO}/pulls/{number}");
         let open = pull("open", Value::Null).to_string();
         self.answers(&format!("GET {path}"), &open);
-        self.answers(
-            "GET repos/lantern-cove/library/pulls?per_page=100",
-            &format!("{open}\n"),
-        );
+        let pulls = format!("GET {REPO}/pulls?per_page=100");
+        self.answers(&pulls, &format!("{open}\n"));
         let merged = pull("closed", json!("2026-12-21T10:00:00Z")).to_string();
         let (host, fakes) = (self.live.root.join("host.git"), self.fakes());
         let hook = fakes.join("on-merge");
         let one = fakes.join(named(&format!("GET {path}")));
-        let all = fakes.join(named("GET repos/lantern-cove/library/pulls?per_page=100"));
+        let all = fakes.join(named(&pulls));
         let script = format!(
             r#"#!/bin/sh
 export GIT_DIR='{}' GIT_AUTHOR_NAME=Host GIT_AUTHOR_EMAIL=h@x.example GIT_COMMITTER_NAME=Host GIT_COMMITTER_EMAIL=h@x.example

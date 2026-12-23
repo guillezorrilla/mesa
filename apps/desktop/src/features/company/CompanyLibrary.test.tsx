@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { click, envelope, fill } from '@/lib/testing';
+import { button, click, envelope, fill } from '@/lib/testing';
 import {
-  button,
   by,
   fakeSetup,
   joinedAt,

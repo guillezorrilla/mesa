@@ -177,8 +177,6 @@ export const text = () => document.body.textContent ?? '';
 export const step = () => document.querySelector('[data-step]')?.getAttribute('data-step');
 export const by = (id: string) =>
   document.querySelector<HTMLElement>(`[data-testid="${id}"]`) ?? undefined;
-export const button = (words: string) =>
-  [...document.querySelectorAll('button')].find((each) => each.textContent === words);
 export const next = () => click(by('step-next'));
 export const notNow = () => click(by('step-other'));
 

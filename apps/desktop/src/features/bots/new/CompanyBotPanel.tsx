@@ -1,4 +1,5 @@
 import { ArrowLeft, Pencil } from 'lucide-react';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
@@ -43,11 +44,7 @@ export function CompanyBotPanel({ bot }: { bot: NewBot }) {
           </Muted>
         </div>
       </div>
-      {!bot.wrong && company.refused && (
-        <p role="alert" className="break-words text-destructive text-sm">
-          {company.refused}
-        </p>
-      )}
+      {!bot.wrong && <ErrorLine className="break-words">{company.refused}</ErrorLine>}
       {look ? (
         <>
           <BotFileContents file={look.contents} wakes={look.wakes ?? []} />

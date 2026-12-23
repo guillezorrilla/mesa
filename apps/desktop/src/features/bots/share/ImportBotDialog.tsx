@@ -3,6 +3,7 @@ import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { FileInput } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
+import { ErrorLine } from '@/components/ErrorLine';
 import { said } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -77,11 +78,7 @@ export function ImportBotDialog(props: {
           {file?.path.split('/').at(-1)}
         </span>
       </div>
-      {refused && (
-        <p role="alert" className="text-destructive text-sm">
-          {refused}
-        </p>
-      )}
+      <ErrorLine>{refused}</ErrorLine>
       {file && (
         <>
           <div className="grid grid-cols-2 gap-3">

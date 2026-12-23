@@ -1,6 +1,7 @@
 import type { Bot, BotFile } from '@mesa/core';
 import { useEffect, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
+import { ErrorLine } from '@/components/ErrorLine';
 import { Muted } from '@/components/Muted';
 import { said } from '@/components/Toast';
 import { Label } from '@/components/ui/label';
@@ -71,11 +72,7 @@ export function ExportBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
           onChange={({ target }) => setLessons(target.value)}
         />
       </div>
-      {read?.refused && (
-        <p role="alert" className="text-destructive text-sm">
-          {read.refused}
-        </p>
-      )}
+      <ErrorLine>{read?.refused}</ErrorLine>
       {read?.contents ? (
         <BotFileContents file={read.contents} />
       ) : (
