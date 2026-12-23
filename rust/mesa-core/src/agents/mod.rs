@@ -10,4 +10,5 @@ pub mod models;
 pub mod permission_modes;
 pub mod reading;
 pub mod runner;
+pub mod sign_in;
 pub(crate) mod unasked;

@@ -25,6 +25,8 @@ pub mod http;
 #[allow(dead_code)]
 pub mod identity;
 #[allow(dead_code)]
+pub mod machines;
+#[allow(dead_code)]
 pub mod moves;
 #[allow(dead_code)]
 pub mod share;
@@ -869,7 +871,7 @@ fn pair(path: &Path, written: &BTreeMap<PathBuf, Vec<u8>>, paired: &[PathBuf]) -
 }
 
 /// Every file under `root`, by its path from there.
-fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+pub fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut found = BTreeMap::new();
     let mut stack = vec![root.to_owned()];
     while let Some(dir) = stack.pop() {

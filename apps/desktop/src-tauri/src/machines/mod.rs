@@ -6,6 +6,7 @@ mod connection;
 mod network;
 
 use std::process::Command;
+use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
@@ -65,6 +66,27 @@ pub fn terminal(machine: &str, words: Vec<String>) -> Result<Vec<String>, String
     Ok(argv)
 }
 
+/// Brings this Mac's copy of `machine`'s vault in step after each news given to it, if there is a copy,
+/// then says `machine://vault`. News that comes while it works is one more turn. It ends with its sender.
+fn keep_copy(app: AppHandle, machine: String) -> Sender<()> {
+    let (news, heard) = channel();
+    std::thread::spawn(move || {
+        while heard.recv().is_ok() {
+            while heard.try_recv().is_ok() {}
+            let words = ["--json", "machines", "vault", "sync", "--if-copied", "--"];
+            let args: Vec<String> = words
+                .map(String::from)
+                .into_iter()
+                .chain([machine.clone()])
+                .collect();
+            // One that failed leaves the copy and when it was in step, and the next news tries again.
+            let _ = crate::bridge::run(&args, None);
+            let _ = app.emit("machine://vault", &machine);
+        }
+    });
+    news
+}
+
 #[derive(Clone, Serialize)]
 struct Of {
     machine: String,
@@ -89,6 +111,7 @@ pub fn machine_show(
     }
     machines.close();
     let (there, told) = (name.clone(), name.clone());
+    let vault = keep_copy(app.clone(), name.clone());
     let connection = Connection::open(
         Box::new(move || serve(&there)),
         Box::new(move |news| {
@@ -101,6 +124,10 @@ pub fn machine_show(
                     },
                 ),
                 Told::Sessions => app.emit("machine://sessions", &told),
+                Told::Vault => {
+                    let _ = vault.send(());
+                    Ok(())
+                }
             };
         }),
         TIMING,

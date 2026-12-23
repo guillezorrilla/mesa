@@ -3,11 +3,20 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ExitStatus, Stdio};
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::store::Machine;
 use crate::cli::output::Failure;
+
+/// What a follow does next.
+pub enum Turn {
+    Wait,
+    Write(String),
+    Stop,
+}
 
 pub struct Reply {
     pub code: u8,
@@ -111,10 +120,77 @@ impl Link {
         ))
     }
 
+    /// Runs `args` there and stays with it: `turn` gets each line it prints, and nothing every so
+    /// often, and gives what to write to it. It ends with the command, the connection, or a `Stop`.
+    pub fn follow(&mut self, args: &[String], mut turn: impl FnMut(Option<&str>) -> Turn) {
+        if self
+            .write(&json!({"id": 1, "args": args, "follow": true}))
+            .is_err()
+        {
+            return;
+        }
+        let (lines, stdin, child) = (&mut self.lines, &mut self.stdin, &mut self.child);
+        std::thread::scope(|scope| {
+            let (give, given) = channel();
+            scope.spawn(move || {
+                while let Some(reply) = next(lines, 1) {
+                    let line = reply["line"].as_str().map(str::to_owned);
+                    if line.is_none() || give.send(line).is_err() {
+                        return;
+                    }
+                }
+            });
+            loop {
+                let line = match given.recv_timeout(Duration::from_millis(100)) {
+                    Ok(line) => line,
+                    Err(RecvTimeoutError::Timeout) => None,
+                    Err(RecvTimeoutError::Disconnected) => break,
+                };
+                match turn(line.as_deref()) {
+                    Turn::Wait => {}
+                    Turn::Stop => break,
+                    Turn::Write(text) => {
+                        let line = json!({"id": 1, "input": text});
+                        if writeln!(stdin, "{line}")
+                            .and_then(|()| stdin.flush())
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            // The thread reads until the connection ends.
+            let _ = child.kill();
+        });
+    }
+
     fn write(&mut self, line: &Value) -> std::io::Result<()> {
         writeln!(self.stdin, "{line}")?;
         self.stdin.flush()
     }
+}
+
+/// What `args` answers with `--json` on `machine`: its data, or its failure as this Mac's.
+pub fn data(machine: &Machine, args: &[&str]) -> Result<Value, Failure> {
+    let args: Vec<String> = ["--json"]
+        .iter()
+        .chain(args)
+        .map(|w| (*w).to_owned())
+        .collect();
+    read(&call(machine, &args, String::new)?)
+}
+
+/// The data of a `--json` reply.
+pub fn read(reply: &Reply) -> Result<Value, Failure> {
+    let mut envelope: Value = serde_json::from_str(&reply.stdout).unwrap_or(Value::Null);
+    if envelope["ok"] == true {
+        return Ok(envelope["data"].take());
+    }
+    let message = envelope["error"]["message"].as_str();
+    let message = message.unwrap_or("the machine gave no answer Mesa can read");
+    let there = envelope["error"]["code"].clone();
+    Err(Failure::new("machine_refused", message).with(json!({"code": there})))
 }
 
 /// `args` on `machine`, sent again once when it was handed back unrun.
@@ -154,6 +230,7 @@ fn why(machine: &Machine, ended: Option<ExitStatus>, said: &str) -> Failure {
         name,
         alias,
         profile,
+        ..
     } = machine;
     let has = |text: &str| said.contains(text);
     let (code, step, message) = if has("REMOTE HOST IDENTIFICATION HAS CHANGED") {

@@ -1,0 +1,143 @@
+//! `mesa machines vault`: the vault of a machine, which lives there (ADR-0050). `new` makes one, `send`
+//! copies this Mac's there, and `sync` keeps a copy of it here to read (vault_copy.rs). All of it is git
+//! over the machine's own SSH alias, with no other service between.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use super::link;
+use super::store::{self, Machine};
+use super::vault_copy::{self, Copy};
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data};
+use crate::shared::kept_git::{BRANCH, KeptGit};
+
+/// The machine's vault and where its history is, both as it says.
+pub(super) struct There {
+    pub vault: Option<String>,
+    place: String,
+    /// Nothing is at `place`.
+    free: bool,
+    /// What git reaches the history by: the alias and the path.
+    pub address: String,
+}
+
+impl There {
+    pub fn ask(machine: &Machine) -> Result<There, Failure> {
+        let said = link::data(machine, &["vault", "history"])?;
+        let text = |key: &str| said[key].as_str().map(str::to_owned);
+        let path = |key: &str| {
+            text(key)
+                .filter(|path| path.starts_with('/') && !path.chars().any(char::is_control))
+                .ok_or_else(|| Failure::internal(format!("{} named no {key}", machine.name)))
+        };
+        Ok(There {
+            vault: text("vault"),
+            place: path("place")?,
+            free: said["free"] == true,
+            address: format!("{}:{}", machine.alias, path("repository")?),
+        })
+    }
+
+    /// Refuses a machine that has a vault: none is written over.
+    fn no_vault(&self, machine: &Machine) -> Result<(), Failure> {
+        match &self.vault {
+            None => Ok(()),
+            Some(vault) => Err(Failure::usage(format!(
+                "{} has a vault already, at {vault}: it is not changed",
+                machine.name
+            ))),
+        }
+    }
+}
+
+pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
+    let machine = store::find(call.arg("name"))?;
+    match call.name.as_str() {
+        "machines vault new" => new(call, &machine),
+        "machines vault send" => send(call, &machine),
+        _ => sync(call, &machine),
+    }
+}
+
+fn new(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
+    let there = There::ask(machine)?;
+    there.no_vault(machine)?;
+    link::data(machine, &["init", "--vault", &there.place])?;
+    Ok(made(call, machine, &there.place))
+}
+
+fn made(call: &Call, machine: &Machine, vault: &str) -> ExitCode {
+    let text = format!("{} has its vault at {vault} now", machine.name);
+    say_data(call.json, &json!({"vault": vault}), &text)
+}
+
+fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
+    if crate::profile::context::window_id().is_some() {
+        return Err(Failure::usage(
+            "copying the vault to a machine is for a person: run it outside a Mesa session",
+        ));
+    }
+    let config = crate::profile::config::opened(call)?;
+    let vault = config["vault"].as_str().unwrap_or_default().to_owned();
+    crate::vault::scope::folder_failure(&vault)?;
+    let there = There::ask(machine)?;
+    there.no_vault(machine)?;
+    if !there.free {
+        return Err(Failure::usage(format!(
+            "{} on {} is not empty: nothing was copied",
+            there.place, machine.name
+        )));
+    }
+    crate::decisions::guardrail::gate::agreed(
+        call,
+        &format!(
+            "All notes in {vault} are copied to {}. Everyone who can read that machine's disk can read them. The vault on this Mac is not changed.",
+            machine.name
+        ),
+        "Copy it?",
+        "this copies every note to the machine: pass --yes to agree",
+        "nothing was copied",
+    )?;
+    let folder = vault_copy::folder_of(&machine.name);
+    let sent = folder.join("sent.git");
+    vault_copy::locked(&folder, || {
+        let git = KeptGit::open(&sent, Path::new(&vault), Some(super::ssh::for_git()))?;
+        git.keep()?;
+        // The machine has no vault, so what an earlier try left there is no one's.
+        git.run(&[
+            "push",
+            "-q",
+            "--force",
+            &there.address,
+            &format!("HEAD:{BRANCH}"),
+        ])?;
+        // Only the machine's history is kept.
+        std::fs::remove_dir_all(&sent)
+            .map_err(|e| Failure::internal(format!("cannot remove {}: {e}", sent.display())))
+    })?;
+    let taken = link::data(machine, &["vault", "history", "--take"])?;
+    let place = taken["vault"].as_str().unwrap_or(&there.place);
+    Ok(made(call, machine, place))
+}
+
+fn sync(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
+    let before = Copy::read(&machine.name);
+    if call.values.given("if-copied") && before.is_none() {
+        return Ok(say_data(call.json, &Value::Null, "no copy is kept here"));
+    }
+    let copy = vault_copy::sync(machine)?;
+    Ok(say_data(call.json, &copy.json(), &copy.words()))
+}
+
+/// The vault's copy of `name` on this Mac, for the lists that show it.
+pub fn copy_of(name: &str) -> Option<Value> {
+    Copy::read(name).map(|copy| copy.json())
+}
+
+/// Where the copies are, one folder a machine.
+pub(super) fn copies() -> PathBuf {
+    Path::new(&crate::profile::context::home()).join("Mesa vaults")
+}

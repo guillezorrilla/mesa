@@ -62,6 +62,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             watch(sessions.into(), move || {
                 events.write(r#"{"event":"sessions"}"#)
             });
+            let events = server.clone();
+            crate::vault::history::watch(call, move || events.write(r#"{"event":"vault"}"#));
             server.reply(&id, 0, "", "");
             continue;
         }

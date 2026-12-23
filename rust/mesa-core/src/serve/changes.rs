@@ -1,5 +1,6 @@
 //! News of the sessions for a caller on a machine, who cannot watch its files (ADR-0048):
 //!   caller: {"id","events":true}         server: {"event":"sessions"} after each change
+//! The same line asks for news of the vault, {"event":"vault"}: vault/history.rs.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

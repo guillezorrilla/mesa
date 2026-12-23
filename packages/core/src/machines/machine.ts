@@ -5,7 +5,61 @@ export type Machine = {
   alias: string;
   /** The profile there. */
   profile: string;
+  /** This Mac's copy of its vault, when it keeps one. */
+  copy?: VaultCopy;
 } & CompanyRules;
+
+/** The copy for reading of a machine's vault, and how it stands (`mesa machines vault sync`). */
+export type VaultCopy = {
+  folder: string;
+  /** When it was last the same as the vault there; none before the first time. */
+  at: string | null;
+  head: string | null;
+  /** Changed or made here, which stopped it. */
+  files: string[];
+  /** Another reason it stands still. */
+  why: string | null;
+};
+
+export type SetupStepId =
+  | 'mesa'
+  | 'tools'
+  | 'stay'
+  | 'vault'
+  | 'restart'
+  | 'claude'
+  | 'antigravity'
+  | 'codex'
+  | 'project'
+  | 'copy'
+  | 'phone';
+
+export type SetupStep = {
+  id: SetupStepId;
+  title: string;
+  /** As the machine shows it; `waits` is for a step before it. */
+  state: 'done' | 'todo' | 'waits' | 'skipped';
+  line: string;
+  /** What a person runs in a terminal on the machine. */
+  commands: string[];
+  canSkip: boolean;
+};
+
+/** What a machine still needs (`mesa machines setup`). */
+export type MachineSetup = {
+  name: string;
+  /** The command that opens a terminal on it. */
+  terminal: string;
+  left: number;
+  steps: SetupStep[];
+};
+
+/** One line of an agent's sign-in on a machine (`mesa machines sign-in --json`). */
+export type SignInLine =
+  | { type: 'installing' | 'again' | 'checking' }
+  /** The page this Mac opened; its `code` is typed there, and with none the page gives one to paste. */
+  | { type: 'page'; url: string; code: string | null }
+  | { type: 'end'; ok: boolean; reason: string | null };
 
 /** On a company's Mac: its rules stop there, and that is said wherever a machine is. */
 type CompanyRules = { companyRules?: 'not_applied'; company?: string };

@@ -4,6 +4,7 @@ pub mod bases;
 pub mod capture;
 pub mod daily;
 pub mod health;
+pub mod history;
 pub mod layout;
 pub mod map;
 pub mod mcp;

@@ -152,6 +152,7 @@ export function fakeFileDrops() {
 /** The connection to a machine: what the app asked of it, and `say` plays its news. */
 export function fakeMachines(first: MachineStatus = { state: 'connecting', version: null }) {
   const listeners = new Set<Parameters<MachineHost['onStatus']>[0]>();
+  const vaults = new Set<(machine: string) => void>();
   const calls: string[] = [];
   const host: MachineHost = {
     show: async (machine) => {
@@ -159,6 +160,14 @@ export function fakeMachines(first: MachineStatus = { state: 'connecting', versi
       return machine ? first : null;
     },
     connect: async (machine) => void calls.push(`connect ${machine}`),
+    onVault: async (listener) => {
+      vaults.add(listener);
+      return () => vaults.delete(listener);
+    },
+    signIn: async (machine, agent) => {
+      calls.push(`sign in ${agent} on ${machine}`);
+      return 'sign-in';
+    },
     onStatus: async (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -167,6 +176,10 @@ export function fakeMachines(first: MachineStatus = { state: 'connecting', versi
   return {
     host,
     calls,
+    /** The copy of its vault moved on. */
+    vault: (machine: string) => {
+      for (const listener of vaults) listener(machine);
+    },
     say: (machine: string, state: MachineStatus['state'], version: string | null = '1.4.0') => {
       for (const listener of listeners) listener({ machine, state, version });
     },

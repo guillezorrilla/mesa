@@ -115,6 +115,10 @@ export type MachineHost = {
   /** Tries now rather than at the next try. */
   connect: (machine: string) => Promise<void>;
   onStatus: (handler: (status: MachineStatus & { machine: string }) => void) => Promise<() => void>;
+  /** This Mac's copy of a machine's vault moved on, or stopped. */
+  onVault: (handler: (machine: string) => void) => Promise<() => void>;
+  /** Starts an agent's sign-in there; its lines (`SignInLine`) and codes go as a `follow` of this id. */
+  signIn: (machine: string, agent: string) => Promise<string>;
 };
 
 /** What a clicked notification opens, on a machine when it came from one. */

@@ -1,0 +1,152 @@
+//! Git kept beside a folder and not in it: its repository is elsewhere, so the folder gets no `.git`
+//! and one it has of its own is never read or written. The person's git settings are left out: their
+//! hooks, signing and filters are not for what Mesa keeps by itself.
+
+use std::path::{Path, PathBuf};
+
+use crate::cli::output::Failure;
+
+/// The one branch there is.
+pub const BRANCH: &str = "refs/heads/vault";
+
+/// How long a run may take, a big first copy over a slow network included.
+const SECONDS: u64 = 30 * 60;
+
+const SETTINGS: [&str; 8] = [
+    "core.hooksPath=/dev/null",
+    "core.autocrlf=false",
+    "core.fileMode=false",
+    // A link in a note folder would have a reader follow it on the other computer.
+    "core.symlinks=false",
+    // Names stay as the other computer wrote them.
+    "core.precomposeUnicode=false",
+    "core.quotePath=false",
+    "fetch.fsckObjects=true",
+    "protocol.ext.allow=never",
+];
+
+pub struct KeptGit {
+    pub dir: PathBuf,
+    pub folder: PathBuf,
+    /// The command git reaches the other computer with.
+    pub ssh: Option<String>,
+}
+
+impl KeptGit {
+    /// The repository at `dir` for `folder`, made when it is not there.
+    pub fn open(dir: &Path, folder: &Path, ssh: Option<String>) -> Result<KeptGit, Failure> {
+        let git = KeptGit {
+            dir: dir.to_owned(),
+            folder: folder.to_owned(),
+            ssh,
+        };
+        if !dir.join("HEAD").exists() {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir)
+                .map_err(|e| Failure::internal(format!("cannot make {}: {e}", dir.display())))?;
+            git.run(&["init", "-q", "--bare", "--initial-branch=vault"])?;
+        }
+        Ok(git)
+    }
+
+    /// Git's output, or its own words for why not.
+    pub fn run(&self, args: &[&str]) -> Result<String, Failure> {
+        let dir = self.dir.to_string_lossy();
+        let folder = self.folder.to_string_lossy();
+        let index = self.dir.join("index");
+        let index = index.to_string_lossy();
+        let init = args.first() == Some(&"init");
+        let mut env = vec![
+            ("GIT_DIR", &*dir),
+            ("GIT_INDEX_FILE", &*index),
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+            ("GIT_CONFIG_GLOBAL", "/dev/null"),
+            ("GIT_CONFIG_COUNT", "0"),
+            ("GIT_CONFIG_PARAMETERS", ""),
+            ("GIT_TERMINAL_PROMPT", "0"),
+            ("GIT_AUTHOR_NAME", "Mesa"),
+            ("GIT_AUTHOR_EMAIL", "mesa@localhost"),
+            ("GIT_COMMITTER_NAME", "Mesa"),
+            ("GIT_COMMITTER_EMAIL", "mesa@localhost"),
+            ("LC_ALL", "C"),
+        ];
+        if let Some(ssh) = &self.ssh {
+            env.extend([
+                ("GIT_SSH_COMMAND", ssh.as_str()),
+                ("GIT_SSH_VARIANT", "ssh"),
+                ("GIT_ALLOW_PROTOCOL", "ssh"),
+            ]);
+        }
+        // A bare repository takes no folder while it is made.
+        if !init {
+            env.push(("GIT_WORK_TREE", &*folder));
+        }
+        let mut words: Vec<&str> = SETTINGS.iter().flat_map(|s| ["-c", s]).collect();
+        if !init {
+            words.extend(["-C", &*folder]);
+        }
+        words.extend(args);
+        let ran = crate::shared::process::run_input_env("git", &words, SECONDS, b"", &env)
+            .ok_or_else(|| Failure::internal("git did not start, or did not end"))?;
+        match ran.ok {
+            true => Ok(ran.stdout),
+            false => Err(Failure::internal(format!(
+                "git {} failed: {}",
+                args.first().unwrap_or(&""),
+                ran.detail().unwrap_or_default()
+            ))),
+        }
+    }
+
+    /// The commit `name` stands for; none when there is none yet.
+    pub fn commit(&self, name: &str) -> Option<String> {
+        let name = format!("{name}^{{commit}}");
+        let read = self.run(&["rev-parse", "--verify", "-q", &name]).ok()?;
+        Some(read.trim().to_owned())
+    }
+
+    /// Takes away what a git that was killed left locked: callers hold a lock of their own.
+    pub fn unlock(&self) {
+        for lock in ["index.lock", "HEAD.lock", "refs/heads/vault.lock"] {
+            let _ = std::fs::remove_file(self.dir.join(lock));
+        }
+    }
+
+    /// What is in `folder` now as a commit, when it differs from the last; the newest commit. Files
+    /// the vault keeps for itself (Obsidian's settings with its plugins, the bin) are left out, and
+    /// one the person's .gitignore names is not.
+    pub fn keep(&self) -> Result<Option<String>, Failure> {
+        self.unlock();
+        let left_out: Vec<String> = crate::vault::scope::INTERNALS
+            .iter()
+            .flat_map(|name| {
+                [
+                    format!(":(exclude,icase,glob)**/{name}"),
+                    format!(":(exclude,icase,glob)**/{name}/**"),
+                ]
+            })
+            .collect();
+        let mut add = vec!["add", "-A", "-f", "--", "."];
+        add.extend(left_out.iter().map(String::as_str));
+        self.run(&add)?;
+        let last = self.commit("HEAD");
+        let tree = self.run(&["write-tree"])?;
+        let kept = self.run(&["rev-parse", "--verify", "-q", "HEAD^{tree}"]);
+        if last.is_some() && kept.is_ok_and(|kept| kept == tree) {
+            return Ok(last);
+        }
+        self.run(&[
+            "commit",
+            "-q",
+            "--no-verify",
+            "--no-gpg-sign",
+            "--allow-empty",
+            "-m",
+            "The vault as it was",
+        ])?;
+        Ok(self.commit("HEAD"))
+    }
+}

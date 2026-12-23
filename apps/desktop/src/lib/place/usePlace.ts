@@ -29,6 +29,8 @@ export type Place = {
   connect: () => void;
   /** Opens the Add machine dialog. */
   add: () => void;
+  /** Opens a machine's setup. */
+  setup: (name: string) => void;
 };
 
 export const THIS_MAC: Place = {
@@ -40,6 +42,7 @@ export const THIS_MAC: Place = {
   guard: { current: undefined },
   connect: () => {},
   add: () => {},
+  setup: () => {},
 };
 
 /** A screen rendered on its own is on this Mac. */

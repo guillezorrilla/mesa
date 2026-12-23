@@ -30,7 +30,9 @@ export function machineBridge(
     if (group === 'files' && verb === 'open')
       return refused(`This file is on ${machine}, so an editor here cannot open it.`);
     if (group === 'vault' && verb === 'open')
-      return refused(`This vault is on ${machine}, so Obsidian here cannot open it.`);
+      return refused(
+        `This vault is on ${machine}, so Obsidian here cannot open it. Settings, Machines says where this Mac's copy is.`,
+      );
     const reply = await there(args, stdin);
     if ((reply as { ok?: boolean } | null)?.ok) answered();
     return reply;

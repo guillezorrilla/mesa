@@ -294,6 +294,41 @@ pub fn follow_open(
     Ok(id)
 }
 
+/// Starts an agent's sign-in on `machine` (`mesa machines sign-in`), whose lines, codes and end go as a
+/// chat's follow does. It runs once: one that failed is the person's to start again.
+#[tauri::command]
+pub fn sign_in_open(
+    app: AppHandle,
+    follows: State<'_, Follows>,
+    machine: String,
+    agent: String,
+) -> String {
+    let id = format!("f{}", follows.next.fetch_add(1, Ordering::Relaxed) + 1);
+    let follow = Arc::new(Follow::default());
+    follows
+        .open
+        .lock()
+        .unwrap()
+        .insert(id.clone(), follow.clone());
+    let gone = id.clone();
+    std::thread::spawn(move || {
+        let line_event = format!("follow://line/{gone}");
+        let mut on_line = |line| {
+            let mut gate = follow.gate.lock().unwrap();
+            gate.pass(line, |l| app.emit(&line_event, l).is_ok());
+        };
+        let ended = bridge::mesa().and_then(|mut mesa| {
+            mesa.args(["machines", "sign-in", "--json", "--", &machine, &agent]);
+            run_once(&follow, mesa, &mut on_line)
+        });
+        if ended != Ok(true) {
+            on_line(r#"{"type":"end","ok":false,"reason":"lost"}"#.to_owned());
+        }
+        // Kept until the renderer closes it: what it said may still be held for it.
+    });
+    id
+}
+
 /// The renderer listens now: the lines held so far go out, then the rest as they come.
 #[tauri::command]
 pub fn follow_ready(

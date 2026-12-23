@@ -13,6 +13,8 @@ pub struct Machine {
     pub name: String,
     pub alias: String,
     pub profile: String,
+    /// The setup steps the person leaves out, by id (setup.rs).
+    pub skipped: Vec<String>,
 }
 
 /// 1 to 64 letters, digits, `.`, `_` or `-`, not starting with `-`: so an alias is never an option
@@ -50,17 +52,27 @@ impl Machine {
             name: name.to_owned(),
             alias: alias.to_owned(),
             profile: profile.to_owned(),
+            skipped: Vec::new(),
         })
     }
 
     fn read(value: &Value) -> Result<Machine, Failure> {
         let text = |key: &str| value[key].as_str().unwrap_or_default();
-        Machine::checked(text("name"), text("alias"), text("profile"))
-            .map_err(|f| unreadable(&f.message))
+        let mut machine = Machine::checked(text("name"), text("alias"), text("profile"))
+            .map_err(|f| unreadable(&f.message))?;
+        let skipped = value["skipped"].as_array().into_iter().flatten();
+        machine.skipped = skipped
+            .filter_map(|s| Some(s.as_str()?.to_owned()))
+            .collect();
+        Ok(machine)
     }
 
     pub fn json(&self) -> Value {
-        json!({"name": self.name, "alias": self.alias, "profile": self.profile})
+        let mut data = json!({"name": self.name, "alias": self.alias, "profile": self.profile});
+        if !self.skipped.is_empty() {
+            data["skipped"] = json!(self.skipped);
+        }
+        data
     }
 }
 
@@ -128,6 +140,19 @@ pub fn add(machine: &Machine) -> Result<(), Failure> {
         }
         all.push(machine.clone());
         Ok(())
+    })
+}
+
+/// Leaves the setup step `step` out, or takes it in again.
+pub fn skip(name: &str, step: &str, out: bool) -> Result<Machine, Failure> {
+    change(|all| {
+        let machine = all.iter_mut().find(|m| m.name == name);
+        let machine = machine.ok_or_else(|| missing(name))?;
+        machine.skipped.retain(|s| s != step);
+        if out {
+            machine.skipped.push(step.to_owned());
+        }
+        Ok(machine.clone())
     })
 }
 

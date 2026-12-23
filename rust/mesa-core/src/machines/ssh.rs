@@ -52,6 +52,20 @@ pub fn terminal(machine: &Machine, argv: &[String]) -> Vec<String> {
     line("-tt", machine, format!("exec {}", words.join(" ")))
 }
 
+/// The `ssh` git runs to reach a machine's vault, as its GIT_SSH_COMMAND: git adds the alias and its own
+/// command, and a shell splits the line.
+pub fn for_git() -> String {
+    let mut words = vec![crate::shared::process::program(SSH), "-T".to_owned()];
+    for option in OPTIONS {
+        words.extend(["-o".to_owned(), option.to_owned()]);
+    }
+    let words: Vec<String> = words
+        .iter()
+        .map(|word| crate::shared::process::shell_word(word))
+        .collect();
+    words.join(" ")
+}
+
 pub fn command(argv: &[String]) -> Command {
     let mut command = Command::new(&argv[0]);
     command.args(&argv[1..]);

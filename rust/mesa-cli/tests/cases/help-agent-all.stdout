@@ -51,6 +51,18 @@ List the models Claude Code, Codex and an installed Antigravity CLI offer now, a
 
 Example: `mesa agents models --json`
 
+### `mesa agents accounts`
+
+Say which agents are on this computer and signed in, as each says itself; no sign-in is read
+
+Example: `mesa agents accounts --json`
+
+### `mesa agents sign-in <agent>`
+
+Sign an agent in on this Linux machine, installing it when it is not there: it prints the page to open, and reads the code the page gives from stdin (mesa machines sign-in runs it from a Mac)
+
+Example: `mesa agents sign-in claude --json`
+
 ## archive
 
 ### `mesa archive <session> [more...]`
@@ -3025,9 +3037,11 @@ Add a machine by its name in your SSH config; Mesa never changes that file and k
 
 Example: `mesa machines add tide-pool --machine-profile work`
 
-### `mesa machines test <name>`
+### `mesa machines test <name> [--new]`
 
 Try a machine and say which step fails: SSH, a host not known yet, Mesa not there, or another version
+
+- `--new`: Try a name in your SSH config that is not added yet
 
 Example: `mesa machines test tide-pool --json`
 
@@ -3048,6 +3062,43 @@ Example: `mesa machines hosts --json`
 Run a command in a terminal on a machine (the app runs a session's attach argv through it)
 
 Example: `mesa machines terminal tide-pool -- tmux ls`
+
+### `mesa machines setup <name> [--skip <string>] [--unskip <string>]`
+
+List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; it changes nothing on the machine
+
+- `--skip <string>`: Leave a step out: restart, claude, antigravity, codex, project, copy or phone
+- `--unskip <string>`: Take a step in again
+
+Example: `mesa machines setup tide-pool --json`
+
+### `mesa machines sign-in <name> <agent>`
+
+Sign an agent in on a machine: its page opens in this Mac's browser, and the code you paste goes to the machine and is kept nowhere
+
+Example: `mesa machines sign-in tide-pool claude`
+
+### `mesa machines vault new <name>`
+
+Make a new vault on a machine that has none
+
+Example: `mesa machines vault new tide-pool`
+
+### `mesa machines vault send <name> [--yes]`
+
+Copy this Mac's vault to a machine that has none; the one on this Mac is not changed
+
+- `--yes`: Do not ask
+
+Example: `mesa machines vault send tide-pool`
+
+### `mesa machines vault sync <name> [--if-copied]`
+
+Bring the copy of a machine's vault on this Mac in step, making it the first time; a file changed in the copy stops it and nothing is written over
+
+- `--if-copied`: Only when there is a copy already (the app does this as the vault changes)
+
+Example: `mesa machines vault sync tide-pool --json`
 
 ## serve
 
@@ -4192,6 +4243,14 @@ Example: `mesa vault restore archive/wiki/notes/tide-tables.md`
 Check that the profile vault has its layout
 
 Example: `mesa vault status`
+
+### `mesa vault history [--take]`
+
+Keep the vault as it is now in its own history on this machine, which a copy on a Mac reads, and say where both are
+
+- `--take`: Lay out the vault a Mac sent here, when this profile has none
+
+Example: `mesa vault history --json`
 
 ### `mesa vault context [project] [--general]`
 

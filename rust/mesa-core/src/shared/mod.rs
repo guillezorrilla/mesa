@@ -4,6 +4,7 @@ pub mod assets;
 pub mod formats;
 pub mod hash;
 pub(crate) mod interrupt;
+pub mod kept_git;
 pub mod keychain;
 pub mod launch_agent;
 pub mod local_time;

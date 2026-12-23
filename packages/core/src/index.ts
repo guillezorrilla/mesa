@@ -155,7 +155,16 @@ export type { RequestLines } from './logs/request.js';
 export type { LogSource } from './logs/source-id.js';
 export type { MessagePart } from './logs/tokens.js';
 export type { CloudVolume } from './logs/volume.js';
-export type { Machine, MachineList, MachineTest } from './machines/machine.js';
+export type {
+  Machine,
+  MachineList,
+  MachineSetup,
+  MachineTest,
+  SetupStep,
+  SetupStepId,
+  SignInLine,
+  VaultCopy,
+} from './machines/machine.js';
 export type { MapSaved } from './map/service.js';
 export type { DeliveryPlan } from './notifications/delivery-plan.js';
 export type { InboxFix, InboxItem } from './notifications/inbox-items.js';

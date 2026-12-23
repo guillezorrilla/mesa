@@ -65,6 +65,19 @@
       "example": "mesa agents models --json"
     },
     {
+      "name": "agents accounts",
+      "summary": "Say which agents are on this computer and signed in, as each says itself; no sign-in is read",
+      "example": "mesa agents accounts --json"
+    },
+    {
+      "name": "agents sign-in",
+      "summary": "Sign an agent in on this Linux machine, installing it when it is not there: it prints the page to open, and reads the code the page gives from stdin (mesa machines sign-in runs it from a Mac)",
+      "args": [
+        "agent"
+      ],
+      "example": "mesa agents sign-in claude --json"
+    },
+    {
       "name": "archive",
       "summary": "End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed",
       "args": [
@@ -5483,6 +5496,12 @@
       "args": [
         "name"
       ],
+      "flags": {
+        "new": {
+          "type": "boolean",
+          "description": "Try a name in your SSH config that is not added yet"
+        }
+      },
       "example": "mesa machines test tide-pool --json"
     },
     {
@@ -5506,6 +5525,69 @@
         "words..."
       ],
       "example": "mesa machines terminal tide-pool -- tmux ls"
+    },
+    {
+      "name": "machines setup",
+      "summary": "List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; it changes nothing on the machine",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "skip": {
+          "type": "string",
+          "description": "Leave a step out: restart, claude, antigravity, codex, project, copy or phone"
+        },
+        "unskip": {
+          "type": "string",
+          "description": "Take a step in again"
+        }
+      },
+      "example": "mesa machines setup tide-pool --json"
+    },
+    {
+      "name": "machines sign-in",
+      "summary": "Sign an agent in on a machine: its page opens in this Mac's browser, and the code you paste goes to the machine and is kept nowhere",
+      "args": [
+        "name",
+        "agent"
+      ],
+      "example": "mesa machines sign-in tide-pool claude"
+    },
+    {
+      "name": "machines vault new",
+      "summary": "Make a new vault on a machine that has none",
+      "args": [
+        "name"
+      ],
+      "example": "mesa machines vault new tide-pool"
+    },
+    {
+      "name": "machines vault send",
+      "summary": "Copy this Mac's vault to a machine that has none; the one on this Mac is not changed",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa machines vault send tide-pool"
+    },
+    {
+      "name": "machines vault sync",
+      "summary": "Bring the copy of a machine's vault on this Mac in step, making it the first time; a file changed in the copy stops it and nothing is written over",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "if-copied": {
+          "type": "boolean",
+          "description": "Only when there is a copy already (the app does this as the vault changes)"
+        }
+      },
+      "example": "mesa machines vault sync tide-pool --json"
     },
     {
       "name": "serve",
@@ -7420,6 +7502,17 @@
       "name": "vault status",
       "summary": "Check that the profile vault has its layout",
       "example": "mesa vault status"
+    },
+    {
+      "name": "vault history",
+      "summary": "Keep the vault as it is now in its own history on this machine, which a copy on a Mac reads, and say where both are",
+      "flags": {
+        "take": {
+          "type": "boolean",
+          "description": "Lay out the vault a Mac sent here, when this profile has none"
+        }
+      },
+      "example": "mesa vault history --json"
     },
     {
       "name": "vault context",
