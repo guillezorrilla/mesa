@@ -71,6 +71,7 @@ impl OwnKey {
         if let Some(key) = self.public()? {
             return Ok(key);
         }
+        crate::shared::system::needs_mac("a key behind Touch ID")?;
         let label = format!("mesa-library-{}", self.profile);
         let before = with_touch().ok_or_else(no_enclave)?;
         let args = [

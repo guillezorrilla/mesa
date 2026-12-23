@@ -284,6 +284,9 @@ pub fn missing(call: &Call, on: bool) -> Option<&'static str> {
     }
     Some(match on {
         true => "nothing runs until the scheduler is on: mesa automations install",
+        false if crate::shared::system::linux() => {
+            "to work by itself (Heartbeat, check-ins, automations, asks from tickets and pull requests) it needs the scheduler, a background job on this machine: mesa automations install. Its chat works without it."
+        }
         false => {
             "to work by itself (Heartbeat, check-ins, automations, asks from tickets and pull requests) it needs the scheduler, a background job on this Mac: mesa automations install. Its chat works without it."
         }

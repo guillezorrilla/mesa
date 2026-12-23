@@ -15,7 +15,7 @@ use crate::cli::output::Failure;
 use crate::shared::process::Ran;
 use crate::shared::system::{self, System};
 
-pub use systemd::{lingering, run_apart, unattended};
+pub use systemd::{run_apart, unattended};
 
 /// What a failed look or change throws (core's MesaError code and message), which the phone
 /// listener's callers catch and the scheduler's print.

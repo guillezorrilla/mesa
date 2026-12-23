@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use crate::shared::system::{self, System};
 
-pub use files::{Found, check, is_the_folder};
+pub use files::{check, is_the_folder};
 
 /// `get`: the item's value, `None` when there is none.
 pub fn get(service: &str, account: &str) -> Option<Result<Option<String>, String>> {

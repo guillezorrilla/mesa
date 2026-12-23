@@ -105,6 +105,7 @@ pub(crate) fn open_in_app(
     name: &str,
     argv: &[String],
 ) -> Result<(), String> {
+    crate::shared::system::needs_mac("opening a terminal app").map_err(|f| f.message)?;
     let path = match std::env::var_os("PATH") {
         None => String::new(),
         Some(p) if p.is_empty() => String::new(),

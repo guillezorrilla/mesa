@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
+use crate::shared::system::{self, System};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -108,7 +109,7 @@ pub fn run(
         let message = if crate::shared::programs::which::on_path("tmux") {
             "tmux did not answer within 5 s"
         } else {
-            "tmux not found on PATH; install with `brew install tmux`"
+            crate::shared::programs::install::no_tmux()
         };
         Failed::new("tmux_unavailable", message)
     })
@@ -393,7 +394,7 @@ pub enum Called {
 /// One call on the profile's server (backend.ts `tmux`): `-u -L <socket> -f /dev/null` first.
 pub fn call(socket: &str, args: &[&str]) -> Called {
     if !crate::shared::programs::which::on_path("tmux") {
-        return Called::Unavailable("tmux not found on PATH; install with `brew install tmux`");
+        return Called::Unavailable(crate::shared::programs::install::no_tmux());
     }
     let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
     all.extend_from_slice(args);
@@ -466,17 +467,14 @@ fn server_options() -> Vec<String> {
     ] {
         add(&["set-option", o[0], o[1], o[2]]);
     }
+    // tmux hands a copy to the terminal too (set-clipboard), which is all a machine with no clipboard has.
+    let copy = match system::here() {
+        System::Mac => &["copy-pipe-and-cancel", "LC_ALL=en_US.UTF-8 pbcopy"][..],
+        System::Linux => &["copy-pipe-and-cancel"],
+    };
     for table in ["copy-mode", "copy-mode-vi"] {
-        add(&[
-            "bind-key",
-            "-T",
-            table,
-            "MouseDragEnd1Pane",
-            "send-keys",
-            "-X",
-            "copy-pipe-and-cancel",
-            "LC_ALL=en_US.UTF-8 pbcopy",
-        ]);
+        let bind = ["bind-key", "-T", table, "MouseDragEnd1Pane"];
+        add(&[&bind[..], &["send-keys", "-X"], copy].concat());
     }
     let lines = "#{?@mesa-wheel-lines,#{@mesa-wheel-lines},5}";
     for table in ["copy-mode", "copy-mode-vi"] {

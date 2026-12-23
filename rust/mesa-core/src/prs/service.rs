@@ -22,14 +22,14 @@ pub fn cli_of(
         (
             "gh",
             &["auth", "status"],
-            "brew install gh",
+            crate::shared::programs::install::how("gh"),
             "gh auth login --web",
         )
     } else {
         (
             "twg",
             &["whoami"],
-            "brew install atlassian/twg/twg",
+            crate::shared::programs::install::how("twg"),
             "twg login",
         )
     }
@@ -199,7 +199,7 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
         }
         // Only on this Mac: who it can be put on GitHub as, read once for every such project.
         if found.is_none() && !*elsewhere {
-            row["create"] = json!(crate::prs::accounts::SIGN_IN_AND_CREATE);
+            row["create"] = json!(crate::prs::accounts::sign_in_and_create());
             let accounts = accounts.get_or_insert_with(crate::prs::accounts::github);
             if !accounts.is_empty() {
                 row["accounts"] = json!(accounts);

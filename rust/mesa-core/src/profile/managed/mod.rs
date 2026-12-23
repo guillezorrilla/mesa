@@ -33,9 +33,15 @@ pub struct Managed {
     names: Vec<String>,
 }
 
-/// The Managed config of this Mac, none when device management delivered none; `managed_invalid`
+/// Said where a person could take the machine to have their company's rules (ADR-0048).
+pub const NOT_READ: &str = "no company rules are read on a Linux machine: what a company manages on the Mac does not apply to the sessions here";
+
+/// The Managed config of this Mac, none on Linux and when device management delivered none; `managed_invalid`
 /// for one Mesa cannot trust or does not understand.
 pub fn current() -> Result<Option<Managed>, Failure> {
+    if crate::shared::system::linux() {
+        return Ok(None);
+    }
     read(&Source::here())
 }
 
@@ -150,6 +156,9 @@ fn parent<'a, 'k>(
 /// keys it sets, and `managedOnly`, the ones no profile has, a secret said only to be there.
 /// Nothing without one.
 pub fn shown(config: &mut Value) -> Result<(), Failure> {
+    if crate::shared::system::linux() {
+        config["companyRules"] = json!(NOT_READ);
+    }
     let Some(managed) = for_reader()? else {
         return Ok(());
     };

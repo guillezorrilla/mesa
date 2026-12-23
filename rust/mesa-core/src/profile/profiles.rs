@@ -194,6 +194,12 @@ fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
             let text = format!("the app opens profile {name}");
             Ok(say_data(json, &json!({"profile": name}), &text))
         }
+        "profile open" if crate::shared::system::linux() => {
+            let refused = crate::shared::system::needs_mac("opening a folder in Finder");
+            refused
+                .map_err(|f| f.answer(json))
+                .map(|()| ExitCode::SUCCESS)
+        }
         "profile open" => match crate::shared::process::exec("/usr/bin/open", &[root], 5, None) {
             Some(Ok(_)) => Ok(say_data(
                 json,

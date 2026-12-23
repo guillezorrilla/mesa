@@ -237,7 +237,7 @@ pub(super) fn uninstall(agent: &Agent) -> Result<(), Threw> {
 }
 
 /// Whether the person's systemd runs with nobody signed in; none on a Mac, where it is no question.
-pub fn lingering() -> Option<bool> {
+fn lingering() -> Option<bool> {
     // SAFETY: as in `run`.
     let uid = unsafe { libc::geteuid() }.to_string();
     let args = ["show-user", &uid, "-p", "Linger", "--value"];

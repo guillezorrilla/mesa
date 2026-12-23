@@ -192,7 +192,7 @@ pub fn start_queued(
             rows.iter().any(|w| w["window"] == window.as_str())
         }
         Some(crate::sessions::window::tmux::Listed::Missing) => {
-            let message = "tmux not found on PATH; install with `brew install tmux`";
+            let message = crate::shared::programs::install::no_tmux();
             return failed(("tmux_unavailable", message.into()));
         }
         None => return failed(("internal", format!("could not start session {id}"))),

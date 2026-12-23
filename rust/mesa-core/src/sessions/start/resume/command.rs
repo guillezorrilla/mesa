@@ -166,8 +166,25 @@ fn interrupted(r: &Value, booted_ms: i64) -> bool {
     }
 }
 
-/// When the machine booted (the entrypoint's `now - uptime()`), from `sysctl kern.boottime`.
+/// When a Linux machine booted, from /proc/stat and the start of its first process in /proc/1/stat: a
+/// container's own start, where the first gives the time of the machine under it. What is not before
+/// `now` was counted twice, by a /proc that is the container's own.
+fn booted_in(stat: &str, first: &str, now: i64) -> Option<i64> {
+    let word = |text: &str, n: usize| text.split_whitespace().nth(n)?.parse::<i64>().ok();
+    let machine = word(stat.lines().find(|l| l.starts_with("btime "))?, 1)? * 1000;
+    // Field 22, after a name that may hold spaces; USER_HZ is 100 wherever Linux runs Mesa.
+    let started = first.rsplit_once(')').and_then(|(_, rest)| word(rest, 19));
+    let own = machine + started.unwrap_or(0) * 10;
+    Some(if own <= now { own } else { machine })
+}
+
+/// When the machine booted (the entrypoint's `now - uptime()`), from `sysctl kern.boottime` on a Mac.
 fn booted_at_ms() -> Option<i64> {
+    if crate::shared::system::linux() {
+        let read = |file: &str| std::fs::read_to_string(file).ok();
+        let first = read("/proc/1/stat").unwrap_or_default();
+        return booted_in(&read("/proc/stat")?, &first, crate::shared::state::now_ms());
+    }
     let ran = crate::shared::process::run("sysctl", &["-n", "kern.boottime"], 5)?;
     let sec = ran.stdout.split("sec = ").nth(1)?;
     let sec: i64 = sec
@@ -216,6 +233,26 @@ pub fn workflow(call: &Call) -> Option<ExitCode> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_linux_machine_or_container_says_when_it_started() {
+        let stat = "cpu  1 2 3\nbtime 1700000000\nprocesses 4\n";
+        let first = |ticks: i64| {
+            format!("1 (my init) S 0 1 1 0 -1 4194560 1 2 3 4 5 6 7 8 20 0 1 0 {ticks} 9 9")
+        };
+        let now = 1_700_009_000_000;
+        assert_eq!(booted_in(stat, &first(3), now), Some(1_700_000_000_030));
+        assert_eq!(
+            booted_in(stat, &first(500_000), now),
+            Some(1_700_005_000_000)
+        );
+        assert_eq!(
+            booted_in(stat, &first(1_000_000), now),
+            Some(1_700_000_000_000)
+        );
+        assert_eq!(booted_in(stat, "", now), Some(1_700_000_000_000));
+        assert_eq!(booted_in("cpu 1\n", "", now), None);
+    }
 
     #[test]
     fn a_restart_since_boot_or_a_shutdown_signal_before_it_is_an_interruption() {

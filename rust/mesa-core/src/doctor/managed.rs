@@ -12,6 +12,9 @@ use crate::profile::managed::{self, Managed, overrides};
 /// cannot be used, or one delivered where Mesa does not read it.
 pub(super) fn check(call: &Call) -> (Value, bool) {
     let row = |ok: bool, state: &str, hint: &str| json!({"name": "managed", "ok": ok, "state": state, "hint": hint});
+    if crate::shared::system::linux() {
+        return (row(true, "absent", managed::NOT_READ), false);
+    }
     match managed::current() {
         Err(broken) => (row(false, "invalid", &broken.message), true),
         Ok(None) if managed::user_channel() => {

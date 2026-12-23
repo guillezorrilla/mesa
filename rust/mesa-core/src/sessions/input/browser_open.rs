@@ -69,6 +69,9 @@ pub fn open_external(url: &str) -> Option<Result<String, Failure>> {
         Ok(address) => address,
         Err(message) => return Some(Err(Failure::new("usage", message))),
     };
+    if let Err(refused) = crate::shared::system::needs_mac("opening a browser") {
+        return Some(Err(refused));
+    }
     let ran = crate::shared::process::run("/usr/bin/open", &[&address], 5)?;
     if !ran.ok {
         let command = format!("Command failed: /usr/bin/open {address}");

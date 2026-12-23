@@ -23,6 +23,24 @@ pub fn here() -> System {
     }
 }
 
+/// The person's own programs, as an agent's installer puts them in ~/.local/bin, on PATH on Linux: a
+/// command SSH runs starts no login shell, which is what adds the folder. main's own step, before any
+/// thread starts.
+pub fn own_programs() {
+    let Some(home) = std::env::var("HOME")
+        .ok()
+        .filter(|h| linux() && !h.is_empty())
+    else {
+        return;
+    };
+    let own = format!("{home}/.local/bin");
+    let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into());
+    if !path.split(':').any(|folder| folder == own) {
+        // SAFETY: main calls this first, while this process has one thread.
+        unsafe { std::env::set_var("PATH", format!("{own}:{path}")) };
+    }
+}
+
 pub fn linux() -> bool {
     here() == System::Linux
 }
