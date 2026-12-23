@@ -160,6 +160,11 @@ pub fn clean(text: &str) -> String {
     out
 }
 
+/// The first `most` characters of `clean(text)`, with no word that it was cut.
+pub fn cut(text: &str, most: usize) -> String {
+    clean(text).chars().take(most).collect()
+}
+
 /// `short(text, max)`: up to `max` UTF-16 units of `clean(text)`, cut with `...`; a cut through a
 /// surrogate pair drops its half (JS keeps it).
 pub fn short(text: &str, max: usize) -> Option<String> {

@@ -17,11 +17,7 @@ use crate::library::place::{Place, Refused, State};
 use crate::library::repo::{APPROVED, ROLES, Repo};
 use crate::library::role_marks::{RoleChange, Roster};
 use crate::library::way::Way;
-
-/// The names of the Skills Mesa ships, which no company Skill may take.
-pub(crate) fn shipped() -> Result<Vec<String>, Failure> {
-    crate::skills::service::shipped()
-}
+use crate::skills::service::shipped;
 
 pub(crate) fn copy(place: &Place) -> Result<Repo, Failure> {
     let open = Repo::open(&place.repo());
@@ -304,12 +300,7 @@ mod tests {
         let good = |url: Option<&str>, at: i64| Good {
             url: url.map(str::to_owned),
             at: Some(at),
-            number: 2,
-            commit: String::new(),
-            title: String::new(),
-            author: String::new(),
-            approver: None,
-            files: Vec::new(),
+            ..Good::default()
         };
         assert!(untold(&good(None, now), true));
         assert!(untold(&good(Some("page"), now), false));

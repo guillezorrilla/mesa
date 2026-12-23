@@ -50,7 +50,7 @@ impl Place {
         let text = self.host.api(&["--paginate", &path, "--jq", &jq], None)?;
         let read = |line| serde_json::from_str(line).ok();
         let rows: Option<Vec<Value>> = text.lines().map(read).collect();
-        rows.ok_or_else(Refusal::unread)
+        rows.ok_or_else(|| self.host.unread())
     }
 
     /// Everyone the host lets in, or has invited.
@@ -93,14 +93,10 @@ impl Place {
         let admin = person.role_may(Right::People);
         let body = json!({"permission": if admin { "admin" } else { "push" }});
         let path = self.path(&format!("/collaborators/{login}"));
-        self.host.api(&["-X", "PUT", &path], Some(&body))?;
+        self.tell("PUT", &path, Some(&body))?;
         if admin && self.asked(&[&self.path("")], None)?["owner"]["type"] == "User" {
             let said = "a repository of a personal account has no administrator but that account, so nobody else can invite people there";
-            return Err(Refusal {
-                host: self.host,
-                status: None,
-                said: said.into(),
-            });
+            return Err(self.host.refusal(said));
         }
         Ok(())
     }
@@ -114,7 +110,7 @@ impl Place {
             found => found?.login,
         };
         let path = self.path(&format!("/collaborators/{login}"));
-        self.host.api(&["-X", "DELETE", &path], None)?;
+        self.tell("DELETE", &path, None)?;
         let left = self
             .access()?
             .into_iter()
@@ -124,7 +120,7 @@ impl Place {
                 "{login} still has the right to {} there, by a team or by the organisation's own settings",
                 a.can.word()
             );
-            Err(Refusal { host: self.host, status: None, said })
+            Err(self.host.refusal(said))
         })
     }
 
@@ -133,7 +129,7 @@ impl Place {
         let theirs = all.iter().filter(|a| a.account.id == id && which(a.can));
         for invitation in theirs.filter_map(|a| a.invitation) {
             let path = self.path(&format!("/invitations/{invitation}"));
-            self.host.api(&["-X", "DELETE", &path], None)?;
+            self.tell("DELETE", &path, None)?;
         }
         Ok(())
     }
@@ -142,9 +138,7 @@ impl Place {
     pub fn send_key(&self, start: &str, key: &Key) -> Result<(), Refusal> {
         let path = self.path(&format!("/commits/{start}/comments"));
         let body = json!({"body": format!("{KEY} {}", key.text)});
-        self.host
-            .api(&["-X", "POST", &path], Some(&body))
-            .map(|_| ())
+        self.tell("POST", &path, Some(&body))
     }
 
     /// The newest key each account sent, by its id. The host says whose comment it is, but its

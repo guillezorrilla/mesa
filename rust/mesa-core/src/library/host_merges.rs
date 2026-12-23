@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::library::host::{Host, Place, Refusal};
+use crate::library::host::{Host, Place, Refusal, clean};
 
 /// A commit of the main branch that a pull request brought.
 #[derive(Clone, Debug)]
@@ -85,7 +85,6 @@ impl Place {
         if self.host == Host::Bitbucket {
             return self.merges_at_bitbucket();
         }
-        let clean = |v: &Value| crate::shared::untrusted::clean(v.as_str().unwrap_or_default());
         let one = |commit: &Value| {
             let mut pulls = commit["associatedPullRequests"]["nodes"].as_array()?.iter();
             let pull = pulls.find(|p| p["state"] == "MERGED" && p["baseRefName"] == "main")?;
@@ -100,7 +99,7 @@ impl Place {
         };
         let answer = self.query(COMMITS, None)?;
         let commits = answer["ref"]["target"]["history"]["nodes"].as_array();
-        let commits = commits.ok_or_else(Refusal::unread)?;
+        let commits = commits.ok_or_else(|| self.host.unread())?;
         Ok(commits.iter().filter_map(one).collect())
     }
 
@@ -149,7 +148,8 @@ impl Place {
         let answer = self.query(ONE, Some(number))?;
         let pull = &answer["pullRequest"];
         let any = |state| reviews(pull, state).next().is_some();
-        Ok(match pull["state"].as_str().ok_or_else(Refusal::unread)? {
+        let state = pull["state"].as_str();
+        Ok(match state.ok_or_else(|| self.host.unread())? {
             "MERGED" => Stands::Merged,
             "CLOSED" => Stands::Closed,
             _ if pull["reviewDecision"] == "CHANGES_REQUESTED" || any("CHANGES_REQUESTED") => {

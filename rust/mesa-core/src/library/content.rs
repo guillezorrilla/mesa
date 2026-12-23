@@ -12,6 +12,17 @@ pub struct File {
     pub bytes: Vec<u8>,
 }
 
+impl File {
+    /// One that holds `text` and is no program.
+    pub fn text(path: impl Into<String>, text: impl Into<Vec<u8>>) -> File {
+        File {
+            path: path.into(),
+            executable: false,
+            bytes: text.into(),
+        }
+    }
+}
+
 /// The frontmatter a shared Skill may have. `allowed-tools` skips permission prompts and `hooks`
 /// run commands, so what is not listed is refused.
 const FIELDS: [&str; 5] = [
@@ -57,7 +68,7 @@ fn check(files: &[File], shipped: &[String]) -> Result<(), String> {
     if files.iter().any(|f| f.path == "people") {
         crate::library::people::read(text("people")?)?;
     }
-    for skill in skills(files) {
+    for skill in folders(files.iter().map(|f| &*f.path), "skills/") {
         if shipped.contains(&skill) {
             return Err(format!("{skill} is the name of a Skill that Mesa ships"));
         }
@@ -110,21 +121,19 @@ pub fn about(company: &str, out: &[String]) -> Option<String> {
     name(&text).is_ok().then_some(text)
 }
 
-/// The names in `skills/` that are the company's own and no part of its library. A library with signed
-/// approvals has none: its repository holds nothing else.
-pub fn left_out(yaml: &str) -> Vec<String> {
+/// The names `library.yaml` lists under `key`; anything else there names none.
+pub fn listed(yaml: &str, key: &str) -> Vec<String> {
     let read = crate::shared::yaml::parse(yaml).unwrap_or_default();
-    let names = read["leaves-out"].as_array().into_iter().flatten();
+    let names = read[key].as_array().into_iter().flatten();
     names
-        .filter_map(|name| Some(name.as_str()?.to_owned()))
+        .filter_map(|name| name.as_str().map(str::to_owned))
         .collect()
 }
 
-/// The names of the Skills in `files`, each once.
-pub fn skills(files: &[File]) -> Vec<String> {
-    let mut names: Vec<String> = files
-        .iter()
-        .filter_map(|f| f.path.strip_prefix("skills/")?.split_once('/'))
+/// The names of the folders right in `root` that `paths` go through, each once.
+pub fn folders<'a>(paths: impl Iterator<Item = &'a str>, root: &str) -> Vec<String> {
+    let mut names: Vec<String> = paths
+        .filter_map(|path| path.strip_prefix(root)?.split_once('/'))
         .map(|(name, _)| name.to_owned())
         .collect();
     names.sort();
@@ -299,24 +308,16 @@ pub(crate) mod tests {
 
     pub(crate) const SKILL: &str = "---\nname: tide-check\ndescription: Says whether a tide is safe\n---\nAdd 0.3 m. Do it now!\n";
 
-    pub(crate) fn file(path: &str, text: &str) -> File {
-        File {
-            path: path.into(),
-            executable: false,
-            bytes: text.into(),
-        }
-    }
-
     fn why(more: &[(&str, &str)]) -> String {
         let people = crate::library::people::tests::line("7", "ada", "owner");
         let mut files = vec![
-            file("library.yaml", "version: 1\nname: Lantern Cove\n"),
-            file("people", &people),
-            file("skills/tide-check/SKILL.md", SKILL),
+            File::text("library.yaml", "version: 1\nname: Lantern Cove\n"),
+            File::text("people", people),
+            File::text("skills/tide-check/SKILL.md", SKILL),
         ];
         for (path, text) in more {
             files.retain(|f| f.path != *path);
-            files.push(file(path, text));
+            files.push(File::text(*path, *text));
         }
         refusal(&files, &["mesa".into()]).unwrap_or_default()
     }

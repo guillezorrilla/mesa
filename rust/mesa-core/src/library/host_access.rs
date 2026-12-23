@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::library::host::{Place, Refusal};
+use crate::library::host::{Place, Refusal, clean};
 
 /// What someone may do with the library.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,11 +44,7 @@ impl Who {
 
 const FIND: &str = "query($org: String!, $text: String!) { organization(login: $org) { membersWithRole(first: 6, query: $text) { nodes { login name } } teams(first: 4, query: $text) { nodes { slug name members { totalCount } } } } }";
 
-fn clean(text: &Value) -> String {
-    crate::shared::untrusted::clean(text.as_str().unwrap_or_default())
-}
-
-fn person(login: &str, name: &Value) -> Who {
+pub(super) fn person(login: &str, name: &Value) -> Who {
     let name = Some(clean(name)).filter(|name| !name.is_empty());
     Who {
         who: login.into(),
@@ -68,7 +64,7 @@ fn team(slug: &str, name: &Value, detail: String) -> Who {
 }
 
 impl Place {
-    fn org(&self, rest: &str) -> String {
+    pub(super) fn org(&self, rest: &str) -> String {
         format!("orgs/{}{rest}", self.owner)
     }
 
@@ -162,9 +158,7 @@ impl Place {
     pub fn let_in(&self, login: &str, may: May) -> Result<(), Refusal> {
         let path = self.path(&format!("/collaborators/{login}"));
         let body = json!({"permission": may.at_github()});
-        self.host
-            .api(&["-X", "PUT", &path], Some(&body))
-            .map(|_| ())
+        self.tell("PUT", &path, Some(&body))
     }
 
     fn team_path(&self, slug: &str) -> String {
@@ -174,14 +168,12 @@ impl Place {
     pub fn let_team_in(&self, slug: &str, may: May) -> Result<(), Refusal> {
         let body = json!({"permission": may.at_github()});
         let path = self.team_path(slug);
-        self.host
-            .api(&["-X", "PUT", &path], Some(&body))
-            .map(|_| ())
+        self.tell("PUT", &path, Some(&body))
     }
 
     pub fn keep_team_out(&self, slug: &str) -> Result<(), Refusal> {
         let path = self.team_path(slug);
-        self.host.api(&["-X", "DELETE", &path], None).map(|_| ())
+        self.tell("DELETE", &path, None)
     }
 
     pub fn keep_login_out(&self, login: &str) -> Result<(), Refusal> {
@@ -189,11 +181,11 @@ impl Place {
         for i in self.rows("invitations", invited)? {
             if let (true, Some(id)) = (i["login"] == login, i["id"].as_u64()) {
                 let path = self.path(&format!("/invitations/{id}"));
-                return self.host.api(&["-X", "DELETE", &path], None).map(|_| ());
+                return self.tell("DELETE", &path, None);
             }
         }
         let path = self.path(&format!("/collaborators/{login}"));
-        self.host.api(&["-X", "DELETE", &path], None).map(|_| ())
+        self.tell("DELETE", &path, None)
     }
 
     /// Whether everyone in the organisation may open its repositories, as far as it says so.
@@ -206,13 +198,11 @@ impl Place {
     pub fn invite_email(&self, email: &str) -> Result<(), Refusal> {
         let body = json!({"email": email, "role": "direct_member"});
         let path = self.org("/invitations");
-        self.host
-            .api(&["-X", "POST", &path], Some(&body))
-            .map(|_| ())
+        self.tell("POST", &path, Some(&body))
     }
 
     pub fn uninvite_email(&self, id: u64) -> Result<(), Refusal> {
         let path = self.org(&format!("/invitations/{id}"));
-        self.host.api(&["-X", "DELETE", &path], None).map(|_| ())
+        self.tell("DELETE", &path, None)
     }
 }

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::library::desk::Desk;
 use crate::library::host_people::differences;
 use crate::library::people::Person;
-use crate::library::roles::{PARTS, Right, Role};
+use crate::library::roles::{Right, Role};
 use crate::library::staff::Said;
 
 /// Everyone, what this person may do with each, and where the host does not agree.
@@ -75,12 +75,9 @@ pub fn people(desk: &Desk) -> Said {
 }
 
 fn line(desk: &Desk, p: &Person) -> String {
-    let parts: Vec<&str> = p.parts.iter().map(|part| part.word()).collect();
-    let limit = if p.parts.len() < PARTS.len() {
-        format!(" of {}", parts.join(", "))
-    } else {
-        String::new()
-    };
+    let limit = p
+        .limit()
+        .map_or(String::new(), |parts| format!(" of {}", parts.join(", ")));
     let waits: Vec<String> = p.unconfirmed.iter().map(|id| desk.login(id)).collect();
     let waits = if waits.is_empty() {
         String::new()

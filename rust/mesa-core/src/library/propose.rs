@@ -253,7 +253,7 @@ fn replaced(desk: &Desk, own: &Outgoing, main: &[Entry]) -> Result<Vec<Entry>, F
     }
     let files: Option<Vec<File>> = desk.repo.files(&held);
     let files = files.ok_or_else(|| Failure::internal("your change does not read"))?;
-    match content::refusal(&files, &crate::library::take::shipped()?) {
+    match content::refusal(&files, &crate::skills::service::shipped()?) {
         Some(why) => Err(Failure::usage(format!("a library cannot hold this: {why}"))),
         None => Ok(after),
     }

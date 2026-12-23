@@ -42,6 +42,7 @@ pub(crate) mod propose;
 pub(crate) mod relocate;
 pub(crate) mod repo;
 pub(crate) mod repo_host;
+pub(crate) mod repo_log;
 pub(crate) mod repo_write;
 pub(crate) mod review;
 pub(crate) mod role_change;

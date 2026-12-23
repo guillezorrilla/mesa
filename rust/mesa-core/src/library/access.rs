@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::host::{Host, Place as At, Refusal};
-use crate::library::host_access::May;
+use crate::library::host_access::{May, person};
 use crate::library::place::Place;
 use crate::library::way::Way;
 
@@ -68,16 +68,12 @@ pub fn answer(call: &Call) -> Result<(Value, String), Failure> {
     }
     let page = at.access_page();
     if at.host == Host::Bitbucket {
+        let said = format!("Bitbucket lets people in on its own page: {page}");
         if call.name != "library access" {
-            return Err(Failure::usage(format!(
-                "Bitbucket lets people in on its own page: {page}"
-            )));
+            return Err(Failure::usage(said));
         }
         let data = json!({"host": at.host.name(), "page": page, "people": []});
-        return Ok((
-            data,
-            format!("Bitbucket lets people in on its own page: {page}"),
-        ));
+        return Ok((data, said));
     }
     match call.name.as_str() {
         "library find-people" => find(&at, call.arg("text")),
@@ -115,12 +111,7 @@ fn find(at: &At, text: &str) -> Result<(Value, String), Failure> {
         if at.is_organisation().map_err(refused)? {
             found = at.people_like(text).map_err(refused)?;
         } else if let Ok(account) = at.host.named(text) {
-            found.push(crate::library::host_access::Who {
-                who: account.login.clone(),
-                kind: "person",
-                name: account.login,
-                detail: String::new(),
-            });
+            found.push(person(&account.login, &Value::Null));
         }
     }
     let lines = found.iter().map(|w| format!("  {} ({})", w.name, w.who));

@@ -5,10 +5,6 @@ use crate::library::content::File;
 use crate::library::host::Account;
 use crate::library::repo::{Entry, Repo, SETTINGS};
 
-fn one(bytes: Vec<u8>) -> Option<String> {
-    Some(String::from_utf8(bytes).ok()?.trim().to_owned())
-}
-
 impl Repo {
     fn fed(&self, args: &[&str], input: &[u8], env: &[(&str, &str)]) -> Option<String> {
         let dir = format!("--git-dir={}", self.dir.display());
@@ -66,6 +62,7 @@ impl Repo {
 
     /// The object of a tag that says `text`, kept here until it is sent.
     pub fn keep_tag(&self, text: &str) -> Option<String> {
-        one(self.bytes(&["hash-object", "-t", "tag", "-w", "--stdin"], Some(text))?)
+        let args = ["hash-object", "-t", "tag", "-w", "--stdin"];
+        self.fed(&args, text.as_bytes(), &[])
     }
 }

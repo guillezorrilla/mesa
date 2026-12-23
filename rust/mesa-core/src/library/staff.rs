@@ -9,7 +9,6 @@ use crate::cli::output::Failure;
 use crate::library::desk::{Desk, failed};
 use crate::library::host::Refusal;
 use crate::library::host_people::{Access, Can};
-use crate::library::invitation::Invitation;
 use crate::library::key_command::{self, same_key, same_role};
 use crate::library::people::Person;
 use crate::library::roles::{PARTS, Part, Right, Role, refusal};
@@ -121,13 +120,7 @@ fn invite(call: &Call, desk: &Desk) -> Said {
         )?,
     };
     let (host, problem) = at_host(desk, desk.at.give(&new));
-    let link = Invitation {
-        url: desk.state.url.clone(),
-        start: desk.state.start.clone(),
-        name: desk.state.name.clone(),
-        from: Some(desk.me.login.clone()),
-    };
-    let link = link.link();
+    let link = desk.state.invitation(Some(desk.me.login.clone())).link();
     let data =
         json!({"login": new.login, "role": role.word(), "link": link, "told": told, "host": host});
     let text = format!(

@@ -7,8 +7,9 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::content::{self, File};
 use crate::library::desk::failed;
+use crate::library::folder::remove;
 use crate::library::host::Place as At;
-use crate::library::place::{Place, remove};
+use crate::library::place::Place;
 use crate::library::repo::{Entry, Repo};
 use crate::library::way::Way;
 
@@ -83,10 +84,10 @@ fn found(repo: &Repo, at: At) -> Result<Found, Failure> {
     let private = at.is_private().map_err(failed)?;
     let tip = repo.main().ok_or_else(|| unread(String::new()))?;
     let all = repo.listed(&tip).map_err(Failure::internal)?;
-    let shipped = crate::library::take::shipped()?;
+    let shipped = crate::skills::service::shipped()?;
     let mut skills = Vec::new();
     for (root, setup) in [(HERE, false), (SETUP, true)] {
-        for name in folders(&all, root) {
+        for name in content::folders(all.iter().map(|e| &*e.path), root) {
             if skills.iter().any(|s: &Skill| s.name == name) {
                 continue;
             }
@@ -127,18 +128,6 @@ fn found(repo: &Repo, at: At) -> Result<Found, Failure> {
     })
 }
 
-/// The names of the folders right in `root`, each once.
-fn folders(all: &[Entry], root: &str) -> Vec<String> {
-    let names = all.iter().filter_map(|e| {
-        let (name, _) = e.path.strip_prefix(root)?.split_once('/')?;
-        Some(name.to_owned())
-    });
-    let mut names: Vec<String> = names.collect();
-    names.sort();
-    names.dedup();
-    names
-}
-
 /// The files of the Skill `name` in `root` as a library would have them, or why none may.
 fn judged(
     repo: &Repo,
@@ -165,9 +154,8 @@ fn judged(
         file.path = file.path.replacen(&from, &to, 1);
     }
     let mut whole = files.clone();
-    whole.push(library(
-        content::about("A company", &[]).unwrap_or_default(),
-    ));
+    let about = content::about("A company", &[]).unwrap_or_default();
+    whole.push(File::text("library.yaml", about));
     if let Some(why) = content::refusal(&whole, shipped) {
         return Err(why.replace(&to, ""));
     }
@@ -180,15 +168,6 @@ fn judged(
         ))
     });
     key.map_or(Ok(files), Err)
-}
-
-/// The `library.yaml` that says `text`.
-pub fn library(text: String) -> File {
-    File {
-        path: "library.yaml".into(),
-        executable: false,
-        bytes: text.into_bytes(),
-    }
 }
 
 impl Found {
@@ -235,13 +214,19 @@ impl Found {
         let about = about.ok_or("the company's name does not fit")?;
         let unread = || "its files do not read".to_owned();
         let mut all = repo.listed(&self.tip)?;
-        all.extend(repo.entries(&[library(about)]).ok_or_else(unread)?);
+        all.extend(
+            repo.entries(&[File::text("library.yaml", about)])
+                .ok_or_else(unread)?,
+        );
         let tree = repo.tree_of(&all).ok_or_else(unread)?;
         // As every Mac will read it.
         let files = repo
             .files(&repo.held(repo.tree(&tree)?))
             .ok_or_else(unread)?;
-        match content::refusal(&files, &crate::library::take::shipped().unwrap_or_default()) {
+        match content::refusal(
+            &files,
+            &crate::skills::service::shipped().unwrap_or_default(),
+        ) {
             Some(why) => Err(format!("A library cannot hold what is there: {why}.")),
             None => Ok(tree),
         }

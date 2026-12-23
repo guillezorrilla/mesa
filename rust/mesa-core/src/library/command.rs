@@ -12,7 +12,6 @@ use crate::library::draft::Drafts;
 use crate::library::draft_command::row;
 use crate::library::host::Host;
 use crate::library::host_merges::{Stands, approval};
-use crate::library::invitation::Invitation;
 use crate::library::place::{Place, State};
 use crate::library::take::take;
 use crate::library::way::Way;
@@ -41,12 +40,7 @@ fn merges(joined: Result<Option<State>, Failure>) -> Result<Option<State>, Failu
 /// The link others join with. Who may open the repository is set at the host.
 fn invitation(state: &State) -> Result<(Value, String), Failure> {
     let at = crate::library::host::place(&state.url).map_err(Failure::usage)?;
-    let invitation = Invitation {
-        url: state.url.clone(),
-        start: state.start.clone(),
-        name: state.name.clone(),
-        from: at.host.me().ok().map(|me| me.login),
-    };
+    let invitation = state.invitation(at.host.me().ok().map(|me| me.login));
     let (link, access) = (invitation.link(), at.access_page());
     let text = format!(
         "{link}\nIt gives no access: whoever joins has to be let into the repository first, at {access}"

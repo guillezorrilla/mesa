@@ -75,17 +75,25 @@ pub struct Refusal {
     pub said: String,
 }
 
-impl Refusal {
-    pub fn unread() -> Refusal {
-        Refusal {
-            host: Host::GitHub,
-            status: None,
-            said: "GitHub's answer does not read".into(),
-        }
-    }
+/// A text of the host's answer, as a line may show it.
+pub(super) fn clean(text: &Value) -> String {
+    crate::shared::untrusted::clean(text.as_str().unwrap_or_default())
 }
 
 impl Host {
+    /// What the host did not do, in words that came with no HTTP status.
+    pub fn refusal(self, said: impl Into<String>) -> Refusal {
+        Refusal {
+            host: self,
+            status: None,
+            said: said.into(),
+        }
+    }
+
+    pub fn unread(self) -> Refusal {
+        self.refusal(format!("{}'s answer does not read", self.name()))
+    }
+
     /// The host of the library at `url`.
     pub fn of(url: &str) -> Host {
         place(url).map_or(Host::GitHub, |at| at.host)
@@ -109,11 +117,7 @@ impl Host {
     /// What GitHub's API answers to `args`, `body` sent with it.
     pub fn api(self, args: &[&str], body: Option<&Value>) -> Result<String, Refusal> {
         if self != Host::GitHub {
-            return Err(Refusal {
-                host: Host::GitHub,
-                status: None,
-                said: "signed approvals are for a library at GitHub".into(),
-            });
+            return Err(Host::GitHub.refusal("signed approvals are for a library at GitHub"));
         }
         let input: &[&str] = if body.is_some() {
             &["--input", "-"]
@@ -124,10 +128,7 @@ impl Host {
         let body = body.map(Value::to_string).unwrap_or_default();
         let ran = crate::shared::process::run_input("gh", &args, 30, Some(body.as_bytes()));
         let refusal = |said: &str| {
-            let said: String = crate::shared::untrusted::clean(said)
-                .chars()
-                .take(300)
-                .collect();
+            let said = crate::shared::untrusted::cut(said, 300);
             let status = said
                 .split_once("(HTTP ")
                 .and_then(|(_, s)| s.get(..3)?.parse().ok());
@@ -156,7 +157,7 @@ impl Host {
                 login,
             })
         });
-        read.ok_or_else(Refusal::unread)
+        read.ok_or_else(|| self.unread())
     }
 
     /// The account this Mac is signed in to.
@@ -173,7 +174,7 @@ impl Host {
         if found.id == id {
             Ok(found)
         } else {
-            Err(Refusal::unread())
+            Err(self.unread())
         }
     }
 

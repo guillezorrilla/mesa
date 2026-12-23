@@ -9,11 +9,12 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::content::File;
 use crate::library::desk::failed;
+use crate::library::folder::remove;
 use crate::library::host::{Account, Host, Place as At, Refusal};
 use crate::library::invitation::Invitation;
 use crate::library::own_key::OwnKey;
 use crate::library::people::{self, Person};
-use crate::library::place::{Place, remove};
+use crate::library::place::{Place, State};
 use crate::library::roles::{PARTS, Role};
 use crate::library::way::Way;
 
@@ -96,14 +97,9 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
             (Some(rules), Some(people::written(&[owner])))
         }
     };
-    let file = |path: &str, text: String| File {
-        path: path.into(),
-        executable: false,
-        bytes: text.into_bytes(),
-    };
-    let mut files = vec![crate::library::found::library(about)];
+    let mut files = vec![File::text("library.yaml", about)];
     files.extend(brought);
-    files.extend(people.map(|people| file("people", people)));
+    files.extend(people.map(|people| File::text("people", people)));
     let trial = Place::here(call).trial();
     let first = crate::library::take::copy(&trial).and_then(|repo| {
         let tree = repo.entries(&files).and_then(|all| repo.tree_of(&all));
@@ -166,18 +162,23 @@ pub fn begun(call: &Call, invitation: &Invitation, asks: Option<bool>) -> Result
     let at = crate::library::host::place(&invitation.url).map_err(Failure::usage)?;
     let (joined, _) =
         crate::library::join::enter(call, invitation, crate::library::join::By::Person)?;
-    let place = Place::here(call);
-    let state = place.alone(|| {
-        let mut state = place.require()?;
-        (state.started, state.asks_approval) = (true, asks);
-        place.save(&state)?;
-        Ok::<_, Failure>(state)
-    })??;
+    let state = started_here(call, asks)?;
     Ok(json!({
         "started": true, "host": at.host.name(), "repository": joined["repository"], "name": joined["name"],
         "way": state.way, "skills": joined["skills"], "state": state, "invitation": invitation.link(),
         "access": at.access_page(), "approvalRule": approval_rule(at.host),
     }))
+}
+
+/// The state with this person as who started the library, and whether its host `asks` for an approval.
+pub fn started_here(call: &Call, asks: Option<bool>) -> Result<State, Failure> {
+    let place = Place::here(call);
+    place.alone(|| {
+        let mut state = place.require()?;
+        (state.started, state.asks_approval) = (true, asks);
+        place.save(&state)?;
+        Ok(state)
+    })?
 }
 
 /// What whoever started a library reads for as long as it is so.

@@ -24,7 +24,8 @@ pub struct RoleChange {
     pub told: Vec<String>,
 }
 
-/// Who had which role when.
+/// Who had which role when; the default is of a library that has no people of its own.
+#[derive(Default)]
 pub struct Roster {
     first: Vec<Person>,
     /// The first version: its number and commit.
@@ -39,18 +40,6 @@ pub struct Roster {
 }
 
 impl Roster {
-    /// Of a library that has no people of its own.
-    pub fn nobody() -> Roster {
-        Roster {
-            first: Vec::new(),
-            start: (0, String::new()),
-            last: String::new(),
-            gone: Vec::new(),
-            changes: Vec::new(),
-            refused: Vec::new(),
-        }
-    }
-
     /// The changes since the first version, `start` with the number `first_number` and `first` as its
     /// people, each checked against the one before it.
     pub fn read(repo: &Repo, start: &str, first_number: u32, first: Vec<Person>) -> Roster {
@@ -58,9 +47,7 @@ impl Roster {
             first,
             start: (first_number, start.to_owned()),
             last: start.to_owned(),
-            gone: Vec::new(),
-            changes: Vec::new(),
-            refused: Vec::new(),
+            ..Roster::default()
         };
         let (marks, beyond) = repo.line(ROLES, 0);
         for (n, tag) in marks {

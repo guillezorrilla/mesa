@@ -48,10 +48,7 @@ impl Invitation {
         if !commit {
             return Err(bad.into());
         }
-        let short = |key: &str| -> String {
-            let text = crate::shared::untrusted::clean(&text(key));
-            text.chars().take(60).collect()
-        };
+        let short = |key: &str| crate::shared::untrusted::cut(&text(key), 60);
         Ok(Invitation {
             url,
             start,

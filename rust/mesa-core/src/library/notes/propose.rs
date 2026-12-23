@@ -88,12 +88,7 @@ fn drafted(call: &Call, repo: &Repo, main: &str) -> Result<Draft, Failure> {
     if text.trim().is_empty() {
         return Err(Failure::usage("a note needs a text"));
     }
-    let file = File {
-        path: item.clone(),
-        executable: false,
-        bytes: text.clone().into_bytes(),
-    };
-    let mine = repo.entries(&[file]);
+    let mine = repo.entries(&[File::text(&item, text.clone())]);
     let out = Outgoing {
         name: slug(&to),
         item,

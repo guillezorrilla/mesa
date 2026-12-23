@@ -48,6 +48,12 @@ impl Person {
         }
     }
 
+    /// The words of the parts an Approver is limited to, none for whoever has no limit.
+    pub fn limit(&self) -> Option<Vec<&'static str>> {
+        let limited = self.role == Role::Approver && self.parts.len() < PARTS.len();
+        limited.then(|| self.parts.iter().map(|part| part.word()).collect())
+    }
+
     /// What the role allows, whoever has to confirm it still.
     pub fn role_may(&self, right: Right) -> bool {
         roles::may(self.role, &self.parts, right)
@@ -110,11 +116,9 @@ pub fn written(people: &[Person]) -> String {
     let line = |p: &Person| {
         let part = match p.role {
             Role::Admin if p.offered => ":owner".into(),
-            Role::Approver if p.parts.len() < PARTS.len() => {
-                let words: Vec<&str> = p.parts.iter().map(|part| part.word()).collect();
-                format!(":{}", words.join(","))
-            }
-            _ => String::new(),
+            _ => p
+                .limit()
+                .map_or(String::new(), |parts| format!(":{}", parts.join(","))),
         };
         let (role, waits, added) = (p.role.word(), &p.unconfirmed, &p.added);
         let key = p.key.iter().map(|k| format!(" {}", k.text));

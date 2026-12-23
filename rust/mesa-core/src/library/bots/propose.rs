@@ -107,13 +107,7 @@ fn drafted(call: &Call, library: &Library, repo: &Repo, main: &str) -> Result<Dr
     let mine_entries = if !new && shared == was {
         main.clone()
     } else {
-        let bytes = text.into_bytes();
-        let own = File {
-            path: path.clone(),
-            executable: false,
-            bytes,
-        };
-        let kept = repo.entries(&[own]);
+        let kept = repo.entries(&[File::text(&path, text)]);
         kept.ok_or_else(|| Failure::internal("git could not keep your change"))?
     };
     let name = bot["name"].as_str().unwrap_or_default();

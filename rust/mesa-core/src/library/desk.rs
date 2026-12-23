@@ -57,7 +57,7 @@ impl Desk {
         repo.fetch(&state.url).map_err(unread)?;
         let roster = match state.way {
             Way::Signed => crate::library::take::roster(&repo, &state.start).map_err(unread)?,
-            Way::PullRequests => Roster::nobody(),
+            Way::PullRequests => Roster::default(),
         };
         let key = OwnKey::here(call);
         Ok(Desk {
@@ -119,7 +119,7 @@ impl Desk {
     pub fn standing(&self) -> Result<Standing, Failure> {
         let unread = |why| Failure::internal(format!("the library does not read: {why}"));
         let first = check::first(&self.repo, &self.state.start, &[]).map_err(unread)?;
-        let shipped = crate::library::take::shipped()?;
+        let shipped = crate::skills::service::shipped()?;
         let start = (first.number, first.commit.clone());
         let ledger = Ledger::start(first.number, &first.commit);
         let mut walked = self.checks(&shipped).walk(start, ledger);

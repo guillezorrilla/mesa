@@ -8,7 +8,8 @@ use crate::library::ledger::{self, Ledger};
 use crate::library::mark::Mark;
 use crate::library::people::{self, Person};
 use crate::library::proposal::Proposal;
-use crate::library::repo::{APPROVED, Commit, Entry, Repo};
+use crate::library::repo::{APPROVED, Entry, Repo};
+use crate::library::repo_log::Commit;
 use crate::library::role_marks::Roster;
 use crate::library::roles::{self, PARTS, Right, Role};
 
@@ -16,7 +17,7 @@ use crate::library::roles::{self, PARTS, Right, Role};
 pub const YES: &str = "Yes\n";
 
 /// A version that passed.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Good {
     pub number: u32,
     pub commit: String,
@@ -92,9 +93,15 @@ pub fn approves(person: &Person) -> bool {
 impl Good {
     /// The file `people`, which only counts in the first version.
     pub fn people(&self) -> Result<Vec<Person>, String> {
-        let file = self.files.iter().find(|f| f.path == "people");
-        let text = file.map(|f| String::from_utf8_lossy(&f.bytes));
-        people::first(&text.unwrap_or_default())
+        people::first(&self.text("people"))
+    }
+
+    /// The text of its file `path`, empty when it has none.
+    pub fn text(&self, path: &str) -> String {
+        let file = self.files.iter().find(|f| f.path == path);
+        file.map_or(String::new(), |f| {
+            String::from_utf8_lossy(&f.bytes).into_owned()
+        })
     }
 }
 
@@ -305,11 +312,8 @@ fn takes_back(
         number,
         commit: last.into(),
         title: format!("{name} is back as it was in version {to}"),
-        author: String::new(),
         approver: Some(by.login.clone()),
-        url: None,
-        at: None,
-        files: Vec::new(),
+        ..Good::default()
     };
     Ok((good, ledger))
 }
@@ -340,15 +344,14 @@ pub fn differing(before: &[Entry], after: &[Entry]) -> Vec<String> {
 }
 
 /// The files `entries` name, when a library may hold them.
-fn held(repo: &Repo, entries: &[Entry], shipped: &[String]) -> Result<Vec<File>, String> {
+pub fn held(repo: &Repo, entries: &[Entry], shipped: &[String]) -> Result<Vec<File>, String> {
     let files = repo.files(entries).ok_or("its files do not read")?;
     content::refusal(&files, shipped).map_or(Ok(files), Err)
 }
 
 /// Words from the repository, as a line may show them.
 pub fn short(text: &str) -> String {
-    let text = crate::shared::untrusted::clean(text);
-    text.chars().take(200).collect()
+    crate::shared::untrusted::cut(text, 200)
 }
 
 /// A version in its newest commit's words.
@@ -358,9 +361,6 @@ fn described(number: u32, commit: &Commit) -> Good {
         commit: commit.id.clone(),
         title: short(&commit.subject),
         author: short(&commit.name),
-        approver: None,
-        url: None,
-        at: None,
-        files: Vec::new(),
+        ..Good::default()
     }
 }

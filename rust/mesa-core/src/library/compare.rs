@@ -164,14 +164,7 @@ mod tests {
     fn the_whole_text_is_shown_with_what_hides_in_it() {
         let dir = std::env::temp_dir().join(crate::shared::state::uuid().unwrap());
         let repo = Repo::open(&dir).unwrap();
-        let entries = |path: &str, bytes: &[u8]| {
-            let file = File {
-                path: path.into(),
-                executable: false,
-                bytes: bytes.to_vec(),
-            };
-            repo.entries(&[file]).unwrap()
-        };
+        let entries = |path: &str, bytes: &[u8]| repo.entries(&[File::text(path, bytes)]).unwrap();
         let before = entries("a.md", b"One\n\nTwo\n");
         let after = entries("a.md", "One\n\nT\u{200b}wo\u{e0041}".as_bytes());
         let found = shown(&repo, &before, &after).unwrap();

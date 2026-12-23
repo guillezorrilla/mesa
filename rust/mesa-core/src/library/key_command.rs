@@ -7,7 +7,6 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::desk::{Desk, failed};
 use crate::library::people::Person;
-use crate::library::roles::{PARTS, Role};
 use crate::library::signature::Key;
 use crate::library::staff::{Said, wanted};
 
@@ -65,12 +64,9 @@ pub fn same_role(call: &Call, person: &Person) -> Result<(), Failure> {
     if seen.is_some_and(|(role, parts)| role == person.role && parts == person.parts) {
         return Ok(());
     }
-    let parts: Vec<&str> = person.parts.iter().map(|part| part.word()).collect();
-    let limit = if person.role == Role::Approver && parts.len() < PARTS.len() {
+    let limit = person.limit().map_or(String::new(), |parts| {
         format!(" --parts {}", parts.join(","))
-    } else {
-        String::new()
-    };
+    });
     let message = format!(
         "say which role you mean: {} has --role {}{limit} now",
         person.login,

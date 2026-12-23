@@ -19,8 +19,8 @@ fn said(ran: &Ran) -> Result<(), String> {
     if ran.ok {
         return Ok(());
     }
-    let said = crate::shared::untrusted::clean(ran.detail().unwrap_or_default());
-    Err(said.chars().take(300).collect())
+    let said = ran.detail().unwrap_or_default();
+    Err(crate::shared::untrusted::cut(said, 300))
 }
 
 impl Repo {
@@ -47,22 +47,24 @@ impl Repo {
         run(&[], &by_key.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
+    /// `spec` brought here from `url`, and no tag beside it.
+    fn bring_ref(&self, url: &str, spec: &str) -> Option<Ran> {
+        let flags = ["fetch", "-q", "--no-tags", "--no-write-fetch-head"];
+        self.reach(&[&flags[..], &[url, spec]].concat())
+    }
+
     /// The main branch and the marks as `url` has them; git's own words when it cannot be reached.
     /// A mark that was moved at the host is refused by git, and the one here stays.
     pub fn fetch(&self, url: &str) -> Result<(), String> {
-        let run = |spec: &str| {
-            let flags = ["fetch", "-q", "--no-tags", "--no-write-fetch-head"];
-            self.reach(&[&flags[..], &[url, spec]].concat())
-        };
-        let ran = run(&format!("+refs/heads/main:{MAIN}")).ok_or("git took too long")?;
-        said(&ran)?;
+        let ran = self.bring_ref(url, &format!("+refs/heads/main:{MAIN}"));
+        said(&ran.ok_or("git took too long")?)?;
         if self.way == Way::PullRequests {
             return Ok(());
         }
         // Roles last, so they are never older than the versions they answer for.
         for kind in [APPROVED, ROLES] {
             self.tidy(kind);
-            let ran = run(&format!("refs/tags/{kind}*:{MARKS}{kind}*"));
+            let ran = self.bring_ref(url, &format!("refs/tags/{kind}*:{MARKS}{kind}*"));
             if !ran.is_some_and(|ran| ran.ok) && !self.has_all(url, kind) {
                 return Err(format!("not all of its marks {kind}* could be read"));
             }
@@ -81,9 +83,7 @@ impl Repo {
             name.strip_suffix("\tHEAD")
         });
         let branch = branch.ok_or("it has no files yet")?;
-        let spec = format!("+refs/heads/{branch}:{MAIN}");
-        let flags = ["fetch", "-q", "--no-tags", "--no-write-fetch-head"];
-        let ran = self.reach(&[&flags[..], &[url, &spec]].concat());
+        let ran = self.bring_ref(url, &format!("+refs/heads/{branch}:{MAIN}"));
         said(&ran.ok_or("git took too long")?)?;
         Ok(branch.to_owned())
     }
@@ -131,9 +131,7 @@ impl Repo {
     /// The newest commit of the proposal `number` at `url`, brought here.
     pub fn bring(&self, url: &str, number: u64) -> Option<String> {
         let here = format!("refs/library/proposal-{number}");
-        let spec = format!("+refs/pull/{number}/head:{here}");
-        let flags = ["fetch", "-q", "--no-tags", "--no-write-fetch-head"];
-        let ran = self.reach(&[&flags[..], &[url, &spec]].concat())?;
+        let ran = self.bring_ref(url, &format!("+refs/pull/{number}/head:{here}"))?;
         let id = self.text(&["rev-parse", "--verify", "--quiet", &here]);
         // The commits stay, for as long as someone looks at them.
         let _ = self.text(&["update-ref", "-d", &here]);

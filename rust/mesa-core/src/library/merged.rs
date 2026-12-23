@@ -2,17 +2,17 @@
 //! main branch, whoever the host let merge it. Each Mac still goes only forward from the version it
 //! has, and refuses what no library may hold.
 
-use crate::library::check::{Good, short};
-use crate::library::content;
+use crate::library::check::{Good, held, short};
 use crate::library::host_merges::Merge;
 use crate::library::place::State;
-use crate::library::repo::{Commit, Repo};
+use crate::library::repo::Repo;
+use crate::library::repo_log::Commit;
 
 /// The versions from `start` to `tip`, the first one first: each commit the main branch had, with its
 /// number.
 pub fn versions(repo: &Repo, start: &str, tip: &str) -> Option<Vec<(u32, Commit)>> {
     let first = repo.commits(None, start)?.into_iter().next()?;
-    let mut all = repo.first_parents(start, tip)?;
+    let mut all = repo.changed(start, tip, &[])?;
     all.push(first);
     all.reverse();
     Some((1..).zip(all).collect())
@@ -33,7 +33,9 @@ pub fn newest(
     }
     let all = versions(repo, start, &tip).ok_or((0, "its commits do not read".to_owned()))?;
     let number = all.len() as u32;
-    let files = held(repo, &tip, shipped).map_err(|why| (number, why))?;
+    let files = repo.sure_tree(&tip);
+    let files = files.and_then(|tree| held(repo, &repo.held(tree), shipped));
+    let files = files.map_err(|why| (number, why))?;
     let mut good = told(&all, last, merges);
     good.files = files;
     Ok(good)
@@ -91,13 +93,6 @@ fn told(all: &[(u32, Commit)], last: Option<&str>, merges: &[Merge]) -> Good {
 pub fn of<'a>(merges: &'a [Merge], commit: &Commit) -> Option<&'a Merge> {
     let same = |m: &&Merge| m.commit.len() >= 12 && commit.id.starts_with(&m.commit);
     merges.iter().find(same)
-}
-
-/// The library's own files at `commit`, when a library may hold them.
-fn held(repo: &Repo, commit: &str, shipped: &[String]) -> Result<Vec<content::File>, String> {
-    let entries = repo.held(repo.sure_tree(commit)?);
-    let files = repo.files(&entries).ok_or("its files do not read")?;
-    content::refusal(&files, shipped).map_or(Ok(files), Err)
 }
 
 /// The commit of the version `number`.

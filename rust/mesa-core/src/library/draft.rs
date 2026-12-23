@@ -11,7 +11,7 @@ use crate::library::folder::{self, same, unwritten};
 use crate::library::host_merges::Stands;
 use crate::library::ledger::item;
 use crate::library::merged;
-use crate::library::place::{self, Place, State};
+use crate::library::place::{Place, State};
 use crate::library::repo::{Entry, Repo};
 use crate::library::way::Way;
 
@@ -106,7 +106,7 @@ impl Drafts {
     }
 
     pub fn all(&self) -> Vec<Draft> {
-        let names = place::names(&self.dir).into_iter();
+        let names = folder::names(&self.dir).into_iter();
         names.filter_map(|name| self.find(&name)).collect()
     }
 
@@ -141,13 +141,13 @@ impl Drafts {
     /// `mine`, which was checked, what this Mac uses from now on.
     pub fn uses(&self, draft: &Draft, mine: &[File]) -> Result<(), Failure> {
         let at = self.in_use(&draft.name);
-        place::remove(&at)?;
-        place::unpack(&at, mine)?;
+        folder::remove(&at)?;
+        folder::unpack(&at, mine)?;
         self.save(draft)
     }
 
     pub fn drop(&self, name: &str) -> Result<(), Failure> {
-        place::remove(&self.dir.join(name))
+        folder::remove(&self.dir.join(name))
     }
 
     /// Whether the library's text changed since `name` was made from it.

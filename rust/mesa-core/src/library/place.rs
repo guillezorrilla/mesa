@@ -2,15 +2,16 @@
 //! the repository, each version it used lately as a read-only folder, `current`, a link to the one in
 //! use, and `skills/`, a link for each company Skill that is on.
 
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::cli::output::Failure;
 use crate::library::check::Good;
-use crate::library::content::File;
 use crate::library::draft::Drafts;
+pub(crate) use crate::library::folder::remove;
+use crate::library::folder::{failed, link, names, unpack};
+use crate::library::invitation::Invitation;
 use crate::library::repo::{APPROVED, ROLES};
 use crate::library::way::Way;
 
@@ -56,6 +57,18 @@ pub struct State {
     /// Why the last look could not reach the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+}
+
+impl State {
+    /// The invitation to this library, which says it is `from` someone.
+    pub fn invitation(&self, from: Option<String>) -> Invitation {
+        Invitation {
+            url: self.url.clone(),
+            start: self.start.clone(),
+            name: self.name.clone(),
+            from,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -299,76 +312,4 @@ impl Place {
 
 fn folder(number: u32, commit: &str) -> String {
     format!("{number}-{}", commit.get(..12).unwrap_or(commit))
-}
-
-fn failed(e: &std::io::Error, call: &str, path: &Path) -> Failure {
-    Failure::internal(crate::shared::state::node_error(
-        e,
-        call,
-        &path.display().to_string(),
-    ))
-}
-
-pub(super) fn names(dir: &Path) -> Vec<String> {
-    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
-    let mut names: Vec<String> = entries
-        .filter_map(|e| e.file_name().into_string().ok())
-        .collect();
-    names.sort();
-    names
-}
-
-/// `link` made to point at `target` in one step, whatever it pointed at.
-fn link(target: &Path, link: &Path) -> Result<(), Failure> {
-    let next = link.with_extension("next");
-    let _ = std::fs::remove_file(&next);
-    symlink(target, &next).map_err(|e| failed(&e, "symlink", &next))?;
-    std::fs::rename(&next, link).map_err(|e| failed(&e, "rename", link))
-}
-
-/// The files written under `dir`, a new folder, then all of it made read-only.
-pub(super) fn unpack(dir: &Path, files: &[File]) -> Result<(), Failure> {
-    use std::io::Write;
-    for file in files {
-        let at = dir.join(&file.path);
-        let parent = at.parent().unwrap_or(dir);
-        std::fs::create_dir_all(parent).map_err(|e| failed(&e, "mkdir", parent))?;
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(if file.executable { 0o555 } else { 0o444 })
-            .open(&at)
-            .and_then(|mut f| f.write_all(&file.bytes))
-            .map_err(|e| failed(&e, "open", &at))?;
-    }
-    folders(dir, 0o555).map_err(|e| failed(&e, "chmod", dir))
-}
-
-/// The mode of `dir` and every folder in it set, no link followed.
-fn folders(dir: &Path, mode: u32) -> std::io::Result<()> {
-    let own = || std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode));
-    if mode & 0o200 != 0 {
-        own()?;
-    }
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            folders(&entry.path(), mode)?;
-        }
-    }
-    own()
-}
-
-/// `dir` gone, its read-only folders too; one that is not there is no failure. Of a link in its place
-/// only the link goes, so nothing is written through it after.
-pub(crate) fn remove(dir: &Path) -> Result<(), Failure> {
-    if dir.is_symlink() {
-        return std::fs::remove_file(dir).map_err(|e| failed(&e, "unlink", dir));
-    }
-    if !dir.is_dir() {
-        return Ok(());
-    }
-    folders(dir, 0o755)
-        .and_then(|()| std::fs::remove_dir_all(dir))
-        .map_err(|e| failed(&e, "rm", dir))
 }

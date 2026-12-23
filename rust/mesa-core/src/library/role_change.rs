@@ -205,11 +205,9 @@ pub fn told(before: &[Person], after: &[Person], signer: &str) -> Vec<String> {
         Role::Owner => "the owner".to_owned(),
         Role::Admin => "an admin".to_owned(),
         Role::Member => "a member".to_owned(),
-        Role::Approver if p.parts.len() < roles::PARTS.len() => {
-            let parts: Vec<&str> = p.parts.iter().map(|part| part.word()).collect();
+        Role::Approver => p.limit().map_or("an approver".to_owned(), |parts| {
             format!("an approver of {}", parts.join(" and "))
-        }
-        Role::Approver => "an approver".to_owned(),
+        }),
     };
     let one = |change: Change| match change {
         (Some(was), Some(is)) if confirms(was, is) => {

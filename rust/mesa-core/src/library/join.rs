@@ -6,15 +6,17 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::check::{self, Checks, Good};
+use crate::library::content;
+use crate::library::folder::remove;
 use crate::library::host::Host;
 use crate::library::invitation::Invitation;
 use crate::library::ledger::Ledger;
 use crate::library::merged;
-use crate::library::place::{Place, Refused, State, remove};
+use crate::library::place::{Place, Refused, State};
 use crate::library::repo::Repo;
 use crate::library::role_marks::Roster;
 use crate::library::roles::Role;
-use crate::library::take::{copy, shipped};
+use crate::library::take::copy;
 use crate::library::way::Way;
 
 const MERGES: &str = "Joining lets whoever may merge into this repository send instructions to the agents on this Mac: what is merged there arrives by itself.";
@@ -88,7 +90,7 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
         let signed = way == Way::Signed;
         let means = if signed { MEANS } else { MERGES };
         let repository = format!("{}/{}", at.host.site(), at.repository());
-        let skills = crate::library::content::skills(&good.files);
+        let skills = content::folders(good.files.iter().map(|f| &*f.path), "skills/");
         // What is at a new place may call itself anything: a person reads the name they know.
         let known = moved.map_or(&name, |state| &state.name);
         let mut data = json!({
@@ -253,7 +255,7 @@ struct Tried {
 }
 
 fn tried(trial: &Place, invitation: &Invitation, last: Option<&str>) -> Result<Tried, Failure> {
-    let shipped = shipped()?;
+    let shipped = crate::skills::service::shipped()?;
     // The main branch first, which says what else there is.
     let mut repo = Repo {
         way: Way::PullRequests,
@@ -325,14 +327,12 @@ fn by_merges(
         way: Way::PullRequests,
         ledger: Ledger::start(good.number, &good.commit),
         good,
-        roster: Roster::nobody(),
+        roster: Roster::default(),
         refused: Vec::new(),
     })
 }
 
 /// The company's name as its library says it.
 fn company(good: &Good) -> Result<String, Failure> {
-    let file = good.files.iter().find(|f| f.path == "library.yaml");
-    let text = file.map(|f| String::from_utf8_lossy(&f.bytes));
-    crate::library::content::name(&text.unwrap_or_default()).map_err(Failure::usage)
+    content::name(&good.text("library.yaml")).map_err(Failure::usage)
 }

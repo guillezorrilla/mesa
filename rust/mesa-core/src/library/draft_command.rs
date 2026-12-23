@@ -13,7 +13,8 @@ use crate::library::ledger::item;
 use crate::library::place::{Place, State};
 use crate::library::repo::{Entry, Repo};
 use crate::library::staff::Said;
-use crate::library::take::{copy, shipped};
+use crate::library::take::copy;
+use crate::skills::service::shipped;
 
 /// A person's copy beside the library's text, ready to compare or send.
 pub struct OwnCopy {

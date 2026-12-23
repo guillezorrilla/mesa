@@ -69,17 +69,11 @@ pub fn history(call: &Call) -> Said {
     let mut lines: Vec<String> = changed.iter().rev().map(|i| line(&versions[*i])).collect();
     let mut data = json!({"versions": rows});
     if name.is_none() {
-        let roles = desk.roster.changes.iter().rev();
-        let roles: Vec<Value> = roles
-            .map(|c| json!({"number": c.number, "told": c.told}))
-            .collect();
-        lines.extend(
-            desk.roster
-                .changes
-                .iter()
-                .rev()
-                .map(|c| format!("roles {}  {}", c.number, c.told.join(", "))),
-        );
+        let mut roles = Vec::new();
+        for c in desk.roster.changes.iter().rev() {
+            roles.push(json!({"number": c.number, "told": c.told}));
+            lines.push(format!("roles {}  {}", c.number, c.told.join(", ")));
+        }
         data["roles"] = json!(roles);
     }
     Ok((data, lines.join("\n")))

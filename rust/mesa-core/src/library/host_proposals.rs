@@ -34,14 +34,15 @@ impl Place {
         }
         let body = json!({"title": title, "head": head, "base": "main", "body": why});
         let asked = self.asked(&["-X", "POST", &self.path("/pulls")], Some(&body))?;
-        let number = asked["number"].as_u64().ok_or_else(Refusal::unread)?;
+        let number = asked["number"].as_u64();
+        let number = number.ok_or_else(|| self.host.unread())?;
         let url = asked["html_url"].as_str().unwrap_or_default();
         Ok((number, url.to_owned()))
     }
 
     pub fn pull(&self, number: u64) -> Result<Pull, Refusal> {
         let pull = self.asked(&[&self.path(&format!("/pulls/{number}"))], None)?;
-        read(&pull).ok_or_else(Refusal::unread)
+        read(&pull).ok_or_else(|| self.host.unread())
     }
 
     /// The number of the pull request that brought `commit` into the main branch.
@@ -55,9 +56,7 @@ impl Place {
     fn review(&self, pull: &Pull, event: &str, words: &str) -> Result<(), Refusal> {
         let path = self.path(&format!("/pulls/{}/reviews", pull.number));
         let body = json!({"event": event, "body": words, "commit_id": pull.head});
-        self.host
-            .api(&["-X", "POST", &path], Some(&body))
-            .map(|_| ())
+        self.tell("POST", &path, Some(&body))
     }
 
     /// `pull` approved and merged as it was read, and in no other form: its commit in the main branch.
@@ -66,7 +65,7 @@ impl Place {
         let path = self.path(&format!("/pulls/{}/merge", pull.number));
         let body = json!({"merge_method": "rebase", "sha": pull.head});
         let merged = self.asked(&["-X", "PUT", &path], Some(&body))?;
-        let sha = merged["sha"].as_str().ok_or_else(Refusal::unread)?;
+        let sha = merged["sha"].as_str().ok_or_else(|| self.host.unread())?;
         Ok(sha.to_owned())
     }
 
@@ -76,9 +75,7 @@ impl Place {
         }
         let path = self.path(&format!("/pulls/{number}"));
         let body = json!({"state": "closed"});
-        self.host
-            .api(&["-X", "PATCH", &path], Some(&body))
-            .map(|_| ())
+        self.tell("PATCH", &path, Some(&body))
     }
 
     pub fn send_back(&self, pull: &Pull, why: &str) -> Result<(), Refusal> {

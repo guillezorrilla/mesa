@@ -76,9 +76,7 @@ pub fn relocate(call: &Call) -> Result<(Value, String), Failure> {
     let asks = to.ask_approval().0;
     let invitation = Invitation {
         url,
-        start: state.start.clone(),
-        name: state.name.clone(),
-        from: Some(me.login),
+        ..state.invitation(Some(me.login))
     };
     let here_too = follows(call, &invitation, asks)?;
     let at = json!({"from": format!("{}/{old}", from.host.site()), "start": state.start});
@@ -99,12 +97,7 @@ fn follows(call: &Call, invitation: &Invitation, asks: bool) -> Result<bool, Fai
         return Ok(false);
     }
     crate::library::join::enter(call, invitation, crate::library::join::By::Mover)?;
-    let place = Place::here(call);
-    place.alone(|| {
-        let mut state = place.require()?;
-        (state.started, state.asks_approval) = (true, Some(asks));
-        place.save(&state)
-    })??;
+    crate::library::start::started_here(call, Some(asks))?;
     Ok(true)
 }
 

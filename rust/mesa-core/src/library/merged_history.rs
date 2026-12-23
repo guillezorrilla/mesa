@@ -1,7 +1,7 @@
 //! The history of a Company library whose changes are merged at the host: the commits of its main branch,
 //! each with what the host says of its pull request.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::cli::output::Failure;
 use crate::library::check::short;
@@ -11,7 +11,8 @@ use crate::library::host;
 use crate::library::host_merges::approval;
 use crate::library::merged::{of, versions};
 use crate::library::place::State;
-use crate::library::repo::{Commit, Entry, Repo};
+use crate::library::repo::{Entry, Repo};
+use crate::library::repo_log::Commit;
 use crate::library::staff::Said;
 
 /// The versions that changed the Skill `name`, or any, or with `at` what that one did.
@@ -70,6 +71,5 @@ pub fn history(repo: &Repo, state: &State, name: Option<&str>, at: Option<u32>) 
             "at": crate::shared::state::iso(commit.at.saturating_mul(1000)), "gone": gone,
         }));
     }
-    let data: Vec<Value> = data;
     Ok((json!({"versions": data}), lines.join("\n")))
 }

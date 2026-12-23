@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use crate::library::host::{Account, Host, Place, Refusal};
+use crate::library::host::{Account, Host, Place, Refusal, clean};
 use crate::library::host_merges::{Merge, Stands};
 use crate::prs::bitbucket::{BATCH, open_ids, user};
 
@@ -18,24 +18,11 @@ fn twg(args: &[&str]) -> Result<Value, Refusal> {
         None => None,
     };
     let said = said.unwrap_or_else(|| "Bitbucket's twg tool did not answer".into());
-    let said = crate::shared::untrusted::clean(&said);
-    Err(Refusal {
-        host: Host::Bitbucket,
-        status: None,
-        said: said.chars().take(300).collect(),
-    })
+    Err(Host::Bitbucket.refusal(crate::shared::untrusted::cut(&said, 300)))
 }
 
 fn unread() -> Refusal {
-    Refusal {
-        host: Host::Bitbucket,
-        status: None,
-        said: "Bitbucket's answer does not read".into(),
-    }
-}
-
-fn clean(text: &Value) -> String {
-    crate::shared::untrusted::clean(text.as_str().unwrap_or_default())
+    Host::Bitbucket.unread()
 }
 
 /// What a read of several answers, each one's own part.
