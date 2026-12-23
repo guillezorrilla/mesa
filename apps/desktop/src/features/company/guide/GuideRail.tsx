@@ -1,7 +1,6 @@
 import type { CompanySetup, CompanyStep } from '@mesa/core';
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { StepId } from './useCompanyGuide';
@@ -17,7 +16,6 @@ export function GuideRail(props: {
   team?: string;
   onStep: (step: StepId) => void;
   onEveryone: () => void;
-  onClose: () => void;
 }) {
   const { setup, step } = props;
   const { steps } = setup;
@@ -29,29 +27,19 @@ export function GuideRail(props: {
       className="border-b bg-sidebar px-4 py-3 @4xl:border-r @4xl:border-b-0 @4xl:py-5"
     >
       <div className="@4xl:sticky @4xl:top-5">
-        <div className="flex items-center gap-2 @4xl:mb-4 @4xl:pl-2">
+        <div className="flex items-center gap-2 @4xl:hidden">
           <p className="min-w-0 flex-1 font-semibold text-sm">
-            <span className="@max-4xl:hidden">Mesa for your company</span>
-            <span className="@4xl:hidden">
-              {at < 0 ? 'All done' : `Step ${at + 1} of ${steps.length}`}
-            </span>
+            {at < 0 ? 'All done' : `Step ${at + 1} of ${steps.length}`}
           </p>
           <Button
             type="button"
             size="sm"
             variant="link"
-            className="@4xl:hidden"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
             {open ? 'Hide the steps' : 'See all steps'}
           </Button>
-          <IconButton
-            icon={X}
-            label="Close. Everything is saved"
-            data-testid="company-close"
-            onClick={props.onClose}
-          />
         </div>
         <div className={cn('@4xl:block', !open && '@max-4xl:hidden')}>
           {props.team && (

@@ -191,15 +191,42 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
+  /* The hand, for all that answers a click. cmdk says data-disabled="false" on what is not. */
   :where(
     button,
     [role="button"],
-    [role="menuitem"],
+    [role^="menuitem"],
+    [role="option"],
+    [role="tab"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"],
     a[href],
     select,
     summary,
-    input[type="range"]
-  ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    input:is([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"])
+  ):not(:disabled, [aria-disabled="true"], [data-disabled]:not([data-disabled="false"])),
+  /* And for the words of a box, a dot or a switch: around it, after it, or in its setting's row. */
+  :where(
+    label:has(
+      :is(
+          [role="checkbox"],
+          [role="radio"],
+          [role="switch"],
+          input[type="checkbox"],
+          input[type="radio"]
+        ):enabled
+    ),
+    :is(
+        [role="checkbox"],
+        [role="radio"],
+        [role="switch"],
+        input[type="checkbox"],
+        input[type="radio"]
+      ):enabled
+      ~ label,
+    [data-setting-row]:has([role="switch"]:enabled) label[for]
+  ) {
     cursor: pointer;
   }
   @media (hover: hover) {

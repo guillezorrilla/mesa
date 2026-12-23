@@ -190,6 +190,30 @@ fn an_open_invitation_ends_with_the_access_however_the_name_is_typed() {
 }
 
 #[test]
+fn an_invitation_that_ended_is_in_the_log_also_when_github_refuses_the_rest() {
+    let company = company();
+    let maya = r#"{"id": 31, "login": "maya", "expired": false}"#;
+    let uninvite = format!("DELETE {REPO}/invitations/31");
+    invitations(&company, maya, &uninvite, "true");
+    let off = format!("DELETE {REPO}/collaborators/maya");
+    company.answers(&off, "!gh: Must have admin rights (HTTP 403)");
+    let said = company.refuses(&["library", "end-access", "maya"]);
+    assert!(said.contains("invitation ended, but"), "{said}");
+    assert_eq!(changes(&company), [uninvite, off]);
+    let ended = || {
+        let log = company.live.read(".mesa/default/audit/events.jsonl");
+        let lines = log.lines().filter(|l| l.contains("library.access_ended"));
+        lines.map(str::to_owned).collect::<Vec<_>>()
+    };
+    let line: Value = serde_json::from_str(&ended()[0]).unwrap();
+    assert_eq!(line["data"], json!({"only": "invitation", "sure": false}));
+    // With no invitation nothing ended, and nothing is said to.
+    company.answers(&format!("GET {REPO}/invitations?per_page=100"), "");
+    company.refuses(&["library", "end-access", "maya"]);
+    assert_eq!(ended().len(), 1);
+}
+
+#[test]
 fn nobody_is_said_to_be_off_while_an_invitation_may_be_open() {
     let company = company();
     let refuses = |before: &str, after: &str| {

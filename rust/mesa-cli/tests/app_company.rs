@@ -355,7 +355,7 @@ fn a_record_goes_from_work_to_a_folder_that_was_tried() {
     );
     let preview = json_of(&live, &["company", "preview"]);
     let sees = preview["screen"]["sees"][0].as_str().unwrap();
-    let first = "Everything in your first profile, also what you did there before";
+    let first = "Everything in your first profile, past work too";
     assert_eq!(sees, first);
     // With another profile beside it, it is still said.
     let both = json!({"audit.sink": {"dir": to}, "audit.profiles": ["work", "default"]});
@@ -677,7 +677,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     assert_eq!(told["seen"], false);
     let will = told["will"].to_string();
     assert!(
-        will.contains("a profile called work") && will.contains("once an hour"),
+        will.contains("a profile called work") && will.contains("every hour"),
         "{will}"
     );
     assert_eq!(told["sees"][0], "Only your work in the work profile");
@@ -694,7 +694,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
         done["sends"]
             .as_str()
             .unwrap()
-            .contains("on for the work profile"),
+            .contains("sends the record of the work profile"),
         "{done}"
     );
     assert_eq!(done["will"], json!([]));
@@ -709,7 +709,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     assert!(
         again["will"]
             .to_string()
-            .contains("goes on for the default profile"),
+            .contains("starts for the default profile"),
         "{again}"
     );
 }
@@ -941,8 +941,8 @@ fn a_server_of_ones_own_is_asked_before_its_address_is_kept() {
     assert_eq!(
         told["sets"],
         json!([
-            "Mesa uses Larkfield's own server, so phone notifications do not arrive yet",
-            "If you used Mesa before, unpair and pair your phone, and connect your ticket tools again"
+            "Mesa uses Larkfield's own server: no phone notifications yet",
+            "Used Mesa before? Unpair and pair your phone, and connect your ticket tools again"
         ])
     );
 }

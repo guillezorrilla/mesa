@@ -239,6 +239,7 @@ pub fn propose(call: &Call) -> Said {
     let main = desk.repo.main().ok_or_else(unread)?;
     let library = Library::open(call)?;
     let draft = drafted(call, &library, &desk.repo, &main)?;
+    let new = draft.link.is_none();
     let mut link = draft.link.unwrap_or_else(|| Link {
         bot: draft.bot["id"].as_str().unwrap_or_default().into(),
         start: library.state.start.clone(),
@@ -250,7 +251,6 @@ pub fn propose(call: &Call) -> Said {
         (link.base, link.placed) = (parts::of(&draft.file), draft.placed);
     }
     send(call, &desk, &draft.out, &main, |number| {
-        (link.sent, link.stands) = (Some(number), None);
-        link::save(call, &link)
+        link::sent(call, link, new, number)
     })
 }

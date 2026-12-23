@@ -30,6 +30,8 @@ export function useWorkspaceNavigation() {
   );
   const [overlay, setOverlay] = useState<Overlay>();
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>();
+  // What the company guide, which fills the window, was opened over.
+  const [beforeGuide, setBeforeGuide] = useState<{ view: WorkspaceView; settings: boolean }>();
   const navigate = useCallback(
     (next: WorkspaceView) => {
       if (next.kind === 'usage' || next.kind === 'inbox' || next.kind === 'shortcuts') {
@@ -41,6 +43,8 @@ export function useWorkspaceNavigation() {
         setOverlay('settings');
         return;
       }
+      if (next.kind === 'company' && view.kind !== 'company')
+        setBeforeGuide({ view, settings: overlay === 'settings' });
       setOverlay(undefined);
       if (
         filesDirty &&
@@ -50,7 +54,7 @@ export function useWorkspaceNavigation() {
         setPendingView(next);
       else setView(next);
     },
-    [filesDirty, view],
+    [filesDirty, overlay, view],
   );
   const navigateRef = useRef(navigate);
   useEffect(() => {
@@ -63,6 +67,11 @@ export function useWorkspaceNavigation() {
     setSettingsCategory(category);
     setOverlay('settings');
   }, []);
+  /** Back to where the person was, in Settings too when the guide was opened there. */
+  const closeGuide = () => {
+    navigate(beforeGuide?.view ?? { kind: 'sessions' });
+    if (beforeGuide?.settings) openSettings('organization');
+  };
   /** Leaves the project for the held-back view, dropping its unsaved file edits. */
   const discardPending = () => {
     setFilesDirty(false);
@@ -78,6 +87,7 @@ export function useWorkspaceNavigation() {
     setOverlay,
     settingsCategory,
     openSettings,
+    closeGuide,
     filesDirty,
     setFilesDirty,
     pendingView,

@@ -59,7 +59,7 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
       description={
         told.seen
           ? 'What that means for you.'
-          : `${signsIn ? 'Sign in with your work account to start.' : 'You see this once.'} To read it again, open Settings, Organization.`
+          : `${signsIn ? 'Sign in with your work account to start.' : 'Shown once.'} It stays in Settings > Organization.`
       }
       size="wide"
       finished
@@ -71,7 +71,7 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
       onSubmit={() => (reads ? props.onClose() : void goOn())}
       onCancel={props.onClose}
     >
-      <CompanyWords screen={told} press={label} />
+      <CompanyWords screen={told} />
       {told.needs.recordKey && (
         <GuideField
           field="record-key"

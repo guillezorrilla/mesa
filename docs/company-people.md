@@ -6,9 +6,9 @@ For people whose company set Mesa up. If you look after Mesa at your company, se
 
 The first time you open Mesa, before anything else, it shows one page: what your company set, what it can see and what it cannot. Press **Continue**, or sign in with your work account if it asks for that. You see the page again only when what the company can see, or the server it uses, changes. To read it later, open Settings > Organization, or run `mesa company welcome`.
 
-- **What it set** is locked in Settings, with your company's name beside it.
-- **What it can see**, if it collects a record: the names of your projects, your sessions with their folder and branch, the Mesa commands you and your agents run, the decisions made, what the work cost, and your name and this Mac's. The page says which profile this is about, and whether it includes what you did before.
-- **What it cannot see** in that record: what you ask an agent, what it answers, and what your notes and files say.
+- **Set by your company** is locked in Settings, with your company's name beside it.
+- **Your company sees**, if it collects a record: the names of your projects, your sessions with their folder and branch, the Mesa commands you and your agents run, the decisions made, what the work cost, and your name and this Mac's. The page says which profile this is about, and whether it includes what you did before.
+- **Your company cannot see** in that record: what you ask an agent, what it answers, and what your notes and files say.
 
 If your company collects a record, Continue also does two things, and the page says so before you press:
 

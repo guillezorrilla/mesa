@@ -7,7 +7,7 @@
 mod common;
 
 use common::bots::inside;
-use common::company::{Company, SKILL, skill};
+use common::company::{Company, REPO, SKILL, skill};
 use common::message;
 use serde_json::{Value, json};
 
@@ -959,5 +959,22 @@ fn a_look_keeps_what_was_answered_while_the_host_was_asked() {
     assert_eq!(
         (&links[0]["gone"], &links[0]["stands"]),
         (&json!(true), &json!("approved"))
+    );
+}
+
+#[test]
+fn a_proposal_keeps_what_was_answered_while_it_was_sent() {
+    let company = installed();
+    company.mesa(&["bots", "set", "tide-watch", "purpose", "Watch the harbour"]);
+    let answered = ("\"gone\": false", "\"gone\": true");
+    let pulls = format!("POST {REPO}/pulls");
+    company.answered_during(&pulls, "pulls", "library-bots.json", answered);
+    proposes(&company, "tide-watch", &["--parts", "purpose"]);
+    let links = company.live.read(".mesa/default/library-bots.json");
+    let links: Value = serde_json::from_str(&links).unwrap();
+    assert_eq!(links.as_array().unwrap().len(), 1, "{links}");
+    assert_eq!(
+        (&links[0]["gone"], &links[0]["sent"]),
+        (&json!(true), &json!(12))
     );
 }

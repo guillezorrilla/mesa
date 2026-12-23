@@ -76,7 +76,7 @@ impl ToDo {
         let names: Vec<&str> = self.on.iter().map(String::as_str).collect();
         (!names.is_empty()).then(|| {
             format!(
-                "Mesa's scheduler is on for {}. It sends the record once an hour, also when Mesa's window is closed.",
+                "Mesa's scheduler sends the record of {} every hour, even with Mesa closed.",
                 profiles(&names)
             )
         })
@@ -84,12 +84,12 @@ impl ToDo {
 
     pub fn words(&self) -> Vec<String> {
         let make = self.make.as_ref().map(|name| {
-            format!("Mesa makes a profile called {name}, with its own notes. Switch to it for your work, in the menu at the top right.")
+            format!("Mesa makes a profile called {name}, with its own notes. For work, switch to it at the top right.")
         });
         let names: Vec<&str> = self.turn_on.iter().map(String::as_str).collect();
         let send = (!names.is_empty()).then(|| {
             format!(
-                "Mesa's scheduler goes on for {}: it sends the record once an hour, also when Mesa's window is closed.",
+                "Mesa's scheduler starts for {}: it sends the record every hour, even with Mesa closed.",
                 profiles(&names)
             )
         });

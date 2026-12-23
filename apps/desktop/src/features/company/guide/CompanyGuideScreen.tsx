@@ -49,7 +49,6 @@ function Guide(props: Props) {
           team={team}
           onStep={guide.go}
           onEveryone={() => props.onTeam(undefined)}
-          onClose={onClose}
         />
         <div className="px-6 py-6 @4xl:py-10">
           <Step key={step} guide={guide} setup={setup} onTeam={props.onTeam} onClose={onClose} />

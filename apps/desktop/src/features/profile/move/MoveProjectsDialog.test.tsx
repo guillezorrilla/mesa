@@ -161,10 +161,16 @@ test('a shared vault offers a new one, warns for a company, and never keeps Copy
   await settled();
   await click(one('move-next'));
   await settled();
-  expect(one('move-company')?.textContent).toContain('Your personal notes are copied there too');
-  expect(one('move-company')?.textContent).toContain(
-    "send it to your company's record later, in Settings > Organization of",
-  );
+  const more = one('move-company')?.querySelector('details');
+  expect(more?.open).toBe(false);
+  expect(more?.textContent).toContain('sessions with their folder and branch');
+  more?.remove();
+  expect([...(one('move-company')?.children ?? [])].map((line) => line.textContent)).toEqual([
+    'Your company sees the activity in work from now on.',
+    'Never what you and your agents say, or what your notes say.',
+    'Older activity is not sent, unless you send it.',
+    'Your personal notes are copied there too. Mesa does not send them to your company.',
+  ]);
   await click(one('move-copy'));
   expect(runs()).toEqual([
     [

@@ -7,6 +7,7 @@ import { BotsTourDialog } from '@/features/bots/tour/BotsTourDialog';
 import { TourReturn } from '@/features/bots/tour/TourReturn';
 import { BotsTourContext, useBotsTour } from '@/features/bots/tour/useBotsTour';
 import { BotsContext, useBots } from '@/features/bots/useBots';
+import { GuideBar } from '@/features/company/guide/GuideBar';
 import { CompanyWelcome } from '@/features/company/welcome/CompanyWelcome';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
 import { JoinLibraryDialog } from '@/features/library/joining/JoinLibraryDialog';
@@ -85,6 +86,8 @@ export function App() {
 function AppShell() {
   const workspace = useWorkspaceNavigation();
   const { view, setView, navigate, navigateLatest, overlay, setOverlay } = workspace;
+  // The company guide fills the window, so nothing else is beside it.
+  const guiding = view.kind === 'company';
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sessions, setSessions] = useState<TreeRow[]>([]);
   const bots = useBots({ sessions, navigateLatest });
@@ -273,26 +276,30 @@ function AppShell() {
               hidden={!ready}
               className="fixed inset-0 flex min-h-[480px] flex-col overflow-hidden"
             >
-              <TitleBar
-                view={view}
-                navigate={navigate}
-                overlay={overlay}
-                onOverlay={setOverlay}
-                onSettings={workspace.openSettings}
-                searchShortcut={shortcuts.search}
-                onSearch={() => search.openSearch()}
-                projects={projects.data}
-                currentProject={project?.name}
-                canStart={canStart}
-                onNewSession={requestNewSession}
-                onFromShare={() => setShareLink('')}
-                doctor={doctor.data}
-                onRecheck={doctor.refresh}
-                profileMenu={profileMenu}
-                awake={awake}
-                hiddenCounts={hiddenCounts}
-                onTab={openSidebarTab}
-              />
+              {guiding && <GuideBar onClose={workspace.closeGuide} />}
+              {/* Out of sight and not unmounted, so what is open there stays. */}
+              <div className="contents" hidden={guiding}>
+                <TitleBar
+                  view={view}
+                  navigate={navigate}
+                  overlay={overlay}
+                  onOverlay={setOverlay}
+                  onSettings={workspace.openSettings}
+                  searchShortcut={shortcuts.search}
+                  onSearch={() => search.openSearch()}
+                  projects={projects.data}
+                  currentProject={project?.name}
+                  canStart={canStart}
+                  onNewSession={requestNewSession}
+                  onFromShare={() => setShareLink('')}
+                  doctor={doctor.data}
+                  onRecheck={doctor.refresh}
+                  profileMenu={profileMenu}
+                  awake={awake}
+                  hiddenCounts={hiddenCounts}
+                  onTab={openSidebarTab}
+                />
+              </div>
               <ManagedBar
                 error={config.error}
                 busy={config.busy}
@@ -309,57 +316,59 @@ function AppShell() {
               <PrsContext value={prs}>
                 <div className="flex min-h-0 flex-1">
                   <UnreadContext value={unread}>
-                    <WorkspaceSidebar
-                      view={view}
-                      onView={navigate}
-                      projects={sidebarProjects}
-                      sort={sorted.sort}
-                      onSort={sorted.setSort}
-                      sessions={sessions}
-                      waiting={waiting}
-                      collapsed={sidebarCollapsed}
-                      onCollapse={() => setSidebarCollapsed((value) => !value)}
-                      onAddProject={setProjectAdd}
-                      onProjectsChanged={() => void projects.refresh()}
-                      onReorderSessions={reorderSessions}
-                      onProjectUnregistered={projectUnregistered}
-                      starting={starting}
-                      lastSession={workspace.lastSession}
-                      lastProject={workspace.lastProject}
-                      lastPr={workspace.lastPr}
-                      tabBar={tabBar}
-                      openTab={openTab}
-                      onNewSession={(project, location, parent) =>
-                        requestNewSession({
-                          ...(project === GENERAL_PROJECT ? { general: true } : { project }),
-                          location,
-                          parent,
-                        })
-                      }
-                      onArchiveSession={(id) => {
-                        navigate({ kind: 'session', id });
-                        setArchiveSessionRequest((request) => ({
-                          count: (request?.count ?? 0) + 1,
-                          ids: [id],
-                        }));
-                      }}
-                      onRestoreAll={restore.restoreAll}
-                      restoring={restore.restoring}
-                      onArchiveSessions={(ids) =>
-                        setArchiveSessionRequest((request) => ({
-                          count: (request?.count ?? 0) + 1,
-                          ids,
-                        }))
-                      }
-                      onShareSession={shareSession}
-                      onDependencySession={(id) => {
-                        navigate({ kind: 'session', id });
-                        setDependencySessionRequest((request) => ({
-                          count: (request?.count ?? 0) + 1,
-                          ids: [id],
-                        }));
-                      }}
-                    />
+                    <div className="contents" hidden={guiding}>
+                      <WorkspaceSidebar
+                        view={view}
+                        onView={navigate}
+                        projects={sidebarProjects}
+                        sort={sorted.sort}
+                        onSort={sorted.setSort}
+                        sessions={sessions}
+                        waiting={waiting}
+                        collapsed={sidebarCollapsed}
+                        onCollapse={() => setSidebarCollapsed((value) => !value)}
+                        onAddProject={setProjectAdd}
+                        onProjectsChanged={() => void projects.refresh()}
+                        onReorderSessions={reorderSessions}
+                        onProjectUnregistered={projectUnregistered}
+                        starting={starting}
+                        lastSession={workspace.lastSession}
+                        lastProject={workspace.lastProject}
+                        lastPr={workspace.lastPr}
+                        tabBar={tabBar}
+                        openTab={openTab}
+                        onNewSession={(project, location, parent) =>
+                          requestNewSession({
+                            ...(project === GENERAL_PROJECT ? { general: true } : { project }),
+                            location,
+                            parent,
+                          })
+                        }
+                        onArchiveSession={(id) => {
+                          navigate({ kind: 'session', id });
+                          setArchiveSessionRequest((request) => ({
+                            count: (request?.count ?? 0) + 1,
+                            ids: [id],
+                          }));
+                        }}
+                        onRestoreAll={restore.restoreAll}
+                        restoring={restore.restoring}
+                        onArchiveSessions={(ids) =>
+                          setArchiveSessionRequest((request) => ({
+                            count: (request?.count ?? 0) + 1,
+                            ids,
+                          }))
+                        }
+                        onShareSession={shareSession}
+                        onDependencySession={(id) => {
+                          navigate({ kind: 'session', id });
+                          setDependencySessionRequest((request) => ({
+                            count: (request?.count ?? 0) + 1,
+                            ids: [id],
+                          }));
+                        }}
+                      />
+                    </div>
                   </UnreadContext>
                   <NavigateContext value={navigate}>
                     <WorkspaceMain
@@ -382,6 +391,7 @@ function AppShell() {
                       onNewSession={requestNewSession}
                       onAddProject={setProjectAdd}
                       onProjectUnregistered={projectUnregistered}
+                      onCloseGuide={workspace.closeGuide}
                       onVaultSettings={() => workspace.openSettings('general')}
                       archiveSessionRequest={archiveSessionRequest}
                       dependencySessionRequest={dependencySessionRequest}
@@ -391,7 +401,7 @@ function AppShell() {
                   </NavigateContext>
                 </div>
               </PrsContext>
-              {config.data?.appearance?.statusBar && (
+              {!guiding && config.data?.appearance?.statusBar && (
                 <StatusBar
                   limits={planLimits}
                   appearance={config.data.appearance}

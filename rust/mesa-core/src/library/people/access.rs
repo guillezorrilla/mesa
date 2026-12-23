@@ -205,17 +205,29 @@ fn invite(call: &Call, at: &At, email: &str, may: May) -> Result<(Value, String)
 fn end(call: &Call, at: &At) -> Result<(Value, String), Failure> {
     let word = call.arg("who");
     let who = Who::read(word)?;
-    match &who {
+    let mut invitation_ended = false;
+    let done = match &who {
         Who::Team(slug) => at.keep_team_out(slug),
-        Who::Person(login) => at.keep_login_out(login),
+        Who::Person(login) => at.keep_login_out(login, &mut invitation_ended),
         Who::Invited(id) => at.uninvite_email(*id),
         Who::Email(_) => {
             return Err(wrong(
                 "Take back an invitation by its id: mesa library access shows it.",
             ));
         }
+    };
+    if let Err(refusal) = done {
+        let mut failed = refused(refusal);
+        if invitation_ended {
+            let data = json!({"only": "invitation", "sure": false});
+            noted(call, at, "library.access_ended", data);
+            failed.message = format!(
+                "{word}'s invitation ended, but ending their access failed. {}",
+                failed.message
+            );
+        }
+        return Err(failed);
     }
-    .map_err(refused)?;
     let sure = match who {
         Who::Person(login) => uninvited(at, login),
         _ => Ok(()),

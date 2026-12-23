@@ -189,12 +189,14 @@ impl Place {
         self.rows("invitations", "{id, login: .invitee.login, expired}")
     }
 
-    /// Ends the invitations of `login` and then their own right.
-    pub fn keep_login_out(&self, login: &str) -> Result<(), Refusal> {
+    /// Ends the invitations of `login` and then their own right. `uninvited` says that an invitation
+    /// ended, also when GitHub refuses what comes after.
+    pub fn keep_login_out(&self, login: &str, uninvited: &mut bool) -> Result<(), Refusal> {
         for i in self.invitations()? {
             if let (true, Some(id)) = (is_of(&i, login), i["id"].as_u64()) {
                 let path = self.path(&format!("/invitations/{id}"));
                 self.tell("DELETE", &path, None)?;
+                *uninvited = true;
             }
         }
         let path = self.path(&format!("/collaborators/{login}"));

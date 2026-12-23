@@ -28,7 +28,7 @@ export function PreviewDialog(props: { team?: string; locks: boolean; onClose: (
     >
       <Caution icon={Eye}>Preview. Nothing changed on this Mac.</Caution>
       {data ? (
-        <PersonPage screen={data.screen} locks={locks} />
+        <PersonPage screen={data.screen} />
       ) : (
         <Muted>{error?.message ?? 'Drawing it...'}</Muted>
       )}

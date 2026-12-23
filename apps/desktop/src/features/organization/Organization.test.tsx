@@ -181,7 +181,27 @@ test('without a company nothing is locked, and Organization has only the guide',
   expect(byTestId('set-by')).toEqual([]);
   expect(words()).toContain('Set up Mesa for a company');
   expect(byTestId('managed-list')).toEqual([]);
-  expect(calls.filter((args) => ['audit', 'company'].includes(args[1] ?? ''))).toEqual([]);
+  expect(calls.filter((args) => args[1] === 'audit')).toEqual([]);
+});
+
+test('a setup that was begun says whose it is and what is left, and a finished one that it is', async () => {
+  const guide = async (states: string[]) => {
+    const steps = states.map((state, at) => ({ id: `s${at}`, title: `Step ${at + 1}`, state }));
+    const { bridge } = fakeBridge({
+      config: () => envelope(own()),
+      company: () => envelope({ begun: true, name: 'Larkfield', steps }),
+    });
+    const byTestId = await renderSettings(bridge, { category: 'organization' });
+    const open = byTestId('company-guide-open')[0];
+    return [open?.closest('[data-setting-row]')?.textContent, open?.textContent];
+  };
+  const [some, goOn] = await guide(['done', 'not-now', 'to-do', 'locked', 'locked', 'locked']);
+  expect(some).toContain('Mesa for Larkfield');
+  expect(some).toContain('Left to do: Step 3, Step 4, Step 5, and 1 more.');
+  expect(goOn).toBe('Continue');
+  const [none, again] = await guide(['done', 'not-now', 'done']);
+  expect(none).toContain('It is all set up.');
+  expect(again).toBe('Open the guide');
 });
 
 test('the bar says why, checks again, and shows for no other failure', async () => {

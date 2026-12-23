@@ -1,3 +1,4 @@
+import { CHOICE_CARD } from '@/components/controls/ChoiceCards';
 import { Muted } from '@/components/text/Muted';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -8,8 +9,7 @@ import { useSettings } from '../useSettings';
 import { BucketFacts } from './BucketFacts';
 import type { Start } from './setup/useBucketSetup';
 
-const CARD =
-  'rounded-lg border bg-card/60 px-4 py-3 has-[[data-state=checked]]:border-state-waiting';
+const CARD = `${CHOICE_CARD} py-3`;
 
 /** Mesa's store or the person's own bucket; one that is not set up yet opens its steps. */
 export function StoreChoice(props: { onSetUp: (start: Start) => void }) {

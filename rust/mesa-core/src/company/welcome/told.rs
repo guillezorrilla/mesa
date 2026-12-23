@@ -65,7 +65,7 @@ pub(super) fn told(managed: &Managed, record: Option<&Record>) -> Value {
         "sets": sets(managed, company),
         "sees": sees(record),
         "hides": [
-            "What you ask an agent, and what it answers",
+            "What you ask an agent, or its answers",
             "What your notes and files say",
         ],
         "record": record.is_some(),
@@ -86,33 +86,31 @@ fn sets(managed: &Managed, company: &str) -> Vec<String> {
         said.push("Agents ask before they act".into());
     }
     if managed.only("guardrail") == "strict" {
-        said.push("Risky commands are checked more strictly".into());
+        said.push("Stricter checks on risky commands".into());
     }
     if managed.only("signIn.required") == true {
-        said.push("You sign in with your work account".into());
+        said.push("Sign-in with your work account".into());
     }
     if managed.only("sharing.audience") == "company" {
         said.push(format!("Only people at {company} can open what you share"));
     }
     if managed.sets("sharing.bucket") {
-        said.push(format!("What you share is kept in {company}'s own storage"));
+        said.push(format!("What you share is kept in {company}'s storage"));
     }
     if managed.sets("library.invitation") {
-        said.push(format!("You get {company}'s shared skills and bots"));
+        said.push(format!("{company}'s shared skills and bots"));
     }
     if managed.sets("broker.url") {
         let phone = managed.only("phone.pairing") != false;
         let (notices, pair) = match phone {
             true => (
-                ", so phone notifications do not arrive yet",
-                "unpair and pair your phone, and ",
+                ": no phone notifications yet",
+                "Unpair and pair your phone, and connect",
             ),
-            false => ("", ""),
+            false => ("", "Connect"),
         };
         said.push(format!("Mesa uses {company}'s own server{notices}"));
-        said.push(format!(
-            "If you used Mesa before, {pair}connect your ticket tools again"
-        ));
+        said.push(format!("Used Mesa before? {pair} your ticket tools again"));
     }
     let off = rules::turned_off_in(managed);
     if !off.is_empty() {
@@ -133,7 +131,7 @@ fn sees(record: Option<&Record>) -> Vec<String> {
         .partition(|name| *name == FIRST);
     let mut which = Vec::new();
     if !first.is_empty() {
-        which.push("Everything in your first profile, also what you did there before".to_owned());
+        which.push("Everything in your first profile, past work too".to_owned());
     }
     let before = others
         .iter()
@@ -141,17 +139,14 @@ fn sees(record: Option<&Record>) -> Vec<String> {
     let names = profiles(&others);
     which.extend(match (others.is_empty(), before) {
         (true, _) => None,
-        (_, true) => Some(format!(
-            "Your work in {names}, also what you did there before"
-        )),
+        (_, true) => Some(format!("Your work in {names}, past work too")),
         _ if first.is_empty() => Some(format!("Only your work in {names}")),
         _ => Some(format!("Your work in {names}")),
     });
     let what = [
-        "The names of your projects",
-        "Your sessions, with their folder and branch",
-        "The Mesa commands you and your agents run",
-        "The decisions made, and what the work cost",
+        "Project names, and sessions with folder and branch",
+        "Mesa commands you and your agents run",
+        "Decisions made, and what the work cost",
         "Your name and this Mac's",
     ]
     .map(str::to_owned);
