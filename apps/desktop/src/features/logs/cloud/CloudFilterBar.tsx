@@ -1,14 +1,14 @@
 import type { GcpLogs } from '@mesa/core';
 import { ALL_ENVS } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
-import type { CloudFilters } from '@/lib/client/logs';
-import type { CloudMode } from '@/lib/workspaceView';
+import type { CloudFilters } from '@/lib/client/projects/logs';
+import type { CloudMode } from '@/lib/window/workspaceView';
 import { CloudServiceField } from './CloudServiceField';
-import { CLOUD_RANGES, type CloudRange } from './cloudLines';
+import { CLOUD_RANGES, type CloudRange } from './entries/cloudLines';
 import { CloudProjectSwitcher } from './setup/CloudProjectSwitcher';
 
 /**

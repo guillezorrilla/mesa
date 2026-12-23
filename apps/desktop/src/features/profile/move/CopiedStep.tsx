@@ -1,7 +1,7 @@
 import type { MoveEnd } from '@mesa/core';
 import { CircleCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { MoveList } from './MoveList';
 import { projectWords } from './moveWords';
 import { ProfileName } from './ProfileName';

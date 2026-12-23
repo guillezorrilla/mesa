@@ -1,9 +1,9 @@
 import { Copy, Download, Loader2 } from 'lucide-react';
 import { useState } from 'react';
-import { useToast } from '@/components/Toast';
+import { useToast } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useCall, useRun } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCall, useRun } from '@/lib/calls/useCommand';
 
 /** Homebrew's installer, as brew.sh gives it: it asks for the password itself, so Mesa never runs it. */
 const HOMEBREW_INSTALL =

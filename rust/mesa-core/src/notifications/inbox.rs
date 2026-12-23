@@ -14,9 +14,9 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data};
 use crate::notifications::hook_notice::hash20;
-use crate::shared::collate::{js_cmp, locale_cmp};
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 use crate::shared::state::{Change, change_json, read_json};
+use crate::shared::text::collate::{js_cmp, locale_cmp};
 
 const FIXES: &[&str] = &["hooks install", "hooks update", "vault init"];
 /// finished-hold.ts `FINISHED_HOLD_MS`.
@@ -240,7 +240,7 @@ fn budget_items(runs: &[Value]) -> Vec<Value> {
             stopped.retain(|b| *b != bot);
         }
         if run["status"] != "skipped"
-            || run["reason"] != crate::bots::wake::BUDGET
+            || run["reason"] != crate::bots::goals::wake::BUDGET
             || stopped.contains(&bot)
         {
             continue;
@@ -271,7 +271,7 @@ fn projected(call: &Call) -> Option<Vec<Value>> {
     items.extend(crate::bots::asks::notice::items(runs));
     items.extend(crate::bots::asks::brake::items(runs));
     items.extend(crate::bots::proposals::notice::items(call));
-    items.extend(crate::bots::advisor::notice::items(call));
+    items.extend(crate::bots::advisor::review::notice::items(call));
     items.extend(crate::slack::notice::items(call));
     items.extend(gate_items(read_json(&path("tasks"))?.as_ref())?);
     Some(items)
@@ -328,7 +328,7 @@ fn strings(v: &Value) -> Vec<String> {
 }
 
 /// `entries` sorted by `at` as `localeCompare` orders them, stably; `None` when a time is not
-/// one shared/collate.rs orders.
+/// one shared/text/collate.rs orders.
 fn by_time(mut entries: Vec<Value>) -> Option<Vec<Value>> {
     for e in &entries {
         e["at"].as_str()?;
@@ -473,7 +473,7 @@ impl Store<'_> {
             next["seenVersion"] = v;
         }
         next["releases"] = json!(releases);
-        self.state = crate::shared::js_json::as_js(&next);
+        self.state = crate::shared::formats::js_json::as_js(&next);
         self.wrote = true;
         self.exists = true;
         Some(())
@@ -1035,7 +1035,7 @@ pub fn notice(call: &Call, session: &str, title: &str, detail: &str) -> Option<(
         .map(|_| ())
 }
 
-/// An unread notice that a plan limit is at `percent` (usage/limit_notice.rs), opening Usage;
+/// An unread notice that a plan limit is at `percent` (usage/limits/notice.rs), opening Usage;
 /// none when one with `fingerprint`, or one of its window's `same` others, is in the Inbox
 /// already, cleared or not.
 pub fn limit_notice(
@@ -1050,7 +1050,7 @@ pub fn limit_notice(
         "at": crate::shared::state::now_iso(),
         "kind": "limit",
         "title": title,
-        "percent": crate::shared::js_json::number(percent),
+        "percent": crate::shared::formats::js_json::number(percent),
         "fingerprint": fingerprint,
         "target": {"kind": "usage"},
     });
@@ -1059,7 +1059,7 @@ pub fn limit_notice(
         .map(|_| ())
 }
 
-/// An unread notice that a sweep cleaned `project` (worktrees/sweep.rs): `title`, and under it
+/// An unread notice that a sweep cleaned `project` (worktrees/cleanup/sweep.rs): `title`, and under it
 /// `branches`.
 pub fn cleanup_notice(call: &Call, project: &str, title: &str, branches: &str) -> Option<()> {
     let at = crate::shared::state::now_iso();
@@ -1114,7 +1114,7 @@ fn background(call: &Call) -> Option<Value> {
         crate::profile::config::load(Path::new(&crate::profile::context::path(call, "config")?))??;
     let home = std::env::var("HOME").unwrap_or_default();
     let redact = |text: &str| {
-        crate::shared::redact::whole(text, &home, &crate::profile::config::secrets(&config))
+        crate::shared::text::redact::whole(text, &home, &crate::profile::config::secrets(&config))
     };
     let failed = |m: &str| json!({"status": "failed", "detail": redact(m)});
     let plan = match outcome(call, &Op::Delivery { claim: false })? {
@@ -1140,7 +1140,7 @@ fn background(call: &Call) -> Option<Value> {
         Ok(stdout) => stdout,
         Err(detail) => return Some(json!({"status": "unavailable", "detail": redact(&detail)})),
     };
-    let Some(authorization) = crate::shared::js_json::parse(&status)
+    let Some(authorization) = crate::shared::formats::js_json::parse(&status)
         .flatten()
         .and_then(|s| s["authorization"].as_str().map(str::to_owned))
     else {

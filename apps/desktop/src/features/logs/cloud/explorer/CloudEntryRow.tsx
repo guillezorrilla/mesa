@@ -9,8 +9,8 @@ import { CopyButton } from '../../shared/CopyButton';
 import { LevelBadge } from '../../shared/LevelBadge';
 import { LogRow } from '../../shared/LogRow';
 import { clockTime } from '../../shared/logLines';
-import { JsonTreePanel } from '../JsonTreePanel';
-import { MessagePanel } from '../MessagePanel';
+import { JsonTreePanel } from '../entries/JsonTreePanel';
+import { MessagePanel } from '../entries/MessagePanel';
 import type { EntryActions } from '../types';
 
 /** A message as the payload tree shows it: a JSON one as its own tree, any other as its text. */

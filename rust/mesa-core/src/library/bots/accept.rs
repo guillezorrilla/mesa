@@ -11,7 +11,7 @@ use crate::library::bots::link::{self, Link};
 use crate::library::bots::parts::{self, Parts};
 use crate::library::bots::shelf::Shelved;
 use crate::library::bots::{apply, command::Library};
-use crate::library::staff::Said;
+use crate::library::people::staff::Said;
 
 /// What the library's text would still change in `here`, but for what is put in by itself.
 fn open(library: &Library, link: &Link, here: &Here) -> (Parts, Vec<Change>) {

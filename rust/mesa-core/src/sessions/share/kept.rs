@@ -50,8 +50,7 @@ pub(super) fn change(
     call: &Call,
     change: impl FnOnce(&mut Shares) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
-    let root = context::path_of(call, "root");
-    crate::shared::locked::with_file_lock(&Path::new(&root).join("shares"), || {
+    alone(call, || {
         let mut kept = read(call)?;
         change(&mut kept)?;
         let service = service(&context::current(call));
@@ -63,7 +62,13 @@ pub(super) fn change(
             ACCOUNT,
             &Value::Object(kept).to_string(),
         ))
-    })?
+    })
+}
+
+/// `f` while no other command changes the shares or the buckets' keys. It is never taken inside itself.
+pub(super) fn alone<T>(call: &Call, f: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+    let root = context::path_of(call, "root");
+    crate::shared::locked::with_file_lock(&Path::new(&root).join("shares"), f)?
 }
 
 /// The one of `kept` that `named` is: a share's id, or its session's, the one still open first.
@@ -77,7 +82,7 @@ pub(super) fn find<'a>(kept: &'a Shares, named: &str) -> Option<(&'a String, &'a
 
 /// The shares and the bucket's key under profile `to`'s name too, for a rename.
 pub(crate) fn copy(from: &str, to: &str) -> Result<(), String> {
-    for account in [ACCOUNT, super::bucket_keys::ACCOUNT] {
+    for account in [ACCOUNT, super::bucket::keys::ACCOUNT] {
         if let Some(kept) = keychain::answered(keychain::get(&service(from), account))? {
             keychain::answered(keychain::set(&service(to), account, &kept))?;
         }

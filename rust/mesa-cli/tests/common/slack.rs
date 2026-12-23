@@ -8,12 +8,12 @@ use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tungstenite::Message;
 
-use super::Live;
+use super::{Live, until};
 
 pub const APP_TOKEN: &str = "xapp-1-A0TIDE-7788-lanternappsecret";
 pub const BOT_TOKEN: &str = "xoxb-5566-lanternbotsecret";
@@ -322,15 +322,6 @@ impl Drop for Listener {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-    }
-}
-
-/// Waits for `done`, up to 20 seconds.
-pub fn until(what: &str, mut done: impl FnMut() -> bool) {
-    let started = Instant::now();
-    while !done() {
-        assert!(started.elapsed().as_secs() < 20, "no {what}");
-        std::thread::sleep(Duration::from_millis(20));
     }
 }
 

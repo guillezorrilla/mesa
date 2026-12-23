@@ -1,7 +1,7 @@
 import type { AdvertisedUrl } from '@mesa/core';
 import { ExternalLink, Globe, SquareArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { CountPill } from '@/components/CountPill';
+import { CountPill } from '@/components/figures/CountPill';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -11,8 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useCall, useRun } from '@/lib/useCommand';
-import { useWindowFocused } from '@/lib/useWindowFocused';
+import { useCall, useRun } from '@/lib/calls/useCommand';
+import { useWindowFocused } from '@/lib/window/useWindowFocused';
 
 /** How often the title bar asks which advertised URLs listen, while the window has focus. */
 export const PORTS_POLL_MS = 10_000;

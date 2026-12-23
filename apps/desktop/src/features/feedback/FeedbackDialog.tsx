@@ -1,15 +1,15 @@
 import { FEEDBACK_MAX, FIXED_SHORTCUTS } from '@mesa/core/browser';
 import { Paperclip, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Kbd } from '@/components/Kbd';
-import { useToast } from '@/components/Toast';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { useToast } from '@/components/status/Toast';
+import { Kbd } from '@/components/text/Kbd';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { pressed } from '@/lib/shortcutKeys';
-import { useAct } from '@/lib/useAct';
-import { useCall, useCommand } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall, useCommand } from '@/lib/calls/useCommand';
+import { pressed } from '@/lib/keyboard/shortcutKeys';
 
 const SEND = FIXED_SHORTCUTS.sendFeedback;
 /** How close to the limit the count of characters left shows. */

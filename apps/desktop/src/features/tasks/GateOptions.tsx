@@ -3,8 +3,8 @@ import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { AnswerField } from '@/features/sessions/answer/AnswerField';
-import { useAct } from '@/lib/useAct';
-import { useCall } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall } from '@/lib/calls/useCommand';
 
 /**
  * One button per option of an open decision gate (CONTEXT.md, Decision gate), named by its

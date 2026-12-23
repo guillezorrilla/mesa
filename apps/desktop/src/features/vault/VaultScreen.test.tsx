@@ -9,8 +9,8 @@ import type {
 } from '@mesa/core';
 import { act, useState } from 'react';
 import { expect, test, vi } from 'vitest';
+import { MesaRoot } from '@/lib/bridge/MesaRoot';
 import type { Bridge } from '@/lib/client';
-import { MesaRoot } from '@/lib/MesaRoot';
 import {
   choose,
   click,

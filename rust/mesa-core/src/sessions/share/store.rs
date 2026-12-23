@@ -1,4 +1,4 @@
-//! The client of Mesa's share store, the Broker's `/shares` (apps/broker/src/shares.ts). It says each
+//! The client of Mesa's share store, the Broker's `/shares` (apps/broker/src/shares/shares.ts). It says each
 //! refusal in words of what to do, and repeats nothing the store sent but a time.
 
 use std::path::Path;
@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use super::link::{At, is_id};
 use super::place::{Placed, To, with_file};
 use crate::cli::output::Failure;
-use crate::shared::http::{Binary, binary};
-use crate::shared::schema::{S, obj, parse};
+use crate::shared::formats::schema::{S, obj, parse};
+use crate::shared::net::http::{Binary, binary};
 use crate::sources::about::{SHARE_MOST, bad_limits};
 use crate::sources::fetch::is_mesas;
 
@@ -127,8 +127,7 @@ fn refusal(store: &str, answer: &Binary, to: To) -> Failure {
 
 /// Whether a failure is the store saying it has no such share.
 pub(super) fn gone(failure: &Failure) -> bool {
-    let reason = failure.details.as_ref().map(|d| &d["reason"]);
-    reason.is_some_and(|r| r == "unknown_share")
+    failure.reason() == Some("unknown_share")
 }
 
 /// `2026-01-01T00:00:00.000Z`, as the store writes every time.

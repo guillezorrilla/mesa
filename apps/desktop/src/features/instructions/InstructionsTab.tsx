@@ -1,14 +1,14 @@
 import type { InstructionRow, WorkspaceFile } from '@mesa/core';
 import { FileText } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { warningOf } from '@/components/Toast';
+import { warningOf } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { FileEditor } from '@/features/files/FileEditor';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { FileEditor } from '@/features/files/editor/FileEditor';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 
 /** Existing provider instruction files, edited only through the same checked file path as Files. */
 export function InstructionsTab(props: {

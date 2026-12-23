@@ -2,6 +2,7 @@
 //! The question goes to stderr, then the characters up to Enter, with Backspace; Ctrl+D or the
 //! input's end ends it too, and Ctrl+C gives nothing. Raw mode is libuv's (`setRawMode(true)`).
 
+use std::io::IsTerminal;
 #[cfg(target_os = "macos")]
 use std::io::{Read, Write};
 
@@ -55,6 +56,17 @@ mod raw {
         // SAFETY: restores the mode `enter` read.
         unsafe { tcsetattr(0, 1, old) };
     }
+}
+
+/// What `asks` ask for, a line each: typed at hidden prompts, or all of it piped in. `None` where a prompt
+/// cannot be hidden.
+pub fn given(asks: &[&str]) -> Option<String> {
+    if std::io::stdin().is_terminal() {
+        let typed: Option<Vec<String>> = asks.iter().map(|one| ask(one)).collect();
+        return typed.map(|typed| typed.join("\n"));
+    }
+    let piped = crate::cli::piped::read_stdin().unwrap_or_default();
+    Some(String::from_utf8_lossy(&piped).into_owned())
 }
 
 /// The typed secret; `None` where raw mode cannot be set.

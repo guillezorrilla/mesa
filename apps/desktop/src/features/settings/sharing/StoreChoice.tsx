@@ -1,8 +1,8 @@
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { useMatches } from '../useMatches';
 import { useSettings } from '../useSettings';
 import { BucketFacts } from './BucketFacts';

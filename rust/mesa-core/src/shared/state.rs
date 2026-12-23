@@ -12,6 +12,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
 
+/// `uuid` for a command that cannot go on without one.
+pub fn new_uuid() -> Result<String, Failure> {
+    uuid().ok_or_else(|| Failure::internal("no random bytes to read"))
+}
+
 /// A random version 4 UUID, as `crypto.randomUUID` makes them.
 pub fn uuid() -> Option<String> {
     let mut b = [0u8; 16];
@@ -187,7 +192,7 @@ pub fn create_atomic(path: &Path, text: &[u8], mode: u32) -> Option<bool> {
 
 /// lock-file.ts `holderOf`: the holder's pid and token when the file parses by HolderSchema.
 fn holder_of(path: &Path) -> Option<(f64, String)> {
-    let held = crate::shared::js_json::parse(&fs::read_to_string(path).ok()?).flatten()?;
+    let held = crate::shared::formats::js_json::parse(&fs::read_to_string(path).ok()?).flatten()?;
     let map = held.as_object()?;
     let pid = map.get("pid")?.as_f64()?;
     let token = map.get("token")?.as_str()?;
@@ -212,7 +217,7 @@ fn holder_of(path: &Path) -> Option<(f64, String)> {
         && map
             .get("startedAt")?
             .as_str()
-            .is_some_and(crate::shared::schema::iso_datetime)
+            .is_some_and(crate::shared::formats::schema::iso_datetime)
         && uuid(token);
     valid.then(|| (pid, token.to_owned()))
 }
@@ -221,7 +226,7 @@ impl Lock {
     /// lock-file.ts `take`: with an exclusive create, or over a dead holder's record, through the
     /// claim file `<path>.<its token>`. `Some(false)` while a live holder has it.
     fn take(path: &Path, token: &str) -> Option<bool> {
-        let mine = crate::shared::js_json::compact(
+        let mine = crate::shared::formats::js_json::compact(
             &json!({"pid": std::process::id(), "startedAt": now_iso(), "token": token}),
         );
         if create_atomic(path, mine.as_bytes(), 0o666)? {
@@ -382,7 +387,7 @@ pub fn change_json<R, E>(
         Change::Fail(error) => return Some(Err(error)),
         Change::Original => return None,
     };
-    let text = format!("{}\n", crate::shared::js_json::pretty(&next));
+    let text = format!("{}\n", crate::shared::formats::js_json::pretty(&next));
     let old = if file.exists() {
         Some(String::from_utf8(fs::read(file).ok()?).ok()?)
     } else {

@@ -12,7 +12,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, fail_with, say_data, usage_error};
 use crate::git::branch_diff::{BranchDiff, Refusal};
 use crate::git::command::git;
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(write_text(call).unwrap_or_else(|code| code))
@@ -82,7 +82,7 @@ fn write_text(call: &Call) -> Result<ExitCode, ExitCode> {
     }
     let (title, body) = crate::git::recipes::split_title(&message);
     let text = format!("{title}\n\n{body}");
-    let text = text.trim_end_matches(crate::shared::schema::is_js_space);
+    let text = text.trim_end_matches(crate::shared::formats::schema::is_js_space);
     let data = json!({"title": title, "body": body, "run": run});
     Ok(say_data(json, &data, text))
 }
@@ -166,7 +166,7 @@ fn message_input(json: bool, config: &Value, dir: &str, cwd: &str) -> Result<Str
             "stagedFiles",
             fence(
                 "text",
-                files.trim_end_matches(crate::shared::schema::is_js_space),
+                files.trim_end_matches(crate::shared::formats::schema::is_js_space),
             ),
         ),
         ("branch", fence("text", &branch)),

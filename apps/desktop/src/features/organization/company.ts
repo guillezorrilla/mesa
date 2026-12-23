@@ -1,5 +1,5 @@
 import type { Config } from '@mesa/core';
-import type { CommandError } from '@/lib/useCommand';
+import type { CommandError } from '@/lib/calls/useCommand';
 
 /** Whether a command was refused because the company's settings cannot be used. */
 export const unusable = (error: CommandError | undefined) => error?.code === 'managed_invalid';

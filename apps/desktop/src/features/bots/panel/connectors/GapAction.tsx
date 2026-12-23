@@ -1,8 +1,8 @@
 import type { BotPlaceGap } from '@mesa/core';
 import { Button } from '@/components/ui/button';
-import { PutOnGitHub } from '@/features/prs/PutOnGitHub';
+import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
 import { ConnectButton } from '@/features/sources/ConnectButton';
-import { useNavigate } from '@/lib/useNavigate';
+import { useNavigate } from '@/lib/window/useNavigate';
 
 /**
  * The step that closes `gap`, in the flow that has it already: signing in to the Source, the

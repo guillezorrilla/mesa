@@ -1,10 +1,10 @@
 import type { Config } from '@mesa/core';
 import { useRef, useState } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-import { LimitChips } from '@/features/usage/LimitChips';
-import { LimitRoster } from '@/features/usage/LimitRoster';
-import type { PlanLimits } from '@/features/usage/usePlanLimits';
-import { useElementWidth } from '@/lib/useElementSize';
+import type { PlanLimits } from '@/features/usage/limits/usePlanLimits';
+import { LimitChips } from '@/features/usage/statusBar/LimitChips';
+import { LimitRoster } from '@/features/usage/statusBar/LimitRoster';
+import { useElementWidth } from '@/lib/window/useElementSize';
 
 /**
  * The window's status bar (#1315): 24 px under the sidebar and the workspace, on every screen,

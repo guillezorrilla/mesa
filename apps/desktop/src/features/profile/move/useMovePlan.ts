@@ -1,7 +1,7 @@
 import type { MovePlan } from '@mesa/core';
 import { useCallback, useEffect, useState } from 'react';
-import type { MoveChoice } from '@/lib/client/moves';
-import { useCall } from '@/lib/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
+import type { MoveChoice } from '@/lib/client/profile/moves';
 
 /** So a name or a path being typed is not looked up letter by letter. */
 const SETTLE_MS = 250;

@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, say_data, usage_error};
-use crate::shared::schema::{
+use crate::shared::formats::schema::{
     self, Bool, Disc, Enum, Items, Pattern, Pipe, PosInt, S, Text, Then, Union, def, list, obj,
     opt, record, refine, text,
 };
@@ -283,7 +283,7 @@ fn load(file: &std::path::Path) -> Result<Value, Failure> {
     else {
         return Err(crate::profile::fresh::unread(file));
     };
-    let read = crate::shared::yaml::read(file, &text)?;
+    let read = crate::shared::formats::yaml::read(file, &text)?;
     parse_file(&read).map_err(|issues| schema::invalid_config(&file.display().to_string(), &issues))
 }
 
@@ -316,7 +316,7 @@ pub fn update<R>(
         let next = parse_file(&current).map_err(|issues| {
             schema::invalid_config(&file.display().to_string(), &issues).answer(call.json)
         })?;
-        let text = crate::shared::yaml::write(&next, Some(HEADER));
+        let text = crate::shared::formats::yaml::write(&next, Some(HEADER));
         crate::shared::state::written(&file, text.as_bytes(), 0o600)
             .map_err(|f| f.answer(call.json))?;
         Ok(result)

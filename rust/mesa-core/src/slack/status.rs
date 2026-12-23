@@ -6,8 +6,9 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::slack::names::label;
-use crate::slack::{agent, api, default_bot, mark, mentions, settings, tokens};
+use crate::slack::listener::{agent, mark};
+use crate::slack::people::names::label;
+use crate::slack::{api, default_bot, mentions, settings, tokens};
 
 /// The connected app `slack`, as every Slack command shows it.
 pub(crate) fn row(slack: &Value) -> Value {
@@ -84,7 +85,7 @@ fn check(row: &mut Value, bot: Option<&str>) {
         None => ("missing", Some("no_tokens".to_owned())),
         Some(Ok(who)) => {
             if let Some(name) = who["user"].as_str() {
-                row["bot"]["name"] = json!(crate::shared::untrusted::short(name, 80));
+                row["bot"]["name"] = json!(crate::shared::text::untrusted::short(name, 80));
             }
             ("ok", None)
         }

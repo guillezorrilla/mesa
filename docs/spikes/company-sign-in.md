@@ -316,8 +316,8 @@ No provider tells the Mac by itself: Mesa finds out when it asks. So:
 
 ## Found on the way, for #1516
 
-1. **The one HTTP owner listens to `~/.curlrc` and the environment.** `shared/http.rs` runs `/usr/bin/curl -K -` without `-q`, in Mesa's own environment. A proxy in `~/.curlrc`, `HTTPS_PROXY` or `CURL_CA_BUNDLE` changed the result of the same request to Google's discovery document, and none did with `-q` first and an empty environment. Together a proxy and a CA file, or `insecure`, let another server answer as the provider. #1516 needs a request in `shared/http.rs` that is closed to both. A company behind a proxy then needs a managed key for it.
-2. **`MESA_TEST_BASE_URL`** moves every `https` request of `shared/http.rs` in a debug build and none in a release build. Sign-in must keep it so.
+1. **The one HTTP owner listens to `~/.curlrc` and the environment.** `shared/net/http.rs` runs `/usr/bin/curl -K -` without `-q`, in Mesa's own environment. A proxy in `~/.curlrc`, `HTTPS_PROXY` or `CURL_CA_BUNDLE` changed the result of the same request to Google's discovery document, and none did with `-q` first and an empty environment. Together a proxy and a CA file, or `insecure`, let another server answer as the provider. #1516 needs a request in `shared/net/http.rs` that is closed to both. A company behind a proxy then needs a managed key for it.
+2. **`MESA_TEST_BASE_URL`** moves every `https` request of `shared/net/http.rs` in a debug build and none in a release build. Sign-in must keep it so.
 3. **`sources/connect.rs` has the loopback listener to reuse.** The sign-in's must also compare the `Host` header, which that one does not. Its `state` is a ULID with the port; sign-in uses 32 random bytes each for `state`, `nonce` and the PKCE verifier.
 4. **More than one provider needs a defence against mix-up** ([RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.txt)). The answer's `iss` ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.txt)) is compared when it is there, and must be there when discovery says so. The prototype does not compare it for Microsoft, whose issuer is a template until the token names the tenant; there the token's own `iss` and key issuer decide. Google's discovery document says so today, and the real sign-ins passed with that check on.
 
@@ -367,7 +367,7 @@ For #1516 to number, date and land with the code.
 ## What changes in #1516
 
 - The answers above go in: Google needs the secret, and where it lives; the order of the checks; what ends a sign-in; the hourly renewal.
-- New criteria: the closed request in `shared/http.rs`, the `iss` of the answer, the clock compared with the provider's `Date`, an optional fixed port for Okta, `localhost` for Microsoft, and `oid` with `tid` for the person there.
+- New criteria: the closed request in `shared/net/http.rs`, the `iss` of the answer, the clock compared with the provider's `Date`, an optional fixed port for Okta, `localhost` for Microsoft, and `oid` with `tid` for the person there.
 - `CONTEXT.md` gets entries for the terms the ADR settles, such as Company sign-in and offline grace.
 - **Labels.** `mesa sign-in status`, the sign-in screen and the administrator's page say "Microsoft (untested)" and "Other provider (untested)" until a real sign-in is recorded here.
 - Before it ships, the owner makes Mesa's real Google client in production, with a home page and a privacy policy. The client of this spike is a test and is deleted.

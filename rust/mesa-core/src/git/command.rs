@@ -56,8 +56,10 @@ pub fn said(
     args: &[&str],
 ) -> Result<Option<String>, crate::sessions::window::tmux::Failed> {
     let ran = command(cwd, args, 5)?;
-    Ok(Some(crate::shared::schema::js_trim(&ran.stdout).to_owned())
-        .filter(|s| ran.ok && !s.is_empty()))
+    Ok(
+        Some(crate::shared::formats::schema::js_trim(&ran.stdout).to_owned())
+            .filter(|s| ran.ok && !s.is_empty()),
+    )
 }
 
 /// Origin's default branch as `origin/main`, when this checkout knows it.
@@ -113,7 +115,7 @@ pub fn resolve_checkout(
     let top = |at: &str| -> Result<bool, crate::sessions::window::tmux::Failed> {
         let ran = command(at, &["rev-parse", "--show-toplevel"], 5)?;
         Ok(ran.ok
-            && real(crate::shared::schema::js_trim(&ran.stdout))
+            && real(crate::shared::formats::schema::js_trim(&ran.stdout))
                 .ok()
                 .as_deref()
                 == Some(at))
@@ -235,7 +237,9 @@ pub fn branches(checkout: Value, root: &str) -> Option<Value> {
     .ok()?;
     let by_branch = worktrees(root)?;
     let current = git(&path, &["symbolic-ref", "--quiet", "--short", "HEAD"])?.ok();
-    let current = current.as_deref().map(crate::shared::schema::js_trim);
+    let current = current
+        .as_deref()
+        .map(crate::shared::formats::schema::js_trim);
     let rows: Vec<Vec<&str>> = refs
         .trim_end()
         .split('\n')
@@ -507,7 +511,7 @@ pub fn commit_oid(cwd: &str, reference: &str) -> Option<Result<String, String>> 
     ];
     let ran = crate::shared::process::run("git", &args, 5)?;
     Some(if ran.ok {
-        Ok(crate::shared::schema::js_trim(&ran.stdout).to_owned())
+        Ok(crate::shared::formats::schema::js_trim(&ran.stdout).to_owned())
     } else {
         Err(format!("invalid commit ref {reference}: {}", ran.detail()?))
     })
@@ -533,7 +537,7 @@ pub fn compare(checkout: Value, base: &str, head: &str) -> Option<Result<Value, 
     args.extend(PATCH_FLAGS);
     args.extend([base.as_str(), head.as_str(), "--"]);
     let patch = git_within(&cwd, &args, 30)?.ok()?;
-    let mut counts = crate::shared::schema::js_trim(&counts).split_whitespace();
+    let mut counts = crate::shared::formats::schema::js_trim(&counts).split_whitespace();
     let mut count = || counts.next().unwrap_or("0").parse::<u64>().ok();
     let (behind, ahead) = (count()?, count()?);
     let rows = diff_rows(&patch)?;
@@ -563,7 +567,9 @@ pub(crate) fn checked_branch(
     }
     let checked = command(cwd, &["check-ref-format", "--branch", name], 5)?;
     Ok(match checked {
-        ran if ran.ok && crate::shared::schema::js_trim(&ran.stdout) == name => Ok(name.to_owned()),
+        ran if ran.ok && crate::shared::formats::schema::js_trim(&ran.stdout) == name => {
+            Ok(name.to_owned())
+        }
         _ => Err(format!("{name} is not a valid branch name")),
     })
 }
@@ -592,10 +598,11 @@ pub fn tracked(checkout: Value) -> Result<Value, crate::sessions::window::tmux::
             "select a branch before pushing or pulling".to_owned(),
         ));
     };
-    let branch = checked_branch(&cwd, crate::shared::schema::js_trim(&current))?.map_err(usage)?;
+    let branch =
+        checked_branch(&cwd, crate::shared::formats::schema::js_trim(&current))?.map_err(usage)?;
     let config = |key: String| -> Result<String, crate::sessions::window::tmux::Failed> {
         Ok(run(&["config", "--get", &key])?
-            .map(|o| crate::shared::schema::js_trim(&o).to_owned())
+            .map(|o| crate::shared::formats::schema::js_trim(&o).to_owned())
             .unwrap_or_default())
     };
     let remote = config(format!("branch.{branch}.remote"))?;
@@ -654,7 +661,7 @@ pub(crate) fn changes(output: &str) -> Vec<Value> {
 pub fn status(checkout: Value) -> Option<Value> {
     let path = checkout["path"].as_str()?.to_owned();
     let branch = match git(&path, &["symbolic-ref", "--quiet", "--short", "HEAD"])? {
-        Ok(out) => json!(crate::shared::schema::js_trim(&out)),
+        Ok(out) => json!(crate::shared::formats::schema::js_trim(&out)),
         Err(()) => Value::Null,
     };
     let output = git(
@@ -663,7 +670,7 @@ pub fn status(checkout: Value) -> Option<Value> {
     )?
     .ok()?;
     let hook = match git(&path, &["rev-parse", "--git-path", "hooks/pre-commit"])? {
-        Ok(out) => Some(Path::new(&path).join(crate::shared::schema::js_trim(&out))),
+        Ok(out) => Some(Path::new(&path).join(crate::shared::formats::schema::js_trim(&out))),
         Err(()) => None,
     };
     if hook.is_some_and(|h| h.exists()) {
@@ -671,7 +678,9 @@ pub fn status(checkout: Value) -> Option<Value> {
     }
     let operation = match git(&path, &["rev-parse", "--absolute-git-dir"])? {
         Err(()) => Value::Null,
-        Ok(dir) => operation(&PathBuf::from(crate::shared::schema::js_trim(&dir))),
+        Ok(dir) => operation(&PathBuf::from(crate::shared::formats::schema::js_trim(
+            &dir,
+        ))),
     };
     Some(json!({
         "checkout": checkout,
@@ -688,7 +697,7 @@ pub fn operation_in(cwd: &str) -> Result<Option<String>, crate::sessions::window
     if !ran.ok {
         return Ok(None);
     }
-    let dir = PathBuf::from(crate::shared::schema::js_trim(&ran.stdout));
+    let dir = PathBuf::from(crate::shared::formats::schema::js_trim(&ran.stdout));
     Ok(operation(&dir).as_str().map(str::to_owned))
 }
 
@@ -713,7 +722,7 @@ pub fn current_branch(cwd: &str) -> Result<Option<String>, crate::sessions::wind
     let ran = command(cwd, &["symbolic-ref", "--quiet", "--short", "HEAD"], 5)?;
     Ok(ran
         .ok
-        .then(|| crate::shared::schema::js_trim(&ran.stdout).to_owned())
+        .then(|| crate::shared::formats::schema::js_trim(&ran.stdout).to_owned())
         .filter(|b| !b.is_empty()))
 }
 

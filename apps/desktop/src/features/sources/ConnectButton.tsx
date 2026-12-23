@@ -1,9 +1,9 @@
 import type { SourceRow } from '@mesa/core';
 import type { ComponentProps } from 'react';
-import { warningOf } from '@/components/Toast';
+import { warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/useAct';
-import { useConnect } from '@/lib/useConnect';
+import { useAct } from '@/lib/calls/useAct';
+import { useConnect } from '@/lib/calls/useConnect';
 
 /**
  * Signs in to a Source in the browser: Connect, or Reconnect for one whose sign-in stopped working.

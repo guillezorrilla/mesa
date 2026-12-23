@@ -1,6 +1,6 @@
 import { FIXED_SHORTCUTS } from '@mesa/core/browser';
 import { FileX } from 'lucide-react';
-import { keyCaps } from '@/lib/shortcutKeys';
+import { keyCaps } from '@/lib/keyboard/shortcutKeys';
 
 /** No file open: the prompt and the two shortcuts, each also a button. */
 export function FilesEmptyState(props: { onGoTo: () => void; onSearch: () => void }) {

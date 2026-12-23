@@ -7,8 +7,8 @@ mod common;
 
 use common::Live;
 use common::bots::refused;
-use common::moves::{MOVE, four_projects, keys, note, profile, tree};
-use serde_json::{Value, json};
+use common::moves::{MOVE, four_projects, go, keys, note, profile, tree};
+use serde_json::json;
 
 /// The profile work, its config naming \`vault\` of the home.
 fn target(live: &Live, vault: &str) {
@@ -17,10 +17,6 @@ fn target(live: &Live, vault: &str) {
     let theirs = live.home.join(vault).display().to_string();
     live.write(".mesa/work/config.yaml", &config.replace(&ours, &theirs));
     live.write(".mesa/work/registry.yaml", "projects: []\n");
-}
-
-fn go(live: &Live, more: &[&str]) -> Value {
-    live.json(&[&MOVE[..], &["--json"], more].concat(), &[])["data"].clone()
 }
 
 fn path(live: &Live, of: &str) -> String {

@@ -2,7 +2,7 @@ import type { BotDetail } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { CirclePause } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/useAct';
+import { useAct } from '@/lib/calls/useAct';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
 import { clock, since } from '../when';

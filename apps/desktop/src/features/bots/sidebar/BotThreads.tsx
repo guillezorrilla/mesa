@@ -2,7 +2,7 @@ import type { Bot } from '@mesa/core';
 import { crewTitle, FINAL_STATES, reportedState, shortAgo } from '@mesa/core/browser';
 import { Hash, House } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { StateIcon } from '@/features/sessions/StateIcon';
+import { StateIcon } from '@/features/sessions/state/StateIcon';
 import { useUnreadContext } from '@/features/sessions/useUnread';
 import { AgentMark } from '@/features/usage/AgentLabel';
 import { cn } from '@/lib/utils';

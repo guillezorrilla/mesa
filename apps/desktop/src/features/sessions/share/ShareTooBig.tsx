@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { CommandError } from '@/lib/useCommand';
+import type { CommandError } from '@/lib/calls/useCommand';
 import { LAST_TURNS, shareError } from './shareWords';
 
 /** A share over the store's cap: that it cannot be shared as it is, and a press for each way to make it smaller. */

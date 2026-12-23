@@ -1,8 +1,8 @@
 import type { TreeRow } from '@mesa/core';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { useCall, useRun } from '@/lib/useCommand';
-import { useWindowFocused } from '@/lib/useWindowFocused';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import { useCall, useRun } from '@/lib/calls/useCommand';
+import { useWindowFocused } from '@/lib/window/useWindowFocused';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /** How long a mark shows before the looks read it back. */
 const MARK_MS = 5_000;

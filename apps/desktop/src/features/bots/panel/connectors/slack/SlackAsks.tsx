@@ -1,8 +1,8 @@
-import { AgoTime } from '@/components/AgoTime';
-import { ExternalLink } from '@/components/ExternalLink';
-import { Muted } from '@/components/Muted';
-import { useCommand } from '@/lib/useCommand';
-import { useEvery } from '@/lib/useEvery';
+import { ExternalLink } from '@/components/controls/ExternalLink';
+import { AgoTime } from '@/components/figures/AgoTime';
+import { Muted } from '@/components/text/Muted';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useEvery } from '@/lib/time/useEvery';
 import { botLabel } from '../../../botName';
 import { PersonName } from '../PersonName';
 import { askState, failedWords } from './slackWords';

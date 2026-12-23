@@ -1,7 +1,7 @@
 import type { ImportProgress } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { LoaderCircle } from 'lucide-react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Progress } from '@/components/ui/progress';
 
 /** What the import is doing now, in words. */

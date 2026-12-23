@@ -108,7 +108,9 @@ pub fn update(
     let mut own = receipt.fields;
     own.insert(
         "ended".into(),
-        json!(crate::shared::local_time::at(crate::shared::schema::iso_ms(ended)?)?.minute()),
+        json!(
+            crate::shared::local_time::at(crate::shared::formats::schema::iso_ms(ended)?)?.minute()
+        ),
     );
     own.insert("status".into(), json!(status));
     if let Some(cost) = cost {
@@ -123,7 +125,7 @@ pub fn update(
     own.entry("decisions").or_insert(json!([]));
     own.entry("inputs").or_insert(json!({}));
     let now = crate::shared::local_time::at(crate::shared::state::now_ms())?.minute();
-    let before = crate::vault::list::frontmatter(&text)?;
+    let before = crate::vault::reading::list::frontmatter(&text)?;
     let mut fields = Map::new();
     fields.insert(
         "created".into(),
@@ -136,8 +138,10 @@ pub fn update(
             fields.insert(key.into(), value.clone());
         }
     }
-    let frontmatter =
-        crate::shared::yaml::write(&crate::shared::js_json::as_js(&Value::Object(fields)), None);
+    let frontmatter = crate::shared::formats::yaml::write(
+        &crate::shared::formats::js_json::as_js(&Value::Object(fields)),
+        None,
+    );
     let next = format!("---\n{frontmatter}---\n{}", receipt.body);
     crate::shared::state::write_atomic(&file, next.as_bytes(), 0o666)
 }

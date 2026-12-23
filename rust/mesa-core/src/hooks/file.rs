@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::shared::js_json;
+use crate::shared::formats::js_json;
 use crate::shared::process::shell_word;
 
 /// agents/hooks-update.ts `HOOKS_UPDATE_HINT`.
@@ -32,7 +32,7 @@ pub struct HookFile {
 }
 
 /// A file as `read` found it: its settings, whether it ended in a newline, its indent, and
-/// whether JSON.stringify would write its values back as this port does (shared/js_json.rs `plain`).
+/// whether JSON.stringify would write its values back as this port does (shared/formats/js_json.rs `plain`).
 pub struct Loaded {
     pub settings: Map<String, Value>,
     newline: bool,
@@ -92,7 +92,7 @@ pub fn read(path: &Path) -> Judged<Loaded> {
     let text = String::from_utf8(fs::read(path).ok()?).ok()?;
     let indent = js_json::indent_of(&text).unwrap_or("  ").to_owned();
     // JSON.parse throwing is the same refusal as a value that is not an object.
-    let value = crate::shared::js_json::parse(&text)?.unwrap_or(Value::Null);
+    let value = crate::shared::formats::js_json::parse(&text)?.unwrap_or(Value::Null);
     let plain = js_json::plain(&value);
     Some(match value {
         Value::Object(settings) => Ok(Loaded {

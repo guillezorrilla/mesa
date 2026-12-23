@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::bots::parts::Parts;
-use crate::library::host_merges::Stands;
+use crate::library::host::merges::Stands;
 use crate::library::place::Version;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

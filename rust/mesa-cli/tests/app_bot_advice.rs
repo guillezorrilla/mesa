@@ -5,7 +5,7 @@
 mod common;
 
 use common::bots::{
-    advisor_log, argv, done, home_of, inside, mesa, once, record, refused, set, with_claude,
+    advisor_log, argv, done, home_of, inside, mesa, once, opened, record, refused, set, with_claude,
 };
 use common::{Live, case};
 use serde_json::{Value, json};
@@ -36,9 +36,7 @@ fn open(live: &Live, flags: &[&str]) -> String {
         &["--json"],
     ]
     .concat();
-    let opened = live.json(&args, &[])["data"].clone();
-    let id = opened["id"].as_str().or(opened["session"]["id"].as_str());
-    let id = id.unwrap_or_else(|| panic!("{opened}")).to_owned();
+    let id = opened(&live.json(&args, &[])["data"]);
     argv(live, &id);
     once(live, &format!("typed-{id}"), "");
     id

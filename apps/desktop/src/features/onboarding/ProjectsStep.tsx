@@ -1,12 +1,12 @@
 import { counted } from '@mesa/core/browser';
 import { FolderPlus } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { DiscoveredProjectRow } from '@/features/projects/DiscoveredProjectRow';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { DiscoveredProjectRow } from '@/features/projects/discovery/DiscoveredProjectRow';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 
 /** How many of the folders used most are ticked to start with. */
 const TICKED = 3;

@@ -1,7 +1,7 @@
 import { actionable } from '@mesa/core/browser';
 import { createContext, useContext, useEffect, useRef } from 'react';
-import { useOptional } from '@/lib/useCommand';
-import { useReadAt } from '@/lib/useReadAt';
+import { useOptional } from '@/lib/calls/useCommand';
+import { useReadAt } from '@/lib/time/useReadAt';
 
 /** How often the list reads itself again. */
 export const PRS_EVERY_MS = 15 * 60_000;

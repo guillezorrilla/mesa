@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::antigravity_lines::model_and_effort;
+use crate::agents::antigravity::lines::model_and_effort;
 use crate::agents::permission_modes::{ANTIGRAVITY_MODES, CODEX_PRESETS, modes, record_defaults};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -98,12 +98,12 @@ enum Entry {
 fn entries(lines: &[&str]) -> Vec<Entry> {
     lines
         .iter()
-        .filter_map(|line| match crate::shared::js_json::parse(line) {
+        .filter_map(|line| match crate::shared::formats::js_json::parse(line) {
             Some(Some(entry)) => Some(entry),
             _ => None,
         })
         .filter_map(|mut entry| {
-            if crate::shared::js_json::truthy(&entry["sent"]) {
+            if crate::shared::formats::js_json::truthy(&entry["sent"]) {
                 Some(Entry::Sent(entry["sent"].take()))
             } else {
                 entry.get_mut("event").map(|e| Entry::Event(e.take()))
@@ -148,7 +148,7 @@ fn launch_mode(agents: &Value, r: &Map<String, Value>) -> Option<String> {
         return defaults[agent]["mode"].as_str().map(str::to_owned);
     }
     let claude = &defaults["claude"];
-    if crate::shared::js_json::truthy(&claude["skipPermissions"]) {
+    if crate::shared::formats::js_json::truthy(&claude["skipPermissions"]) {
         return Some("bypassPermissions".into());
     }
     claude["permissionMode"].as_str().map(str::to_owned)
@@ -167,7 +167,10 @@ pub fn read_controls(
     c.insert("session".into(), r["id"].clone());
     c.insert("agent".into(), json!(agent));
     for key in ["model", "effort"] {
-        if let Some(v) = r.get(key).filter(|v| crate::shared::js_json::truthy(v)) {
+        if let Some(v) = r
+            .get(key)
+            .filter(|v| crate::shared::formats::js_json::truthy(v))
+        {
             c.insert(key.into(), v.clone());
         }
     }
@@ -207,7 +210,7 @@ pub fn read_controls(
                     .then(|| {
                         sent["text"]
                             .as_str()
-                            .map(|t| crate::shared::schema::js_trim(t).to_owned())
+                            .map(|t| crate::shared::formats::schema::js_trim(t).to_owned())
                     })
                     .flatten();
                 if codex && sent["type"] == "model" {
@@ -270,7 +273,7 @@ pub fn read_controls(
         }
         let asked = asked.take();
         if asked.as_deref() == Some("/usage") {
-            if let Some(report) = crate::usage::plan_usage::parse(&text) {
+            if let Some(report) = crate::usage::limits::plan_usage::parse(&text) {
                 c.insert("usageReport".into(), report);
             } else {
                 c.remove("usageReport");
@@ -300,7 +303,7 @@ pub fn read_controls(
     Ok(c)
 }
 
-/// The models and thinking levels an Antigravity session offers (agents/acp.rs), when it says them.
+/// The models and thinking levels an Antigravity session offers (agents/antigravity/acp.rs), when it says them.
 fn antigravity_models(c: &mut Map<String, Value>, response: &Value) {
     for key in ["models", "efforts"] {
         let Some(options) = response[key].as_array() else {
@@ -433,7 +436,9 @@ fn fill_saved(
     saved: &Map<String, Value>,
 ) {
     for (key, from) in [("model", "model"), ("effort", "effortLevel")] {
-        let chosen = r.get(key).is_some_and(crate::shared::js_json::truthy);
+        let chosen = r
+            .get(key)
+            .is_some_and(crate::shared::formats::js_json::truthy);
         if let Some(v) = saved.get(from).filter(|v| !chosen && *v != "default") {
             r.insert(key.into(), v.clone());
         }
@@ -454,7 +459,7 @@ fn session_controls(call: &Call, id: &str) -> Result<Map<String, Value>, Failure
     if let Some(folder) = claude_folder(call, &r) {
         let keys = ["model", "effortLevel", "permissionMode"].map(String::from);
         let home = crate::profile::context::home();
-        let saved = crate::agents::config_values::values(&keys, &folder, Path::new(&home));
+        let saved = crate::agents::claude::config_values::values(&keys, &folder, Path::new(&home));
         fill_saved(&mut r, &mut launched, &saved);
     }
     let lines = crate::sessions::host::session::journal_lines(&text);
@@ -542,7 +547,9 @@ fn confirmed(
             && text.to_lowercase().contains("effort")
         {
             if effort_set(&text).is_none() {
-                return Some(Err(crate::shared::schema::js_trim(&text).to_owned()));
+                return Some(Err(
+                    crate::shared::formats::schema::js_trim(&text).to_owned()
+                ));
             }
             effort = true;
         }
@@ -620,7 +627,7 @@ fn apply(
         let reply = crate::sessions::host::client::ask(&socket, &ask.to_string())
             .filter(|r| !r.is_null())
             .ok_or_else(|| unavailable("its host does not answer"))?;
-        if !crate::shared::js_json::truthy(&reply["ok"]) {
+        if !crate::shared::formats::js_json::truthy(&reply["ok"]) {
             return Err(unavailable(&crate::sessions::host::client::js_string(
                 &reply["error"],
             )));

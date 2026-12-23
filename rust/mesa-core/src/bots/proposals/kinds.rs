@@ -5,9 +5,11 @@ use serde_json::{Value, json};
 
 use crate::automations::rules;
 use crate::bots::bot_file::only;
+use crate::bots::goals::proactive;
 use crate::bots::proposals::goal_kinds::{put_goal, put_milestones};
 use crate::bots::proposals::new_bot;
-use crate::bots::{goals, proactive, set, store};
+use crate::bots::record::set;
+use crate::bots::{goals, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 

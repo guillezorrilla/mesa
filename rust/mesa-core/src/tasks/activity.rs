@@ -4,8 +4,8 @@
 
 use serde_json::{Value, json};
 
-use crate::shared::schema::{Enum, S, Time, list, obj, opt, text};
-use crate::shared::untrusted::short;
+use crate::shared::formats::schema::{Enum, S, Time, list, obj, opt, text};
+use crate::shared::text::untrusted::short;
 
 /// Who an entry is by when no session is.
 pub(crate) const PERSON: &str = "person";
@@ -45,7 +45,7 @@ pub(crate) fn actor() -> String {
 
 /// The first line of `text`, as an entry keeps it.
 fn line(text: &Value) -> String {
-    let first = crate::agents::turns::first_line_of(text.as_str().unwrap_or_default());
+    let first = crate::agents::reading::turns::first_line_of(text.as_str().unwrap_or_default());
     short(&first, LINE_CHARS).unwrap_or_default()
 }
 

@@ -6,7 +6,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
-use crate::shared::http::Response;
+use crate::shared::net::http::Response;
 use crate::sources::connection;
 
 /// One request to a source's API: its own headers, and a body as it is sent.
@@ -32,7 +32,7 @@ pub(crate) fn is_mesas(url: &str) -> bool {
 pub fn broker() -> String {
     let url = match crate::profile::managed::current() {
         Ok(Some(managed)) => managed.only("broker.url").as_str().map(str::to_owned),
-        // Nothing is sent while the file is broken (shared/http.rs).
+        // Nothing is sent while the file is broken (shared/net/http.rs).
         Err(_) => None,
         Ok(None) => own_broker(),
     };
@@ -247,7 +247,7 @@ impl Sources {
             ("accept", "application/json"),
         ]);
         for tried in 1..=3 {
-            let response = match crate::shared::http::request(method, url, &headers, body)? {
+            let response = match crate::shared::net::http::request(method, url, &headers, body)? {
                 Err(message) => return Some(Err(Failure::internal(message))),
                 Ok(r) => r,
             };
@@ -308,7 +308,7 @@ impl Sources {
         let mut refreshed = false;
         let expires = connection["expiresAt"]
             .as_str()
-            .and_then(crate::shared::schema::iso_ms);
+            .and_then(crate::shared::formats::schema::iso_ms);
         if expires.is_some_and(|at| at - 60_000 <= crate::shared::state::now_ms()) {
             connection = match self.refresh(source, &connection)? {
                 Err(f) => return Some(Err(f)),
@@ -379,8 +379,8 @@ pub fn broker_token(
     let broker = broker();
     let url = format!("{broker}/token/{source}");
     let headers = [("content-type", "application/json")];
-    let body = crate::shared::js_json::compact(grant);
-    let response = match crate::shared::http::request("POST", &url, &headers, Some(&body))? {
+    let body = crate::shared::formats::js_json::compact(grant);
+    let response = match crate::shared::net::http::request("POST", &url, &headers, Some(&body))? {
         Err(message) => {
             let message = format!("cannot reach the broker at {broker}: TypeError: {message}");
             return Some(Err(Failure::internal(message)));

@@ -9,8 +9,8 @@ use sha2::{Digest, Sha256};
 
 use crate::cli::output::Failure;
 use crate::profile::managed::Managed;
-use crate::shared::http::form_param;
-use crate::shared::loopback::{Loopback, listen};
+use crate::shared::net::http::form_param;
+use crate::shared::net::loopback::{Loopback, listen};
 use crate::shared::random;
 use crate::signin::clock::now;
 use crate::signin::exchange::{self, Endpoints, Got, No, code_of, form};
@@ -77,7 +77,7 @@ impl Drop for Waiting {
 
 /// 32 random bytes as text.
 fn secret() -> Result<String, Failure> {
-    random::bytes::<32>().map(|bytes| crate::shared::base64url::encode(&bytes))
+    random::bytes::<32>().map(|bytes| crate::shared::formats::base64url::encode(&bytes))
 }
 
 /// Listens where the browser comes back to. With a fixed port the sign-in this one takes the place of
@@ -115,7 +115,7 @@ struct Asked {
 
 fn address(provider: &Provider, client: &str, endpoints: &Endpoints, asked: &Asked) -> String {
     let challenge = Sha256::digest(asked.verifier.as_bytes());
-    let challenge = crate::shared::base64url::encode(&challenge);
+    let challenge = crate::shared::formats::base64url::encode(&challenge);
     let scopes = provider.scopes().join(" ");
     let mut fields = vec![
         ("client_id", client),

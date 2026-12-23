@@ -1,7 +1,7 @@
 import type { MovePlan, MoveReason } from '@mesa/core';
 import { upperFirst } from '@mesa/core/browser';
-import { FoldGroup } from '@/components/FoldGroup';
-import { Muted } from '@/components/Muted';
+import { FoldGroup } from '@/components/lists/FoldGroup';
+import { Muted } from '@/components/text/Muted';
 import { type Listed, MoveList } from './MoveList';
 import { alongWords, kindIcon, kindName, listed, projectWords } from './moveWords';
 import { PickList } from './PickList';

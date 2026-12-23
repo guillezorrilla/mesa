@@ -1,8 +1,8 @@
 import type { ProjectRow } from '@mesa/core';
 import { withSessionOrder } from '@mesa/core/browser';
 import { useRef } from 'react';
-import { useToast, warningOf } from '@/components/Toast';
-import { type CommandState, useRun } from '@/lib/useCommand';
+import { useToast, warningOf } from '@/components/status/Toast';
+import { type CommandState, useRun } from '@/lib/calls/useCommand';
 
 // ponytail: one save per pause, so a held Option+Arrow writes the registry once.
 /** How long after the last move its project's order saves, in milliseconds. */

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { unstable_readConfig } from 'wrangler';
-import { PROVIDERS } from './providers.js';
+import { PROVIDERS } from './oauth/providers.js';
 
 const BEFORE = 'https://mesa-broker.guillecoto94.workers.dev';
 const NOW = 'https://broker.mesaai.dev';

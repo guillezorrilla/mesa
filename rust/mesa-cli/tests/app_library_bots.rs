@@ -7,11 +7,10 @@ mod common;
 
 use common::bots::inside;
 use common::company::{Company, SKILL, skill};
+use common::message;
 use serde_json::{Value, json};
 
 const BOT: &str = "bots/tide-watch.json";
-const REPO: &str = "repos/lantern-cove/library";
-const LINK: &str = "https://github.com/lantern-cove/library/pull/12";
 
 fn tide_watch() -> Value {
     json!({"kind": "mesa-bot", "version": 1, "name": "tide-watch", "purpose": "Say when the tide is too low.",
@@ -41,10 +40,7 @@ fn company() -> Company {
         ],
     );
     company.sits(8, "bo", &company.bo);
-    company.answers(
-        &format!("POST {REPO}/pulls"),
-        &json!({"number": 12, "html_url": LINK}).to_string(),
-    );
+    company.takes_pulls();
     company.join();
     company
 }
@@ -176,13 +172,7 @@ fn an_install_is_what_was_read_with_everything_off() {
     company.live.session("aaaa1111", json!({}));
     let all = [&install[..], &[id, "--json"]].concat();
     let said = company.live.said(&all, "", &inside("aaaa1111"));
-    assert!(
-        said["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("person's to do"),
-        "{said}"
-    );
+    assert!(message(&said).contains("person's to do"), "{said}");
 
     // Another text came between reading and installing.
     improves(&company, |bot| bot["purpose"] = json!("Sell the boats."));
@@ -631,11 +621,10 @@ fn harbour(company: &Company, args: &[&str]) -> Value {
 
 /// The text of the bot `name` in `commit` at the host, and that nothing else changed.
 fn sent(company: &Company, commit: &str, name: &str) -> String {
-    let host = format!("--git-dir={}", company.live.root.join("host.git").display());
-    let changed = company.git(&[&host, "diff", "--name-only", &format!("{commit}^"), commit]);
+    let changed = company.at_host(&["diff", "--name-only", &format!("{commit}^"), commit]);
     assert_eq!(changed, format!("bots/{name}.json"));
-    company.git(&[&host, "show", "--format=%an %ae%n%B", commit])
-        + &company.git(&[&host, "show", &format!("{commit}:bots/{name}.json")])
+    company.at_host(&["show", "--format=%an %ae%n%B", commit])
+        + &company.at_host(&["show", &format!("{commit}:bots/{name}.json")])
 }
 
 /// `commit`, a proposal, merged at the host.

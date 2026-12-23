@@ -25,12 +25,6 @@ fn offline(live: &Live, args: &[&str]) -> Value {
     live.said(&[args, &["--json"]].concat(), "", OFFLINE)
 }
 
-fn id(opened: &Value) -> String {
-    let data = &opened["data"];
-    let id = data["id"].as_str().or(data["session"]["id"].as_str());
-    id.unwrap_or_else(|| panic!("{opened}")).to_owned()
-}
-
 /// Why nothing starts, by the code in the refusal; none when it started.
 fn why(said: &Value) -> Option<String> {
     if said["ok"] == true {
@@ -52,9 +46,10 @@ fn events(live: &Live, action: &str) -> Vec<Value> {
 #[test]
 fn nothing_starts_or_is_sent_until_somebody_signs_in() {
     let (live, identity) = home();
-    let running = id(&identity.mesa(&live, OPEN));
+    let running = bots::opened(&identity.mesa(&live, OPEN)["data"]);
     bots::started(&live, &running);
-    let next = id(&identity.mesa(&live, &[OPEN, &["--after", &running]].concat()));
+    let next =
+        bots::opened(&identity.mesa(&live, &[OPEN, &["--after", &running]].concat())["data"]);
     let rule = "{name: tide, project: lantern-cove, when: cron, cron: '* * * * *', run: open, goal: Read the tide., guardrail: allow}";
     identity.mesa(&live, &["automations", "add", rule]);
     live.session("cld00001", json!({"endedAt": "2026-01-01T11:00:00.000Z", "agentSessionId": "36c173f2-803e-4845-bd97-a032b37c6d6d",
@@ -138,7 +133,7 @@ fn the_person_who_signed_in_is_on_what_is_recorded() {
     managed["org"]["person"] = json!("someone-else");
     live.managed(managed);
     identity.mesa(&live, &["sign-in"]);
-    let opened = id(&identity.mesa(&live, OPEN));
+    let opened = bots::opened(&identity.mesa(&live, OPEN)["data"]);
     let person = "https://accounts.google.com#person-1";
     let record = bots::record(&live, &opened);
     assert_eq!(
@@ -401,7 +396,7 @@ fn only_a_person_signs_in_or_out() {
     let (live, identity) = home();
     live.managed(required());
     identity.mesa(&live, &["sign-in"]);
-    let opened = id(&identity.mesa(&live, OPEN));
+    let opened = bots::opened(&identity.mesa(&live, OPEN)["data"]);
     for command in ["sign-in", "sign-out"] {
         let (code, message) = bots::refused(&live, &[command], &bots::inside(&opened));
         assert_eq!(code, "usage", "{message}");

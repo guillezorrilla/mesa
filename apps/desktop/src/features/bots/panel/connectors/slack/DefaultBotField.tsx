@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react';
-import { Muted } from '@/components/Muted';
-import { PickMenu } from '@/components/PickMenu';
+import { PickMenu } from '@/components/controls/PickMenu';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { BotAvatar } from '../../../avatar/BotAvatar';
 import { botLabel } from '../../../botName';

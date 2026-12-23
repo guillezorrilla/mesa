@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::files;
-use super::lists::{self, List};
+use super::shelves::files;
+use super::shelves::lists::{self, List};
 use super::side::Side;
 use crate::cli::output::Failure;
 
@@ -87,7 +87,7 @@ impl Unit {
     ) -> Result<(), Failure> {
         let was = files::print_at(from, &shelf)?.ok_or_else(|| files::changed(&shelf))?;
         let becomes = match &next {
-            Some(next) => crate::audit::sha256(next),
+            Some(next) => crate::shared::hash::sha256(next),
             None => was.clone(),
         };
         self.items.push(Item {

@@ -24,17 +24,9 @@ fn key(said: &Value) -> &str {
     said["error"]["details"]["key"].as_str().unwrap()
 }
 
-fn managed_check(live: &Live) -> Value {
-    let said = live.said(&["doctor", "--json"], "", &[]);
-    let checks = said["data"]["checks"].as_array().unwrap().clone();
-    checks.into_iter().find(|c| c["name"] == "managed").unwrap()
-}
-
 #[test]
 fn sharing_off_makes_and_opens_none_and_takes_back_what_was_made() {
-    let live = Live::new();
-    conversation(&live);
-    let store = Store::new(&live);
+    let (live, store) = Store::with_conversation();
     let url = store.shared(&live, &[])["url"].as_str().unwrap().to_owned();
     live.managed(json!({"sharing": {"enabled": false}}));
     let heard = store.state.lock().unwrap().heard.len();
@@ -52,12 +44,12 @@ fn sharing_off_makes_and_opens_none_and_takes_back_what_was_made() {
         assert_eq!(key(&said), "sharing.enabled", "{args:?}");
     }
     assert_eq!(store.state.lock().unwrap().heard.len(), heard);
-    let row = managed_check(&live);
+    let row = live.check(&[], "managed").unwrap();
     assert_eq!(row["shares"][0]["session"], ID, "{row}");
     // At the broker it was sent to, whatever the environment says now.
     live.json(&["share", "remove", ID, "--json"], &[]);
     assert!(store.state.lock().unwrap().shares.is_empty());
-    assert_eq!(managed_check(&live)["shares"], json!([]));
+    assert_eq!(live.check(&[], "managed").unwrap()["shares"], json!([]));
 }
 
 #[test]
@@ -96,7 +88,7 @@ fn a_share_goes_to_the_companys_bucket_alone_and_an_older_one_can_be_removed() {
     assert_eq!(key(&update), "sharing.bucket");
     let message = update["error"]["message"].as_str().unwrap();
     assert!(message.contains("make a new one"), "{message}");
-    let row = managed_check(&live);
+    let row = live.check(&[], "managed").unwrap();
     assert_eq!(row["shares"][0]["id"], made["data"]["id"], "{row}");
 
     let removed = s3.say(&live, &["share", "remove", ID], "");

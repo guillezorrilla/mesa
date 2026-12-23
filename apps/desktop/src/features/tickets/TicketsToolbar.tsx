@@ -1,7 +1,7 @@
 import type { FollowedView, ProviderId, TicketDefaults } from '@mesa/core';
 import { Check, ChevronDown, Plus, RefreshCw, Search, Settings2 } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { TicketSettingsPanel } from './TicketSettingsPanel';
-import { TRACKERS } from './trackers';
+import { TRACKERS } from './tracker/trackers';
 
 /** A view's second line: its sprints this read, else what it reads. */
 const subtitle = (view: FollowedView) => view.sprints?.join(', ') ?? view.describe;

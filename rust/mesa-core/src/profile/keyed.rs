@@ -22,7 +22,7 @@ pub fn keys_service(profile: &str) -> String {
 /// A stored key and when it was added, `None` for none, or the Keychain's error.
 type KeyRead = Option<Result<Option<Stored>, String>>;
 
-/// A stored key and when it was added, each a JS string (crate::shared::js_json::units).
+/// A stored key and when it was added, each a JS string (crate::shared::formats::js_json::units).
 pub type Stored = (Value, Option<Value>);
 
 /// `decisionKeys.read`: the stored key and when it was added; an item that is not Mesa's JSON is
@@ -38,11 +38,11 @@ pub(crate) fn read_key(profile: &str, provider: &str) -> KeyRead {
 /// StoredSchema's reading of an item's text: `None` inside for an empty one, and `None` for one
 /// nested past the js-json unit's depth.
 pub fn stored_of(raw: String) -> Option<Option<Stored>> {
-    use crate::shared::js_json::units;
+    use crate::shared::formats::js_json::units;
     if raw.is_empty() {
         return Some(None);
     }
-    if let Some(stored) = crate::shared::js_json::parse_js(&raw) {
+    if let Some(stored) = crate::shared::formats::js_json::parse_js(&raw) {
         let key = stored
             .get("key")
             .filter(|k| units(k).is_some_and(|u| !u.is_empty()));
@@ -52,7 +52,7 @@ pub fn stored_of(raw: String) -> Option<Option<Stored>> {
             return Some(Some((key.clone(), added.flatten())));
         }
     } else {
-        crate::shared::js_json::parse(&raw)?;
+        crate::shared::formats::js_json::parse(&raw)?;
     }
     Some(Some((Value::String(raw), None)))
 }
@@ -93,7 +93,7 @@ pub fn read_both(profile: &str) -> Option<Result<(), String>> {
 
 /// One provider's row of `decisionKeys.list` and its line.
 pub fn key_row(provider: &str, stored: Option<Stored>) -> Option<(Value, Vec<String>)> {
-    use crate::shared::js_json::{lossy, units};
+    use crate::shared::formats::js_json::{lossy, units};
     let Some((key, added)) = stored else {
         return Some((
             json!({"provider": provider, "set": false}),
@@ -133,13 +133,13 @@ fn added_day(added: &str) -> Option<String> {
         let (head, zone) = added.split_at(added.len() - 6);
         let sign = if zone.starts_with('-') { -1 } else { 1 };
         let minutes = zone[1..3].parse::<i64>().ok()? * 60 + zone[4..6].parse::<i64>().ok()?;
-        Some(crate::shared::schema::iso_ms(&format!("{head}Z"))? - sign * minutes * 60_000)
+        Some(crate::shared::formats::schema::iso_ms(&format!("{head}Z"))? - sign * minutes * 60_000)
     };
-    let ms = match crate::shared::schema::iso_ms(added)
-        .or_else(|| crate::shared::schema::iso_ms(&date_only))
+    let ms = match crate::shared::formats::schema::iso_ms(added)
+        .or_else(|| crate::shared::formats::schema::iso_ms(&date_only))
     {
         Some(ms) => ms,
-        None if crate::shared::schema::iso_offset(added) => offset()?,
+        None if crate::shared::formats::schema::iso_offset(added) => offset()?,
         None if crate::receipts::store::local_form(added) => {
             crate::receipts::store::started_ms(added)??
         }
@@ -172,7 +172,7 @@ pub fn pairing(profile: &str) -> Option<Result<Option<Value>, String>> {
         Ok(None) => return Some(Ok(None)),
         Ok(Some(raw)) => raw,
     };
-    let Some(value) = crate::shared::js_json::parse(&raw)? else {
+    let Some(value) = crate::shared::formats::js_json::parse(&raw)? else {
         return Some(Ok(None));
     };
     let text = |k: &str| value.get(k).is_some_and(Value::is_string);
@@ -407,7 +407,7 @@ mod tests {
         // '\u{1F600}abc'.slice(-4) is the low half and abc.
         let (row, line) = key_row("typesafe", Some((json!("\u{1F600}abc"), None))).unwrap();
         assert_eq!(
-            crate::shared::js_json::compact(&row),
+            crate::shared::formats::js_json::compact(&row),
             format!(
                 "{{\"provider\":\"typesafe\",\"set\":true,\"last4\":\"{}ude00abc\"}}",
                 '\\'
@@ -417,7 +417,7 @@ mod tests {
         let raw = format!("{{\"key\":\"x{}ud800\"}}", '\\');
         let (key, _) = stored_of(raw).unwrap().unwrap();
         assert_eq!(
-            crate::shared::js_json::units(&key),
+            crate::shared::formats::js_json::units(&key),
             Some(vec![0x78, 0xd800])
         );
     }

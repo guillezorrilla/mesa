@@ -25,10 +25,10 @@ pub fn search(rows: &[Row], total: usize, needle: &str) -> Option<Value> {
         let Some(file) = transcript(&home, row.agent, &row.id)? else {
             continue;
         };
-        let Ok((lines, cut)) = crate::agents::turns::tail_lines(&file) else {
+        let Ok((lines, cut)) = crate::agents::reading::turns::tail_lines(&file) else {
             continue;
         };
-        let (messages, _) = crate::agents::turns::turns(&lines, row.agent, false)?;
+        let (messages, _) = crate::agents::reading::turns::turns(&lines, row.agent, false)?;
         truncated |= cut;
         searched += 1;
         for message in messages.iter().rev() {
@@ -43,18 +43,18 @@ pub fn search(rows: &[Row], total: usize, needle: &str) -> Option<Value> {
                 return None;
             }
             // Held as js_json::text_of holds a JS string: the cut may leave half a pair.
-            let body = crate::shared::js_json::key_of(&text[start..end]);
+            let body = crate::shared::formats::js_json::key_of(&text[start..end]);
             let excerpt = format!(
                 "{}{}{}",
                 if start > 0 { "\u{2026}" } else { "" },
                 spaced(&body),
                 if end < text.len() { "\u{2026}" } else { "" }
             );
-            let mut hit = json!({"agent": row.agent, "id": row.id, "cwd": crate::shared::js_json::held_text(&row.cwd), "role": message.role});
+            let mut hit = json!({"agent": row.agent, "id": row.id, "cwd": crate::shared::formats::js_json::held_text(&row.cwd), "role": message.role});
             if let Some(at) = &message.at {
                 hit["at"] = json!(at);
             }
-            hit["excerpt"] = crate::shared::js_json::held_text(&excerpt);
+            hit["excerpt"] = crate::shared::formats::js_json::held_text(&excerpt);
             hits.push(hit);
             if hits.len() == HITS {
                 return Some(data(hits, searched, true));
@@ -78,7 +78,7 @@ pub(crate) fn spaced(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut space = false;
     for c in text.chars() {
-        if crate::shared::schema::is_js_space(c) {
+        if crate::shared::formats::schema::is_js_space(c) {
             if !space {
                 out.push(' ');
             }
@@ -115,7 +115,7 @@ pub(crate) fn transcript(home: &str, agent: &str, id: &str) -> Option<Option<Pat
         );
     }
     if agent == "antigravity" {
-        return Some(crate::agents::antigravity_lines::transcript(home, id));
+        return Some(crate::agents::antigravity::lines::transcript(home, id));
     }
     let suffix = format!("-{id}.jsonl");
     let files = rollout_files(&codex_home(home).join("sessions"))?;

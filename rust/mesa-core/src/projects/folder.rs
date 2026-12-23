@@ -18,7 +18,7 @@ pub fn candidate(path: &str) -> Option<Value> {
     if !configured && !Path::new(path).join(".git").exists() {
         return None;
     }
-    let mut name = crate::shared::slug::slugify(basename(path));
+    let mut name = crate::shared::text::slug::slugify(basename(path));
     let mut error = None;
     if configured {
         match crate::projects::registry::project_full(path) {
@@ -75,7 +75,7 @@ fn main_checkout(dir: &str) -> Option<String> {
     // /^gitdir:\s*(.+?)\s*$/m: the first line that holds one.
     let gitdir = text.split('\n').find_map(|line| {
         let rest = line.strip_prefix("gitdir:")?;
-        let value = crate::shared::schema::js_trim(rest);
+        let value = crate::shared::formats::schema::js_trim(rest);
         (!value.is_empty()).then_some(value)
     })?;
     let joined = if gitdir.starts_with('/') {

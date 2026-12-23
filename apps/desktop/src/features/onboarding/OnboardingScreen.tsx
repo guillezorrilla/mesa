@@ -1,10 +1,10 @@
 import type { Config, DoctorReport, ProjectRow } from '@mesa/core';
-import { NamedSteps } from '@/components/NamedSteps';
-import { PageHeader } from '@/components/PageHeader';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { NamedSteps } from '@/components/steps/NamedSteps';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
-import { useAct } from '@/lib/useAct';
-import { type CommandState, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { type CommandState, useRun } from '@/lib/calls/useCommand';
 import { FirstSessionStep } from './FirstSessionStep';
 import { ProjectsStep } from './ProjectsStep';
 import { RequirementsStep } from './RequirementsStep';

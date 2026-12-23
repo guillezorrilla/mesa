@@ -1,4 +1,4 @@
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AvatarButton } from '../avatar/AvatarPicker';

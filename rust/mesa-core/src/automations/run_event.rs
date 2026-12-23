@@ -56,7 +56,7 @@ mod tests {
     #[test]
     fn a_trusted_authors_text_follows_the_goal_fenced() {
         let text = with_event("Answer the comment", &comment(true));
-        let fence = crate::shared::untrusted::FENCE;
+        let fence = crate::shared::text::untrusted::FENCE;
         assert!(
             text.starts_with("Answer the comment\n\n[mesa] Text in "),
             "{text}"

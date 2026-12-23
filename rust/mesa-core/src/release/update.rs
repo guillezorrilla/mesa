@@ -1,6 +1,6 @@
 //! update/service.ts `updateService` and the CLI's commands/update.ts: `update channel` (read or
 //! set through `config.set`), `update check`, `update revoked` and `update install`. The feeds and
-//! revoked.json are read through shared/http.rs (a debug build sends them to MESA_TEST_BASE_URL). The
+//! revoked.json are read through shared/net/http.rs (a debug build sends them to MESA_TEST_BASE_URL). The
 //! install count (installs.rs) goes beside each check.
 
 use std::cmp::Ordering;
@@ -102,12 +102,12 @@ fn channel(call: &Call) -> String {
 }
 
 /// One bounded GET: the response, or fetch's rejection message.
-fn get(url: &str) -> Result<crate::shared::http::Response, String> {
+fn get(url: &str) -> Result<crate::shared::net::http::Response, String> {
     let answered =
-        crate::shared::http::request_within("GET", url, &[], None, Some(REQUEST_TIMEOUT_S))
+        crate::shared::net::http::request_within("GET", url, &[], None, Some(REQUEST_TIMEOUT_S))
             .unwrap_or_else(|| Err("fetch failed".to_owned()));
     answered.map_err(|why| {
-        if why == crate::shared::http::TIMED_OUT {
+        if why == crate::shared::net::http::TIMED_OUT {
             ABORTED.to_owned()
         } else {
             why
@@ -116,7 +116,7 @@ fn get(url: &str) -> Result<crate::shared::http::Response, String> {
 }
 
 fn js_trim(s: &str) -> &str {
-    s.trim_matches(crate::shared::schema::is_js_space)
+    s.trim_matches(crate::shared::formats::schema::is_js_space)
 }
 
 /// ManifestSchema: a semver `version`, optional string `notes`, and `platforms` each with a

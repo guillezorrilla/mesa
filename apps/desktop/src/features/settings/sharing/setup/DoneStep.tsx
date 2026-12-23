@@ -1,16 +1,14 @@
 import type { ShareConnected, ShareGuide } from '@mesa/core';
 import { CircleAlert, CircleCheck } from 'lucide-react';
-import { CopyField } from '@/components/CopyField';
-import { ExternalLink } from '@/components/ExternalLink';
-import { Muted } from '@/components/Muted';
+import { CopyField } from '@/components/controls/CopyField';
+import { ExternalLink } from '@/components/controls/ExternalLink';
+import { Muted } from '@/components/text/Muted';
 import { StepFoot } from './StepFoot';
 
 /** What the try of the bucket found, and what is left to add by hand in one with rules of its own. */
 export function DoneStep(props: {
   connected: ShareConnected;
   guide: ShareGuide;
-  /** Set up for a company: this person's own shares stay where they are. */
-  company?: boolean;
   onDone: () => void;
 }) {
   const { connected, guide } = props;
@@ -55,8 +53,7 @@ export function DoneStep(props: {
       )}
       {tested.deleteRule && <Muted>{tested.deleteRule}</Muted>}
       <Muted>
-        {!props.company &&
-          `New shares go to ${connected.bucket?.bucket}. Links you already sent keep working. `}
+        {`New shares go to ${connected.bucket?.bucket}. Links you already sent keep working. `}
         To be warned before costs grow, set{' '}
         <ExternalLink href={guide.alert.url} className="text-foreground underline">
           {guide.alert.label}

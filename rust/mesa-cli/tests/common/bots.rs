@@ -69,6 +69,12 @@ pub fn with_claude() -> Live {
     live
 }
 
+/// The id of the session an answer says it started.
+pub fn opened(data: &Value) -> String {
+    let id = data["id"].as_str().or(data["session"]["id"].as_str());
+    id.unwrap_or_else(|| panic!("{data}")).to_owned()
+}
+
 /// `mesa bots chat scout`: the Home's id and what opening it did.
 pub fn chat(live: &Live) -> (String, String) {
     let home = live.json(&["bots", "chat", "scout", "--json"], &[])["data"].clone();

@@ -2,21 +2,21 @@ import type { TreeRow } from '@mesa/core';
 import { GENERAL_PROJECT, moveSession } from '@mesa/core/browser';
 import { RotateCcw } from 'lucide-react';
 import { useRef } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import type { SelectionInput } from '../selection/sessionSelection';
 import { StartingSessions } from '../start/StartingSessions';
 import type { SessionLocation } from '../start/useStartSession';
 import { useUnreadContext } from '../useUnread';
 import { ArchivedSection } from './ArchivedSection';
+import { SessionCard } from './card/SessionCard';
+import { SessionsMenu } from './card/SessionsMenu';
+import { WorkerRows } from './card/WorkerRows';
 import { ProjectSessionsGroup } from './ProjectSessionsGroup';
-import { SessionCard } from './SessionCard';
-import { SessionsMenu } from './SessionsMenu';
 import { SortableCard, SortableCards } from './SortableCards';
 import type { SidebarGroups } from './sidebarGroups';
-import { WorkerRows } from './WorkerRows';
 
 /**
  * The Sessions tab: active sessions by project, then General, Other, and Recoverable, as one

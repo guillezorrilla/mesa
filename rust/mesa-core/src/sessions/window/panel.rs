@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
 use crate::sessions::window::terminal_text::plain_text;
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 
 /// How far up the pane a command's echo or panel is looked for.
 const PANEL_LINES: usize = 200;
@@ -67,7 +67,7 @@ fn panel_lines(screen: &[&str], command: &str) -> Vec<String> {
     let echo = bare.iter().rposition(|l| {
         let rest = match l.chars().next() {
             Some(c) if mark(c) => {
-                l[c.len_utf8()..].trim_start_matches(crate::shared::schema::is_js_space)
+                l[c.len_utf8()..].trim_start_matches(crate::shared::formats::schema::is_js_space)
             }
             _ => l.as_str(),
         };
@@ -84,7 +84,7 @@ fn panel_lines(screen: &[&str], command: &str) -> Vec<String> {
                 let prompt = l.chars().next().is_some_and(mark)
                     && l.chars()
                         .nth(1)
-                        .is_none_or(crate::shared::schema::is_js_space);
+                        .is_none_or(crate::shared::formats::schema::is_js_space);
                 at > echo && (rule(l) || prompt)
             });
             without_chrome(&screen[echo + 1..end.unwrap_or(screen.len())])

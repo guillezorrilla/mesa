@@ -80,8 +80,8 @@ declines answers as an unanswered command (mesa-core/src/cli/unanswered.rs).
 
 ## Front door notes
 
-- mesa-core/src/profile/config.rs loads the profile config as zod does (shared/schema.rs), from
-  YAML read by shared/yaml.rs: a file the two parsers could read apart, a key this Mesa does not know, or a part
+- mesa-core/src/profile/config.rs loads the profile config as zod does (shared/formats/schema.rs), from
+  YAML read by shared/formats/yaml.rs: a file the two parsers could read apart, a key this Mesa does not know, or a part
   not read here yet (custom palette, worktree scripts and paths, grid groups, Cloud Logs) is declined.
   projects/ lists the registry the same way. `config` prints JSON only.
 - mesa-core/src/shared/state.rs is core's JSON state files: `changeJson` under `<file>.lock`, atomic

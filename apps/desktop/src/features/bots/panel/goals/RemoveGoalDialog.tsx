@@ -1,6 +1,6 @@
 import type { BotGoal } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** Asks before a goal goes with all it measured. */
 export function RemoveGoalDialog(props: {

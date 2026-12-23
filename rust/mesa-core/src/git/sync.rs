@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::fail_with;
-use crate::decisions::guardrail_gate::Gate;
-use crate::shared::schema::js_trim;
+use crate::decisions::guardrail::gate::Gate;
+use crate::shared::formats::schema::js_trim;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -43,7 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     inputs.insert("action".into(), json!(action));
     inputs.insert("yes".into(), json!(call.values.given("yes")));
-    let (check, gate) = crate::decisions::guardrail_gate::pass(
+    let (check, gate) = crate::decisions::guardrail::gate::pass(
         call,
         action,
         &format!("{remote}/{upstream}"),
@@ -69,7 +69,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Gate::Blocked(message) => {
             // recorder.ts `failed`: a guardrail stop keeps its receipt, written or not.
             if let Ok(vault) = &vault {
-                let error = json!({"code": "guardrail_blocked", "message": crate::shared::redact::text(&message, &secrets)});
+                let error = json!({"code": "guardrail_blocked", "message": crate::shared::text::redact::text(&message, &secrets)});
                 let summary = format!("Could not {action} {project}");
                 let a = receipt(summary, None, "blocked", json!({"error": error}));
                 crate::receipts::write::write(

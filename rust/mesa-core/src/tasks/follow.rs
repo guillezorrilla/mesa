@@ -2,7 +2,7 @@
 //! tracked as a new Task in its first task's graph (`follows`) that its next report settles. An idle
 //! worker gets the text typed, a sleeping one is woken first (input/send.rs), a working one gets it
 //! queued (or its turn interrupted with --interrupt, Structured only), and an ended one is resumed
-//! in its worktree (start/resume.rs) and its successor gets it. Only the worker's parent or a person
+//! in its worktree (start/resume/mod.rs) and its successor gets it. Only the worker's parent or a person
 //! (no Mesa window) gives one; a worker whose worktree or branch is gone is refused.
 
 use std::path::Path;
@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::shared::js_json::truthy;
+use crate::shared::formats::js_json::truthy;
 use crate::shared::state::{Change, change_json, now_iso};
 use crate::tasks::activity;
 use crate::tasks::file::{next_file, settled_file};
@@ -48,7 +48,7 @@ fn follow_text(text: &str, task: &str) -> String {
 fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
     let id = call.values.value("follow").unwrap_or_default();
     let usage = |m: String| Failure::new("usage", m);
-    if crate::shared::schema::js_trim(text).is_empty() {
+    if crate::shared::formats::schema::js_trim(text).is_empty() {
         return Err(usage("say what the follow-up is".into()));
     }
     let sessions = crate::profile::context::path_of(call, "sessions");
@@ -144,7 +144,11 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
         to = record["id"].as_str().unwrap_or_default().to_owned();
         warnings.extend(warning);
         let events = crate::profile::context::path_of(call, "events");
-        if !crate::sessions::start::wake::agent_started(Path::new(&events), &to, &started_at) {
+        if !crate::sessions::start::resume::wake::agent_started(
+            Path::new(&events),
+            &to,
+            &started_at,
+        ) {
             warnings.push(format!(
                 "session {to}'s agent took no input in 30 s; sent anyway"
             ));
@@ -167,7 +171,7 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
         None => return Err(Failure::internal(format!("could not send to session {to}"))),
     }
     // Sent: the task it is now, running on the worker that got it.
-    let mut task = json!({"id": task_id, "spec": crate::shared::schema::js_trim(text),
+    let mut task = json!({"id": task_id, "spec": crate::shared::formats::schema::js_trim(text),
         "graph": first.as_ref().map_or(json!("default"), |t| t["graph"].clone()),
         "deps": [], "state": "running", "coordinator": parent, "createdAt": started_at,
         "startedAt": started_at, "worker": to});
@@ -182,8 +186,9 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
         let mut task = task.clone();
         // More work on a bot's item is an item of its own.
         if first.as_ref().is_some_and(activity::is_item) {
-            let title = crate::agents::turns::first_line_of(text);
-            let title = crate::shared::untrusted::short(&title, crate::bots::items::TITLE_CHARS);
+            let title = crate::agents::reading::turns::first_line_of(text);
+            let title =
+                crate::shared::text::untrusted::short(&title, crate::bots::items::TITLE_CHARS);
             activity::begin(&mut task, &tasks, &title.unwrap_or_default());
         }
         tasks.push(task);

@@ -72,7 +72,7 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
     let message = call.values.value("message");
     if call.name == "git commit" {
         let message = message.unwrap_or_default();
-        if crate::shared::schema::js_trim(message).is_empty() || message.contains('\0') {
+        if crate::shared::formats::schema::js_trim(message).is_empty() || message.contains('\0') {
             return Err(refused(
                 "commit message must be nonempty and contain no NUL",
             ));
@@ -144,7 +144,7 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
                 let why = format!("commit succeeded but HEAD is unreadable: {}", detail(&oid));
                 return Err(Failure::internal(why));
             }
-            let oid = crate::shared::schema::js_trim(&oid.stdout).to_owned();
+            let oid = crate::shared::formats::schema::js_trim(&oid.stdout).to_owned();
             let summary = message.split('\n').next().unwrap_or_default();
             let text = format!("committed {}", oid.get(..7).unwrap_or(&oid));
             let data =
@@ -154,7 +154,9 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
         ("git stash create", _) => {
             let before = top_stash(&root)?;
             let mut args = vec!["stash", "push", "-u"];
-            if let Some(m) = message.filter(|m| !crate::shared::schema::js_trim(m).is_empty()) {
+            if let Some(m) =
+                message.filter(|m| !crate::shared::formats::schema::js_trim(m).is_empty())
+            {
                 args.extend(["-m", m]);
             }
             let ran = git(&root, &args, 60)?;
@@ -188,7 +190,7 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Result<ExitCode, Failure>
         return Err(refused("branch name is required"));
     }
     let checked = git(root, &["check-ref-format", "--branch", name], 5)?;
-    if !checked.ok || crate::shared::schema::js_trim(&checked.stdout) != name {
+    if !checked.ok || crate::shared::formats::schema::js_trim(&checked.stdout) != name {
         return Err(refused(format!("{name} is not a valid branch name")));
     }
     let oid;
@@ -210,7 +212,7 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Result<ExitCode, Failure>
                     detail(&found)
                 )));
             }
-            oid = crate::shared::schema::js_trim(&found.stdout).to_owned();
+            oid = crate::shared::formats::schema::js_trim(&found.stdout).to_owned();
             vec!["branch", "--no-track", "--", name, &oid]
         }
         "checkout" => {
@@ -420,7 +422,7 @@ fn top_stash(root: &str) -> Result<Option<String>, Failure> {
     let ran = git(root, &["rev-parse", "--verify", "--quiet", "refs/stash"], 5)?;
     Ok(ran
         .ok
-        .then(|| crate::shared::schema::js_trim(&ran.stdout).to_owned()))
+        .then(|| crate::shared::formats::schema::js_trim(&ran.stdout).to_owned()))
 }
 
 /// gitCommand in `cwd`: past its timeout core says so; the original never runs it again.

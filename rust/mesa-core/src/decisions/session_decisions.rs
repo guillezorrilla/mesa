@@ -40,7 +40,7 @@ pub const EVALUATION: [&str; 14] = [
 
 fn time(v: Option<&Value>) -> bool {
     v.and_then(Value::as_str)
-        .is_some_and(crate::shared::schema::iso_datetime)
+        .is_some_and(crate::shared::formats::schema::iso_datetime)
 }
 
 /// The fields EvaluationSchema and UseSchema share, each of its type when present.
@@ -117,7 +117,7 @@ pub fn use_data(u: &Value) -> Value {
     let mut out = Map::new();
     for k in USE {
         if let Some(v) = u.get(k) {
-            out.insert(k.into(), crate::shared::js_json::normalize(v));
+            out.insert(k.into(), crate::shared::formats::js_json::normalize(v));
         }
     }
     Value::Object(out)
@@ -135,7 +135,7 @@ pub fn read(dir: &str, id: &str) -> Option<Result<Value, String>> {
         return Some(Ok(json!({"use": [], "ready": []})));
     };
     let text = String::from_utf8(bytes).ok()?;
-    let Some(value) = crate::shared::js_json::parse(&text)? else {
+    let Some(value) = crate::shared::formats::js_json::parse(&text)? else {
         return Some(Err(format!("{file}: session decisions is not valid JSON")));
     };
     valid(&value).then_some(Ok(value))

@@ -1,6 +1,6 @@
 import { Pause, X } from 'lucide-react';
 import { type CSSProperties, memo } from 'react';
-import { PixelSprite } from '@/components/PixelSprite';
+import { PixelSprite } from '@/components/figures/PixelSprite';
 import { cn } from '@/lib/utils';
 import type { BotState } from '../botActivity';
 import { animalHead, animalPalette } from './animalArt';

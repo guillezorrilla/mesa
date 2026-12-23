@@ -1,7 +1,7 @@
-import type { Message } from '@/components/Toast';
+import type { Message } from '@/components/status/Toast';
 import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
-import { useCall } from '@/lib/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 import { mentioned } from './mentions';
 
 /**

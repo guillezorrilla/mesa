@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { NamedSteps } from '@/components/NamedSteps';
+import { NamedSteps } from '@/components/steps/NamedSteps';
 import { CommandStep } from './CommandStep';
 import { DoneStep } from './DoneStep';
 import { NameStep } from './NameStep';
@@ -77,12 +77,7 @@ export function BucketSteps(props: { setup: BucketSetupState; onDone: () => void
         ))}
       {step === 'paste' && guide && <PasteStep setup={setup} guide={guide} />}
       {step === 'done' && guide && connected && (
-        <DoneStep
-          connected={connected}
-          guide={guide}
-          company={setup.company}
-          onDone={props.onDone}
-        />
+        <DoneStep connected={connected} guide={guide} onDone={props.onDone} />
       )}
     </section>
   );

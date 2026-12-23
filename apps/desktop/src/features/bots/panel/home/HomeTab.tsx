@@ -1,16 +1,16 @@
 import type { BotItem, ItemGroup } from '@mesa/core';
 import type { ReactNode } from 'react';
-import { FoldGroup } from '@/components/FoldGroup';
-import { Muted } from '@/components/Muted';
-import { RetryAlert } from '@/components/RetryAlert';
-import { SchedulerStep } from '@/features/automations/SchedulerStep';
-import { useScheduler } from '@/features/automations/useScheduler';
+import { FoldGroup } from '@/components/lists/FoldGroup';
+import { RetryAlert } from '@/components/status/RetryAlert';
+import { Muted } from '@/components/text/Muted';
+import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
+import { useScheduler } from '@/features/automations/scheduler/useScheduler';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
 import { AdviceRows } from './AdviceRows';
 import { ClosedItems } from './ClosedItems';
 import { ItemRow } from './ItemRow';
-import { NeedsYou } from './NeedsYou';
+import { NeedsYou } from './needs/NeedsYou';
 import { UsageLine } from './UsageLine';
 import { WaitingRows } from './WaitingRows';
 

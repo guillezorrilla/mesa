@@ -1,6 +1,6 @@
 import { BookMarked } from 'lucide-react';
-import { FieldRow } from '../FieldRow';
-import type { TicketFieldsProps } from '../ticketFields';
+import { FieldRow } from '../panel/FieldRow';
+import type { TicketFieldsProps } from '../panel/ticketFields';
 import { GithubLabel } from './GithubLabel';
 
 /** GitHub's fields after State and Assignees: labels in their colors, milestone, and repository. */

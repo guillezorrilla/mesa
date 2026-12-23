@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Kbd } from '@/components/Kbd';
+import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 

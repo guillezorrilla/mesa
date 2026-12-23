@@ -18,7 +18,7 @@ pub const MOVE: [&str; 6] = [
     "work",
 ];
 /// Words only the projects that stay have.
-pub const STAYS: [&str; 5] = [
+const STAYS: [&str; 5] = [
     "quiet-harbor",
     "my-app",
     "the harbor keeper sleeps",
@@ -228,11 +228,27 @@ pub fn keys(data: &Value, key: &str) -> Vec<String> {
     all
 }
 
-/// `mesa profile move` of the two projects with `more`, into the new vault `work-vault`.
+/// The profile work with the vault `work-vault` and nothing in it.
+pub fn target(live: &Live) {
+    let vault = live.home.join("work-vault").display().to_string();
+    let args = ["profile", "create", "work", "--vault", &vault, "--json"];
+    live.json(&args, &[]);
+}
+
+/// `mesa profile move` of the two projects with `more`.
+pub fn go(live: &Live, more: &[&str]) -> Value {
+    live.json(&[&MOVE[..], &["--json"], more].concat(), &[])["data"].clone()
+}
+
+/// The same, into the new vault `work-vault`.
 pub fn moved(live: &Live, more: &[&str]) -> Value {
     let vault = live.home.join("work-vault").display().to_string();
-    let args = [&MOVE[..], &["--vault", &vault, "--json"], more].concat();
-    live.json(&args, &[])["data"].clone()
+    go(live, &[&["--vault", &vault], more].concat())
+}
+
+/// What `mesa profile moves` lists.
+pub fn moves(live: &Live) -> Value {
+    live.json(&["profile", "moves", "--json"], &[])["data"].clone()
 }
 
 /// Nothing of the projects that stay is in the target.

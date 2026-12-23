@@ -29,13 +29,13 @@ pub(crate) fn capture_due(config: &Option<Value>, s: &Record, events: &Path) -> 
         return Some(false);
     }
     let since = s["capture"]["at"].as_str().or(s["startedAt"].as_str())?;
-    let since = crate::shared::schema::iso_ms(since)?;
+    let since = crate::shared::formats::schema::iso_ms(since)?;
     if crate::shared::state::now_ms() - since < 20 * 60 * 1000 {
         return Some(false);
     }
     let goal = s["goal"]
         .as_str()
-        .is_some_and(|g| !crate::shared::schema::js_trim(g).is_empty());
+        .is_some_and(|g| !crate::shared::formats::schema::js_trim(g).is_empty());
     let sent = s["events"]
         .as_array()
         .is_some_and(|e| e.iter().any(|e| e["type"] == "send"));
@@ -128,7 +128,7 @@ fn negated(before: &str) -> bool {
 }
 
 /// dueToStart over store.list(): whether a queued session waits on `id`, unclaimed or its claim
-/// 30 s old (sessions/start/queue_start.rs starts them); a record that does not read fails the list.
+/// 30 s old (sessions/start/queue/start.rs starts them); a record that does not read fails the list.
 pub(crate) fn queued_after(dir: &Path, id: &str) -> Option<bool> {
     let (records, unreadable) = crate::sessions::record::store::scan(dir)?;
     if unreadable > 0 {
@@ -140,7 +140,7 @@ pub(crate) fn queued_after(dir: &Path, id: &str) -> Option<bool> {
             && r.get("pending").is_some()
             && match r["pending"]["claimedAt"].as_str() {
                 None => true,
-                Some(at) => now - crate::shared::schema::iso_ms(at)? >= 30_000,
+                Some(at) => now - crate::shared::formats::schema::iso_ms(at)? >= 30_000,
             };
         if r["after"] == id && startable {
             return Some(true);

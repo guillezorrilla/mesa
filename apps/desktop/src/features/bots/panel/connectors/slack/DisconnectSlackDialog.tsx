@@ -1,4 +1,4 @@
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** Asks before Slack goes: for every bot, its tokens and the list of who may ask with it. */
 export function DisconnectSlackDialog(props: {

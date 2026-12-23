@@ -87,7 +87,7 @@ pub(crate) struct Plan {
     /// startAfter: what was queued after a session whose agent ended.
     pub(crate) queue: Option<(
         crate::sessions::start::launch::Ctx,
-        Vec<crate::sessions::start::queue_start::Due>,
+        Vec<crate::sessions::start::queue::start::Due>,
     )>,
 }
 
@@ -162,8 +162,9 @@ pub(crate) fn plan(
                 }
                 if continues {
                     // checkDone asks the model only of a reply that calls the work done.
-                    let reply =
-                        crate::shared::js_json::lossy(&line["payload"]["last_assistant_message"]);
+                    let reply = crate::shared::formats::js_json::lossy(
+                        &line["payload"]["last_assistant_message"],
+                    );
                     if let Some(reply) = reply.filter(|r| claims_done(r))
                         && model(&config) != "none"
                     {
@@ -188,7 +189,7 @@ pub(crate) fn plan(
                     .ok()
                     .and_then(|config| {
                         let ctx = crate::sessions::start::launch::Ctx::new(call, config)?;
-                        let due = crate::sessions::start::queue_start::plan(call, &ctx, id)?;
+                        let due = crate::sessions::start::queue::start::plan(call, &ctx, id)?;
                         Some((ctx, due))
                     });
             }
@@ -208,7 +209,7 @@ pub(crate) fn plan(
                         plan.instruction = started_pointer(call, asking, &cwd, &config()?)?;
                     }
                 }
-                let prompt = match crate::shared::js_json::parse_lossy(input) {
+                let prompt = match crate::shared::formats::js_json::parse_lossy(input) {
                     Some(v) => v["prompt"].as_str().map(str::to_owned),
                     None => None,
                 };
@@ -230,13 +231,13 @@ pub(crate) fn plan(
     // so in its last message); any other turn end, or a prompt typed since, clears the mark.
     if parent && let Some(r) = after {
         let marked = r.get("limited").is_some();
-        let text = |key: &str| crate::shared::js_json::lossy(&line["payload"][key]);
-        let ended = || match crate::usage::limit_message::claude_turn(
+        let text = |key: &str| crate::shared::formats::js_json::lossy(&line["payload"][key]);
+        let ended = || match crate::usage::limits::message::claude_turn(
             text("error").as_deref(),
             text("last_assistant_message").as_deref(),
             crate::shared::state::now_ms(),
         ) {
-            Some(resets) => Some(Some(crate::usage::limit_message::mark(resets))),
+            Some(resets) => Some(Some(crate::usage::limits::message::mark(resets))),
             None => marked.then_some(None),
         };
         // A Codex turn's mark is its Structured host's (sessions/host/session.rs).

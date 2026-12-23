@@ -10,7 +10,7 @@ use crate::cli::dispatch::Call;
 /// Antigravity's hook `payload` as Claude Code's; none for an event that says nothing: a model call
 /// within a turn, and any of a subagent's.
 pub(crate) fn as_claude(payload: &str) -> Option<Value> {
-    let said = crate::shared::js_json::parse_lossy(payload)?;
+    let said = crate::shared::formats::js_json::parse_lossy(payload)?;
     let conversation = said["conversationId"].as_str().filter(|c| !c.is_empty())?;
     let root = said["rootConversationId"].as_str().unwrap_or_default();
     if !root.is_empty() && root != conversation {
@@ -31,7 +31,7 @@ pub(crate) fn as_claude(payload: &str) -> Option<Value> {
         "PostToolUse" => {
             let call = &said["toolCall"];
             let name = call["name"].as_str().unwrap_or_default();
-            let (name, input) = crate::agents::antigravity_lines::tool(name, &call["args"]);
+            let (name, input) = crate::agents::antigravity::lines::tool(name, &call["args"]);
             event["tool_name"] = json!(name);
             event["tool_input"] = input;
             "PostToolUse"
@@ -50,9 +50,9 @@ pub(crate) fn as_claude(payload: &str) -> Option<Value> {
 /// What `conversation`'s turn said last, as its transcript has it: its hooks do not say.
 fn last_reply(conversation: &str) -> Option<String> {
     let home = crate::profile::context::home();
-    let file = crate::agents::antigravity_lines::transcript(&home, conversation)?;
-    let (lines, _) = crate::agents::turns::tail_lines(&file).ok()?;
-    let (messages, _) = crate::agents::turns::turns(&lines, "antigravity", false)?;
+    let file = crate::agents::antigravity::lines::transcript(&home, conversation)?;
+    let (lines, _) = crate::agents::reading::turns::tail_lines(&file).ok()?;
+    let (messages, _) = crate::agents::reading::turns::turns(&lines, "antigravity", false)?;
     let last = messages.into_iter().rfind(|m| !m.tool)?;
     (last.role == "assistant").then_some(last.text)
 }

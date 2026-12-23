@@ -1,6 +1,6 @@
 //! `config set` (profile/service.ts `config.set`, profile/config.ts `setConfigValue`, lib/yaml-file.ts
 //! `setYamlPath`): one dotted path set to its value read as YAML, under `config.yaml.lock`, the file
-//! written back as the `yaml` package's Document writes it (shared/yaml.rs), comments and styles kept,
+//! written back as the `yaml` package's Document writes it (shared/formats/yaml.rs), comments and styles kept,
 //! with the service's guards (scripts, the decision model, Cloud Logs' person-only settings), the
 //! vault's vault-change receipt and worktrees' script hints.
 
@@ -24,7 +24,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let given = call.arg("path");
     let text = call.arg("value");
-    let value = match crate::shared::yaml::caught(text) {
+    let value = match crate::shared::formats::yaml::caught(text) {
         Ok(value) => value,
         Err(message) => {
             return Some(crate::cli::output::fail_held(
@@ -46,7 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "{given} = {}",
         shown
             .as_ref()
-            .map_or("undefined".into(), crate::shared::js_json::compact)
+            .map_or("undefined".into(), crate::shared::formats::js_json::compact)
     );
     let recorded = receipt(call, given, &next, &before);
     Some(crate::receipts::write::recorded(
@@ -69,10 +69,11 @@ fn receipt(call: &Call, given: &str, next: &Value, before: &Value) -> (Value, Op
     let home = std::env::var("HOME").unwrap_or_default();
     let secrets = crate::profile::config::secrets(next);
     let redact = |v: &Value| {
-        let text = v
-            .as_str()
-            .map_or_else(|| crate::shared::js_json::compact(v), str::to_owned);
-        json!(crate::shared::redact::whole(&text, &home, &secrets))
+        let text = v.as_str().map_or_else(
+            || crate::shared::formats::js_json::compact(v),
+            str::to_owned,
+        );
+        json!(crate::shared::text::redact::whole(&text, &home, &secrets))
     };
     let previous = before["vault"].as_str().filter(|v| !v.is_empty());
     let mut inputs = json!({"path": given});
@@ -134,7 +135,7 @@ pub fn set(call: &Call, given: &str, value: Value) -> Result<Value, ExitCode> {
 /// `set`'s answer, with the config before it (configIfAny: null when none reads).
 fn set_result(call: &Call, given: &str, value: Value) -> Result<(Value, Value), ExitCode> {
     // callerOf: a window's session record that does not read throws.
-    let caller = crate::logs::cloud_agent::caller_read(call).map_err(|f| f.answer(call.json))?;
+    let caller = crate::logs::cloud::agent::caller_read(call).map_err(|f| f.answer(call.json))?;
     set_path(call, given, Some(value), Some(caller.in_window)).map_err(|f| f.answer(call.json))
 }
 
@@ -267,7 +268,7 @@ fn write(
 fn change(file: &Path, keys: &[String], value: Option<Value>) -> Result<(Value, String), Failure> {
     let shown = file.display().to_string();
     let text = crate::shared::state::read_text(file)?;
-    let mut doc = crate::shared::yaml::document(file, &text)?;
+    let mut doc = crate::shared::formats::yaml::document(file, &text)?;
     // setIn through a list or a scalar throws.
     let through = || {
         let message = format!("{shown}: {} is not inside a map", keys.join("."));
@@ -276,6 +277,6 @@ fn change(file: &Path, keys: &[String], value: Option<Value>) -> Result<(Value, 
     doc.set(keys, value.as_ref()).ok_or_else(through)?;
     let raw = doc.value().ok_or_else(through)?;
     let config = crate::profile::config::checked(&raw)
-        .map_err(|issues| crate::shared::schema::invalid_config(&shown, &issues))?;
+        .map_err(|issues| crate::shared::formats::schema::invalid_config(&shown, &issues))?;
     Ok((config, doc.text().ok_or_else(through)?))
 }

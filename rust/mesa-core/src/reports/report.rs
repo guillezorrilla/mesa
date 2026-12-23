@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::reports::ledger;
-use crate::shared::untrusted::short;
+use crate::shared::text::untrusted::short;
 
 /// reports.ts MESSAGE_CHARS, REPORT_CHARS, MAX_FILES, PATH_CHARS.
 const MESSAGE_CHARS: usize = 2_000;
@@ -41,7 +41,7 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
             .to_owned(),
     );
     if kind == "question" {
-        if crate::shared::schema::js_trim(text).is_empty() {
+        if crate::shared::formats::schema::js_trim(text).is_empty() {
             return Err(Failure::new("usage", "say what you want to ask"));
         }
         let written = ledger::change(file, |mut state| {
@@ -88,7 +88,7 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
         );
         return Ok(say_data(call.json, &json!({"question": question}), &text));
     }
-    if crate::shared::schema::js_trim(text).is_empty() {
+    if crate::shared::formats::schema::js_trim(text).is_empty() {
         return Err(Failure::new("usage", "say what you did, found, and left"));
     }
     let details = match call.values.value("details") {
@@ -106,7 +106,7 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
         .value("files")
         .map(|f| {
             f.split(',')
-                .map(|f| crate::shared::schema::js_trim(f).to_owned())
+                .map(|f| crate::shared::formats::schema::js_trim(f).to_owned())
                 .filter(|f| !f.is_empty())
                 .collect()
         })
@@ -143,7 +143,7 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
     }
     let mut report = Value::Object(report);
     if kind == "done" {
-        use crate::bots::advisor::hold::{Report, taken};
+        use crate::bots::advisor::review::hold::{Report, taken};
         report = match taken(call, &child, text, report)? {
             Report::Goes(report) => report,
             Report::Waits(said) => return Ok(say_data(call.json, &json!({"waits": said}), &said)),

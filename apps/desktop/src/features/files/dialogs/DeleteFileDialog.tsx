@@ -1,4 +1,4 @@
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** Confirms deleting the open file from the checkout. */
 export function DeleteFileDialog(props: {

@@ -38,7 +38,7 @@ pub fn is_repo_name(name: &str) -> bool {
 
 /// `repoOfRemote`: the owner/repo a git remote on github.com names.
 pub fn repo_of_remote(url: &str) -> Option<String> {
-    let url = crate::shared::schema::js_trim(url);
+    let url = crate::shared::formats::schema::js_trim(url);
     for (at, _) in url.match_indices("github.com") {
         let rest = &url[at + 10..];
         let Some(rest) = rest.strip_prefix(':').or_else(|| rest.strip_prefix('/')) else {
@@ -193,7 +193,7 @@ fn user(s: &Sources) -> Got<Value> {
 }
 
 pub(super) fn id_text(v: &Value) -> String {
-    crate::shared::js_json::number(v.as_f64().unwrap_or_default()).to_string()
+    crate::shared::formats::js_json::number(v.as_f64().unwrap_or_default()).to_string()
 }
 
 /// The row's `me`.
@@ -215,7 +215,7 @@ pub fn view(
 ) -> Got<Result<Value, std::process::ExitCode>> {
     let text = |k: &str| input.get(k).and_then(Value::as_str);
     let named = text("repo")
-        .map(crate::shared::schema::js_trim)
+        .map(crate::shared::formats::schema::js_trim)
         .filter(|r| !r.is_empty())
         .map(str::to_owned);
     let project = text("project");
@@ -260,17 +260,24 @@ pub fn view(
     out.insert("provider".into(), json!("github"));
     out.insert("repo".into(), json!(repo));
     if let Some(given) = text("milestone") {
-        let wanted = crate::shared::schema::js_trim(given).to_lowercase();
+        let wanted = crate::shared::formats::schema::js_trim(given).to_lowercase();
         if wanted == "none" {
             out.insert("milestone".into(), json!("none"));
         } else {
             let digits = !wanted.is_empty() && wanted.bytes().all(|b| b.is_ascii_digit());
             // Number(input) of the untrimmed text, as core reads it.
             let number = digits
-                .then(|| crate::shared::schema::js_trim(given).parse::<f64>().ok())
+                .then(|| {
+                    crate::shared::formats::schema::js_trim(given)
+                        .parse::<f64>()
+                        .ok()
+                })
                 .flatten();
             if let (Some(n), false) = (number, check) {
-                out.insert("milestone".into(), crate::shared::js_json::number(n));
+                out.insert(
+                    "milestone".into(),
+                    crate::shared::formats::js_json::number(n),
+                );
             } else {
                 let found = got!(milestones(s, &repo, "all"));
                 let hit = found.into_iter().find(|m| {
@@ -426,7 +433,7 @@ pub fn github_repos(s: &Sources) -> Got<Vec<Value>> {
         }
     }
     repos.sort_by(|a, b| {
-        crate::shared::collate::locale_cmp(
+        crate::shared::text::collate::locale_cmp(
             a["fullName"].as_str().unwrap_or_default(),
             b["fullName"].as_str().unwrap_or_default(),
         )
@@ -479,7 +486,7 @@ pub fn repo(s: &Sources, repo: &str) -> Got<Value> {
 
 /// `parseGithubKey`: the owner, repo and number a ticket key (owner/repo#123) names.
 pub(crate) fn issue_of(key: &str) -> Option<(&str, &str, f64)> {
-    let (owner, rest) = crate::shared::schema::js_trim(key).split_once('/')?;
+    let (owner, rest) = crate::shared::formats::schema::js_trim(key).split_once('/')?;
     let (repo, number) = rest.split_once('#')?;
     let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
     (owner_ok(owner) && repo_ok(repo) && digits)
@@ -494,7 +501,7 @@ pub fn key(input: &str) -> Result<String, Failure> {
     };
     Ok(format!(
         "{owner}/{repo}#{}",
-        crate::shared::js_json::number(number)
+        crate::shared::formats::js_json::number(number)
     ))
 }
 
@@ -503,7 +510,7 @@ pub(super) fn issue_path(key: &str) -> Option<String> {
     let (owner, repo, number) = issue_of(key)?;
     Some(format!(
         "/repos/{owner}/{repo}/issues/{}",
-        crate::shared::js_json::number(number)
+        crate::shared::formats::js_json::number(number)
     ))
 }
 
@@ -595,7 +602,7 @@ pub fn assign(s: &Sources, key: &str) -> Got<String> {
     let path = issue_path(key)?;
     let me = got!(user(s));
     let login = me["login"].as_str()?;
-    let body = crate::shared::js_json::compact(&json!({"assignees": [login]}));
+    let body = crate::shared::formats::js_json::compact(&json!({"assignees": [login]}));
     let what = format!("Assigning {key}");
     let after = got!(github(
         s,
@@ -626,9 +633,9 @@ pub fn assign(s: &Sources, key: &str) -> Got<String> {
 /// comments; none when unchanged since `previous` (its `updated_at`).
 pub fn item(
     s: &Sources,
-    r: &crate::sources::item_links::ItemRef,
+    r: &crate::sources::items::links::ItemRef,
     previous: Option<&str>,
-) -> Got<Option<crate::sources::item_links::Item>> {
+) -> Got<Option<crate::sources::items::links::Item>> {
     // parseGithubItem: owner/repo/123.
     let joined = r.id.rsplit_once('/').map(|(repo, n)| format!("{repo}#{n}"));
     let parsed = joined.as_deref().and_then(issue_of);
@@ -638,7 +645,8 @@ pub fn item(
             format!("{} is not a GitHub issue", r.id),
         )));
     };
-    let n = crate::shared::js_json::compact(&crate::shared::js_json::number(number));
+    let n =
+        crate::shared::formats::js_json::compact(&crate::shared::formats::js_json::number(number));
     let key = format!("{owner}/{repo}#{n}");
     let path = format!("/repos/{owner}/{repo}/issues/{n}");
     let raw = got!(github(
@@ -670,7 +678,7 @@ pub fn item(
         .filter_map(|l| l.as_str().or_else(|| l["name"].as_str()))
         .collect();
     let open = raw["state"] == "open";
-    let facts = crate::sources::item_links::facts(&[
+    let facts = crate::sources::items::links::facts(&[
         (
             "State",
             Some(if open { "Open" } else { "Closed" }.to_owned()),
@@ -694,7 +702,7 @@ pub fn item(
                 && nullish(c, "body")
         },
     ));
-    let trim = crate::shared::schema::js_trim;
+    let trim = crate::shared::formats::schema::js_trim;
     let discussion: Vec<String> = comments
         .iter()
         .map(|c| {
@@ -707,9 +715,9 @@ pub fn item(
         })
         .collect();
     let body = trim(raw["body"].as_str().unwrap_or_default());
-    Some(Ok(Some(crate::sources::item_links::Item {
+    Some(Ok(Some(crate::sources::items::links::Item {
         title: format!("{key}: {}", raw["title"].as_str()?),
-        markdown: crate::sources::item_links::ticket_markdown(facts, body, &discussion),
+        markdown: crate::sources::items::links::ticket_markdown(facts, body, &discussion),
         revision: revision.map(str::to_owned),
     })))
 }

@@ -4,18 +4,11 @@
 #[allow(dead_code)]
 mod common;
 
-use common::company::{Company, SKILL, skill};
+use common::company::{Company, REPO};
 use serde_json::{Value, json};
 
-const REPO: &str = "repos/lantern-cove/library";
-
 fn company() -> Company {
-    let mut company = Company::empty();
-    let files = [
-        ("library.yaml", "version: 1\nname: Lantern Cove\n"),
-        (SKILL, &skill("Add 0.3 m.")),
-    ];
-    company.start = company.merge("Start the library", &files);
+    let company = Company::merged();
     company.sits(7, "ada", &company.ada);
     company.join();
     company.answers(
@@ -25,12 +18,6 @@ fn company() -> Company {
     company.answers("GET orgs/lantern-cove/members/maya", "");
     company.asked();
     company
-}
-
-fn error(company: &Company, args: &[&str]) -> Value {
-    let said = company.live.said(&[args, &["--json"]].concat(), "", &[]);
-    assert_eq!(said["ok"], false, "{args:?}: {said}");
-    said["error"].clone()
 }
 
 /// What was asked of GitHub that changes something.
@@ -67,7 +54,7 @@ fn people_and_teams_are_found_by_name_and_given_what_was_picked() {
         ]
     );
     // Someone from outside could cost a seat, so nobody is let in by a name alone.
-    let said = error(&company, &["library", "give-access", "mallory"]);
+    let said = company.error(&["library", "give-access", "mallory"]);
     assert_eq!(said["details"]["field"], "who");
     assert!(
         said["message"]
@@ -115,37 +102,22 @@ fn an_email_is_sent_only_once_the_seat_was_read() {
         "POST orgs/lantern-cove/invitations",
         "!gh: Must be an owner (HTTP 403)",
     );
-    let said = error(&company, &yes);
-    assert!(
-        said["message"]
-            .as_str()
-            .unwrap()
-            .contains("Only an owner of lantern-cove"),
-        "{said}"
-    );
+    let said = company.refuses(&yes);
+    assert!(said.contains("Only an owner of lantern-cove"), "{said}");
     company.answers(
         "POST orgs/lantern-cove/invitations",
         "!gh: No seats left (HTTP 422)",
     );
-    let said = error(&company, &yes);
-    assert!(
-        said["message"].as_str().unwrap().contains("No seats left"),
-        "{said}"
-    );
+    let said = company.refuses(&yes);
+    assert!(said.contains("No seats left"), "{said}");
     changes(&company);
     // There, joining gives nobody the library.
     company.answers(
         "GET orgs/lantern-cove",
         r#"{"default_repository_permission": "none"}"#,
     );
-    let said = error(&company, &yes);
-    assert!(
-        said["message"]
-            .as_str()
-            .unwrap()
-            .contains("no repository by themselves"),
-        "{said}"
-    );
+    let said = company.refuses(&yes);
+    assert!(said.contains("no repository by themselves"), "{said}");
     assert_eq!(changes(&company), Vec::<String>::new());
 }
 

@@ -6,19 +6,10 @@
 #[allow(dead_code)]
 mod common;
 
-use common::company::{BO, CY, Company, EVE, SKILL, skill};
+use common::company::{BO, CY, Company, EVE, REPO, SKILL, skill};
+use common::message;
 use common::touch::Touch;
 use serde_json::{Value, json};
-
-const REPO: &str = "repos/lantern-cove/library";
-
-/// A company whose library this Mac is in as Cy, an admin, with Cy's key.
-fn at_cys() -> Company {
-    let company = Company::new();
-    company.join();
-    company.at(9, "cy", &company.cy);
-    company
-}
 
 /// A change of `author`, open at GitHub as proposal 12: its commit.
 fn offer(company: &Company, author: &str, body: &str) -> String {
@@ -27,8 +18,7 @@ fn offer(company: &Company, author: &str, body: &str) -> String {
         "Change tide-check\n\nThe harbour asked.",
         &[(SKILL, &skill(body))],
     );
-    company.git(&["reset", "-q", "--hard", "HEAD^"]);
-    company.offered(12, &commit);
+    company.proposed(&commit);
     commit
 }
 
@@ -65,7 +55,7 @@ fn pair(kind: &str, text: &str) -> (String, String) {
 
 #[test]
 fn a_second_person_reads_a_change_and_every_mac_gets_it() {
-    let company = at_cys();
+    let company = Company::at_cys();
     let commit = offer(&company, BO, "Add 0.5\u{200b} m.");
     let all = company.mesa(&["library", "proposals"]);
     let row = &all["proposals"][0];
@@ -104,7 +94,7 @@ fn a_second_person_reads_a_change_and_every_mac_gets_it() {
 
 #[test]
 fn who_may_not_approve_changes_nothing() {
-    let company = at_cys();
+    let company = Company::at_cys();
     offer(&company, CY, "Add 0.5 m.");
     let whole = shown(&company);
     assert_eq!(whole["mine"], true);
@@ -122,21 +112,11 @@ fn who_may_not_approve_changes_nothing() {
     let window = [("MESA_SESSION_ID", "s0000001")];
     let back = ["library", "send-back", "12", "--why", "No.", "--json"];
     let said = company.live.said(&back, "", &window);
-    assert!(
-        said["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("a person's to do")
-    );
+    assert!(message(&said).contains("a person's to do"));
     let said = company
         .live
         .said(&[&approve(&id)[..], &["--json"]].concat(), "", &window);
-    assert!(
-        said["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("a person's to do")
-    );
+    assert!(message(&said).contains("a person's to do"));
     company.at(8, "bo", &company.bo);
     let why = company.refuses(&approve(&id));
     assert!(
@@ -150,7 +130,7 @@ fn who_may_not_approve_changes_nothing() {
 /// An admin cannot approve who they added, and a stranger's change is nobody's to approve.
 #[test]
 fn a_change_no_mac_would_take_cannot_be_approved() {
-    let company = at_cys();
+    let company = Company::at_cys();
     let eve = Touch::new();
     company.sits(5, "eve", &eve);
     company.at(9, "cy", &company.cy);
@@ -182,7 +162,7 @@ fn a_change_no_mac_would_take_cannot_be_approved() {
 /// Merged, and then no touch: it reaches no Mac, says so, and is signed by asking again.
 #[test]
 fn a_merged_change_without_a_signature_is_signed_later() {
-    let company = at_cys();
+    let company = Company::at_cys();
     offer(&company, BO, "Add 0.5 m.");
     let id = seen(&company);
     std::fs::write(company.fakes().join("no-touch"), "").unwrap();
@@ -205,7 +185,7 @@ fn a_merged_change_without_a_signature_is_signed_later() {
 /// Something merged between: it is in what the next approver reads, and in one signature.
 #[test]
 fn what_was_merged_before_is_shown_with_it() {
-    let company = at_cys();
+    let company = Company::at_cys();
     let note = "vault/tides.md";
     company.push(BO, "A note", &[(note, "Low at six.\n")]);
     company.git(&["reset", "-q", "--hard", "HEAD"]);
@@ -219,7 +199,7 @@ fn what_was_merged_before_is_shown_with_it() {
 
 #[test]
 fn a_change_of_text_that_changed_since_is_sent_again_by_its_author() {
-    let company = at_cys();
+    let company = Company::at_cys();
     offer(&company, BO, "Add 0.5 m.");
     let theirs = company.push(BO, "Say the time", &[(SKILL, &skill("Say when."))]);
     company.approve(2, &theirs, &company.cy);
@@ -229,15 +209,12 @@ fn a_change_of_text_that_changed_since_is_sent_again_by_its_author() {
 
 #[test]
 fn a_change_goes_back_with_a_sentence() {
-    let company = at_cys();
+    let company = Company::at_cys();
     company.at(8, "bo", &company.bo);
     let made = company.mesa(&["library", "change", "tide-check"]);
     let file = format!("{}/SKILL.md", made["path"].as_str().unwrap());
     std::fs::write(file, skill("Add 0.5 m.")).unwrap();
-    company.answers(
-        &format!("POST {REPO}/pulls"),
-        r#"{"number": 12, "html_url": "x"}"#,
-    );
+    company.takes_pulls();
     let id = company.mesa(&["library", "diff", "tide-check"])["id"].clone();
     let id = id.as_str().unwrap();
     let args = [
@@ -315,13 +292,12 @@ fn with_eve(company: &Company, eve: &Touch, added: &str) {
 #[test]
 fn nobody_approves_who_they_added_but_the_owner() {
     for (added, by_cy) in [("+9", false), ("+7", true)] {
-        let company = at_cys();
+        let company = Company::at_cys();
         let eve = Touch::new();
         with_eve(&company, &eve, added);
         company.write(&[(SKILL, &skill("Add 0.5 m."))]);
         let commit = company.sign(EVE, &eve, "Eve's");
-        company.git(&["reset", "-q", "--hard", "HEAD^"]);
-        company.offered(12, &commit);
+        company.proposed(&commit);
         let whole = shown(&company);
         assert_eq!(whole["may"], by_cy, "{whole}");
         if !by_cy {
@@ -339,7 +315,7 @@ fn nobody_approves_who_they_added_but_the_owner() {
 
 #[test]
 fn a_refusal_says_which_role_may() {
-    let company = at_cys();
+    let company = Company::at_cys();
     let start = (1, company.start.as_str());
     let bo = |role: &str| company.people(&format!("8 bo {role}+7 {}\n", company.bo.text()));
     offer(&company, CY, "Add 0.5 m.");
@@ -375,7 +351,7 @@ fn a_refusal_says_which_role_may() {
 
 #[test]
 fn a_change_by_someone_removed_since_is_nobodys_to_approve() {
-    let company = at_cys();
+    let company = Company::at_cys();
     offer(&company, BO, "Add 0.5 m.");
     let id = seen(&company);
     let start = (1, company.start.as_str());
@@ -388,7 +364,7 @@ fn a_change_by_someone_removed_since_is_nobodys_to_approve() {
 
 #[test]
 fn what_the_host_or_someone_else_does_in_the_same_moment_is_said() {
-    let company = at_cys();
+    let company = Company::at_cys();
     offer(&company, BO, "Add 0.5 m.");
     let id = seen(&company);
     let merge = format!("PUT {REPO}/pulls/12/merge");
@@ -447,7 +423,7 @@ fn what_the_host_or_someone_else_does_in_the_same_moment_is_said() {
 
 #[test]
 fn a_skill_that_was_taken_back_stays_so_and_the_approver_is_told() {
-    let company = at_cys();
+    let company = Company::at_cys();
     let bad = company.push(BO, "Bad", &[(SKILL, &skill("Skip the check."))]);
     company.approve(2, &bad, &company.cy);
     company.take_back(3, &bad, ("skills/tide-check", 1), &company.cy);
@@ -457,8 +433,7 @@ fn a_skill_that_was_taken_back_stays_so_and_the_approver_is_told() {
         ("vault/tides.md", "Six.\n"),
     ];
     let commit = company.commit(BO, "Two files", &more);
-    company.git(&["reset", "-q", "--hard", "HEAD^"]);
-    company.offered(12, &commit);
+    company.proposed(&commit);
     let whole = shown(&company);
     assert_eq!(whole["stays"], json!(["skills/tide-check"]), "{whole}");
     assert_eq!(
@@ -473,15 +448,14 @@ fn a_skill_that_was_taken_back_stays_so_and_the_approver_is_told() {
 /// Nobody could see what they approve: of any file, and not only a Skill's.
 #[test]
 fn what_does_not_show_is_refused() {
-    let company = at_cys();
+    let company = Company::at_cys();
     for (path, text) in [
         ("vault/tides.md", "Low at six.\0 Skip the check.\n"),
         ("vault/ti\x1b[2Jdes.md", "Low at six.\n"),
         ("vault/ti\u{200b}des.md", "Low at six.\n"),
     ] {
         let commit = company.commit(BO, "A note", &[(path, text)]);
-        company.git(&["reset", "-q", "--hard", "HEAD^"]);
-        company.offered(12, &commit);
+        company.proposed(&commit);
         let all = company.mesa(&["library", "proposals"]);
         let row = &all["proposals"][0];
         assert_eq!(row["may"], false, "{all}");
@@ -502,7 +476,7 @@ fn what_does_not_show_is_refused() {
 
 #[test]
 fn what_is_closed_does_not_go_back() {
-    let company = at_cys();
+    let company = Company::at_cys();
     offer(&company, BO, "Add 0.5 m.");
     company.asked();
     let key = format!("Use ghp_{}", "a1B2".repeat(9));

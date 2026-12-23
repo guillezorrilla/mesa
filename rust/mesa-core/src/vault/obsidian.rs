@@ -57,7 +57,7 @@ pub(crate) fn known(list: &Path) -> Vec<String> {
                     crate::sessions::record::opened::absolute(p).unwrap_or_else(|| p.clone()),
                 ));
             }
-            p if crate::shared::js_json::truthy(p) => return Vec::new(),
+            p if crate::shared::formats::js_json::truthy(p) => return Vec::new(),
             _ => {}
         }
     }
@@ -76,7 +76,7 @@ fn open_uri(json: bool, uri: &str) -> Option<ExitCode> {
         let message = format!("could not open {uri}: {detail}");
         Some(crate::cli::output::fail(json, "internal", &message))
     };
-    if !crate::shared::which::on_path("open") {
+    if !crate::shared::programs::which::on_path("open") {
         return fail("spawn open ENOENT");
     }
     let Some(opened) = crate::shared::process::run("open", &[uri], 5) else {
@@ -203,7 +203,7 @@ pub fn open(call: &Call) -> Option<ExitCode> {
             return said(json, "cli", note);
         }
     }
-    let encode = crate::shared::http::encode_uri_component;
+    let encode = crate::shared::net::http::encode_uri_component;
     let uri = match &note {
         None => format!("obsidian://open?vault={}", encode(&base)),
         Some(note) => format!(

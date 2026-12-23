@@ -1,8 +1,8 @@
 import type { ShareRow } from '@mesa/core';
 import { Copy, Trash2 } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
-import { said } from '@/components/Toast';
+import { IconButton } from '@/components/controls/IconButton';
+import { said } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -13,9 +13,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { day, shareError, until } from '@/features/sessions/share/shareWords';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useAct } from '@/lib/useAct';
-import { useCall, useCommand } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { useMatches } from '../useMatches';
 

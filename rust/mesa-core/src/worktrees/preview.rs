@@ -17,7 +17,7 @@ use crate::worktrees::list::Inventory;
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let (project, action) = (call.arg("project"), call.flag("action"));
     if call.values.given("stale") {
-        return Some(crate::worktrees::batch::preview(call).unwrap_or_else(|code| code));
+        return Some(crate::worktrees::cleanup::batch::preview(call).unwrap_or_else(|code| code));
     }
     Some(match preview(call, project, action, call.one("checkout")) {
         Ok((data, _)) => {
@@ -50,7 +50,7 @@ pub(crate) fn present(path: &str) -> bool {
 
 /// `fingerprint`: the sha256 of the facts as JSON.stringify writes them.
 fn fingerprint(facts: &Value) -> String {
-    Sha256::digest(crate::shared::js_json::compact(facts).as_bytes())
+    Sha256::digest(crate::shared::formats::js_json::compact(facts).as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
@@ -205,7 +205,7 @@ fn checkout(
                     &refname,
                 ],
             )?;
-            let mut parts = crate::shared::schema::js_trim(&out).split('\0');
+            let mut parts = crate::shared::formats::schema::js_trim(&out).split('\0');
             let tracked = parts.next().unwrap_or_default().to_owned();
             (tracked, parts.next().unwrap_or_default().to_owned())
         }
@@ -221,8 +221,8 @@ fn checkout(
         Some(b) => {
             let range = format!("{upstream}..{b}");
             let out = git(root, &["rev-list", "--count", &range])?;
-            Some(crate::shared::js_json::number_of(
-                crate::shared::schema::js_trim(&out),
+            Some(crate::shared::formats::js_json::number_of(
+                crate::shared::formats::schema::js_trim(&out),
             ))
         }
         None => None,
@@ -270,14 +270,20 @@ fn checkout(
         put("head", json!(h));
     }
     put("state", json!(state));
-    put("inode", crate::shared::js_json::number(stat.ino() as f64));
-    put("device", crate::shared::js_json::number(stat.dev() as f64));
+    put(
+        "inode",
+        crate::shared::formats::js_json::number(stat.ino() as f64),
+    );
+    put(
+        "device",
+        crate::shared::formats::js_json::number(stat.dev() as f64),
+    );
     put("holders", json!(holders));
     put("status", json!(status));
     put("ignoredOutput", json!(ignored_output));
     put("upstream", json!(upstream));
     if let Some(a) = ahead {
-        put("ahead", crate::shared::js_json::number(a));
+        put("ahead", crate::shared::formats::js_json::number(a));
     }
     put("unpublished", json!(unpublished));
     if let Some(t) = teardown.as_ref() {
@@ -331,7 +337,7 @@ fn checkout(
         put("upstream", json!(upstream));
     }
     if let Some(a) = ahead {
-        put("ahead", crate::shared::js_json::number(a));
+        put("ahead", crate::shared::formats::js_json::number(a));
     }
     put("unpublished", json!(unpublished));
     if let Some(t) = teardown {

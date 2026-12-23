@@ -1,7 +1,7 @@
 import type { ViewQuery } from '@mesa/core';
 import { useState } from 'react';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { freeName } from './freeName';
 
 /**

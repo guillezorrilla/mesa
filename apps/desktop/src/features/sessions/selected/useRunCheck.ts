@@ -2,8 +2,8 @@ import type { TreeRow } from '@mesa/core';
 import { checkText, sessionFolder } from '@mesa/core/browser';
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
-import { useToast } from '@/components/Toast';
-import { useRun } from '@/lib/useCommand';
+import { useToast } from '@/components/status/Toast';
+import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * Runs a session's project check in its folder (`mesa check`): a pass is one line; a failure

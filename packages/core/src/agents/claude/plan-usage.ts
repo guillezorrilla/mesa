@@ -1,6 +1,6 @@
 // Claude Code's `/usage` reply read as data (#1218), as the CLI's JSON carries it: `usageReport`
 // on `mesa sessions controls`, `usage` on a `/usage` command item of the chat. Rust reads the
-// reply (rust/mesa-core/src/usage/plan_usage.rs), the one reader of that text (#1314).
+// reply (rust/mesa-core/src/usage/limits/plan_usage.rs), the one reader of that text (#1314).
 
 /** One limit: its label, how much is used, and when it resets as the agent wrote it. */
 export type PlanLimit = { label: string; percent: number; resets?: string };

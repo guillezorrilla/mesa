@@ -4,7 +4,7 @@
 use plist::{Dictionary, Value as Plist};
 use serde_json::{Map, Value};
 
-use super::{Managed, file, keys};
+use super::{file, keys};
 
 /// The preference domain, which is the app's bundle id.
 const DOMAIN: &str = "com.guillezorrilla.mesa";
@@ -59,11 +59,6 @@ pub(crate) fn made(label: &Label, settings: &Map<String, Value>) -> Result<Vec<u
 /// Whether `bytes` is a file `made` made.
 pub(crate) fn is_ours(bytes: &[u8]) -> bool {
     delivered(bytes).is_ok()
-}
-
-/// The settings `tree` as a Managed config, for one who only looks: no rule is asked of it.
-pub(crate) fn as_managed(tree: Map<String, Value>) -> Result<Managed, String> {
-    keys::sorted(tree)
 }
 
 /// The settings that a Mac given the profile `bytes` has.

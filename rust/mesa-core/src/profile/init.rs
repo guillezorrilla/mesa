@@ -47,14 +47,14 @@ pub(crate) fn create(
         };
         input.insert("onboarding".into(), json!({"status": "active", "step": 0}));
         let config = crate::profile::config::checked(&Value::Object(input))
-            .map_err(|issues| crate::shared::schema::invalid_config(&file, &issues))?;
+            .map_err(|issues| crate::shared::formats::schema::invalid_config(&file, &issues))?;
         let sessions = path("sessions");
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(&sessions)
             .map_err(|e| unwritten(e, "mkdir", &sessions))?;
-        let text = crate::shared::yaml::write(&config, Some(HEADER));
+        let text = crate::shared::formats::yaml::write(&config, Some(HEADER));
         created = crate::shared::state::create_atomic(config_file, text.as_bytes(), 0o600)
             .ok_or_else(|| {
                 let e = std::fs::metadata(path("root"))

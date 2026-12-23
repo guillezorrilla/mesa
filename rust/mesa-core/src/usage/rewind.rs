@@ -11,7 +11,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
 const DAY: i64 = 86_400_000;
-use crate::shared::schema::iso_ms;
+use crate::shared::formats::schema::iso_ms;
 
 /// `mesa rewind`.
 pub fn rewind(call: &Call) -> Option<ExitCode> {
@@ -83,7 +83,7 @@ fn week(call: &Call) -> Result<ExitCode, ExitCode> {
         let started = iso_ms(&text(r, "startedAt"));
         let ended = r
             .get("endedAt")
-            .filter(|e| crate::shared::js_json::truthy(e));
+            .filter(|e| crate::shared::formats::js_json::truthy(e));
         let after = |e: &Value| e.as_str().and_then(iso_ms).is_some_and(|e| e > start);
         if started.is_some_and(|s| s <= now) && ended.is_none_or(after) {
             recent.push(text(r, "id"));
@@ -136,7 +136,10 @@ fn week(call: &Call) -> Result<ExitCode, ExitCode> {
     let cost = usage["estimatedCostUsd"]
         .as_f64()
         .map_or("cost unknown".to_owned(), |c| {
-            format!("{} estimated cost", crate::shared::js_json::usd(c, Some(4)))
+            format!(
+                "{} estimated cost",
+                crate::shared::formats::js_json::usd(c, Some(4))
+            )
         });
     lines.push(format!(
         "Usage: {} input, {} output, {cost}",

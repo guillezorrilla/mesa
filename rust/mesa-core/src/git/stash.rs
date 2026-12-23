@@ -106,7 +106,7 @@ fn stash_oid(root: &str, reference: &str) -> Result<String, Failed> {
             format!("stash {reference} is unavailable"),
         ));
     }
-    Ok(crate::shared::schema::js_trim(&resolved.stdout).to_owned())
+    Ok(crate::shared::formats::schema::js_trim(&resolved.stdout).to_owned())
 }
 
 /// `/^stash@\{\d+\}$/`, a ref from git stash list.

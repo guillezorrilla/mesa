@@ -2,8 +2,8 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 
 /** Gives the bot another goal, in words. */
 export function AddGoal({ bot, onChanged }: { bot: string; onChanged: () => Promise<void> }) {

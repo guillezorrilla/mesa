@@ -1,7 +1,7 @@
 import type { ProjectContext } from '@mesa/core';
 import { shortAgo } from '@mesa/core/browser';
 import { History } from 'lucide-react';
-import { CappedList } from '@/components/CappedList';
+import { CappedList } from '@/components/lists/CappedList';
 import { Badge } from '@/components/ui/badge';
 import { OverviewCard } from './OverviewCard';
 

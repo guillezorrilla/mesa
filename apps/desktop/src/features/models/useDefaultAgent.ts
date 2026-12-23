@@ -1,5 +1,5 @@
 import { AGENT_NAMES, type Agent, DEFAULT_AGENT } from '@mesa/core/browser';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
 
 /** The agent `project` starts sessions and bots on with none given: its own, else the profile's. */
 export function useDefaultAgent(project: string): Agent | undefined {

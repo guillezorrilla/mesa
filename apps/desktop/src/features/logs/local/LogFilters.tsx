@@ -1,10 +1,10 @@
 import { ChevronDown } from 'lucide-react';
-import { FilterChip } from '@/components/FilterChip';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { FilterChip } from '@/components/controls/FilterChip';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { LevelFilter } from '../shared/logLines';
-import { RequestMenu } from './RequestMenu';
+import { RequestMenu } from './request/RequestMenu';
 
 /** A level filter's label: a dot in its colour, its name, and how many entries it holds. */
 function levelLabel(name: string, count: number, dot?: string) {

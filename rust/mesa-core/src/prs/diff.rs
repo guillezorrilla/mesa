@@ -32,7 +32,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 /// The PR's patch: `gh pr diff` (GitHub refuses one past its own limits, a failed read), or twg's
 /// `content`.
 pub fn patch(at: &Reached, number: f64) -> Result<String, Failure> {
-    let n = crate::shared::js_json::number_text(number.trunc());
+    let n = crate::shared::formats::js_json::number_text(number.trunc());
     let read = if at.provider == "github" {
         let args = [
             "pr", "diff", "--repo", &at.repo, "--color", "never", "--", &n,
@@ -47,7 +47,7 @@ pub fn patch(at: &Reached, number: f64) -> Result<String, Failure> {
                     .unwrap_or_else(|| format!("Command failed: gh {}", args.join(" ")));
                 Err((
                     "failed",
-                    Some(crate::shared::schema::js_trim(&detail).to_owned()),
+                    Some(crate::shared::formats::schema::js_trim(&detail).to_owned()),
                 ))
             }
             None => Err(("timeout", None)),

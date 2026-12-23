@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { useCall, useNewFailureAlert } from '@/lib/useCommand';
+import { useCall, useNewFailureAlert } from '@/lib/calls/useCommand';
 
 /** How often a focused window asks again, and how old the last ask must be on return to the front. */
 const EVERY_MS = 15 * 60_000;

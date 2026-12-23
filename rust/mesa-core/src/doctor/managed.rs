@@ -96,6 +96,6 @@ fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
         said.push("org.person was not filled in, so it names no person".to_owned());
     }
     said.extend(crate::signin::warnings(managed));
-    said.extend(crate::audit::status::warnings(call, managed));
+    said.extend(crate::audit::sending::status::warnings(call, managed));
     said
 }

@@ -2,14 +2,14 @@ import type { BotDetail } from '@mesa/core';
 import { describeAutomation } from '@mesa/core/browser';
 import { CalendarClock, Plus, Zap } from 'lucide-react';
 import { useState } from 'react';
-import { FoldGroup } from '@/components/FoldGroup';
-import { Muted } from '@/components/Muted';
+import { FoldGroup } from '@/components/lists/FoldGroup';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { AutomationRuleDialog } from '@/features/automations/AutomationRuleDialog';
-import type { Scheduler } from '@/features/automations/useScheduler';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
-import { startWords } from '../ruleWords';
+import { AutomationRuleDialog } from '@/features/automations/rules/AutomationRuleDialog';
+import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
+import { startWords } from './ruleWords';
 import { WakeRow } from './WakeRow';
 
 /** The bot's own rules, each a sentence with its switch; Add makes one that asks this bot. */

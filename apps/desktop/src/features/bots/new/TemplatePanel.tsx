@@ -2,7 +2,7 @@ import type { BotSuggestion } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { BookOpen, Check, Clock, History, Pencil, Zap } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { AdvisesField } from '../advisor/AdvisesField';

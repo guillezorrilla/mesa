@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::shared::untrusted::SLACK_FENCE;
+use crate::shared::text::untrusted::SLACK_FENCE;
 
 type Record = Map<String, Value>;
 

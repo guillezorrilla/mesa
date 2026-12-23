@@ -30,7 +30,7 @@ fn scan(file: &Path, offset: u64, seen: &mut Vec<Value>) -> u64 {
     };
     for line in bytes[start..start + last].split(|b| *b == b'\n') {
         let line = String::from_utf8_lossy(line);
-        if let Some(Some(Value::Object(e))) = crate::shared::js_json::parse(&line)
+        if let Some(Some(Value::Object(e))) = crate::shared::formats::js_json::parse(&line)
             && e.get("event").is_some_and(Value::is_string)
             && e.get("at").is_some_and(Value::is_string)
         {
@@ -139,7 +139,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             let r = Value::Object(record);
             let state = r["lastState"]["state"].as_str().unwrap_or_default();
-            let over = crate::shared::js_json::truthy(&r["endedAt"])
+            let over = crate::shared::formats::js_json::truthy(&r["endedAt"])
                 || matches!(state, "done" | "failed" | "stopped");
             let agent = r["agent"].as_str().unwrap_or_default();
             states[i] = if over {
@@ -159,7 +159,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 offsets[i] = scan(&log(id), offsets[i], &mut seen[i]);
                 seen[i].sort_by(|a, b| {
                     let at = |e: &Value| e["at"].as_str().unwrap_or_default().to_owned();
-                    crate::shared::collate::locale_cmp(&at(a), &at(b))
+                    crate::shared::text::collate::locale_cmp(&at(a), &at(b))
                 });
                 let latest = crate::hooks::signals::state_event(agent, &seen[i]).flatten();
                 // A Codex turn that ends in an error, or a Claude one interrupted, fires no hook; the

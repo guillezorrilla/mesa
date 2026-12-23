@@ -137,7 +137,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
             if let Some(tokens) = crate::sessions::record::store::get(dir, parent)
                 .and_then(|r| {
                     r.get("context")
-                        .filter(|c| crate::shared::js_json::truthy(c))
+                        .filter(|c| crate::shared::formats::js_json::truthy(c))
                         .cloned()
                 })
                 .and_then(|c| crate::reports::delivery::context_tokens(&c))
@@ -316,7 +316,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .collect();
     questions.sort_by(|a, b| {
         let at = |q: &Value| q["at"].as_str().unwrap_or_default().to_owned();
-        crate::shared::collate::locale_cmp(&at(a), &at(b))
+        crate::shared::text::collate::locale_cmp(&at(a), &at(b))
     });
     let mut lines = vec![if enabled {
         "child reports: on".to_owned()

@@ -1,9 +1,9 @@
 import type { Config } from '@mesa/core';
 import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
+import { WorkspaceCard } from '@/components/layout/WorkspaceCard';
 import { Button } from '@/components/ui/button';
-import { WorkspaceCard } from '@/components/WorkspaceCard';
-import { useRun } from '@/lib/useCommand';
+import { useRun } from '@/lib/calls/useCommand';
 import { useOpenSettings } from '../useOpenSettings';
 
 /**

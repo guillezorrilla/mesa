@@ -48,7 +48,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let timeout = match call.values.value("timeout") {
         // whole_flag has checked it; one past u64 waits as long as any.
-        Some(seconds) => crate::shared::schema::js_trim(seconds)
+        Some(seconds) => crate::shared::formats::schema::js_trim(seconds)
             .parse::<u64>()
             .unwrap_or(u64::MAX),
         None => RUN_TIMEOUT,
@@ -295,14 +295,14 @@ fn start(
     };
     let line = |id: &str| {
         let stdin = if given.is_some() {
-            shell_word(&crate::agents::run_result::input_file(&runs, id))
+            shell_word(&crate::agents::reading::run_result::input_file(&runs, id))
         } else {
             "/dev/null".to_owned()
         };
         format!(
             "exec {} <{stdin} >{}",
             command(id),
-            shell_word(&crate::agents::run_result::output_file(&runs, id))
+            shell_word(&crate::agents::reading::run_result::output_file(&runs, id))
         )
     };
     if let Some(message) = crate::sessions::start::launch::command_refusal(&line("xxxxxxxx")) {
@@ -354,15 +354,15 @@ fn start(
         confirm,
     ];
     let (check, gate) = if input.detached {
-        crate::decisions::guardrail_gate::pass_as_mesa(call, "run", &prompt, project)?
+        crate::decisions::guardrail::gate::pass_as_mesa(call, "run", &prompt, project)?
     } else {
-        crate::decisions::guardrail_gate::pass_with(
+        crate::decisions::guardrail::gate::pass_with(
             call, "run", skill, &prompt, project, overrides,
         )?
     };
     let how = match gate {
-        crate::decisions::guardrail_gate::Gate::Through(how) => how,
-        crate::decisions::guardrail_gate::Gate::Blocked(message) => {
+        crate::decisions::guardrail::gate::Gate::Through(how) => how,
+        crate::decisions::guardrail::gate::Gate::Blocked(message) => {
             if !input.detached {
                 run.blocked(ctx, &check, &message);
             }
@@ -430,7 +430,7 @@ fn start(
             made(&ctx.logs).ok()?;
         }
         if let Some(input) = &given {
-            let file = crate::agents::run_result::input_file(&runs, id);
+            let file = crate::agents::reading::run_result::input_file(&runs, id);
             crate::shared::state::write_atomic(Path::new(&file), input.as_bytes(), 0o600)?;
             *written.borrow_mut() = Some(file);
         }
@@ -500,7 +500,7 @@ impl Run<'_> {
         let args: Vec<String> = self
             .args
             .iter()
-            .map(|a| crate::shared::redact::text(a, self.secrets))
+            .map(|a| crate::shared::text::redact::text(a, self.secrets))
             .collect();
         inputs.insert("args".into(), json!(args));
         for flag in ["force", "yes"] {
@@ -515,7 +515,7 @@ impl Run<'_> {
         Some(
             crate::cli::dispatch::argv()?
                 .iter()
-                .map(|w| crate::shared::redact::text(w, self.secrets))
+                .map(|w| crate::shared::text::redact::text(w, self.secrets))
                 .collect(),
         )
     }
@@ -538,7 +538,7 @@ impl Run<'_> {
             status: "blocked",
             decisions: crate::receipts::write::decision_entries(&check.decision),
             inputs: self.inputs(),
-            outputs: json!({"error": {"code": "guardrail_blocked", "message": crate::shared::redact::text(message, self.secrets)}}),
+            outputs: json!({"error": {"code": "guardrail_blocked", "message": crate::shared::text::redact::text(message, self.secrets)}}),
             cost: None,
         };
         let _ = self.write(ctx, action);
@@ -761,7 +761,7 @@ fn headless(
                 };
                 words.push(shell_word(&format!(
                     "--settings={}",
-                    crate::shared::js_json::compact(&settings)
+                    crate::shared::formats::js_json::compact(&settings)
                 )));
             }
             if read_tools.is_some() {
@@ -808,7 +808,7 @@ fn lean_profile(skill: &str) -> Option<(&'static str, bool, Option<&'static str>
 }
 
 /// library.ts `SECRET_FILES`: files of a project a read-only run never reads, nor a bot's Home
-/// that asks (bots/reads.rs).
+/// that asks (bots/home/reads.rs).
 pub(crate) const SECRET_FILES: [&str; 15] = [
     ".env*",
     "*.pem",
@@ -849,7 +849,7 @@ fn about_input(
 ) -> Option<Result<String, String>> {
     let text = |k: &str| about.get(k).and_then(Value::as_str);
     let id = text("id")?;
-    let lines = crate::agents::run_result::output_tail(&ctx.logs, id, Some(INPUT_LINES))
+    let lines = crate::agents::reading::run_result::output_tail(&ctx.logs, id, Some(INPUT_LINES))
         .unwrap_or_default();
     if lines.is_empty() {
         return Some(Err(format!(
@@ -875,7 +875,9 @@ fn about_input(
     all.extend(lines);
     all.push(String::new());
     let whole = all.join("\n");
-    Some(Ok(crate::shared::redact::whole(&whole, &ctx.home, secrets)))
+    Some(Ok(crate::shared::text::redact::whole(
+        &whole, &ctx.home, secrets,
+    )))
 }
 
 /// `requireSkill` over the skills a run of `skill` sees in `project` (its own folder `dir`;

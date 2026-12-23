@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::bots::create::New;
+use crate::bots::record::create::New;
 use crate::bots::templates::needs::{self, Needs};
 use crate::bots::templates::{catalog, make};
 use crate::cli::dispatch::Call;

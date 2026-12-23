@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::Live;
 
 /// Words from a prompt, a title, a note, a transcript, keys and a share link: none is ever in a line.
-pub const NEVER: [&str; 12] = [
+const NEVER: [&str; 12] = [
     "the lantern room is flooded",
     "Tide tables for Ada",
     "a private rationale",
@@ -93,6 +93,21 @@ pub fn records(live: &Live, profile: &str, tag: char) {
         ".claude/projects/tide/n.jsonl",
         "{\"text\": \"what the agent replied\"}\n",
     );
+}
+
+/// `profile`'s log exported to the folder `out` of the case.
+pub fn export(live: &Live, profile: &str) -> Value {
+    let to = live.root.join("out").display().to_string();
+    let args = [
+        "--profile",
+        profile,
+        "audit",
+        "export",
+        "--to",
+        &to,
+        "--json",
+    ];
+    live.json(&args, &[])["data"].clone()
 }
 
 /// Every line in the files under `dir`, by file name.

@@ -10,8 +10,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 
 /** A view's name being edited: the view, and what its field holds. */
 type Editing = { view: string; text: string };

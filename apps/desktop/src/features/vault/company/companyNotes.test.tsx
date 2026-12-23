@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { CompanyNote, NoteProposalLook, VaultInventory, VaultSearch } from '@mesa/core';
 import { act } from 'react';
-import { expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { VaultScreen } from '../VaultScreen';
 
@@ -60,8 +60,9 @@ const changed = (text: string): NoteProposalLook['files'] => [
 ];
 const button = (name: string) =>
   [...document.querySelectorAll('button')].find((node) => node.textContent?.includes(name));
-const settled = () =>
-  act(async () => vi.waitFor(() => new Promise((done) => setTimeout(done, 260))));
+const settled = () => act(() => vi.advanceTimersByTimeAsync(260));
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 const text = () => document.body.textContent ?? '';
 const answers = {
   'vault list': () => envelope(INVENTORY),

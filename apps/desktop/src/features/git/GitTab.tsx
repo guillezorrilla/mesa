@@ -11,26 +11,26 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useState } from 'react';
-import { CountPill } from '@/components/CountPill';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
-import { said, warningOf } from '@/components/Toast';
+import { IconButton } from '@/components/controls/IconButton';
+import { CountPill } from '@/components/figures/CountPill';
+import { said, warningOf } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { CheckoutPicker } from '@/features/worktrees/CheckoutPicker';
-import { useAct } from '@/lib/useAct';
-import { useCall, useCommand, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
+import { GitBranches } from './branch/GitBranches';
+import { GitStashes } from './branch/GitStashes';
+import { GitSyncPanel } from './branch/GitSyncPanel';
+import { GitChangeList } from './changes/GitChangeList';
+import { GitCommitBox } from './changes/GitCommitBox';
+import { GitConflictBanner } from './changes/GitConflictBanner';
+import { type DiscardRequest, GitDiscardDialog } from './changes/GitDiscardDialog';
+import { type GitSelection, gitSections, isSelected, listOrder } from './changes/gitChanges';
+import { useHookFix } from './changes/useHookFix';
 import { GitDiffHeader } from './diff/GitDiffHeader';
 import type { DiffLayout } from './diff/GitDiffRows';
 import { GitDiffView } from './diff/GitDiffView';
-import { GitBranches } from './GitBranches';
-import { GitChangeList } from './GitChangeList';
-import { GitCommitBox } from './GitCommitBox';
-import { GitConflictBanner } from './GitConflictBanner';
-import { type DiscardRequest, GitDiscardDialog } from './GitDiscardDialog';
-import { GitHistory } from './GitHistory';
-import { GitStashes } from './GitStashes';
-import { GitSyncPanel } from './GitSyncPanel';
-import { type GitSelection, gitSections, isSelected, listOrder } from './gitChanges';
-import { useHookFix } from './useHookFix';
+import { GitHistory } from './history/GitHistory';
 
 const VIEWS = [
   ['status', 'Status', FileText],

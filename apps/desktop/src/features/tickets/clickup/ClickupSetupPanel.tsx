@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { TrackerPanel } from '../TrackerPanel';
+import { TrackerPanel } from '../tracker/TrackerPanel';
 
 /** The Tickets tab of a project tracking ClickUp before it follows a view. */
 export function ClickupSetupPanel(props: { onFollow: () => void }) {

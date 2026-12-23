@@ -1,8 +1,8 @@
 import { GitPullRequestArrow } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
 import { NoteMarkdown } from '../NoteMarkdown';
 import { useVaultRefresh } from '../useVaultLook';
 import { noteName, plainPath } from './companyPath';

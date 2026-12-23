@@ -1,6 +1,6 @@
 //! Scoped context (decisions/context.ts over packet.ts `relevancePacket`): the relevance site over a
 //! session's own project. Its sources come from the vault's owners: vault search for the query
-//! (vault/search.rs), then the project's decisions and notes (vault/project_context.rs), capped and read
+//! (vault/reading/search.rs), then the project's decisions and notes (vault/reading/project_context.rs), capped and read
 //! through the vault's scope; the model may rank them, and never adds to them.
 
 use std::path::Path;
@@ -67,7 +67,7 @@ pub fn sources_of(
     let scope = (project != crate::sessions::start::launch::GENERAL).then_some(project);
     let id = session.get("id").and_then(Value::as_str);
     let dir = crate::profile::context::path_of(call, "sessions");
-    let overview = match crate::vault::project_context::project_context(
+    let overview = match crate::vault::reading::project_context::project_context(
         Path::new(&dir),
         vault,
         project,
@@ -79,12 +79,12 @@ pub fn sources_of(
         Err(failed) => return Some(Err(failed)),
     };
     let hits: Vec<Value> = if Path::new(vault).exists() {
-        let mut items = crate::vault::list::inventory_all(vault)?;
+        let mut items = crate::vault::reading::list::inventory_all(vault)?;
         items.retain(|i| {
             !i.contains_key("unavailable")
                 && scope.is_none_or(|p| i.get("project").and_then(Value::as_str) == Some(p))
         });
-        let found = crate::vault::search::search(vault, &items, query, MAX_SOURCES)?;
+        let found = crate::vault::reading::search::search(vault, &items, query, MAX_SOURCES)?;
         found["items"].as_array()?.clone()
     } else {
         Vec::new()
@@ -128,10 +128,10 @@ pub fn sources_of(
         };
         let changed = format!(
             "{}:{}",
-            crate::shared::js_json::number_text(crate::usage::service::mtime_ms(&meta)?),
+            crate::shared::formats::js_json::number_text(crate::usage::service::mtime_ms(&meta)?),
             meta.len()
         );
-        let (frontmatter, body) = crate::vault::list::parse_note(&text)?;
+        let (frontmatter, body) = crate::vault::reading::list::parse_note(&text)?;
         // itemProject: the frontmatter's project, else the path's.
         let own = match frontmatter.get("project").and_then(Value::as_str) {
             Some(p) if !p.is_empty() => Some(p.to_owned()),
@@ -144,7 +144,7 @@ pub fn sources_of(
         let excerpt = body
             .split('\n')
             .filter(|l| {
-                !l.trim_start_matches(crate::shared::schema::is_js_space)
+                !l.trim_start_matches(crate::shared::formats::schema::is_js_space)
                     .starts_with('#')
             })
             .collect::<Vec<_>>()
@@ -199,8 +199,9 @@ pub fn packet(query: &str, sources: &[Source]) -> (String, Value, Vec<Source>) {
 /// `sharedWith`: the content words `source`, as sent, shares with `query`, in the query's order.
 pub fn shared_with(query: &str, source: &Source) -> Vec<String> {
     let sent = sent_source(source);
-    let held = crate::vault::search::content_words(&format!("{} {}", sent.title, sent.excerpt));
-    crate::vault::search::content_words(query)
+    let held =
+        crate::vault::reading::search::content_words(&format!("{} {}", sent.title, sent.excerpt));
+    crate::vault::reading::search::content_words(query)
         .into_iter()
         .filter(|w| held.contains(w))
         .collect()

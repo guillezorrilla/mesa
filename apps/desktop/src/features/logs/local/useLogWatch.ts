@@ -1,8 +1,8 @@
 import type { LogSource } from '@mesa/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCall } from '@/lib/calls/useCommand';
 import { useKept } from '@/lib/keptValue';
-import { useCall } from '@/lib/useCommand';
-import { useWindowFocused } from '@/lib/useWindowFocused';
+import { useWindowFocused } from '@/lib/window/useWindowFocused';
 import { type KeyedEntry, keyed, LEVEL_FILTERS, type LevelFilter } from '../shared/logLines';
 
 /** How often the open panel reads its source while Live. */

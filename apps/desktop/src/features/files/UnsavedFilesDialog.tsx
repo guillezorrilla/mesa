@@ -1,4 +1,4 @@
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** Asks before leaving a project whose open file has unsaved edits. */
 export function UnsavedFilesDialog(props: { onDiscard: () => void; onCancel: () => void }) {

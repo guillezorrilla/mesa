@@ -1,11 +1,12 @@
 //! `mesa audit`: export, status and key.
 
-use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::audit::{export, moved, sink, status, verify};
+use crate::audit::records::moved;
+use crate::audit::sending::{export, sink, status};
+use crate::audit::verify;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -71,17 +72,12 @@ fn included(call: &Call, held: usize) -> Result<(), Failure> {
     let question =
         format!("Let {held} sessions and Receipts from before the move into the audit log? {whom}");
     let none = "they stay out";
-    crate::decisions::guardrail_gate::agreed(call, "", &question, &needs, none)
+    crate::decisions::guardrail::gate::agreed(call, "", &question, &needs, none)
 }
 
 /// The token, typed at a hidden prompt or piped in. A refusal never repeats it.
 pub(super) fn given() -> Result<String, Failure> {
-    let given = if std::io::stdin().is_terminal() {
-        crate::cli::ask_secret::ask("Token: ").unwrap_or_default()
-    } else {
-        let piped = crate::cli::piped::read_stdin().unwrap_or_default();
-        String::from_utf8_lossy(&piped).into_owned()
-    };
+    let given = crate::cli::ask_secret::given(&["Token: "]).unwrap_or_default();
     let token = given.trim();
     let fits =
         !token.is_empty() && token.len() <= 4096 && token.bytes().all(|b| b.is_ascii_graphic());

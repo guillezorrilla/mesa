@@ -4,7 +4,7 @@
 /// The file's text, or the usage error's words.
 pub fn read(path: &str) -> Result<String, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
-    if crate::shared::schema::js_trim(&text).is_empty() {
+    if crate::shared::formats::schema::js_trim(&text).is_empty() {
         return Err(format!("{path} is empty: write the task in it"));
     }
     Ok(text)

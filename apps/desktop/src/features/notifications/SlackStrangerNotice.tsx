@@ -1,4 +1,4 @@
-import { ExternalLink } from '@/components/ExternalLink';
+import { ExternalLink } from '@/components/controls/ExternalLink';
 import { NoticeButton } from './NoticeButton';
 
 /** Someone who asked from Slack and may not: their channel, and Allow. */

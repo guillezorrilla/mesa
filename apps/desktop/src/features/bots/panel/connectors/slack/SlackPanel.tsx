@@ -1,9 +1,9 @@
 import { timeAgo } from '@mesa/core/browser';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import type { useChange } from '@/lib/useChange';
-import { useCommand } from '@/lib/useCommand';
+import type { useChange } from '@/lib/calls/useChange';
+import { useCommand } from '@/lib/calls/useCommand';
 import { AskLine } from '../AskLine';
 import { PeopleField } from '../PeopleField';
 import { DefaultBotField } from './DefaultBotField';

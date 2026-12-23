@@ -1,6 +1,6 @@
 import type { DoctorReport } from '@mesa/core';
-import { Muted } from '@/components/Muted';
-import { useCommand } from '@/lib/useCommand';
+import { Muted } from '@/components/text/Muted';
+import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 
 /** The active profile and doctor's verdict in the profile menu. */

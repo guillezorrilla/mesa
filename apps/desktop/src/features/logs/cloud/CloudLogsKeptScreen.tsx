@@ -1,6 +1,6 @@
 import { Activity, useEffect, useEffectEvent, useState } from 'react';
-import { FreshFor } from '@/lib/useCommand';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import { FreshFor } from '@/lib/calls/useCommand';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { CloudLogsScreen } from './CloudLogsScreen';
 import type { CloudLogsView } from './types';
 import { useLogsKept } from './useLogsKept';

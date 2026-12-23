@@ -8,11 +8,11 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::turns::{Step, StepKind};
+use crate::agents::reading::turns::{Step, StepKind};
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
 use crate::sessions::native::responses::{Responses, Said};
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 
 /// CHAT_COUNT and a step line's length.
 const CHAT_COUNT: usize = 20;
@@ -37,7 +37,7 @@ fn clip(text: &str, max: usize) -> String {
     let head: String = text.chars().take(max - 3).collect();
     format!(
         "{}...",
-        head.trim_end_matches(crate::shared::schema::is_js_space)
+        head.trim_end_matches(crate::shared::formats::schema::is_js_space)
     )
 }
 
@@ -52,7 +52,7 @@ fn step_line(step: &Step, workers: Vec<String>) -> Value {
 
 fn plain_step_line(step: &Step) -> Value {
     let (status, line) = match &step.kind {
-        StepKind::Thought { text } => ("done", crate::agents::turns::first_line_of(text)),
+        StepKind::Thought { text } => ("done", crate::agents::reading::turns::first_line_of(text)),
         StepKind::Edit {
             path,
             added,
@@ -64,7 +64,7 @@ fn plain_step_line(step: &Step) -> Value {
             step.status,
             js_trim(&format!(
                 "{name} {}",
-                crate::agents::turns::first_line_of(target)
+                crate::agents::reading::turns::first_line_of(target)
             ))
             .to_owned(),
         ),
@@ -227,7 +227,7 @@ fn chat_messages(read: &Responses, count: usize) -> Option<(Vec<Value>, bool)> {
             .collect();
         said.sort_by(|a, b| {
             let (a, b) = (a.at.as_deref().unwrap_or(""), b.at.as_deref().unwrap_or(""));
-            crate::shared::collate::locale_cmp(b, a)
+            crate::shared::text::collate::locale_cmp(b, a)
         });
         Some(
             said.into_iter()
@@ -237,7 +237,9 @@ fn chat_messages(read: &Responses, count: usize) -> Option<(Vec<Value>, bool)> {
                     if let Some(output) = &s.output {
                         if let Some(report) = s
                             .command
-                            .then(|| crate::usage::plan_usage::command_report(&s.text, output))
+                            .then(|| {
+                                crate::usage::limits::plan_usage::command_report(&s.text, output)
+                            })
                             .flatten()
                         {
                             m["usage"] = report;
@@ -355,7 +357,13 @@ fn read_chat(call: &Call) -> Result<Read, ExitCode> {
         more,
         suggestion,
         unavailable,
-    } = chat_of(call, &record, id, count, crate::agents::turns::TAIL)?;
+    } = chat_of(
+        call,
+        &record,
+        id,
+        count,
+        crate::agents::reading::turns::TAIL,
+    )?;
     let mut data = json!({"messages": messages, "count": messages.len(), "more": more});
     if let Some(why) = unavailable {
         data["unavailable"] = json!(why);
@@ -366,7 +374,7 @@ fn read_chat(call: &Call) -> Result<Read, ExitCode> {
     let record = Value::Object(record);
     let shown = data["messages"].as_array().map_or(&[][..], Vec::as_slice);
     // The chat reads even when the bot's items or runs do not: their own commands say why.
-    if let Ok(Some(activity)) = crate::bots::home_activity::of(call, &record, shown, more) {
+    if let Ok(Some(activity)) = crate::bots::items::home_activity::of(call, &record, shown, more) {
         data["activity"] = json!(activity);
     }
     let Value::Object(record) = record else {

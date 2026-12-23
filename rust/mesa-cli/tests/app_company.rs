@@ -7,10 +7,10 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 
-use common::Live;
 use common::bucket::{ACCESS, S3};
-use common::company::{Company, SKILL, skill};
-use common::identity::{CLIENT, Identity, KEPT, SECRET};
+use common::company::Company;
+use common::identity::{CLIENT, Identity, KEPT, SECRET, encode};
+use common::{Live, message};
 use serde_json::{Value, json};
 
 const DRAFT: &str = ".mesa/default/company/everyone.json";
@@ -26,16 +26,11 @@ fn live() -> Live {
 
 /// What `args` answered.
 fn json_of(live: &Live, args: &[&str]) -> Value {
-    live.json(args, &[])["data"].clone()
+    live.json(&[args, &["--json"]].concat(), &[])["data"].clone()
 }
 
 fn picked(live: &Live, parts: &[&str]) -> Value {
-    let args = [
-        &["company", "parts"],
-        parts,
-        &["--name", "Larkfield", "--json"],
-    ]
-    .concat();
+    let args = [&["company", "parts"], parts, &["--name", "Larkfield"]].concat();
     json_of(live, &args)
 }
 
@@ -89,9 +84,9 @@ fn delivered(live: &Live, path: &str) -> String {
 
 /// The file made and given to this Mac, as its config then says.
 fn given(live: &Live) -> Value {
-    json_of(live, &["company", "file", "--json"]);
+    json_of(live, &["company", "file"]);
     deliver(live, delivered(live, FILE).as_bytes());
-    json_of(live, &["config", "--json"])
+    json_of(live, &["config"])
 }
 
 fn deliver(live: &Live, bytes: &[u8]) {
@@ -119,7 +114,7 @@ fn rules_alone_need_a_name_and_a_press() {
     assert_eq!(setup["ask"], true);
     assert_eq!(setup["secret"], Value::Null);
 
-    let made = json_of(&live, &["company", "file", "--json"]);
+    let made = json_of(&live, &["company", "file"]);
     assert_eq!(made["path"], live.home.join(FILE).display().to_string());
     assert_eq!(mode(&live, FILE), 0o600);
     let config = given(&live);
@@ -134,7 +129,7 @@ fn rules_alone_need_a_name_and_a_press() {
 fn what_people_may_use_is_what_was_picked() {
     let live = live();
     picked(&live, &["rules"]);
-    let first = json_of(&live, &["company", "--json"]);
+    let first = json_of(&live, &["company"]);
     assert_eq!(set(&live, "rules", json!({})), first);
     let nothing = wrong(&live, "rules", json!({"ask": false}));
     assert!(nothing.1.contains("at least one rule"), "{nothing:?}");
@@ -159,7 +154,7 @@ fn what_people_may_use_is_what_was_picked() {
             "slack.enabled"
         ]
     );
-    let told = json_of(&live, &["company", "welcome", "--json"]);
+    let told = json_of(&live, &["company", "welcome"]);
     assert_eq!(
         told["sets"],
         json!([
@@ -195,7 +190,7 @@ fn shares_get_a_key_that_stays_and_is_only_in_the_keychain_and_the_file() {
     let live = live();
     picked(&live, &["sharing"]);
     assert!(!live.home.join(SHARE_KEY).exists());
-    let made = json_of(&live, &["company", "file", "--json"]);
+    let made = json_of(&live, &["company", "file"]);
     let held = made["secret"].as_str().unwrap();
     assert!(
         held.starts_with("This file holds the password to everything your people share."),
@@ -205,7 +200,7 @@ fn shares_get_a_key_that_stays_and_is_only_in_the_keychain_and_the_file() {
     let key = live.read(SHARE_KEY);
     assert_eq!(key.len(), 44);
     let first = live.read(FILE);
-    json_of(&live, &["company", "file", "--json"]);
+    json_of(&live, &["company", "file"]);
     let second = live.read(FILE);
     assert!(first.contains(&key) && second.contains(&key));
     // Device management knows the file again, and Jamf takes it.
@@ -240,7 +235,7 @@ fn shares_get_a_key_that_stays_and_is_only_in_the_keychain_and_the_file() {
     let bad = live.said(&["company", "key", "--json"], "tide", &[]);
     assert_eq!(bad["ok"], false);
     live.said(&["company", "key", "--json"], &key, &[]);
-    json_of(&live, &["company", "file", "--json"]);
+    json_of(&live, &["company", "file"]);
     assert!(live.read(FILE).contains(&key));
 }
 
@@ -300,7 +295,7 @@ fn a_sign_in_is_tried_and_nothing_of_it_is_kept() {
     let events = live.home.join(".mesa/default/audit/events.jsonl");
     let events = std::fs::read_to_string(events).unwrap_or_default();
     assert!(!events.contains("signin"), "{events}");
-    let setup = json_of(&live, &["company", "--json"]);
+    let setup = json_of(&live, &["company"]);
     assert_eq!(setup["parts"][2]["passed"], true);
 
     set(
@@ -308,7 +303,7 @@ fn a_sign_in_is_tried_and_nothing_of_it_is_kept() {
         "sign-in",
         json!({"signIn.companies": ["gull.example"], "signIn.clientId": CLIENT}),
     );
-    let setup = json_of(&live, &["company", "--json"]);
+    let setup = json_of(&live, &["company"]);
     assert_eq!(setup["parts"][2]["passed"], false);
     let other = identity.mesa(&live, &["company", "check", "sign-in"]);
     let details = json!({"reason": "company", "company": "larkfield.example"});
@@ -337,21 +332,16 @@ fn a_record_goes_from_work_to_a_folder_that_was_tried() {
             .contains("change or delete")
     );
     let missing = live.said(&["company", "check", "record", "--json"], "", &[]);
-    assert!(
-        missing["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("is not there")
-    );
+    assert!(message(&missing).contains("is not there"));
     std::fs::create_dir(&to).unwrap();
-    let tried = json_of(&live, &["company", "check", "record", "--json"]);
+    let tried = json_of(&live, &["company", "check", "record"]);
     assert_eq!(tried["passed"], true);
     assert_eq!(std::fs::read_dir(&to).unwrap().count(), 0);
 
     // Nobody signs in, so who it was is for device management to say.
-    let made = json_of(&live, &["company", "file", "--json"]);
+    let made = json_of(&live, &["company", "file"]);
     assert_eq!(made["namesPeople"], false);
-    json_of(&live, &["company", "file", "--for", "intune", "--json"]);
+    json_of(&live, &["company", "file", "--for", "intune"]);
     assert!(live.read(FILE).contains("{{mail}}"));
 
     let mut all = sink;
@@ -363,7 +353,7 @@ fn a_record_goes_from_work_to_a_folder_that_was_tried() {
             .unwrap()
             .contains("personal work")
     );
-    let preview = json_of(&live, &["company", "preview", "--json"]);
+    let preview = json_of(&live, &["company", "preview"]);
     let sees = preview["screen"]["sees"][0].as_str().unwrap();
     let first = "Everything in your first profile, also what you did there before";
     assert_eq!(sees, first);
@@ -374,7 +364,7 @@ fn a_record_goes_from_work_to_a_folder_that_was_tried() {
         out.contains("change or delete") && out.contains("personal work"),
         "{out}"
     );
-    let preview = || json_of(&live, &["company", "preview", "--json"]);
+    let preview = || json_of(&live, &["company", "preview"]);
     assert_eq!(preview()["screen"]["needs"]["recordKey"], Value::Null);
     let sees = &preview()["screen"]["sees"];
     assert_eq!(
@@ -434,21 +424,15 @@ fn a_server_for_the_record_gets_one_line_and_its_token_is_not_kept() {
             .join("keychain/mesa.audit.company-record")
             .exists()
     );
-    let setup = json_of(&live, &["company", "--json"]);
+    let setup = json_of(&live, &["company"]);
     assert!(setup["untested"].to_string().contains("server or a bucket"));
 }
 
 /// A library at its host, private or not, and this Mac's person in it.
 fn library() -> Company {
-    let mut company = Company::empty();
+    let company = Company::merged();
     company.live.local_network();
     std::fs::create_dir_all(company.live.home.join("Downloads")).unwrap();
-    company.write(&[
-        ("library.yaml", "version: 1\nname: Lantern Cove\n"),
-        (SKILL, &skill("Add 0.3 m.")),
-    ]);
-    company.git(&["commit", "-q", "-m", "Start the library"]);
-    company.start = company.pushed();
     company
 }
 
@@ -468,7 +452,7 @@ fn a_library_is_read_before_anyone_gets_it() {
     assert_eq!(wrong(live, "library", json!({})).0, "library.invitation");
     let link = company.invitation(&company.start);
     set(live, "library", json!({"library.invitation": link}));
-    let tried = json_of(live, &["company", "check", "library", "--json"]);
+    let tried = json_of(live, &["company", "check", "library"]);
     assert_eq!(tried["repository"], "github.com/lantern-cove/library");
     assert_eq!(tried["asksApproval"], false);
     assert!(!live.home.join(".mesa/default/library/state.json").exists());
@@ -495,12 +479,7 @@ fn an_invitation_from_somebody_else_shows_where_it_leads() {
     picked(live, &["library"]);
     let link = |url: &str, name: &str| {
         let body = json!({"v": 1, "url": url, "start": company.start, "name": name, "from": name});
-        let body = common::touch::base64(body.to_string().as_bytes());
-        let body = body
-            .trim_end_matches('=')
-            .replace('+', "-")
-            .replace('/', "_");
-        format!("mesa://library#{body}")
+        format!("mesa://library#{}", encode(body.to_string().as_bytes()))
     };
     for url in [
         "https://github.com.evil.example/lantern-cove/library",
@@ -592,9 +571,9 @@ fn a_preview_is_never_taken_for_what_the_company_set() {
         "rules",
         json!({"agents.allowed": ["claude", "codex", "antigravity"]}),
     );
-    let preview = json_of(&live, &["company", "preview", "--json"]);
+    let preview = json_of(&live, &["company", "preview"]);
     assert_eq!(preview["preview"], true);
-    json_of(&live, &["company", "file", "--json"]);
+    json_of(&live, &["company", "file"]);
     assert_eq!(answers(&live), before);
 
     let broken = |live: &Live| {
@@ -640,7 +619,7 @@ fn an_agent_may_look_and_change_nothing() {
 fn a_team_has_its_own_rules_and_the_same_key() {
     let live = live();
     picked(&live, &["rules", "sharing"]);
-    let team = json_of(&live, &["company", "team", "design", "--json"]);
+    let team = json_of(&live, &["company", "team", "design"]);
     assert_eq!(team["team"], "design");
     let answers = json!({"agents.allowed": ["codex"]}).to_string();
     live.said(
@@ -648,8 +627,8 @@ fn a_team_has_its_own_rules_and_the_same_key() {
         &answers,
         &[],
     );
-    json_of(&live, &["company", "file", "--team", "design", "--json"]);
-    json_of(&live, &["company", "file", "--json"]);
+    json_of(&live, &["company", "file", "--team", "design"]);
+    json_of(&live, &["company", "file"]);
     let theirs = live.read("Downloads/Mesa for Larkfield (design).mobileconfig");
     let all = live.read(FILE);
     let key = live.read(SHARE_KEY);
@@ -657,7 +636,7 @@ fn a_team_has_its_own_rules_and_the_same_key() {
     assert!(theirs.contains("agents") && theirs.contains("allowed") && !all.contains("allowed"));
     // The key is the whole company's, so one team's file does not get a new one either.
     let kept = std::fs::read(live.home.join(SHARE_KEY)).unwrap();
-    json_of(&live, &["company", "team", "sales", "--json"]);
+    json_of(&live, &["company", "team", "sales"]);
     let draft = ".mesa/default/company/sales.json";
     let never = live
         .read(draft)
@@ -668,12 +647,12 @@ fn a_team_has_its_own_rules_and_the_same_key() {
     let said = live.said(&args, "", &[]);
     assert_eq!(said["error"]["details"]["reason"], "no_key", "{said}");
     std::fs::write(live.home.join(SHARE_KEY), kept).unwrap();
-    json_of(&live, &["company", "team", "sales", "--remove", "--json"]);
+    json_of(&live, &["company", "team", "sales", "--remove"]);
     for bad in ["design", "everyone", "../../x"] {
         let said = live.said(&["company", "team", bad, "--json"], "", &[]);
         assert_eq!(said["ok"], false, "{bad}: {said}");
     }
-    let left = json_of(&live, &["company", "team", "design", "--remove", "--json"]);
+    let left = json_of(&live, &["company", "team", "design", "--remove"]);
     assert_eq!(left["teams"], json!([]));
 }
 
@@ -683,12 +662,7 @@ fn a_file_of_somebody_else_is_left_alone() {
     picked(&live, &["rules"]);
     live.write(FILE, "a letter");
     let said = live.said(&["company", "file", "--json"], "", &[]);
-    assert!(
-        said["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("no file of Mesa's")
-    );
+    assert!(message(&said).contains("no file of Mesa's"));
     assert_eq!(live.read(FILE), "a letter");
 }
 
@@ -699,7 +673,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     let to = live.root.join("shared");
     live.managed(json!({"org": {"name": "Larkfield"},
         "audit": {"sink": {"dir": to}, "profiles": ["work"]}}));
-    let told = json_of(&live, &["company", "welcome", "--json"]);
+    let told = json_of(&live, &["company", "welcome"]);
     assert_eq!(told["seen"], false);
     let will = told["will"].to_string();
     assert!(
@@ -712,7 +686,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     let plist = "Library/LaunchAgents/com.mesa.automations.work.plist";
     assert!(!live.home.join(plist).exists());
 
-    let done = json_of(&live, &["company", "welcome", "--continue", "--json"]);
+    let done = json_of(&live, &["company", "welcome", "--continue"]);
     assert_eq!(done["seen"], true, "{done}");
     assert!(live.home.join(".mesa/work/config.yaml").exists());
     assert!(live.home.join(plist).exists());
@@ -730,7 +704,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     // Told again when the company starts to see more.
     live.managed(json!({"org": {"name": "Larkfield"},
         "audit": {"sink": {"dir": to}, "profiles": ["work", "default"]}}));
-    let again = json_of(&live, &["company", "welcome", "--json"]);
+    let again = json_of(&live, &["company", "welcome"]);
     assert_eq!(again["seen"], false);
     assert!(
         again["will"]
@@ -743,10 +717,10 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
 #[test]
 fn a_company_without_a_record_turns_nothing_on() {
     let live = live();
-    let none = json_of(&live, &["company", "welcome", "--json"]);
+    let none = json_of(&live, &["company", "welcome"]);
     assert_eq!(none, json!({"managed": false, "seen": true}));
     live.managed(json!({"org": {"name": "Larkfield"}, "guardrail": "strict"}));
-    let done = json_of(&live, &["company", "welcome", "--continue", "--json"]);
+    let done = json_of(&live, &["company", "welcome", "--continue"]);
     assert_eq!(
         (&done["will"], &done["record"]),
         (&json!([]), &json!(false))
@@ -764,13 +738,12 @@ fn steps(setup: &Value) -> Vec<String> {
 #[test]
 fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
     let live = live();
-    let json = |args: &[&str]| json_of(&live, &[args, &["--json"]].concat());
     let refused = |args: &[&str]| {
         let said = live.said(&[args, &["--json"]].concat(), "", &[]);
         assert_eq!(said["ok"], false, "{said}");
         said["error"]["details"]["reason"].clone()
     };
-    let setup = json(&["company", "parts", "--name", "Larkfield"]);
+    let setup = json_of(&live, &["company", "parts", "--name", "Larkfield"]);
     let open = [
         "done", "to-do", "to-do", "to-do", "to-do", "to-do", "to-do", "locked", "locked", "locked",
     ];
@@ -778,15 +751,15 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
     set(&live, "rules", json!({"ask": true, "guardrail": "strict"}));
     assert_eq!(refused(&["company", "checked"]), "unanswered");
     for part in ["library", "sharing", "sign-in", "record", "server"] {
-        json(&["company", "later", part]);
+        json_of(&live, &["company", "later", part]);
     }
     assert_eq!(refused(&["company", "message", "macs"]), "unchecked");
     assert_eq!(refused(&["company", "sent", "macs"]), "unchecked");
-    json(&["company", "checked"]);
-    let said = json(&["company", "message", "macs", "--for", "fleet"])["message"].clone();
+    json_of(&live, &["company", "checked"]);
+    let said = json_of(&live, &["company", "message", "macs", "--for", "fleet"])["message"].clone();
     assert!(said.as_str().unwrap().contains("with Fleet?"), "{said}");
-    json(&["company", "file", "--for", "jamf"]);
-    let said = json(&["company", "message", "macs"])["message"].clone();
+    json_of(&live, &["company", "file", "--for", "jamf"]);
+    let said = json_of(&live, &["company", "message", "macs"])["message"].clone();
     let said = said.as_str().unwrap();
     assert!(said.contains("to our Macs with Jamf Pro?"), "{said}");
     assert!(
@@ -794,8 +767,8 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
         "{said}"
     );
     assert!(!said.contains("password"), "{said}");
-    json(&["company", "sent", "macs"]);
-    let sent = json(&["company", "sent", "people"]);
+    json_of(&live, &["company", "sent", "macs"]);
+    let sent = json_of(&live, &["company", "sent", "people"]);
     let all = [
         "done", "done", "not-now", "not-now", "not-now", "not-now", "done", "done", "done", "done",
     ];
@@ -813,7 +786,7 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
         said.contains("This file holds the password to everything our people share."),
         "{said}"
     );
-    let back = json(&["company", "later", "sharing"]);
+    let back = json_of(&live, &["company", "later", "sharing"]);
     assert_eq!(back["parts"][1]["answers"]["sharing.audience"], "company");
     assert_eq!(steps(&back), all);
 }
@@ -821,27 +794,26 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
 #[test]
 fn the_product_undoes_no_look_and_a_new_secret_does() {
     let live = live();
-    let json = |args: &[&str]| json_of(&live, &[args, &["--json"]].concat());
-    json(&["company", "parts", "--name", "Larkfield"]);
+    json_of(&live, &["company", "parts", "--name", "Larkfield"]);
     for part in ["library", "sharing", "sign-in", "server"] {
-        json(&["company", "later", part]);
+        json_of(&live, &["company", "later", part]);
     }
     set(&live, "rules", json!({"ask": true}));
     let to = live.root.join("shared");
     set(&live, "record", json!({"audit.sink": {"dir": to}}));
-    json(&["company", "checked"]);
+    json_of(&live, &["company", "checked"]);
     // With a record and no sign-in, the product fills in who uses the Mac.
-    let file = json(&["company", "file", "--for", "jamf"]);
+    let file = json_of(&live, &["company", "file", "--for", "jamf"]);
     assert_eq!(file["namesPeople"], true);
-    json(&["company", "message", "macs"]);
-    let sent = json(&["company", "sent", "macs"]);
+    json_of(&live, &["company", "message", "macs"]);
+    let sent = json_of(&live, &["company", "sent", "macs"]);
     assert_eq!(sent["steps"][8]["state"], "done");
 
     let mut own = json!({"signIn.provider": "google", "signIn.companies": ["larkfield.com"],
         "signIn.clientId": "lark.apps.googleusercontent.com", "signIn.clientSecret": SECRET});
     set(&live, "sign-in", own.clone());
-    json(&["company", "checked"]);
-    json(&["company", "sent", "macs"]);
+    json_of(&live, &["company", "checked"]);
+    json_of(&live, &["company", "sent", "macs"]);
     own["signIn.clientSecret"] = json!("another-invented-secret");
     let changed = set(&live, "sign-in", own);
     assert_eq!(changed["steps"][7]["state"], "to-do");
@@ -851,16 +823,15 @@ fn the_product_undoes_no_look_and_a_new_secret_does() {
 #[test]
 fn leaving_sharing_open_needs_no_file() {
     let live = live();
-    let json = |args: &[&str]| json_of(&live, &[args, &["--json"]].concat());
-    json(&["company", "parts", "--name", "Larkfield"]);
+    json_of(&live, &["company", "parts", "--name", "Larkfield"]);
     for part in ["rules", "library", "sign-in", "record", "server"] {
-        json(&["company", "later", part]);
+        json_of(&live, &["company", "later", part]);
     }
     let open = set(&live, "sharing", json!({"sharing.enabled": true}));
     assert_eq!(open["steps"][3]["answer"], "Anyone with the link");
     assert_eq!(open["messages"]["macs"], json!(null));
-    json(&["company", "checked"]);
-    let sent = json(&["company", "sent", "macs"]);
+    json_of(&live, &["company", "checked"]);
+    let sent = json_of(&live, &["company", "sent", "macs"]);
     assert_eq!(sent["steps"][8]["answer"], "Not needed");
 }
 
@@ -892,10 +863,7 @@ fn a_server_of_ones_own_is_asked_before_its_address_is_kept() {
         assert_eq!(error["details"]["field"], "broker.url", "{said}");
         error["message"].as_str().unwrap().to_owned()
     };
-    json_of(
-        &live,
-        &["company", "parts", "--name", "Larkfield", "--json"],
-    );
+    json_of(&live, &["company", "parts", "--name", "Larkfield"]);
     let before = live.read(DRAFT);
 
     // What is no address, and Mesa's own, are asked nothing.
@@ -969,7 +937,7 @@ fn a_server_of_ones_own_is_asked_before_its_address_is_kept() {
     let config = given(&live);
     let url = "https://broker.larkfield.example";
     assert_eq!(config["managedOnly"]["broker"]["url"], url);
-    let told = json_of(&live, &["company", "welcome", "--json"]);
+    let told = json_of(&live, &["company", "welcome"]);
     assert_eq!(
         told["sets"],
         json!([

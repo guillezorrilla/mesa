@@ -24,7 +24,7 @@ The owner of the project decided this after the signed way was built. It wins ov
 - **Signed approvals, an add-on**, started with `mesa library start --signed`: everything below about marks, keys, roles and taking back. It is used in a terminal: the app shows its Skills and lets a person make an Own copy, and has no screens for keys, people or approving.
 - **Moving to signed approvals later** is a new library, not a switch: start a signed one with the same Skills in it, and invite everyone to it. A switch in the running one would be a merge that changes how merges are trusted.
 - **What the default trusts: whoever can merge at the host, or switch its rules off, can change a Skill on every Mac.** That is one administrator, or one stolen account with such rights. A company that does not accept this uses signed approvals.
-- In both, each Mac takes only the main branch of the library it joined. It never goes back or sideways after a force push, nor by joining again with the same invitation, and it refuses a version that breaks the content rules. It keeps the version it has, and says why in `mesa library status`, `mesa doctor` and once in the Inbox, as the host shows that version as merged (`library/merged.rs`).
+- In both, each Mac takes only the main branch of the library it joined. It never goes back or sideways after a force push, nor by joining again with the same invitation, and it refuses a version that breaks the content rules. It keeps the version it has, and says why in `mesa library status`, `mesa doctor` and once in the Inbox, as the host shows that version as merged (`library/versions/merged.rs`).
 - **The first version fixes the way.** The invitation names it by its commit id, and it is signed when that commit, or any before it, holds the file `people`. So the way needs no setting of its own, no merge changes it, and an invitation to a later commit of a signed library does not make it a default one. Each Mac keeps the way it joined with, and a state that does not say is signed, the stricter one (`library/way.rs`).
 - In the default way only `skills/`, `library.yaml`, the files `bots/<name>.json` and the Markdown files under `vault/` are read. The rest of the repository is the company's, so a README, a workflow or a link there does no harm. A file name that is not UTF-8 refuses the version wherever it is, as the list of files then does not read. A version's number is its place in the main branch since the first one.
 - Mesa asks the host for a rule that wants one approval, and starts the library without it too, as a private repository on a free plan has no rules. Whoever started it then reads so for as long as it is true. The check sees whether a rule asks for an approval, and not who may pass it by.
@@ -63,7 +63,7 @@ The managed config can name the library, by the same invitation, and the profile
 
 ### At Bitbucket (2026-12-22)
 
-The default way works at Bitbucket Cloud too, through `twg` (`library/host_bitbucket.rs`). Signed approvals do not: they stand on GitHub's rules for tags, and a signed library there is refused.
+The default way works at Bitbucket Cloud too, through `twg` (`library/host/bitbucket.rs`). Signed approvals do not: they stand on GitHub's rules for tags, and a signed library there is refused.
 
 - twg reads the rules of a branch and cannot set them, so a person sets the approval there. Mesa says what to set for as long as it is not so.
 - Mesa says that an approval is asked for only when all four are in force for the branch main: nobody writes to it directly, a merge needs an approval, a later push takes the approval away, and merge checks are enforced, which is on the Premium plan. Without the last Bitbucket warns and merges all the same. A rule for a type of branch, and not for a name or a pattern, counts as none, and one that lets someone write counts against it.
@@ -76,30 +76,30 @@ The default way works at Bitbucket Cloud too, through `twg` (`library/host_bitbu
 
 ### A repository that has Skills already (2026-12-22)
 
-- `mesa library look` reads its main branch in a copy of its own and changes nothing (`library/found.rs`). It runs the content rules every Mac runs, so what it calls ready is what a Mac takes.
-- **Where it is** (`library/adopt.rs`): a pull request adds `library.yaml`, and the merge commit of the company's own team is what makes it a library. Mesa never writes to the branch itself. Only a private repository whose branch is `main`, with its Skills in `skills/` and never a file `people`, can be one in place.
+- `mesa library look` reads its main branch in a copy of its own and changes nothing (`library/setup/found.rs`). It runs the content rules every Mac runs, so what it calls ready is what a Mac takes.
+- **Where it is** (`library/setup/adopt.rs`): a pull request adds `library.yaml`, and the merge commit of the company's own team is what makes it a library. Mesa never writes to the branch itself. Only a private repository whose branch is `main`, with its Skills in `skills/` and never a file `people`, can be one in place.
 - **A Skill that may not be shared is named under `leaves-out` in `library.yaml`**, and each Mac then passes over that folder. So the team's own use of it goes on, and its fault does not refuse the whole version. Nothing in such a folder is linked, shown or run.
 - **By a copy** (`start --from`): the ready Skills go to a new private repository, without the old history. `.claude/skills` can only be copied, as a second place to read Skills from would be a second rule for what a Mac takes.
 - Whoever gets the library can read the whole repository, so the guide names the copy for one that holds other code.
 
 ### Moving to another host (2026-12-22)
 
-- The main branch is copied with its history to a new private repository (`library/relocate.rs`). The commit ids stay, the first version's too, so it is the same library. The old one is left as it is.
-- **An invitation may name another address only for the library the Mac is in**: the same first version, and a main branch that holds the version this Mac has (`library/join.rs`). A repository without that version is refused, and so is a signed library.
+- The main branch is copied with its history to a new private repository (`library/setup/relocate.rs`). The commit ids stay, the first version's too, so it is the same library. The old one is left as it is.
+- **An invitation may name another address only for the library the Mac is in**: the same first version, and a main branch that holds the version this Mac has (`library/setup/join.rs`). A repository without that version is refused, and so is a signed library.
 - That proves the same history, and not who made the copy: whoever can read a library can copy it and add to it. So Mesa shows the old and the new address, says that it cannot check who sent it, and changes over only after the person agreed (`--new-place`). An invitation without that yes changes nothing.
 - With a managed config the new file is the yes, as before.
 - A Mac follows one address only. The old repository can be deleted once every Mac changed over; Mesa does not delete it.
 
 ### Who gets in at GitHub (2026-12-22)
 
-- `mesa library access`, `find-people`, `give-access` and `end-access` read and set the host's own rights (`library/access.rs`); Mesa keeps no list of its own. In a signed library the rights follow the roles, so these are refused.
+- `mesa library access`, `find-people`, `give-access` and `end-access` read and set the host's own rights (`library/people/access.rs`); Mesa keeps no list of its own. In a signed library the rights follow the roles, so these are refused.
 - An invitation by email joins someone to the organization, which can use a paid seat. Mesa says so and sends only after `--yes`. Such a person gets the organization's base permission and no right of their own to the library, so where that permission is none Mesa refuses, and says to add them by name once they are in.
 - Bitbucket has no such call in `twg`, so the guide opens its page.
 
 ### Skills, bots and notes: two people, two locks, with signed approvals
 
 - **The host** lets nothing into the main branch that a second person did not approve, administrators included, and a library is not started where it cannot.
-- **Each Mac** uses a version only when its first version is the one it was given; its mark is signed with the approval key of someone who could approve when it was made; the signature is for its number; it follows the last good version in a straight line; each part of it was signed by the one of the library's people who wrote it, and that is not its approver, nor someone the approver added or set the key of, unless the approver is the owner; it is in the main branch; and it holds only what a library may, within the approver's part. Mesa checks the signature itself (`rust/mesa-core/src/library/signature.rs`): only an SSH key that needs a touch counts, and only when the signature says there was one. A check that cannot decide refuses.
+- **Each Mac** uses a version only when its first version is the one it was given; its mark is signed with the approval key of someone who could approve when it was made; the signature is for its number; it follows the last good version in a straight line; each part of it was signed by the one of the library's people who wrote it, and that is not its approver, nor someone the approver added or set the key of, unless the approver is the owner; it is in the main branch; and it holds only what a library may, within the approver's part. Mesa checks the signature itself (`rust/mesa-core/src/library/signing/signature.rs`): only an SSH key that needs a touch counts, and only when the signature says there was one. A check that cannot decide refuses.
 - A version that fails is skipped, the last good one stays, and a later good one covers it. Four things cannot be covered, as the commit stays in the line after the last good version: a merge commit, a commit nobody signed as its proposal, one by someone who is not one of the library's people, and one whose author's key changed before it was approved. Mesa never merges such a change. When someone does it outside Mesa, the company sends a new invitation from a good version.
 - Marks of a kind are numbered without a gap, and one after a gap waits. So nobody adds one behind another, or jumps to a last number that no later one can follow. The Mac keeps the marks it has as they are, and takes nothing while one at the host does not arrive.
 - A library starts only at a commit that itself brings a list of people, and at the newest such commit: any other names people who may have been removed since.
@@ -108,7 +108,7 @@ The default way works at Bitbucket Cloud too, through `twg` (`library/host_bitbu
 
 ### Who proposes signs too
 
-- The author of a commit is a name that anyone can type. So who sends a proposal signs it, with one touch: whose library, who they are, their words, and each file taken out and put in (`library/proposal.rs`). The signature is the last line of the commit's message. It names the difference and not the commit, because a host makes a new commit when it merges, and it counts for one version only.
+- The author of a commit is a name that anyone can type. So who sends a proposal signs it, with one touch: whose library, who they are, their words, and each file taken out and put in (`library/proposals/proposal.rs`). The signature is the last line of the commit's message. It names the difference and not the commit, because a host makes a new commit when it merges, and it counts for one version only.
 - **Nobody approves a change from someone they added, or whose key they set**, as that could be themselves in a second account. The list says who that was, `member+<id>`, for good: another's yes to the person does not end it, someone removed comes back with it, and an owner who hands the ownership on is held to it too. The first list says so of everyone in it. The owner is the one exception, so that a small company whose owner added everyone is not stuck; the owner still never approves their own change.
 - Where someone's key was set by an admin and nobody has confirmed it yet, Mesa says so beside their name, as the admin may hold that key.
 - Everyone who proposes has a key, a Member too. Using what is shared needs no key and no touch.
@@ -140,16 +140,16 @@ The default way works at Bitbucket Cloud too, through `twg` (`library/host_bitbu
 ### Taking back: one person
 
 - An approver or an admin takes a Skill, bot or note back alone. The mark `approved-<n>` then sits on the last good version's own commit, and its message names the item and an older approved version. It holds no text, so what comes back is byte for byte what was approved.
-- Main still has the text that was taken back. Each Mac holds the item at the older one until a change that touches it leaves nothing of what was taken back in it, under any name or mode, and refuses a version that brings such a text in elsewhere. An approver would see only what a change does to main, so Mesa compares a proposal with what the Macs use. One person alone never brings a text back that was taken back (`library/ledger.rs`). After several taken back in a row a Skill can stay at its older text for longer than it has to, which is the safe side.
+- Main still has the text that was taken back. Each Mac holds the item at the older one until a change that touches it leaves nothing of what was taken back in it, under any name or mode, and refuses a version that brings such a text in elsewhere. An approver would see only what a change does to main, so Mesa compares a proposal with what the Macs use. One person alone never brings a text back that was taken back (`library/versions/ledger.rs`). After several taken back in a row a Skill can stay at its older text for longer than it has to, which is the safe side.
 
 ### Roles: one person, in marks of their own
 
-- **Owner**, exactly one: all an admin may do, and alone removes or lowers an admin or hands the ownership on. **Admin:** people, roles, settings, and approves everything. **Approver:** approves, all of it or only Skills, bots or notes. **Member:** uses and proposes. `library/roles.rs` is the one table of which role may do what.
+- **Owner**, exactly one: all an admin may do, and alone removes or lowers an admin or hands the ownership on. **Admin:** people, roles, settings, and approves everything. **Approver:** approves, all of it or only Skills, bots or notes. **Member:** uses and proposes. `library/people/roles.rs` is the one table of which role may do what.
 - An admin adds people and makes approvers and admins alone. **Until the owner or another admin confirms it, someone an admin gave such a role approves nothing and confirms nobody**; the rest of the role works at once. The list says who gave it, `approver?<id>`, and when that admin waits too, who gave theirs: none of them may confirm it. Moving someone up, or setting another person's key, counts the same. A role the owner gives needs no other yes.
 - A yes is a yes to the person and to the key in the list, so Mesa shows the key's short code to whoever says it, to compare with that person, and asks for that code and for the role they mean, as either may have changed since they looked. A role mark names the newest mark of a version there is, a refused one too, so an approval that was there before the yes never counts.
 - The host asks two people for everything on main, so roles are not kept there: the first version holds the first list in the file `people`, which no later version may change, and each change of roles is a signed tag `roles-<n>` on the first version.
 - **Such a mark can hold nothing but roles.** It has no files. Its message is the mark it follows, the newest version when it was made, and the whole new list of people, and one line that is anything else refuses it all.
-- Each Mac takes it only when its signer had the right to every line that changed (`library/role_change.rs`). Nobody changes their own role. Everyone may replace their own key.
+- Each Mac takes it only when its signer had the right to every line that changed (`library/people/role_change.rs`). Nobody changes their own role. Everyone may replace their own key.
 - It holds for the versions after the one it names. So what someone approved before they were removed stays, and nothing they sign later counts, under an unused older number either. One that names a version that is not there holds from the change before it.
 - The host's part: nobody moves or deletes a mark, or makes a tag below such a name: `approved-7/x` would keep `approved-7` from being made. Who may make one is left to each Mac's check: a list of names at the host would be a second table of roles, to be changed with every role. So someone with write access can add marks that no Mac takes, and `mesa doctor` then names them. Its limit by folder is a help and not the lock: on GitHub a change to a folder whose only code owner wrote it merged with the approval of someone who does not own the folder.
 - The owner and every admin are told at once in the Inbox of each change of roles, with who made it. Where Mesa cannot tell who is signed in, it tells them too.
@@ -157,7 +157,7 @@ The default way works at Bitbucket Cloud too, through `twg` (`library/host_bitbu
 
 ### The key
 
-- Each person makes one on their own Mac, in the Secure Enclave, where it cannot be copied out and signs only after a touch. It uses what macOS brings for SSH (`library/own_key.rs`), and stays when a library is left.
+- Each person makes one on their own Mac, in the Secure Enclave, where it cannot be copied out and signs only after a touch. It uses what macOS brings for SSH (`library/signing/own_key.rs`), and stays when a library is left.
 - Mesa looks the key up in the Secure Enclave each time it shows or uses it: it asks for a finger there, and it is the one in Mesa's files. An agent could write those files, and make a key that asks for nothing.
 - Its public part reaches the admins as a comment on the first version's commit, whose account the host vouches for. An admin of the repository can change a comment, so whoever puts the key into the list compares its code with the person first. The code is 60 bits of the key's hash: too many to find another key with the same one.
 - Mesa checks a change by the rules every Mac goes by before it asks for the touch, and sends it as a new tag, so of two changes made at once the host takes the first.

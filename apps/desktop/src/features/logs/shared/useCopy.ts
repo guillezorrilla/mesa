@@ -1,8 +1,8 @@
 import type { CopyFormat, ErrorGroup, ServerLogEntry } from '@mesa/core';
 import { copyText, groupSummaryText } from '@mesa/core/browser';
 import { useCallback, useRef } from 'react';
-import { useToast } from '@/components/Toast';
-import { usePlatform } from '@/lib/MesaRoot';
+import { useToast } from '@/components/status/Toast';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
 
 /**
  * Copies log entries to the person's pasteboard as `copyText` writes them, or a group as its

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest';
+import { useCommand } from '@/lib/calls/useCommand';
 import { envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
-import { useCommand } from '@/lib/useCommand';
 import { WorktreesSection } from '../WorktreesSection';
 import { useCleanupPass } from './useCleanupPass';
 

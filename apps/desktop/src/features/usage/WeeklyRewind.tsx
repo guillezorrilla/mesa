@@ -1,11 +1,11 @@
 import { money } from '@mesa/core/browser';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useOpenInObsidian } from '@/features/vault/useOpenInObsidian';
-import { useCommand } from '@/lib/useCommand';
-import { compact } from './format';
+import { useOpenInObsidian } from '@/features/vault/obsidian/useOpenInObsidian';
+import { useCommand } from '@/lib/calls/useCommand';
+import { compact } from './spend/format';
 
 /** The folded Weekly Rewind; its notes and sessions load only once it is opened. */
 export function WeeklyRewind(props: { onSession: (id: string) => void }) {

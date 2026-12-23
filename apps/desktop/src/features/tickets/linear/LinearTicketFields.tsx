@@ -1,5 +1,5 @@
-import { FieldRow } from '../FieldRow';
-import type { TicketFieldsProps } from '../ticketFields';
+import { FieldRow } from '../panel/FieldRow';
+import type { TicketFieldsProps } from '../panel/ticketFields';
 import { cycleDates } from './cycleDates';
 import { LinearPriority } from './LinearPriority';
 

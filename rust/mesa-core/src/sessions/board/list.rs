@@ -69,7 +69,7 @@ pub(crate) fn nothing_listed() -> Option<bool> {
 /// that is not JSON, lists none. A list with anything in it, or a run that does not end or start
 /// as node's would, is `false` or `None`.
 fn claude_lists_none() -> Option<bool> {
-    if !crate::shared::which::on_path("claude") {
+    if !crate::shared::programs::which::on_path("claude") {
         return Some(true);
     }
     let ran = crate::shared::process::run("claude", &["agents", "--json", "--all"], 2)?;

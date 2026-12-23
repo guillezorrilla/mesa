@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react';
-import { RetryAlert } from '@/components/RetryAlert';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';

@@ -1,11 +1,11 @@
 import type { NativeResponse, SessionResponses } from '@mesa/core';
 import { MessageSquareQuote } from 'lucide-react';
-import { Muted } from '@/components/Muted';
-import { said } from '@/components/Toast';
+import { said } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useAct } from '@/lib/useAct';
-import type { CommandState } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useAct } from '@/lib/calls/useAct';
+import type { CommandState } from '@/lib/calls/useCommand';
 import { GuardrailDialog } from '../dialogs/GuardrailDialog';
 import { ResponseReviewForm } from './ResponseReviewForm';
 import { ResponseRow } from './ResponseRow';

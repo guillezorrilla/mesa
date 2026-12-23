@@ -8,15 +8,9 @@ use crate::signin::exchange::No;
 use crate::signin::lock::{self, Why};
 use crate::signin::provider::{Kind, Provider};
 
-/// The company, at the start of a sentence.
-fn company(managed: &Managed) -> &str {
-    let name = managed.only("org.name").as_str();
-    name.unwrap_or("Your company")
-}
-
 /// Why nothing starts.
 pub fn locked(why: Why, managed: &Managed) -> String {
-    let who = company(managed);
+    let who = managed.company();
     match why {
         Why::Nobody => format!("{who} asks you to sign in first: run mesa sign-in"),
         Why::Changed => format!("{who} changed how you sign in: run mesa sign-in"),
@@ -42,7 +36,7 @@ pub fn refused(no: &No, provider: &Provider, managed: &Managed) -> Failure {
         Kind::Other => "the sign-in service",
         _ => provider.name(),
     };
-    let who = company(managed);
+    let who = managed.company();
     let code = no.code();
     let why = match (no, code) {
         (No::NoAnswer(_), "offline") => {

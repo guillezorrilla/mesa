@@ -9,7 +9,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { type RefObject, useState } from 'react';
-import { SectionLabel } from '@/components/SectionLabel';
+import { SectionLabel } from '@/components/layout/SectionLabel';
 import { describeUpdate, useUpdate } from '@/features/update/useUpdate';
 import { MoveProjectsDialog } from './move/MoveProjectsDialog';
 import { NewProfileDialog } from './NewProfileDialog';

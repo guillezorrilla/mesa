@@ -21,7 +21,7 @@ fn view_query(call: &Call) -> Result<Query, ExitCode> {
     let json = call.json;
     let text = |name: &str| call.values.value(name);
     let given = text("provider").unwrap_or("jira");
-    let wanted = crate::shared::schema::js_trim(given).to_lowercase();
+    let wanted = crate::shared::formats::schema::js_trim(given).to_lowercase();
     let own: [(&str, &str, &[&str]); 4] = [
         (
             "jira",
@@ -64,14 +64,14 @@ fn view_query(call: &Call) -> Result<Query, ExitCode> {
     match provider {
         "jira" => {
             if let Some(board) = text("board") {
-                let n = crate::shared::js_json::number_of(board);
+                let n = crate::shared::formats::js_json::number_of(board);
                 if !(n.is_finite() && n.fract() == 0.0 && n > 0.0) {
                     return Err(usage_error(
                         json,
                         "--board takes a board id; see mesa tickets boards",
                     ));
                 }
-                query.insert("board".into(), crate::shared::js_json::number(n));
+                query.insert("board".into(), crate::shared::formats::js_json::number(n));
             }
             if let Some(sprint) = text("sprint") {
                 if sprint != "current" && sprint != "next" {
@@ -95,7 +95,7 @@ fn view_query(call: &Call) -> Result<Query, ExitCode> {
             if let Some(label) = text("label") {
                 let labels: Vec<&str> = label
                     .split(',')
-                    .map(crate::shared::schema::js_trim)
+                    .map(crate::shared::formats::schema::js_trim)
                     .filter(|l| !l.is_empty())
                     .collect();
                 if !labels.is_empty() {
@@ -197,7 +197,7 @@ fn order_by(text: &str) -> Option<usize> {
         let rest = &text[i + 5..];
         let gap = rest.len()
             - rest
-                .trim_start_matches(crate::shared::schema::is_js_space)
+                .trim_start_matches(crate::shared::formats::schema::is_js_space)
                 .len();
         let after = i + 5 + gap;
         gap > 0
@@ -211,7 +211,7 @@ fn order_by(text: &str) -> Option<usize> {
 /// `viewJql`: `base` narrowed as the view says, in its order.
 fn view_jql(view: &Value, base: &str) -> String {
     let at = order_by(base);
-    let query = crate::shared::schema::js_trim(at.map_or(base, |a| &base[..a]));
+    let query = crate::shared::formats::schema::js_trim(at.map_or(base, |a| &base[..a]));
     let order = match at {
         Some(a) => &base[a..],
         None if view.get("board").is_some() => "ORDER BY Rank ASC",
@@ -227,7 +227,7 @@ fn view_jql(view: &Value, base: &str) -> String {
     format!(
         "{} {}",
         clauses.join(" AND "),
-        crate::shared::schema::js_trim(order)
+        crate::shared::formats::schema::js_trim(order)
     )
 }
 
@@ -262,7 +262,7 @@ fn jira_read(s: &Sources, view: &Value) -> Got<Value> {
         };
         if picked.is_empty() {
             let name = view.get("boardName").map_or_else(
-                || crate::shared::js_json::number(board).to_string(),
+                || crate::shared::formats::js_json::number(board).to_string(),
                 |n| n.as_str().unwrap_or_default().to_owned(),
             );
             let which = if next { "next" } else { "active" };
@@ -275,7 +275,8 @@ fn jira_read(s: &Sources, view: &Value) -> Got<Value> {
             let ids: Vec<String> = picked
                 .iter()
                 .map(|p| {
-                    crate::shared::js_json::number(p["id"].as_f64().unwrap_or_default()).to_string()
+                    crate::shared::formats::js_json::number(p["id"].as_f64().unwrap_or_default())
+                        .to_string()
                 })
                 .collect();
             let base = if ids.len() == 1 {

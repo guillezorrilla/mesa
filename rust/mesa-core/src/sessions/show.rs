@@ -149,13 +149,13 @@ fn kept_report(call: &Call, child: &str) -> Option<Option<Value>> {
         return Some(None);
     };
     let mut out = json!({"kind": said["kind"]});
-    if crate::shared::js_json::truthy(&said["outcome"]) {
+    if crate::shared::formats::js_json::truthy(&said["outcome"]) {
         out["outcome"] = said["outcome"].clone();
     }
     out["at"] = said["at"].clone();
     out["message"] = json!(said["message"].as_str().unwrap_or_default());
     for key in ["files", "details"] {
-        if crate::shared::js_json::truthy(&said[key]) {
+        if crate::shared::formats::js_json::truthy(&said[key]) {
             out[key] = said[key].clone();
         }
     }
@@ -287,7 +287,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     shown.insert("depth".into(), json!(depth));
     let shown = Value::Object(shown);
-    let text = crate::shared::yaml::stringify(&shown)?;
+    let text = crate::shared::formats::yaml::stringify(&shown)?;
     let (caller, _) = crate::sessions::input::send::caller(call, dir)?;
     let data = if !call.values.given("full") && caller.is_some() {
         let mut agent_view = shown.clone();

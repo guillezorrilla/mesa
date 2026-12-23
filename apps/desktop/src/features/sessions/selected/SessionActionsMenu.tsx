@@ -13,12 +13,12 @@ import {
 import { cn } from '@/lib/utils';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 import type { SessionCommands } from '../useSessionCommands';
-import { MessageBox } from './MessageBox';
-import { QueuedMessagesItem } from './QueuedMessagesItem';
+import { MessageBox } from './prompt/MessageBox';
+import { QueuedMessagesItem } from './prompt/QueuedMessagesItem';
+import type { PromptInsert } from './prompt/usePromptInsert';
+import type { SessionPrompt } from './prompt/useSessionPrompt';
 import { type SessionAction, sessionActions } from './sessionActions';
-import type { PromptInsert } from './usePromptInsert';
 import { useRunCheck } from './useRunCheck';
-import type { SessionPrompt } from './useSessionPrompt';
 
 /**
  * The selected session's Session actions: one list of what can be done with it now, and the

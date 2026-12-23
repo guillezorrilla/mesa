@@ -8,9 +8,9 @@ import {
 } from '@mesa/core/browser';
 import { Clock3, GitBranch } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { SectionLabel } from '@/components/SectionLabel';
+import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Badge } from '@/components/ui/badge';
-import { StateBadge } from '@/features/sessions/StateBadge';
+import { StateBadge } from '@/features/sessions/state/StateBadge';
 import { FromProjectBadge } from './FromProjectBadge';
 
 /** The project's running and queued sessions, a card each, with the quick start under them. */

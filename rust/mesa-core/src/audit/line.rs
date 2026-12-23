@@ -2,11 +2,10 @@
 //! a new optional field keeps the version; a field that changes its meaning or goes raises it.
 
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::audit::who::Who;
 use crate::cli::dispatch::Call;
-use crate::sessions::share::clean::Cleaner;
+use crate::sessions::share::seal::clean::Cleaner;
 
 pub const VERSION: u64 = 1;
 
@@ -38,13 +37,6 @@ pub struct Writer {
     who: Who,
     mac: String,
     cleaner: Cleaner,
-}
-
-pub fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 impl Writer {
@@ -87,7 +79,7 @@ impl Writer {
         put("result", json!(entry.result));
         put("reason", self.clean(json!(entry.reason)));
         put("data", self.clean(Value::Object(entry.data.clone())));
-        crate::shared::js_json::compact(&Value::Object(out))
+        crate::shared::formats::js_json::compact(&Value::Object(out))
     }
 
     /// Every text in `value`, its keys too, without a key, a share link or the home folder.

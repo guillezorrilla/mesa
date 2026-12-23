@@ -1,19 +1,19 @@
 import { DEFAULTS, timeAgo } from '@mesa/core/browser';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { useCommand } from '@/lib/useCommand';
-import { useReadAt } from '@/lib/useReadAt';
+import { Muted } from '@/components/text/Muted';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useReadAt } from '@/lib/time/useReadAt';
 import { cn } from '@/lib/utils';
-import { ElsewhereLink } from './ElsewhereLink';
 import { ManageViewsDialog } from './ManageViewsDialog';
-import { NotConnectedPanel } from './NotConnectedPanel';
-import { SignInBanner } from './SignInBanner';
-import { SwitchTrackerDialog } from './SwitchTrackerDialog';
+import { TicketPanel } from './panel/TicketPanel';
 import { TicketList } from './TicketList';
-import { TicketPanel } from './TicketPanel';
 import { TicketsToolbar } from './TicketsToolbar';
-import { TrackerChoice } from './TrackerChoice';
-import { TRACKERS } from './trackers';
+import { ElsewhereLink } from './tracker/ElsewhereLink';
+import { NotConnectedPanel } from './tracker/NotConnectedPanel';
+import { SignInBanner } from './tracker/SignInBanner';
+import { SwitchTrackerDialog } from './tracker/SwitchTrackerDialog';
+import { TrackerChoice } from './tracker/TrackerChoice';
+import { TRACKERS } from './tracker/trackers';
 import { useKeptPick } from './useKeptPick';
 
 /**

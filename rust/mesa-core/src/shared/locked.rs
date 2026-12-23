@@ -140,7 +140,7 @@ fn queue_remove(call: &Call) -> ExitCode {
     let id = call.arg("id");
     let root = crate::profile::context::path_of(call, "root");
     let file = Path::new(&root).join("phone-queue.json");
-    match crate::phone::queue::remove(&file, id) {
+    match crate::phone::serve::queue::remove(&file, id) {
         Ok(true) => say_data(
             json,
             &json!({"id": id, "removed": true}),

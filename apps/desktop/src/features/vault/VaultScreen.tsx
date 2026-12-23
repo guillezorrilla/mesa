@@ -1,18 +1,18 @@
 import type { BasesWritten, VaultInventory, VaultStatus } from '@mesa/core';
 import { ExternalLink, FolderPlus, Settings2, Table2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { PageHeader } from '@/components/PageHeader';
-import { useToast, warningOf } from '@/components/Toast';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { useToast, warningOf } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/useAct';
-import { CommandScope, useCall, useRun } from '@/lib/useCommand';
-import { useOpenInObsidian } from './useOpenInObsidian';
+import { useAct } from '@/lib/calls/useAct';
+import { CommandScope, useCall, useRun } from '@/lib/calls/useCommand';
+import { VaultBrowser } from './browse/VaultBrowser';
+import { useOpenInObsidian } from './obsidian/useOpenInObsidian';
+import { VaultHealthPanel } from './upkeep/VaultHealthPanel';
+import { VaultTidyPanel } from './upkeep/VaultTidyPanel';
 import { useVaultLook } from './useVaultLook';
-import { VaultBrowser } from './VaultBrowser';
-import { VaultHealthPanel } from './VaultHealthPanel';
 import { VaultEmpty, VaultNotLaidOut, VaultUnlisted } from './VaultState';
-import { VaultTidyPanel } from './VaultTidyPanel';
 
 /** The listed vault's browser and Bases action share the existing remount boundary. */
 function VaultContent(props: {

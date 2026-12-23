@@ -9,14 +9,14 @@ import {
   Map as MapIcon,
 } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ResizeHandle } from '@/components/ResizeHandle';
+import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { Button } from '@/components/ui/button';
-import { usePendingRuns } from '@/features/automations/usePendingRuns';
+import { usePendingRuns } from '@/features/automations/runs/usePendingRuns';
 import { projectSessions, useBotsContext } from '@/features/bots/useBots';
 import { CloudLogsSection } from '@/features/logs/cloud/views/CloudLogsSection';
-import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
-import { ProjectsSection } from '@/features/projects/ProjectsSection';
-import { ReviewsSection } from '@/features/prs/ReviewsSection';
+import type { ProjectAddRequest } from '@/features/projects/add/AddProjectMenu';
+import { ProjectsSection } from '@/features/projects/sidebar/ProjectsSection';
+import { ReviewsSection } from '@/features/prs/list/ReviewsSection';
 import { liveReviews } from '@/features/prs/reviewSessions';
 import { useSharedPrs } from '@/features/prs/usePrs';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
@@ -26,10 +26,10 @@ import { useUnfoldOnNewSession } from '@/features/sessions/sidebar/useUnfoldOnNe
 import type { SessionLocation } from '@/features/sessions/start/useStartSession';
 import { SIDEBAR_TAB_ICONS } from '@/features/sidebar/sidebarTabIcons';
 import type { SidebarTabsSettings } from '@/features/sidebar/useSidebarTabs';
-import type { PrRef } from '@/lib/client/prs';
-import { useKeptWidth } from '@/lib/useKeptWidth';
+import type { PrRef } from '@/lib/client/projects/prs';
 import { cn } from '@/lib/utils';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import { useKeptWidth } from '@/lib/window/useKeptWidth';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { SessionsTab } from './SessionsTab';
 import { SidebarNavButton } from './SidebarNavButton';
 import { SidebarTabs } from './SidebarTabs';

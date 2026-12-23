@@ -1,7 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { useEffect } from 'react';
-import { useCall } from '@/lib/useCommand';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import { useCall } from '@/lib/calls/useCommand';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /** Opened again this often while it stays on screen. */
 const AGAIN_MS = 3_600_000;

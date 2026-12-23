@@ -1,8 +1,8 @@
 import { type RefObject, useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useBotsContext } from '@/features/bots/useBots';
-import { useCall } from '@/lib/useCommand';
-import { useMenuKeys } from '../chat/useMenuKeys';
+import { useCall } from '@/lib/calls/useCommand';
+import { useMenuKeys } from '../chat/composer/useMenuKeys';
 import { complete, mentionQuery } from './mentions';
 
 /** Where the files a message can name are: the session's project, in its own checkout. */

@@ -4,8 +4,8 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::bots::avatar;
-use crate::bots::create::New;
+use crate::bots::record::avatar;
+use crate::bots::record::create::New;
 use crate::bots::suggest::{gather, idea, store};
 use crate::bots::templates::command::{finish, shown};
 use crate::bots::templates::{catalog, needs::Needs};
@@ -83,7 +83,10 @@ fn suggest(call: &Call) -> Result<ExitCode, Failure> {
     if call.values.given("dry-run") {
         data["suggestions"] = json!(waiting(call, &config, &templates, project)?);
         let cost = match data["estimatedCostUsd"].as_f64() {
-            Some(usd) => format!("about {}", crate::shared::js_json::usd(usd, Some(2))),
+            Some(usd) => format!(
+                "about {}",
+                crate::shared::formats::js_json::usd(usd, Some(2))
+            ),
             None => "an unknown amount".to_owned(),
         };
         let text = format!(
@@ -223,7 +226,7 @@ fn waiting(
             });
             let text = |key: &str| record.as_ref()?.get(key)?.as_str().map(str::to_owned);
             let title = text("name").or_else(|| text("goal"));
-            let title = title.and_then(|t| crate::shared::untrusted::short(&t, 80));
+            let title = title.and_then(|t| crate::shared::text::untrusted::short(&t, 80));
             json!({"id": id, "title": title.unwrap_or_else(|| "a removed session".to_owned())})
         };
         let ids = own["sessions"].as_array().into_iter().flatten();

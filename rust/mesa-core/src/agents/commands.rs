@@ -184,7 +184,7 @@ fn init_commands(lines: &[&str], catalog: &[Value]) -> Option<Vec<Value>> {
         };
         if entry
             .get("sent")
-            .is_some_and(crate::shared::js_json::truthy)
+            .is_some_and(crate::shared::formats::js_json::truthy)
         {
             continue;
         }
@@ -311,7 +311,7 @@ fn command(name: String, description: String, hint: Option<String>, source: &str
 /// `text`: a trimmed string, else empty.
 fn text(v: &Value) -> String {
     v.as_str()
-        .map(|s| crate::shared::schema::js_trim(s).to_owned())
+        .map(|s| crate::shared::formats::schema::js_trim(s).to_owned())
         .unwrap_or_default()
 }
 
@@ -320,21 +320,21 @@ fn text(v: &Value) -> String {
 fn describe(file: &str) -> Option<(String, Option<String>, Value)> {
     let bytes = std::fs::read(file).ok()?;
     let content = String::from_utf8_lossy(&bytes);
-    let (frontmatter, body) = match crate::vault::list::fences(&content) {
+    let (frontmatter, body) = match crate::vault::reading::list::fences(&content) {
         None => (json!({}), &content[..]),
-        Some((yaml, body)) => match crate::shared::yaml::caught(yaml) {
+        Some((yaml, body)) => match crate::shared::formats::yaml::caught(yaml) {
             Ok(Value::Null) => (json!({}), body),
-            Ok(value) => (crate::shared::js_json::as_js(&value), body),
+            Ok(value) => (crate::shared::formats::js_json::as_js(&value), body),
             _ => return None,
         },
     };
     let first = body
         .split('\n')
-        .find(|l| !crate::shared::schema::js_trim(l).is_empty() && !l.starts_with('#'))
+        .find(|l| !crate::shared::formats::schema::js_trim(l).is_empty() && !l.starts_with('#'))
         .unwrap_or_default();
     let mut description = text(&frontmatter["description"]);
     if description.is_empty() {
-        description = crate::shared::schema::js_trim(first).to_owned();
+        description = crate::shared::formats::schema::js_trim(first).to_owned();
     }
     let hint = Some(text(&frontmatter["argument-hint"])).filter(|h| !h.is_empty());
     Some((description, hint, frontmatter))

@@ -1,8 +1,8 @@
 import type { CloudView } from '@mesa/core';
-import { useToast } from '@/components/Toast';
-import type { CloudFilters } from '@/lib/client/logs';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useCall, useCommand, useRun } from '@/lib/useCommand';
+import { useToast } from '@/components/status/Toast';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 
 /**
  * The Logs tab's side of the profile config (CONTEXT.md, Cloud Logs), the one place its components

@@ -30,7 +30,7 @@ pub fn parse(v: &str) -> Option<Version> {
     if v.len() > 256 {
         return None;
     }
-    let v = v.trim_matches(crate::shared::schema::is_js_space);
+    let v = v.trim_matches(crate::shared::formats::schema::is_js_space);
     let v = v.strip_prefix('v').unwrap_or(v);
     let (v, build) = match v.split_once('+') {
         Some((v, build)) => (v, Some(build)),

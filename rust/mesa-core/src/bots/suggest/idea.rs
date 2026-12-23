@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use crate::bots::templates::catalog;
 use crate::cli::output::Failure;
-use crate::shared::schema::*;
-use crate::shared::yaml_list::parsed;
+use crate::shared::formats::schema::*;
+use crate::shared::formats::yaml_list::parsed;
 
 /// The most suggestions one run gives.
 const MOST: usize = 5;
@@ -52,7 +52,7 @@ pub(super) fn read(
 }
 
 fn held(given: &Value, sessions: &[Value], templates: &[Value]) -> Option<Value> {
-    let given = crate::bots::bot_file::texts(given, &crate::shared::untrusted::typeable);
+    let given = crate::bots::bot_file::texts(given, &crate::shared::text::untrusted::typeable);
     let mut idea = parsed(&Strip(said()), &given, "a suggestion").ok()?;
     let named = idea["sessions"].as_array()?.clone();
     let own: Vec<&Value> = sessions
@@ -109,7 +109,7 @@ pub(super) fn as_template(idea: &Value, templates: &[Value]) -> Result<Value, Fa
             json!({"goals": [{}], "rules": [rule], "needs": needs})
         }
     };
-    let id = crate::shared::slug::word_slug(text("name"), crate::bots::store::NAME_CHARS - 3);
+    let id = crate::shared::text::slug::word_slug(text("name"), crate::bots::store::NAME_CHARS - 3);
     made["id"] = json!(id.unwrap_or_default());
     made["group"] = json!("From my sessions");
     made["name"] = idea["name"].clone();

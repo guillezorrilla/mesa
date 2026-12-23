@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { cn } from '@/lib/utils';
 
 /** One line of what is in a share, sent or received, and the control that changes it. */

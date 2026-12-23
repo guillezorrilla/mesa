@@ -1,15 +1,15 @@
 import type { Config, SkillInventoryRow, WorkspaceFile } from '@mesa/core';
 import { ArrowLeft, Eye, Pencil, Save } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
-import { MarkdownView } from '@/components/MarkdownView';
-import { Muted } from '@/components/Muted';
-import { warningOf } from '@/components/Toast';
+import { warningOf } from '@/components/status/Toast';
+import { MarkdownView } from '@/components/text/MarkdownView';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { FileEditor } from '@/features/files/FileEditor';
+import { FileEditor } from '@/features/files/editor/FileEditor';
 import { useUnloadGuard } from '@/features/files/useUnloadGuard';
 import { PROSE } from '@/features/vault/NoteMarkdown';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { SkillChips, SkillMark } from './SkillCard';
 

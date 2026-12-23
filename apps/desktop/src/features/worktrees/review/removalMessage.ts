@@ -1,6 +1,6 @@
 import type { StaleWorktree } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
-import { type Message, said, warningOf } from '@/components/Toast';
+import { type Message, said, warningOf } from '@/components/status/Toast';
 import { removedText } from '../finished/totals';
 import type { Removal } from './removeFinished';
 

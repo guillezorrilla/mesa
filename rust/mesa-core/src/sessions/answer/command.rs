@@ -86,12 +86,12 @@ impl Parts {
         }
         let recorded_answer = match (&self.kept, option_id) {
             (Some((short, _)), None) => short.clone(),
-            _ => crate::shared::redact::text(given, &self.secrets),
+            _ => crate::shared::text::redact::text(given, &self.secrets),
         };
         let outputs = json!({
             "prompt": key,
             "kind": kind,
-            "summary": crate::shared::redact::text(summary, &self.secrets),
+            "summary": crate::shared::text::redact::text(summary, &self.secrets),
             "answer": recorded_answer,
         });
         let action = crate::receipts::write::Action {
@@ -237,10 +237,10 @@ pub(crate) fn given(
 ) -> Option<Result<(Value, String), ExitCode>> {
     let json = call.json;
     let asked = call.values.value("prompt");
-    let typed = text.map(crate::shared::untrusted::typeable);
+    let typed = text.map(crate::shared::text::untrusted::typeable);
     if typed
         .as_deref()
-        .is_some_and(|t| crate::shared::schema::js_trim(t).is_empty())
+        .is_some_and(|t| crate::shared::formats::schema::js_trim(t).is_empty())
     {
         return Some(Err(usage_error(
             json,

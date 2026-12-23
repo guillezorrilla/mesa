@@ -1,5 +1,6 @@
 import { CircleCheck } from 'lucide-react';
-import { Muted } from '@/components/Muted';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -116,11 +117,7 @@ export function NameStep({ setup }: { setup: BucketSetupState }) {
         </div>
       )}
       {!start && <MoreOptions setup={setup} />}
-      {refusal && !refusal.field && (
-        <p role="alert" className="text-xs text-destructive">
-          {refusal.message}
-        </p>
-      )}
+      {refusal && !refusal.field && <ErrorLine className="text-xs">{refusal.message}</ErrorLine>}
       <StepFoot
         onBack={start ? undefined : () => setup.go('which')}
         next="Continue"

@@ -1,7 +1,7 @@
 import { Trash2 } from 'lucide-react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 
 /** Confirms clearing the whole notification center, then clears it in one call. */
 export function ClearNotificationsDialog(props: {

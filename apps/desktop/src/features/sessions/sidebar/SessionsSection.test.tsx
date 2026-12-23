@@ -3,7 +3,7 @@ import type { CrewReport, TreeRow } from '@mesa/core';
 import { act } from 'react';
 import { expect, test } from 'vitest';
 import { click, fakeBridge, managedRow, PROJECTS, renderWithMesa } from '@/lib/testing';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { UnreadContext } from '../useUnread';
 import { SessionsSection } from './SessionsSection';
 import { sidebarGroups, sidebarOrder } from './sidebarGroups';

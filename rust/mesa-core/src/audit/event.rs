@@ -155,7 +155,7 @@ fn append(file: &Path, event: &Value) -> Option<()> {
         .mode(0o600)
         .open(file)
         .ok()?;
-    let line = format!("{}\n", crate::shared::js_json::compact(event));
+    let line = format!("{}\n", crate::shared::formats::js_json::compact(event));
     out.write_all(line.as_bytes()).ok()
 }
 
@@ -169,7 +169,7 @@ fn said(file: &Path, event: &Map<String, Value>, now: i64) -> bool {
         keys.iter().all(|key| other.get(*key) == event.get(*key))
             && other["at"]
                 .as_str()
-                .and_then(crate::shared::schema::iso_ms)
+                .and_then(crate::shared::formats::schema::iso_ms)
                 .is_some_and(|at| (0..SAME_MS).contains(&(now - at)))
     };
     let last = || {
@@ -198,7 +198,7 @@ fn halve(file: &Path, now: i64) -> Option<()> {
     let mut next = kept.join("\n");
     next.push_str(&format!(
         "\n{}\n",
-        crate::shared::js_json::compact(&dropped)
+        crate::shared::formats::js_json::compact(&dropped)
     ));
     crate::shared::state::write_atomic(file, next.as_bytes(), 0o600)
 }
@@ -223,7 +223,7 @@ pub(super) fn entry(event: &Value) -> Option<Entry> {
     Some(Entry {
         id: text("id").filter(|id| crate::receipts::store::ulid(id))?,
         kind: "event",
-        at: text("at").filter(|at| crate::shared::schema::iso_ms(at).is_some())?,
+        at: text("at").filter(|at| crate::shared::formats::schema::iso_ms(at).is_some())?,
         project: text("project"),
         action: text("action").filter(|a| ACTIONS.contains(&a.as_str()))?,
         target: text("target"),
@@ -241,4 +241,9 @@ pub(super) fn own(action: &'static str, reason: Option<&str>, data: Value) -> Op
         json!({"id": crate::receipts::write::ulid(now)?, "at": crate::shared::state::iso(now),
         "action": action, "result": "ok", "reason": reason, "data": data}),
     )
+}
+
+/// `own` with nothing more to say, as an entry.
+pub(super) fn own_entry(action: &'static str, reason: Option<&str>) -> Option<Entry> {
+    entry(&own(action, reason, json!({}))?)
 }

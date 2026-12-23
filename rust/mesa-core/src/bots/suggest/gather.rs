@@ -10,8 +10,8 @@ use crate::cli::output::Failure;
 use crate::git::recipes::data_fence;
 use crate::sessions::record::store::{GENERAL_PROJECT, readable};
 use crate::sessions::run::skill::{PIPELINE, SUGGEST_MODEL};
-use crate::shared::schema::iso_ms;
-use crate::shared::untrusted::short;
+use crate::shared::formats::schema::iso_ms;
+use crate::shared::text::untrusted::short;
 
 /// How much of a goal the run reads.
 const GOAL_CHARS: usize = 300;

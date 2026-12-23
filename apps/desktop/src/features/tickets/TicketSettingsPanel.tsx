@@ -4,8 +4,8 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { PromptField } from '@/features/prompts/PromptField';
-import { TrackerIcon } from './TrackerIcon';
-import { TRACKERS } from './trackers';
+import { TrackerIcon } from './tracker/TrackerIcon';
+import { TRACKERS } from './tracker/trackers';
 import { useTicketSettings } from './useTicketSettings';
 
 /**

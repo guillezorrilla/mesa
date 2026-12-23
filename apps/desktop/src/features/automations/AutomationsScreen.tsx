@@ -1,11 +1,11 @@
-import { Muted } from '@/components/Muted';
-import { PageHeader } from '@/components/PageHeader';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
-import { useSessionEvents } from '@/lib/useSessionEvents';
-import { AutomationRulesPanel } from './AutomationRulesPanel';
-import { AutomationRunsPanel } from './AutomationRunsPanel';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { AutomationRulesPanel } from './rules/AutomationRulesPanel';
+import { AutomationRunsPanel } from './runs/AutomationRunsPanel';
 import { useAutomations } from './useAutomations';
 
 /** Profile rules, explicit installation, approvals and run history. */

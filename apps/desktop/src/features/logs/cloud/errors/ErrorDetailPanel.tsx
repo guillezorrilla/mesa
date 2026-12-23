@@ -11,19 +11,19 @@ import {
   startedAfter,
 } from '@mesa/core/browser';
 import { ExternalLink, MessageSquareText, Rocket, Wrench } from 'lucide-react';
-import { CountPill } from '@/components/CountPill';
-import { ExternalLink as Link } from '@/components/ExternalLink';
-import { Sparkline } from '@/components/Sparkline';
+import { ExternalLink as Link } from '@/components/controls/ExternalLink';
+import { CountPill } from '@/components/figures/CountPill';
+import { Sparkline } from '@/components/figures/Sparkline';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import type { CloudFilters } from '@/lib/client/logs';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 import { CopyButton } from '../../shared/CopyButton';
 import { dayTime } from '../../shared/logLines';
 import { ServiceDot } from '../../shared/ServiceDot';
-import { DeployMarkers } from '../DeployMarkers';
+import { DeployMarkers } from '../deploys/DeployMarkers';
+import { MessagePanel } from '../entries/MessagePanel';
+import { useCloudCopy } from '../entries/useCloudCopy';
 import { fieldClause } from '../explorer/explorerQuery';
-import { MessagePanel } from '../MessagePanel';
-import { useCloudCopy } from '../useCloudCopy';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { ErrorBadge } from './ErrorBadge';
 import { ErrorOccurrencesPanel } from './ErrorOccurrencesPanel';

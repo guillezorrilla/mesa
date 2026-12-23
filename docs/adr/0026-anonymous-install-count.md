@@ -18,7 +18,7 @@ The owner could not tell how many people use Mesa. GitHub's release download cou
 
 ## Evidence
 
-- `apps/broker/src/broker.test.ts`: a ping keeps the install and each version by UTC day, running the migration and the store's SQL on SQLite; malformed pings keep nothing; an erase removes only that install; both routes answer 429 past the limit and 503 without D1; an uppercase ID is kept lowercase; a store failure is 500; the privacy page names what is kept and the off switch.
+- `apps/broker/src/installs/installs.test.ts`: a ping keeps the install and each version by UTC day, running the migration and the store's SQL on SQLite; malformed pings keep nothing; an erase removes only that install; both routes answer 429 past the limit and 503 without D1; an uppercase ID is kept lowercase; a store failure is 500; the privacy page names what is kept and the off switch.
 - `rust/mesa-cli/tests/app_installs.rs`: the exact requests Mesa sends, once a day and on an erase, and what sends nothing. The Rust port (#1277, in 1.0.0) dropped the sender and the erase; #1517 restored both.
 
 ## Consequences

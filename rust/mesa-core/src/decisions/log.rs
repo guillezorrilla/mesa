@@ -73,9 +73,9 @@ impl Entry {
             if let Some(v) = self.fields.get(*key) {
                 let v = match v {
                     Value::Object(m) => {
-                        Value::Object(crate::shared::js_json::object_order(m.clone()))
+                        Value::Object(crate::shared::formats::js_json::object_order(m.clone()))
                     }
-                    other => crate::shared::js_json::normalize(other),
+                    other => crate::shared::formats::js_json::normalize(other),
                 };
                 out.insert((*key).into(), v);
             }
@@ -112,7 +112,7 @@ pub fn append(dir: &Path, entry: Map<String, Value>) {
     line.extend(entry);
     let text = format!(
         "{}\n",
-        crate::shared::js_json::compact(&Value::Object(line))
+        crate::shared::formats::js_json::compact(&Value::Object(line))
     );
     let _ = std::fs::DirBuilder::new()
         .recursive(true)
@@ -173,17 +173,19 @@ pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::cli::o
             };
             let texts = fields
                 .iter()
-                .filter_map(|(k, v)| Some((k.clone(), crate::shared::js_json::text_of(v)?)))
+                .filter_map(|(k, v)| {
+                    Some((k.clone(), crate::shared::formats::js_json::text_of(v)?))
+                })
                 .collect();
             let entry = Entry { fields, texts };
             let field = |name: &str| entry.text(name);
             if filter.since.is_none_or(|from| entry.at() >= from)
-                && filter
-                    .session
-                    .is_none_or(|s| field("session") == Some(&crate::shared::js_json::hold(s)))
-                && filter
-                    .project
-                    .is_none_or(|p| field("project") == Some(&crate::shared::js_json::hold(p)))
+                && filter.session.is_none_or(|s| {
+                    field("session") == Some(&crate::shared::formats::js_json::hold(s))
+                })
+                && filter.project.is_none_or(|p| {
+                    field("project") == Some(&crate::shared::formats::js_json::hold(p))
+                })
             {
                 entries.push(entry);
             }
@@ -224,9 +226,11 @@ pub fn answer(call: &crate::cli::dispatch::Call) -> Option<std::process::ExitCod
     let days = match call.values.value("days") {
         None => 7.0,
         // whole_number: trimmed digits, which parse.
-        Some(d) if crate::cli::checks::whole_number(d) => crate::shared::schema::js_trim(d)
-            .parse::<f64>()
-            .unwrap_or_default(),
+        Some(d) if crate::cli::checks::whole_number(d) => {
+            crate::shared::formats::schema::js_trim(d)
+                .parse::<f64>()
+                .unwrap_or_default()
+        }
         Some(d) => {
             let message = format!("--days must be a whole number, not {d}");
             return Some(crate::cli::output::usage_error(json, &message));
@@ -255,7 +259,7 @@ pub fn answer(call: &crate::cli::dispatch::Call) -> Option<std::process::ExitCod
         .iter()
         .map(|e| {
             // A time that does not read as one is shown as written.
-            let at = crate::shared::schema::iso_ms(e.at())
+            let at = crate::shared::formats::schema::iso_ms(e.at())
                 .and_then(crate::receipts::write::note_time)
                 .map_or_else(|| e.at().to_owned(), |t| t.replace('T', " "));
             let t = |k: &str| e.text(k).unwrap_or_default().to_owned();
@@ -343,8 +347,8 @@ const MARKED: [&str; 7] = ["id", "at", "session", "project", "status", "moment",
 /// `parse`: the entry with the keys EntrySchema keeps, every value held as js_json::parse_js
 /// holds it; none for a line core skips.
 fn parse(line: &str) -> Option<Map<String, Value>> {
-    let value = crate::shared::js_json::parse_js(line)?;
-    let all = crate::shared::js_json::entries(&value)?;
+    let value = crate::shared::formats::js_json::parse_js(line)?;
+    let all = crate::shared::formats::js_json::entries(&value)?;
     if !valid(all) {
         return None;
     }
@@ -363,9 +367,9 @@ fn parse(line: &str) -> Option<Map<String, Value>> {
 
 /// EntrySchema: DecisionSchema, OpenedSchema or MarkedSchema; unknown keys are left aside.
 fn valid(f: &Map<String, Value>) -> bool {
-    let string = |v: &Value| crate::shared::js_json::units(v).is_some();
+    let string = |v: &Value| crate::shared::formats::js_json::units(v).is_some();
     // z.number(): a finite number, -0 too.
-    let number = |v: &Value| crate::shared::js_json::num(v).is_some_and(f64::is_finite);
+    let number = |v: &Value| crate::shared::formats::js_json::num(v).is_some_and(f64::is_finite);
     let text = |k: &str| f.get(k).is_some_and(string);
     let nullable = |k: &str| f.get(k).is_some_and(|v| string(v) || v.is_null());
     let optional = |k: &str, ok: &dyn Fn(&Value) -> bool| f.get(k).is_none_or(ok);
@@ -377,7 +381,7 @@ fn valid(f: &Map<String, Value>) -> bool {
     let at = f
         .get("at")
         .and_then(Value::as_str)
-        .is_some_and(crate::shared::schema::iso_datetime);
+        .is_some_and(crate::shared::formats::schema::iso_datetime);
     if !text("id") || !at || !nullable("project") {
         return false;
     }
@@ -400,7 +404,8 @@ fn valid(f: &Map<String, Value>) -> bool {
                 && f.get("changed").is_some_and(Value::is_boolean)
                 && optional("margin", &number)
                 && optional("probabilities", &|p| {
-                    crate::shared::js_json::entries(p).is_some_and(|m| m.values().all(number))
+                    crate::shared::formats::js_json::entries(p)
+                        .is_some_and(|m| m.values().all(number))
                 })
                 && optional("latencyMs", &number)
                 && optional("note", &string)
@@ -453,7 +458,7 @@ mod tests {
             match read(Path::new(&dir), &filter) {
                 None => unsure += 1,
                 Some(entries) => {
-                    let got = crate::shared::js_json::compact(&canon(&Value::Array(
+                    let got = crate::shared::formats::js_json::compact(&canon(&Value::Array(
                         entries
                             .into_iter()
                             .map(|e| Value::Object(e.fields))
@@ -495,7 +500,7 @@ mod tests {
         assert!(parse("{nope").is_none());
         let lone = r#"{"id":"a","at":"2026-12-01T10:00:00.000Z","session":"s","project":null,"status":"opened","note":"n\ud800"}"#;
         assert_eq!(
-            crate::shared::js_json::compact(&parse(lone).unwrap()["note"]),
+            crate::shared::formats::js_json::compact(&parse(lone).unwrap()["note"]),
             r#""n\ud800""#
         );
         assert!(month("2026-12.jsonl") && !month("2026-1.jsonl"));

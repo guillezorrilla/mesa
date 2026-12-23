@@ -1,4 +1,5 @@
 import { AGENT_LABELS, type Agent } from '@mesa/core/browser';
+import { listed } from '@/lib/text/listed';
 import type { Company } from './company';
 
 /** The rows a person is most likely to look for, in the words of their setting. */
@@ -43,8 +44,7 @@ function spelled(key: string) {
 
 export const managedName = (key: string) => NAMES[key] ?? spelled(key);
 
-const list = (items: readonly unknown[]) =>
-  new Intl.ListFormat('en', { type: 'conjunction' }).format(items.map(String));
+const list = (items: readonly unknown[]) => listed.format(items.map(String));
 
 /** The value of `key` in words; of an address or a key, only whose it is or that it is there. */
 export function managedValue(company: Company, key: string): string {

@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::draft::{self, Draft, EVERYONE, Secrets};
+use super::draft::{Draft, EVERYONE, Secrets};
 use super::parts::Part;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::managed::{Managed, mobileconfig};
+use crate::shared::state::new_uuid;
 
 /// The first picked part that has no answers yet, or why there is nothing to hand over.
 fn unfinished(call: &Call, draft: &Draft) -> Option<Failure> {
@@ -57,14 +58,15 @@ pub(super) fn untested(managed: &Managed) -> Vec<String> {
     if let Some(provider) = crate::signin::untested(managed) {
         said.push(format!("Signing in at {provider}"));
     }
-    if crate::audit::sink::untested(managed) {
+    if crate::audit::sending::sink::untested(managed) {
         said.push("Sending the record to a server or a bucket".into());
     }
     if managed.sets("broker.url") {
         said.push("A server of your own at Cloudflare".into());
     }
     let link = managed.only("library.invitation").as_str();
-    let library = link.and_then(|link| crate::library::invitation::Invitation::read(link).ok());
+    let library =
+        link.and_then(|link| crate::library::setup::invitation::Invitation::read(link).ok());
     if library.is_some_and(|i| {
         crate::library::host::Host::of(&i.url) == crate::library::host::Host::Bitbucket
     }) {
@@ -91,7 +93,7 @@ pub(super) fn file_name(draft: &Draft) -> String {
 pub(super) fn write(call: &Call, draft: &mut Draft) -> Result<(Value, String), Failure> {
     let managed = whole(call, draft)?;
     let settings = draft.tree(call, &draft.parts, Secrets::Real)?;
-    let (outer, inner) = (draft::new_id()?, draft::new_id()?);
+    let (outer, inner) = (new_uuid()?, new_uuid()?);
     let title = title(draft);
     let label = mobileconfig::Label {
         name: &title,

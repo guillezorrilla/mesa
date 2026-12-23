@@ -1,8 +1,8 @@
 import type { ShareStore, ShareStoreTest } from '@mesa/core';
 import { type ReactNode, useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useCall } from '@/lib/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 import { BucketChecks } from './BucketChecks';
 import type { Start } from './setup/useBucketSetup';
 

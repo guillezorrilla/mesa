@@ -258,6 +258,14 @@ impl Live {
         serde_json::from_str(&out).unwrap_or_else(|_| panic!("mesa {args:?}\n{out}\n{err}"))
     }
 
+    /// Doctor's check `name`, of `mesa <args> doctor`.
+    pub fn check(&self, args: &[&str], name: &str) -> Option<Value> {
+        let said = self.said(&[args, &["doctor", "--json"]].concat(), "", &[]);
+        let checks = said["data"]["checks"].as_array();
+        let checks = checks.unwrap_or_else(|| panic!("{said}"));
+        checks.iter().find(|c| c["name"] == name).cloned()
+    }
+
     /// A fake tool on the case's PATH (and MESA_TEST_BIN), replacing the refusing one.
     pub fn tool(&self, name: &str, body: &str) {
         let path = self.bin.join(name);
@@ -339,7 +347,6 @@ impl Live {
         window
     }
 
-    /// A git command in `dir`, as the template's projects were made.
     /// A curl that reaches this Mac alone, and a Keychain of files, `keychain/<service>.<account>`.
     pub fn local_network(&self) {
         self.tool(
@@ -352,8 +359,27 @@ impl Live {
         );
     }
 
+    /// A git command in `dir`, as the template's projects were made.
     pub fn git(&self, dir: &Path, args: &[&str]) {
         git(&self.home, dir, args);
+    }
+}
+
+/// The message of a refusal.
+#[allow(dead_code)]
+pub fn message(said: &Value) -> &str {
+    said["error"]["message"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{said}"))
+}
+
+/// Waits for `done`, up to 20 seconds.
+#[allow(dead_code)]
+pub fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let started = Instant::now();
+    while !done() {
+        assert!(started.elapsed().as_secs() < 20, "no {what}");
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 

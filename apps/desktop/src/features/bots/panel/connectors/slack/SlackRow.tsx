@@ -2,7 +2,7 @@ import type { SlackStatus } from '@mesa/core';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { useChange } from '@/lib/useChange';
+import { useChange } from '@/lib/calls/useChange';
 import { ConnectorRow, UnconnectedRow } from '../ConnectorRow';
 import { Connected, Warned } from '../ConnectorStatus';
 import { peopleWords } from '../placeWords';

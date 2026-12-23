@@ -37,7 +37,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let Some(found) = crate::sessions::record::store::get(Path::new(&dir), id) else {
         return unread();
     };
-    if let Err(failure) = crate::agents::claude_background::ensure_view(call, &found) {
+    if let Err(failure) = crate::agents::claude::background::ensure_view(call, &found) {
         return Some(failure.answer(json));
     }
     let config = match crate::profile::config::loaded(call) {
@@ -147,7 +147,7 @@ fn wezterm_tab(script: &str) -> Result<bool, String> {
     else {
         return Ok(false);
     };
-    let Some(Some(Value::Array(panes))) = crate::shared::js_json::parse(&listed) else {
+    let Some(Some(Value::Array(panes))) = crate::shared::formats::js_json::parse(&listed) else {
         return unread();
     };
     // Number.isInteger(window_id), on an object.
@@ -155,11 +155,11 @@ fn wezterm_tab(script: &str) -> Result<bool, String> {
         let id = item.as_object()?.get("window_id")?;
         let x = id
             .as_number()
-            .map(|_| crate::shared::js_json::number_value(id))?;
+            .map(|_| crate::shared::formats::js_json::number_value(id))?;
         (x.is_finite() && x.fract() == 0.0).then_some(x)
     };
     let active = |item: &&Value| {
-        crate::shared::js_json::truthy(item.get("is_active").unwrap_or(&Value::Null))
+        crate::shared::formats::js_json::truthy(item.get("is_active").unwrap_or(&Value::Null))
     };
     let Some((_, x)) = panes
         .iter()
@@ -169,7 +169,7 @@ fn wezterm_tab(script: &str) -> Result<bool, String> {
     else {
         return Ok(false);
     };
-    let id = crate::shared::js_json::number_text(x);
+    let id = crate::shared::formats::js_json::number_text(x);
     let spawn = ["cli", "spawn", "--window-id", &id, "--", script];
     match crate::shared::process::exec(WEZTERM_CLI, &spawn, LAUNCH_SECONDS, None) {
         Some(Ok(_)) => Ok(true),

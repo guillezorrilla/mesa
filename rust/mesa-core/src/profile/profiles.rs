@@ -27,7 +27,9 @@ fn app_profile(json: bool, app_file: &Path) -> Result<Option<String>, ExitCode> 
         return Ok(None);
     }
     let text = crate::shared::state::read_text(app_file).map_err(|f| f.answer(json))?;
-    Ok(Some(crate::shared::schema::js_trim(&text).to_string()))
+    Ok(Some(
+        crate::shared::formats::schema::js_trim(&text).to_string(),
+    ))
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -179,7 +181,7 @@ fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
         let question = format!(
             "Remove profile {name}? This stops its sessions' server, forgets its projects and keys, {vault}."
         );
-        if !crate::decisions::guardrail_gate::confirm(&question) {
+        if !crate::decisions::guardrail::gate::confirm(&question) {
             return Err(usage_error(json, "nothing was removed"));
         }
     }
@@ -236,7 +238,7 @@ fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
             delete_secrets(name)
                 .map_err(|message| crate::shared::keychain::failed(json, &message))?;
             // A company library's versions are read-only folders, which the next line cannot empty.
-            let _ = crate::library::place::remove(&Path::new(&root).join("library"));
+            let _ = crate::library::versions::folder::remove(&Path::new(&root).join("library"));
             let _ = std::fs::remove_dir_all(root);
             let deleted = vault
                 .as_str()
@@ -321,10 +323,16 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
         )
         .chain([
             (shares.clone(), crate::sessions::share::kept::ACCOUNT),
-            (shares, crate::sessions::share::bucket_keys::ACCOUNT),
+            (shares, crate::sessions::share::bucket::keys::ACCOUNT),
         ])
         .chain(crate::company::ACCOUNTS.map(|account| (crate::company::service(name), account)))
         .collect()
+}
+
+/// Whether this Mac has the profile `name`, beside the one at `root`.
+pub(crate) fn beside(root: &Path, name: &str) -> bool {
+    let all = root.parent();
+    all.is_some_and(|all| all.join(name).join("config.yaml").exists())
 }
 
 /// Every profile and the vault its config names; one whose config does not read has none here.
@@ -385,7 +393,8 @@ fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
             crate::shared::keychain::answered(crate::profile::keyed::read_key(from, provider))?
         {
             let added = added.unwrap_or_else(|| json!(crate::shared::state::now_iso()));
-            let text = crate::shared::js_json::compact(&json!({"key": key, "addedAt": added}));
+            let text =
+                crate::shared::formats::js_json::compact(&json!({"key": key, "addedAt": added}));
             crate::shared::keychain::answered(crate::shared::keychain::set(
                 &crate::profile::keyed::keys_service(to),
                 provider,

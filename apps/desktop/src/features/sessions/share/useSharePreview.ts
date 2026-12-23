@@ -1,7 +1,7 @@
 import type { SharePreview } from '@mesa/core';
 import { useEffect, useState } from 'react';
-import type { ShareChoice } from '@/lib/client/share';
-import { type CommandError, useCall } from '@/lib/useCommand';
+import { type CommandError, useCall } from '@/lib/calls/useCommand';
+import type { ShareChoice } from '@/lib/client/sessions/share';
 
 /** The preview a refused share carries, when a yes is all it lacks. */
 export function previewOf(error: CommandError): SharePreview | undefined {

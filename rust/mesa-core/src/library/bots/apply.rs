@@ -3,9 +3,9 @@
 use serde_json::{Value, json};
 
 use crate::automations::rules;
-use crate::bots::bot_file;
 use crate::bots::note::{self, Change as NoteChange};
-use crate::bots::{note_text, set, store, transfer};
+use crate::bots::record::set;
+use crate::bots::{bot_file, store, transfer};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::bots::goals;
@@ -134,18 +134,18 @@ fn lessons(
         said: &format!("Took the library's lessons for bot {name}"),
     };
     let at = |body: &str, lesson: &str| {
-        let is = |line: &&str| note_text::fact(line) == lesson;
-        note_text::memory(body).iter().position(is)
+        let is = |line: &&str| note::text::fact(line) == lesson;
+        note::text::memory(body).iter().position(is)
     };
     note::change(call, config, &of, |body| {
         for gone in was.iter().filter(|lesson| !now.contains(lesson)) {
             if let Some(line) = at(body, gone) {
-                note_text::remove_memory(body, line + 1);
+                note::text::remove_memory(body, line + 1);
             }
         }
         for new in now.iter().filter(|lesson| !was.contains(lesson)) {
             if at(body, new).is_none() {
-                note_text::add_memory(body, &note_text::dated(new));
+                note::text::add_memory(body, &note::text::dated(new));
             }
         }
         Ok(())

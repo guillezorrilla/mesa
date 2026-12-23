@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { useState } from 'react';
 import { expect, test } from 'vitest';
-import type { CloudFilters } from '@/lib/client/logs';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 import {
   attached,
   click,
@@ -12,7 +12,7 @@ import {
   toastTexts,
 } from '@/lib/testing';
 import { HEALTHY } from '@/lib/testing/healthy';
-import type { CloudMode } from '@/lib/workspaceView';
+import type { CloudMode } from '@/lib/window/workspaceView';
 import { CloudLogsScreen } from '../CloudLogsScreen';
 import { CloudEnvsDialog } from './CloudEnvsDialog';
 

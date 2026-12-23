@@ -5,18 +5,14 @@
 mod common;
 
 use common::Live;
-use common::audit::{lines, text_in};
+use common::audit::{export, lines, text_in};
 use common::share::{self, Store};
 use serde_json::{Value, json};
 
 /// The profile's events as an export has them, without the log's own.
 fn events(live: &Live) -> Vec<Value> {
-    let out = live.root.join("out");
-    live.json(
-        &["audit", "export", "--to", out.to_str().unwrap(), "--json"],
-        &[],
-    );
-    let all = lines(&text_in(&out)).into_iter();
+    export(live, "default");
+    let all = lines(&text_in(&live.root.join("out"))).into_iter();
     all.filter(|l| l["kind"] == "event" && !l["action"].as_str().unwrap().starts_with("log."))
         .collect()
 }
@@ -148,9 +144,7 @@ fn what_the_rules_refuse_is_told_once_with_its_key_and_no_words_of_anyones() {
 
 #[test]
 fn a_share_is_told_with_its_kind_and_never_its_link_or_key() {
-    let live = Live::new();
-    let store = Store::new(&live);
-    share::conversation(&live);
+    let (live, store) = Store::with_conversation();
     let made = store.shared(&live, &[]);
     let env = store.env();
     live.json(&["share", "update", share::ID, "--yes", "--json"], &env);

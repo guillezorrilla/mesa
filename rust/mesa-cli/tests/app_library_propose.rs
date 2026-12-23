@@ -6,20 +6,17 @@
 #[allow(dead_code)]
 mod common;
 
-use common::company::{BO, Company, SKILL, skill};
+use common::company::{BO, Company, REPO, SKILL, skill};
+use common::message;
 use common::touch::Touch;
 use serde_json::{Value, json};
-
-const REPO: &str = "repos/lantern-cove/library";
 
 /// A company whose library this Mac is in as Bo, a member, with Bo's key.
 fn at_bos() -> Company {
     let company = Company::new();
     company.join();
-    company.sits(8, "bo", &company.bo);
-    company.has_key(&company.bo);
-    let pull = r#"{"number": 12, "html_url": "https://github.com/lantern-cove/library/pull/12"}"#;
-    company.answers(&format!("POST {REPO}/pulls"), pull);
+    company.at(8, "bo", &company.bo);
+    company.takes_pulls();
     company
 }
 
@@ -210,13 +207,7 @@ fn a_session_writes_a_draft_and_a_person_does_the_rest() {
     let id = seen(&company);
     for args in [&propose(&id, &[])[..], &["library", "drop", "tide-check"]] {
         let said = session(args);
-        assert!(
-            said["error"]["message"]
-                .as_str()
-                .unwrap()
-                .contains("a person's to do"),
-            "{said}"
-        );
+        assert!(message(&said).contains("a person's to do"), "{said}");
     }
     company.mesa(&["library", "change", "tide-check"]);
     assert!(company.says().contains("Look twice."));
@@ -400,14 +391,12 @@ fn what_cannot_be_approved_or_signed_is_not_sent() {
     company.refuses(&propose(&id, &[]));
     std::fs::remove_file(company.fakes().join("no-touch")).unwrap();
     let other = Touch::new();
-    company.sits(8, "bo", &other);
-    company.has_key(&other);
+    company.at(8, "bo", &other);
     let why = company.refuses(&propose(&id, &[]));
     assert!(why.contains("not the one the library has for you"), "{why}");
 
     // Ada, the owner, added everyone; without Cy only a member is left beside her.
-    company.sits(7, "ada", &company.ada);
-    company.has_key(&company.ada);
+    company.at(7, "ada", &company.ada);
     company.mesa(&["library", "remove", "cy"]);
     let why = company.refuses(&propose(&id, &[]));
     assert!(why.contains("nobody may approve it yet"), "{why}");

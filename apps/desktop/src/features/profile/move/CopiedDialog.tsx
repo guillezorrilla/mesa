@@ -1,10 +1,11 @@
 import type { MoveEnd } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/useAct';
-import { useCall } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall } from '@/lib/calls/useCommand';
 import { type Copied, CopiedStep, type Ending } from './CopiedStep';
 import { MoveStep } from './MoveStep';
 
@@ -79,11 +80,7 @@ export function CopiedDialog(props: {
     setFailed(undefined);
     setAsking(undefined);
   };
-  const alert = failed && (
-    <p role="alert" className="break-words text-sm text-destructive">
-      {failed}
-    </p>
-  );
+  const alert = <ErrorLine className="break-words">{failed}</ErrorLine>;
   if (asking)
     return (
       <ActionDialog

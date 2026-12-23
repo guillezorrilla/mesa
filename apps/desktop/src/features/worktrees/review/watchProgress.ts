@@ -1,5 +1,5 @@
 import type { WorktreeProgress } from '@mesa/core';
-import type { Call } from '@/lib/useCommand';
+import type { Call } from '@/lib/calls/useCommand';
 
 /** How often a running scan's or removal's progress is read. */
 const LOOK_MS = 1_000;

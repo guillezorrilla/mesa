@@ -1,11 +1,11 @@
 import type { ShareGuide } from '@mesa/core';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { useState } from 'react';
-import { ExternalLink } from '@/components/ExternalLink';
-import { Muted } from '@/components/Muted';
-import { NumberedStep } from '@/components/NumberedStep';
+import { ExternalLink } from '@/components/controls/ExternalLink';
+import { NumberedStep } from '@/components/steps/NumberedStep';
+import { Muted } from '@/components/text/Muted';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { usePlatform } from '@/lib/MesaRoot';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { MakesList } from './MakesList';
 import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';

@@ -1,7 +1,7 @@
 import type { Config, TreeRow } from '@mesa/core';
 import { waitingForInput } from '@mesa/core/browser';
 import { useEffect } from 'react';
-import { usePlatform } from '@/lib/MesaRoot';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
 
 /**
  * The visual alert: how many sessions wait for input (0 when the profile turns it off), set as the

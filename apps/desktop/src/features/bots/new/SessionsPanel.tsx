@@ -2,7 +2,7 @@ import type { BotSuggestion, BotSuggestions } from '@mesa/core';
 import { counted, money } from '@mesa/core/browser';
 import { ChevronRight, Clock, History, Loader2, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';

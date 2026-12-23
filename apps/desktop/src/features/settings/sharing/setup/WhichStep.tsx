@@ -1,5 +1,6 @@
-import { ChoiceCards } from '@/components/ChoiceCards';
-import { Muted } from '@/components/Muted';
+import { ChoiceCards } from '@/components/controls/ChoiceCards';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
 
@@ -22,11 +23,7 @@ export function WhichStep({ setup }: { setup: BucketSetupState }) {
         onChange={setup.setMake}
       />
       <Muted size="xs">A bucket is a place for files at the provider that belongs to you.</Muted>
-      {setup.refusal && (
-        <p role="alert" className="text-xs text-destructive">
-          {setup.refusal.message}
-        </p>
-      )}
+      <ErrorLine className="text-xs">{setup.refusal?.message}</ErrorLine>
       <StepFoot
         onBack={() => setup.go('provider')}
         next="Continue"

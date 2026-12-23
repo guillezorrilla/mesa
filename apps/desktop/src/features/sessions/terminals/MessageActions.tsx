@@ -1,11 +1,11 @@
 import type { NativeResponse } from '@mesa/core';
 import { Copy, MessageSquareQuote } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { said } from '@/components/Toast';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useAct } from '@/lib/useAct';
-import { useCall } from '@/lib/useCommand';
+import { IconButton } from '@/components/controls/IconButton';
+import { said } from '@/components/status/Toast';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 
 // A press keeps the focus where it was, so xterm keeps the keyboard.

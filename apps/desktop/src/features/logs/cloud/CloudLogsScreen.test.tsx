@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { CloudFilters } from '@/lib/client/logs';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 import {
   attached,
   click,
@@ -13,7 +13,7 @@ import {
 } from '@/lib/testing';
 import { HEALTHY } from '@/lib/testing/healthy';
 import { guardrailStopped } from '@/lib/testing/replies';
-import type { CloudMode, WorkspaceView } from '@/lib/workspaceView';
+import type { CloudMode, WorkspaceView } from '@/lib/window/workspaceView';
 import { CloudLogsKeptScreen } from './CloudLogsKeptScreen';
 import { CloudLogsScreen } from './CloudLogsScreen';
 import type { CloudLogsView } from './types';

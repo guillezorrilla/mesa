@@ -2,8 +2,8 @@ import type { Config } from '@mesa/core';
 import { linkQr, PHONE_BETA_URL } from '@mesa/core/browser';
 import { ArrowUpRight, Smartphone } from 'lucide-react';
 import { useState } from 'react';
-import { ExternalLink } from '@/components/ExternalLink';
-import { NumberedStep } from '@/components/NumberedStep';
+import { ExternalLink } from '@/components/controls/ExternalLink';
+import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 
 const FORM_QR = `data:image/svg+xml;utf8,${encodeURIComponent(linkQr(PHONE_BETA_URL).svg)}`;
 

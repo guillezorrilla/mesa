@@ -6,7 +6,7 @@
 mod common;
 
 use common::Live;
-use common::bots::{self, CLAUDE, refused};
+use common::bots::{self, CLAUDE, opened, refused};
 use serde_json::{Value, json};
 
 /// A codex that keeps its argv by session, then takes what is typed.
@@ -34,12 +34,6 @@ fn open(live: &Live, args: &[&str]) -> String {
     ]
     .concat();
     opened(&live.json(&all, &[])["data"])
-}
-
-/// The id of the session an answer says it started.
-fn opened(data: &Value) -> String {
-    let id = data["id"].as_str().or(data["session"]["id"].as_str());
-    id.unwrap_or_else(|| panic!("{data}")).to_owned()
 }
 
 /// The words session `id`'s agent started with, one a line.
@@ -241,9 +235,7 @@ fn doctor_lists_the_running_sessions_it_would_refuse() {
             .to_string()
             .contains(&id)
     );
-    let said = live.said(&["doctor", "--json"], "", &[]);
-    let checks = said["data"]["checks"].as_array().unwrap();
-    let row = checks.iter().find(|c| c["name"] == "managed").unwrap();
+    let row = live.check(&[], "managed").unwrap();
     let listed = row["sessions"].as_array().unwrap();
     assert_eq!((listed.len(), &listed[0]["session"]), (1, &json!(id)));
 }

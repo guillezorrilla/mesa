@@ -8,17 +8,17 @@ import {
   SquareArrowOutUpRight,
 } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
-import { Stat } from '@/components/Stat';
-import { useToast } from '@/components/Toast';
+import { IconButton } from '@/components/controls/IconButton';
+import { Stat } from '@/components/figures/Stat';
+import { useToast } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { DiffViewToggles } from '@/features/git/diff/DiffViewToggles';
 import { diffFiles } from '@/features/git/diff/diffFiles';
 import { GitDiffFiles } from '@/features/git/diff/GitDiffFiles';
 import { useDiffView } from '@/features/git/diff/useDiffView';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { GuardrailDialog } from '../dialogs/GuardrailDialog';
 import { PanelBody } from '../pane/PanelBody';

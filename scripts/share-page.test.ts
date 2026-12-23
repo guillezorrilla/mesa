@@ -35,7 +35,7 @@ const BUNDLE = {
   diff: null,
 };
 
-/** A bundle sealed as rust/mesa-core/src/sessions/share/seal.rs seals it. */
+/** A bundle sealed as rust/mesa-core/src/sessions/share/seal/mod.rs seals it. */
 function sealed(plain: string | Buffer, aad = 'mesa-share-v1') {
   const [key, nonce] = [randomBytes(32), randomBytes(12)];
   const cipher = createCipheriv('aes-256-gcm', key, nonce).setAAD(Buffer.from(aad));
@@ -194,7 +194,7 @@ test("each copy of the site's addresses is link.rs's", () => {
   const now = rust.match(/const SITE: &str = "([^"]+)";/)?.[1] ?? '';
   const before = rust.match(/const SITES: \[&str; 2\] = \[SITE, "([^"]+)"\];/)?.[1] ?? '';
   expect([now, before]).toEqual(['https://mesaai.dev', 'https://mesa-hq.pages.dev']);
-  const broker = read('apps/broker/src/shares.ts');
+  const broker = read('apps/broker/src/site.ts');
   expect(broker).toContain(`SITE = '${now}';`);
   expect(broker).toContain(`VIEWER_ORIGINS = [SITE, '${before}'];`);
   const page = read('site/share/link.js');

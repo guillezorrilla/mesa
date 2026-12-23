@@ -6,8 +6,8 @@ import {
 } from '@mesa/core/browser';
 import { MoreHorizontal, SlidersHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { CountPill } from '@/components/CountPill';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
+import { CountPill } from '@/components/figures/CountPill';
 import {
   DropdownMenu,
   DropdownMenuContent,

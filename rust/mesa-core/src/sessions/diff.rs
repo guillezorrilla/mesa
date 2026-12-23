@@ -20,7 +20,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // A patch diff-lines cannot align shows no rows; its text is still printed.
     data["rows"] = Value::Array(crate::git::command::diff_rows(&patch).unwrap_or_default());
     let ahead = data["ahead"].as_f64().unwrap_or_default();
-    let commits = crate::shared::js_json::number_text(ahead);
+    let commits = crate::shared::formats::js_json::number_text(ahead);
     let plural = if ahead == 1.0 { "" } else { "s" };
     let base = data["base"].as_str().unwrap_or_default();
     let text = format!("{commits} commit{plural} since {base}\n{patch}");
@@ -53,7 +53,7 @@ pub fn read(call: &Call, id: &str, base: Option<&str>) -> Result<(Value, String)
     let folder =
         folder.map(
             |f| match crate::git::command::git(&f, &["rev-parse", "--show-toplevel"]) {
-                Some(Ok(top)) => crate::shared::schema::js_trim(&top).to_owned(),
+                Some(Ok(top)) => crate::shared::formats::schema::js_trim(&top).to_owned(),
                 _ => f,
             },
         );
@@ -126,7 +126,7 @@ pub fn read(call: &Call, id: &str, base: Option<&str>) -> Result<(Value, String)
             return Err(fail(json, "internal", &message));
         }
     };
-    let ahead = crate::shared::js_json::number(diff.ahead);
+    let ahead = crate::shared::formats::js_json::number(diff.ahead);
     let data = json!({
         "checkout": {"project": project, "path": checkout, "registered": registered},
         "branch": diff.branch,

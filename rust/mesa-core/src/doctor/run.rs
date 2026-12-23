@@ -2,7 +2,7 @@
 //! check in core's order, its text and JSON, exit 3 when Mesa cannot run, and the findings
 //! recorded in the inbox (notifications/doctor.rs), `--fix` first stopping leftover servers (sessions/window/leftovers.rs). A probe
 //! that times out, and every check this port
-//! does not read as core would (hooks/file.rs, hooks/codex.rs, agents/antigravity.rs, sessions/record/store.rs) go to the
+//! does not read as core would (hooks/file.rs, hooks/codex.rs, agents/antigravity/mod.rs, sessions/record/store.rs) go to the
 //! original.
 
 use std::path::Path;
@@ -232,7 +232,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
         }
     });
     let home_dir = Path::new(&home);
-    rest.extend(crate::library::take::doctor(&root));
+    rest.extend(crate::library::versions::take::doctor(&root));
     rest.push(claude_hooks(home_dir, me).unwrap_or_else(|| unread("claude hooks")));
     rest.push(tmux_hook.unwrap_or_else(|| unread("tmux hooks")));
     rest.extend(codex_hooks(home_dir, me).unwrap_or_else(|| vec![unread("codex hooks")]));
@@ -385,7 +385,7 @@ pub fn first_version(text: &str) -> Option<&str> {
 /// `probe`: the binary's version, or why it is missing and how to install it; a run that times out
 /// or prints no reason goes to the original.
 fn probe(name: &str, arg: &str, install: &str) -> Option<Map<String, Value>> {
-    let why = if crate::shared::which::on_path(name) {
+    let why = if crate::shared::programs::which::on_path(name) {
         let ran = crate::shared::process::run(name, &[arg], 2)?;
         if ran.ok {
             let mut check = Map::new();
@@ -465,7 +465,8 @@ fn decisions(config: &Value) -> Option<Vec<Value>> {
         "clef" => "clef",
         _ => return None,
     };
-    let threshold = crate::shared::js_json::number_text(config["decisions"]["threshold"].as_f64()?);
+    let threshold =
+        crate::shared::formats::js_json::number_text(config["decisions"]["threshold"].as_f64()?);
     let hint = format!("rules first; {label} below confidence {threshold}");
     Some(vec![
         json!({"name": "decisions", "ok": true, "version": model, "hint": hint}),
@@ -508,7 +509,7 @@ fn vault(path: &str) -> Option<Value> {
 /// one this mesa (`me`) sets.
 fn tmux_hook(socket: &str, profile: &str, me: Option<&[String]>) -> Option<Value> {
     let name = "tmux hooks";
-    if crate::shared::which::on_path("tmux") {
+    if crate::shared::programs::which::on_path("tmux") {
         let args = [
             "-u",
             "-L",
@@ -556,7 +557,7 @@ mod tests {
         );
         assert_eq!(first_version("tmux next-3.6a"), Some("3.6a"));
         assert_eq!(first_version("v12 and 1.x"), None);
-        assert_eq!(crate::shared::js_json::number_text(0.7), "0.7");
-        assert_eq!(crate::shared::js_json::number_text(1e21), "1e+21");
+        assert_eq!(crate::shared::formats::js_json::number_text(0.7), "0.7");
+        assert_eq!(crate::shared::formats::js_json::number_text(1e21), "1e+21");
     }
 }

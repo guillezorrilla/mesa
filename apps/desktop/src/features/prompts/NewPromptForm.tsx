@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 
 /** Writes a new Saved prompt in place (`mesa prompts save`), then hands its name on. */
 export function NewPromptForm(props: { onSaved: (name: string) => void; onCancel: () => void }) {

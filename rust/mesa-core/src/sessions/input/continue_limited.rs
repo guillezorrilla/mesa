@@ -1,5 +1,5 @@
 //! `mesa sessions continue-limited` (#1314): with `sessions.continueAfterLimit` on, each session
-//! whose turn ended on a usage limit (its record's `limited`, usage/limit_message.rs) is told
+//! whose turn ended on a usage limit (its record's `limited`, usage/limits/message.rs) is told
 //! "Continue." once its limit's reset time has passed, as Mesa types its other news: only while
 //! idle, through the guardrail, with a decision receipt of the board's Faro placement. The mark is
 //! cleared once anything was typed, so it is sent once; a prompt a person typed since cleared it
@@ -19,7 +19,7 @@ const CONTINUE: &str = "Continue.";
 /// A limited session's reset, when it is due at `now`: `Ok` its reset, `Err` why it waits.
 fn due(row: &Value, now: i64) -> Result<i64, String> {
     let resets = row["limited"]["resets"].as_str();
-    match resets.and_then(crate::shared::schema::iso_ms) {
+    match resets.and_then(crate::shared::formats::schema::iso_ms) {
         None => Err("its limit message named no reset time".into()),
         Some(at) if at > now => Err(format!(
             "its limit resets at {}",
@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn a_limited_session_is_due_once_its_reset_has_passed() {
-        let now = crate::shared::schema::iso_ms("2026-11-16T16:00:00.000Z").unwrap();
+        let now = crate::shared::formats::schema::iso_ms("2026-11-16T16:00:00.000Z").unwrap();
         let row = |resets: Option<&str>| {
             let mut limited = json!({"at": "2026-11-16T12:00:00.000Z"});
             if let Some(r) = resets {

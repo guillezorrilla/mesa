@@ -73,7 +73,7 @@ fn write(dir: &Path, path: &Path, text: &str) -> Result<(), Failure> {
         Failure::internal(crate::shared::state::node_error(&e, "scandir", &shown(dir)))
     })?;
     // `.sort()`: UTF-16 code unit order.
-    archives.sort_by(|a, b| crate::shared::collate::js_cmp(a, b));
+    archives.sort_by(|a, b| crate::shared::text::collate::js_cmp(a, b));
     for old in &archives[..archives.len().saturating_sub(RETAIN)] {
         let old = dir.join(old);
         // rmSync refuses a folder.
@@ -151,7 +151,10 @@ pub fn restore(call: &Call) -> Option<ExitCode> {
     let text = std::fs::read(&archive_file)
         .ok()
         .map(|b| String::from_utf8_lossy(&b).into_owned());
-    let Some(Some(raw)) = text.as_deref().and_then(crate::shared::js_json::parse) else {
+    let Some(Some(raw)) = text
+        .as_deref()
+        .and_then(crate::shared::formats::js_json::parse)
+    else {
         return fail("invalid_config", &format!("{archive_file}: not valid JSON"));
     };
     if let Some(issue) = archive_issue(&raw) {
@@ -195,9 +198,10 @@ pub fn restore(call: &Call) -> Option<ExitCode> {
     ));
     std::fs::DirBuilder::new().mode(0o700).create(&stage).ok()?;
     let written = (|| {
-        let config = crate::shared::yaml::write(&config, Some(crate::profile::init::HEADER));
+        let config =
+            crate::shared::formats::yaml::write(&config, Some(crate::profile::init::HEADER));
         crate::shared::state::write_atomic(&stage.join("config.yaml"), config.as_bytes(), 0o600)?;
-        let registry = crate::shared::yaml::write(&json!({"projects": projects}), None);
+        let registry = crate::shared::formats::yaml::write(&json!({"projects": projects}), None);
         crate::shared::state::write_atomic(
             &stage.join("registry.yaml"),
             registry.as_bytes(),
@@ -236,7 +240,7 @@ fn archive_issue(raw: &serde_json::Value) -> Option<String> {
     if !fields
         .get("createdAt")
         .and_then(|v| v.as_str())
-        .is_some_and(crate::shared::schema::iso_datetime)
+        .is_some_and(crate::shared::formats::schema::iso_datetime)
     {
         return Some("createdAt: Invalid ISO datetime".to_owned());
     }

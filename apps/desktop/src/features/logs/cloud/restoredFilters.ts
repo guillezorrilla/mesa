@@ -1,6 +1,6 @@
 import type { GcpLogs } from '@mesa/core';
 import { ALL_ENVS } from '@mesa/core/browser';
-import type { CloudFilters } from '@/lib/client/logs';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 
 /**
  * Kept Logs filters checked against the setup now (CONTEXT.md, Cloud Logs): an env no longer set

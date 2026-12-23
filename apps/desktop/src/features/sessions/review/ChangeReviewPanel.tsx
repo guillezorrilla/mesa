@@ -1,13 +1,13 @@
 import type { ChangeReview, ChangeReviewPreview, GuardrailCheck, SavedReview } from '@mesa/core';
 import { Send } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { type Message, said } from '@/components/Toast';
+import { type Message, said } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useAct } from '@/lib/useAct';
-import { useCall, useCommand } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { GuardrailDialog, guardrailOf } from '../dialogs/GuardrailDialog';
 import { reviewOutcome } from './reviewOutcome';
 

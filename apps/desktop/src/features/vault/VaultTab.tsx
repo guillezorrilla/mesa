@@ -1,6 +1,6 @@
-import { CommandScope } from '@/lib/useCommand';
+import { CommandScope } from '@/lib/calls/useCommand';
 import { KnowledgeContext } from './KnowledgeContext';
-import { VaultOverview } from './VaultOverview';
+import { VaultOverview } from './overview/VaultOverview';
 
 /** A project's Vault tab: its notes in the vault, and its decisions and vault changes. */
 export function VaultTab(props: {

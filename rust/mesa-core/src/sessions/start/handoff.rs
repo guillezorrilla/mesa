@@ -76,7 +76,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "{name} has one Home, so it cannot be kept beside its successor"
         ));
     }
-    if keep && let Err(failure) = crate::bots::workers::place(call, &from) {
+    if keep && let Err(failure) = crate::bots::crew::workers::place(call, &from) {
         return Some(failure.answer(json));
     }
     let its = |key: &str| bot.as_ref().and_then(|b| b[key].as_str());
@@ -99,13 +99,14 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     }
     let goal = text("goal").filter(|g| !g.is_empty()).map(str::to_owned);
     // One continued from a share has no goal: its successor starts from what it was told.
-    let Some(goal) = goal.or_else(|| crate::sessions::share::start::told(call, &from)) else {
+    let Some(goal) = goal.or_else(|| crate::sessions::share::opening::files::told(call, &from))
+    else {
         return refuse(format!(
             "session {id} has no goal for a successor to start from; open one with mesa open --goal"
         ));
     };
     let goal = match &bot {
-        Some(bot) => match crate::bots::brief::goal(call, &ctx.config, bot) {
+        Some(bot) => match crate::bots::home::brief::goal(call, &ctx.config, bot) {
             Ok(brief) => brief,
             Err(failure) => return Some(failure.answer(json)),
         },
@@ -167,7 +168,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let handoffs = crate::profile::context::path_of(call, "handoffs");
     // A bot's model is one of its own agent's.
     let of_bot = |key: &str| its(key).filter(|_| its("agent") == Some(agent.as_str()));
-    let carried = crate::bots::workers::carried(call, &from);
+    let carried = crate::bots::crew::workers::carried(call, &from);
     let permission = carried
         .get("permissionMode")
         .and_then(Value::as_str)
@@ -175,7 +176,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(why) = crate::agents::permission_modes::refusal(&agent, permission.as_deref()) {
         return Some(fail(json, "agent_unavailable", &why));
     }
-    let reads = crate::bots::reads::of(&from);
+    let reads = crate::bots::home::reads::of(&from);
     let mut as_was = carried.clone();
     as_was.insert("agent".into(), json!(agent));
     // Unless its bot was given another mode since.
@@ -408,7 +409,11 @@ fn stop_handed_off(
     let dir = Path::new(&ctx.sessions);
     // The lifecycle stop of a session over already changes nothing.
     match crate::sessions::record::store::get(dir, id) {
-        Some(r) if crate::shared::js_json::truthy(r.get("endedAt").unwrap_or(&Value::Null)) => {
+        Some(r)
+            if crate::shared::formats::js_json::truthy(
+                r.get("endedAt").unwrap_or(&Value::Null),
+            ) =>
+        {
             ("already-ended".into(), None)
         }
         Some(r) => {

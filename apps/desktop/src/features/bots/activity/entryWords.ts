@@ -10,7 +10,7 @@ import {
   MoveRight,
   Play,
 } from 'lucide-react';
-import { MARKS } from '../panel/itemState';
+import { MARKS } from '../panel/item/itemState';
 
 /** What happened to an item, as its timeline and its bot's chat have it. */
 export type ItemEntry = ItemActivity & { workerName?: string };

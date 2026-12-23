@@ -3,11 +3,11 @@ import type { Config } from '@mesa/core';
 import { TERMINAL_PRESETS } from '@mesa/core/browser';
 import { act } from 'react';
 import { expect, test } from 'vitest';
-import { click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
-import { SettingsDialog } from '../SettingsDialog';
+import { click, envelope, fakeBridge } from '@/lib/testing';
+import { renderSettings } from '../settingsFixture';
 
 /** Settings over a profile whose config takes each `config set`, as the CLI would. */
-async function renderSettings() {
+async function render() {
   const config = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
   const terminal: Record<string, unknown> = config.terminal;
   const { bridge, calls } = fakeBridge({
@@ -18,18 +18,7 @@ async function renderSettings() {
       return envelope({ path, value: JSON.parse(value) });
     },
   });
-  const byTestId = await renderWithMesa(
-    <SettingsDialog
-      open
-      onOpenChange={() => {}}
-      doctorBusy={false}
-      onRecheck={() => {}}
-      onNavigate={() => {}}
-      onReplayTour={() => {}}
-      onChanged={() => {}}
-    />,
-    bridge,
-  );
+  const byTestId = await renderSettings(bridge);
   const sets = () =>
     calls
       .filter((args) => args[2] === 'set')
@@ -44,7 +33,7 @@ async function renderSettings() {
 }
 
 test('the palette section shows Follow, 12 presets and Custom, and a preset click saves its theme', async () => {
-  const { card, sets, pressed, preview } = await renderSettings();
+  const { card, sets, pressed, preview } = await render();
   expect(
     document.querySelectorAll('[data-testid^="terminal-palette-"][aria-pressed]'),
   ).toHaveLength(14);
@@ -57,7 +46,7 @@ test('the palette section shows Follow, 12 presets and Custom, and a preset clic
 });
 
 test('editing a color saves all 20 as Custom, and leaving Custom asks first', async () => {
-  const { byTestId, card, sets, pressed } = await renderSettings();
+  const { byTestId, card, sets, pressed } = await render();
   await click(card('dracula'));
   const red = byTestId('terminal-color-red')[0] as HTMLInputElement;
   await act(async () => {

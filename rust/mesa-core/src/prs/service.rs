@@ -170,7 +170,7 @@ fn providers(call: &Call, only: Option<&str>) -> Result<Providers, ExitCode> {
 /// `cliState` of a provider's CLI; one that does not answer in time is unavailable (timeout).
 pub fn probe(provider: &str) -> Value {
     let (cli, auth, _, _) = cli_of(provider);
-    crate::shared::cli_state::cli_state(cli, auth)
+    crate::shared::programs::cli_state::cli_state(cli, auth)
         .unwrap_or_else(|| json!({"state": "unavailable", "reason": "timeout"}))
 }
 
@@ -296,12 +296,12 @@ pub fn list(call: &Call) -> Option<ExitCode> {
             quiet.push(name.clone());
         }
     }
-    quiet.sort_by(|a, b| crate::shared::collate::js_cmp(a, b));
+    quiet.sort_by(|a, b| crate::shared::text::collate::js_cmp(a, b));
     let rank = |b: &Value| BUCKETS.iter().position(|(k, _)| b["bucket"] == *k);
     prs.sort_by(|a, b| {
         rank(a).cmp(&rank(b)).then_with(|| {
             let (x, y) = (b["updatedAt"].as_str(), a["updatedAt"].as_str());
-            crate::shared::collate::locale_cmp(x.unwrap_or_default(), y.unwrap_or_default())
+            crate::shared::text::collate::locale_cmp(x.unwrap_or_default(), y.unwrap_or_default())
         })
     });
     let s = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();

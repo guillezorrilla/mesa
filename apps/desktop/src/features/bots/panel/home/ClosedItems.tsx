@@ -1,8 +1,8 @@
 import type { BotItems } from '@mesa/core';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { useCommand } from '@/lib/useCommand';
-import { useSessionEvents } from '@/lib/useSessionEvents';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { ItemRow } from './ItemRow';
 
 /** How many closed items show before the rest is asked for. */

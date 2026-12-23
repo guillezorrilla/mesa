@@ -7,7 +7,7 @@ import {
   type SessionImpact,
 } from '@mesa/core/browser';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 

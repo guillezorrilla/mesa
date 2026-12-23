@@ -1,5 +1,5 @@
 import { AGENT_LABELS, AGENT_NAMES, type Agent, DEFAULT_AGENT } from '@mesa/core/browser';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 
 const OPTIONS = AGENT_NAMES.map((agent) => [agent, AGENT_LABELS[agent]] as const);
 

@@ -2,8 +2,8 @@ import type { ProjectRow, SavedPrompt, Shortcuts, TreeRow } from '@mesa/core';
 import { type CommandId, type SearchHit, searchWorkspace, sessionDetail } from '@mesa/core/browser';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Kbd } from '@/components/Kbd';
-import { Muted } from '@/components/Muted';
+import { Kbd } from '@/components/text/Kbd';
+import { Muted } from '@/components/text/Muted';
 import {
   Command,
   CommandGroup,
@@ -12,7 +12,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { StateBadge } from '@/features/sessions/StateBadge';
+import { StateBadge } from '@/features/sessions/state/StateBadge';
 import { hitIcon } from './hitIcon';
 
 /** The full command palette, or the Session switcher: the palette listing only sessions. */

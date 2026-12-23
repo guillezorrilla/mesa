@@ -1,7 +1,7 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import { GENERAL_PROJECT, takesPrompt } from '@mesa/core/browser';
-import { useToast } from '@/components/Toast';
-import { useRun } from '@/lib/useCommand';
+import { useToast } from '@/components/status/Toast';
+import { useRun } from '@/lib/calls/useCommand';
 import { type LogWatch, useLogWatch } from './useLogWatch';
 
 /** The Logs panel's stream (useLogWatch) and what its picked lines can do. */

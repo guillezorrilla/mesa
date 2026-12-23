@@ -5,9 +5,9 @@ import type {
   SessionResponses,
 } from '@mesa/core';
 import { useEffect, useState } from 'react';
-import { type Message, said } from '@/components/Toast';
-import { useAct } from '@/lib/useAct';
-import { type CommandState, useCall } from '@/lib/useCommand';
+import { type Message, said } from '@/components/status/Toast';
+import { useAct } from '@/lib/calls/useAct';
+import { type CommandState, useCall } from '@/lib/calls/useCommand';
 import { guardrailOf } from '../dialogs/GuardrailDialog';
 import { reviewOutcome } from './reviewOutcome';
 

@@ -7,8 +7,8 @@ import {
   Search,
 } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { Muted } from '@/components/text/Muted';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { SidebarGroup } from '@/features/sidebar/SidebarGroup';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
 import { type BotState, botActivity } from '../botActivity';
 import { botLabel } from '../botName';

@@ -1,6 +1,6 @@
 import { Building2, PencilLine, Sparkles } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { cn } from '@/lib/utils';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';

@@ -2,20 +2,12 @@
 //! person only what it cannot settle.
 
 pub mod advises;
-pub mod answer;
-pub mod ask;
 pub mod command;
-pub mod correct;
-pub mod forced;
-pub mod hold;
 pub mod link;
 pub mod log;
-pub mod notice;
 pub mod overdue;
 pub mod plan;
-pub mod pull;
-pub mod reach;
+pub mod questions;
 pub mod reads;
-pub mod reply;
+pub mod review;
 pub mod store;
-pub mod verdict;

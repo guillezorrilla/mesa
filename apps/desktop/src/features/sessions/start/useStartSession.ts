@@ -1,9 +1,9 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { useCallback, useRef, useState } from 'react';
-import { useToast, warningOf } from '@/components/Toast';
-import { useRun } from '@/lib/useCommand';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import { useToast, warningOf } from '@/components/status/Toast';
+import { useRun } from '@/lib/calls/useCommand';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /** Where a new session runs: the project's main checkout, a new worktree, or a plain terminal. */
 export type SessionLocation = 'main' | 'worktree' | 'terminal';

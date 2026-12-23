@@ -160,7 +160,7 @@ fn with_settings(command: &str, settings: &Map<String, Value>) -> String {
             "claude {} {rest}",
             shell_word(&format!(
                 "--settings={}",
-                crate::shared::js_json::compact(&Value::Object(settings.clone()))
+                crate::shared::formats::js_json::compact(&Value::Object(settings.clone()))
             ))
         ),
         None => command.to_owned(),
@@ -324,7 +324,7 @@ fn start_session(
     // job starts nothing: the job runs.
     let runs = record
         .get("backgroundId")
-        .is_some_and(crate::shared::js_json::truthy);
+        .is_some_and(crate::shared::formats::js_json::truthy);
     if !runs && let Err(refused) = crate::profile::managed::agents::session(&record) {
         return Some(Err((refused.code, refused.message)));
     }
@@ -426,7 +426,7 @@ fn start_session(
     if kind != "terminal"
         && let Some(root) = Path::new(&ctx.sessions).parent()
     {
-        crate::library::take::beside(&ctx.profile, &root.to_string_lossy());
+        crate::library::versions::take::beside(&ctx.profile, &root.to_string_lossy());
     }
     for extra in &start.additional {
         let folder = &extra.planned.path;
@@ -467,7 +467,7 @@ fn start_session(
     let mut job = None;
     if record.get("background") == Some(&Value::Bool(true)) && !record.contains_key("backgroundId")
     {
-        let id = match crate::agents::claude_background::start(
+        let id = match crate::agents::claude::background::start(
             ctx,
             &given(&record, setup_session),
             &cwd,
@@ -482,14 +482,14 @@ fn start_session(
                 crate::sessions::record::store::write(Path::new(&ctx.sessions), &r).map(|_| r)
             });
         let Some(kept) = kept else {
-            crate::agents::claude_background::stop(job.as_deref()?);
+            crate::agents::claude::background::stop(job.as_deref()?);
             return None;
         };
         record = kept;
     }
     let opened = open_started(ctx, record, setup_session, start, &cwd, warnings);
     if let Some(id) = job.filter(|_| !matches!(opened, Some(Ok(_)))) {
-        crate::agents::claude_background::stop(&id);
+        crate::agents::claude::background::stop(&id);
     }
     opened
 }
@@ -548,7 +548,7 @@ fn open_started(
         // Without exec some shells stay the window's command, and a prompt is refused as for a shell.
         format!("exec {} host {id}", words(&ctx.me))
     } else if let Some(job) = text("backgroundId") {
-        crate::agents::claude_background::attach(job)
+        crate::agents::claude::background::attach(job)
     } else if agent == "claude" && kind == "interactive" {
         let mut settings = Map::new();
         if ctx.config["sessions"]["statusLineCost"] == true {

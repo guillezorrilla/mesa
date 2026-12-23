@@ -8,6 +8,7 @@ use crate::cli::output::Failure;
 use crate::library::bots::content;
 use crate::library::place::State;
 use crate::library::repo::{Entry, Repo};
+use crate::library::versions::content::{listed, slug};
 
 pub struct Shelved {
     pub name: String,
@@ -27,14 +28,7 @@ pub fn path(name: &str) -> String {
 /// The name of the bot whose file `path` is.
 pub fn name(path: &str) -> Option<&str> {
     let name = path.strip_prefix("bots/")?.strip_suffix(".json")?;
-    crate::library::content::slug(name).then_some(name)
-}
-
-/// The bots of `library.yaml`'s `suggested`; anything else there suggests none.
-fn suggested(yaml: &str) -> Vec<String> {
-    let read = crate::shared::yaml::parse(yaml).unwrap_or_default();
-    let names = read["suggested"].as_array().into_iter().flatten();
-    names.filter_map(Value::as_str).map(str::to_owned).collect()
+    slug(name).then_some(name)
 }
 
 /// Every bot, the suggested ones first.
@@ -58,7 +52,7 @@ pub fn of(repo: &Repo, mut tree: Vec<Entry>) -> Result<Vec<Shelved>, String> {
         .map(|f| String::from_utf8_lossy(&f.bytes).into_owned());
     let all: Vec<(&Entry, String)> = tree.iter().zip(texts).collect();
     let yaml = all.iter().find(|(e, _)| e.path == "library.yaml");
-    let first = suggested(yaml.map_or("", |(_, text)| text));
+    let first = listed(yaml.map_or("", |(_, text)| text), "suggested");
     let mut bots: Vec<Shelved> = all
         .iter()
         .filter_map(|(entry, text)| {

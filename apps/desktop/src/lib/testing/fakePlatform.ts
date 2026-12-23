@@ -6,7 +6,7 @@ import type {
   TerminalHost,
   UpdateHost,
   UpdateStatus,
-} from '../platform';
+} from '../bridge/platform';
 
 /** The updater in memory: `push` plays a status, and every action is recorded. */
 export function fakeUpdates(initial: Partial<UpdateStatus> = {}) {

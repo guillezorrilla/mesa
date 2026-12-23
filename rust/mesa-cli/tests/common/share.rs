@@ -155,6 +155,14 @@ impl Store {
         Store { base, state }
     }
 
+    /// A Mac with the session to share, and the store its links are kept in.
+    pub fn with_conversation() -> (Live, Store) {
+        let live = Live::new();
+        conversation(&live);
+        let store = Store::new(&live);
+        (live, store)
+    }
+
     pub fn env(&self) -> [(&'static str, &str); 1] {
         [("MESA_BROKER_URL", &self.base)]
     }

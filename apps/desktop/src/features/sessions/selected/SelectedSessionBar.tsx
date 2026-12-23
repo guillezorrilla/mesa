@@ -2,17 +2,17 @@ import type { Agent, ProjectRow, TreeRow } from '@mesa/core';
 import { GENERAL_PROJECT, projectLabel, recoverable, sessionTitle } from '@mesa/core/browser';
 import { Archive, PanelLeft, PanelRight } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { AutomationBanner } from '@/features/automations/AutomationBanner';
 import { BotMark } from '@/features/bots/avatar/BotMark';
 import { cn } from '@/lib/utils';
-import type { ShownView } from '../chat/useSessionView';
+import type { ShownView } from '../chat/view/useSessionView';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 import { AlertDot } from '../pane/PaneSwitch';
 import type { SidePaneView } from '../pane/useSidePane';
 import { AgentSwitcher } from './AgentSwitcher';
-import { SelectedSessionDetails } from './SelectedSessionDetails';
+import { SelectedSessionDetails } from './details/SelectedSessionDetails';
 
 const VIEWS = [
   ['terminal', 'Terminal'],

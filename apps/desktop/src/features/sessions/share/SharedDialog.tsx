@@ -2,9 +2,10 @@ import type { ShareRow } from '@mesa/core';
 import { counted, formatBytes } from '@mesa/core/browser';
 import { Check, Copy, RefreshCw, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { FactList } from '@/components/FactList';
-import { Muted } from '@/components/Muted';
-import { Stat } from '@/components/Stat';
+import { Stat } from '@/components/figures/Stat';
+import { FactList } from '@/components/lists/FactList';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,8 +16,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { Company } from '@/features/organization/company';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useCall } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCall } from '@/lib/calls/useCommand';
 import { day, readers, shareError, until } from './shareWords';
 import { previewOf } from './useSharePreview';
 
@@ -140,11 +141,7 @@ export function SharedDialog(props: {
             ]}
           />
         </div>
-        {failure && (
-          <p role="alert" data-testid="share-error" className="text-sm text-destructive">
-            {failure}
-          </p>
-        )}
+        <ErrorLine data-testid="share-error">{failure}</ErrorLine>
         <DialogFooter className="sm:justify-between">
           <Button
             variant="outline"

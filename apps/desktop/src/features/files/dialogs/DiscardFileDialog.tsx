@@ -1,4 +1,4 @@
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** Asks before a navigation drops the open file's unsaved draft. */
 export function DiscardFileDialog(props: {

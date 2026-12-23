@@ -1,7 +1,7 @@
 import type { WorkspaceFile } from '@mesa/core';
 import { ExternalLink, Pencil, RotateCw, Settings2, Trash2, X } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 
 /** The open file's tab, its actions, and the path line under it. */

@@ -2,16 +2,17 @@ import type { JoinedLibrary } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { Building2, LogOut, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { ExternalLink } from '@/components/ExternalLink';
+import { ExternalLink } from '@/components/controls/ExternalLink';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
-import { InviteText } from '@/features/library/InviteText';
+import { InviteText } from '@/features/library/joining/InviteText';
 import { LibraryAlerts } from '@/features/library/LibraryAlerts';
 import { approvedWords } from '@/features/library/libraryWords';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 import { SetBy } from '../SetBy';
 import { SettingRow } from '../SettingRow';
+import { LookNow } from './LookNow';
 
 /** The library this profile is in: what it has, what is wrong with it, inviting, and leaving. */
 export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: () => void }) {
@@ -22,11 +23,6 @@ export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: ()
   const { acting, act } = useAct();
   const [invited, setInvited] = useState<{ link: string; access: string }>();
   const [leaving, setLeaving] = useState(false);
-  const look = () =>
-    act(async () => {
-      if (await run('library.take')) props.onChanged();
-      return undefined;
-    });
   return (
     <>
       <LibraryAlerts library={library} />
@@ -35,11 +31,7 @@ export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: ()
         title={name}
         description={`You joined ${timeAgo(library.joinedAt, Date.now())}. ${library.skills.length} ${library.skills.length === 1 ? 'skill' : 'skills'}, checked ${timeAgo(library.checkedAt, Date.now())}.`}
         keywords="library company skills version"
-        control={
-          <Button size="sm" variant="outline" disabled={acting} onClick={() => void look()}>
-            Look now
-          </Button>
-        }
+        control={<LookNow acting={acting} act={act} onChanged={props.onChanged} />}
       >
         <p className="break-words text-xs text-muted-foreground">
           Version {version.number}: {version.title}

@@ -36,8 +36,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut found: Vec<Value> = Vec::new();
     for record in &records {
         let id = record["id"].as_str().unwrap_or_default();
-        let lines =
-            crate::agents::run_result::output_tail(&logs, id, Some(LOG_LINES)).unwrap_or_default();
+        let lines = crate::agents::reading::run_result::output_tail(&logs, id, Some(LOG_LINES))
+            .unwrap_or_default();
         let name = crate::sessions::record::store::title(&Value::Object(record.clone()), id);
         for (url, host, port) in advertised_in(&lines) {
             found.push(

@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useBotsTourContext } from '@/features/bots/tour/useBotsTour';
 import { useBotsContext } from '@/features/bots/useBots';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
-import { pressed } from '@/lib/shortcutKeys';
+import { pressed } from '@/lib/keyboard/shortcutKeys';
 import { focusPane, focusSession } from './paneFocus';
 import { SIDE_PANELS, type SidePanelId } from './sidePanels';
 import { useCoordinates } from './useCoordinates';

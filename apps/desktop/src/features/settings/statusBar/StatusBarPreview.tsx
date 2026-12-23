@@ -1,7 +1,7 @@
 import type { Config } from '@mesa/core';
-import { Muted } from '@/components/Muted';
-import { LimitChips } from '@/features/usage/LimitChips';
-import { usePlanLimits } from '@/features/usage/usePlanLimits';
+import { Muted } from '@/components/text/Muted';
+import { usePlanLimits } from '@/features/usage/limits/usePlanLimits';
+import { LimitChips } from '@/features/usage/statusBar/LimitChips';
 
 /** The status bar's chips as `appearance` draws them now, or that there is no reading to draw. */
 export function StatusBarPreview(props: { appearance: Config['appearance'] }) {

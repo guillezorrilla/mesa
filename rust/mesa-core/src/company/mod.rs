@@ -12,9 +12,8 @@ mod parts;
 mod products;
 mod right;
 mod secrets;
+mod status;
 mod steps;
-mod to_do;
-mod told;
 mod welcome;
 
 pub(crate) use secrets::{ACCOUNTS, copy, service};

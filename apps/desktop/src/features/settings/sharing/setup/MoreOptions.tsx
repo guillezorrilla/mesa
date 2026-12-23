@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
@@ -25,11 +26,7 @@ export function OptionRow({ setup, name }: { setup: BucketSetupState; name: Name
           {label}
         </Label>
         <Muted size="xs">{line}</Muted>
-        {refused && (
-          <p role="alert" className="text-xs text-destructive">
-            {refused}
-          </p>
-        )}
+        <ErrorLine className="text-xs">{refused}</ErrorLine>
       </div>
       <div className="flex items-center gap-2">
         <Input

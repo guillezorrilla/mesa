@@ -2,7 +2,7 @@ import type { SignInStatus } from '@mesa/core';
 import { Copy, Lock } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/MesaRoot';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { CompanyBar } from './CompanyBar';
 import type { Company } from './company';
 import { providerName, type SignIn } from './useSignIn';

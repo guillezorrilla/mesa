@@ -2,7 +2,7 @@
 //! `crewOf`): the board rows that report to the session now, oldest first, each with its branch,
 //! its newest report that says something (reports/report-delivery.ts `latestReports`, the
 //! children's news collected into reports.json first when reports are on), and its diff counts
-//! against its base. The phone's crew call reads it through the command (phone/crew.rs).
+//! against its base. The phone's crew call reads it through the command (phone/answer/crew.rs).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -46,7 +46,7 @@ pub fn answer(call: &Call, id: &str, agent_view: bool) -> Option<ExitCode> {
 fn agent_crew_row(s: &Value) -> Value {
     let mut row = crate::cli::commands::agent_row(s);
     for key in ["report", "diff"] {
-        if crate::shared::js_json::truthy(&s[key]) {
+        if crate::shared::formats::js_json::truthy(&s[key]) {
             row[key] = s[key].clone();
         }
     }
@@ -132,7 +132,7 @@ pub fn crew_of(
         .collect();
     children.sort_by(|a, b| {
         let at = |r: &Value| r["startedAt"].as_str().unwrap_or_default().to_owned();
-        crate::shared::collate::locale_cmp(&at(a), &at(b))
+        crate::shared::text::collate::locale_cmp(&at(a), &at(b))
     });
     children
         .into_iter()
@@ -164,19 +164,19 @@ pub fn branch(row: &Value) -> Value {
         &row["pending"]["branch"],
     ]
     .into_iter()
-    .find(|b| crate::shared::js_json::truthy(b))
+    .find(|b| crate::shared::formats::js_json::truthy(b))
     .cloned()
     .unwrap_or(Value::Null)
 }
 
 /// `crewReport`: a report that says something, cut to what a crew row keeps.
 pub fn crew_report(said: &Value) -> Option<Value> {
-    if !crate::shared::js_json::truthy(&said["message"]) {
+    if !crate::shared::formats::js_json::truthy(&said["message"]) {
         return None;
     }
     let mut out = json!({"kind": said["kind"], "at": said["at"], "message": said["message"]});
     for key in ["outcome", "question", "details"] {
-        if crate::shared::js_json::truthy(&said[key]) {
+        if crate::shared::formats::js_json::truthy(&said[key]) {
             out[key] = said[key].clone();
         }
     }

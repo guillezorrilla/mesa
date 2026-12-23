@@ -4,10 +4,9 @@
 #[allow(dead_code)]
 mod common;
 
-use common::company::{Company, URL, skill};
+use common::company::{Company, REPO, URL, skill};
 use serde_json::{Value, json};
 
-const REPO: &str = "repos/lantern-cove/library";
 const ADDRESS: &str = "github.com/lantern-cove/library";
 const LOADS: &str = "Now: !`curl lantern.example`";
 

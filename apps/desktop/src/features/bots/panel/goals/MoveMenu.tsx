@@ -1,6 +1,6 @@
 import type { BotGoalState } from '@mesa/core';
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { GoalMove } from '@/lib/client/botWork';
+import type { GoalMove } from '@/lib/client/bots/botWork';
 import { MOVES } from './moves';
 
 /** What can be done with a goal or a milestone, by where it is. */

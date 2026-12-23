@@ -6,9 +6,9 @@ use serde_json::{Value, json};
 use crate::audit::event::{Event, note};
 use crate::cli::dispatch::Call;
 use crate::library::people::Person;
+use crate::library::people::roles::Role;
 use crate::library::place::{MERGED, Refused, State};
 use crate::library::repo::APPROVED;
-use crate::library::roles::Role;
 use crate::library::way::Way;
 
 pub fn done(call: &Call, action: &'static str, target: &str, data: Value) {

@@ -77,7 +77,11 @@ fn merged(call: &Call) -> ExitCode {
         (
             p,
             crate::cli::checks::whole_number(n)
-                .then(|| crate::shared::schema::js_trim(n).parse::<f64>().ok())
+                .then(|| {
+                    crate::shared::formats::schema::js_trim(n)
+                        .parse::<f64>()
+                        .ok()
+                })
                 .flatten(),
             n,
         )
@@ -89,10 +93,9 @@ fn merged(call: &Call) -> ExitCode {
         }
         None => None,
     };
-    if session
-        .as_ref()
-        .is_some_and(|s| crate::shared::js_json::truthy(s.get("review").unwrap_or(&Value::Null)))
-    {
+    if session.as_ref().is_some_and(|s| {
+        crate::shared::formats::js_json::truthy(s.get("review").unwrap_or(&Value::Null))
+    }) {
         let message = format!(
             "review session {} cannot merge; a person merges",
             text("id").unwrap_or_default()
@@ -128,7 +131,10 @@ fn merged(call: &Call) -> ExitCode {
         "-f".into(),
         format!("name={name}"),
         "-F".into(),
-        format!("number={}", crate::shared::js_json::number_text(number)),
+        format!(
+            "number={}",
+            crate::shared::formats::js_json::number_text(number)
+        ),
     ];
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let Some(read) = crate::shared::process::run("gh", &args, 30) else {
@@ -136,7 +142,7 @@ fn merged(call: &Call) -> ExitCode {
         return fail(json, "internal", &format!("{message}; see mesa prs setup"));
     };
     let state = if read.ok {
-        crate::shared::js_json::parse(&read.stdout)
+        crate::shared::formats::js_json::parse(&read.stdout)
             .flatten()
             .as_ref()
             .and_then(merge_state)
@@ -151,7 +157,10 @@ fn merged(call: &Call) -> ExitCode {
         };
         return fail(json, "internal", &format!("{why}; see mesa prs setup"));
     };
-    let pr_name = format!("{project} #{}", crate::shared::js_json::number_text(number));
+    let pr_name = format!(
+        "{project} #{}",
+        crate::shared::formats::js_json::number_text(number)
+    );
     if state != "open" {
         return usage_error(json, &format!("{pr_name} is {state}"));
     }
@@ -182,7 +191,7 @@ fn merged(call: &Call) -> ExitCode {
         .unwrap_or_else(|| Err("no receipt: the vault could not be read".into()));
     let profile = crate::profile::context::current(call);
     let argv = crate::cli::dispatch::argv().unwrap_or_default();
-    let n = crate::shared::js_json::number_text(number);
+    let n = crate::shared::formats::js_json::number_text(number);
     let mut merge = vec!["pr", "merge", &n, "--repo", &repo];
     let (flag, head_flag) = (format!("--{method}"), "--match-head-commit");
     match auto {
@@ -214,7 +223,7 @@ fn merged(call: &Call) -> ExitCode {
     } else {
         Value::Null
     };
-    let number = crate::shared::js_json::number(number);
+    let number = crate::shared::formats::js_json::number(number);
     let data = json!({"project": project, "number": number, "method": method, "head": head, "checks": checks, "autoMerge": auto_merge});
     let mut inputs = Map::new();
     inputs.insert("project".into(), json!(project));
@@ -258,7 +267,8 @@ fn merged(call: &Call) -> ExitCode {
 /// `failure` of a run that failed: `gh failed` and why, execFile's message when it said nothing.
 fn failed(ran: &crate::shared::process::Ran, args: &[&str]) -> String {
     let detail = ran.detail().map(str::to_owned).unwrap_or_else(|| {
-        crate::shared::schema::js_trim(&format!("Command failed: gh {}", args.join(" "))).to_owned()
+        crate::shared::formats::schema::js_trim(&format!("Command failed: gh {}", args.join(" ")))
+            .to_owned()
     });
     format!("gh failed: {detail}")
 }
@@ -314,7 +324,7 @@ fn projects(call: &Call) -> Result<crate::prs::service::Providers, ExitCode> {
 /// `targetOf` a URL: WHATWG's parse (the url crate), a github.com host, and a path
 /// `githubPullLink` reads (PULL_PATH); then the project whose origin is its repo.
 fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
-    let parsed = url::Url::parse(crate::shared::schema::js_trim(url)).ok();
+    let parsed = url::Url::parse(crate::shared::formats::schema::js_trim(url)).ok();
     let link = parsed
         .as_ref()
         .filter(|u| u.host_str() == Some("github.com"))
@@ -332,7 +342,7 @@ fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
         {
             let (cli, auth, ..) = crate::prs::service::cli_of(p);
             // The probe's own outcome does not change which project is named.
-            let _ = crate::shared::cli_state::cli_state(cli, auth);
+            let _ = crate::shared::programs::cli_state::cli_state(cli, auth);
             probed.push(p);
         }
     }

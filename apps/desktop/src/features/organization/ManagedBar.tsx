@@ -1,8 +1,8 @@
 import { Copy, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/MesaRoot';
-import type { CommandError } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import type { CommandError } from '@/lib/calls/useCommand';
 import { CompanyBar } from './CompanyBar';
 import { unusable } from './company';
 

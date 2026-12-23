@@ -4,7 +4,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { click, fakeBridge, fill, renderWithMesa, testBot } from '@/lib/testing';
 import { envelope, failure } from '@/lib/testing/replies';
 import { button, named, settled, show } from './botsFixture';
-import { ImprovementCard } from './panel/home/ImprovementCard';
+import { ImprovementCard } from './panel/home/needs/ImprovementCard';
 import { ProposeBotDialog } from './share/ProposeBotDialog';
 import type { Bots } from './useBots';
 

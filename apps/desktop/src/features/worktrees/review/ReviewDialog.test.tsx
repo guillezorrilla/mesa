@@ -2,6 +2,7 @@
 import type { StaleWorktree } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
+import { useCommand } from '@/lib/calls/useCommand';
 import {
   click,
   deferred,
@@ -11,7 +12,6 @@ import {
   renderWithMesa,
   toasts,
 } from '@/lib/testing';
-import { useCommand } from '@/lib/useCommand';
 import { WorktreesSection } from '../WorktreesSection';
 
 const DAY = 86_400_000;

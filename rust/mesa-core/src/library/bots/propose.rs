@@ -12,13 +12,13 @@ use crate::library::bots::improve::Here;
 use crate::library::bots::link::{self, Link};
 use crate::library::bots::parts::{self, Parts};
 use crate::library::bots::{shelf, words};
-use crate::library::compare;
-use crate::library::content::File;
-use crate::library::desk::Desk;
-use crate::library::draft::of_item;
-use crate::library::propose::{Outgoing, send};
+use crate::library::people::desk::Desk;
+use crate::library::people::staff::Said;
+use crate::library::proposals::compare;
+use crate::library::proposals::draft::of_item;
+use crate::library::proposals::propose::{Outgoing, send};
 use crate::library::repo::Repo;
-use crate::library::staff::Said;
+use crate::library::versions::content::File;
 use crate::profile::context::person_only;
 
 /// What would be sent, beside what the main branch has.
@@ -102,18 +102,12 @@ fn drafted(call: &Call, library: &Library, repo: &Repo, main: &str) -> Result<Dr
     }
     let path = shelf::path(&item);
     let main = of_item(&path, &tree);
-    let text = format!("{}\n", crate::shared::js_json::pretty(&file));
+    let text = format!("{}\n", crate::shared::formats::js_json::pretty(&file));
     // One with nothing picked is the library's as it stands, however that is written.
     let mine_entries = if !new && shared == was {
         main.clone()
     } else {
-        let bytes = text.into_bytes();
-        let own = File {
-            path: path.clone(),
-            executable: false,
-            bytes,
-        };
-        let kept = repo.entries(&[own]);
+        let kept = repo.entries(&[File::text(&path, text)]);
         kept.ok_or_else(|| Failure::internal("git could not keep your change"))?
     };
     let name = bot["name"].as_str().unwrap_or_default();
@@ -240,7 +234,7 @@ pub fn propose(call: &Call) -> Said {
         return Ok((data, text));
     }
     person_only("Proposing a bot to a company library")?;
-    crate::library::take::take(call)?;
+    crate::library::versions::take::take(call)?;
     let desk = Desk::open(call)?;
     let main = desk.repo.main().ok_or_else(unread)?;
     let library = Library::open(call)?;

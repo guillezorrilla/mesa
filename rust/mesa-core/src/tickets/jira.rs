@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 
 use crate::cli::output::Failure;
-use crate::shared::http::{Response, encode_uri_component as enc};
+use crate::shared::net::http::{Response, encode_uri_component as enc};
 use crate::sources::fetch::{Got, Sources, not_connected};
 
 pub const API: &str = "https://api.atlassian.com";
@@ -43,7 +43,7 @@ fn joined(items: &[Value], separator: &str) -> String {
             Value::Null => String::new(),
             Value::String(s) => s.clone(),
             Value::Number(n) => {
-                crate::shared::js_json::number(n.as_f64().unwrap_or_default()).to_string()
+                crate::shared::formats::js_json::number(n.as_f64().unwrap_or_default()).to_string()
             }
             Value::Bool(b) => b.to_string(),
             Value::Array(a) => joined(a, ","),
@@ -206,7 +206,7 @@ fn to_board(b: &Value) -> Value {
 /// `boards`: the site's boards whose name holds `search`.
 pub fn boards(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>> {
     let words = search
-        .map(crate::shared::schema::js_trim)
+        .map(crate::shared::formats::schema::js_trim)
         .unwrap_or_default();
     let name = if words.is_empty() {
         String::new()
@@ -255,7 +255,7 @@ pub fn find_board(s: &Sources, site: &Value, id: f64) -> Got<Option<Value>> {
 
 /// `sprints`: board `id`'s own sprints in `state`.
 pub fn sprints(s: &Sources, site: &Value, id: f64, state: &str) -> Got<Vec<Value>> {
-    let shown = crate::shared::js_json::number(id);
+    let shown = crate::shared::formats::js_json::number(id);
     let url = format!(
         "{}/board/{shown}/sprint?state={state}&maxResults={PAGE}",
         agile_api(site["id"].as_str()?)
@@ -305,7 +305,7 @@ fn filter_shape(f: &Value) -> bool {
 /// `filters`: the saved filters whose name holds `search`.
 pub fn filters(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>> {
     let words = search
-        .map(crate::shared::schema::js_trim)
+        .map(crate::shared::formats::schema::js_trim)
         .unwrap_or_default();
     let name = if words.is_empty() {
         String::new()
@@ -347,7 +347,7 @@ pub fn fields(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>
             .is_some_and(|a| a.iter().all(|f| f.is_object() && filter_shape(f)))
     })));
     let words = search
-        .map(|w| crate::shared::schema::js_trim(w).to_lowercase())
+        .map(|w| crate::shared::formats::schema::js_trim(w).to_lowercase())
         .unwrap_or_default();
     let mut found: Vec<Value> = body
         .as_array()?
@@ -360,7 +360,7 @@ pub fn fields(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>
         .map(|f| json!({"id": f["id"], "name": f["name"]}))
         .collect();
     found.sort_by(|a, b| {
-        crate::shared::collate::locale_cmp(
+        crate::shared::text::collate::locale_cmp(
             a["name"].as_str().unwrap_or_default(),
             b["name"].as_str().unwrap_or_default(),
         )
@@ -488,7 +488,7 @@ fn field_text(value: &Value) -> Option<String> {
         Value::Null => None,
         Value::String(s) if s.is_empty() => None,
         Value::String(s) => Some(s.clone()),
-        Value::Number(n) => Some(crate::shared::js_json::number(n.as_f64()?).to_string()),
+        Value::Number(n) => Some(crate::shared::formats::js_json::number(n.as_f64()?).to_string()),
         Value::Bool(b) => Some(b.to_string()),
         Value::Array(a) => joined_text(a, ", "),
         Value::Object(o) => {
@@ -617,7 +617,7 @@ fn read_issue(s: &Sources, site: &Value, key: &str, url: &str, fields: &[Value])
     let mut shown = Vec::new();
     for f in fields {
         let id = f["id"].as_str()?;
-        if crate::shared::js_json::PROTO.contains(&id) {
+        if crate::shared::formats::js_json::PROTO.contains(&id) {
             return None;
         }
         let value = field_text(&parsed_field(raw, id));
@@ -651,7 +651,7 @@ pub fn assign(s: &Sources, site_name: Option<&str>, key: &str) -> Got<String> {
         jira_api(site["id"].as_str()?),
         enc(key)
     );
-    let body = crate::shared::js_json::compact(&json!({"accountId": me["id"]}));
+    let body = crate::shared::formats::js_json::compact(&json!({"accountId": me["id"]}));
     let response = got!(s.fetch("atlassian", "PUT", &url, Some(&body)));
     if !response.ok() {
         got!(Some(jira_json(
@@ -695,7 +695,7 @@ pub fn start(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
         return stays;
     };
     let to = next["to"]["name"].as_str()?;
-    let sent = crate::shared::js_json::compact(&json!({"transition": {"id": next["id"]}}));
+    let sent = crate::shared::formats::js_json::compact(&json!({"transition": {"id": next["id"]}}));
     let url = format!("{path}/transitions");
     let response = got!(s.fetch("atlassian", "POST", &url, Some(&sent)));
     if !response.ok() {
@@ -713,9 +713,9 @@ pub fn start(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
 /// vouch for.
 pub fn item(
     s: &Sources,
-    r: &crate::sources::item_links::ItemRef,
+    r: &crate::sources::items::links::ItemRef,
     previous: Option<&str>,
-) -> Got<Option<crate::sources::item_links::Item>> {
+) -> Got<Option<crate::sources::items::links::Item>> {
     let site = r.site.as_deref()?;
     let what = format!("Jira issue {}", r.id);
     if let Some(previous) = previous.filter(|p| !p.is_empty()) {
@@ -734,7 +734,7 @@ pub fn item(
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    let facts = crate::sources::item_links::facts(&[
+    let facts = crate::sources::items::links::facts(&[
         ("Type", text("type")),
         ("Status", text("status")),
         ("Priority", text("priority")),
@@ -759,12 +759,12 @@ pub fn item(
             )
         })
         .collect();
-    let markdown = crate::sources::item_links::ticket_markdown(
+    let markdown = crate::sources::items::links::ticket_markdown(
         facts,
         text("description")?.as_str(),
         &discussion,
     );
-    Some(Ok(Some(crate::sources::item_links::Item {
+    Some(Ok(Some(crate::sources::items::links::Item {
         title: format!("{}: {}", r.id, issue["summary"].as_str()?),
         markdown,
         revision: text("updated").filter(|u| !u.is_empty()),

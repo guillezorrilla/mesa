@@ -20,7 +20,7 @@ use crate::cli::output::Failure;
 pub use file::{Source, user_channel};
 #[cfg(test)]
 pub(crate) use keys::known;
-pub(crate) use keys::{WEB, company_key};
+pub(crate) use keys::{WEB, company_key, sorted};
 
 /// A Managed config that holds: what it sets over the profile, and the keys only it has. It has no
 /// `Debug`, as it holds secrets.
@@ -207,7 +207,13 @@ impl Managed {
 
     /// The value of `dotted`, a key only the managed file has; null when it does not set it.
     pub fn only(&self, dotted: &str) -> &Value {
-        dotted.split('.').fold(&self.only, |node, key| &node[key])
+        at(&self.only, dotted)
+    }
+
+    /// The company, at the start of a sentence.
+    pub(crate) fn company(&self) -> &str {
+        let name = self.only("org.name").as_str();
+        name.unwrap_or("Your company")
     }
 
     fn over(&self, config: Value) -> Value {

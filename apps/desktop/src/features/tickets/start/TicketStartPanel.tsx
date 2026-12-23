@@ -1,6 +1,6 @@
 import type { TicketDefaults, TicketStart } from '@mesa/core/browser';
 import { useState } from 'react';
-import { StartProgress } from '@/components/StartProgress';
+import { StartProgress } from '@/components/steps/StartProgress';
 import { useTicketSettings } from '../useTicketSettings';
 import { StartBar } from './StartBar';
 import { StartSheet } from './StartSheet';

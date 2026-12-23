@@ -1,4 +1,4 @@
-import { AutomationRulesPanel } from './AutomationRulesPanel';
+import { AutomationRulesPanel } from './rules/AutomationRulesPanel';
 import { useAutomations } from './useAutomations';
 
 /** A project page's automation rules. */

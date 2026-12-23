@@ -27,7 +27,7 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
         },
         None => None,
     };
-    let text = crate::shared::schema::js_trim(
+    let text = crate::shared::formats::schema::js_trim(
         from_file
             .as_deref()
             .or(call.one("spec"))
@@ -132,7 +132,7 @@ pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
     let json = call.json;
     // Both flags are required: the prelude has refused a call without them.
     let task = call.values.value("task").unwrap_or_default();
-    let question = crate::shared::schema::js_trim(call.arg("question"));
+    let question = crate::shared::formats::schema::js_trim(call.arg("question"));
     let options = comma_list(call.values.value("options").unwrap_or_default());
     let by = match caller_id(call) {
         Ok(by) => by,
@@ -156,7 +156,7 @@ pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
         }
         let mut made = json!({"id": id, "task": task, "question": question, "options": options});
         if let Some(option) = call.values.value("recommend") {
-            made["recommend"] = json!(crate::shared::schema::js_trim(option));
+            made["recommend"] = json!(crate::shared::formats::schema::js_trim(option));
         }
         if let Some(by) = &by {
             made["by"] = json!(by);
@@ -175,7 +175,7 @@ pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
 /// `commaList`: the trimmed, non-empty parts.
 pub(crate) fn comma_list(text: &str) -> Vec<String> {
     text.split(',')
-        .map(crate::shared::schema::js_trim)
+        .map(crate::shared::formats::schema::js_trim)
         .filter(|p| !p.is_empty())
         .map(str::to_owned)
         .collect()

@@ -80,7 +80,7 @@ pub fn checkout_holders<'a>(
     records
         .iter()
         .filter(|r| {
-            if crate::shared::js_json::truthy(&r["endedAt"]) {
+            if crate::shared::formats::js_json::truthy(&r["endedAt"]) {
                 return false;
             }
             let mut folders: Vec<String> = held(r)

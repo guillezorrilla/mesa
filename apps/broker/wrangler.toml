@@ -32,7 +32,7 @@ GITHUB_CALLBACK = "https://mesa-broker.guillecoto94.workers.dev/callback/github"
 [observability]
 enabled = false
 
-# Expired shares are deleted at 00:05 UTC (nextSweep in src/shares-limits.ts).
+# Expired shares are deleted at 00:05 UTC (nextSweep in src/shares/limits.ts).
 [triggers]
 crons = ["5 0 * * *"]
 

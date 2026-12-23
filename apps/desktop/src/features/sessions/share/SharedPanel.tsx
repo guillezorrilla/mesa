@@ -1,5 +1,5 @@
-import { Muted } from '@/components/Muted';
-import { useOptional } from '@/lib/useCommand';
+import { Muted } from '@/components/text/Muted';
+import { useOptional } from '@/lib/calls/useCommand';
 import { PanelBody } from '../pane/PanelBody';
 import { SharedConversationView } from './SharedConversationView';
 

@@ -1,6 +1,6 @@
 import { counted, formatBytes } from '@mesa/core/browser';
-import { ActionDialog } from '@/components/ActionDialog';
-import { ReadingBar } from '@/components/ReadingBar';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ReadingBar } from '@/components/status/ReadingBar';
 import { totalBytes } from '../finished/totals';
 import { UnreadNote } from '../finished/UnreadNote';
 import { CleanupProject } from './CleanupProject';

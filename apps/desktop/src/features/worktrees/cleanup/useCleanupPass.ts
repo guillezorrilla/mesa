@@ -1,7 +1,7 @@
 import type { Config, ProjectRow } from '@mesa/core';
 import { useEffect } from 'react';
-import { useClient } from '@/lib/MesaRoot';
-import { useCall } from '@/lib/useCommand';
+import { useClient } from '@/lib/bridge/MesaRoot';
+import { useCall } from '@/lib/calls/useCommand';
 import { dropSwept } from '../review/reviewStore';
 
 /** How often the app asks for a sweep, which core runs at most once an hour. */

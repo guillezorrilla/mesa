@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { type ComponentProps, useState } from 'react';
-import { PickMenu } from '@/components/PickMenu';
-import { useCommand } from '@/lib/useCommand';
+import { PickMenu } from '@/components/controls/PickMenu';
+import { useCommand } from '@/lib/calls/useCommand';
 
 type Props = {
   project: string;

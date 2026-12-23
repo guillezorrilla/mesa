@@ -7,12 +7,14 @@ use serde_json::Value;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::invitation::Invitation;
-use crate::library::join::{By, enter};
-use crate::library::news;
-use crate::library::place::{Place, State, remove};
+use crate::library::place::{Place, State};
+use crate::library::setup::invitation::Invitation;
+use crate::library::setup::join::{By, enter};
+use crate::library::versions::folder::remove;
+use crate::library::versions::news;
 use crate::profile::context;
 use crate::profile::managed::{self, rules};
+use crate::profile::profiles::beside;
 
 const SWITCH: &str = "library.enabled";
 const KEY: &str = "library.invitation";
@@ -144,9 +146,7 @@ pub fn waiting(place: &Place, profile: &str) -> Result<Option<String>, Failure> 
 /// that no profile of this Mac is one the library is for.
 pub fn warning(root: &Path) -> Option<String> {
     let (_, profiles) = named().ok()??;
-    let all = root.parent()?;
-    let there = |name: &String| all.join(name).join("config.yaml").exists();
-    if !profiles.iter().any(there) {
+    if !profiles.iter().any(|name| beside(root, name)) {
         let names = profiles.join(", ");
         return Some(format!(
             "your company's library is for the profile {names}, and this Mac has none"

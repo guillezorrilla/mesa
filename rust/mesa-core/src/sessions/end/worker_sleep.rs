@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::shared::js_json::truthy;
+use crate::shared::formats::js_json::truthy;
 
 /// WORKER_SLEEP_MINUTES: the default of `sessions.workerSleepMinutes`.
 pub const WORKER_SLEEP_MINUTES: f64 = 5.0;

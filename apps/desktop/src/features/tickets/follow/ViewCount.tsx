@@ -1,6 +1,6 @@
 import type { ViewQuery } from '@mesa/core';
-import { Muted } from '@/components/Muted';
-import { useCommand } from '@/lib/useCommand';
+import { Muted } from '@/components/text/Muted';
+import { useCommand } from '@/lib/calls/useCommand';
 
 /** How a tracker words the count: its items, the query under Advanced, and what it leaves out. */
 export type CountWords = { nouns: string; query: string; extra?: string };

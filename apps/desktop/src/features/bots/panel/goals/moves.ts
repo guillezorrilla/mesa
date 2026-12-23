@@ -1,6 +1,6 @@
 import type { BotGoalState } from '@mesa/core';
 import { CircleCheck, CirclePause, CirclePlay, type LucideIcon, RotateCcw } from 'lucide-react';
-import type { GoalMove } from '@/lib/client/botWork';
+import type { GoalMove } from '@/lib/client/bots/botWork';
 
 const PAUSE: [GoalMove, string, LucideIcon] = ['pause', 'Pause', CirclePause];
 const RESUME: [GoalMove, string, LucideIcon] = ['resume', 'Resume', CirclePlay];

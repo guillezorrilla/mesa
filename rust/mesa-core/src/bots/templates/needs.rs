@@ -58,7 +58,7 @@ fn state(call: &Call, need: &str, project: Option<&str>) -> Value {
     let Some(src) = Sources::of(call) else {
         return missing(generic, "the Tracker does not read", "see mesa sources");
     };
-    match crate::automations::trackers::connected(&src, &tickets, project) {
+    match crate::automations::triggers::trackers::connected(&src, &tickets, project) {
         Ok((tracker, _)) => ready(crate::tickets::views::provider_name(&tracker)),
         Err(state) => {
             let label = state["provider"].as_str();

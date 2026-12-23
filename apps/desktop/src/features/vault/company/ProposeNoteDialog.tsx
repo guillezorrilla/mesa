@@ -1,15 +1,13 @@
-import type { NoteProposalLook } from '@mesa/core';
-import { useEffect, useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Muted } from '@/components/Muted';
+import { useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { LibraryChange } from '@/features/library/LibraryChange';
-import { ProposalSent } from '@/features/library/ProposalSent';
-import { useAct } from '@/lib/useAct';
-import { useCall } from '@/lib/useCommand';
-import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { LibraryChange } from '@/features/library/proposal/LibraryChange';
+import { ProposalDialog } from '@/features/library/proposal/ProposalDialog';
+import { useProposalLook } from '@/features/library/proposal/useProposalLook';
+import { useCall } from '@/lib/calls/useCommand';
 import { isCompanyPath, noteName, plainPath } from './companyPath';
 
 /**
@@ -18,81 +16,32 @@ import { isCompanyPath, noteName, plainPath } from './companyPath';
  */
 export function ProposeNoteDialog({ note, onClose }: { note: string; onClose: () => void }) {
   const call = useCall();
-  const { act, acting } = useAct();
   const change = isCompanyPath(note);
   const [text, setText] = useState<string>();
   const [to, setTo] = useState<string>();
-  const [title, setTitle] = useState('');
-  const [why, setWhy] = useState('');
-  const [looks, setLooks] = useState(0);
-  const [read, setRead] = useState<{ of: string; look: NoteProposalLook }>();
-  const [error, setError] = useState<string>();
-  const [sent, setSent] = useState<{ number: number; url: string }>();
-  const wanted = JSON.stringify({ note, text, to, looks });
-  const asked = useDebouncedValue(wanted, 200);
-  useEffect(() => {
-    let current = true;
-    const { looks: _, ...given } = JSON.parse(asked);
-    void call('library.proposeNoteCheck', given).then((reply) => {
-      if (!current) return;
-      if (reply.ok) setRead({ of: asked, look: reply.data });
-      else setError(reply.error.message);
-    });
-    return () => {
-      current = false;
-    };
-  }, [call, asked]);
-  const look = read?.look;
+  const given = { note, text, to };
+  const looked = useProposalLook('library.proposeNoteCheck', given);
+  const { look, error, setError } = looked;
   const company = look?.company ?? 'your company';
-  if (sent)
-    return (
-      <ProposalSent
-        sent={sent}
-        testId="propose-note-sent"
-        description={`When it is approved and merged there, everyone at ${company} can find it.`}
-        onClose={onClose}
-      />
-    );
-  const send = () =>
-    act(async () => {
-      if (!look) return undefined;
-      setError(undefined);
-      const reply = await call('library.proposeNote', {
-        note,
-        text,
-        to,
-        seen: look.id,
-        title,
-        why,
-      });
-      if (reply.ok) setSent(reply.data);
-      else {
-        setError(reply.error.message);
-        // What was read may have changed since: it is shown again before it can be sent.
-        setLooks((n) => n + 1);
-      }
-      return undefined;
-    });
   return (
-    <ActionDialog
-      testId="propose-note"
+    <ProposalDialog
+      ids={{
+        dialog: 'propose-note',
+        send: 'propose-note-send',
+        sent: 'propose-note-sent',
+        fields: 'propose-note',
+      }}
       title={change ? `Change this for everyone at ${company}?` : `Propose this to ${company}?`}
       description="It opens a pull request with this text, your reason and your name. Your own notes stay as they are."
-      size="list"
-      note="Whoever can open the library can read it, for good."
-      submit={{
-        label: acting ? 'Sending...' : 'Open the pull request',
-        testId: 'propose-note-send',
-        disabled: acting || !why.trim() || read?.of !== wanted || look?.files.length === 0,
-      }}
-      onSubmit={() => void send()}
-      onCancel={onClose}
+      after={`When it is approved and merged there, everyone at ${company} can find it.`}
+      why="Why is it good for others?"
+      placeholder={`${look?.new ? 'Add' : 'Change'} ${noteName(note)}`}
+      look={looked}
+      blocked={!looked.fresh || look?.files.length === 0}
+      send={(words) => look && call('library.proposeNote', { ...given, seen: look.id, ...words })}
+      onClose={onClose}
     >
-      {error && (
-        <p role="alert" className="break-words text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <ErrorLine className="break-words">{error}</ErrorLine>
       {!look && !error && <Muted>Reading your note...</Muted>}
       {look && (
         <>
@@ -137,25 +86,6 @@ export function ProposeNoteDialog({ note, onClose }: { note: string; onClose: ()
           </section>
         </>
       )}
-      <div className="grid gap-1.5">
-        <Label htmlFor="propose-note-title">What it changes, in one line</Label>
-        <Input
-          id="propose-note-title"
-          maxLength={100}
-          placeholder={`${look?.new ? 'Add' : 'Change'} ${noteName(note)}`}
-          value={title}
-          onChange={({ target }) => setTitle(target.value)}
-        />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="propose-note-why">Why is it good for others?</Label>
-        <Textarea
-          id="propose-note-why"
-          rows={3}
-          value={why}
-          onChange={({ target }) => setWhy(target.value)}
-        />
-      </div>
-    </ActionDialog>
+    </ProposalDialog>
   );
 }

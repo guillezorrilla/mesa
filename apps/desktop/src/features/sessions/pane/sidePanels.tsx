@@ -17,12 +17,12 @@ import { BotPanel } from '@/features/bots/panel/BotPanel';
 import type { OpenRun } from '@/features/bots/panel/ChatsTab';
 import { LogsPanel } from '@/features/logs/local/LogsPanel';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
-import type { Platform } from '@/lib/platform';
+import type { Platform } from '@/lib/bridge/platform';
+import { type CrewActions, CrewPanel } from '../crew/CrewPanel';
+import { crewStamp } from '../crew/crewPlan';
 import { DiffPanel } from '../diff/DiffPanel';
-import { BrowserPanel } from '../review/BrowserPanel';
+import { BrowserPanel } from '../review/browser/BrowserPanel';
 import { RepliesPanel } from '../review/RepliesPanel';
-import { type CrewActions, CrewPanel } from '../selected/CrewPanel';
-import { crewStamp } from '../selected/crewPlan';
 import { SharedPanel } from '../share/SharedPanel';
 
 /** What a panel was opened on: the reply to review, the page to load, the bot's item. */

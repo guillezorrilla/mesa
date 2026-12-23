@@ -5,19 +5,14 @@
 mod common;
 
 use common::company::{Company, SKILL, URL, skill};
-use serde_json::{Value, json};
+use serde_json::json;
 
 const NEW: &str = "https://bitbucket.org/lantern-cove/library";
 const PLACE: &str = "bitbucket.org/lantern-cove/library";
 
 /// A library at GitHub that this Mac is in, with a second version, and an empty place at Bitbucket.
 fn company() -> Company {
-    let mut company = Company::empty();
-    let files = [
-        ("library.yaml", "version: 1\nname: Lantern Cove\n"),
-        (SKILL, &skill("Add 0.3 m.")),
-    ];
-    company.start = company.merge("Start the library", &files);
+    let company = Company::merged();
     company.sits(7, "ada", &company.ada);
     company.has_twg();
     company.join();
@@ -25,12 +20,6 @@ fn company() -> Company {
     company.takes(2);
     company.hosts(NEW);
     company
-}
-
-fn error(company: &Company, args: &[&str]) -> Value {
-    let said = company.live.said(&[args, &["--json"]].concat(), "", &[]);
-    assert_eq!(said["ok"], false, "{args:?}: {said}");
-    said["error"].clone()
 }
 
 #[test]
@@ -80,8 +69,7 @@ fn a_person_reads_both_places_and_agrees_once() {
         "{look}"
     );
     // A yes to an invitation is no yes to another place.
-    let said = error(&company, &["library", "join", &link, "--yes"]);
-    let said = said["message"].as_str().unwrap();
+    let said = company.refuses(&["library", "join", &link, "--yes"]);
     assert!(
         said.contains("Now: github.com/lantern-cove/library\nFrom now on: bitbucket.org"),
         "{said}"
@@ -107,10 +95,10 @@ fn an_invitation_that_only_claims_to_be_a_move_is_refused() {
     let newest = company.git(&["rev-parse", "HEAD"]);
     let place = ["--yes", "--new-place", PLACE];
     let tries = |link: &str| {
-        let look = error(&company, &["library", "join", link])["message"].clone();
+        let look = company.refuses(&["library", "join", link]);
         let join = [&["library", "join", link][..], &place].concat();
-        assert_eq!(error(&company, &join)["message"], look);
-        look.as_str().unwrap().to_owned()
+        assert_eq!(company.refuses(&join), look);
+        look
     };
     // The same first version, without what came after: it would take this Mac back.
     let old = format!("{}:refs/heads/main", company.start);
@@ -147,7 +135,7 @@ fn an_invitation_that_only_claims_to_be_a_move_is_refused() {
         "--new-place",
         "bitbucket.org/lantern-cave/library",
     ];
-    error(&company, &elsewhere);
+    company.error(&elsewhere);
     let state = company.mesa(&["library", "status"]);
     assert_eq!(
         (&state["url"], &state["version"]["commit"]),
@@ -180,10 +168,7 @@ fn what_cannot_move_makes_nothing() {
     let company = company();
     company.merge("Bad", &[(SKILL, &skill("Now: !`x`"))]);
     let args = ["library", "move", "lantern-cove"];
-    let said = error(&company, &args)["message"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let said = company.refuses(&args);
     assert!(said.contains("nothing was copied"), "{said}");
     assert!(!company.twg_asked().contains("repo create"));
 
@@ -191,5 +176,5 @@ fn what_cannot_move_makes_nothing() {
     signed.at(7, "ada", &signed.ada);
     signed.approve(1, &signed.start, &signed.ada);
     signed.join();
-    assert_eq!(error(&signed, &args)["details"]["reason"], "signed");
+    assert_eq!(signed.error(&args)["details"]["reason"], "signed");
 }

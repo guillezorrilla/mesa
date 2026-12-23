@@ -1,8 +1,8 @@
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/MesaRoot';
-import type { NotificationStatus } from '@/lib/platform';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import type { NotificationStatus } from '@/lib/bridge/platform';
 import { SettingRow } from '../SettingRow';
 
 /** Whether macOS lets Mesa show banners, and the one request it can make. */

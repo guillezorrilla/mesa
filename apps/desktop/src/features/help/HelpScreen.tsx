@@ -1,6 +1,6 @@
-import { PageHeader } from '@/components/PageHeader';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 
 /** Every mesa command, from the same reference `mesa help --agent` prints for agents. */
 export function HelpScreen() {

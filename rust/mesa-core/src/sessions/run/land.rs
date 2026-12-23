@@ -95,7 +95,7 @@ fn land(
         repo: (skill == "project-brief").then(repo).flatten(),
     };
     let secrets = crate::decisions::guardrail::secrets(Some(&ctx.config)).unwrap_or_default();
-    let output = crate::shared::redact::whole(
+    let output = crate::shared::text::redact::whole(
         read["output"].as_str().unwrap_or_default(),
         &ctx.home,
         &secrets,
@@ -145,7 +145,7 @@ fn mark_ended(
     o: &Opening,
 ) -> Option<()> {
     let secrets = crate::decisions::guardrail::secrets(Some(&ctx.config))?;
-    let redact = |t: &str| json!(crate::shared::redact::whole(t, &ctx.home, &secrets));
+    let redact = |t: &str| json!(crate::shared::text::redact::whole(t, &ctx.home, &secrets));
     let (_, mut outputs) = crate::sessions::end::receipt::end_of(run);
     outputs.insert("agentSessionId".into(), r["agentSessionId"].clone());
     outputs.insert("durationMs".into(), r["durationMs"].clone());
@@ -155,13 +155,13 @@ fn mark_ended(
     let id = run["id"].as_str()?;
     outputs.insert(
         "output".into(),
-        redact(&crate::agents::run_result::output_file(runs, id)),
+        redact(&crate::agents::reading::run_result::output_file(runs, id)),
     );
     if let Some(reason) = r
         .get("reason")
-        .filter(|v| crate::shared::js_json::units(v).is_some())
+        .filter(|v| crate::shared::formats::js_json::units(v).is_some())
     {
-        let redacted = crate::shared::redact::whole_js(reason, &ctx.home, &secrets);
+        let redacted = crate::shared::text::redact::whole_js(reason, &ctx.home, &secrets);
         outputs.insert("reason".into(), redacted);
     }
     if let Some(note) = r.get("note") {

@@ -2,12 +2,12 @@ import type { Agent, DoctorReport, ProjectRow } from '@mesa/core';
 import { AGENT_LABELS, AGENT_NAMES, agentCapabilityReport } from '@mesa/core/browser';
 import { Play } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * The first session: a project and an installed agent, Claude when both are, then Start session,

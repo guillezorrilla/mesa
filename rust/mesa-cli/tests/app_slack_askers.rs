@@ -5,8 +5,8 @@
 #[allow(dead_code)]
 mod common;
 
-use common::Live;
-use common::slack::{Listener, Slack, mention, until};
+use common::slack::{Listener, Slack, mention};
+use common::{Live, until};
 use serde_json::{Value, json};
 
 const TEXT: &str = "<@U0BOT> lanternwords: which tide is next?";

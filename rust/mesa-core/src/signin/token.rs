@@ -4,7 +4,7 @@
 use ring::signature::{RSA_PKCS1_2048_8192_SHA256, RsaPublicKeyComponents};
 use serde_json::Value;
 
-use crate::shared::base64url::decode;
+use crate::shared::formats::base64url::decode;
 use crate::signin::exchange::{Endpoints, Got, No, document};
 use crate::signin::kept::Person;
 use crate::signin::provider::{Kind, Provider};

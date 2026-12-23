@@ -80,7 +80,7 @@ pub fn value(part: &str, value: Option<&Value>) -> Option<String> {
         // Each with the rule, goal or milestone it is in, if any.
         _ => {
             let each = value.as_array().into_iter().flatten().map(|found| {
-                let said = crate::shared::js_json::compact(&found[1]);
+                let said = crate::shared::formats::js_json::compact(&found[1]);
                 let whose = found[0].as_str();
                 whose.map_or(said.clone(), |whose| format!("{whose}: {said}"))
             });

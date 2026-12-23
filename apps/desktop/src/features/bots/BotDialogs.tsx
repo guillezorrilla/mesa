@@ -1,7 +1,7 @@
 import type { ProjectRow } from '@mesa/core';
 import { EditBotDialog } from './edit/EditBotDialog';
 import { FreshBotDialog } from './FreshBotDialog';
-import { NewBotDialog } from './NewBotDialog';
+import { NewBotDialog } from './new/NewBotDialog';
 import { PauseBotDialog } from './pause/PauseBotDialog';
 import { PauseSeveralDialog } from './pause/PauseSeveralDialog';
 import { RemoveBotDialog } from './RemoveBotDialog';

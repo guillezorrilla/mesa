@@ -2,25 +2,25 @@ import type { LogAsk } from '@mesa/core';
 import { errorGroups, isMuted, logMessage, sourceLabel } from '@mesa/core/browser';
 import { Radio } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import { PanelBody } from '@/features/sessions/pane/PanelBody';
 import { useKept } from '@/lib/keptValue';
-import { pressed } from '@/lib/shortcutKeys';
+import { pressed } from '@/lib/keyboard/shortcutKeys';
 import { useToggleSet } from '@/lib/useToggleSet';
 import { clockTime, levelCounts, shownEntries } from '../shared/logLines';
 import { useCopy } from '../shared/useCopy';
-import { AddLogSourceDialog } from './AddLogSourceDialog';
 import { LogFilters } from './LogFilters';
-import { LogList } from './LogList';
-import { LogSourcePicker } from './LogSourcePicker';
 import { LogsFooter } from './LogsFooter';
 import { LogsMenu } from './LogsMenu';
 import { LogsToolbar } from './LogsToolbar';
-import { RequestView } from './RequestView';
+import { RequestView } from './request/RequestView';
+import { useWholeRequest } from './request/useWholeRequest';
+import { LogList } from './rows/LogList';
+import { useRowActions } from './rows/useRowActions';
+import { AddLogSourceDialog } from './sources/AddLogSourceDialog';
+import { LogSourcePicker } from './sources/LogSourcePicker';
 import { useMutes } from './useMutes';
-import { useRowActions } from './useRowActions';
 import type { LogsActions } from './useSessionLogs';
-import { useWholeRequest } from './useWholeRequest';
 
 /**
  * A session's Logs panel (CONTEXT.md, Logs panel): its project's local servers' entries under one

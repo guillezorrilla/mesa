@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 import { SessionComposer } from '@/features/projects/overview/SessionComposer';
 import { useOverviewState } from '@/features/projects/overview/useOverviewState';
 import type { SettingsCategory } from '@/features/settings/categories';
-import { SettingsDialog } from '@/features/settings/SettingsDialog';
+import { renderSettings } from '@/features/settings/settingsFixture';
 import {
   appearanceConfig,
   click,
@@ -77,19 +77,7 @@ async function settings(
       }),
     'share store guide': () => failure('Not in this test.'),
   });
-  const byTestId = await renderWithMesa(
-    <SettingsDialog
-      open
-      category={category}
-      onOpenChange={() => {}}
-      doctorBusy={false}
-      onRecheck={() => {}}
-      onNavigate={() => {}}
-      onReplayTour={() => {}}
-      onChanged={() => {}}
-    />,
-    bridge,
-  );
+  const byTestId = await renderSettings(bridge, { category });
   return { byTestId, calls };
 }
 

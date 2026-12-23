@@ -7,7 +7,7 @@
 mod common;
 
 use common::Live;
-use common::bots::{argv, done, once, record, refused, with_claude};
+use common::bots::{argv, done, once, opened, record, refused, with_claude};
 use serde_json::{Value, json};
 
 /// What `mesa bots list` says `name` advises by itself.
@@ -19,13 +19,11 @@ fn advising(live: &Live, name: &str) -> Value {
 
 /// A session on `project` opened by the person: its id.
 fn open(live: &Live, project: &str) -> String {
-    let opened = live.json(
+    let said = live.json(
         &["open", project, "--goal", "Round the heights", "--json"],
         &[],
     );
-    let opened = &opened["data"];
-    let id = opened["id"].as_str().or(opened["session"]["id"].as_str());
-    let id = id.unwrap_or_else(|| panic!("{opened}")).to_owned();
+    let id = opened(&said["data"]);
     argv(live, &id);
     once(live, &format!("typed-{id}"), "");
     id

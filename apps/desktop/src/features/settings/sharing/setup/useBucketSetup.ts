@@ -1,7 +1,7 @@
 import type { ShareConnected, ShareGuide, ShareProvider } from '@mesa/core';
 import { useState } from 'react';
-import type { BucketChoice } from '@/lib/client/share';
-import { type CommandError, useCall } from '@/lib/useCommand';
+import { type CommandError, useCall } from '@/lib/calls/useCommand';
+import type { BucketChoice } from '@/lib/client/sessions/share';
 
 export type Step = 'provider' | 'which' | 'name' | 'make' | 'paste' | 'done';
 
@@ -10,8 +10,6 @@ export type Start = {
   provider?: ShareProvider | 'other';
   /** The company's bucket: only a key for it is made. */
   theirs?: boolean;
-  /** Set up for everyone in a company, by whoever looks after Mesa there. */
-  company?: boolean;
   choice?: Omit<BucketChoice, 'provider'>;
 };
 type Options = Required<Pick<BucketChoice, 'bucket' | 'place' | 'folder' | 'days' | 'key'>>;
@@ -40,7 +38,7 @@ const word = (error: CommandError, key: string) => {
 
 /**
  * Setting up an own bucket, step by step: what was chosen, the provider's guide for it, and the
- * paste that ends it. x
+ * paste that ends it.
  */
 export function useBucketSetup(start: Start = {}) {
   const call = useCall();
@@ -87,7 +85,6 @@ export function useBucketSetup(start: Start = {}) {
   };
 
   return {
-    company: start.company,
     provider,
     make,
     options,

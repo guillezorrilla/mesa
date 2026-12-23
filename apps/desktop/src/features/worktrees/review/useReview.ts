@@ -1,8 +1,8 @@
 import type { StaleWorktree } from '@mesa/core';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { useToast } from '@/components/Toast';
-import { useClient } from '@/lib/MesaRoot';
-import { useCall } from '@/lib/useCommand';
+import { useToast } from '@/components/status/Toast';
+import { useClient } from '@/lib/bridge/MesaRoot';
+import { useCall } from '@/lib/calls/useCommand';
 import { forgetLost } from './forgetLost';
 import { removalMessage } from './removalMessage';
 import { removeFinished } from './removeFinished';

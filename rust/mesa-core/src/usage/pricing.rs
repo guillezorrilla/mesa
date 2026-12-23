@@ -66,7 +66,7 @@ fn listed(alias: &str) -> Option<Rates> {
 
 /// `priceAlias`: lowercase, no provider prefix, no dated snapshot.
 pub fn alias(model: &str) -> String {
-    use crate::shared::js_regex::JsRegex;
+    use crate::shared::text::js_regex::JsRegex;
     use std::sync::LazyLock;
     static PATTERNS: LazyLock<[JsRegex; 3]> = LazyLock::new(|| {
         [

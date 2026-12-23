@@ -1,6 +1,6 @@
 import type { Result, VaultInventory, VaultStatus } from '@mesa/core';
 import { useEffect, useRef, useState } from 'react';
-import { useCall } from '@/lib/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 
 /** The Vault screen looks at the vault again this often while it shows. */
 const LOOK_MS = 5_000;

@@ -1,12 +1,12 @@
 //! vault/capture/input.ts `captureInput`: what a vault-capture run about a session reads on
 //! stdin, which session it is, then its conversation's messages newer than its last capture's
-//! mark, read from its agent's transcript (agents/turns.rs's readers).
+//! mark, read from its agent's transcript (agents/reading/turns.rs's readers).
 
 use std::path::Path;
 
 use serde_json::Value;
 
-use crate::agents::turns::Message;
+use crate::agents::reading::turns::Message;
 use crate::vault::map::clip;
 
 /// CONVERSATION_CHARS, in UTF-16 units as JS counts a string.
@@ -23,7 +23,7 @@ pub struct Input {
 fn time_of(m: &Message) -> Option<Option<i64>> {
     match &m.at {
         None => Some(None),
-        Some(at) => crate::shared::schema::iso_ms(at).map(Some),
+        Some(at) => crate::shared::formats::schema::iso_ms(at).map(Some),
     }
 }
 
@@ -40,12 +40,13 @@ fn new_messages(home: &str, about: &Value, through: Option<&str>) -> Option<Vec<
     else {
         return Some(Vec::new());
     };
-    let read = |lines: &[String]| Some(crate::agents::turns::turns(lines, agent, false)?.0);
+    let read =
+        |lines: &[String]| Some(crate::agents::reading::turns::turns(lines, agent, false)?.0);
     let mark = match through {
-        Some(t) => Some(crate::shared::schema::iso_ms(t)?),
+        Some(t) => Some(crate::shared::formats::schema::iso_ms(t)?),
         None => None,
     };
-    let (lines, truncated) = crate::agents::turns::tail_lines(&file).ok()?;
+    let (lines, truncated) = crate::agents::reading::turns::tail_lines(&file).ok()?;
     let mut messages = read(&lines)?;
     let first_at = match messages.first() {
         Some(m) => time_of(m)?,
@@ -95,7 +96,11 @@ pub fn input(
     let mut newest: Option<i64> = None;
     let mut room = CONVERSATION_CHARS;
     for m in &messages {
-        let line = format!("[{}] {}", m.role, crate::shared::schema::js_trim(&m.text));
+        let line = format!(
+            "[{}] {}",
+            m.role,
+            crate::shared::formats::schema::js_trim(&m.text)
+        );
         let length = line.encode_utf16().count();
         let fits = length <= room;
         if !fits && !lines.is_empty() {
@@ -140,7 +145,7 @@ pub fn input(
     all.extend(lines);
     all.push(String::new());
     Some(Some(Input {
-        text: crate::shared::redact::whole(&all.join("\n"), home, secrets),
+        text: crate::shared::text::redact::whole(&all.join("\n"), home, secrets),
         up_to: newest.map(crate::shared::state::iso),
         count: messages.len(),
     }))

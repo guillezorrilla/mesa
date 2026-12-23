@@ -1,5 +1,5 @@
 import { Columns2, List, ListTree, PanelLeft, Rows2 } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import type { DiffView } from './useDiffView';
 
 /** A diff view's toggles: the file list, as a folder tree or flat, and inline or side by side. */

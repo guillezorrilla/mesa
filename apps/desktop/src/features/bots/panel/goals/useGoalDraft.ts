@@ -1,7 +1,7 @@
 import type { BotGoal, BotGoalState } from '@mesa/core';
 import { useState } from 'react';
-import type { GoalMove, MilestoneFields } from '@/lib/client/botWork';
-import { useRun } from '@/lib/useCommand';
+import { useRun } from '@/lib/calls/useCommand';
+import type { GoalMove, MilestoneFields } from '@/lib/client/bots/botWork';
 
 /** One milestone in the form: its fields as typed, and where Save moves it. */
 export type DraftRow = MilestoneFields & {

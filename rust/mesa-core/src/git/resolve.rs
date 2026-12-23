@@ -82,10 +82,10 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
         .ok_or_else(|| broken("the profile's settings"))?;
     let secrets = crate::decisions::guardrail::secrets(Some(&config)).unwrap_or_default();
     let data = |text: &str, bytes: usize| {
-        let clean = crate::shared::untrusted::typeable(&crate::shared::redact::whole(
+        let clean = crate::shared::text::untrusted::typeable(&crate::shared::text::redact::whole(
             text, &ctx.home, &secrets,
         ));
-        let clean = clean.trim_end_matches(crate::shared::schema::is_js_space);
+        let clean = clean.trim_end_matches(crate::shared::formats::schema::is_js_space);
         crate::git::recipes::data_fence(FENCE, &kept_start(clean, bytes))
     };
     let diff = if hunks.is_empty() {
@@ -128,7 +128,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
     let there: Vec<&Value> = rows.iter().filter(|r| works_in(r, &checkout)).collect();
     let target = match session {
         Some(id) => match rows.iter().find(|r| r["managed"] == true && r["id"] == id) {
-            Some(r) if !crate::shared::js_json::truthy(&r["endedAt"]) => Some(r),
+            Some(r) if !crate::shared::formats::js_json::truthy(&r["endedAt"]) => Some(r),
             _ => return Err(fail(json, "not_found", &format!("no live session {id}"))),
         },
         None if there.len() > 1 => {
@@ -264,7 +264,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
 fn works_in(row: &Value, checkout: &Value) -> bool {
     let path = checkout["path"].as_str().unwrap_or_default();
     row["managed"] == true
-        && !crate::shared::js_json::truthy(&row["endedAt"])
+        && !crate::shared::formats::js_json::truthy(&row["endedAt"])
         && row["kind"] != "run"
         && row["agent"] != "terminal"
         && (crate::sessions::record::holders::held(row)

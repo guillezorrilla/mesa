@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
 use crate::sessions::window::tmux::{Failed, found_window};
-use crate::shared::js_json::truthy;
+use crate::shared::formats::js_json::truthy;
 
 const POLITE_WAIT_MS: u64 = 5000;
 const POLL_MS: u64 = 250;
@@ -49,7 +49,7 @@ pub fn quit_agent(
     );
     let first = found_window(call, r)?;
     if let Some(job) = r["backgroundId"].as_str() {
-        crate::agents::claude_background::stopped(job)?;
+        crate::agents::claude::background::stopped(job)?;
         if first.is_some() {
             match crate::sessions::window::tmux::on_window(&socket, target, "kill-window", &[]) {
                 Err(failed) if failed.code != "not_found" => return Err(failed),
@@ -180,7 +180,7 @@ fn cancel_queued(dir: &Path, id: &str) -> Result<Map<String, Value>, Failed> {
             && r.get("pending").is_some_and(|p| {
                 p.get("claimedAt").is_none_or(|c| {
                     c.as_str()
-                        .and_then(crate::shared::schema::iso_ms)
+                        .and_then(crate::shared::formats::schema::iso_ms)
                         .is_some_and(|ms| now - ms >= 30_000)
                 })
             })
@@ -407,7 +407,7 @@ fn may_sleep(
         parent.as_deref() == r["id"].as_str() && !truthy(&c["endedAt"]) && !truthy(&c["sleeping"])
     });
     let idle = crate::shared::state::now_ms()
-        - crate::shared::schema::iso_ms(r["lastState"]["at"].as_str()?)?;
+        - crate::shared::formats::schema::iso_ms(r["lastState"]["at"].as_str()?)?;
     Some(
         r["kind"] == "interactive"
             && crate::agents::command::binary(r["agent"].as_str()?).is_some()

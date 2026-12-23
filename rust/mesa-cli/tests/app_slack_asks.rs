@@ -7,9 +7,9 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::Live;
 use common::bots::{CLAUDE, chat, done, hook, inside, once, record, refused, with_claude};
-use common::slack::{APP_TOKEN, BOT_TOKEN, Slack, mention, until};
+use common::slack::{APP_TOKEN, BOT_TOKEN, Slack, mention};
+use common::{Live, until};
 use serde_json::{Value, json};
 
 /// The bot `scout` with a claude, and Slack connected.

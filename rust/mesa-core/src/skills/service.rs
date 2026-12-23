@@ -1,7 +1,7 @@
 //! `mesa skills list` and `mesa skills sync` (skills/service.ts over library.ts, sync.ts and
 //! inventory.ts): Mesa's library (the `skills/` this binary carries, unpacked under ~/.mesa),
 //! what the profile and a project enable, the agents' own skill folders, and the links a sync makes.
-//! A Codex config.toml shared/toml.rs does not read, frontmatter shared/yaml.rs leaves to the original, or a
+//! A Codex config.toml shared/formats/toml.rs does not read, frontmatter shared/formats/yaml.rs leaves to the original, or a
 //! library that would fail goes to the original.
 
 use std::fs;
@@ -208,7 +208,7 @@ fn read_library(dir: &str) -> Result<Vec<Skill>, Failure> {
             let message = format!("{file}: needs a name and a description in its frontmatter");
             Failure::new("invalid_config", message)
         };
-        let frontmatter = crate::vault::list::frontmatter(&text).ok_or_else(invalid)?;
+        let frontmatter = crate::vault::reading::list::frontmatter(&text).ok_or_else(invalid)?;
         let (skill, description) = frontmatter_skill(&frontmatter, None).ok_or_else(invalid)?;
         if skill != name {
             let message = format!("{file}: name is {skill}, not {name}");
@@ -262,7 +262,7 @@ fn entries_or_none(dir: &str) -> Vec<(String, fs::FileType)> {
 
 /// `list.sort((a, b) => key(a).localeCompare(key(b)))`.
 fn sort_by_locale<T>(list: &mut [T], key: impl Fn(&T) -> &str) {
-    list.sort_by(|a, b| crate::shared::collate::locale_cmp(key(a), key(b)));
+    list.sort_by(|a, b| crate::shared::text::collate::locale_cmp(key(a), key(b)));
 }
 
 /// A project's folder (none without one) and the skill names enabled for it.
@@ -760,7 +760,7 @@ fn settings_map(file: &str, key: &str) -> Map<String, Value> {
 /// skill, or its text or YAML throws (inventory.ts reads that as invalid metadata).
 fn read_skill(folder: &str, require_name: bool) -> Option<(String, String)> {
     let text = String::from_utf8_lossy(&fs::read(format!("{folder}/SKILL.md")).ok()?).into_owned();
-    let frontmatter = crate::vault::list::frontmatter(&text)?;
+    let frontmatter = crate::vault::reading::list::frontmatter(&text)?;
     let named = frontmatter.get("name").is_some_and(|n| match n {
         Value::Null | Value::Bool(false) => false,
         Value::String(s) => !s.is_empty(),
@@ -1051,7 +1051,8 @@ fn inventory(call: &Call, project: Option<&str>) -> Result<Vec<Map<String, Value
     let text_of =
         |row: &Map<String, Value>, key: &str| row[key].as_str().unwrap_or_default().to_owned();
     rows.sort_by(|a, b| {
-        let cmp = |k: &str| crate::shared::collate::locale_cmp(&text_of(a, k), &text_of(b, k));
+        let cmp =
+            |k: &str| crate::shared::text::collate::locale_cmp(&text_of(a, k), &text_of(b, k));
         cmp("name").then_with(|| cmp("path"))
     });
     Ok(rows)
@@ -1106,7 +1107,7 @@ fn codex_disabled(config: &str) -> Result<Vec<String>, Failure> {
     }
     let parsed = fs::read(config)
         .ok()
-        .and_then(|bytes| crate::shared::toml::parse(&String::from_utf8_lossy(&bytes)));
+        .and_then(|bytes| crate::shared::formats::toml::parse(&String::from_utf8_lossy(&bytes)));
     // Keep the reason free of config contents, which may contain credentials.
     let parsed = parsed.ok_or_else(|| {
         let message = format!("{config}: cannot read Codex skill configuration");

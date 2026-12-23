@@ -2,12 +2,12 @@ import type { ManagedRow } from '@mesa/core';
 import { projectLabel, relativeAgo, sessionTitle } from '@mesa/core/browser';
 import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { CountPill } from '@/components/CountPill';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { CountPill } from '@/components/figures/CountPill';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
-import { useCommand } from '@/lib/useCommand';
-import { RemoveDialog } from '../dialogs/RemoveDialog';
+import { useCommand } from '@/lib/calls/useCommand';
+import { RemoveDialog } from '../dialogs/ending/RemoveDialog';
 import { useSessionAct } from '../useSessionAct';
 import { useSessionCommands } from '../useSessionCommands';
 

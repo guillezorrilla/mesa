@@ -5,11 +5,11 @@ use serde_json::{Value, json};
 
 use super::connection::SOURCES;
 use crate::cli::output::Failure;
-use crate::shared::http::binary;
-use crate::shared::untrusted::short;
+use crate::shared::net::http::binary;
+use crate::shared::text::untrusted::short;
 
 /// The largest share any Broker takes, sealed: a row of its database holds no more (MAX_KB in
-/// apps/broker/src/shares-limits.ts).
+/// apps/broker/src/shares/limits.ts).
 pub(crate) const SHARE_MOST: usize = 1_400_000;
 const SECONDS: u64 = 10;
 

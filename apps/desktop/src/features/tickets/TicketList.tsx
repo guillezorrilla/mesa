@@ -2,7 +2,7 @@ import type { Ticket } from '@mesa/core';
 import { groupByStatus, type StatusGroup } from '@mesa/core/browser';
 import { ChevronDown, CornerDownRight } from 'lucide-react';
 import { useState } from 'react';
-import { PersonAvatar } from '@/components/PersonAvatar';
+import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { cn } from '@/lib/utils';
 import { clickupHex } from './clickup/ClickupStatus';
 import { LiveDot } from './LiveDot';

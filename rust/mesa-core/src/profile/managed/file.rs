@@ -146,7 +146,7 @@ fn json_of(at: &str, value: Plist) -> Result<Value, String> {
             Some(n) => json!(n),
             None => json!(n.as_unsigned()),
         },
-        Plist::Real(n) if n.is_finite() => crate::shared::js_json::number(n),
+        Plist::Real(n) if n.is_finite() => crate::shared::formats::js_json::number(n),
         Plist::Array(items) => {
             let items = items.into_iter().map(|item| json_of(at, item));
             Value::Array(items.collect::<Result<_, _>>()?)

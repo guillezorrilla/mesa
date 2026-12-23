@@ -28,7 +28,7 @@ pub fn answer(call: &Call, payload: &str) -> ExitCode {
     }
     let user = user_line(payload);
     let (session, cost) = caller_cost(call);
-    let shown = cost.map(|c| format!("{} est.", crate::shared::js_json::usd(c, Some(2))));
+    let shown = cost.map(|c| format!("{} est.", crate::shared::formats::js_json::usd(c, Some(2))));
     let line = [user.as_deref(), shown.as_deref()]
         .into_iter()
         .flatten()
@@ -36,7 +36,7 @@ pub fn answer(call: &Call, payload: &str) -> ExitCode {
         .collect::<Vec<_>>()
         .join(" \u{b7} ");
     let data = json!({"line": line, "user": user, "session": session,
-        "estimatedCostUsd": cost.map(crate::shared::js_json::number)});
+        "estimatedCostUsd": cost.map(crate::shared::formats::js_json::number)});
     say_data(call.json, &data, &line)
 }
 
@@ -44,7 +44,7 @@ pub fn answer(call: &Call, payload: &str) -> ExitCode {
 /// or when it failed or ran past its time.
 fn user_line(payload: &str) -> Option<String> {
     let cwd = std::env::current_dir().ok()?;
-    let input = crate::shared::js_json::parse(payload).flatten();
+    let input = crate::shared::formats::js_json::parse(payload).flatten();
     let dir = input.as_ref().filter(|i| !i.is_null()).and_then(|i| {
         let named = &i["workspace"]["project_dir"];
         let dir = if named.is_null() { &i["cwd"] } else { named };
@@ -86,7 +86,8 @@ fn user_command(project: &Path) -> Option<String> {
         let Some(command) = line["command"].as_str() else {
             continue;
         };
-        if line["type"] != "command" || crate::shared::schema::js_trim(command).is_empty() {
+        if line["type"] != "command" || crate::shared::formats::schema::js_trim(command).is_empty()
+        {
             continue;
         }
         let mine = crate::shared::self_path::me().map(|words| {

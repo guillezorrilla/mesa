@@ -1,11 +1,11 @@
 //! node-semver 7.8.5's `satisfies(version, range, { includePrerelease: true })`
 //! (classes/range.js, classes/comparator.js): the range desugared step for step as range.js does,
 //! with internal/re.js's own patterns (its `safeRe` sources) run as JavaScript runs them
-//! (shared/js_regex.rs); then each comparator tested with release/semver.rs.
+//! (shared/text/js_regex.rs); then each comparator tested with release/semver.rs.
 
 use std::sync::LazyLock;
 
-use crate::shared::js_regex::{Exec, JsRegex};
+use crate::shared::text::js_regex::{Exec, JsRegex};
 
 use crate::release::semver::{Version, compare, parse};
 
@@ -82,7 +82,7 @@ fn inc(n: &str) -> String {
 }
 
 fn trim(s: &str) -> &str {
-    s.trim_matches(crate::shared::schema::is_js_space)
+    s.trim_matches(crate::shared::formats::schema::is_js_space)
 }
 
 /// `s.split(/\s+/)`.

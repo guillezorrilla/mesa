@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{clickup, nullish, text_of};
 use crate::sources::fetch::{Got, Sources, not_connected};
 use crate::tickets::jira::got;
@@ -63,7 +63,7 @@ pub fn me(src: &Sources) -> Got<Value> {
 /// `clickupLocationLink`: the Workspace, kind and id a ClickUp link names; `Ok(None)` for
 /// another link, `None` for a path a plain object's lookup would read oddly.
 fn location_link(
-    url: &crate::shared::web_url::WebUrl,
+    url: &crate::shared::net::web_url::WebUrl,
 ) -> Option<Option<(String, &'static str, String)>> {
     if url.host != "app.clickup.com" {
         return Some(None);
@@ -75,8 +75,8 @@ fn location_link(
     if workspace.is_empty() || v != Some("v") || first.is_empty() || code == "dc" {
         return Some(None);
     }
-    if crate::shared::js_json::PROTO.contains(&code)
-        || crate::shared::js_json::PROTO.contains(&first)
+    if crate::shared::formats::js_json::PROTO.contains(&code)
+        || crate::shared::formats::js_json::PROTO.contains(&first)
     {
         return None;
     }
@@ -113,7 +113,7 @@ fn location_of(src: &Sources, input: &Map<String, Value>) -> Got<(String, &'stat
     };
     let text_of_kind = text(kind)?;
     if text_of_kind.starts_with("https:") || text_of_kind.starts_with("http:") {
-        let url = match crate::shared::web_url::parse(text_of_kind)? {
+        let url = match crate::shared::net::web_url::parse(text_of_kind)? {
             Ok(url) => url,
             // new URL's TypeError, as toFail reads it.
             Err(()) => return Some(Err(Failure::internal("Invalid URL"))),
@@ -278,7 +278,7 @@ fn category(kind: &Value) -> &'static str {
 
 /// A ClickUp person's account id, `String(a.id)`.
 fn account_id(p: &Value) -> String {
-    crate::shared::js_json::number(p["id"].as_f64().unwrap_or_default()).to_string()
+    crate::shared::formats::js_json::number(p["id"].as_f64().unwrap_or_default()).to_string()
 }
 
 /// `priorityName`: ClickUp's word, its first UTF-16 unit upper-cased.
@@ -435,9 +435,9 @@ fn list_ok(l: &Value) -> bool {
 /// `listOf`: a List, with how many tasks ClickUp counts in it.
 fn list_out(l: &Value) -> Option<Value> {
     let mut out = json!({"id": l["id"], "name": l["name"]});
-    let tasks = crate::shared::js_json::number_value(&l["task_count"]);
+    let tasks = crate::shared::formats::js_json::number_value(&l["task_count"]);
     if !l["task_count"].is_null() && tasks.is_finite() {
-        out["tasks"] = crate::shared::js_json::number(tasks);
+        out["tasks"] = crate::shared::formats::js_json::number(tasks);
     }
     Some(out)
 }
@@ -560,7 +560,9 @@ fn iso(ms: &Value) -> Option<Option<String>> {
         Value::Null => return Some(None),
         Value::String(t) if t.is_empty() => return Some(None),
         Value::Number(n) if n.as_f64() == Some(0.0) => return Some(None),
-        Value::String(_) | Value::Number(_) => crate::shared::js_json::number_value(ms).trunc(),
+        Value::String(_) | Value::Number(_) => {
+            crate::shared::formats::js_json::number_value(ms).trunc()
+        }
         _ => return None,
     };
     (0.0..253_402_300_800_000.0)
@@ -574,7 +576,7 @@ pub fn key(input: &str) -> Option<Result<String, Failure>> {
     let mut key = text;
     if text.starts_with("https:") || text.starts_with("http:") {
         // `clickupLink(new URL(text))`; a link URL refuses is the original's TypeError.
-        let url = crate::shared::web_url::parse(text)?.ok()?;
+        let url = crate::shared::net::web_url::parse(text)?.ok()?;
         if let Some(rest) = url.path.strip_prefix("/t/") {
             let rest = rest.strip_suffix('/').unwrap_or(rest);
             let parts: Vec<&str> = rest.split('/').collect();
@@ -830,8 +832,8 @@ pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     };
     let user = got!(me(src));
     let id: f64 = user["id"].as_str()?.parse().ok()?;
-    let body = crate::shared::js_json::compact(
-        &json!({"assignees": {"add": [crate::shared::js_json::number(id)], "rem": []}}),
+    let body = crate::shared::formats::js_json::compact(
+        &json!({"assignees": {"add": [crate::shared::formats::js_json::number(id)], "rem": []}}),
     );
     let path = task_path(key, &workspace, &[]);
     let after = got!(clickup(
@@ -870,14 +872,15 @@ pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
                 x.is_object()
                     && text_of(x, "status")
                     && text_of(x, "type")
-                    && x.get("orderindex")
-                        .is_some_and(|o| crate::shared::js_json::number_value(o).is_finite())
+                    && x.get("orderindex").is_some_and(|o| {
+                        crate::shared::formats::js_json::number_value(o).is_finite()
+                    })
             })
         }
     ));
     let mut custom: Vec<(f64, &Value)> = Vec::new();
     for x in statuses["statuses"].as_array()? {
-        let at = crate::shared::js_json::number_value(&x["orderindex"]);
+        let at = crate::shared::formats::js_json::number_value(&x["orderindex"]);
         if x["type"] == "custom" {
             custom.push((at, x));
         }
@@ -887,7 +890,7 @@ pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
         return stays;
     };
     let name = s(&next["status"]);
-    let body = crate::shared::js_json::compact(&json!({"status": name}));
+    let body = crate::shared::formats::js_json::compact(&json!({"status": name}));
     let path = task_path(key, &workspace, &[]);
     let after = got!(clickup(
         src,
@@ -905,7 +908,9 @@ pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
 fn revision_of(ms: &Value) -> Option<Option<String>> {
     Some(match ms {
         Value::String(t) if !t.is_empty() => Some(t.clone()),
-        Value::Number(n) if n.as_f64()? != 0.0 => Some(crate::shared::js_json::compact(ms)),
+        Value::Number(n) if n.as_f64()? != 0.0 => {
+            Some(crate::shared::formats::js_json::compact(ms))
+        }
         _ => None,
     })
 }
@@ -914,12 +919,12 @@ fn revision_of(ms: &Value) -> Option<Option<String>> {
 /// unchanged since `previous` (its `date_updated`).
 pub fn item(
     src: &Sources,
-    r: &crate::sources::item_links::ItemRef,
+    r: &crate::sources::items::links::ItemRef,
     previous: Option<&str>,
-) -> Got<Option<crate::sources::item_links::Item>> {
-    use crate::sources::item_links::{Clickup, Item};
+) -> Got<Option<crate::sources::items::links::Item>> {
+    use crate::sources::items::links::{Clickup, Item};
     let millis = |v: &Value, k: &str| maybe(v, k, |x| x.is_string() || x.is_number());
-    let Some(link) = crate::sources::item_links::clickup_link(&r.url) else {
+    let Some(link) = crate::sources::items::links::clickup_link(&r.url) else {
         let message = format!("{} is not a ClickUp task or Doc page", r.url);
         return Some(Err(Failure::new("usage", message)));
     };
@@ -989,7 +994,7 @@ pub fn item(
             .collect::<Vec<_>>()
             .join(", ")
     });
-    let lines = crate::sources::item_links::facts(&[
+    let lines = crate::sources::items::links::facts(&[
         ("Status", text(&raw["status"]["status"])),
         ("List", text(&raw["list"]["name"])),
         ("Assignees", assignees),
@@ -1016,7 +1021,7 @@ pub fn item(
     };
     Some(Ok(Some(Item {
         title,
-        markdown: crate::sources::item_links::ticket_markdown(lines, description, &discussion),
+        markdown: crate::sources::items::links::ticket_markdown(lines, description, &discussion),
         revision,
     })))
 }
@@ -1026,7 +1031,7 @@ mod tests {
     use super::*;
 
     fn link(text: &str) -> Option<Option<(String, &'static str, String)>> {
-        location_link(&crate::shared::web_url::parse(text)?.ok()?)
+        location_link(&crate::shared::net::web_url::parse(text)?.ok()?)
     }
 
     #[test]

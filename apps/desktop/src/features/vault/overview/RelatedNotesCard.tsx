@@ -1,7 +1,7 @@
 import type { ProjectContext } from '@mesa/core';
 import { shortAgo } from '@mesa/core/browser';
 import { FileText } from 'lucide-react';
-import { CappedList } from '@/components/CappedList';
+import { CappedList } from '@/components/lists/CappedList';
 import { OverviewCard } from './OverviewCard';
 
 /** The project's other notes, newest first; each opens in the Vault screen. */

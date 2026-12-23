@@ -1,8 +1,8 @@
 import type { InboxItem } from '@mesa/core';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
-import { LimitBar } from '@/features/usage/LimitBar';
-import { percentText } from '@/features/usage/percentShown';
-import { useCommand } from '@/lib/useCommand';
+import { LimitBar } from '@/features/usage/limits/LimitBar';
+import { percentText } from '@/features/usage/limits/percentShown';
+import { useCommand } from '@/lib/calls/useCommand';
 import { NoticeButton } from './NoticeButton';
 
 /** A plan limit notice's bar, Open Usage, and whether sessions continue after the reset (#1315). */

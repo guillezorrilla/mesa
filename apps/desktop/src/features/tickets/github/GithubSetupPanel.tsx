@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { TrackerPanel } from '../TrackerPanel';
+import { TrackerPanel } from '../tracker/TrackerPanel';
 
 /** The Tickets tab of a project tracking GitHub before it follows a repo. */
 export function GithubSetupPanel(props: { onFollow: () => void }) {

@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react';
-import { PickMenu } from '@/components/PickMenu';
+import { PickMenu } from '@/components/controls/PickMenu';
 import { Button } from '@/components/ui/button';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 
 /** The Mesa skills a bot's sessions get besides their project's: one chip each, and Add. */
 export function SkillsField(props: { skills: string[]; onChange: (skills: string[]) => void }) {

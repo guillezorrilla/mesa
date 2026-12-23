@@ -1,11 +1,12 @@
 import type { ShareStore, ShareStoreTest } from '@mesa/core';
 import { LockKeyhole } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useCall } from '@/lib/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 import { BucketChecks } from './BucketChecks';
 import { PROVIDERS, type Provider, providerOf } from './providers';
 
@@ -145,11 +146,7 @@ export function BucketForm(props: {
           key,
         )}
       </div>
-      {failure && (
-        <p role="alert" className="text-sm text-destructive">
-          {failure}
-        </p>
-      )}
+      <ErrorLine>{failure}</ErrorLine>
       <div className="flex items-center gap-2">
         <p className="mr-auto flex items-center gap-2 text-xs text-muted-foreground">
           <LockKeyhole aria-hidden className="size-3.5" /> Keys stay in the Keychain

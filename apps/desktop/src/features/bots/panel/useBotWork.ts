@@ -1,7 +1,7 @@
 import type { Bot } from '@mesa/core';
 import { awaitsAnswer } from '@/features/sessions/answer/PromptCard';
-import { useCommand, useOptional } from '@/lib/useCommand';
-import { useSessionEvents } from '@/lib/useSessionEvents';
+import { useCommand, useOptional } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { type BotSession, homeOf } from '../useBots';
 import { openWaits } from './openWaits';
 

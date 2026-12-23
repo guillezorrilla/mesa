@@ -11,7 +11,7 @@ import {
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
-import { NavigateContext } from '@/lib/useNavigate';
+import { NavigateContext } from '@/lib/window/useNavigate';
 import { AutomationsScreen } from './AutomationsScreen';
 import { AutomationsTab } from './AutomationsTab';
 

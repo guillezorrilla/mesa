@@ -29,9 +29,9 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
     let seconds = match call.values.value("timeout") {
         None => CHECK_TIMEOUT_SECONDS,
         Some(given) => {
-            let n = crate::shared::js_json::number_of(given);
+            let n = crate::shared::formats::js_json::number_of(given);
             if !(n.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(&n)) {
-                let shown = crate::shared::js_json::number_text(n);
+                let shown = crate::shared::formats::js_json::number_text(n);
                 let message = format!("the timeout is whole seconds, 1 or more, not {shown}");
                 return Err(usage_error(json, &message));
             }
@@ -99,7 +99,7 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
     });
     let at = printed.rfind(EXIT_MARK);
     let exit_code = at.filter(|_| ran.as_ref().is_some_and(|r| r.ok)).map(|i| {
-        crate::shared::js_json::number_of(crate::shared::schema::js_trim(
+        crate::shared::formats::js_json::number_of(crate::shared::formats::schema::js_trim(
             &printed[i + EXIT_MARK.len()..],
         ))
     });
@@ -146,7 +146,10 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
     data.insert("command".into(), json!(command));
     data.insert("folder".into(), json!(folder));
     if let Some(code) = exit_code {
-        data.insert("exitCode".into(), crate::shared::js_json::number(code));
+        data.insert(
+            "exitCode".into(),
+            crate::shared::formats::js_json::number(code),
+        );
     }
     if timed_out {
         data.insert("timedOut".into(), json!(true));
@@ -166,7 +169,7 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
 /// check-text.ts `checkText`: one line, then the errors when it failed.
 fn check_text(r: &Map<String, Value>) -> String {
     let ms = r["durationMs"].as_f64().unwrap_or_default();
-    let seconds = crate::shared::js_json::number_text((ms / 100.0).round() / 10.0);
+    let seconds = crate::shared::formats::js_json::number_text((ms / 100.0).round() / 10.0);
     let (command, log) = (
         r["command"].as_str().unwrap_or_default(),
         r["log"].as_str().unwrap_or_default(),
@@ -177,7 +180,10 @@ fn check_text(r: &Map<String, Value>) -> String {
     let how = if r.contains_key("timedOut") {
         "timed out".to_owned()
     } else if let Some(code) = r.get("exitCode").and_then(Value::as_f64) {
-        format!("exited {}", crate::shared::js_json::number_text(code))
+        format!(
+            "exited {}",
+            crate::shared::formats::js_json::number_text(code)
+        )
     } else {
         let why = r
             .get("stopped")
@@ -233,7 +239,7 @@ fn check_errors(output: &str) -> (Vec<String>, usize) {
     let picked: Vec<&str> = if hits.is_empty() {
         let kept: Vec<&str> = all
             .into_iter()
-            .filter(|l| !crate::shared::schema::js_trim(l).is_empty())
+            .filter(|l| !crate::shared::formats::schema::js_trim(l).is_empty())
             .collect();
         kept[kept.len().saturating_sub(MAX_LINES)..].to_vec()
     } else {

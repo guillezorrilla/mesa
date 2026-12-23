@@ -113,7 +113,7 @@ pub fn start(call: &Call, project: &str, pr: f64, post: bool) -> Option<Result<V
     let Some(agent) = at.agent.clone().filter(|a| !a.is_empty()) else {
         return usage(format!("{project} has no agent to review with"));
     };
-    let n = crate::shared::js_json::number_text(pr);
+    let n = crate::shared::formats::js_json::number_text(pr);
     if pr.fract() != 0.0 || pr < 1.0 {
         return usage(format!("{n} is not a pull request number"));
     }
@@ -143,7 +143,7 @@ pub fn start(call: &Call, project: &str, pr: f64, post: bool) -> Option<Result<V
         crate::git::command::command(&at.path, &["check-ref-format", "--branch", &head_ref], 60);
     let named = checked
         .as_ref()
-        .is_ok_and(|r| r.ok && crate::shared::schema::js_trim(&r.stdout) == head_ref);
+        .is_ok_and(|r| r.ok && crate::shared::formats::schema::js_trim(&r.stdout) == head_ref);
     if head_ref.is_empty() || head_ref.contains('\0') || !named {
         return usage(format!(
             "pull request #{n} names no head Mesa can fetch: {head_ref}"
@@ -218,7 +218,7 @@ pub fn start(call: &Call, project: &str, pr: f64, post: bool) -> Option<Result<V
         .last()
         .and_then(|r| r["id"].as_str())
         .map(str::to_owned);
-    let review = json!({"pr": crate::shared::js_json::number(pr), "round": crate::shared::js_json::number(round), "mode": mode, "head": head});
+    let review = json!({"pr": crate::shared::formats::js_json::number(pr), "round": crate::shared::formats::js_json::number(round), "mode": mode, "head": head});
     let rereview = round > 1.0 && detail["threads"].as_array().is_some_and(|t| !t.is_empty());
     let goal = goal(call, pr, mode, rereview)?;
     let opened = match open(
@@ -235,7 +235,7 @@ pub fn start(call: &Call, project: &str, pr: f64, post: bool) -> Option<Result<V
         Err(failure) => return Some(Err(failure)),
     };
     Some(Ok(
-        json!({"session": opened["id"], "round": crate::shared::js_json::number(round), "mode": mode,
+        json!({"session": opened["id"], "round": crate::shared::formats::js_json::number(round), "mode": mode,
         "worktree": opened.get("worktree").and_then(|w| w["path"].as_str()).unwrap_or_default(),
         "head": head, "existing": false, "guard": guard_of(&agent)}),
     ))
@@ -331,11 +331,11 @@ fn open(
 
 /// review-prompt.ts `reviewGoal`: the prompt, in the Review voice kept in the profile when set.
 fn goal(call: &Call, pr: f64, mode: &str, rereview: bool) -> Option<String> {
-    let n = crate::shared::js_json::number_text(pr);
+    let n = crate::shared::formats::js_json::number_text(pr);
     let file = crate::profile::context::path(call, "prVoice")?;
     let voice = crate::shared::text_file::read(&file, "review voice")
         .ok()
-        .map(|t| crate::shared::schema::js_trim(&t).to_owned())
+        .map(|t| crate::shared::formats::schema::js_trim(&t).to_owned())
         .filter(|t| !t.is_empty());
     let mut lines = vec![
         format!("Run /code-review on PR #{n}."),
@@ -366,7 +366,7 @@ fn must(cwd: &str, args: &[&str], why: &str) -> Result<String, Failure> {
 fn own_commits(cwd: &str, reference: &str, bases: &[String], why: &str) -> Result<bool, Failure> {
     let mut args = vec!["rev-list", "--ignore-missing", reference, "--not"];
     args.extend(bases.iter().map(String::as_str));
-    Ok(!crate::shared::schema::js_trim(&must(cwd, &args, why)?).is_empty())
+    Ok(!crate::shared::formats::schema::js_trim(&must(cwd, &args, why)?).is_empty())
 }
 
 /// `fetchBranch`: the local branch, checked out nowhere, pointed at `source`'s head on origin;

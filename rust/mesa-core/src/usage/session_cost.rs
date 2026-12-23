@@ -10,7 +10,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::shared::js_json::number;
+use crate::shared::formats::js_json::number;
 
 /// How many bytes before a read offset the tally hashes (`TAIL_BYTES`).
 const TAIL_BYTES: u64 = 256;
@@ -32,7 +32,7 @@ pub fn cost(sessions: &Path, costs: &Path, config: &Path, record: &Value) -> Opt
     let prices = pricing.version();
     let file = costs.join(format!("{id}.json"));
     let mut tally = read_tally(&file, &prices);
-    let before = crate::shared::js_json::compact(&tally);
+    let before = crate::shared::formats::js_json::compact(&tally);
     let transcripts: Vec<String> = tally["transcripts"].as_object()?.keys().cloned().collect();
     let (native_ids, hook, lost) = crate::usage::service::native_ids(
         &sessions.join("events"),
@@ -104,7 +104,7 @@ pub fn cost(sessions: &Path, costs: &Path, config: &Path, record: &Value) -> Opt
                 "mtimeMs": number(mtime), "tail": tail_of(source, offset)?});
         }
     }
-    let after = crate::shared::js_json::compact(&tally);
+    let after = crate::shared::formats::js_json::compact(&tally);
     if after != before {
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -119,7 +119,9 @@ pub fn cost(sessions: &Path, costs: &Path, config: &Path, record: &Value) -> Opt
     let within = crate::usage::service::window(sessions, record)?.ok()?;
     let mut total = 0.0;
     for reading in tally["readings"].as_object()?.values() {
-        if !within(crate::shared::schema::iso_ms(reading["at"].as_str()?)?) {
+        if !within(crate::shared::formats::schema::iso_ms(
+            reading["at"].as_str()?,
+        )?) {
             continue;
         }
         total += reading["cost"].as_f64()?;

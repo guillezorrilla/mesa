@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { ResizeHandle } from '@/components/ResizeHandle';
-import { Stat } from '@/components/Stat';
-import { useKeptWidth } from '@/lib/useKeptWidth';
-import { DiffFileList } from './DiffFileList';
+import { Stat } from '@/components/figures/Stat';
+import { ResizeHandle } from '@/components/layout/ResizeHandle';
+import { useKeptWidth } from '@/lib/window/useKeptWidth';
+import { DiffFileList } from './fileList/DiffFileList';
 import { GitDiffHeader } from './GitDiffHeader';
 import { GitDiffRows, type LineSlots } from './GitDiffRows';
 import type { DiffView } from './useDiffView';

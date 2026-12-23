@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Managed, for_reader};
+use super::{Managed, at, for_reader, parent};
 use crate::cli::output::Failure;
 
 /// A key of `mesa.yaml` and the managed one that stands above it.
@@ -16,10 +16,6 @@ const OVER: [(&str, &str); 8] = [
     ("git.commitMessageRecipe", "git.commitMessageRecipe"),
     ("git.pullRequestRecipe", "git.pullRequestRecipe"),
 ];
-
-fn at<'a>(project: &'a Value, dotted: &str) -> &'a Value {
-    dotted.split('.').fold(project, |node, key| &node[key])
-}
 
 /// The keys of `project`, a mesa.yaml as it is written, that `managed` stands above.
 pub fn of(managed: &Managed, project: &Value) -> Vec<&'static str> {
@@ -50,12 +46,8 @@ pub fn applied(mut project: Value) -> Result<Value, Failure> {
         return Ok(project);
     };
     for own in of(&managed, &project) {
-        let (parent, key) = match own.split_once('.') {
-            Some((section, key)) => (project.get_mut(section), key),
-            None => (Some(&mut project), own),
-        };
-        if let Some(Value::Object(parent)) = parent {
-            parent.shift_remove(key);
+        if let Some((section, key)) = parent(&mut project, own) {
+            section.shift_remove(key);
         }
     }
     if managed.only("guardrail") == "strict" {

@@ -1,10 +1,10 @@
 import type { Config, SharedConversation } from '@mesa/core';
 import { agentLabel, counted } from '@mesa/core/browser';
 import { FileDiff, ShieldCheck } from 'lucide-react';
-import { Muted } from '@/components/Muted';
-import { Stat } from '@/components/Stat';
+import { Stat } from '@/components/figures/Stat';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useCopyCode } from '../chat/useCopyCode';
+import { useCopyCode } from '../chat/messages/useCopyCode';
 import { SharedMessages } from './SharedMessages';
 import { day } from './shareWords';
 

@@ -1,15 +1,15 @@
 import type { SavedPrompt } from '@mesa/core';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Muted } from '@/components/Muted';
-import { PageHeader } from '@/components/PageHeader';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 
 /** Saved prompt bodies stay literal until the user explicitly inserts one into a session. */
 export function SavedPromptsScreen(props: { prompts?: SavedPrompt[]; onChanged: () => void }) {

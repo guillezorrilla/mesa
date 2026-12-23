@@ -7,8 +7,8 @@ import {
 } from '@mesa/core/browser';
 import { Lock, Play, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { Kbd } from '@/components/Kbd';
+import { IconButton } from '@/components/controls/IconButton';
+import { Kbd } from '@/components/text/Kbd';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,8 +25,8 @@ import { AdditionalProjectsField } from '@/features/sessions/fields/AdditionalPr
 import { AgentField } from '@/features/sessions/fields/AgentField';
 import { BackgroundField } from '@/features/sessions/fields/BackgroundField';
 import { SessionModeField } from '@/features/sessions/fields/SessionModeField';
-import { pressed } from '@/lib/shortcutKeys';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
+import { pressed } from '@/lib/keyboard/shortcutKeys';
 import { cn } from '@/lib/utils';
 import { useFoldOnLeave } from './useFoldOnLeave';
 import type { OverviewState } from './useOverviewState';

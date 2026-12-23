@@ -1,11 +1,11 @@
 import { counted } from '@mesa/core/browser';
 import { Archive } from 'lucide-react';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
 import { SettingRow } from '@/features/settings/SettingRow';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 import type { Company } from './company';
 
 /** Records that came with moved projects: the company gets them only on this yes. */

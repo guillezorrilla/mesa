@@ -111,14 +111,14 @@ impl Redactor {
     }
     /// `redactWhole`.
     pub fn whole(&self, text: &str) -> String {
-        crate::shared::redact::whole(text, &self.home, &self.secrets)
+        crate::shared::text::redact::whole(text, &self.home, &self.secrets)
     }
     /// This invocation's argv, each word's key values redacted as `redactCommand` does.
     fn argv(&self) -> Vec<String> {
         crate::cli::dispatch::argv()
             .unwrap_or_default()
             .iter()
-            .map(|w| crate::shared::redact::text(w, &self.secrets))
+            .map(|w| crate::shared::text::redact::text(w, &self.secrets))
             .collect()
     }
 }
@@ -193,7 +193,7 @@ fn text_in(
 
 /// `required(value, what)`: the text trimmed, or the usage error.
 fn required(json: bool, value: Option<&str>, what: &str) -> Result<String, ExitCode> {
-    let text = crate::shared::schema::js_trim(value.unwrap_or_default());
+    let text = crate::shared::formats::schema::js_trim(value.unwrap_or_default());
     if text.is_empty() {
         return Err(usage_error(json, &format!("a save needs its {what}")));
     }
@@ -202,7 +202,7 @@ fn required(json: bool, value: Option<&str>, what: &str) -> Result<String, ExitC
 
 /// The note name of `title` (nameOf), or its usage error.
 fn name_of(json: bool, title: &str) -> Result<String, ExitCode> {
-    let name = crate::shared::slug::word_slug(title, 80).unwrap_or_default();
+    let name = crate::shared::text::slug::word_slug(title, 80).unwrap_or_default();
     if name.is_empty() {
         let message = format!("the title {title} has no letter or digit to name its note");
         return Err(usage_error(json, &message));
@@ -273,7 +273,7 @@ fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
         None => {
             let name = name_of(json, &title)?;
             // savedNoteName: an older Mesa's name for it, where only that note exists.
-            let legacy = crate::shared::slug::truncated(&title, 80);
+            let legacy = crate::shared::text::slug::truncated(&title, 80);
             let there = |n: &str| scoped(vault, &format!("wiki/notes/{n}.md")) == Ok(true);
             let pick = if legacy != name && !there(&name) && there(&legacy) {
                 legacy
@@ -292,9 +292,9 @@ fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
         return Err(usage_error(json, &format!("vault path {path} is {why}")));
     }
     let parts: Vec<&str> = path.split('/').collect();
-    let bot = crate::bots::reports::bot_of(&path);
+    let bot = crate::bots::note::reports::bot_of(&path);
     if let Some(bot) = bot {
-        crate::bots::memory::named(call, Some(bot)).map_err(|f| f.answer(json))?;
+        crate::bots::note::memory::named(call, Some(bot)).map_err(|f| f.answer(json))?;
     }
     let fits = bot.is_some()
         || (parts[0] == "wiki" && parts.len() >= 2)
@@ -360,8 +360,8 @@ pub(crate) type Note = (Map<String, Value>, String);
 
 /// The CLI's `decimal(value, name)`: `Number(value)`, finite and not blank.
 fn decimal(json: bool, value: &str, name: &str) -> Result<f64, ExitCode> {
-    let n = crate::shared::js_json::number_of(value);
-    if crate::shared::schema::js_trim(value).is_empty() || !n.is_finite() {
+    let n = crate::shared::formats::js_json::number_of(value);
+    if crate::shared::formats::schema::js_trim(value).is_empty() || !n.is_finite() {
         return Err(usage_error(
             json,
             &format!("{name} must be a number, not {value}"),
@@ -389,7 +389,10 @@ fn odds_of(call: &Call) -> Result<Odds, ExitCode> {
         let p = decimal(json, &word[at + 1..], &format!("--probability {option}"))?;
         // `probabilities.__proto__ = p` sets no option.
         if option != "__proto__" {
-            probabilities.insert(option.to_owned(), crate::shared::js_json::number(p));
+            probabilities.insert(
+                option.to_owned(),
+                crate::shared::formats::js_json::number(p),
+            );
         }
     }
     let confidence = match call.values.value("confidence") {
@@ -397,7 +400,7 @@ fn odds_of(call: &Call) -> Result<Odds, ExitCode> {
         None => None,
     };
     Ok((
-        crate::shared::js_json::object_order(probabilities),
+        crate::shared::formats::js_json::object_order(probabilities),
         confidence,
     ))
 }
@@ -405,7 +408,7 @@ fn odds_of(call: &Call) -> Result<Odds, ExitCode> {
 /// `unit(value, what)`: a number from 0 to 1, or its usage error.
 fn unit(json: bool, value: f64, what: &str) -> Result<f64, ExitCode> {
     if !(0.0..=1.0).contains(&value) {
-        let shown = crate::shared::js_json::number_text(value);
+        let shown = crate::shared::formats::js_json::number_text(value);
         return Err(usage_error(
             json,
             &format!("{what} must be from 0 to 1, not {shown}"),
@@ -424,7 +427,7 @@ fn scope_of(call: &Call, project: Option<&str>) -> Result<Scope, ExitCode> {
 
 /// A number as the note's YAML writes it.
 fn yaml_number(p: f64) -> Value {
-    crate::shared::yaml::number(p).unwrap_or_else(|| json!(p))
+    crate::shared::formats::yaml::number(p).unwrap_or_else(|| json!(p))
 }
 
 /// `saveDecision` up to the keep.
@@ -453,7 +456,7 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
     }
     let mut odds = Map::new();
     if !probabilities.is_empty() {
-        let probabilities = crate::shared::js_json::object_order(probabilities);
+        let probabilities = crate::shared::formats::js_json::object_order(probabilities);
         odds.insert("probabilities".into(), Value::Object(probabilities));
     }
     if let Some(c) = confidence {
@@ -475,7 +478,11 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
         };
         match note_at(json, Path::new(&vault), &path)? {
             None => break,
-            Some((_, there)) if there.starts_with(crate::shared::schema::js_trim(&body)) => break,
+            Some((_, there))
+                if there.starts_with(crate::shared::formats::schema::js_trim(&body)) =>
+            {
+                break;
+            }
             Some(_) => {}
         }
     }
@@ -495,7 +502,7 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
     inputs.insert("rationale".into(), json!(rationale));
     inputs.extend(odds);
     let supersedes = call.values.value("supersedes");
-    let supersedes = supersedes.map(crate::vault::supersede::note_path);
+    let supersedes = supersedes.map(crate::vault::tidy::supersede::note_path);
     if let Some(older) = &supersedes {
         inputs.insert("supersedes".into(), json!(older));
     }
@@ -590,7 +597,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
         }
         let before = previous.as_ref().map_or("", |(_, body)| body.as_str());
         let body = crate::skills::keep_sections::keep_sections(&save.body, before, &save.path)?;
-        let (fields, older) = crate::vault::supersede::linked(
+        let (fields, older) = crate::vault::tidy::supersede::linked(
             vault,
             &save.path,
             previous.as_ref().map(|(f, _)| f),
@@ -679,13 +686,13 @@ pub(crate) fn write_note(
     frontmatter.insert("updated".into(), json!(time));
     frontmatter.insert("source".into(), json!("mesa"));
     frontmatter.extend(own_fields(&fields));
-    let yaml = crate::shared::yaml::write(&Value::Object(frontmatter), None);
+    let yaml = crate::shared::formats::yaml::write(&Value::Object(frontmatter), None);
     fs::create_dir_all(file.parent()?).ok()?;
     crate::shared::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)
 }
 
 /// `existingNote`: the note at `path`, its frontmatter (an object) and body; `Some(None)` when
-/// nothing is there, `None` for one the original reads (a link, CRs, YAML shared/yaml.rs leaves).
+/// nothing is there, `None` for one the original reads (a link, CRs, YAML shared/formats/yaml.rs leaves).
 pub(crate) fn existing(vault: &Path, path: &str) -> Option<Option<(Map<String, Value>, String)>> {
     let file = vault.join(path);
     match fs::symlink_metadata(&file) {
@@ -694,7 +701,7 @@ pub(crate) fn existing(vault: &Path, path: &str) -> Option<Option<(Map<String, V
         _ => return None,
     }
     let text = fs::read_to_string(&file).ok()?;
-    let (fields, body) = crate::vault::list::note(&text)?;
+    let (fields, body) = crate::vault::reading::list::note(&text)?;
     Some(Some((fields.as_object()?.clone(), body.to_string())))
 }
 

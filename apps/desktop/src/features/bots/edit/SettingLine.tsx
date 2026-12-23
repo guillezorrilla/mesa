@@ -1,6 +1,6 @@
 import { Clock3, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Checkbox } from '@/components/ui/checkbox';
 
 /** One of Edit bot's settings: its name and what it does, its control at the right, what it waits for. */

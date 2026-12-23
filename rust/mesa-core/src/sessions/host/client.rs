@@ -45,7 +45,7 @@ pub fn ask(path: &Path, request: &str) -> Option<Value> {
                 got.extend_from_slice(&chunk[..n]);
                 if let Some(end) = got.iter().position(|b| *b == b'\n') {
                     let line = String::from_utf8_lossy(&got[..end]).into_owned();
-                    return Some(match crate::shared::js_json::parse(&line) {
+                    return Some(match crate::shared::formats::js_json::parse(&line) {
                         Some(Some(reply)) => reply,
                         _ => {
                             json!({"ok": false, "error": "the host replied with something other than JSON"})
@@ -84,7 +84,7 @@ fn received(v: Option<&Value>) -> &'static str {
 pub fn request(line: &str) -> Result<Value, String> {
     // shortcut: a line serde_json is unsure of (a lone surrogate's escape) is refused as not JSON,
     // where JSON.parse reads it; only a hand-written client sends one.
-    let Some(Some(parsed)) = crate::shared::js_json::parse(line) else {
+    let Some(Some(parsed)) = crate::shared::formats::js_json::parse(line) else {
         return Err("not JSON".into());
     };
     let refused = |message: String| Err(format!("not a host request: {message}"));
@@ -148,7 +148,10 @@ pub fn request(line: &str) -> Result<Value, String> {
         "allow" => {
             match given.get("input") {
                 Some(input @ Value::Object(_)) => {
-                    out.insert("input".into(), crate::shared::js_json::as_js(input));
+                    out.insert(
+                        "input".into(),
+                        crate::shared::formats::js_json::as_js(input),
+                    );
                 }
                 other => {
                     return refused(format!(
@@ -160,7 +163,10 @@ pub fn request(line: &str) -> Result<Value, String> {
             match given.get("permissions") {
                 None => {}
                 Some(list @ Value::Array(_)) => {
-                    out.insert("permissions".into(), crate::shared::js_json::as_js(list));
+                    out.insert(
+                        "permissions".into(),
+                        crate::shared::formats::js_json::as_js(list),
+                    );
                 }
                 other => {
                     return refused(format!(
@@ -249,14 +255,14 @@ pub fn answer_each(
                     let Some(text) = text.strip_suffix('\n') else {
                         break;
                     };
-                    if crate::shared::schema::js_trim(text).is_empty() {
+                    if crate::shared::formats::schema::js_trim(text).is_empty() {
                         continue;
                     }
                     let reply = match request(text) {
                         Ok(request) => handle(&request),
                         Err(error) => json!({"ok": false, "error": error}),
                     };
-                    let sent = format!("{}\n", crate::shared::js_json::compact(&reply));
+                    let sent = format!("{}\n", crate::shared::formats::js_json::compact(&reply));
                     if out.write_all(sent.as_bytes()).is_err() {
                         break;
                     }
@@ -272,7 +278,7 @@ pub fn js_string(v: &Value) -> String {
         Value::Null => "null".into(),
         Value::String(s) => s.clone(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(_) => crate::shared::js_json::compact(v),
+        Value::Number(_) => crate::shared::formats::js_json::compact(v),
         Value::Array(items) => items
             .iter()
             .map(|i| {
@@ -382,7 +388,7 @@ mod tests {
             ("{\"__proto__\":{\"type\":\"ping\"}}", Err("not a host request: Invalid discriminator value. Expected 'ping' | 'send' | 'allow' | 'deny' | 'interrupt' | 'model' | 'mode' | 'stop'".to_owned())),
         ];
         for (line, expected) in cases {
-            let got = super::request(line).map(|r| crate::shared::js_json::compact(&r));
+            let got = super::request(line).map(|r| crate::shared::formats::js_json::compact(&r));
             assert_eq!(got, expected, "{line}");
         }
     }

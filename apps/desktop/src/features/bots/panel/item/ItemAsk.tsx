@@ -3,9 +3,9 @@ import { crewTitle } from '@mesa/core/browser';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { botLabel } from '../../botName';
 import { clock } from '../../when';
-import { NeedAnswer } from '../home/NeedAnswer';
-import { needOf } from '../itemNeed';
+import { NeedAnswer } from '../home/needs/NeedAnswer';
 import type { BotWork } from '../useBotWork';
+import { needOf } from './itemNeed';
 
 /** What the item waits for, pinned under its activity: who asks, then the question and its answer. */
 export function ItemAsk({ work, need }: { work: BotWork; need: ItemNeed }) {

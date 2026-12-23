@@ -1,8 +1,8 @@
 import type { Attribution } from '@mesa/core';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { SectionLabel } from '@/components/SectionLabel';
+import { SectionLabel } from '@/components/layout/SectionLabel';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 
 const key = (a: Attribution) => `${a.source}:${a.name}@${a.version}`;

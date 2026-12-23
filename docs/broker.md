@@ -92,7 +92,7 @@ For each: make the app, give it the callback `<address>/callback/<tool>`, and st
 
 | Tool | What to make there | Callback ends in | The two secrets |
 | --- | --- | --- | --- |
-| Atlassian | An OAuth 2.0 (3LO) app in the developer console, with sharing on, and the scopes in `apps/broker/src/providers.ts` | `/callback/atlassian` | `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET` |
+| Atlassian | An OAuth 2.0 (3LO) app in the developer console, with sharing on, and the scopes in `apps/broker/src/oauth/providers.ts` | `/callback/atlassian` | `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET` |
 | Notion | A public connection in the developer portal | `/callback/notion` | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET` |
 | ClickUp | An app under Settings, ClickUp API | `/callback/clickup` | `CLICKUP_CLIENT_ID`, `CLICKUP_CLIENT_SECRET` |
 | Linear | An OAuth application under Settings, API | `/callback/linear` | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` |

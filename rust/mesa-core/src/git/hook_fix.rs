@@ -31,7 +31,7 @@ pub fn answer(call: &Call, checkout: Value) -> Option<ExitCode> {
     {
         let version = crate::git::command::git(cwd, &["--version"]).and_then(Result::ok);
         let name = version.map_or("this git".to_owned(), |v| {
-            crate::shared::schema::js_trim(&v).to_owned()
+            crate::shared::formats::schema::js_trim(&v).to_owned()
         });
         let message = format!("{name} has no git hook run (Git 2.36 or later has it)");
         return Some(usage_error(json, &message));

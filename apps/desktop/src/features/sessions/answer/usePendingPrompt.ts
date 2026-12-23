@@ -1,7 +1,7 @@
 import type { PendingPrompt } from '@mesa/core';
 import { useCallback, useEffect, useState } from 'react';
-import { useAct } from '@/lib/useAct';
-import { useCall } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall } from '@/lib/calls/useCommand';
 
 /** An answer the card gives: an option's id, or typed text. */
 type CardAnswer = { option: string } | { text: string };

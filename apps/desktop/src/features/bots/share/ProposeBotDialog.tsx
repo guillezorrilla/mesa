@@ -1,21 +1,18 @@
-import type { Bot, BotProposalLook } from '@mesa/core';
-import { useEffect, useId, useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { FactList } from '@/components/FactList';
-import { Muted } from '@/components/Muted';
+import type { Bot } from '@mesa/core';
+import { useId, useState } from 'react';
+import { FactList } from '@/components/lists/FactList';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { LibraryChange } from '@/features/library/LibraryChange';
-import { ProposalSent } from '@/features/library/ProposalSent';
-import { useAct } from '@/lib/useAct';
-import { useCall, useCommand } from '@/lib/useCommand';
-import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { LibraryChange } from '@/features/library/proposal/LibraryChange';
+import { ProposalDialog } from '@/features/library/proposal/ProposalDialog';
+import { useProposalLook } from '@/features/library/proposal/useProposalLook';
+import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';
 
-/** A line of a bot's memory without its date, as others would read it (rust/mesa-core/src/bots/note_text.rs). */
+/** A line of a bot's memory without its date, as others would read it (rust/mesa-core/src/bots/note/text.rs). */
 const lessonOf = (line: string) => line.replace(/^\d{4}-\d{2}-\d{2}: /, '');
 
 /**
@@ -24,57 +21,14 @@ const lessonOf = (line: string) => line.replace(/^\d{4}-\d{2}-\d{2}: /, '');
  */
 export function ProposeBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
   const call = useCall();
-  const { act, acting } = useAct();
   const memory = useCommand('bots.show', { name: bot.name }).data?.memory ?? [];
   const [parts, setParts] = useState<readonly string[]>([]);
   const [learned, setLearned] = useState<readonly string[]>([]);
   const [typed, setTyped] = useState('');
-  const [title, setTitle] = useState('');
-  const [why, setWhy] = useState('');
-  const [looks, setLooks] = useState(0);
-  const [read, setRead] = useState<{ of: string; look: BotProposalLook }>();
-  const [error, setError] = useState<string>();
-  const [sent, setSent] = useState<{ number: number; url: string }>();
   const lessons = [...learned, typed.trim()].filter(Boolean).join('\n');
-  const wanted = JSON.stringify({ bot: bot.name, parts, lessons, looks });
-  const asked = useDebouncedValue(wanted, 200);
-  useEffect(() => {
-    let current = true;
-    const { looks: _, ...picked } = JSON.parse(asked);
-    void call('library.proposeBotCheck', picked).then((reply) => {
-      if (!current) return;
-      if (reply.ok) setRead({ of: asked, look: reply.data });
-      else setError(reply.error.message);
-    });
-    return () => {
-      current = false;
-    };
-  }, [call, asked]);
-  const look = read?.look;
-  const close = () => bots.closeDialog();
-  if (sent)
-    return (
-      <ProposalSent
-        sent={sent}
-        testId="propose-bot-sent"
-        description={`When it is approved and merged there, everyone at ${look?.company ?? 'your company'} can have it. Your bot goes on as it is.`}
-        onClose={close}
-      />
-    );
-  const send = () =>
-    act(async () => {
-      if (!look) return undefined;
-      setError(undefined);
-      const given = { bot: bot.name, parts, lessons, seen: look.id, title, why };
-      const reply = await call('library.proposeBot', given);
-      if (reply.ok) setSent(reply.data);
-      else {
-        setError(reply.error.message);
-        // What was read may have changed since: it is shown again before it can be sent.
-        setLooks((n) => n + 1);
-      }
-      return undefined;
-    });
+  const given = { bot: bot.name, parts, lessons };
+  const looked = useProposalLook('library.proposeBotCheck', given);
+  const { look, error, setError } = looked;
   const pick = (list: readonly string[], one: string, on: boolean) => {
     setError(undefined);
     return on ? [...list, one] : list.filter((each) => each !== one);
@@ -83,25 +37,24 @@ export function ProposeBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
     (fact) => learned.includes(fact) || !look?.lessons.includes(fact),
   );
   return (
-    <ActionDialog
-      testId="propose-bot-dialog"
+    <ProposalDialog
+      ids={{
+        dialog: 'propose-bot-dialog',
+        send: 'propose-bot-send',
+        sent: 'propose-bot-sent',
+        fields: 'propose-bot',
+      }}
       title={`Propose ${botLabel(bot.name)}${look ? ` to ${look.company}` : ''}`}
       description="It opens a pull request with what you pick, your reason and your name. Its memory, chats, reports, keys, Slack and project stay on this Mac."
-      size="list"
-      note="Whoever can open the library can read it, for good."
-      submit={{
-        label: acting ? 'Sending...' : 'Open the pull request',
-        testId: 'propose-bot-send',
-        disabled: acting || !why.trim() || read?.of !== wanted || look?.files.length === 0,
-      }}
-      onSubmit={() => void send()}
-      onCancel={close}
+      after={`When it is approved and merged there, everyone at ${look?.company ?? 'your company'} can have it. Your bot goes on as it is.`}
+      why="Why is it good for others?"
+      placeholder={`Change ${look?.item ?? bot.name}`}
+      look={looked}
+      blocked={!looked.fresh || look?.files.length === 0}
+      send={(words) => look && call('library.proposeBot', { ...given, seen: look.id, ...words })}
+      onClose={() => bots.closeDialog()}
     >
-      {error && (
-        <p role="alert" className="break-words text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <ErrorLine className="break-words">{error}</ErrorLine>
       {!look && !error && <Muted>Comparing...</Muted>}
       {look && (
         <>
@@ -163,26 +116,7 @@ export function ProposeBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
           </section>
         </>
       )}
-      <div className="grid gap-1.5">
-        <Label htmlFor="propose-bot-title">What it changes, in one line</Label>
-        <Input
-          id="propose-bot-title"
-          maxLength={100}
-          placeholder={`Change ${look?.item ?? bot.name}`}
-          value={title}
-          onChange={({ target }) => setTitle(target.value)}
-        />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="propose-bot-why">Why is it good for others?</Label>
-        <Textarea
-          id="propose-bot-why"
-          rows={3}
-          value={why}
-          onChange={({ target }) => setWhy(target.value)}
-        />
-      </div>
-    </ActionDialog>
+    </ProposalDialog>
   );
 }
 

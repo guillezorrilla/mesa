@@ -44,7 +44,8 @@ impl Log {
 
     fn add(&self, event: &str, payload: Value) {
         let home = crate::profile::context::home();
-        let payload = crate::shared::redact::payload(&payload, &home, &self.secrets, Some(200));
+        let payload =
+            crate::shared::text::redact::payload(&payload, &home, &self.secrets, Some(200));
         let line = json!({
             "at": crate::shared::state::now_iso(),
             "agent": "antigravity",

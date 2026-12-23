@@ -4,15 +4,13 @@
 #[allow(dead_code)]
 mod common;
 
-use common::Live;
 use common::share::{ID, Store, conversation, nowhere_but_the_keychain, refused};
+use common::{Live, message, until};
 use serde_json::{Value, json};
 
 /// Session ID of one person's Mac shared with `flags`: that Mac, its store and the link.
 fn shared(flags: &[&str]) -> (Live, Store, String) {
-    let theirs = Live::new();
-    conversation(&theirs);
-    let store = Store::new(&theirs);
+    let (theirs, store) = Store::with_conversation();
     let made = store.shared(&theirs, flags);
     (theirs, store, made["url"].as_str().unwrap().to_owned())
 }
@@ -71,13 +69,10 @@ fn started_on(live: &Live, store: &Store, link: &str, flags: &[&str]) -> Value {
 }
 
 fn args_of_claude(live: &Live) -> String {
-    for _ in 0..200 {
-        if live.home.join("claude-args").exists() {
-            return live.read("claude-args");
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    panic!("claude did not start");
+    let path = live.home.join("claude-args");
+    let text = || std::fs::read_to_string(&path).unwrap_or_default();
+    until("arguments of claude", || !text().is_empty());
+    text()
 }
 
 fn sessions_of(live: &Live) -> usize {
@@ -377,13 +372,7 @@ fn a_link_that_is_not_right_starts_nothing() {
         "",
         &window,
     );
-    assert!(
-        refused["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("a person's to do"),
-        "{refused}"
-    );
+    assert!(message(&refused).contains("a person's to do"), "{refused}");
 
     let args = ["open", "my-app", "--from-share", &url, "--json"];
     let refused = live.said(&args, "", &store.env());

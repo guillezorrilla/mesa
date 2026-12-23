@@ -1,6 +1,6 @@
 import { denserTabStyle, type SidebarTabStyle } from '@mesa/core/browser';
 import { type RefObject, useLayoutEffect, useState } from 'react';
-import { useElementWidth } from '@/lib/useElementSize';
+import { useElementWidth } from '@/lib/window/useElementSize';
 
 /**
  * The style the tab bar in `bar` draws: `preferred`, or the next denser one while it overflows the

@@ -2,13 +2,13 @@ import type { ProfileRow } from '@mesa/core';
 import { profileSlug, validProfileName } from '@mesa/core/browser';
 import { FolderInput, FolderOpen, Pencil, Trash2, UserRound } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 import { MoveProjectsDialog } from './move/MoveProjectsDialog';
 import { useProfiles } from './useProfiles';
 

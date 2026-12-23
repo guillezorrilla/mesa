@@ -1,10 +1,12 @@
 // The Worker entrypoint: the only place that picks the real fetch and rate limiter (ADR-0008).
-import { apnsPusher } from './apns.js';
+
 import { type Env, handle } from './broker.js';
-import { type D1, d1Installs } from './installs-d1.js';
+import type { D1 } from './d1.js';
+import { d1Installs } from './installs/d1.js';
 import { unlimited } from './limit.js';
-import { Pairing as PairingObject, type PairingObjectState } from './pairing.js';
-import { d1Shares } from './shares-d1.js';
+import { apnsPusher } from './pairing/apns.js';
+import { Pairing as PairingObject, type PairingObjectState } from './pairing/pairing.js';
+import { d1Shares } from './shares/d1.js';
 
 /** Cloudflare's rate-limit binding: the ratelimits of wrangler.toml. */
 type RateLimiter = { limit: (options: { key: string }) => Promise<{ success: boolean }> };
@@ -30,27 +32,24 @@ export default {
       };
     };
     const pairings = bindings.PAIRINGS;
-    return handle(
-      request,
-      env,
-      (url, init) => fetch(url, init),
-      limitOf(bindings.FEEDBACK_LIMIT),
-      bindings.DB && {
+    return handle(request, env, (url, init) => fetch(url, init), {
+      limit: limitOf(bindings.FEEDBACK_LIMIT),
+      installs: bindings.DB && {
         store: d1Installs(bindings.DB),
         limit: limitOf(bindings.INSTALLS_LIMIT),
         now: () => new Date(),
       },
-      pairings && {
+      pairings: pairings && {
         stub: (pairingId) => pairings.get(pairings.idFromName(pairingId)),
         limit: limitOf(bindings.PAIRING_LIMIT),
       },
-      bindings.SHARES && {
+      shares: bindings.SHARES && {
         store: d1Shares(bindings.SHARES),
         uploads: limitOf(bindings.SHARE_UPLOAD_LIMIT),
         views: limitOf(bindings.SHARE_VIEW_LIMIT),
         now: () => new Date(),
       },
-    );
+    });
   },
   /** The daily cron: expired shares and past days' upload counts go. */
   scheduled: async (_event: unknown, env: Env) => {

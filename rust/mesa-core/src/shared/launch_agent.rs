@@ -74,10 +74,10 @@ fn pid_in(text: &str) -> Option<f64> {
     text.split(['\n', '\r', '\u{2028}', '\u{2029}'])
         .find_map(|line| {
             let digits = line
-                .trim_start_matches(crate::shared::schema::is_js_space)
+                .trim_start_matches(crate::shared::formats::schema::is_js_space)
                 .strip_prefix("pid = ")?;
             (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
-                .then(|| crate::shared::js_json::number_of(digits))
+                .then(|| crate::shared::formats::js_json::number_of(digits))
         })
 }
 
@@ -151,14 +151,14 @@ impl Agent {
         let mut out =
             json!({"label": self.label, "plist": self.plist.to_str()?, "loaded": found.loaded});
         if let Some(pid) = found.pid {
-            out["pid"] = crate::shared::js_json::number(pid);
+            out["pid"] = crate::shared::formats::js_json::number(pid);
         }
         Some(out)
     }
 
     fn domain(&self) -> Result<String, Threw> {
         let uid = run("/usr/bin/id", &["-u"]);
-        let id = crate::shared::schema::js_trim(&uid.stdout);
+        let id = crate::shared::formats::schema::js_trim(&uid.stdout);
         if !uid.ok || id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
             return Err(Threw::internal(
                 "cannot resolve the logged-in user for launchd",
@@ -352,7 +352,7 @@ impl Agent {
         let pid = pid.filter(|p| *p != 0.0)?;
         let text = std::fs::read(Path::new(&self.root).join(format!("{}-listener.json", self.log)))
             .ok()?;
-        let record = crate::shared::js_json::parse(std::str::from_utf8(&text).ok()?)??;
+        let record = crate::shared::formats::js_json::parse(std::str::from_utf8(&text).ok()?)??;
         (record.get("pid").and_then(Value::as_f64) == Some(pid))
             .then(|| record.get("version")?.as_str().map(str::to_owned))?
     }

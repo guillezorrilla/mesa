@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use super::{Managed, put};
 use crate::sessions::share::bucket::is_endpoint;
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 
 /// The keys of `config.yaml` a company may set, each replaced whole.
 const PROFILE: &[&str] = &[
@@ -196,7 +196,7 @@ fn is_https(text: &str) -> bool {
 }
 
 fn is_invitation(text: &str) -> bool {
-    crate::library::invitation::Invitation::read(text).is_ok()
+    crate::library::setup::invitation::Invitation::read(text).is_ok()
 }
 
 fn is_company_key(text: &str) -> bool {
@@ -207,7 +207,7 @@ fn is_company_key(text: &str) -> bool {
 pub(crate) fn company_key(text: &str) -> Option<[u8; 32]> {
     let plain = text.strip_suffix('=').filter(|_| text.len() == 44)?;
     let url_safe = plain.replace('+', "-").replace('/', "_");
-    let key = crate::shared::base64url::decode(&url_safe)?;
+    let key = crate::shared::formats::base64url::decode(&url_safe)?;
     key.try_into().ok()
 }
 
@@ -224,7 +224,7 @@ pub(crate) fn known(dotted: &str) -> bool {
 }
 
 /// The settings of `tree`, each known and well formed, or what is wrong with the first that is not.
-pub(super) fn sorted(tree: Map<String, Value>) -> Result<Managed, String> {
+pub(crate) fn sorted(tree: Map<String, Value>) -> Result<Managed, String> {
     let shapes = only();
     let mut managed = Managed {
         profile: Vec::new(),
@@ -270,8 +270,8 @@ pub(super) fn sorted(tree: Map<String, Value>) -> Result<Managed, String> {
         .iter()
         .filter(|n| PROFILE.contains(&n.as_str()))
     {
-        let value = key.split('.').fold(&config, |node, key| &node[key]);
-        managed.profile.push((key.clone(), value.clone()));
+        let value = super::at(&config, key).clone();
+        managed.profile.push((key.clone(), value));
     }
     together(&managed)?;
     Ok(managed)

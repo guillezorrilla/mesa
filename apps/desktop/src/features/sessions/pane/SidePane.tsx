@@ -1,8 +1,8 @@
 import type { TreeRow } from '@mesa/core';
 import { ArrowLeft, X } from 'lucide-react';
 import { Activity, type KeyboardEvent, useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { ResizeHandle } from '@/components/ResizeHandle';
+import { IconButton } from '@/components/controls/IconButton';
+import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { PaneMenu } from './PaneMenu';

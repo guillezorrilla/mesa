@@ -1,5 +1,5 @@
 import type { ReviewDelivery } from '@mesa/core';
-import type { Message } from '@/components/Toast';
+import type { Message } from '@/components/status/Toast';
 
 /**
  * A known refusal can be retried, and its toast says why in one line (`Notes not sent: ...`); an

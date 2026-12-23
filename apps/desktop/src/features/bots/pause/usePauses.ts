@@ -1,6 +1,6 @@
 import type { BotEach } from '@mesa/core';
-import { useToast } from '@/components/Toast';
-import { useRun } from '@/lib/useCommand';
+import { useToast } from '@/components/status/Toast';
+import { useRun } from '@/lib/calls/useCommand';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';
 

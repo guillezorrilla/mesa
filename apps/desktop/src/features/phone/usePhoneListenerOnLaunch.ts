@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useCall } from '@/lib/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 
 /**
  * Looks at the phone pairing once when the app starts, which restarts a listener still running an

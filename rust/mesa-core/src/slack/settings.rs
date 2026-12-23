@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 
 /// `slack` in the config schema.
 pub(crate) fn schema() -> S {

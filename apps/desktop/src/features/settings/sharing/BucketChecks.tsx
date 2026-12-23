@@ -1,6 +1,6 @@
 import type { ShareStoreTest } from '@mesa/core';
 import { CircleCheck, CircleX } from 'lucide-react';
-import { CopyField } from '@/components/CopyField';
+import { CopyField } from '@/components/controls/CopyField';
 
 const PASSED: Record<ShareStoreTest['checks'][number]['check'], string> = {
   upload: 'Signed in and uploaded a small file',

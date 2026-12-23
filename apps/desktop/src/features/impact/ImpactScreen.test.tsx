@@ -2,7 +2,7 @@
 import type { ImpactReport, Moment, SessionImpact } from '@mesa/core';
 import { expect, test, vi } from 'vitest';
 import { click, envelope, fakeBridge, impactReport, radio, renderWithMesa } from '@/lib/testing';
-import { NavigateContext } from '@/lib/useNavigate';
+import { NavigateContext } from '@/lib/window/useNavigate';
 import { ImpactScreen } from './ImpactScreen';
 import { MesasPartField } from './MesasPartField';
 

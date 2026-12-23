@@ -60,7 +60,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let shown: Vec<Value> = records
         .into_iter()
         .map(Value::Object)
-        .filter(|r| r["project"] == project && !crate::shared::js_json::truthy(&r["endedAt"]))
+        .filter(|r| {
+            r["project"] == project && !crate::shared::formats::js_json::truthy(&r["endedAt"])
+        })
         .filter(|r| {
             r["tmux"]["window"]
                 .as_str()

@@ -1,5 +1,5 @@
 import type { StaleRemoved, WorktreeProgress } from '@mesa/core';
-import type { Call } from '@/lib/useCommand';
+import type { Call } from '@/lib/calls/useCommand';
 import { watchProgress } from './watchProgress';
 
 /** What a batch removed, why each one that stopped it stays, by path, or why it did not start. */

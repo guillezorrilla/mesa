@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use super::company_seal::Company;
+use super::seal::company::Company;
 use super::seal::{self, Key};
 use crate::cli::output::Failure;
 use crate::profile::managed::{self, Managed, rules};

@@ -9,8 +9,8 @@ import {
   PanelRight,
 } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { Kbd } from '@/components/Kbd';
+import { IconButton } from '@/components/controls/IconButton';
+import { Kbd } from '@/components/text/Kbd';
 import {
   DropdownMenu,
   DropdownMenuContent,

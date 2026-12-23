@@ -2,16 +2,16 @@ import type { Agent, GuardrailCheck, ManagedRow, SessionImage, TreeRow } from '@
 import type { Company } from '@/features/organization/company';
 import { ShareDialog } from '../share/ShareDialog';
 import type { SessionCommands } from '../useSessionCommands';
-import { ArchiveDialog } from './ArchiveDialog';
-import { DependencyDialog } from './DependencyDialog';
-import { DescendantDialog } from './DescendantDialog';
-import { ForkDialog } from './ForkDialog';
+import { ArchiveDialog } from './ending/ArchiveDialog';
+import { DescendantDialog } from './ending/DescendantDialog';
+import { RemoveDialog } from './ending/RemoveDialog';
 import { GuardrailDialog } from './GuardrailDialog';
-import { HandoffDialog } from './HandoffDialog';
 import { LogDialog } from './LogDialog';
-import { RemoveDialog } from './RemoveDialog';
 import { RenameDialog } from './RenameDialog';
-import { WorkerDialog } from './WorkerDialog';
+import { DependencyDialog } from './starting/DependencyDialog';
+import { ForkDialog } from './starting/ForkDialog';
+import { HandoffDialog } from './starting/HandoffDialog';
+import { WorkerDialog } from './starting/WorkerDialog';
 
 /**
  * The one dialog open in Sessions, if any: a row's Rename, Hand off, Log, or

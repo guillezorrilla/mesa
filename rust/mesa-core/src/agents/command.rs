@@ -134,7 +134,7 @@ pub fn claude_mesa_allow() -> String {
     format!("--allowedTools={}", allow(session_commands()).join(","))
 }
 
-/// Where a session started from a share reads it (sessions/share/start.rs), as Claude Code's rule.
+/// Where a session started from a share reads it (sessions/share/opening/start.rs), as Claude Code's rule.
 const SHARED_FILES: &str = "Read(~/.mesa/*/shared/**)";
 
 fn shared(launch: &Launch) -> bool {
@@ -226,7 +226,7 @@ pub struct Launch<'a> {
     pub defaults: &'a Value,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
-    /// The folders a bot's Home that asks reads besides its own (bots/reads.rs); Claude Code's only.
+    /// The folders a bot's Home that asks reads besides its own (bots/home/reads.rs); Claude Code's only.
     pub reads: Option<&'a [String]>,
 }
 
@@ -392,7 +392,7 @@ fn add_dirs(agent: &str, dirs: &[String]) -> String {
 /// prs/review-guard.ts `reviewDeny`: a review session's Claude Code deny rules (REVIEW_DENY), the
 /// PR writes it must leave to `mesa prs`; none for another agent (canPost) or session.
 pub fn review_deny(agent: &str, review: Option<&Value>) -> Vec<String> {
-    match review.is_some_and(crate::shared::js_json::truthy) {
+    match review.is_some_and(crate::shared::formats::js_json::truthy) {
         true => deny(
             agent,
             &["gh pr review", "gh pr comment", "gh pr merge", "gh api"],
@@ -455,7 +455,7 @@ pub fn host_args(
 ) -> Vec<String> {
     if agent == "codex" {
         let codex = &launch.defaults["codex"];
-        let bypass = crate::shared::js_json::truthy(&codex["bypass"]);
+        let bypass = crate::shared::formats::js_json::truthy(&codex["bypass"]);
         let sandbox = if bypass {
             Some("danger-full-access")
         } else {
@@ -466,7 +466,7 @@ pub fn host_args(
         } else {
             codex["approvalPolicy"].as_str()
         };
-        let toml = |v: &str| crate::shared::js_json::compact(&Value::from(v));
+        let toml = |v: &str| crate::shared::formats::js_json::compact(&Value::from(v));
         let mut overrides = Vec::new();
         if let Some(policy) = policy.filter(|p| !p.is_empty()) {
             overrides.push(format!("approval_policy={}", toml(policy)));
@@ -478,7 +478,7 @@ pub fn host_args(
             overrides.push(format!("approvals_reviewer={}", toml(reviewer)));
         }
         if !dirs.is_empty() {
-            let roots = crate::shared::js_json::compact(&Value::from(dirs.to_vec()));
+            let roots = crate::shared::formats::js_json::compact(&Value::from(dirs.to_vec()));
             overrides.push(format!("sandbox_workspace_write.writable_roots={roots}"));
         }
         if let Some(model) = launch.model.filter(|m| !m.is_empty()) {
@@ -517,9 +517,9 @@ pub fn host_args(
 
 /// What Antigravity's ACP session is given once it is open, and what it runs unasked, which its
 /// server takes no rule for.
-pub fn acp_start(launch: &Launch, mode: Option<&str>) -> crate::agents::acp::Start {
+pub fn acp_start(launch: &Launch, mode: Option<&str>) -> crate::agents::antigravity::acp::Start {
     let own = |v: Option<&str>| v.map(str::to_owned);
-    crate::agents::acp::Start {
+    crate::agents::antigravity::acp::Start {
         model: own(launch.model),
         effort: own(launch.effort),
         mode: own(mode.or(launch.defaults["antigravity"]["mode"].as_str())),
@@ -628,7 +628,11 @@ fn disallowed_tools(launch: &Launch, disallowed: &[String]) -> Option<String> {
     }
     // Secrets are closed to one that only reads, whatever folders it has.
     let folders = launch.reads.or(only_reads(launch).then_some(&[]));
-    rules.extend(folders.map(crate::bots::reads::denied).unwrap_or_default());
+    rules.extend(
+        folders
+            .map(crate::bots::home::reads::denied)
+            .unwrap_or_default(),
+    );
     (!rules.is_empty()).then(|| format!("--disallowedTools={}", rules.join(",")))
 }
 
@@ -685,7 +689,7 @@ pub(crate) fn efforts(agent: &str) -> &'static [&'static str] {
     match agent {
         "claude" => &["low", "medium", "high", "xhigh", "max"],
         "codex" => &["minimal", "low", "medium", "high", "xhigh"],
-        _ => &crate::agents::antigravity_lines::EFFORTS,
+        _ => &crate::agents::antigravity::lines::EFFORTS,
     }
 }
 
@@ -743,10 +747,10 @@ pub fn goal_command_refusal(goal: Option<&str>, agent: &str) -> Option<String> {
     let rest = goal?.strip_prefix("/goal")?;
     let condition = match rest.chars().next() {
         None => "",
-        Some(c) if crate::shared::schema::is_js_space(c) => &rest[c.len_utf8()..],
+        Some(c) if crate::shared::formats::schema::is_js_space(c) => &rest[c.len_utf8()..],
         Some(_) => return None,
     };
-    let length = crate::shared::schema::js_trim(condition)
+    let length = crate::shared::formats::schema::js_trim(condition)
         .encode_utf16()
         .count();
     (length > 4000).then(|| {

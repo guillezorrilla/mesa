@@ -181,13 +181,13 @@ This follows what the owner asked for sign-in: a locked Mesa must not lose anyon
 
 - Running sessions keep running with the settings they started with, and a person attached to one can type to it.
 - **What an agent itself sends to its provider goes on.** Mesa does not carry that traffic and does not stop it.
-- The command gate is not enough by itself. A hook may ask a Decision model for advice, start a vault capture or deliver a queued prompt, so the owners of sending (`shared/http.rs`) and of starting an agent (`agents/`, `sessions/run/`) also refuse while the file is invalid. The prototype did not do this, and its gate let whole families through (`update`, `sessions`) where #1381 names each command.
+- The command gate is not enough by itself. A hook may ask a Decision model for advice, start a vault capture or deliver a queued prompt, so the owners of sending (`shared/net/http.rs`) and of starting an agent (`agents/`, `sessions/run/`) also refuse while the file is invalid. The prototype did not do this, and its gate let whole families through (`update`, `sessions`) where #1381 names each command.
 - Several readers of the config turn an error into "nothing set" (`channel` in `release/update.rs`, `hooks/command.rs`, `decisions/`). An invalid file must not reach them as an empty one, which is why the check is at the gate and at those owners, and not only in `config::read`.
 - The desktop app's updater asks `mesa` before it checks or downloads.
 
 ## Tests, with no way round it in a release build
 
-The path and the expected owner are one parameter, `{path, owner}` (ADR-0008). Unit tests pass a temp file and their own user id. The app cases run the built binary and need a variable, which exists only under `#[cfg(debug_assertions)]`, as `MESA_TEST_BASE_URL` in `shared/http.rs` does today.
+The path and the expected owner are one parameter, `{path, owner}` (ADR-0008). Unit tests pass a temp file and their own user id. The app cases run the built binary and need a variable, which exists only under `#[cfg(debug_assertions)]`, as `MESA_TEST_BASE_URL` in `shared/net/http.rs` does today.
 
 ```console
 $ MESA_TEST_MANAGED_CONFIG=$S/fx/xml/com.guillezorrilla.mesa.plist $RELEASE config --json   # "skipPermissions": true, no "managed": ignored
@@ -207,7 +207,7 @@ It stops a person, a project, a profile or an agent from changing a managed valu
 | Another profile, `MESA_PROFILE`, another `HOME` | Yes. The path is absolute; both were run. |
 | `MESA_BROKER_URL`, and any other endpoint from the environment | Once #1381 ignores them while a managed config exists. The Broker is then `broker.url`, or Mesa's own when that is not set. The launchd jobs copy the variable today (`shared/launch_agent.rs`) and must not. |
 | `MESA_CLI`, which makes the app run another binary, in release builds too (`src-tauri/src/bridge.rs`, `follow.rs`, `server.rs`) | Once #1381 limits it to debug builds. |
-| `~/.curlrc`, which can set a proxy or turn off certificate checks for every request Mesa makes with curl | Once `shared/http.rs` passes `-q`. Checked: `curl -K -` sent a user agent set in `.curlrc`, and `curl -q -K -` did not. Someone behind a proxy set there would lose it, so `-q` is used only while a managed config exists. |
+| `~/.curlrc`, which can set a proxy or turn off certificate checks for every request Mesa makes with curl | Once `shared/net/http.rs` passes `-q`. Checked: `curl -K -` sent a user agent set in `.curlrc`, and `curl -q -K -` did not. Someone behind a proxy set there would lose it, so `-q` is used only while a managed config exists. |
 | The per-user managed folder | Yes: not read, and `doctor` says so. |
 | A running `mesa serve` | Yes: it holds no value. The long-lived processes, once they read at each decision. |
 | An older Mesa, from before this layer | **No.** It never looks. The company removes it with device management. |
@@ -318,23 +318,23 @@ From the code on main at 3b7d26b5.
 | --- | --- | --- | --- |
 | Source sign-in and token refresh | the Broker | `sources/fetch.rs` | `broker.url`; `sources.allowed` |
 | Feedback | the Broker | `doctor/feedback.rs` | `feedback: false` |
-| Phone pairing, relay and push | the Broker | `phone/pair.rs`, `mailbox.rs`, `push.rs` | `phone.pairing: false`; `phone.push`; `broker.url` |
-| Phone, direct | paired devices, through a listener on every address of the Mac | `phone/direct.rs` | `phone.pairing: false` |
+| Phone pairing, relay and push | the Broker | `phone/pair.rs`, `phone/protocol/mailbox.rs`, `phone/push.rs` | `phone.pairing: false`; `phone.push`; `broker.url` |
+| Phone, direct | paired devices, through a listener on every address of the Mac | `phone/serve/direct.rs` | `phone.pairing: false` |
 | Shares in Mesa's store | the Broker | `sessions/share/store.rs` | `sharing.enabled: false`, or `sharing.store: own` |
-| Shares in an own bucket | S3 or Google Cloud Storage | `sessions/share/own.rs`, `bucket.rs` | `sharing.enabled: false`, or `sharing.bucket.*` |
+| Shares in an own bucket | S3 or Google Cloud Storage | `sessions/share/bucket/` | `sharing.enabled: false`, or `sharing.bucket.*` |
 | Reading a share someone sent | the Broker, or the bucket the link names | `sessions/share/` | `sharing.enabled: false` |
 | Update check, revoked list, download | GitHub releases | `release/update.rs`, `src-tauri/src/updater.rs` | `update.check: false`; `update.channel` |
 | Install count | nowhere: **no code on main sends it** | `release/installs.rs` keeps the id and the switch | `installs: false` |
 | Decision models | `api.typesafe.ai` (Jev), `api.cloudflare.com` (CLEF) | `decisions/systemone.rs` | `decisions.models: false`; `decisions.model` |
 | Usage polling, Claude | `api.anthropic.com`, with Claude Code's own sign-in | `usage/claude_poll.rs` | `usage.polling.claude: off` |
-| Usage polling, Codex | OpenAI, through Codex's own app server | `usage/codex_account.rs` | `usage.polling.codex: off` |
-| Usage limits, Antigravity | Google | `usage/antigravity_poll.rs` | `usage.limits.antigravity: off` |
+| Usage polling, Codex | OpenAI, through Codex's own app server | `usage/polling/codex_account.rs` | `usage.polling.codex: off` |
+| Usage limits, Antigravity | Google | `usage/polling/antigravity_poll.rs` | `usage.limits.antigravity: off` |
 | Slack asks and answers | `slack.com` and its socket | `slack/` | `slack.enabled: false` |
 | Sources and tickets, some of them writes | Atlassian, Notion, ClickUp, Linear, GitHub | `sources/calls.rs`, `tickets/` | `sources.allowed` |
-| A web page to import | the page's host | `sources/web_page.rs` | `sources.allowed` |
+| A web page to import | the page's host | `sources/items/web_page.rs` | `sources.allowed` |
 | Cloud Logs | Google Cloud, through `gcloud` and two APIs | `logs/` | `logs.cloud: false`; `logs.gcp` |
-| Pull requests and builds | GitHub, Bitbucket and Jira, through `gh` and `twg` | `prs/`, `pr_events/`, `automations/forges.rs`, `bots/advisor/`, `sessions/board/look.rs`, `doctor/run.rs`, `git/` | `forges.enabled: false`, in all of them |
-| `git` fetch, pull, push and clone | the project's remotes | `git/sync.rs`, `projects/clone.rs`, `worktrees/fetch.rs`, `create.rs` and `apply.rs`, `prs/review_start.rs` | `worktrees.fetch` for the fetch before a new worktree; `forges.enabled: false` for a review's. **The rest has no key**: they are acts of the person on a remote the project already has, and the company controls the remote. |
+| Pull requests and builds | GitHub, Bitbucket and Jira, through `gh` and `twg` | `prs/`, `pr_events/`, `automations/triggers/forges.rs`, `bots/advisor/`, `sessions/board/look.rs`, `doctor/run.rs`, `git/` | `forges.enabled: false`, in all of them |
+| `git` fetch, pull, push and clone | the project's remotes | `git/sync.rs`, `projects/clone.rs`, `worktrees/create/` and `worktrees/apply.rs`, `prs/review_start.rs` | `worktrees.fetch` for the fetch before a new worktree; `forges.enabled: false` for a review's. **The rest has no key**: they are acts of the person on a remote the project already has, and the company controls the remote. |
 | The Company library | its repository, at GitHub or Bitbucket | `library/` | `library.enabled: false`; `library.invitation` names the one it may be |
 | Installing a missing tool | Homebrew, through `brew install`, on a click or `mesa doctor install` | `doctor/run.rs` | `tools.install: false` |
 | Agent runs Mesa starts by itself | the agent's provider | `sessions/native/auto_name.rs`, `sessions/run/skill.rs` | `headless.enabled: false`; `vaultCapture`; `agents.allowed` |
@@ -395,7 +395,7 @@ A was recommended: it needs no VPN, server or sign-in, works in both stores, and
 - `sharing.companyKeys` is a list of 1 to 5 values, each 32 random bytes in base64 (`openssl rand -base64 32`). The first one seals; all of them open. With a key in the file a person can choose "company only". `sharing.audience: company` makes every new share so, and asking for another, or updating an older open share, is `managed_blocked`. An `audience` with no key is an invalid file.
 - It works in Mesa's store and in the company's bucket, because it changes only what is sealed.
 - **The seal has two layers.** Inside, the bundle is sealed with a key made from the company key and the link's key (HKDF-SHA256). Outside, `{version: 2, company: <key id>, sealed}` is sealed with the link's key, as every share is today. The link keeps its form, and the store sees nothing new, not even that the share is for a company. The key id is the start of a hash of the company key, and only who has the link sees it.
-- **Why two layers:** a Mesa of today opens the outer one, finds version 2, and says "this share was made by a newer Mesa: update Mesa to open it" (`share/received.rs`); the browser page of today says the same (`site/share/open.js`). A new form of link would read there as no share link at all.
+- **Why two layers:** a Mesa of today opens the outer one, finds version 2, and says "this share was made by a newer Mesa: update Mesa to open it" (`share/opening/received.rs`); the browser page of today says the same (`site/share/open.js`). A new form of link would read there as no share link at all.
 
 | Who opens it | What they are told |
 | --- | --- |

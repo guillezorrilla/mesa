@@ -1,6 +1,6 @@
 import type { TreeRow } from '@mesa/core';
 import { reviewing, reviewsOf } from '@mesa/core/browser';
-import type { PrRef } from '@/lib/client/prs';
+import type { PrRef } from '@/lib/client/projects/prs';
 import { prKey } from './prKey';
 
 /** The board's managed rows, the ones that can be review sessions. */
