@@ -5,17 +5,14 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::host::Host;
-use crate::library::people::role_marks::Roster;
 use crate::library::people::roles::Role;
-use crate::library::place::{Place, Refused, State};
+use crate::library::place::{Place, State};
 use crate::library::repo::Repo;
 use crate::library::setup::invitation::Invitation;
-use crate::library::versions::check::{self, Checks, Good};
+use crate::library::setup::trial::{Tried, tried};
+use crate::library::versions::check::Good;
+use crate::library::versions::content;
 use crate::library::versions::folder::remove;
-use crate::library::versions::ledger::Ledger;
-use crate::library::versions::take::copy;
-use crate::library::versions::{content, merged};
 use crate::library::way::Way;
 
 const MERGES: &str = "Joining lets whoever may merge into this repository send instructions to the agents on this Mac: what is merged there arrives by itself.";
@@ -241,94 +238,6 @@ fn replacing(state: &State, old: Option<&str>, new: &str) -> String {
          If you did not expect this, stop, and ask someone at {name} whom you know, in person or by \
          phone. Do not answer the message it came in.\n\n"
     )
-}
-
-/// The newest good version of the library `invitation` names, fetched into `trial`, its people, and
-/// every mark that was refused.
-struct Tried {
-    way: Way,
-    good: Good,
-    ledger: Ledger,
-    roster: Roster,
-    refused: Vec<Refused>,
-}
-
-fn tried(trial: &Place, invitation: &Invitation, last: Option<&str>) -> Result<Tried, Failure> {
-    let shipped = crate::skills::service::shipped()?;
-    // The main branch first, which says what else there is.
-    let mut repo = Repo {
-        way: Way::PullRequests,
-        ..copy(trial)?
-    };
-    let host = Host::of(&invitation.url);
-    let fetched = |repo: &Repo| {
-        repo.fetch(&invitation.url).map_err(|why| {
-            let message = format!(
-                "the library could not be read; are you signed in to {} and invited there? {why}",
-                host.name()
-            );
-            Failure::new("no_access", message)
-        })
-    };
-    fetched(&repo)?;
-    let unusable = |why: String| Failure::usage(format!("this library cannot be used: {why}"));
-    repo.way = Way::of(&repo, &invitation.start).map_err(unusable)?;
-    if repo.way == Way::PullRequests {
-        return by_merges(&repo, invitation, last, &shipped).map_err(unusable);
-    }
-    if host != Host::GitHub {
-        let why = "signed approvals are for a library at GitHub";
-        return Err(unusable(why.into()));
-    }
-    fetched(&repo)?;
-    let first = check::first(&repo, &invitation.start, &shipped).map_err(unusable)?;
-    // Its people may be the ones the new start was made to be rid of.
-    if repo.started_again(&invitation.start) {
-        let why = "it was started again after this invitation; ask for a new one";
-        return Err(unusable(why.into()));
-    }
-    let people = first.people().map_err(unusable)?;
-    let roster = Roster::read(&repo, &invitation.start, first.number, people);
-    let checks = Checks {
-        repo: &repo,
-        start: &invitation.start,
-        roster: &roster,
-        shipped: &shipped,
-    };
-    let start = Ledger::start(first.number, &first.commit);
-    let mut walked = checks.walk((first.number, first.commit.clone()), start);
-    let good = walked.good.pop().unwrap_or(first);
-    walked.refused.retain(|(n, _)| *n > good.number);
-    Ok(Tried {
-        way: Way::Signed,
-        refused: Refused::all(walked.refused, &roster.refused),
-        good,
-        ledger: walked.ledger,
-        roster,
-    })
-}
-
-/// The same where the host merges the changes: its main branch as it is.
-fn by_merges(
-    repo: &Repo,
-    invitation: &Invitation,
-    last: Option<&str>,
-    shipped: &[String],
-) -> Result<Tried, String> {
-    let start = &invitation.start;
-    if !repo.in_main(start) {
-        return Err("the version this invitation names is not in the library's main branch".into());
-    }
-    let merges = crate::library::host::place(&invitation.url)?.merges();
-    let newest = merged::newest(repo, (start, last), shipped, &merges.unwrap_or_default());
-    let good = newest.map_err(|(_, why)| why)?;
-    Ok(Tried {
-        way: Way::PullRequests,
-        ledger: Ledger::start(good.number, &good.commit),
-        good,
-        roster: Roster::default(),
-        refused: Vec::new(),
-    })
 }
 
 /// The company's name as its library says it.

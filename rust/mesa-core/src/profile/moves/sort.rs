@@ -125,10 +125,10 @@ pub(super) fn sorted(look: &Look) -> Result<Sorted, Failure> {
     super::kinds::sessions::sort(look, &mut sorted)?;
     super::kinds::notes::sort(look, &mut sorted)?;
     super::kinds::receipts::sort(look, &mut sorted)?;
-    super::kinds::rest::prompts(look, &mut sorted)?;
-    super::kinds::rest::automations(look, &mut sorted)?;
-    super::kinds::rest::tasks(look, &mut sorted)?;
-    super::kinds::rest::projects(look, &mut sorted)?;
+    super::kinds::prompts::sort(look, &mut sorted)?;
+    super::kinds::automations::sort(look, &mut sorted)?;
+    super::kinds::tasks::sort(look, &mut sorted)?;
+    super::kinds::projects::sort(look, &mut sorted)?;
     if look.whole {
         super::kinds::whole::sort(look, &mut sorted)?;
     }

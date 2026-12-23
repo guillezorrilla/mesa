@@ -66,7 +66,7 @@ pub(crate) fn started_pointer(
     let id = started["id"].as_str()?;
     if let Some(told) = started
         .as_object()
-        .and_then(|r| crate::sessions::share::opening::start::told(call, r))
+        .and_then(|r| crate::sessions::share::opening::files::told(call, r))
     {
         said.push('\n');
         said.push_str(&told);

@@ -4,6 +4,7 @@ mod audience;
 pub(crate) mod bucket;
 pub mod command;
 pub(crate) mod company;
+mod file;
 pub(crate) mod kept;
 pub(crate) mod link;
 mod manage;

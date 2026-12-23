@@ -363,7 +363,7 @@ fn remove(call: &Call, ctx: &Ctx, id: &str, flags: Flags) -> Result<Value, Faile
     gone(format!("{}/{id}.json", ctx.decisions));
     gone(format!("{}/{id}.json", ctx.review_notes));
     if let Some(record) = r.as_object() {
-        crate::sessions::share::opening::start::forget(call, dir, record);
+        crate::sessions::share::opening::files::forget(call, dir, record);
     }
     crate::sessions::record::store::remove(dir, id).ok_or_else(|| {
         let lock = dir.join(format!("{id}.json.lock"));

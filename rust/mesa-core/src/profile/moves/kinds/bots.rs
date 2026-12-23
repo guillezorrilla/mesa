@@ -118,7 +118,7 @@ pub(in crate::profile::moves) fn shelves(side: &Side, name: &str) -> Result<Vec<
         .collect();
     let bots = crate::bots::store::list(&side.call)?;
     if let Some(bot) = bots.iter().find(|b| b["name"] == name) {
-        all.extend(super::rest::graph(side, &crate::bots::items::graph(bot))?);
+        all.extend(super::tasks::graph(side, &crate::bots::items::graph(bot))?);
     }
     let folder = format!("bots/{name}/");
     let notes = crate::profile::moves::shelves::index::paths(side)?.into_iter();

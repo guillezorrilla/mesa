@@ -99,7 +99,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     }
     let goal = text("goal").filter(|g| !g.is_empty()).map(str::to_owned);
     // One continued from a share has no goal: its successor starts from what it was told.
-    let Some(goal) = goal.or_else(|| crate::sessions::share::opening::start::told(call, &from))
+    let Some(goal) = goal.or_else(|| crate::sessions::share::opening::files::told(call, &from))
     else {
         return refuse(format!(
             "session {id} has no goal for a successor to start from; open one with mesa open --goal"

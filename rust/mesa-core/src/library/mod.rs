@@ -13,5 +13,6 @@ pub(crate) mod proposals;
 pub(crate) mod repo;
 pub(crate) mod setup;
 pub(crate) mod signing;
+mod status;
 pub(crate) mod versions;
 pub(crate) mod way;

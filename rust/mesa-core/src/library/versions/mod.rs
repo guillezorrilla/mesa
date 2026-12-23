@@ -9,4 +9,5 @@ pub(crate) mod ledger;
 pub(crate) mod merged;
 pub(crate) mod merged_history;
 pub(crate) mod news;
+mod skill;
 pub(crate) mod take;

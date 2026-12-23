@@ -7,3 +7,4 @@ pub(crate) mod invitation;
 pub(crate) mod join;
 pub(crate) mod relocate;
 pub(crate) mod start;
+mod trial;

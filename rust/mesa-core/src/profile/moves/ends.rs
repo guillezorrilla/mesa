@@ -210,7 +210,7 @@ fn shelves(side: &Side, unit: &str) -> Result<Vec<Shelf>, Failure> {
     match unit.split_once(':') {
         Some(("session", id)) => Ok(super::kinds::sessions::shelves(side, id)),
         Some(("bot", name)) => super::kinds::bots::shelves(side, name),
-        Some(("tasks", graph)) => super::kinds::rest::graph(side, graph),
+        Some(("tasks", graph)) => super::kinds::tasks::graph(side, graph),
         _ => Ok(Vec::new()),
     }
 }

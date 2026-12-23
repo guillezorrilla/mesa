@@ -138,7 +138,7 @@ pub(crate) fn fields(bot: &Value) -> Map<String, Value> {
 /// advisor it was started with: its bot's as they are now, else those it had, so one of a removed bot never falls back to the profile's. A share's files go along too.
 pub(crate) fn carried(call: &Call, record: &Map<String, Value>) -> Map<String, Value> {
     let mut carried = of_bot(call, record);
-    carried.extend(crate::sessions::share::opening::start::carried(record));
+    carried.extend(crate::sessions::share::opening::files::carried(record));
     if let Some(advisor) = record.get("advisor") {
         carried.insert("advisor".into(), advisor.clone());
     }

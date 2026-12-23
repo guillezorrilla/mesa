@@ -12,6 +12,7 @@ mod parts;
 mod products;
 mod right;
 mod secrets;
+mod status;
 mod steps;
 mod welcome;
 

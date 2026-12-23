@@ -219,7 +219,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         let shared = record
             .as_ref()
             .filter(|_| event == "SessionStart")
-            .and_then(|r| crate::sessions::share::opening::start::told(call, r.as_object()?));
+            .and_then(|r| crate::sessions::share::opening::files::told(call, r.as_object()?));
         return Ok(said(call, None, &shared.unwrap_or_default()));
     }
     // The record follows its agent session id: its first, or the one a /clear moved it to.
