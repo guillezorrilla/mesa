@@ -58,3 +58,28 @@ A pull request waited on `native`, the one job that needs a macOS runner. On 202
 `rust-lint` (fmt, clippy) and `rust-test` (every test of the `rust/` workspace) now run on `ubuntu-latest`. The whole workspace passes there: it runs Mac tools by name, and its tests fake them. `native` (the Tauri crate, the push extension, and the Rust tests again on macOS) runs on every push to main and release, and on a pull request only when `mac-changed` finds a file in its list: `src-tauri`, the Swift targets, the files their tests read, the Rust modules that are Mac-specific, and the CI scripts. `verify` accepts a skipped `native` only when `mac-changed` succeeded and found none; a list that cannot be read fails it. A newer push to main cancels the run before it, so merges do not queue for Macs.
 
 The limit: a Rust change outside that list that breaks only on macOS is found on main, after the merge, not on its pull request. A module that starts to depend on macOS goes in the list. The owner's Mac is not used as a runner: the repo is public, and a pull request could run code on it.
+
+## Amendment 2026-12-22: a Mac only when it is needed, and only the Mac parts on a pull request (#1585)
+
+This replaces what the amendment of 2026-12-15 says about when `native` runs and about a list that cannot be read. On a pull request that touched Mac code, `native` took 16.9 min (run 51210043242), 855 s of it the whole Rust suite that Linux runs in the same pull request. On main, 4 of the last 5 `native` jobs looked at got no Mac within GitHub's 15 minutes.
+
+`mac-changed` in `ci.yml` now answers with a `scope`:
+
+| What runs | On the Mac |
+|---|---|
+| A pull request without Mac code | nothing (`none`) |
+| A pull request with a file in `MAC_PATHS` | `verify native` and `verify rust-mac`: mesa-core's unit tests and the app cases of the Mac parts (`mac`) |
+| A push to main that changed Rust, Mac code or CI itself | `verify native` and the whole suite (`all`) |
+| Any other push to main | nothing (`none`) |
+| A release, a run by hand, or a list that cannot be read | the whole suite (`all`) |
+
+Linux still runs the whole suite every time. The paths have one owner, `MAC_PATHS`, and the app cases one, the `rust-mac` stage of `scripts/verify.sh`, where cargo fails on a name that is no test. `verify` accepts a skipped `native` only for `none`. A push to main is compared with the last green run on main, not with the push before it, so what a replaced or failed run left unchecked is checked by the next one. A release by hand (`pnpm release:publish`) does not go through CI, as before.
+
+`native-retry.yml` runs a `native` job on main again, 3 times at most, when GitHub cancelled it with no runner and no step, and only while no newer push is there to check the same changes. A job that had a Mac is never retried. It checks out nothing and holds `actions: write` alone.
+
+Measured on `macos-latest` (3 cores, 7 GB) on 2026-12-22:
+
+- The short job on a pull request took 7.2 min (run 51227387379): 66 s for `native` and 248 s for `rust-mac`, 108 s of that building.
+- The built suite, one test binary after another, took 708 s and passed. Side by side it took 413 to 475 s with 3 at once and 356 to 427 s with 6, but a test failed in 1 of 3 rounds with 3 and in both with 6, a different one each time but for one (run 51225504104). It stays one after another. The whole suite is therefore no faster than before; it runs less often.
+
+The limit is the one of 2026-12-15, a little wider: a change that breaks only on macOS, in a test outside `rust-mac`, is found on main.

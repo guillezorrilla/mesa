@@ -44,8 +44,9 @@ jobs:
   verify:
     needs: published
     if: needs.published.outputs.by-hand != 'true'
-    # ci.yml's mac-changed job reads pull requests; GitHub refuses the whole run without it.
+    # What ci.yml's mac-changed job asks for; GitHub refuses the whole run without it.
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     uses: ./.github/workflows/ci.yml
