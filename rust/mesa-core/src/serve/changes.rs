@@ -2,7 +2,7 @@
 //!   caller: {"id","events":true}         server: {"event":"sessions"} after each change
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
@@ -24,21 +24,24 @@ const SET: [&str; 6] = [
 /// A file as it was at a look: its size and time, and of a record what is in `SET`.
 type Seen = BTreeMap<std::ffi::OsString, (u64, Option<SystemTime>, Vec<Value>)>;
 
-/// Calls `changed` when a hook wrote an event, a session came or went, or what is set in one
+/// From now on, in a thread of its own, calls `changed` when a hook wrote an event, a session came or went, or what is set in one
 /// changed, until it says to stop.
 /// shortcut: a look at each file's size and time every 700 ms; the system's own watch (the phone's
 /// row_files.rs) would still need this comparison, worth it once a profile keeps thousands of them.
-pub fn watch(sessions: &Path, changed: impl Fn() -> bool) {
-    let mut last = look(sessions, &(Seen::new(), Seen::new()));
-    loop {
-        std::thread::sleep(LOOK);
-        let now = look(sessions, &last);
-        let news = differs(&last, &now);
-        last = now;
-        if news && !changed() {
-            return;
+pub fn watch(sessions: PathBuf, changed: impl Fn() -> bool + Send + 'static) {
+    // Looked at before this returns, so what changes once the caller has its answer is news.
+    let mut last = look(&sessions, &(Seen::new(), Seen::new()));
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(LOOK);
+            let now = look(&sessions, &last);
+            let news = differs(&last, &now);
+            last = now;
+            if news && !changed() {
+                return;
+            }
         }
-    }
+    });
 }
 
 /// The event files and the records.

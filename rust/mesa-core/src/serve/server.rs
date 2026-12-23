@@ -59,10 +59,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if wants == Wants::Events {
             let sessions = crate::profile::context::path_of(call, "sessions");
             let events = server.clone();
-            std::thread::spawn(move || {
-                watch(std::path::Path::new(&sessions), || {
-                    events.write(r#"{"event":"sessions"}"#)
-                });
+            watch(sessions.into(), move || {
+                events.write(r#"{"event":"sessions"}"#)
             });
             server.reply(&id, 0, "", "");
             continue;
