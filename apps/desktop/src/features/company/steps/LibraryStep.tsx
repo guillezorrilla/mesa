@@ -41,7 +41,9 @@ export function LibraryStep(props: {
     guide.changed();
   };
   const choices = [
-    ...(kept ? [['kept', 'The library you chose', 'Nothing about it changes.'] as const] : []),
+    ...(kept
+      ? [['kept', 'Keep the library you chose', 'It is in this setup already.'] as const]
+      : []),
     ...(here
       ? kept
         ? []
@@ -54,7 +56,7 @@ export function LibraryStep(props: {
             'In a private repository too.',
           ] as const,
         ]),
-    ['have', 'We have one', 'Paste its invitation.'] as const,
+    ['have', kept || here ? 'Another one' : 'We have one', 'Paste its invitation.'] as const,
   ];
   const refuse = (error: { message: string }) =>
     setRefused({ message: error.message, field: 'library.company' });
@@ -143,12 +145,15 @@ export function LibraryStep(props: {
       )}
       {works?.part === 'library' && works.asksApproval === false && (
         <Caution>
-          One person alone can then change a skill on every Mac.{' '}
+          Anyone who can write to this library can change a skill on every Mac.{' '}
           {works.rulesPage && (
-            <ExternalLink href={works.rulesPage}>Ask for an approval</ExternalLink>
+            <>
+              <ExternalLink href={works.rulesPage}>Ask for a second person's approval</ExternalLink>
+              .
+            </>
           )}
-          {works.rulesPage?.includes('github.com') &&
-            ', which a private repository on the free plan cannot do.'}
+          {works.rulesPage?.startsWith('https://github.com/') &&
+            ' On the free GitHub plan a private repository cannot.'}
         </Caution>
       )}
       <Muted size="xs">

@@ -227,7 +227,8 @@ fn follows(part: Part, given: &mut Map<String, Value>) {
                 sink["tokenKey"] = json!("company-record");
             }
         }
-        Part::Library => unless("library.profiles", json!(["default"])),
+        // Its profiles follow the record's, which may be answered later: see `Draft::tree`.
+        Part::Library => {}
     }
 }
 

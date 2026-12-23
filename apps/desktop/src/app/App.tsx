@@ -113,7 +113,9 @@ function AppShell() {
   const config = useCommand('config.get');
   useEvery(config.refresh, CONFIG_EVERY_MS);
   const company = companyOf(config.data);
-  const signIn = useSignIn(!!company?.sets('signIn.provider'), sessions);
+  // With no profile yet nothing else says whether a company manages this Mac.
+  const needsProfileSetup = config.error?.code === 'not_found';
+  const signIn = useSignIn(needsProfileSetup || !!company?.sets('signIn.provider'), sessions);
   const prompts = useCommand('prompts.list');
   const projects = useCommand('projects.list');
   useNewProjects(projects.data, sessions, projects.refresh);
@@ -131,7 +133,6 @@ function AppShell() {
     view.kind === 'project' ? view.name : undefined,
     config.data?.projects?.sort,
   );
-  const needsProfileSetup = config.error?.code === 'not_found';
   const { ready, onboarding, onSessionsLoaded } = useInitialView({
     config: config.data,
     needsProfileSetup,
@@ -445,7 +446,7 @@ function AppShell() {
                 offerPhoneBeta={settled && !tour.busy}
                 openSettings={workspace.openSettings}
               />
-              {ready && !onboarding && company ? (
+              {ready && (company || needsProfileSetup) ? (
                 <CompanyWelcome onChanged={profileInitialised}>
                   <BotsTourDialog />
                 </CompanyWelcome>

@@ -88,7 +88,12 @@ export function RecordStep({ guide, part }: { guide: CompanyGuide; part: Company
       guide={guide}
       title="Where should the record go?"
       given={[answered, work, key]}
-      fields={kind === 'folder' ? ['audit.sink.dir'] : ['audit.sink.url']}
+      fields={(kind === 'folder'
+        ? ['dir']
+        : kind === 's3'
+          ? ['bucket', 'region', 'endpoint']
+          : ['url']
+      ).map((name) => `audit.sink.${name}`)}
       trying="Sending one test line..."
       disabled={kind === 's3' && !(answered.endpoint && answered.bucket && answered.region)}
       onSubmit={() =>
@@ -136,7 +141,8 @@ export function RecordStep({ guide, part }: { guide: CompanyGuide; part: Company
             </>
           )}
           <Caution>
-            The key is only for this test. Each person adds one on their own Mac, once.
+            {kind === 'splunk' || kind === 'https' ? 'The token' : 'The key'} is only for this test.
+            Each person adds one on their own Mac, once.
           </Caution>
         </>
       )}

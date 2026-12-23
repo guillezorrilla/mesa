@@ -242,6 +242,15 @@ pub(crate) fn wants_key(managed: &Managed) -> Result<bool, Failure> {
     Ok(key.flatten().is_some_and(|(_, there)| !there))
 }
 
+/// What a person is asked for there: `one` token, or the `pair` of a bucket.
+pub(crate) fn key_kind(managed: &Managed) -> Option<&'static str> {
+    match place::of(managed)? {
+        Place::Folder(_) => None,
+        Place::Https { .. } => Some("one"),
+        Place::Bucket(_) => Some("pair"),
+    }
+}
+
 /// Tries the place `managed` names with one line, the first of a log of its own.
 pub(crate) fn trial(call: &Call, managed: &Managed) -> Result<(), Failure> {
     let none = || Failure::internal("no test line could be made");

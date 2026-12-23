@@ -39,7 +39,15 @@ fn screen(managed: &Managed, record: Option<&Record>, to_do: &ToDo) -> Value {
 pub(super) fn preview(call: &Call, managed: &Managed) -> Value {
     let record = told::record(call, managed, Mac::New);
     let to_do = ToDo::of(record.as_ref(), |_| false);
-    screen(managed, record.as_ref(), &to_do)
+    let mut data = screen(managed, record.as_ref(), &to_do);
+    data["needs"] = needs(managed, true, managed.sets("sharing.bucket"));
+    data
+}
+
+/// The keys no company's file holds, which each person gives once.
+fn needs(managed: &Managed, record: bool, share: bool) -> Value {
+    let key = crate::audit::sink::key_kind(managed).filter(|_| record);
+    json!({"recordKey": key, "shareKey": share})
 }
 
 pub(super) fn text(data: &Value) -> String {
@@ -97,12 +105,8 @@ pub(super) fn answer(call: &Call) -> Result<(Value, String), Failure> {
     let mut data = screen(&managed, record.as_ref(), &to_do);
     data["managed"] = json!(true);
     data["seen"] = json!(seen);
-    // Keys no company's file holds, which each person gives once.
-    data["needs"] = json!({
-        "recordKey": crate::audit::sink::wants_key(&managed)?,
-        "shareKey": managed.sets("sharing.bucket")
-            && crate::sessions::share::own::wants_key(call),
-    });
+    let share = managed.sets("sharing.bucket") && crate::sessions::share::own::wants_key(call);
+    data["needs"] = needs(&managed, crate::audit::sink::wants_key(&managed)?, share);
     let text = text(&data);
     Ok((data, text))
 }

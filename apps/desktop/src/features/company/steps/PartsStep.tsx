@@ -49,8 +49,8 @@ export function PartsStep({ guide, setup }: { guide: CompanyGuide; setup: Compan
         onChange={setOn}
       />
       <Muted size="xs">
-        The first four need device management, such as Jamf or Intune. You can add or remove parts
-        later.
+        The first four need device management, such as Jamf or Intune, and only whoever runs that
+        can change them. You can add or remove parts later.
       </Muted>
     </GuideStep>
   );

@@ -166,7 +166,7 @@ test('a mistake is said under its field, and the step stays', async () => {
   expect(document.getElementById('company-signIn.companies-said')?.textContent).toBe(
     'Type the domain alone.',
   );
-  expect(document.querySelectorAll('[role="alert"]')).toHaveLength(0);
+  expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
   expect(step()).toBe('sign-in');
 });
 
@@ -186,10 +186,11 @@ test('a try that fails says why and can be passed by; one that worked is not don
   await next();
   expect(text()).toContain('The folder is not there.');
   const anyway = [...document.querySelectorAll('button')].find(
-    (button) => button.textContent === 'Continue anyway',
+    (button) => button.textContent === 'Go on without the test',
   );
   await click(anyway);
   expect(step()).toBe('finish');
+  expect(text()).toContain('Not tested: ');
   works = true;
   const back = () =>
     [...document.querySelectorAll('button')].find((button) => button.textContent === 'Back');
@@ -197,6 +198,7 @@ test('a try that fails says why and can be passed by; one that worked is not don
   await next();
   await settled();
   expect(step()).toBe('finish');
+  expect(text()).not.toContain('Not tested: ');
   await click(back());
   await next();
   expect(step()).toBe('finish');
@@ -262,6 +264,7 @@ test('the preview says it is one, and turns nothing on', async () => {
           signIn: false,
           will: [],
           sends: null,
+          needs: { recordKey: null, shareKey: false },
         },
         settings: {
           managed: ['org.name', 'guardrail'],

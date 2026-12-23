@@ -202,6 +202,13 @@ impl Draft {
                 put(&mut tree, &key, value);
             }
         }
+        // The skills go where the work is: people work in the profile the record names, when there is one.
+        if tree["library"].is_object() && tree["library"]["profiles"].is_null() {
+            let work = self.settings.get("audit.profiles");
+            let work = work.filter(|_| self.has(Part::Record)).cloned();
+            let profiles = work.unwrap_or_else(|| json!(["default"]));
+            put(&mut tree, "library.profiles", profiles);
+        }
         let profile = current(call);
         if tree["sharing"]["audience"] == "company" {
             let key = match with {

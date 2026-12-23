@@ -35,9 +35,11 @@ export function GuideField({
         {...input}
       />
       {(mine || hint) && (
-        <div id={`${id}-said`} aria-live="polite">
+        <div id={`${id}-said`}>
           {mine ? (
-            <p className="text-destructive text-xs">{mine}</p>
+            <p role="alert" className="text-destructive text-xs">
+              {mine}
+            </p>
           ) : (
             <Muted size="xs">{hint}</Muted>
           )}

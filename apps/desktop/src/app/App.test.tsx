@@ -3190,6 +3190,29 @@ test('quitting can be cancelled, and a failed close-time backup keeps the app op
   expect(calls.filter((args) => args.includes('backup'))).toHaveLength(2);
 });
 
+test("on a new Mac the company's page comes before the setup, with no profile yet", async () => {
+  const { bridge } = fakeBridge({
+    config: () => failure('config.yaml not found', 'not_found'),
+    'company welcome': () =>
+      envelope({
+        managed: true,
+        seen: false,
+        company: 'Larkfield',
+        sets: ['Agents ask before they act'],
+        sees: [],
+        hides: ['What you ask an agent, and what it answers'],
+        record: false,
+        signIn: false,
+        will: [],
+        sends: null,
+        needs: { recordKey: null, shareKey: false },
+      }),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  expect(byTestId('onboarding')).toHaveLength(1);
+  expect(byTestId('company-welcome')).toHaveLength(1);
+});
+
 test('onboarding resumes at its step and runs again from Settings without starting an agent', async () => {
   const baseline = (await fakeBridge().bridge(['--json', 'config'])) as { data: Config };
   let config = { ...baseline.data, onboarding: { status: 'active' as const, step: 1 } };

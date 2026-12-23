@@ -1,4 +1,4 @@
-import type { CompanyFile, CompanySetup } from '@mesa/core';
+import type { CompanyFile, CompanyPart, CompanySetup } from '@mesa/core';
 import { Eye, FileCog, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { ExternalLink } from '@/components/ExternalLink';
@@ -11,12 +11,17 @@ import { useAct } from '@/lib/useAct';
 import { useCall } from '@/lib/useCommand';
 import { Caution } from '../Caution';
 import { PreviewDialog } from '../PreviewDialog';
+import { StepTitle } from '../StepTitle';
 import { TeamFiles } from '../TeamFiles';
 import type { CompanyGuide } from '../useCompanyGuide';
 import { LibraryAccess } from './LibraryAccess';
 
 const listed = (items: readonly string[]) =>
   new Intl.ListFormat('en', { type: 'conjunction' }).format(items);
+
+/** Whether the guide tries `part` for real. */
+const isTried = ({ id, answers }: CompanyPart) =>
+  id === 'sharing' ? answers['sharing.store'] === 'own' : id !== 'rules';
 
 /** The file for device management: seen first, saved, then uploaded with the product's own steps. */
 export function FinishStep(props: {
@@ -36,6 +41,7 @@ export function FinishStep(props: {
   const product = setup.products.find(({ id }) => id === chosen);
   const picked = setup.parts.filter((part) => part.picked);
   const has = (id: string) => picked.some((part) => part.id === id);
+  const untried = picked.filter((part) => !part.passed && isTried(part)).map(({ title }) => title);
   const nobody = has('record') && !has('sign-in') && product && !product.namesPeople;
   const save = () =>
     act(async () => {
@@ -47,7 +53,7 @@ export function FinishStep(props: {
     });
   return (
     <div className="grid gap-4">
-      <h3 className="font-semibold text-base">Give it to your Macs</h3>
+      <StepTitle>Give it to your Macs</StepTitle>
       <ol className="grid gap-5">
         <NumberedStep
           n={1}
@@ -76,6 +82,7 @@ export function FinishStep(props: {
                 aria-label="Your device management"
                 size="sm"
                 value={chosen}
+                disabled={acting}
                 onChange={(event) => {
                   setChosen(event.target.value);
                   setSaved(undefined);
@@ -124,6 +131,12 @@ export function FinishStep(props: {
               {refused}
             </p>
           )}
+          {untried.length > 0 && (
+            <Caution>
+              Not tested: {listed(untried)}. A mistake there shows only on your people's Macs. Go
+              back to test it.
+            </Caution>
+          )}
           {setup.secret && <Caution icon={KeyRound}>{setup.secret}</Caution>}
           {nobody && (
             <Caution>
@@ -159,7 +172,7 @@ export function FinishStep(props: {
       <Muted size="xs" data-testid="company-untested">
         Not tried for real yet: {setup.untested.join(', ')}. Try it on one Mac first.
       </Muted>
-      <TeamFiles setup={setup} team={team} onTeam={props.onTeam} />
+      <TeamFiles setup={setup} team={team} onTeam={props.onTeam} onRemoved={guide.refresh} />
       <StepFoot onBack={guide.back} next="Done" onNext={props.onClose} quiet={!saved} />
       {preview && <PreviewDialog team={team} onClose={() => setPreview(false)} />}
     </div>

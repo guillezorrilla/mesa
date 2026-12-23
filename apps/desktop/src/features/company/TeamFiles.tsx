@@ -1,5 +1,6 @@
 import type { CompanySetup } from '@mesa/core';
 import { useState } from 'react';
+import { ActionDialog } from '@/components/ActionDialog';
 import { FoldGroup } from '@/components/FoldGroup';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
@@ -13,11 +14,13 @@ export function TeamFiles(props: {
   setup: CompanySetup;
   team?: string;
   onTeam: (team: string | undefined) => void;
+  onRemoved: () => Promise<unknown>;
 }) {
   const { setup, team, onTeam } = props;
+  const { teams } = setup;
   const call = useCall();
   const { acting, act } = useAct();
-  const [teams, setTeams] = useState(setup.teams);
+  const [removing, setRemoving] = useState<string>();
   const [name, setName] = useState('');
   const [wrong, setWrong] = useState<Wrong>();
   if (team)
@@ -38,7 +41,9 @@ export function TeamFiles(props: {
   const remove = (each: string) =>
     act(async () => {
       const left = await call('company.team.remove', { team: each });
-      if (left.ok) setTeams(left.data.teams);
+      setRemoving(undefined);
+      if (left.ok) await props.onRemoved();
+      else setWrong({ message: left.error.message, field: 'team' });
       return undefined;
     });
   return (
@@ -55,7 +60,7 @@ export function TeamFiles(props: {
               size="sm"
               variant="ghost"
               disabled={acting}
-              onClick={() => void remove(each)}
+              onClick={() => setRemoving(each)}
             >
               Remove
             </Button>
@@ -93,6 +98,21 @@ export function TeamFiles(props: {
             Make its file
           </Button>
         </form>
+        {removing && (
+          <ActionDialog
+            testId="company-team-remove"
+            title={`Remove the setup of ${removing}?`}
+            description="A file you uploaded for it stays in force until you remove it there."
+            submit={{
+              label: 'Remove',
+              testId: 'company-team-remove-yes',
+              disabled: acting,
+              variant: 'destructive',
+            }}
+            onSubmit={() => void remove(removing)}
+            onCancel={() => setRemoving(undefined)}
+          />
+        )}
       </div>
     </FoldGroup>
   );

@@ -23,6 +23,8 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
   const signIn = useSignInContext();
   const openSettings = useOpenSettings();
   const [key, setKey] = useState('');
+  const [secret, setSecret] = useState('');
+  const pair = told.needs.recordKey === 'pair';
   const [error, setError] = useState<string>();
   const provider = signIn?.status?.provider;
   const signsIn = told.signIn && !!provider && !signIn?.status?.person;
@@ -32,8 +34,9 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
   const goOn = () =>
     act(async () => {
       setError(undefined);
-      if (key.trim()) {
-        const kept = await call('audit.key', { key: key.trim() });
+      if (key.trim() || secret.trim()) {
+        const given = pair ? `${key.trim()}\n${secret.trim()}` : key.trim();
+        const kept = await call('audit.key', { key: given });
         if (!kept.ok) {
           setError(kept.error.message);
           return undefined;
@@ -71,12 +74,22 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
       {told.needs.recordKey && (
         <GuideField
           field="record-key"
-          label={`The key ${told.company} gave you`}
-          hint="For its activity record. You can add it later in Settings, Organization."
+          label={`The ${pair ? 'access key' : 'key'} ${told.company} gave you`}
+          hint="For its activity record. It stays in this Mac's Keychain. You can add it later in Settings, Organization."
           type="password"
           value={key}
           onValue={setKey}
           wrong={error ? { message: error, field: 'record-key' } : undefined}
+        />
+      )}
+      {pair && (
+        <GuideField
+          field="record-secret"
+          label="Its secret key"
+          type="password"
+          value={secret}
+          onValue={setSecret}
+          wrong={undefined}
         />
       )}
       {told.needs.shareKey && (

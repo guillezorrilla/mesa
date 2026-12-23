@@ -368,6 +368,7 @@ fn a_record_goes_from_work_to_a_folder_that_was_tried() {
         "{out}"
     );
     let preview = || json_of(&live, &["company", "preview", "--json"]);
+    assert_eq!(preview()["screen"]["needs"]["recordKey"], Value::Null);
     let sees = &preview()["screen"]["sees"];
     assert_eq!(
         (&sees[0], &sees[1]),
@@ -553,6 +554,11 @@ fn every_part_goes_in_one_file() {
     ] {
         assert!(names.contains(&key), "{key} in {names:?}");
     }
+    // People work in the profile that is recorded, so that is where the skills are.
+    assert_eq!(
+        config["managedOnly"]["library"]["profiles"],
+        json!(["work"])
+    );
     // Someone signs in, so nobody else has to say who it was.
     assert!(!names.contains(&"org.person"));
 }

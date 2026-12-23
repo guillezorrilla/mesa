@@ -69,7 +69,7 @@ export function JoinLibraryDialog(props: {
       description={
         about.from
           ? `The invitation says it is from ${about.from}. Mesa cannot check who sent it.`
-          : 'It does not say who sent it.'
+          : 'It does not say who sent it, and Mesa cannot check.'
       }
       size="wide"
       cancel="Not now"

@@ -8,7 +8,8 @@ export function LibraryAccess() {
   const page = status?.joined ? repositoryPage(status.url) : undefined;
   return (
     <Muted>
-      Without it nothing arrives. Reading is enough, writing is for who proposes changes.{' '}
+      Without it nothing arrives. To get the skills, reading is enough. To suggest a change, people
+      need to write.{' '}
       {page && status?.joined && <ExternalLink href={page}>Open it on {status.host}</ExternalLink>}
     </Muted>
   );

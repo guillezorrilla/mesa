@@ -31,6 +31,12 @@ export function PreviewDialog({ team, onClose }: { team?: string; onClose: () =>
       ) : (
         <Muted>{error?.message ?? 'Drawing it...'}</Muted>
       )}
+      {data?.screen.needs.recordKey && (
+        <Muted size="xs">They also add the key you give them for the activity record, once.</Muted>
+      )}
+      {data?.screen.needs.shareKey && (
+        <Muted size="xs">They also add the key you give them for your storage, once.</Muted>
+      )}
       {company && keys.length > 0 && (
         <FoldGroup name="Locked in their Settings" count={keys.length} folded>
           <ManagedList company={company} keys={keys} />

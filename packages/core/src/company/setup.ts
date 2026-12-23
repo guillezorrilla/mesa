@@ -72,6 +72,8 @@ export type CompanyScreen = {
   will: string[];
   /** What is on already. */
   sends: string | null;
+  /** Keys no company's file holds, which each person gives once: `pair` is an access key and its secret. */
+  needs: { recordKey: 'one' | 'pair' | null; shareKey: boolean };
 };
 
 export type CompanyWelcome =
@@ -79,8 +81,6 @@ export type CompanyWelcome =
   | (CompanyScreen & {
       managed: true;
       seen: boolean;
-      /** Keys no company's file holds, which each person gives once. */
-      needs: { recordKey: boolean; shareKey: boolean };
     });
 
 export type CompanyFile = {

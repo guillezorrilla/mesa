@@ -2,6 +2,7 @@ import { CircleCheck, LoaderCircle } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { StepFoot } from '@/components/StepFoot';
 import { Button } from '@/components/ui/button';
+import { StepTitle } from './StepTitle';
 import type { CompanyGuide } from './useCompanyGuide';
 
 /** One step of the guide: its question, what it asks, what is wrong or works, and Continue. */
@@ -22,8 +23,6 @@ export function GuideStep(props: {
 }) {
   const { guide, fields = [] } = props;
   const { wrong, works, busy } = guide;
-  const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus(), []);
   const given = JSON.stringify(props.given);
   const before = useRef(given);
   useEffect(() => {
@@ -42,10 +41,11 @@ export function GuideStep(props: {
         else props.onSubmit();
       }}
     >
-      <h3 ref={title} tabIndex={-1} className="font-semibold text-base outline-none">
-        {props.title}
-      </h3>
-      {props.children}
+      <StepTitle>{props.title}</StepTitle>
+      {/* What is being saved or tried is what is on the screen. */}
+      <fieldset disabled={props.busy || busy !== undefined} className="contents">
+        {props.children}
+      </fieldset>
       <div aria-live="polite" className="empty:hidden">
         {busy === 'trying' && (
           <p className="flex items-center gap-2 text-sm">
@@ -69,7 +69,7 @@ export function GuideStep(props: {
             </p>
             {wrong.tried && (
               <Button type="button" size="sm" variant="outline" onClick={guide.next}>
-                Continue anyway
+                Go on without the test
               </Button>
             )}
           </div>

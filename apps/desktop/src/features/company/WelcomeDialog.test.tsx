@@ -16,7 +16,7 @@ const TOLD = {
   signIn: false,
   will: ["Mesa's scheduler goes on for work: it sends the record once an hour."],
   sends: null,
-  needs: { recordKey: false, shareKey: false },
+  needs: { recordKey: null, shareKey: false },
 } satisfies Told;
 
 async function render(told: Told) {
@@ -61,7 +61,7 @@ test('read before, or on a Mac no company manages, it does not open', async () =
 test("the company's key goes on stdin, never in the arguments", async () => {
   const { byTestId, calls, kept } = await render({
     ...TOLD,
-    needs: { recordKey: true, shareKey: false },
+    needs: { recordKey: 'one', shareKey: false },
   });
   await fill('company-record-key', 'invented-token');
   await click(byTestId('company-welcome-yes')[0]);

@@ -1,6 +1,6 @@
 # Setting Mesa up for a company
 
-For whoever looks after Mesa at a company. The guide in **Settings > Organization > Set up Mesa for a company** asks a few questions and makes one file for your device management. All of it is optional: pick only the parts you want, stop when you like, and come back later. Nothing changes on your own Mac.
+For whoever looks after Mesa at a company. The guide in **Settings > Organization > Set up Mesa for a company** asks a few questions and makes one file for your device management. All of it is optional: pick only the parts you want, stop when you like, and come back later. No setting on your own Mac changes; a library you make or join in the guide is there at once.
 
 What the people in your company see is in [company-people.md](company-people.md).
 
@@ -16,10 +16,23 @@ What the people in your company see is in [company-people.md](company-people.md)
 | Activity record | Where the record goes, and which work is in it | More in [audit-log.md](audit-log.md) |
 | Shared skills and bots | A new library, or the one you have | The only part that also works without device management: you send people an invitation |
 
+The last step, **Give it to your Macs**, has four parts:
+
+1. **See it first.** The preview shows what your people will see. It turns nothing on.
+2. **Save the file.** Pick your device management, then save. If a part was not tested, this step says so.
+3. **Upload it** with the steps of your product, [below](#where-to-upload-it). Try it on one Mac first.
+4. **Give your people access to the library**, if you share skills. Its repository is at GitHub or Bitbucket, and you add them there: reading is enough to get the skills.
+
+With shared skills alone there is no file. The last step is then **Invite your people**: give them access, and send them the invitation.
+
+Only whoever runs your device management can change the rules, the sign-in, the sharing and the record on a Mac.
+
 Two choices in the activity record deserve a second look:
 
 - **A shared folder.** Whoever can open the folder can read, change or delete the record, so give access to the right people only. A change shows when you check the record (`mesa audit verify`); it is not stopped.
 - **Which work.** The guide starts with a profile called `work`, so nothing personal is sent. Everything in people's first profile also sends what they did there before the file came, personal work included.
+
+**Who may change a shared skill** is decided at the repository, not in Mesa. Without a rule there, anyone who can write to it changes a skill on every Mac, so ask for a second person's approval; on the free GitHub plan a private repository cannot. The strictest way is a library with signed approvals (`mesa library start --signed`), where an owner, admins, approvers and members each have their own rights ([ADR-0042](adr/0042-company-library-signed-git-repository.md)). The shared skills arrive in the profile the record is about, or in people's first one when there is no record.
 
 ## The file
 
