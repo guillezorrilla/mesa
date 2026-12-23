@@ -5,8 +5,8 @@ import { usePlatform } from '@/lib/MesaRoot';
 /** What to do on the left, and the message written for someone on the right. */
 export function MessageToSend(props: { text: string | undefined; children: ReactNode }) {
   return (
-    <div className="grid items-start gap-8 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <ol className="grid gap-6">{props.children}</ol>
+    <div className="grid items-start gap-8 @4xl:grid-cols-2">
+      <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">{props.children}</ol>
       <p
         data-testid="company-message"
         className="whitespace-pre-wrap break-words rounded-xl bg-muted p-6 text-sm leading-relaxed"

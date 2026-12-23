@@ -39,9 +39,9 @@ function Guide(props: Props) {
     <section
       data-testid="company-guide"
       data-step={step}
-      className="@container -mx-6 -my-5 min-h-[calc(100%+2.5rem)] [display:flow-root]"
+      className="@container -mx-6 -my-5 grid min-h-[calc(100%+2.5rem)]"
     >
-      <div className="grid min-h-[inherit] content-start @4xl:grid-cols-[17rem_minmax(0,1fr)] @4xl:content-stretch">
+      <div className="grid min-w-0 content-start @4xl:grid-cols-[17rem_minmax(0,1fr)] @4xl:content-stretch">
         <GuideRail
           setup={setup}
           step={step}

@@ -11,7 +11,7 @@ export function GiveAccess() {
   const { access, asks, acting } = of;
   const organization = access.data?.organization;
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <GuideField
@@ -65,9 +65,12 @@ export function GiveAccess() {
         </ul>
       )}
       {asks && (
-        <div role="alert" className="grid gap-3 rounded-lg border px-4 py-3 text-sm">
-          <p>{asks.means}</p>
-          <div className="flex gap-2">
+        <div
+          role="alert"
+          className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border px-4 py-3 text-sm"
+        >
+          <p className="break-words">{asks.means}</p>
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
@@ -88,13 +91,14 @@ export function GiveAccess() {
           {access.data.people.map(({ who, name, detail, can, invited }) => (
             <GuideRow
               key={who}
+              wraps
               title={name}
               line={invited ? 'Invited, and has not answered yet' : detail}
             >
               {can === 'manage' ? (
                 <Muted size="xs">Manages it</Muted>
               ) : (
-                <div className="w-44 shrink-0">
+                <div className="w-40 shrink-0">
                   <NativeSelect
                     size="sm"
                     aria-label={`What ${name} may do`}

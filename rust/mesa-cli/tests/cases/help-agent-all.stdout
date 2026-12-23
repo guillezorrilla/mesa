@@ -3189,7 +3189,7 @@ Example: `mesa company preview`
 Save the configuration profile that device management takes, read back and checked, readable by you alone
 
 - `--to <string>`: Where to save it (default Downloads)
-- `--for <string>`: The product it is for, so that a record names the person: jamf, intune, iru, fleet, jumpcloud or other
+- `--for <string>`: The product it is for, so that a record names the person: jamf, intune, iru, fleet, jumpcloud, other or unknown
 - `--team <string>`: The setup of this team, not everyone's
 
 Example: `mesa company file --for jamf`
@@ -3210,10 +3210,11 @@ Say that you looked over what your people will read; a later change has to be lo
 
 Example: `mesa company checked`
 
-### `mesa company message <to> [--team <string>]`
+### `mesa company message <to> [--for <string>] [--team <string>]`
 
 Print the message to send: to whoever looks after your Macs, with the file, or to your people, with the link
 
+- `--for <string>`: The product whose steps it has, as for mesa company file
 - `--team <string>`: The setup of this team
 
 Example: `mesa company message macs`

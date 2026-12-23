@@ -213,6 +213,8 @@ test('at Bitbucket the admin says that they added people before it is finished',
   await click(by('company-copy'));
   expect((by('step-next') as HTMLButtonElement).disabled).toBe(true);
   expect(text()).toContain('Add your people on Bitbucket to finish.');
+  // Its page is not opened from a test.
+  by('access-page')?.addEventListener('click', (event) => event.preventDefault());
   await click(by('access-page'));
   await click(by('access-added'));
   expect((by('step-next') as HTMLButtonElement).disabled).toBe(false);

@@ -104,7 +104,7 @@ test('a folder that cannot be used says why and can be passed by, then the file 
   await next();
   await click(by('step-record'));
   await next();
-  expect(JSON.parse(cli.stdin[1] ?? '')).toEqual({
+  expect(JSON.parse(cli.stdin.at(-1) ?? '')).toEqual({
     'audit.sink': { dir: '/Volumes/records/mesa' },
     'audit.profiles': ['work'],
   });

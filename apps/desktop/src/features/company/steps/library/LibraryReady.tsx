@@ -74,7 +74,7 @@ export function LibraryReady(props: {
           </div>
         )
       )}
-      {library?.way !== 'signed' && (
+      {library?.way !== 'signed' && at.host === 'GitHub' && (
         <Muted size="xs">
           For the strictest way, see <ExternalLink href={SIGNED}>signed approvals</ExternalLink>.
         </Muted>
