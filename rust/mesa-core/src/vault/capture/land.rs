@@ -75,12 +75,13 @@ fn settled(r: &Record, run: &str) -> bool {
         .is_some_and(|c| c["run"] == run && c["state"] != "running")
 }
 
-/// `updatable`: Mesa's, unlocked, the item's type.
-fn updatable(f: &Map<String, Value>, decision: bool) -> bool {
+/// `updatable`: Mesa's, unlocked, the item's type, and not superseded.
+fn updatable(vault: &str, f: &Map<String, Value>, decision: bool) -> bool {
     let kind = if decision { "decision" } else { "note" };
     f.get("source") == Some(&json!("mesa"))
         && !f.get("locked").is_some_and(truthy)
         && f.get("type") == Some(&json!(kind))
+        && crate::vault::supersede::replaced_by(vault, &Value::Object(f.clone())).is_none()
 }
 
 fn truthy(v: &Value) -> bool {
@@ -112,7 +113,7 @@ fn covering(
             let scoped = crate::vault::save::scope(vault.to_str()?, &path)?.is_ok();
             if scoped
                 && let Some((f, _)) = crate::vault::save::existing(vault, &path)?
-                && updatable(&f, item.decision)
+                && updatable(vault.to_str()?, &f, item.decision)
                 && f.get("session") == Some(&json!(session))
                 && f.get("project") == Some(&json!(project))
             {
@@ -134,7 +135,7 @@ fn covering(
         let Some((f, body)) = crate::vault::save::existing(vault, path)? else {
             continue;
         };
-        if !updatable(&f, item.decision) {
+        if !updatable(vault.to_str()?, &f, item.decision) {
             continue;
         }
         let name = path.rsplit('/').next()?;
@@ -224,8 +225,8 @@ fn plan(
     Some(Ok(planned))
 }
 
-/// A note at `path` kept as prepareKeep keeps it: `(path, previous frontmatter, body, same)`.
-type Kept = (String, Option<Map<String, Value>>, String, bool);
+/// A note at `path` kept as prepareKeep keeps it: `(path, body)`.
+type Kept = (String, String);
 
 fn prepare(vault: &Path, path: &str, p: &Planned) -> Option<Result<Kept, Failure>> {
     let previous = crate::vault::save::existing(vault, path)?;
@@ -239,23 +240,31 @@ fn prepare(vault: &Path, path: &str, p: &Planned) -> Option<Result<Kept, Failure
         Ok(body) => body,
         Err(failure) => return Some(Err(failure)),
     };
-    let same = previous
-        .as_ref()
-        .is_some_and(|(f, b)| *b == body && crate::vault::save::own_fields(f) == p.fields);
-    Some(Ok((path.to_string(), previous.map(|(f, _)| f), body, same)))
+    Some(Ok((path.to_string(), body)))
 }
 
 /// What a landing wrote: the changed notes and every item.
 type Written = (Vec<String>, Vec<Value>);
 
 /// `write`: every note's path settled before the first write, then each changed one written, a
-/// new one indexed: the changed notes and every item.
+/// new one indexed: the changed notes and every item. A decision whose `supersedes` is refused is
+/// still saved, and its item says why: the earlier one stays as it was.
 fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, Failure>> {
     let mut taken: Vec<String> = Vec::new();
     let mut kept: Vec<Kept> = Vec::new();
+    // A note that one of them replaces is not the one to write another in.
+    let replaced: Vec<String> = planned
+        .iter()
+        .filter_map(|p| p.item.supersedes.as_deref())
+        .map(crate::vault::supersede::note_path)
+        .collect();
     for p in planned {
         let mut found = None;
-        if let Some(c) = p.covering.as_ref().filter(|c| !taken.contains(c)) {
+        if let Some(c) = p
+            .covering
+            .as_ref()
+            .filter(|c| !taken.contains(c) && !replaced.contains(c))
+        {
             found = prepare(vault, c, p)?.ok();
         }
         let mut n = 1;
@@ -280,16 +289,29 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
     }
     let mut items = Vec::new();
     let mut notes = Vec::new();
-    for (p, (path, before, body, same)) in planned.iter().zip(&kept) {
+    for (p, (path, body)) in planned.iter().zip(&kept) {
+        let previous = crate::vault::save::existing(vault, path)?;
+        let before = previous.as_ref().map(|(f, _)| f);
+        let linked = |older: Option<&str>| {
+            crate::vault::supersede::linked(vault, path, before, p.fields.clone(), older)
+        };
+        let mut refused = None;
+        let (fields, older) = match linked(p.item.supersedes.as_deref()) {
+            Ok(linked) => linked,
+            Err(failure) => {
+                refused = Some(failure.message);
+                linked(None).ok()?
+            }
+        };
+        let same = older.is_none()
+            && previous
+                .as_ref()
+                .is_some_and(|(f, b)| b == body && crate::vault::save::own_fields(f) == fields);
         if !same {
-            crate::vault::save::write_note(
-                vault,
-                path,
-                before.as_ref(),
-                p.fields.clone(),
-                body,
-                ms,
-            )?;
+            crate::vault::save::write_note(vault, path, before, fields, body, ms)?;
+            if let Some(older) = older {
+                older.retire(vault, path, ms)?;
+            }
             if before.is_none() {
                 crate::vault::save::add_to_index(
                     vault,
@@ -307,6 +329,13 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
         item.insert("title".into(), json!(p.title));
         item.insert("path".into(), json!(path));
         item.insert("changed".into(), json!(!same));
+        if let Some(older) = &p.item.supersedes {
+            let older = crate::vault::supersede::note_path(older);
+            item.insert("supersedes".into(), json!(older));
+        }
+        if let Some(why) = refused {
+            item.insert("refused".into(), json!(why));
+        }
         if let Some(pr) = &p.item.probabilities {
             item.insert("probabilities".into(), Value::Object(pr.clone()));
         }

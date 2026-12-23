@@ -17,6 +17,8 @@ pub struct Item {
     pub probabilities: Option<Map<String, Value>>,
     pub confidence: Option<Value>,
     pub updates: Option<String>,
+    /// The earlier decision a decision replaces.
+    pub supersedes: Option<String>,
 }
 
 fn expected(what: &str, v: Option<&Value>) -> String {
@@ -119,10 +121,12 @@ fn item(raw: &Value) -> Result<Item, (String, String)> {
             Some(v) => Some(unit(v).map_err(at("confidence"))?),
         };
     }
-    let updates = match o.get("updates") {
-        None | Some(Value::Null) => None,
-        Some(_) => Some(text(o, "updates").map_err(at("updates"))?),
+    let path = |field: &'static str| match o.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => text(o, field).map(Some).map_err(at(field)),
     };
+    let updates = path("updates")?;
+    let supersedes = if decision { path("supersedes")? } else { None };
     Ok(Item {
         decision,
         title,
@@ -131,6 +135,7 @@ fn item(raw: &Value) -> Result<Item, (String, String)> {
         probabilities,
         confidence,
         updates,
+        supersedes,
     })
 }
 

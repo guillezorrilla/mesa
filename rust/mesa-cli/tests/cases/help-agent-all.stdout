@@ -3985,7 +3985,7 @@ Read one vault item: a note with its properties, links, and backlinks, or its pr
 
 Example: `mesa vault read wiki/harbour-lights.md`
 
-### `mesa vault save decision [--project <string>] --title <string> --decision <string> --rationale <string> [--probability <string>] [--confidence <string>] [--session <string>]`
+### `mesa vault save decision [--project <string>] --title <string> --decision <string> --rationale <string> [--probability <string>] [--confidence <string>] [--supersedes <string>] [--session <string>]`
 
 Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing
 
@@ -3995,6 +3995,7 @@ Save a decision and its rationale in wiki/decisions/, with one decision receipt;
 - `--rationale <string>` (required): Why it was decided
 - `--probability <string>`: Faro's probability of one option, <option>=<p>, from mesa decide; once per option
 - `--confidence <string>`: Faro's confidence, from 0 to 1, from mesa decide
+- `--supersedes <string>`: The path of the earlier decision it replaces: both notes link each other, and search and context leave the earlier one out
 - `--session <string>`: The Mesa session it is from (default: the Mesa window this runs in, on the project)
 
 Example: `mesa vault save decision --project lantern-cove --title "Fixed clock in tide tests" --decision "Tests take the clock as a parameter" --rationale "The flake was the wall clock at midnight" --probability fixed-clock=0.8 --probability retry=0.2 --confidence 0.8`
@@ -4022,13 +4023,14 @@ Save a session's summary as wiki/sessions/<id>.md, with one vault-change receipt
 
 Example: `mesa vault save summary --session a1b2c3d4 --file summary.md`
 
-### `mesa vault search [words...] [--project <string>] [--type <string>] [--limit <string>]`
+### `mesa vault search [words...] [--project <string>] [--type <string>] [--limit <string>] [--all]`
 
-Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases; your company's notes too, their paths with org:
+Find the vault's current knowledge with every word in it, or half the content words of a longer phrase: paths, notes, canvases, and bases; your company's notes too (org: paths). Leaves out and counts receipts, the log, the index, archive/ and superseded decisions
 
 - `--project <string>`: Only the items of this project
 - `--type <string>`: Only one kind (markdown, canvas, base, attachment, other) or category (raw, wiki, projects, receipts, daily, index, log, agents, user)
-- `--limit <string>`: How many to list (default 50)
+- `--limit <string>`: How many to list (default 10, or 50 with --all)
+- `--all`: Search everything: what it leaves out too, and items with only 2 words of a longer phrase
 
 Example: `mesa vault search harbour lights --project tide`
 

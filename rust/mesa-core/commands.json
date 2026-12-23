@@ -7088,6 +7088,10 @@
           "type": "string",
           "description": "Faro's confidence, from 0 to 1, from mesa decide"
         },
+        "supersedes": {
+          "type": "string",
+          "description": "The path of the earlier decision it replaces: both notes link each other, and search and context leave the earlier one out"
+        },
         "session": {
           "type": "string",
           "description": "The Mesa session it is from (default: the Mesa window this runs in, on the project)"
@@ -7148,7 +7152,7 @@
     },
     {
       "name": "vault search",
-      "summary": "Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases; your company's notes too, their paths with org:",
+      "summary": "Find the vault's current knowledge with every word in it, or half the content words of a longer phrase: paths, notes, canvases, and bases; your company's notes too (org: paths). Leaves out and counts receipts, the log, the index, archive/ and superseded decisions",
       "args": [
         "words..."
       ],
@@ -7163,7 +7167,11 @@
         },
         "limit": {
           "type": "string",
-          "description": "How many to list (default 50)"
+          "description": "How many to list (default 10, or 50 with --all)"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "Search everything: what it leaves out too, and items with only 2 words of a longer phrase"
         }
       },
       "example": "mesa vault search harbour lights --project tide"

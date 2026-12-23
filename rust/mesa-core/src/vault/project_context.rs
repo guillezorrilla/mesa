@@ -253,16 +253,14 @@ pub fn project_context(
             "index.md",
             &body,
         )?;
-        let leads = |l: &crate::vault::links::Link| {
-            general
-                || match &l.resolution {
-                    crate::vault::links::Resolution::Resolved(p) => {
-                        by_path.get(p).and_then(|i| field(i, "project")).as_deref() == Some(project)
-                    }
-                    _ => false,
-                }
+        let leads = |l: &crate::vault::links::Link| match &l.resolution {
+            crate::vault::links::Resolution::Resolved(p) => by_path.get(p).is_some_and(|i| {
+                !i.contains_key("supersededBy")
+                    && (general || field(i, "project").as_deref() == Some(project))
+            }),
+            _ => general,
         };
-        // linkedLines: the lines holding a link that leads, in order.
+        // linkedLines: the lines holding a link that leads, the last one first: Mesa adds a new note's at the end.
         let (mut next, mut at) = (0, 0);
         for line in body.split('\n') {
             let end = at + line.len();
@@ -276,6 +274,7 @@ pub fn project_context(
             }
             at = end + 1;
         }
+        index.reverse();
     }
 
     let not_notes = ["receipts", "index", "log", "agents"];
@@ -283,6 +282,7 @@ pub fn project_context(
         .iter()
         .filter(|i| {
             i["kind"] == "markdown"
+                && !i.contains_key("supersededBy")
                 && !not_notes.contains(&i["category"].as_str().unwrap_or_default())
         })
         .filter(|i| {

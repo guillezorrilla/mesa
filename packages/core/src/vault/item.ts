@@ -26,6 +26,8 @@ export type VaultItem = {
   size: number;
   /** ISO time of its last change. */
   modified: string;
+  /** The path of the decision that replaced this one. */
+  supersededBy?: string;
   unavailable?: Unavailable;
 };
 

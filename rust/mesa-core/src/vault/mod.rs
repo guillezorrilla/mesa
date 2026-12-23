@@ -19,4 +19,5 @@ pub mod scope;
 pub mod search;
 pub mod session_goals;
 pub mod summary;
+pub(crate) mod supersede;
 pub mod tools;

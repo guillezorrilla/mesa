@@ -281,10 +281,13 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
                 .get("limit")
                 .and_then(Value::as_u64)
                 .map(|n| n.to_string());
-            let given = [opt("project", project), opt("limit", limit)]
+            let mut given: Vec<_> = [opt("project", project), opt("limit", limit)]
                 .into_iter()
                 .flatten()
                 .collect();
+            if args.get("all") == Some(&json!(true)) {
+                given.push(("all".into(), None));
+            }
             let words = vec![text("query").unwrap_or_default()];
             crate::vault::search::answer(&command(call, "vault search", given, words))
         }
