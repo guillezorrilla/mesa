@@ -7,7 +7,7 @@ export type ProjectContext = {
   hub: { path: string; headings: string[]; excerpt: string } | null;
   /** The General project only: how many items the vault holds in each category. */
   counts?: Record<VaultCategory, number>;
-  /** The index.md lines with a link to one of its items (General: with any link), in order. */
+  /** The index.md lines with a link to one of its items (General: with any link), the newest first. */
   index: string[];
   /** Its other Markdown notes, newest first. */
   notes: { path: string; title: string; modified: string }[];

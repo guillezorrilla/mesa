@@ -144,6 +144,30 @@ fn a_newer_decision_retires_the_one_it_replaces() {
 }
 
 #[test]
+fn an_overview_keeps_the_newest_index_lines() {
+    let live = Live::new();
+    let mut index = "# Index\n\n".to_owned();
+    for n in 10..40 {
+        let text = "---\nproject: lantern-cove\n---\nA buoy.\n";
+        put(&live, &format!("wiki/buoy-{n}.md"), text);
+        // Long enough that the byte budget cuts what the cap of 20 leaves.
+        index += &format!("- [[wiki/buoy-{n}]]: {}\n", "tide ".repeat(40));
+    }
+    put(&live, "index.md", &index);
+    for args in [&["lantern-cove"][..], &["--general"]] {
+        let context = mesa(&live, &[&["vault", "context"], args].concat(), &[]);
+        let lines = context["index"].as_array().unwrap();
+        assert!((5..20).contains(&lines.len()), "{context}");
+        for (n, line) in (0..40).rev().zip(lines) {
+            assert!(
+                line.as_str().unwrap().contains(&format!("buoy-{n}]]")),
+                "{line}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_save_that_stopped_before_the_old_note_is_finished_by_the_same_save() {
     let live = Live::new();
     earlier(&live, OLD, "");

@@ -260,7 +260,7 @@ pub fn project_context(
             }),
             _ => general,
         };
-        // linkedLines: the lines holding a link that leads, in order.
+        // linkedLines: the lines holding a link that leads, the last one first: Mesa adds a new note's at the end.
         let (mut next, mut at) = (0, 0);
         for line in body.split('\n') {
             let end = at + line.len();
@@ -274,6 +274,7 @@ pub fn project_context(
             }
             at = end + 1;
         }
+        index.reverse();
     }
 
     let not_notes = ["receipts", "index", "log", "agents"];
