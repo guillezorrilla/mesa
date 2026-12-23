@@ -5,6 +5,7 @@
 mod common;
 
 use std::os::unix::fs::PermissionsExt;
+use std::sync::{Arc, Mutex};
 
 use common::Live;
 use common::bucket::{ACCESS, S3};
@@ -771,12 +772,12 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
     };
     let setup = json(&["company", "parts", "--name", "Larkfield"]);
     let open = [
-        "done", "to-do", "to-do", "to-do", "to-do", "to-do", "locked", "locked", "locked",
+        "done", "to-do", "to-do", "to-do", "to-do", "to-do", "to-do", "locked", "locked", "locked",
     ];
     assert_eq!(steps(&setup), open);
     set(&live, "rules", json!({"ask": true, "guardrail": "strict"}));
     assert_eq!(refused(&["company", "checked"]), "unanswered");
-    for part in ["library", "sharing", "sign-in", "record"] {
+    for part in ["library", "sharing", "sign-in", "record", "server"] {
         json(&["company", "later", part]);
     }
     assert_eq!(refused(&["company", "message", "macs"]), "unchecked");
@@ -796,16 +797,17 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
     json(&["company", "sent", "macs"]);
     let sent = json(&["company", "sent", "people"]);
     let all = [
-        "done", "done", "not-now", "not-now", "not-now", "not-now", "done", "done", "done",
+        "done", "done", "not-now", "not-now", "not-now", "not-now", "done", "done", "done", "done",
     ];
     assert_eq!(steps(&sent), all);
     assert_eq!(sent["steps"][1]["answer"], "All agents, they ask first");
     assert_eq!(sent["steps"][2]["answer"], json!(null));
+    assert_eq!(sent["steps"][6]["answer"], "Mesa's");
     assert_eq!(sent["messages"]["link"], "https://mesaai.dev/join");
 
     // An answer changed later is looked over and sent again, and put back it is as it was sent.
     let changed = set(&live, "sharing", json!({"sharing.audience": "company"}));
-    assert_eq!(steps(&changed)[6..], ["to-do", "locked", "locked"]);
+    assert_eq!(steps(&changed)[7..], ["to-do", "locked", "locked"]);
     let said = changed["messages"]["macs"].as_str().unwrap();
     assert!(said.contains("The file holds a key"), "{said}");
     let back = json(&["company", "later", "sharing"]);
@@ -818,7 +820,7 @@ fn the_product_undoes_no_look_and_a_new_secret_does() {
     let live = live();
     let json = |args: &[&str]| json_of(&live, &[args, &["--json"]].concat());
     json(&["company", "parts", "--name", "Larkfield"]);
-    for part in ["library", "sharing", "sign-in"] {
+    for part in ["library", "sharing", "sign-in", "server"] {
         json(&["company", "later", part]);
     }
     set(&live, "rules", json!({"ask": true}));
@@ -830,7 +832,7 @@ fn the_product_undoes_no_look_and_a_new_secret_does() {
     assert_eq!(file["namesPeople"], true);
     json(&["company", "message", "macs"]);
     let sent = json(&["company", "sent", "macs"]);
-    assert_eq!(sent["steps"][7]["state"], "done");
+    assert_eq!(sent["steps"][8]["state"], "done");
 
     let mut own = json!({"signIn.provider": "google", "signIn.companies": ["larkfield.com"],
         "signIn.clientId": "lark.apps.googleusercontent.com", "signIn.clientSecret": SECRET});
@@ -839,8 +841,8 @@ fn the_product_undoes_no_look_and_a_new_secret_does() {
     json(&["company", "sent", "macs"]);
     own["signIn.clientSecret"] = json!("another-invented-secret");
     let changed = set(&live, "sign-in", own);
-    assert_eq!(changed["steps"][6]["state"], "to-do");
-    assert_eq!(changed["steps"][7]["state"], "locked");
+    assert_eq!(changed["steps"][7]["state"], "to-do");
+    assert_eq!(changed["steps"][8]["state"], "locked");
 }
 
 #[test]
@@ -848,7 +850,7 @@ fn leaving_sharing_open_needs_no_file() {
     let live = live();
     let json = |args: &[&str]| json_of(&live, &[args, &["--json"]].concat());
     json(&["company", "parts", "--name", "Larkfield"]);
-    for part in ["rules", "library", "sign-in", "record"] {
+    for part in ["rules", "library", "sign-in", "record", "server"] {
         json(&["company", "later", part]);
     }
     let open = set(&live, "sharing", json!({"sharing.enabled": true}));
@@ -856,5 +858,120 @@ fn leaving_sharing_open_needs_no_file() {
     assert_eq!(open["messages"]["macs"], json!(null));
     json(&["company", "checked"]);
     let sent = json(&["company", "sent", "macs"]);
-    assert_eq!(sent["steps"][7]["answer"], "Not needed");
+    assert_eq!(sent["steps"][8]["answer"], "Not needed");
+}
+
+/// A server at every address, which answers `/about` as `said` now, and what it was asked.
+#[allow(clippy::type_complexity)]
+fn server(live: &Live) -> (String, Arc<Mutex<(u16, Value)>>, Arc<Mutex<Vec<String>>>) {
+    let said = Arc::new(Mutex::new((200, json!({}))));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let (now, log) = (said.clone(), asked.clone());
+    let base = common::http::serve(live, move |request| {
+        log.lock().unwrap().push(request.line);
+        let (status, body) = now.lock().unwrap().clone();
+        Some((status, String::new(), body.to_string().into_bytes()))
+    });
+    (base, said, asked)
+}
+
+#[test]
+fn a_server_of_ones_own_is_asked_before_its_address_is_kept() {
+    let live = live();
+    let (base, said, asked) = server(&live);
+    let env = [("MESA_TEST_BASE_URL", &*base)];
+    let set = |url: &str| {
+        let answers = json!({"broker.url": url}).to_string();
+        live.said(&["company", "set", "server", "--json"], &answers, &env)
+    };
+    let error = |said: &Value| {
+        let error = &said["error"];
+        assert_eq!(error["details"]["field"], "broker.url", "{said}");
+        error["message"].as_str().unwrap().to_owned()
+    };
+    json_of(
+        &live,
+        &["company", "parts", "--name", "Larkfield", "--json"],
+    );
+    let before = live.read(DRAFT);
+
+    // What is no address, and Mesa's own, are asked nothing.
+    for url in [
+        "",
+        "http://broker.larkfield.example",
+        "https://larkfield.example/mesa",
+    ] {
+        assert!(error(&set(url)).contains("address alone"), "{url}");
+    }
+    for url in [
+        "https://broker.mesaai.dev/",
+        "mesa-broker.guillecoto94.workers.dev",
+    ] {
+        assert!(error(&set(url)).contains("Mesa's own server"), "{url}");
+    }
+    assert!(asked.lock().unwrap().is_empty());
+
+    // Something else there, a server that does not start, and nothing at all.
+    let own = "Broker.Larkfield.example/";
+    for (status, body) in [
+        (200, json!({"hello": "tide"})),
+        (404, json!({"error": "not_found"})),
+        (302, json!({"broker": "mesa"})),
+    ] {
+        *said.lock().unwrap() = (status, body);
+        let refused = set(own);
+        assert!(error(&refused).contains("not a Mesa server"));
+        assert_eq!(refused["error"]["details"]["reason"], "not_a_broker");
+    }
+    let limit = "SHARE_HELD_MB must be a whole number from 1 to 9000";
+    *said.lock().unwrap() = (500, json!({"error": "bad_limits", "reason": limit}));
+    assert_eq!(
+        error(&set(own)),
+        format!("The server at https://broker.larkfield.example does not start: {limit}.")
+    );
+    let answers = json!({"broker.url": own}).to_string();
+    let none = [("MESA_TEST_BASE_URL", "http://127.0.0.1:1")];
+    let refused = live.said(&["company", "set", "server", "--json"], &answers, &none);
+    assert!(error(&refused).contains("Nothing answers at https://broker.larkfield.example"));
+    assert_eq!(live.read(DRAFT), before);
+
+    // One without ticket tools works, and says what it has.
+    let mut about = json!({"broker": "mesa", "sources": [], "shareMaxBytes": 1_000_000,
+        "phone": true});
+    *said.lock().unwrap() = (200, about.clone());
+    let kept = set(own)["data"].clone();
+    assert_eq!(
+        kept["parts"][5]["answers"]["broker.url"],
+        "https://broker.larkfield.example"
+    );
+    assert_eq!(kept["parts"][5]["passed"], true);
+    assert_eq!(kept["steps"][6]["answer"], "broker.larkfield.example");
+    let check =
+        |args: &[&str]| live.run(&[&["company", "check", "server"], args].concat(), "", &env);
+    let (_, out, _) = check(&[]);
+    assert!(out.contains("Ticket tools: none yet"), "{out}");
+    assert!(out.contains("up to 1000 KB each"), "{out}");
+    assert!(out.contains("notifications do not arrive"), "{out}");
+    about["sources"] = json!(["github", "linear", "gull"]);
+    *said.lock().unwrap() = (200, about);
+    let (_, out, _) = check(&["--json"]);
+    let found: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(found["data"]["passed"], true, "{found}");
+    assert_eq!(
+        found["data"]["server"]["sources"],
+        json!([{"id": "linear", "label": "Linear"}, {"id": "github", "label": "GitHub"}])
+    );
+
+    // The Macs get that address, and their people are told what to do again.
+    let config = given(&live);
+    let url = "https://broker.larkfield.example";
+    assert_eq!(config["managedOnly"]["broker"]["url"], url);
+    let told = json_of(&live, &["company", "welcome", "--json"]);
+    assert_eq!(
+        told["sets"],
+        json!([
+            "Mesa uses Larkfield's own server, so phone notifications do not arrive yet",
+            "If you used Mesa before, unpair and pair your phone, and connect your ticket tools again"
+        ])
+    );
 }

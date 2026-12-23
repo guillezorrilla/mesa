@@ -17,6 +17,7 @@ pub(super) enum Part {
     SignIn,
     Record,
     Library,
+    Server,
 }
 
 /// "Agents ask before they act", in each agent's own words.
@@ -42,21 +43,23 @@ pub(super) fn wrong(part: Part, field: &str, why: &str) -> Failure {
 }
 
 impl Part {
-    pub const ALL: [Part; 5] = [
+    pub const ALL: [Part; 6] = [
         Part::Rules,
         Part::Sharing,
         Part::SignIn,
         Part::Record,
         Part::Library,
+        Part::Server,
     ];
 
     /// The same in the order an admin is asked.
-    pub const GUIDE: [Part; 5] = [
+    pub const GUIDE: [Part; 6] = [
         Part::Rules,
         Part::Library,
         Part::Sharing,
         Part::SignIn,
         Part::Record,
+        Part::Server,
     ];
 
     pub fn id(self) -> &'static str {
@@ -66,6 +69,7 @@ impl Part {
             Part::SignIn => "sign-in",
             Part::Record => "record",
             Part::Library => "library",
+            Part::Server => "server",
         }
     }
 
@@ -82,6 +86,7 @@ impl Part {
             Part::SignIn => "Work sign-in",
             Part::Record => "Record of the work",
             Part::Library => "Shared skills and bots",
+            Part::Server => "Server",
         }
     }
 
@@ -96,6 +101,7 @@ impl Part {
                 "Get a record of which sessions ran and what they cost, never what was said."
             }
             Part::Library => "One library that everyone in the company uses and improves.",
+            Part::Server => "Use a server of your own in place of Mesa's.",
         }
     }
 
@@ -132,6 +138,7 @@ impl Part {
             ],
             Part::Record => &["audit.sink", "audit.profiles"],
             Part::Library => &["library.invitation", "library.profiles"],
+            Part::Server => &["broker.url"],
         }
     }
 
@@ -182,6 +189,7 @@ impl Part {
             Part::Sharing => {}
             Part::SignIn => right::sign_in(&mut given)?,
             Part::Record => right::record(&given)?,
+            Part::Server => right::server(&mut given)?,
             Part::Library => {
                 if !given.contains_key("library.invitation") {
                     let link = crate::library::command::own_link(call)?;
@@ -236,8 +244,8 @@ fn follows(part: Part, given: &mut Map<String, Value>) {
                 sink["tokenKey"] = json!("company-record");
             }
         }
-        // Its profiles follow the record's, which may be answered later: see `Draft::tree`.
-        Part::Library => {}
+        // A library's profiles follow the record's, which may be answered later: see `Draft::tree`.
+        Part::Library | Part::Server => {}
     }
 }
 

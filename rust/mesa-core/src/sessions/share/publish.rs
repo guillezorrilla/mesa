@@ -147,7 +147,7 @@ pub(super) fn share(call: &Call, pinned: Option<&str>) -> Result<ExitCode, ExitC
     };
     already(&kept::read(call).map_err(refuse)?).map_err(refuse)?;
     let key = Key::new().map_err(refuse)?;
-    let sealed = sealed(call, id, (&key, &audience), &parts)?;
+    let sealed = sealed(call, id, (&key, &audience), &parts, Some(&place))?;
     if !agreed(call, id, (&sealed, &audience), &place, days).map_err(refuse)? {
         return Ok(not_shared(call));
     }
@@ -238,7 +238,7 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
     };
     let unread = || Failure::internal("the share's key in the Keychain does not read");
     let link = link_of(&id, &was).ok_or_else(|| refuse(unread()))?;
-    let sealed = sealed(call, session, (&link.key, &audience), &parts)?;
+    let sealed = sealed(call, session, (&link.key, &audience), &parts, Some(&place))?;
     if !agreed(call, session, (&sealed, &audience), &place, days).map_err(refuse)? {
         return Ok(not_shared(call));
     }

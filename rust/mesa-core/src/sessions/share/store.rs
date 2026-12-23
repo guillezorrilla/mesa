@@ -7,10 +7,11 @@ use serde_json::{Value, json};
 
 use super::link::{At, is_id};
 use super::place::{Placed, To, with_file};
-use super::seal::SEALED_MAX;
 use crate::cli::output::Failure;
 use crate::shared::http::{Binary, binary};
 use crate::shared::schema::{S, obj, parse};
+use crate::sources::about::{SHARE_MOST, bad_limits};
+use crate::sources::fetch::is_mesas;
 
 const SECONDS: u64 = 60;
 const OTHERWISE: &str = "seal it into a file with --out <file>";
@@ -31,7 +32,7 @@ fn call(
     let bearer = owner.map(|token| format!("Bearer {token}"));
     let mut headers = vec![("content-type", "application/octet-stream")];
     headers.extend(bearer.as_deref().map(|b| ("authorization", b)));
-    let answer = binary(method, &url, &headers, upload, SEALED_MAX, SECONDS).ok_or_else(|| {
+    let answer = binary(method, &url, &headers, upload, SHARE_MOST, SECONDS).ok_or_else(|| {
         let message =
             format!("cannot reach the share store at {store}: check the network and try again");
         let details = json!({"reason": "unreachable"});
@@ -40,11 +41,11 @@ fn call(
     if (200..300).contains(&answer.status) {
         return Ok(answer.body);
     }
-    Err(refusal(&answer, to))
+    Err(refusal(store, &answer, to))
 }
 
-/// The store's no, in words. `details.reason` is its code.
-fn refusal(answer: &Binary, to: To) -> Failure {
+/// The no of `store`, in words. `details.reason` is its code.
+fn refusal(store: &str, answer: &Binary, to: To) -> Failure {
     let body: Value = serde_json::from_slice(&answer.body).unwrap_or_default();
     let error = body["error"].as_str().unwrap_or_default();
     let resets = body["resetsAt"].as_str().filter(|at| time(at));
@@ -53,7 +54,14 @@ fn refusal(answer: &Binary, to: To) -> Failure {
         To::Send => format!("{message}, or {OTHERWISE}"),
         _ => message,
     };
-    let closed = "Mesa's share store is not open yet";
+    let whose = match is_mesas(store) {
+        true => "Mesa's share store".to_owned(),
+        false => format!("the share store at {store}"),
+    };
+    if let Some(why) = bad_limits(store, &body) {
+        return Failure::internal(why).with(json!({"reason": "bad_limits"}));
+    }
+    let closed = format!("{whose} is not open yet");
     let (code, reason, message) = match (answer.status, error) {
         (413, _) => (
             "usage",
@@ -68,12 +76,12 @@ fn refusal(answer: &Binary, to: To) -> Failure {
         (429, "daily_limit") => (
             "internal",
             "daily_limit",
-            or(format!("Mesa's share store has taken all it takes in a day: try again {again}")),
+            or(format!("{whose} has taken all it takes in a day: try again {again}")),
         ),
         (429, "store_full") => (
             "internal",
             "store_full",
-            or(format!("Mesa's share store is full: try again {again}")),
+            or(format!("{whose} is full: try again {again}")),
         ),
         (429, _) => (
             "internal",
@@ -83,7 +91,7 @@ fn refusal(answer: &Binary, to: To) -> Failure {
         (503, "sharing_off") => (
             "internal",
             "sharing_off",
-            or("sharing is turned off at Mesa's store for now: try again later".to_owned()),
+            or(format!("sharing is turned off for now at {whose}: try again later")),
         ),
         // A Broker from before sharing answers `not_found` for a route it does not have.
         (503, "not_configured") | (404, "not_found") => (
@@ -91,7 +99,7 @@ fn refusal(answer: &Binary, to: To) -> Failure {
             "not_open",
             match to {
                 To::Send => format!("{closed}: {OTHERWISE}"),
-                _ => closed.to_owned(),
+                _ => closed,
             },
         ),
         (404, _) => (
@@ -202,6 +210,7 @@ mod tests {
             let body = body.to_string().into_bytes();
             let headers = Vec::new();
             refusal(
+                "https://broker.tide.example",
                 &Binary {
                     status,
                     headers,
@@ -227,5 +236,10 @@ mod tests {
         }
         assert!(say(404, json!({"error": "unknown_share"}), To::Open).contains("expired"));
         assert!(say(502, json!("<html>"), To::Open).contains("502"));
+        // A store that is not Mesa's is not called so.
+        let bad = json!({"error": "bad_limits", "reason": "SHARE_MAX_KB must be a whole number"});
+        assert!(say(500, bad, To::Send).contains("SHARE_MAX_KB"));
+        let full = json!({"error": "store_full"});
+        assert!(say(429, full, To::Send).contains("broker.tide.example is full"));
     }
 }

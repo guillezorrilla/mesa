@@ -8,7 +8,7 @@ import type {
 import { click, envelope, fakeBridge, fakePlatform, fill, renderWithMesa } from '@/lib/testing';
 import { CompanyGuideScreen } from './CompanyGuideScreen';
 
-const PARTS: CompanyPartId[] = ['rules', 'library', 'sharing', 'sign-in', 'record'];
+const PARTS: CompanyPartId[] = ['rules', 'library', 'sharing', 'sign-in', 'record', 'server'];
 const TITLES: Record<CompanyStepId, string> = {
   company: 'Your company',
   rules: 'Rules for agents',
@@ -16,9 +16,14 @@ const TITLES: Record<CompanyStepId, string> = {
   sharing: 'Shared sessions',
   'sign-in': 'Work sign-in',
   record: 'Record of the work',
+  server: 'Server',
   check: 'Look it over',
   macs: 'Turn it on for your Macs',
   people: 'Invite your people',
+};
+const NOTES: Partial<Record<CompanyPartId, string[]>> = {
+  record: ['Whoever can open the folder can change the record.'],
+  server: ['Pair the phone again.'],
 };
 export const LINK = 'mesa://library#invented';
 
@@ -48,7 +53,8 @@ export function fakeSetup(
     const step = (id: CompanyStepId, open: boolean, done: boolean): CompanyStep => ({
       id,
       title: TITLES[id],
-      state: later.has(id) ? 'not-now' : !open ? 'locked' : done ? 'done' : 'to-do',
+      state:
+        later.has(id) && id !== 'server' ? 'not-now' : !open ? 'locked' : done ? 'done' : 'to-do',
       answer: done && open && !later.has(id) ? `${id} answered` : null,
     });
     const locks = picked.some((id) => id !== 'library');
@@ -59,7 +65,7 @@ export function fakeSetup(
       teams: [],
       steps: [
         step('company', true, name !== ''),
-        ...PARTS.map((id) => step(id, name !== '', id in given)),
+        ...PARTS.map((id) => step(id, name !== '', id in given || later.has(id))),
         step('check', answered, looked),
         step('macs', looked, sent.macs === now()),
         step('people', looked, sent.people === now()),
@@ -73,7 +79,7 @@ export function fakeSetup(
           done: id in given,
           passed: passed.has(id),
           answers: given[id] ?? {},
-          notes: id === 'record' ? ['Whoever can open the folder can change the record.'] : [],
+          notes: NOTES[id] ?? [],
         }),
       ),
       library: picked.includes('library')
@@ -107,6 +113,8 @@ export function fakeSetup(
         given[last(args)] = JSON.parse(text);
         later.delete(last(args));
         passed.delete(last(args));
+        // It is asked before it is kept.
+        if (last(args) === 'server') passed.add('server');
       }),
     'company later': (args) => answer(() => later.add(last(args))),
     'company checked': () =>
@@ -181,10 +189,10 @@ export async function open(cli: ReturnType<typeof fakeSetup>, folder: string | n
   await fill('company-name', 'Larkfield');
   await next();
 }
-/** "Not now" for each part but `kept`, by its step in the list. */
+/** "Not now" for each of `parts`, by its step in the list; for the server that is Mesa's. */
 export async function leaveOut(...parts: CompanyPartId[]) {
   for (const part of parts) {
     await click(by(`step-${part}`));
-    await notNow();
+    await (part === 'server' ? next() : notNow());
   }
 }

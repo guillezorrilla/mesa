@@ -4,7 +4,7 @@ For people whose company set Mesa up. If you look after Mesa at your company, se
 
 ## When your company manages Mesa
 
-The first time you open Mesa, before anything else, it shows one page: what your company set, what it can see and what it cannot. Press **Continue**, or sign in with your work account if it asks for that. You see the page again only when what the company can see changes. To read it later, open Settings > Organization, or run `mesa company welcome`.
+The first time you open Mesa, before anything else, it shows one page: what your company set, what it can see and what it cannot. Press **Continue**, or sign in with your work account if it asks for that. You see the page again only when what the company can see, or the server it uses, changes. To read it later, open Settings > Organization, or run `mesa company welcome`.
 
 - **What it set** is locked in Settings, with your company's name beside it.
 - **What it can see**, if it collects a record: the names of your projects, your sessions with their folder and branch, the Mesa commands you and your agents run, the decisions made, what the work cost, and your name and this Mac's. The page says which profile this is about, and whether it includes what you did before.
@@ -16,6 +16,8 @@ If your company collects a record, Continue also does two things, and the page s
 - It turns on Mesa's scheduler for that profile, which sends the record once an hour, also when Mesa's window is closed. Settings > Organization shows that it is on.
 
 Sometimes there is a key to add, for your company's own storage or its log server. The page then has a field for it. Your company gives you the key, and it stays in your Mac's Keychain.
+
+**When your company has a server of its own**, the page says so. If you used Mesa before, unpair your phone and pair it again in Settings > Phone, and connect your ticket tools again in Settings > Connections. Phone notifications do not arrive with such a server yet: open the app on your phone to see what waits.
 
 ## When you get an invitation
 

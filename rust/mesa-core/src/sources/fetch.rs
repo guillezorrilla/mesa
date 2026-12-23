@@ -21,6 +21,12 @@ pub struct Request<'a> {
 /// Mesa's hosted Broker. It answers at its address before this one too, which pairings and shares made
 /// there keep (docs/broker.md).
 const BROKER: &str = "https://broker.mesaai.dev";
+const BROKER_BEFORE: &str = "https://mesa-broker.guillecoto94.workers.dev";
+
+/// Whether `url` is Mesa's hosted Broker, by either address.
+pub(crate) fn is_mesas(url: &str) -> bool {
+    [BROKER, BROKER_BEFORE].contains(&url)
+}
 
 /// `brokerUrl`: the company's, else MESA_BROKER_URL, else Mesa's, without trailing slashes.
 pub fn broker() -> String {
@@ -79,6 +85,16 @@ pub fn scope(source: &str) -> Failure {
         connection::label(source)
     );
     Failure::new("invalid_config", message).with(json!({"connect": source}))
+}
+
+/// The Broker in use has no app for `source`.
+pub(crate) fn not_there(source: &str) -> Failure {
+    let message = format!(
+        "{} is not set up at {}: ask whoever looks after that server",
+        connection::label(source),
+        broker()
+    );
+    Failure::new("invalid_config", message)
 }
 
 /// `Number(text)` for a header's value: blank is 0, anything else not a number NaN.
@@ -380,6 +396,9 @@ pub fn broker_token(
     if !response.ok() || error.is_some() {
         if error.as_deref().is_some_and(|e| REFUSED.contains(&e)) {
             return Some(Ok(None));
+        }
+        if error.as_deref() == Some("not_configured") {
+            return Some(Err(not_there(source)));
         }
         let why = error.unwrap_or_else(|| format!("HTTP {}", response.status));
         let message = format!("the broker could not get a {source} token: {why}");

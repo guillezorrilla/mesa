@@ -3152,7 +3152,7 @@ Example: `mesa company --json`
 
 ### `mesa company parts [parts...] [--name <string>] [--team <string>]`
 
-Pick what to set up for the company: rules, sharing, sign-in, record, library; with none named, list them
+Pick what to set up for the company: rules, sharing, sign-in, record, library, server; with none named, list them
 
 - `--name <string>`: The company's name, as its people read it
 - `--team <string>`: The setup of this team, not everyone's
@@ -3169,7 +3169,7 @@ Example: `mesa company set sign-in`
 
 ### `mesa company check <part> [--team <string>] [--no-open]`
 
-Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record or the library; nothing here changes
+Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record, the library or your own server; nothing here changes
 
 - `--team <string>`: The setup of this team, not everyone's
 - `--no-open`: Print the link of a sign-in and open no browser
@@ -3196,7 +3196,7 @@ Example: `mesa company file --for jamf`
 
 ### `mesa company later <part> [--team <string>]`
 
-Answer "not now" for one part, which leaves it out; what was filled in is kept
+Answer "not now" for one part, which leaves it out, or Mesa's own for server; what was filled in is kept
 
 - `--team <string>`: The setup of this team
 

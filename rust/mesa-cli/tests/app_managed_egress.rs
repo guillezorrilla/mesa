@@ -244,6 +244,9 @@ fn the_phones_listener_ends_and_is_not_started_again() {
     live.managed(json!({"broker": {"url": "https://broker.tide.example"}}));
     let other = live.json(&["phone", "serve", "--json"], &[]);
     assert_eq!(other["data"]["ended"], "managed", "{other}");
+    let status = live.json(&["phone", "status", "--json"], &[]);
+    let refused = status["data"]["refused"].as_str().unwrap();
+    assert!(refused.contains("pair your phone again"), "{refused}");
     assert!(heard.lock().unwrap().is_empty());
     live.json(&["phone", "unpair", "--json"], &[]);
     assert!(!live.home.join(PHONE).exists());

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::audience::{self, Audience};
 use super::bundle::{self, Made, Parts};
+use super::place::Place;
 use super::seal::{self, Key, SEALED_MAX};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -128,25 +129,32 @@ pub(super) fn switched_on(call: &Call, id: &str) -> Result<Option<String>, Failu
     Ok(pinned)
 }
 
-/// Session `id` without what `parts` leaves out, sealed with `key` for its `audience`.
+/// Session `id` without what `parts` leaves out, sealed with `key` for its `audience` and `place`, or
+/// for a file.
 pub(super) fn sealed(
     call: &Call,
     id: &str,
     (key, audience): (&Key, &Audience),
     parts: &Parts,
+    place: Option<&Place>,
 ) -> Result<Sealed, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
     let made = bundle::make(call, id, parts)?;
     let plain = made.bundle.to_string();
     let bytes = audience.seal(key, plain.as_bytes()).map_err(refuse)?;
-    if bytes.len() > SEALED_MAX || plain.len() > seal::UNPACKED_MAX {
+    // The store is asked only about a share that Mesa's own would not take.
+    let most = match place.filter(|_| bytes.len() > SEALED_MAX) {
+        Some(place) => place.most(),
+        None => SEALED_MAX,
+    };
+    if bytes.len() > most || plain.len() > seal::UNPACKED_MAX {
         let message = format!(
-            "this share is {} bytes sealed and {} unpacked, over the {SEALED_MAX} and {} a share may have: leave the diff out with --no-diff, or older turns with --last <turns>",
+            "this share is {} bytes sealed and {} unpacked, over the {most} and {} a share may have: leave the diff out with --no-diff, or older turns with --last <turns>",
             bytes.len(),
             plain.len(),
             seal::UNPACKED_MAX,
         );
-        let details = json!({"reason": "too_large", "bytes": bytes.len(), "maxBytes": SEALED_MAX,
+        let details = json!({"reason": "too_large", "bytes": bytes.len(), "maxBytes": most,
             "allTurns": made.all_turns});
         return Err(refuse(Failure::usage(message).with(details)));
     }

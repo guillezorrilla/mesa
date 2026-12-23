@@ -4,7 +4,7 @@ Sealed shares (ADR-0041) live in the D1 database `mesa-shares`, reached only thr
 
 ## Go live
 
-Done on 2026-12-21, on Workers Free; these are the steps to do it again on another account. The Cloudflare account must be on **Workers Free**, which fails and never charges. Check that first (Workers & Pages > Plans); on Workers Paid, stop: ADR-0041 needs deciding again. Then, from `apps/broker`, in this order:
+Done on 2026-12-21, on Workers Free; these are the steps to do it again for Mesa's own (a company's is in [broker.md](broker.md#a-broker-of-your-own)). The Cloudflare account must be on **Workers Free**, which fails and never charges. Check that first (Workers & Pages > Plans); on Workers Paid, stop: ADR-0041 needs deciding again. Then, from `apps/broker`, in this order:
 
 1. `pnpm exec wrangler d1 create mesa-shares`. It prints a database id.
 2. In `wrangler.toml`, put that id in the `SHARES` database at the end.

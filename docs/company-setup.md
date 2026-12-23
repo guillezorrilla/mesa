@@ -18,6 +18,7 @@ One question at a time, beside a list of every step. The shared skills, the work
 | Shared sessions | Who can open a session someone shares: only your people, anyone with the link, or nobody | Only your people costs nothing, and they do nothing for it. To keep shares in your own storage, use the terminal: your provider may charge for it, and each person adds a key once |
 | Work sign-in | Which work accounts people have, with every ending of your company's emails | You sign in once to try it, and Mesa keeps nothing of that. If the provider says your account belongs to another domain, the guide offers to add it. More in [company-sign-in.md](company-sign-in.md) |
 | Record of the work | A folder you share, or a tool you have | More in [audit-log.md](audit-log.md) |
+| Server | Mesa's server, or one of your own with its address | Mesa's costs nothing. Your own runs in your Cloudflare account, which Cloudflare bills to you: [broker.md](broker.md#a-broker-of-your-own). Mesa asks the address before it is kept, and says which parts are set up. Phone notifications do not arrive with it, and a Mac that used Mesa before unpairs and pairs its phone, and connects its ticket tools again |
 | Look it over | Nothing: you read what your people will read, and see what you left out | It turns nothing on. After a change you look again |
 | Turn it on for your Macs | Which app manages your Macs | Save the file, and send it with the message Mesa wrote to whoever looks after that app |
 | Invite your people | Who gets the shared skills | Send them the message with one link |
@@ -88,6 +89,7 @@ mesa library adopt lantern-cove/agent-skills  # opens the pull request; --merged
 mesa company set rules < rules.json      # answers by their managed key; {} takes the defaults
 mesa company check library               # tries it for real
 mesa company later sign-in               # not now
+mesa company check server --json         # what your own server has set up
 mesa company preview                     # what your people will see
 mesa company checked                     # you looked it over
 mesa company file --for jamf
@@ -108,6 +110,7 @@ These were built from the vendors' documents and tested against fakes:
 - sign-in with Microsoft, Okta and any other provider but Google
 - a library at Bitbucket, and moving one there or back
 - making a library of a repository that has skills, and adding people to one from Mesa
+- a server of your own at Cloudflare, set up from `wrangler.company.toml`
 - the activity record to Splunk, Datadog, a bucket or another address
 
 Mesa also does not stop a person who has admin rights on their Mac.

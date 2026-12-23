@@ -1,7 +1,7 @@
 // The share store in D1 (ADR-0041); its tables are migrations-shares/0001_shares.sql.
 import type { D1 } from './installs-d1.js';
 import type { Refused, ShareStore } from './shares.js';
-import { ADDRESS_DAY, EVERYONE_DAY, HELD_MAX_CHARS, nextDay, nextSweep } from './shares-limits.js';
+import { nextDay, nextSweep, type ShareLimits } from './shares-limits.js';
 
 /** What a write finds: the day's uploads so far, what is held, and the share it names, if any. */
 type Found = {
@@ -27,18 +27,26 @@ const FOUND = `SELECT
   (SELECT expires_at FROM shares WHERE id = ?3) AS expires_at`;
 
 /** True while ?4 more characters fit every cap, those of the share they replace given back. */
-const FITS = `${used('uploads', '?2')} < ${ADDRESS_DAY.uploads}
-  AND ${used('chars', '?2')} + ?4 <= ${ADDRESS_DAY.chars}
-  AND ${used('uploads', "''")} < ${EVERYONE_DAY.uploads}
-  AND ${used('chars', "''")} + ?4 <= ${EVERYONE_DAY.chars}
+const fits = ({
+  address,
+  everyone,
+  heldChars,
+}: ShareLimits) => `${used('uploads', '?2')} < ${address.uploads}
+  AND ${used('chars', '?2')} + ?4 <= ${address.chars}
+  AND ${used('uploads', "''")} < ${everyone.uploads}
+  AND ${used('chars', "''")} + ?4 <= ${everyone.chars}
   AND (SELECT chars FROM shares_held) + ?4
-    - COALESCE((SELECT chars FROM shares WHERE id = ?3), 0) <= ${HELD_MAX_CHARS}`;
+    - COALESCE((SELECT chars FROM shares WHERE id = ?3), 0) <= ${heldChars}`;
 
-const CREATE = `INSERT INTO shares (id, owner_hash, write_id, size, chars, created_at, expires_at, sealed)
-  SELECT ?3, ?5, ?6, ?7, ?4, ?8, ?9, ?10 WHERE ${FITS} RETURNING id`;
+const create = (
+  limits: ShareLimits,
+) => `INSERT INTO shares (id, owner_hash, write_id, size, chars, created_at, expires_at, sealed)
+  SELECT ?3, ?5, ?6, ?7, ?4, ?8, ?9, ?10 WHERE ${fits(limits)} RETURNING id`;
 
-const REPLACE = `UPDATE shares SET write_id = ?6, size = ?7, chars = ?4, expires_at = ?9, sealed = ?10
-  WHERE id = ?3 AND owner_hash = ?5 AND expires_at > ?8 AND ${FITS} RETURNING id`;
+const replace = (
+  limits: ShareLimits,
+) => `UPDATE shares SET write_id = ?6, size = ?7, chars = ?4, expires_at = ?9, sealed = ?10
+  WHERE id = ?3 AND owner_hash = ?5 AND expires_at > ?8 AND ${fits(limits)} RETURNING id`;
 
 /** Counts the write for its address and for everyone, only when it went in. */
 const COUNT = `INSERT INTO share_uploads (day, who, uploads, chars)
@@ -47,10 +55,15 @@ const COUNT = `INSERT INTO share_uploads (day, who, uploads, chars)
   ON CONFLICT (day, who) DO UPDATE SET uploads = uploads + 1, chars = chars + excluded.chars`;
 
 /** Why a write did not go in, from what its batch found. */
-function refusal(found: Found, chars: number, now: number): Refused {
-  if (found.mine >= ADDRESS_DAY.uploads || found.mine_chars + chars > ADDRESS_DAY.chars)
+function refusal(
+  found: Found,
+  chars: number,
+  now: number,
+  { address, everyone }: ShareLimits,
+): Refused {
+  if (found.mine >= address.uploads || found.mine_chars + chars > address.chars)
     return { refused: 'daily_limit', scope: 'address', resetsAt: nextDay(now) };
-  if (found.all_uploads >= EVERYONE_DAY.uploads || found.all_chars + chars > EVERYONE_DAY.chars)
+  if (found.all_uploads >= everyone.uploads || found.all_chars + chars > everyone.chars)
     return { refused: 'daily_limit', scope: 'everyone', resetsAt: nextDay(now) };
   return { refused: 'store_full', resetsAt: nextSweep(Math.max(found.first_expiry ?? now, now)) };
 }
@@ -58,14 +71,14 @@ function refusal(found: Found, chars: number, now: number): Refused {
 /** The store over the Worker's binding. A write's caps are read, checked and counted in its one
  * batch, which D1 runs as a transaction, so uploads at the same moment cannot pass them together. */
 export const d1Shares = (db: D1): ShareStore => ({
-  write: async ({ id, ownerHash, replaces, sealed, size, who, expiresAt }, now) => {
+  write: async ({ id, ownerHash, replaces, sealed, size, who, expiresAt }, now, limits) => {
     const day = new Date(now).toISOString().slice(0, 10);
     const chars = sealed.length;
     const writeId = crypto.randomUUID();
     const [state, written] = await db.batch([
       db.prepare(FOUND).bind(day, who, id),
       db
-        .prepare(replaces ? REPLACE : CREATE)
+        .prepare(replaces ? replace(limits) : create(limits))
         .bind(day, who, id, chars, ownerHash, writeId, size, now, expiresAt, sealed),
       db.prepare(COUNT).bind(day, who, id, chars, writeId),
     ]);
@@ -73,7 +86,7 @@ export const d1Shares = (db: D1): ShareStore => ({
     const found = state?.results?.[0] as Found;
     if (replaces && (found.expires_at ?? 0) <= now) return { refused: 'unknown_share' };
     if (replaces && found.owner_hash !== ownerHash) return { refused: 'unauthorized' };
-    return refusal(found, chars, now);
+    return refusal(found, chars, now, limits);
   },
   read: async (id, now) => {
     const [found] = await db.batch([
