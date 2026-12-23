@@ -6,7 +6,7 @@
 mod common;
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use common::systemd::linux;
@@ -43,7 +43,7 @@ fn machine() -> (Live, PathBuf) {
 }
 
 /// What `update install` said when the feed had `offer`.
-fn install(live: &Live, mesa: &PathBuf, offer: Offer) -> Value {
+fn install(live: &Live, mesa: &Path, offer: Offer) -> Value {
     let arch = std::env::consts::ARCH;
     let url = "https://github.com/tide/mesa.gz";
     let feed = json!({"version": offer.version, "platforms": {
@@ -75,11 +75,11 @@ fn install(live: &Live, mesa: &PathBuf, offer: Offer) -> Value {
 }
 
 /// The person's folder has the mesa it had and nothing else.
-fn untouched(mesa: &PathBuf) {
+fn untouched(mesa: &Path) {
     let names = std::fs::read_dir(mesa.parent().unwrap()).unwrap();
     let names: Vec<_> = names.map(|entry| entry.unwrap().file_name()).collect();
     assert_eq!(names, ["mesa"]);
-    let size = |path: &std::path::Path| std::fs::metadata(path).unwrap().len();
+    let size = |path: &Path| std::fs::metadata(path).unwrap().len();
     assert_eq!(size(mesa), size(env!("CARGO_BIN_EXE_mesa").as_ref()));
 }
 
