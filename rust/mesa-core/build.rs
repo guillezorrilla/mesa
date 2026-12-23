@@ -147,15 +147,19 @@ fn license_text(dir: &Path) -> String {
         .join("\n\n")
 }
 
-/// The registry crates this binary links on a Mac (normal dependencies, transitively, either
-/// arch); the path crates are Mesa's own.
+/// The registry crates this binary links (normal dependencies, transitively), on a Mac of either
+/// arch or on the Linux it is built for; the path crates are Mesa's own.
 fn crates(manifest: &Path) -> Vec<Value> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let built = std::env::var("TARGET").expect("target");
+    let targets = match built.contains("linux") {
+        true => vec![built.as_str()],
+        false => vec!["aarch64-apple-darwin", "x86_64-apple-darwin"],
+    };
     let output = Command::new(cargo)
         // Not --offline: a build fetches only its host's crates, and the list needs both Macs'.
         .args(["metadata", "--format-version", "1", "--locked"])
-        .args(["--filter-platform", "aarch64-apple-darwin"])
-        .args(["--filter-platform", "x86_64-apple-darwin"])
+        .args(targets.iter().flat_map(|t| ["--filter-platform", *t]))
         .arg("--manifest-path")
         // The binary's manifest: it links this crate and clap beside it.
         .arg(manifest.join("../mesa-cli/Cargo.toml"))

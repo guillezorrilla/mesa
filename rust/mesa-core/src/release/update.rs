@@ -31,6 +31,8 @@ struct Release {
     version: String,
     parsed: crate::release::semver::Version,
     notes: Option<String>,
+    /// Each system's file and its signature.
+    platforms: Value,
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -130,7 +132,8 @@ fn manifest_of(feed: &'static str, body: &Value) -> Option<Release> {
         Some(Value::String(notes)) => Some(notes.clone()),
         Some(_) => return None,
     };
-    for platform in o.get("platforms")?.as_object()?.values() {
+    let platforms = o.get("platforms")?;
+    for platform in platforms.as_object()?.values() {
         let platform = platform.as_object()?;
         platform.get("signature")?.as_str()?;
         url::Url::parse(js_trim(platform.get("url")?.as_str()?)).ok()?;
@@ -140,6 +143,7 @@ fn manifest_of(feed: &'static str, body: &Value) -> Option<Release> {
         version: version.to_owned(),
         parsed,
         notes,
+        platforms: platforms.clone(),
     })
 }
 
@@ -200,6 +204,11 @@ fn revocation_of<'a>(list: &'a [Value], version: &str) -> Option<&'a Value> {
 
 /// `check()`: the newest release on the channel not revoked, and whether this version is.
 fn check(call: &Call) -> Result<Value, String> {
+    newest(call).map(|(data, _)| data)
+}
+
+/// `check`'s answer, and the `platforms` of the release it names.
+fn newest(call: &Call) -> Result<(Value, Value), String> {
     let on = channel(call);
     let feeds: &[&'static str] = if on == "beta" {
         &[BETA_FEED, STABLE_FEED]
@@ -256,7 +265,8 @@ fn check(call: &Call) -> Result<Value, String> {
         data.insert("revoked".into(), revoked.clone());
     }
     data.insert("page".into(), json!(RELEASES_PAGE));
-    Ok(Value::Object(data))
+    let platforms = best.map_or(Value::Null, |best| best.platforms.clone());
+    Ok((Value::Object(data), platforms))
 }
 
 /// The CLI's `describe`.
@@ -294,11 +304,12 @@ fn app_bundle(exe: &str) -> Option<&str> {
     (matched && !app.starts_with("/Volumes/") && !app.contains("/AppTranslocation/")).then_some(app)
 }
 
-/// `install()`: a newer version handed to the installed app (`open -a <app> mesa://update/install`).
+/// `install()`: a newer version handed to the installed app (`open -a <app> mesa://update/install`), or
+/// put in this binary's place on Linux, where there is no app.
 fn install(call: &Call) -> ExitCode {
     let json = call.json;
-    let mut data = match check(call) {
-        Ok(data) => data,
+    let (mut data, platforms) = match newest(call) {
+        Ok(found) => found,
         Err(message) => return fail(json, "internal", &message),
     };
     if data["available"] != true {
@@ -307,6 +318,18 @@ fn install(call: &Call) -> ExitCode {
             "{} Nothing to install. Every release is at {RELEASES_PAGE}",
             describe(&data)
         );
+        return say_data(json, &data, &text);
+    }
+    if crate::shared::system::linux() {
+        let version = data["latest"].as_str().unwrap_or_default().to_owned();
+        let path = match super::replace::with(&version, &platforms) {
+            Ok(path) => path,
+            Err(failed) => return failed.answer(json),
+        };
+        crate::shared::launch_agent::renew_listeners();
+        data["outcome"] = json!("installed");
+        data["path"] = json!(path);
+        let text = format!("Mesa {version} is installed at {path}. Sessions that run go on.");
         return say_data(json, &data, &text);
     }
     let me = crate::shared::self_path::me().unwrap_or_default();

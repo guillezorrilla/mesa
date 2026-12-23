@@ -236,6 +236,24 @@ pub(super) fn uninstall(agent: &Agent) -> Result<(), Threw> {
     Ok(())
 }
 
+/// After an update: every profile's listeners that run, started again on the new binary. The scheduler's
+/// next run has it by itself, and what a service started is left alone.
+pub fn renew_listeners() {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let units = std::fs::read_dir(Path::new(&home).join(".config/systemd/user"));
+    let names = units.into_iter().flatten().flatten();
+    let names = names.filter_map(|unit| unit.file_name().into_string().ok());
+    let listeners: Vec<String> = names
+        .filter(|name| name.starts_with("com.mesa.phone.") || name.starts_with("com.mesa.slack."))
+        .filter(|name| name.ends_with(".service"))
+        .collect();
+    if !listeners.is_empty() {
+        let listeners = listeners.iter().map(String::as_str);
+        let args: Vec<&str> = ["try-restart"].into_iter().chain(listeners).collect();
+        let _ = systemctl(&args);
+    }
+}
+
 /// Whether the person's systemd runs with nobody signed in; none on a Mac, where it is no question.
 fn lingering() -> Option<bool> {
     // SAFETY: as in `run`.

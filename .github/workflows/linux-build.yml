@@ -1,0 +1,62 @@
+name: Linux build
+
+# mesa for Linux, x86-64 and arm64 (ADR-0049). release.yml calls it and publishes what it leaves; on a
+# pull request that changes how the files are made it is the release's dry run, which publishes nothing.
+# It holds no secret: the files are signed in release.yml.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The tag to build
+        required: true
+        type: string
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/linux-build.yml
+      - .github/workflows/release.yml
+      - scripts/release/**
+      - rust/Cargo.lock
+      - rust/**/Cargo.toml
+      - rust/mesa-core/build.rs
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # Its glibc, 2.35, is the oldest the files run on.
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+    steps:
+      - name: What the build needs
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
+            build-essential ca-certificates curl git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+          # The build number is the commit count.
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
+        with:
+          toolchain: stable
+      # The checkout is another user's in a container, which git refuses.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: sh scripts/release/linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mesa-linux-${{ matrix.arch }}
+          path: release/linux/*.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -61,7 +61,7 @@ impl<'a> Wire<'a> {
 }
 
 /// Padded standard base64, as OpenSSH writes it.
-fn base64(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn base64(text: &str) -> Option<Vec<u8>> {
     let url = text
         .trim_end_matches('=')
         .replace('+', "-")

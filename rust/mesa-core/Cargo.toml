@@ -32,6 +32,8 @@ flate2 = "1"
 ring = "0.17.14"
 plist = { version = "1.11.0", default-features = false }
 libc = "0.2"
+# The updater's signatures, checked on Linux as the app checks them on a Mac (ADR-0049); the app's lock has it.
+minisign-verify = "=0.2.5"
 
 [build-dependencies]
 # build.rs reads cargo metadata for the attributions; already in the lock.

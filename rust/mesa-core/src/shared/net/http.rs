@@ -208,6 +208,24 @@ pub fn binary(
         let from = format!("@{}", file.display());
         config.push(format!("data-binary = {}", quoted(&from)));
     }
+    bytes(config, max, seconds)
+}
+
+/// The file at `url`, of at most `max` bytes and within `seconds`, wherever over https it is redirected.
+pub fn download(url: &str, max: usize, seconds: u64) -> Option<Vec<u8>> {
+    let mut config = options("GET", url, &[], "location");
+    // A debug build's mock server has no TLS.
+    if !mocked() {
+        config.push(format!("proto = {}", quoted("=https")));
+        config.push(format!("proto-redir = {}", quoted("=https")));
+    }
+    bytes(config, max, seconds)
+        .filter(|answer| answer.status == 200)
+        .map(|answer| answer.body)
+}
+
+/// The answer to a request of `config`'s options, of at most `max` bytes and within `seconds`.
+fn bytes(mut config: Vec<String>, max: usize, seconds: u64) -> Option<Binary> {
     config.push(format!("max-filesize = {max}"));
     config.push(format!("max-time = {seconds}"));
     let input = config.join("\n") + "\n";

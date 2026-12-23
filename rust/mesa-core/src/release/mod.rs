@@ -2,6 +2,8 @@
 
 pub mod about;
 pub mod installs;
+mod replace;
 pub mod semver;
 pub mod semver_range;
+mod signed;
 pub mod update;
