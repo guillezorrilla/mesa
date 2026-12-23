@@ -72,6 +72,22 @@ fn is_of(invitation: &Value, login: &str) -> bool {
     theirs.is_some_and(|theirs| theirs.eq_ignore_ascii_case(login))
 }
 
+/// `who` in the list of who was given it.
+fn row(who: Who, can: &str, invited: bool) -> Value {
+    let mut row = who.row();
+    (row["can"], row["invited"]) = (json!(can), json!(invited));
+    row
+}
+
+/// What the rights `v` let someone do.
+fn can(v: &Value) -> &'static str {
+    match (&v["admin"], &v["push"]) {
+        (Value::Bool(true), _) => "manage",
+        (_, Value::Bool(true)) => "change",
+        _ => "use",
+    }
+}
+
 impl Place {
     pub(super) fn org(&self, rest: &str) -> String {
         format!("orgs/{}{rest}", self.owner)
@@ -105,19 +121,8 @@ impl Place {
         Ok(people.chain(teams).collect())
     }
 
-    /// Everyone who was given it by name, each with what they may do; not who has it by the
-    /// organisation's own settings.
-    pub fn given(&self) -> Result<Vec<Value>, Refusal> {
-        let row = |who: Who, can: &str, invited: bool| {
-            let mut row = who.row();
-            (row["can"], row["invited"]) = (json!(can), json!(invited));
-            row
-        };
-        let can = |v: &Value| match (&v["admin"], &v["push"]) {
-            (Value::Bool(true), _) => "manage",
-            (_, Value::Bool(true)) => "change",
-            _ => "use",
-        };
+    /// The people who were given it by name or invited to it, each with what they may do.
+    pub fn people_given(&self) -> Result<Vec<Value>, Refusal> {
         let people = "{login, admin: .permissions.admin, push: .permissions.push}";
         let mut all: Vec<Value> = Vec::new();
         for p in self.rows("collaborators?affiliation=direct", people)? {
@@ -129,6 +134,13 @@ impl Place {
             let can = if p["may"] == "read" { "use" } else { "change" };
             all.push(row(person(login, &Value::Null), can, true));
         }
+        Ok(all)
+    }
+
+    /// Everyone who was given it, teams and invitations by email too; not who has it by the
+    /// organisation's own settings.
+    pub fn given(&self) -> Result<Vec<Value>, Refusal> {
+        let mut all = self.people_given()?;
         if !self.is_organisation()? {
             return Ok(all);
         }

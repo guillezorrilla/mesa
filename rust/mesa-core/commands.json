@@ -6288,7 +6288,7 @@
       "flags": {
         "can": {
           "type": "string",
-          "description": "use (default) or change, which lets them suggest changes too"
+          "description": "use (default) or change, which lets them suggest changes too. A personal GitHub account has only change"
         },
         "yes": {
           "type": "boolean",

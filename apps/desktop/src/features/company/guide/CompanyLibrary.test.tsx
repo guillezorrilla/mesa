@@ -184,7 +184,7 @@ test('at GitHub a name is found as it is typed, and an email says what it costs 
     'library give-access': (args) => {
       const who = args.at(-1) ?? '';
       if (who.includes('@') && !args.includes('--yes'))
-        return envelope({ given: false, email: who, means: 'GitHub may charge.' });
+        return envelope({ given: false, who, can: 'use', means: 'GitHub may charge.' });
       if (who.includes('@'))
         return refusal('Only an owner of lark on GitHub can invite.', { field: 'who' });
       people.push({ who, kind: 'team', name: 'Tides', detail: '', can: 'use', invited: false });
@@ -207,6 +207,45 @@ test('at GitHub a name is found as it is typed, and an email says what it costs 
   await click(by('company-copy'));
   await next();
   expect(step()).toBe('macs');
+});
+
+test('on a personal account the right to change is said, and given only once it is pressed', async () => {
+  const people: object[] = [];
+  const cli = fakeSetup({
+    'library status': () => joinedAt(),
+    'library access': () => envelope({ host: 'GitHub', page: '', organization: null, people }),
+    'library find-people': () =>
+      envelope({ people: [{ who: 'maya', kind: 'person', name: 'maya', detail: '' }] }),
+    'library give-access': (args) => {
+      if (!args.includes('--can=change'))
+        return envelope({
+          given: false,
+          who: 'maya',
+          can: 'change',
+          means: 'Gets the right to change.',
+        });
+      people.push({
+        who: 'maya',
+        kind: 'person',
+        name: 'maya',
+        detail: '',
+        can: 'change',
+        invited: true,
+      });
+      return envelope({ given: true, warning: null });
+    },
+  });
+  await atPeople(cli);
+  await fill('company-who', 'maya');
+  await settled();
+  await click(by('access-add'));
+  expect(text()).toContain('Gets the right to change.');
+  expect(people).toHaveLength(0);
+  await click(button('Invite with the right to change'));
+  expect(text()).toContain('Invited. Can use it after accepting at GitHub.');
+  expect(text()).not.toContain('Gets the right to change.');
+  const may = document.querySelector('[aria-label="What maya may do"]');
+  expect(may?.textContent).toBe('Can suggest changesRemove');
 });
 
 test('at Bitbucket the admin says that they added people before it is finished', async () => {

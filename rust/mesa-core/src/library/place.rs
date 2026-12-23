@@ -52,6 +52,7 @@ pub struct State {
     /// the change of roles it was looked at with.
     #[serde(default)]
     pub asked: Vec<String>,
+    /// The last look that reached the repository.
     pub checked_at: String,
     /// Why the last look could not reach the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]

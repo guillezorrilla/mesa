@@ -105,6 +105,11 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
     }
     let refused = state.refused.iter();
     lines.extend(refused.map(|r| format!("! refused {}", r.words())));
-    lines.extend(state.problem.iter().map(|p| format!("! not reached: {p}")));
+    lines.extend(
+        state
+            .problem
+            .iter()
+            .map(|p| format!("! could not be read: {p}")),
+    );
     Ok((data, lines.join("\n")))
 }

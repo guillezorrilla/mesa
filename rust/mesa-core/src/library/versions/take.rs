@@ -50,8 +50,10 @@ pub fn take(call: &Call) -> Result<State, Failure> {
             return Ok((state, News::default()));
         }
         was = state.refused.clone();
-        state.checked_at = crate::shared::state::now_iso();
         state.problem = reached.err();
+        if state.problem.is_none() {
+            state.checked_at = crate::shared::state::now_iso();
+        }
         state.asks_approval = heard.asks_approval.unwrap_or(state.asks_approval);
         let news = match state.way {
             _ if state.problem.is_some() => News::default(),

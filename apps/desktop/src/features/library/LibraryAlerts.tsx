@@ -59,7 +59,7 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
         </Warning>
       )}
       {problem && (
-        <Warning testId="library-problem" title="The library was not reached">
+        <Warning testId="library-problem" title="The library could not be read">
           <p className="break-words">{problem}</p>
           <p>This Mac goes on with version {version.number}.</p>
         </Warning>

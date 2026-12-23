@@ -1,6 +1,7 @@
 //! What goes between the copy of a Company library's repository (repo/mod.rs) and its host: the main
 //! branch and the marks brought here, and a commit or a mark sent.
 
+use crate::library::host::Host;
 use crate::library::repo::{APPROVED, MAIN, MARKS, ROLES, Repo, SETTINGS, number};
 use crate::library::way::Way;
 use crate::shared::process::Ran;
@@ -21,6 +22,13 @@ fn said(ran: &Ran) -> Result<(), String> {
     }
     let said = ran.detail().unwrap_or_default();
     Err(crate::shared::text::untrusted::cut(said, 300))
+}
+
+/// Whether the host answered as if the repository were not there, which it also does to an account that
+/// may not see it.
+fn unseen(said: &str) -> bool {
+    let said = said.to_lowercase();
+    said.contains("repository not found") || said.contains("may not have access to this repository")
 }
 
 impl Repo {
@@ -53,11 +61,16 @@ impl Repo {
         self.reach(&[&flags[..], &[url, spec]].concat())
     }
 
-    /// The main branch and the marks as `url` has them; git's own words when it cannot be reached.
+    /// The main branch and the marks as `url` has them; git's own words when it cannot be reached, and
+    /// plain ones when the host does not show it.
     /// A mark that was moved at the host is refused by git, and the one here stays.
     pub fn fetch(&self, url: &str) -> Result<(), String> {
         let ran = self.bring_ref(url, &format!("+refs/heads/main:{MAIN}"));
-        said(&ran.ok_or("git took too long")?)?;
+        let ran = ran.ok_or("git took too long")?;
+        if !ran.ok && unseen(&ran.stderr) {
+            return Err(Host::of(url).unseen());
+        }
+        said(&ran)?;
         if self.way == Way::PullRequests {
             return Ok(());
         }
@@ -181,5 +194,22 @@ mod tests {
         assert!(!approve(&GH));
         assert!(approve(&[]));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_an_answer_that_it_is_not_there_is_no_access() {
+        for said in [
+            "remote: Repository not found.\nfatal: repository 'https://github.com/a/b/' not found",
+            "You may not have access to this repository or it no longer exists in this workspace.",
+        ] {
+            assert!(unseen(said), "{said}");
+        }
+        for said in [
+            "fatal: unable to access 'https://github.com/a/b/': Could not resolve host: github.com",
+            "fatal: could not read Username for 'https://github.com'",
+            "fatal: unable to access 'https://github.com/a/b/': The requested URL returned error: 502",
+        ] {
+            assert!(!unseen(said), "{said}");
+        }
     }
 }

@@ -185,5 +185,10 @@ export type LibraryAccess = {
   /** None when the repository is a person's own. */
   organization?: string | null;
 };
-/** Given, or what an invitation by email would mean before one is sent. */
-export type GivenAccess = { given: true } | { given: false; email: string; means: string };
+/**
+ * Given, with a warning when the host gave something else than was asked; or what an invitation would
+ * mean before one is sent: by email, or with the right to change where the host has no smaller one.
+ */
+export type GivenAccess =
+  | { given: true; warning?: string | null }
+  | { given: false; who: string; can: 'use' | 'change'; means: string };

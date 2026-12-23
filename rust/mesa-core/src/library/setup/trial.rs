@@ -37,10 +37,13 @@ pub(super) fn tried(
     let host = Host::of(&invitation.url);
     let fetched = |repo: &Repo| {
         repo.fetch(&invitation.url).map_err(|why| {
-            let message = format!(
-                "the library could not be read; are you signed in to {} and invited there? {why}",
-                host.name()
-            );
+            let message = match why == host.unseen() {
+                true => why,
+                false => format!(
+                    "the library could not be read; are you signed in to {}? {why}",
+                    host.name()
+                ),
+            };
             Failure::new("no_access", message)
         })
     };

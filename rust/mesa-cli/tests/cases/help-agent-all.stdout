@@ -3484,7 +3484,7 @@ Example: `mesa library find-people maya --json`
 
 Let a person or a team of your organization use your library, or have GitHub invite someone by work email
 
-- `--can <string>`: use (default) or change, which lets them suggest changes too
+- `--can <string>`: use (default) or change, which lets them suggest changes too. A personal GitHub account has only change
 - `--yes`: Send the invitation by email, which can use a paid seat; without it, only say what it means
 
 Example: `mesa library give-access team:design --can change`

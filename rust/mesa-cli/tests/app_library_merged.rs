@@ -119,6 +119,29 @@ fn a_version_that_just_arrived_has_its_pull_request() {
     );
 }
 
+/// GitHub answers someone without access as if the repository were not there.
+#[test]
+fn no_access_is_said_in_plain_words_and_is_no_look() {
+    let company = joined();
+    let before = status(&company)["checkedAt"].clone();
+    company.live.tool(
+        "git",
+        "case \"$*\" in *' fetch '*) echo 'remote: Repository not found.' >&2; exit 128 ;; esac\nexec /usr/bin/git \"$@\"\n",
+    );
+    let state = company.mesa(&["library", "take"]);
+    let why = state["problem"].as_str().unwrap();
+    assert!(
+        why.starts_with("GitHub does not show the library to your account.")
+            && why.contains("may still wait for you to accept it")
+            && why.contains("Ask whoever invited you"),
+        "{why}"
+    );
+    assert_eq!(state["checkedAt"], before);
+    company.mesa(&["library", "leave"]);
+    let said = company.refuses(&["library", "join", &company.invitation(&company.start)]);
+    assert_eq!(said, why);
+}
+
 /// Whoever joined may not read the older kind of rule, and reads that there is none all the same.
 #[test]
 fn everyone_reads_that_no_approval_is_asked_for() {
