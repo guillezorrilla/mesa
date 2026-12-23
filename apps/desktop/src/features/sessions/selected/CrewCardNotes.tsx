@@ -3,8 +3,8 @@ import { type CrewCard, coordinatorWords } from './crewPlan';
 
 /**
  * What a Crew card says under its heading: that a follow-up is its first task's worker; what its worker is doing now, or its newest report
- * once done; who it reports to when that is not its first parent; its report's details file; and
- * what else it waits for, by task title.
+ * once done, and that it waits for the other workers; who it reports to when that is not its first
+ * parent; its report's details file; and what else it waits for, by task title.
  */
 export function CrewCardNotes(props: { card: CrewCard }) {
   const { card } = props;
@@ -30,6 +30,11 @@ export function CrewCardNotes(props: { card: CrewCard }) {
         </p>
       ) : (
         doing && <p className="ml-6.5 truncate text-xs text-muted-foreground">{doing}</p>
+      )}
+      {card.held && (
+        <p data-testid="crew-card-held" className="ml-6.5 text-xs text-muted-foreground">
+          Its report waits for the other workers, 2 minutes at most
+        </p>
       )}
       {coordinator && (
         <p

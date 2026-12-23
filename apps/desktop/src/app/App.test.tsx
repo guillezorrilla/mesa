@@ -3835,6 +3835,28 @@ test('with sessions.childReports on (the default), the app delivers child report
   }
 });
 
+test('a held child report goes out as its hold ends, before the next interval', async () => {
+  vi.useFakeTimers();
+  try {
+    let heldUntil: string | undefined = new Date(Date.now() + 20_000).toISOString();
+    const { bridge, calls } = fakeBridge({
+      'reports --deliver': () =>
+        envelope({ deliveries: [], held: heldUntil ? [{ kind: 'done', heldUntil }] : [] }),
+    });
+    const delivered = () =>
+      calls.filter((args) => args[1] === 'reports' && args[2] === '--deliver').length;
+    await renderWithMesa(<App />, bridge);
+    const before = delivered();
+    heldUntil = undefined;
+    await act(async () => vi.advanceTimersByTime(19_000));
+    expect(delivered()).toBe(before);
+    await act(async () => vi.advanceTimersByTime(2_000));
+    expect(delivered()).toBe(before + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('the Sessions and Projects tabs go back to the session and project last shown, on its tab', async () => {
   const { bridge } = fakeBridge({
     projects: () => envelope(PROJECTS),
