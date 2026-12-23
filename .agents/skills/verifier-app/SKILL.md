@@ -5,7 +5,7 @@ description: Verifies a change to the desktop app (apps/desktop) by driving the 
 
 # Verify an app change
 
-The shell cannot click in the Tauri window, so the evidence comes from the real `App` on Vite: its bridge is an HTTP call to this worktree's debug build of the Rust `mesa`, its platform is `fakePlatform()`, and headless Chromium clicks through it. Every bridge call lands in `bridge.log` as `REAL` (the CLI ran) or `FAKE` (`harness/fakes.mjs` answered), which shows exactly what the UI sent. The harness is in [`harness/`](harness/).
+The shell cannot click in the Tauri window, so the evidence comes from the real `App` on Vite: its bridge is an HTTP call to this worktree's debug build of the Rust `mesa`, its platform is `fakePlatform()`, and headless Chromium clicks through it. Every bridge call lands in `bridge.log` as `REAL` (the CLI ran) or `FAKE` (`harness/fakes.mjs` answered), which shows exactly what the UI sent; a `mesa` that ended before it read its input is there as `ENDED EARLY` with its command. The harness is in [`harness/`](harness/).
 
 ## Steps
 

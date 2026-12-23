@@ -32,25 +32,23 @@ pub(super) fn whole(call: &Call, draft: &Draft) -> Result<Managed, Failure> {
     }
 }
 
-/// What the file holds that others should not have.
-pub(super) fn secrets(managed: &Managed) -> Option<String> {
+/// What the file holds that others should not have, in plain words; `whose` people is "your" or "our".
+pub(super) fn held(managed: &Managed, whose: &str) -> Option<String> {
     let shares = managed.sets("sharing.companyKeys");
     let google = managed.sets("signIn.clientSecret");
-    let held = match (shares, google) {
-        (false, false) => return None,
-        (true, false) => {
-            "the key that opens your company's shares. Every Mac that gets the file can open them"
-        }
-        (false, true) => {
-            "your Google client's secret. Everyone on a Mac that gets the file can read it"
-        }
-        (true, true) => {
-            "the key that opens your company's shares and your Google client's secret. Everyone on a Mac that gets the file can read them"
-        }
-    };
-    Some(format!(
-        "This file holds {held}. Delete your copy after you upload it."
-    ))
+    let shares = shares.then(|| format!("the password to everything {whose} people share"));
+    let google = google.then(|| format!("the password Mesa uses for {whose} Google sign-in"));
+    let all: Vec<String> = shares.into_iter().chain(google).collect();
+    (!all.is_empty()).then(|| format!("This file holds {}.", all.join(" and ")))
+}
+
+/// `held`, with what to do about it.
+pub(super) fn secrets(managed: &Managed) -> Option<String> {
+    held(managed, "your").map(|held| {
+        format!(
+            "{held} Send it privately, and only to the person who looks after your Macs. Delete your copy after it is uploaded."
+        )
+    })
 }
 
 /// What of `managed` nobody has tried for real.

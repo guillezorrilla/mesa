@@ -14,6 +14,7 @@ import { CloudLogsKeptScreen } from '@/features/logs/cloud/CloudLogsKeptScreen';
 import { MapScreen } from '@/features/map/MapScreen';
 import { OfficeScreen } from '@/features/office/OfficeScreen';
 import { OnboardingScreen } from '@/features/onboarding/OnboardingScreen';
+import { namesSessions } from '@/features/organization/company';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
 import { ProjectScreen, type ProjectTab } from '@/features/projects/ProjectScreen';
 import { SavedPromptsScreen } from '@/features/prompts/SavedPromptsScreen';
@@ -109,6 +110,7 @@ export function WorkspaceMain(props: {
           onProjectsChanged={() => void projects.refresh()}
           onRowsChange={props.onRowsChange}
           onLoaded={props.onSessionsLoaded}
+          names={namesSessions(config.data)}
           onSessions={() => navigate({ kind: 'sessions' })}
           onProject={(name) => navigate({ kind: 'project', name })}
           archiveSessionRequest={props.archiveSessionRequest}

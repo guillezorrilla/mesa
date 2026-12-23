@@ -155,6 +155,9 @@ test('a shared vault offers a new one, warns for a company, and never keeps Copy
   await click(one('move-next'));
   await settled();
   expect(one('move-company')?.textContent).toContain('Your personal notes are copied there too');
+  expect(one('move-company')?.textContent).toContain(
+    "send it to your company's record later, in Settings > Organization of",
+  );
   await click(one('move-copy'));
   expect(runs()).toEqual([
     [

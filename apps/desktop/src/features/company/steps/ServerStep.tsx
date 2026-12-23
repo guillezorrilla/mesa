@@ -54,7 +54,7 @@ export function ServerStep({ guide, part }: { guide: CompanyGuide; part: Company
         <GuideField
           field={URL}
           label="Its address"
-          placeholder="https://mesa-broker.larkfield.workers.dev"
+          placeholder="https://mesa-company-broker.larkfield.workers.dev"
           value={url}
           onValue={setUrl}
           wrong={guide.wrong}

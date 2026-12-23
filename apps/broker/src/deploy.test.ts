@@ -39,6 +39,12 @@ test("a company's broker has nothing of Mesa's in it, and every part it needs", 
     ...config.d1_databases.map((d: { database_id: string }) => d.database_id),
   ])
     expect(text).not.toContain(mesas);
+  // Under one of these names a deploy to Mesa's account would replace its server or use its database.
+  const names = (of: typeof config) => [
+    of.name,
+    ...of.d1_databases.map((d: { database_name: string }) => d.database_name),
+  ];
+  expect(names(company).filter((name) => names(config).includes(name))).toEqual([]);
   // The same code runs there: what it needs is what Mesa's has, but for the count of installs.
   expect(company.main).toBe(config.main);
   expect(company.migrations).toEqual(config.migrations);

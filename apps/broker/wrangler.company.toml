@@ -1,10 +1,11 @@
 # A company's own Broker, in its own Cloudflare account (docs/broker.md, A Broker of your own). Copy it to
 # wrangler.own.toml, which git leaves alone, and change that copy: an update of Mesa never touches it.
-# Nothing of Mesa's is in here: no address, no database and no callback.
-name = "mesa-broker"
+# Nothing of Mesa's is in here: no address, no database, no callback, and neither of its names, so a deploy
+# to the wrong account cannot replace Mesa's own server.
+name = "mesa-company-broker"
 main = "src/index.ts"
 compatibility_date = "2026-09-01"
-# Its address is https://mesa-broker.<your account>.workers.dev.
+# Its address is https://mesa-company-broker.<your account>.workers.dev.
 workers_dev = true
 # This file is all there is: a variable set in the dashboard alone goes at the next deploy.
 
@@ -24,10 +25,10 @@ workers_dev = true
 # What is held at once, up to 9000. Over 400 needs the paid plan: a free database holds 500 MB.
 # SHARE_HELD_MB = 400
 
-# Shared sessions. `pnpm exec wrangler d1 create mesa-shares` prints the id.
+# Shared sessions. `pnpm exec wrangler d1 create mesa-company-shares` prints the id.
 [[d1_databases]]
 binding = "SHARES"
-database_name = "mesa-shares"
+database_name = "mesa-company-shares"
 database_id = "PUT-YOUR-DATABASE-ID-HERE"
 migrations_dir = "migrations-shares"
 

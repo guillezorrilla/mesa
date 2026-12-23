@@ -23,6 +23,7 @@ import {
 import { Muted } from '@/components/Muted';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Button } from '@/components/ui/button';
+import { AutoNameRow } from './AutoNameRow';
 import { ChoiceField } from './controls/ChoiceField';
 import { ToggleField } from './controls/ToggleField';
 import { ReviewVoiceRow } from './ReviewVoiceRow';
@@ -128,6 +129,9 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
           configuration. Mesa starts the agent you pick and never translates permissions between
           agents.
         </Muted>
+      </SettingSection>
+      <SettingSection id="names" title="Names" description="What a session is called in the lists">
+        <AutoNameRow />
       </SettingSection>
       <SettingSection
         id="logs"

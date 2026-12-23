@@ -53,7 +53,7 @@ For a company that wants shared sessions, phones and ticket sign-ins to pass thr
 
 **Cloudflare bills your company, not Mesa.** The free plan is enough to start, and fails instead of billing. What a paid plan raises is [below](#limits-and-plans).
 
-The code is Mesa's; the configuration is yours. `apps/broker/wrangler.company.toml` holds no address, database or callback of Mesa's. Your copy of it is `wrangler.own.toml`, which git ignores, so a `git pull` updates Mesa and leaves your settings alone. Never deploy `wrangler.toml`: that one is Mesa's own.
+The code is Mesa's; the configuration is yours. `apps/broker/wrangler.company.toml` holds no address, database or callback of Mesa's, and its Worker and its database have names of their own, so a deploy to the wrong account cannot replace Mesa's server. Your copy of it is `wrangler.own.toml`, which git ignores, so a `git pull` updates Mesa and leaves your settings alone. Never deploy `wrangler.toml`: that one is Mesa's own.
 
 ### Set it up
 
@@ -64,21 +64,21 @@ git clone https://github.com/guillezorrilla/mesa && cd mesa && pnpm install
 cd apps/broker
 cp wrangler.company.toml wrangler.own.toml
 pnpm exec wrangler login
-pnpm exec wrangler d1 create mesa-shares
+pnpm exec wrangler d1 create mesa-company-shares
 ```
 
 The last one prints a database id. If it asks to add the database to a file, say no. Put the id in `wrangler.own.toml`, in place of `PUT-YOUR-DATABASE-ID-HERE`. Then:
 
 ```sh
-pnpm exec wrangler d1 migrations apply mesa-shares --remote -c wrangler.own.toml
+pnpm exec wrangler d1 migrations apply mesa-company-shares --remote -c wrangler.own.toml
 pnpm exec wrangler deploy -c wrangler.own.toml
 openssl rand -hex 32 | pnpm exec wrangler secret put SHARES_ADDRESS_KEY -c wrangler.own.toml
 ```
 
-The deploy prints the address, such as `https://mesa-broker.larkfield.workers.dev`. Look at `<address>/about` in a browser: it says `"broker":"mesa"` and which parts are set up. Then give the address to Mesa: **Settings > Organization > Set up Mesa for a company**, the step **Server**. Mesa asks the address before it keeps it. In a terminal:
+The deploy prints the address, such as `https://mesa-company-broker.larkfield.workers.dev`. Look at `<address>/about` in a browser: it says `"broker":"mesa"` and which parts are set up. Then give the address to Mesa: **Settings > Organization > Set up Mesa for a company**, the step **Server**. Mesa asks the address before it keeps it. In a terminal:
 
 ```sh
-echo '{"broker.url": "https://mesa-broker.larkfield.workers.dev"}' | mesa company set server
+echo '{"broker.url": "https://mesa-company-broker.larkfield.workers.dev"}' | mesa company set server
 mesa company check server --json
 ```
 

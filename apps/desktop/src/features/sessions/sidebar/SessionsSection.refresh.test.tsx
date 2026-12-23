@@ -24,8 +24,8 @@ const worker = (id: string, name: string) =>
   managedRow(id, { name, parent: 'coord001', parentNow: 'coord001' });
 
 /** The Sessions tab over the app's own look (useSessions), as the sidebar reads it. */
-function Sidebar() {
-  const { data } = useSessions();
+function Sidebar(props: { names?: boolean }) {
+  const { data } = useSessions(props.names);
   const groups = sidebarGroups(PROJECTS, data ?? []);
   return (
     <SessionsSection
@@ -108,4 +108,15 @@ test("a coordinator's card shows a worker started and a progress line set after 
   } finally {
     vi.useRealTimers();
   }
+});
+
+test('a session no one has named is named at a look, and none is once naming is off', async () => {
+  const { bridge, calls } = fakeBridge({
+    sessions: () => envelope([managedRow('coord001', { goal: 'Chart the harbor' })]),
+  });
+  const named = () => calls.filter((args) => args.includes('--auto')).length;
+  await renderWithMesa(<Sidebar />, bridge, fakePlatform());
+  expect(named()).toBe(0);
+  await renderWithMesa(<Sidebar names />, bridge, fakePlatform());
+  expect(named()).toBe(1);
 });

@@ -171,6 +171,7 @@ fn shape() -> S {
                 ("coordinatorAllows", boolean(false)),
                 ("continueAfterLimit", boolean(false)),
                 ("botView", pick(&["structured", "terminal"], "structured")),
+                ("autoName", boolean(true)),
             ])),
         ),
         (

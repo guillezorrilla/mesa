@@ -23,8 +23,8 @@ pub fn released() -> bool {
 const MARK: &str = ".version";
 
 /// `unpackSkills` (packages/cli/src/bundled-skills.ts): the carried library as `~/.mesa/.skills`,
-/// which projects link into, rewritten whole when its mark differs; renames only, so mesa
-/// processes started together never remove a folder another one is moving in.
+/// which projects link into, rewritten whole when its mark differs; under one lock, so of mesa
+/// processes started together one unpacks it and the others wait for it.
 pub fn skills_dir(home: &str) -> Option<String> {
     let dir = format!("{home}/.mesa/.skills");
     // The version and the content: a development build's skills change without a new version.
@@ -34,6 +34,18 @@ pub fn skills_dir(home: &str) -> Option<String> {
         return Some(dir);
     }
     fs::create_dir_all(Path::new(&dir).parent()?).ok()?;
+    // Up to 20 s: a waiter has nothing to read until the holder is done.
+    crate::shared::state::waited(Path::new(&format!("{dir}.lock")), 4000, 5, || {
+        // Another mesa may have unpacked it meanwhile, and reads it now.
+        if current().as_deref() != Some(stamp.as_str()) {
+            unpack(&dir, &stamp);
+        }
+    });
+    (current().as_deref() == Some(stamp.as_str())).then_some(dir)
+}
+
+/// The carried library in place of `dir`, whole or not at all.
+fn unpack(dir: &str, stamp: &str) {
     let stage = format!("{dir}-{}", std::process::id());
     let _ = fs::remove_dir_all(&stage);
     let staged = (|| -> std::io::Result<()> {
@@ -42,18 +54,18 @@ pub fn skills_dir(home: &str) -> Option<String> {
             fs::create_dir_all(path.parent().unwrap_or(Path::new(&stage)))?;
             fs::write(path, bytes)?;
         }
-        fs::write(format!("{stage}/{MARK}"), &stamp)
+        fs::write(format!("{stage}/{MARK}"), stamp)
     })();
     let old = format!("{stage}.old");
-    let moved = staged.is_ok() && {
-        // No library yet, or another mesa moved it aside first.
-        let _ = fs::rename(&dir, &old);
-        fs::rename(&stage, &dir).is_ok()
-    };
+    if staged.is_ok() {
+        // Fails when there is no library yet.
+        let _ = fs::rename(dir, &old);
+        if fs::rename(&stage, dir).is_err() {
+            let _ = fs::rename(&old, dir);
+        }
+    }
     let _ = fs::remove_dir_all(&stage);
     let _ = fs::remove_dir_all(&old);
-    // Another mesa unpacked the same build first.
-    (moved || current().as_deref() == Some(stamp.as_str())).then_some(dir)
 }
 
 #[cfg(test)]

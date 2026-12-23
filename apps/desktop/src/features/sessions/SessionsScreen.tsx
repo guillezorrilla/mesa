@@ -58,6 +58,8 @@ export function SessionsScreen(
     onRowsChange?: (rows: TreeRow[]) => void;
     /** Called once the first look has answered, rows or a failure. */
     onLoaded?: () => void;
+    /** Whether a session no one has named is named by itself. */
+    names?: boolean;
     onSessions?: () => void;
     onProject?: (project: string) => void;
     archiveSessionRequest?: { count: number; ids: string[] };
@@ -74,7 +76,7 @@ export function SessionsScreen(
     onGridGroupsChanged?: () => void;
   } = {},
 ) {
-  const { data, loaded, look } = useSessions();
+  const { data, loaded, look } = useSessions(props.names);
   useEffect(() => {
     if (data) props.onRowsChange?.(data);
   }, [data, props.onRowsChange]);

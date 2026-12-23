@@ -55,3 +55,30 @@ fn rename_auto_asks_haiku_for_a_name() {
     assert_eq!(again["data"]["receipt"], serde_json::Value::Null);
     assert_eq!(live.read("asked-args").matches("haiku").count(), 1);
 }
+
+/// `sessions.autoName` off, by the person or the company: nothing is asked, and no message leaves.
+#[test]
+fn rename_auto_asks_nothing_when_naming_is_off() {
+    let live = Live::new();
+    live.tool(
+        "claude",
+        "touch \"$HOME/asked\"\necho 'Fix Login Redirect'\n",
+    );
+    let id = "ab12cd34";
+    live.session(id, serde_json::json!({"goal": "the login page"}));
+    let auto = ["rename", id, "--auto", "--json"];
+    let set = ["config", "set", "sessions.autoName", "false", "--json"];
+    assert_eq!(live.json(&set, &[])["data"]["value"], false);
+    let said = live.said(&auto, "", &[]);
+    assert_eq!(said["error"]["code"], "usage", "{said}");
+    let set = ["config", "set", "sessions.autoName", "true", "--json"];
+    live.json(&set, &[]);
+    live.managed(serde_json::json!({"sessions": {"autoName": false}}));
+    let said = live.said(&auto, "", &[]);
+    assert_eq!(said["error"]["code"], "managed_blocked", "{said}");
+    assert!(!live.home.join("asked").exists());
+    // Given back, it names again.
+    live.managed(serde_json::json!({"sessions": {"autoName": true}}));
+    let said = live.json(&auto, &[]);
+    assert_eq!(said["data"]["agentName"], "fix-login-redirect", "{said}");
+}

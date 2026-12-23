@@ -21,10 +21,9 @@ pub(super) fn macs(draft: &Draft, managed: &Managed, product: Option<&str>) -> S
     let steps: Vec<String> = steps
         .map(|(i, step)| format!("{}. {step}", i + 1))
         .collect();
-    let secret = match hand_over::secrets(managed) {
-        Some(_) => "\n\nThe file holds a key. Keep it private, and delete your copy after.",
-        None => "",
-    };
+    let secret = hand_over::held(managed, "our").map_or(String::new(), |held| {
+        format!("\n\n{held} Pass it on to nobody else, and delete your copy after you upload it.")
+    });
     let name = &draft.name;
     format!(
         "Hi! We are setting up Mesa at {name}. Could you add this file {to}?\n\n{}\n\n{}{secret}\n\nTo check, open Mesa on that Mac: Settings, Organization should say {name}.",

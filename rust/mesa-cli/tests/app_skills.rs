@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::case;
+use common::{Live, case};
 
 #[test]
 fn skills_list_help() {
@@ -118,4 +118,23 @@ fn skills_write_unknown_text() {
         &["skills", "write", "x", "--text", "y"],
         2,
     );
+}
+
+/// Just after an update the library on disk is the old one: mesa processes that start together each
+/// read the new one whole, never one that another is replacing.
+#[test]
+fn processes_started_together_after_an_update_read_the_skills_whole() {
+    let live = Live::new();
+    let list = || live.said(&["skills", "list", "--json"], "", &[]);
+    let whole = list();
+    assert_eq!(whole["ok"], true, "{whole}");
+    for _ in 0..15 {
+        live.write(".mesa/.skills/.version", "an older one");
+        std::thread::scope(|scope| {
+            let started: Vec<_> = (0..6).map(|_| scope.spawn(list)).collect();
+            for one in started {
+                assert_eq!(one.join().unwrap(), whole);
+            }
+        });
+    }
 }

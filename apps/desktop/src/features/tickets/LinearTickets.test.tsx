@@ -12,6 +12,9 @@ const cycleView = {
 const HARBOUR = { id: 'team-har', key: 'HAR', name: 'Harbour', color: '#5e6ad2' };
 const PIER = { id: 'team-pier', key: 'PIER', name: 'Pier' };
 
+/** The start of a day where the test runs: Linear's cycles turn at the team's midnight. */
+const midnight = (month: number, day: number) => new Date(2026, month - 1, day).toISOString();
+
 const issue = (key: string, summary: string, extra: Partial<Ticket> = {}): Ticket => ({
   id: `linear:${key}`,
   provider: 'linear',
@@ -48,8 +51,8 @@ const shown = envelope({
   cycle: {
     id: 'cycle-4',
     name: 'Cycle 4',
-    startsAt: '2026-10-06T00:00:00.000Z',
-    endsAt: '2026-10-20T00:00:00.000Z',
+    startsAt: midnight(10, 6),
+    endsAt: midnight(10, 20),
   },
   estimate: 2,
   project: 'Dashboard polish',
@@ -132,14 +135,14 @@ test('Follow Linear issues picks a team, then its cycle, a project or a saved vi
           current: {
             id: 'c4',
             name: 'Cycle 4',
-            startsAt: '2026-10-06T00:00:00.000Z',
-            endsAt: '2026-10-20T00:00:00.000Z',
+            startsAt: midnight(10, 6),
+            endsAt: midnight(10, 20),
           },
           next: {
             id: 'c5',
             name: 'Cycle 5',
-            startsAt: '2026-10-20T00:00:00.000Z',
-            endsAt: '2026-11-03T00:00:00.000Z',
+            startsAt: midnight(10, 20),
+            endsAt: midnight(11, 3),
           },
         },
         projects: [

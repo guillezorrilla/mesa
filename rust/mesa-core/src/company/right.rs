@@ -101,7 +101,8 @@ pub(super) fn server(given: &mut Map<String, Value>) -> Result<(), Failure> {
         false => format!("https://{host}"),
     };
     if !is_endpoint(&url) {
-        let why = "Type the address alone, such as https://mesa-broker.larkfield.workers.dev.";
+        let why =
+            "Type the address alone, such as https://mesa-company-broker.larkfield.workers.dev.";
         return Err(wrong(Part::Server, "broker.url", why));
     }
     if is_mesas(&url) {
