@@ -14,7 +14,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{say_data, usage_error};
 
 const KINDS: [&str; 5] = ["markdown", "canvas", "base", "attachment", "other"];
-const CATEGORIES: [&str; 9] = [
+pub(crate) const CATEGORIES: [&str; 9] = [
     "raw", "wiki", "projects", "receipts", "daily", "index", "log", "agents", "user",
 ];
 /// Obsidian's attachment formats: images, audio, video, and PDF.
@@ -186,8 +186,12 @@ fn entry(vault: &str, path: String, link: bool) -> Option<Map<String, Value>> {
     match fs::read(&file) {
         Err(_) => item(path, &stat, None, Some("unreadable")),
         Ok(bytes) => {
-            let project = project_of(&String::from_utf8_lossy(&bytes))?;
-            item(path, &stat, project, None)
+            let fields = parse_note(&String::from_utf8_lossy(&bytes))?.0;
+            let mut listed = item(path, &stat, project_in(&fields), None)?;
+            if let Some(by) = crate::vault::supersede::replaced_by(vault, &fields) {
+                listed.insert("supersededBy".into(), json!(by));
+            }
+            Some(listed)
         }
     }
 }
@@ -361,12 +365,10 @@ pub fn parse_note(text: &str) -> Option<(Value, &str)> {
 /// `frontmatterOf`'s `project:` when a non-empty string: `Some(None)` without one, `None` for a
 /// note the original reads.
 pub(crate) fn project_of(text: &str) -> Option<Option<String>> {
-    let frontmatter = parse_note(text)?.0;
-    Some(
-        frontmatter
-            .get("project")
-            .and_then(Value::as_str)
-            .filter(|p| !p.is_empty())
-            .map(String::from),
-    )
+    Some(project_in(&parse_note(text)?.0))
+}
+
+fn project_in(frontmatter: &Value) -> Option<String> {
+    let project = frontmatter.get("project").and_then(Value::as_str);
+    project.filter(|p| !p.is_empty()).map(String::from)
 }

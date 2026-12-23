@@ -471,6 +471,7 @@ test('a canvas, a base, an attachment, and another file say Preview not availabl
 const FOUND: VaultSearch = {
   total: 2,
   truncated: false,
+  leftOut: 0,
   items: [
     {
       path: 'wiki/currents.md',
@@ -566,6 +567,38 @@ test('a search with no results says so, and one that stops short says how many i
   );
 });
 
+test('a search says how many it left out, and can include everything', async () => {
+  const { bridge, calls } = readerBridge({
+    'vault search': (args) => envelope({ ...FOUND, leftOut: args.includes('--all') ? 0 : 3 }),
+  });
+  const byTestId = await renderWithMesa(<VaultScreen query="tide" />, bridge);
+  expect(byTestId('vault-results-said')[0]?.textContent).toBe(
+    '2 items match "tide". 3 left out: history, replaced decisions and weak matches.',
+  );
+  await click(document.querySelector('#vault-search-all') ?? undefined);
+  expect(calls.at(-1)).toEqual(['--json', 'vault', 'search', '--all', '--', 'tide']);
+  expect(byTestId('vault-results-said')[0]?.textContent).toBe('2 items match "tide".');
+});
+
+test('a replaced decision says so and leads to the one that replaced it', async () => {
+  const quick = readerBridge();
+  const { bridge } = readerBridge({
+    'vault read': (args) =>
+      args[4] === 'wiki/currents.md'
+        ? envelope({
+            ...readOf(NOTES.find((n) => n.path === args[4]) as VaultItem, note('Old.')),
+            supersededBy: 'projects/tide.md',
+          })
+        : quick.bridge(args),
+  });
+  const byTestId = await renderWithMesa(<VaultScreen path="wiki/currents.md" />, bridge);
+  const said = byTestId('vault-superseded')[0];
+  expect(said?.textContent).toContain('A newer decision replaced this one');
+  await click(said?.querySelector('button') ?? undefined);
+  expect(selectedPath(byTestId)).toBe('projects/tide.md');
+  expect(byTestId('vault-superseded')).toEqual([]);
+});
+
 test('a query given to the screen, as Search Mesa gives it, searches at once', async () => {
   const { bridge, calls } = readerBridge({ 'vault search': () => envelope(FOUND) });
   const byTestId = await renderWithMesa(<VaultScreen query="tide" />, bridge);
@@ -611,7 +644,7 @@ test('an outside edit refreshes the current search on focus and on the next look
     const { bridge } = readerBridge({ 'vault search': () => envelope(found) });
     const byTestId = await renderWithMesa(<VaultScreen query="tide" />, bridge);
     expect(results(byTestId)).toHaveLength(2);
-    found = { total: 0, truncated: false, items: [] };
+    found = { total: 0, truncated: false, leftOut: 0, items: [] };
     await focus();
     expect(results(byTestId)).toEqual([]);
     expect(byTestId('vault-results-said')[0]?.textContent).toContain('No items match');

@@ -15,6 +15,7 @@ const listed = {
 } as const;
 const INVENTORY: VaultInventory = { vault: '/h/vault', total: 1, items: [listed] };
 const FOUND: VaultSearch = {
+  leftOut: 0,
   total: 2,
   truncated: false,
   items: [

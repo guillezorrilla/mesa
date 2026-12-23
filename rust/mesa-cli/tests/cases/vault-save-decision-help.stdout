@@ -9,6 +9,7 @@ Flags:
   --rationale <string>    Why it was decided
   --probability <string>  Faro's probability of one option, <option>=<p>, from mesa decide; once per option
   --confidence <string>   Faro's confidence, from 0 to 1, from mesa decide
+  --supersedes <string>   The path of the earlier decision it replaces: both notes link each other, and search and context leave the earlier one out
   --session <string>      The Mesa session it is from (default: the Mesa window this runs in, on the project)
 
 Global flags:

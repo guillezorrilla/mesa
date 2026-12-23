@@ -15,7 +15,7 @@ The vault is how a later session remembers this one without reading its pull req
 ## Steps
 
 1. Read stdin to the end.
-2. Run `mesa vault context <project> --json` once. For each candidate item, `mesa vault search <key words> --project <project> --json`, and again with other words when that finds nothing, since a note on the same point may be named differently, and across the whole vault (no `--project`) when the item is about another project. An item the vault already says, in substance, is dropped, unless the session changed what it says: a fuller account of the same point, or more detail from this conversation, is still a restatement.
+2. Run `mesa vault context <project> --json` once. For each candidate item, `mesa vault search <key words> --project <project> --json`, and again with other words when that finds nothing, since a note on the same point may be named differently, and across the whole vault (no `--project`) when the item is about another project. Search leaves out superseded decisions and history, so what it finds is what holds now. An item the vault already says, in substance, is dropped, unless the session changed what it says: a fuller account of the same point, or more detail from this conversation, is still a restatement.
 3. Put every candidate through the bar below, and drop each that fails it.
 4. Return at most 3 items, the most durable first, as the JSON below and nothing else: no prose, no code fence.
 
@@ -44,7 +44,10 @@ Drop, even when it took the session real work:
 
 When the session settled several points of one design, return one decision that holds them all, not one per point.
 
-When the session changed or extended a note that an earlier capture of this same session saved, return the whole new version with `updates` set to that note's path. Before you do, `mesa vault read <path> --json` it and check that its `session` is this session's id, the one on stdin's first line; Mesa then replaces it in place. A note any other session saved is never replaced. When this session changed one of those, return a new item that links the earlier note in its rationale or body.
+When the session changed or extended a note that an earlier capture of this same session saved, return the whole new version with `updates` set to that note's path. Before you do, `mesa vault read <path> --json` it and check that its `session` is this session's id, the one on stdin's first line; Mesa then replaces it in place. A note any other session saved is never replaced. When this session changed one of those, return a new item:
+
+- A decision that replaces a whole earlier decision has `supersedes` set to that decision's path, and says in its rationale why it changed. Mesa keeps the earlier note and marks it replaced, so later sessions stop following it. Set it only when the conversation clearly settled the change: the person said so or agreed to it, and nothing of the earlier decision still holds. An idea, an open question, a one-time exception, or a doubt is no replacement.
+- Any other links the earlier note in its rationale or body.
 
 ## Output
 
@@ -58,4 +61,5 @@ When the session changed or extended a note that an earlier capture of this same
 - `title`: a short name of 60 characters or fewer, not every detail in one sentence; Mesa names the note after it. "Tide feed answers 503 on the hour", not "The tide feed answers HTTP 503 for about ten seconds at the top of each hour while it rebuilds".
 - `decision` and `rationale`, or `body`: plain Markdown, no headings, no frontmatter, written for a reader who never saw the session.
 - `updates`: only on an item that replaces a note this session saved, as above: that note's vault path, e.g. `wiki/decisions/2026-03-02-tide-alerts-retry-three-times.md`. Mesa ignores a path to any other note and matches the item by its title instead.
+- `supersedes`: only on a decision that replaces one another session saved, as above: that decision's vault path, as search or context gave it.
 - `probabilities` and `confidence`: only for a decision the conversation shows the Decision model scored (`mesa decisions evaluate`, `mesa decisions advise`, or `mesa decide`), copied from that answer: its probability per option and its confidence. Every other item has neither.

@@ -416,6 +416,9 @@ fn entries(value: &Value) -> Vec<(String, Value)> {
 pub fn read_text(read: &Map<String, Value>) -> String {
     let s = |k: &str| read.get(k).and_then(Value::as_str).unwrap_or_default();
     let mut lines = vec![format!("{} ({})", s("path"), s("kind"))];
+    if read.contains_key("supersededBy") {
+        lines.push(format!("superseded by {}", s("supersededBy")));
+    }
     match s("preview") {
         "markdown" => {
             let properties: Vec<(String, String)> = entries(&read["frontmatter"])

@@ -27,6 +27,8 @@ struct Save {
     said: String,
     inputs: Map<String, Value>,
     argv: Vec<String>,
+    /// The earlier decision it replaces.
+    supersedes: Option<String>,
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -344,6 +346,7 @@ fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
             said,
             inputs,
             argv,
+            supersedes: None,
         },
     )
 }
@@ -491,6 +494,11 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
     inputs.insert("decision".into(), json!(decision));
     inputs.insert("rationale".into(), json!(rationale));
     inputs.extend(odds);
+    let supersedes = call.values.value("supersedes");
+    let supersedes = supersedes.map(crate::vault::supersede::note_path);
+    if let Some(older) = &supersedes {
+        inputs.insert("supersedes".into(), json!(older));
+    }
     keep(
         call,
         Path::new(&vault),
@@ -505,6 +513,7 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
             kind: "decision",
             inputs,
             argv: r.argv(),
+            supersedes,
         },
     )
 }
@@ -581,6 +590,13 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
         }
         let before = previous.as_ref().map_or("", |(_, body)| body.as_str());
         let body = crate::skills::keep_sections::keep_sections(&save.body, before, &save.path)?;
+        let (fields, older) = crate::vault::supersede::linked(
+            vault,
+            &save.path,
+            previous.as_ref().map(|(f, _)| f),
+            save.frontmatter,
+            save.supersedes.as_deref(),
+        )?;
         let now = crate::shared::state::now_ms();
         let link = format!(
             "[[{}]]",
@@ -600,9 +616,10 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             outputs: json!({"target": save.path, "link": link}),
             ..Default::default()
         };
-        let same = previous
-            .as_ref()
-            .is_some_and(|(fields, b)| *b == body && own_fields(fields) == save.frontmatter);
+        let same = older.is_none()
+            && previous
+                .as_ref()
+                .is_some_and(|(was, b)| *b == body && own_fields(was) == fields);
         let index = || unwritten(vault.join("index.md").display().to_string());
         let receipt = || unwritten(format!("a receipt in {}", vault.join("receipts").display()));
         if same {
@@ -625,8 +642,13 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             return Ok(saved(json, &save.path, recorded, true));
         }
         let before = previous.as_ref().map(|(f, _)| f);
-        write_note(vault, &save.path, before, save.frontmatter, &body, now)
+        write_note(vault, &save.path, before, fields, &body, now)
             .ok_or_else(|| unwritten(file.display().to_string()))?;
+        if let Some(older) = older {
+            older
+                .retire(vault, &save.path, now)
+                .ok_or_else(|| unwritten("the decision it supersedes".into()))?;
+        }
         if previous.is_none() {
             add_to_index(vault, &link, &save.title).ok_or_else(index)?;
         }

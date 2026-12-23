@@ -1,0 +1,274 @@
+//! A decision that replaces an earlier one: `mesa vault save decision --supersedes`, a capture's
+//! `supersedes`, and what search, context and read then say.
+#![cfg(debug_assertions)]
+
+#[allow(dead_code)]
+mod common;
+
+use common::Live;
+use common::bots::{mesa, refused};
+use serde_json::{Value, json};
+
+const OLD: &str = "wiki/decisions/2026-01-01-tide-feed-hourly.md";
+
+/// A decision of an earlier day, with `more` frontmatter.
+fn earlier(live: &Live, path: &str, more: &str) {
+    let text = format!(
+        "---\nsource: mesa\ntype: decision\nproject: lantern-cove\n{more}---\n# Tide feed hourly\n\nThe harbour feed reads hourly.\n"
+    );
+    put(live, path, &text);
+}
+
+fn at(live: &Live, path: &str) -> std::path::PathBuf {
+    let vault = mesa(live, &["vault", "status"], &[])["path"].clone();
+    std::path::Path::new(vault.as_str().unwrap()).join(path)
+}
+
+fn put(live: &Live, path: &str, text: &str) {
+    let file = at(live, path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+}
+
+fn get(live: &Live, path: &str) -> String {
+    std::fs::read_to_string(at(live, path)).unwrap()
+}
+
+/// The arguments of a save of "Tide feed daily" that replaces the decision at `older`.
+fn save(older: &str) -> Vec<&str> {
+    vec![
+        "vault",
+        "save",
+        "decision",
+        "--project",
+        "lantern-cove",
+        "--title",
+        "Tide feed daily",
+        "--decision",
+        "The harbour feed reads daily.",
+        "--rationale",
+        "The tables change once a day.",
+        "--supersedes",
+        older,
+    ]
+}
+
+fn receipts(live: &Live) -> usize {
+    let listed = live.json(&["receipts", "--json"], &[]);
+    listed["data"].as_array().unwrap().len()
+}
+
+/// Every file of the vault with its text.
+fn all(live: &Live) -> Vec<(String, Vec<u8>)> {
+    let listed = mesa(live, &["vault", "list"], &[]);
+    let paths = listed["items"].as_array().unwrap().iter();
+    let paths = paths.map(|i| i["path"].as_str().unwrap().to_owned());
+    paths
+        .map(|p| (p.clone(), std::fs::read(at(live, &p)).unwrap()))
+        .collect()
+}
+
+fn paths(found: &Value) -> Vec<&str> {
+    let items = found["items"].as_array().unwrap().iter();
+    items.map(|i| i["path"].as_str().unwrap()).collect()
+}
+
+#[test]
+fn a_newer_decision_retires_the_one_it_replaces() {
+    let live = Live::new();
+    earlier(&live, OLD, "aliases: hourly\n");
+    put(
+        &live,
+        "index.md",
+        &format!("# Index\n\n- [[{}]]: hourly\n", &OLD[..OLD.len() - 3]),
+    );
+    let before = receipts(&live);
+    // The path may leave out its .md.
+    let saved = mesa(&live, &save(&OLD[..OLD.len() - 3]), &[]);
+    let new = saved["path"].as_str().unwrap();
+    assert_eq!(saved["changed"], true);
+    assert_eq!(receipts(&live), before + 1);
+
+    // Each links the other, and the old one keeps the rest of its note.
+    let old = get(&live, OLD);
+    let link = |path: &str| format!("[[{}]]", path.strip_suffix(".md").unwrap());
+    assert!(
+        old.contains(&format!("superseded_by: \"{}\"", link(new))),
+        "{old}"
+    );
+    assert!(old.contains("aliases: hourly\n") && old.ends_with("The harbour feed reads hourly.\n"));
+    let text = get(&live, new);
+    assert!(
+        text.contains("supersedes:") && text.contains(&link(OLD)),
+        "{text}"
+    );
+
+    // The same save again, with the flag or without it, changes nothing.
+    let kept = all(&live);
+    let whole = save(OLD);
+    for again in [&whole[..], &whole[..whole.len() - 2]] {
+        assert_eq!(mesa(&live, again, &[])["changed"], false);
+        assert_eq!(all(&live), kept);
+    }
+
+    // An overview has the new one alone, in its lists and its index lines.
+    let context = mesa(&live, &["vault", "context", "lantern-cove"], &[]);
+    let listed = context["decisions"].as_array().unwrap();
+    assert_eq!((listed.len(), &listed[0]["path"]), (1, &json!(new)));
+    for args in [
+        &["vault", "context", "lantern-cove"][..],
+        &["vault", "context", "--general"],
+    ] {
+        let context = mesa(&live, args, &[]).to_string();
+        assert!(
+            context.contains(new) && !context.contains("feed-hourly"),
+            "{context}"
+        );
+    }
+
+    // A read of the old one names the new one.
+    let read = mesa(&live, &["vault", "read", OLD], &[]);
+    assert_eq!(read["supersededBy"], new);
+    let (_, said, _) = live.run(&["vault", "read", OLD], "", &[]);
+    assert!(said.contains(&format!("superseded by {new}")), "{said}");
+
+    let found = mesa(&live, &["vault", "search", "harbour", "feed"], &[]);
+    assert_eq!(paths(&found), [new]);
+    let found = mesa(&live, &["vault", "search", "harbour", "feed", "--all"], &[]);
+    assert!(paths(&found).contains(&OLD), "{found}");
+
+    // Once the new one is gone, the old one is what is known again.
+    std::fs::remove_file(at(&live, new)).unwrap();
+    let found = mesa(&live, &["vault", "search", "harbour", "feed"], &[]);
+    assert_eq!(paths(&found), [OLD]);
+}
+
+#[test]
+fn a_save_that_stopped_before_the_old_note_is_finished_by_the_same_save() {
+    let live = Live::new();
+    earlier(&live, OLD, "");
+    let before = get(&live, OLD);
+    mesa(&live, &save(OLD), &[]);
+    put(&live, OLD, &before);
+    assert_eq!(mesa(&live, &save(OLD), &[])["changed"], true);
+    assert!(get(&live, OLD).contains("superseded_by"));
+}
+
+#[test]
+fn what_cannot_be_replaced_is_refused_and_nothing_is_written() {
+    let live = Live::new();
+    earlier(&live, "wiki/decisions/locked.md", "locked: true\n");
+    put(
+        &live,
+        "wiki/decisions/hers.md",
+        "---\ntype: decision\n---\nHers.\n",
+    );
+    put(
+        &live,
+        "wiki/notes/tides.md",
+        "---\nsource: mesa\ntype: note\n---\nA note.\n",
+    );
+    earlier(&live, OLD, "");
+    earlier(&live, "wiki/decisions/first.md", "");
+    // One that is replaced already, and the decision that replaced it.
+    let new = mesa(&live, &save(OLD), &[])["path"].clone();
+    let new = new.as_str().unwrap();
+    let kept = all(&live);
+    let other = |older| {
+        let mut args = save(older);
+        args[6] = "Tide feed weekly";
+        args
+    };
+    for (args, code, why) in [
+        (
+            other("wiki/decisions/none.md"),
+            "not_found",
+            "no decision at",
+        ),
+        (other("../out.md"), "usage", "outside the vault"),
+        (other("wiki/notes/tides.md"), "usage", "not a decision"),
+        (save(new), "usage", "this same decision"),
+        (other("wiki/decisions/locked.md"), "locked", "is locked"),
+        (
+            other("wiki/decisions/hers.md"),
+            "locked",
+            "not a note Mesa wrote",
+        ),
+        (other(OLD), "usage", "already replaced it"),
+    ] {
+        let (said, message) = refused(&live, &args, &[]);
+        assert_eq!(said, code, "{message}");
+        assert!(message.contains(why), "{message}");
+        assert_eq!(all(&live), kept, "{why}");
+    }
+    // Two decisions never replace each other.
+    let last = mesa(&live, &other(new), &[])["path"].clone();
+    let kept = all(&live);
+    let (_, message) = refused(&live, &save(last.as_str().unwrap()), &[]);
+    assert!(message.contains("itself"), "{message}");
+    assert_eq!(all(&live), kept);
+}
+
+/// A claude whose headless run answers with `answer.json`.
+const CLAUDE: &str = r#"case "$1" in
+  --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
+  agents) echo '[]'; exit 0 ;;
+  --help) echo '(choices: "acceptEdits", "auto", "manual")'; exit 0 ;;
+  -p) cat > /dev/null; cat "$HOME/answer.json"; exit 0 ;;
+esac
+exec cat
+"#;
+
+/// What a capture of a session that talked saves when its run returns `items`.
+fn capture(live: &Live, items: Value) -> Value {
+    live.tool("claude", CLAUDE);
+    let conversation = "c0ffee00-0000-4000-8000-000000000001";
+    live.session("a1b2c3d4", json!({"agentSessionId": conversation}));
+    let said = json!({"type": "user", "timestamp": "2026-01-01T10:00:00.000Z",
+        "message": {"role": "user", "content": "Read the feed daily from now on."}});
+    let file = format!(".claude/projects/cove/{conversation}.jsonl");
+    live.write(&file, &format!("{said}\n"));
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "result": items.to_string(), "session_id": "s", "total_cost_usd": 0.01, "duration_ms": 5});
+    live.write("answer.json", &result.to_string());
+    let done = mesa(live, &["vault", "capture", "a1b2c3d4"], &[]);
+    assert_eq!(done["ok"], true, "{done}");
+    done
+}
+
+fn item(title: &str, older: &str) -> Value {
+    json!({"kind": "decision", "title": title, "decision": "The harbour feed reads daily.",
+        "rationale": "The tables change once a day.", "supersedes": older})
+}
+
+#[test]
+fn a_capture_replaces_a_decision_another_session_saved() {
+    let live = Live::new();
+    earlier(&live, OLD, "session: b2c3d4e5\n");
+    // The same title as the old one: still a note of its own.
+    let done = capture(&live, json!([item("Tide feed hourly", OLD)]));
+    let new = done["notes"][0].as_str().unwrap();
+    assert_ne!(new, OLD);
+    assert_eq!(
+        mesa(&live, &["vault", "read", OLD], &[])["supersededBy"],
+        new
+    );
+    assert!(get(&live, OLD).contains("reads hourly"));
+}
+
+#[test]
+fn a_capture_keeps_its_decision_when_the_replacing_is_refused() {
+    let live = Live::new();
+    earlier(&live, OLD, "locked: true\n");
+    let before = get(&live, OLD);
+    let done = capture(&live, json!([item("Tide feed daily", OLD)]));
+    let new = done["notes"][0].as_str().unwrap();
+    assert!(!get(&live, new).contains("supersedes"));
+    assert_eq!(get(&live, OLD), before);
+    let listed = mesa(&live, &["receipts", "--kind", "capture"], &[]);
+    let receipt = get(&live, listed[0]["path"].as_str().unwrap());
+    assert!(
+        receipt.contains("refused") && receipt.contains("is locked"),
+        "{receipt}"
+    );
+}

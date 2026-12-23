@@ -1,5 +1,5 @@
 import type { VaultLink, VaultRead } from '@mesa/core';
-import { ExternalLink, EyeOff } from 'lucide-react';
+import { ExternalLink, EyeOff, History } from 'lucide-react';
 import { Muted } from '@/components/Muted';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -123,6 +123,25 @@ function Backlinks(props: { paths: readonly string[]; onSelect: Select }) {
   );
 }
 
+/** Says that a newer decision replaced this one, and selects it. */
+function Superseded({ by, onSelect }: { by: string; onSelect: Select }) {
+  return (
+    <Alert role="status" data-testid="vault-superseded">
+      <History aria-hidden />
+      <AlertTitle>A newer decision replaced this one</AlertTitle>
+      <AlertDescription>
+        <button
+          type="button"
+          className="break-all text-left font-mono text-xs text-primary underline underline-offset-2 hover:text-primary/80"
+          onClick={() => onSelect(by)}
+        >
+          {by}
+        </button>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 function Preview({ read, onSelect }: { read: VaultRead; onSelect: Select }) {
   if (read.preview === 'markdown') {
     return (
@@ -197,6 +216,7 @@ export function VaultReader(props: { path: string; looks: number; onSelect: Sele
   if (!read) return <Muted>Reading {path}...</Muted>;
   return (
     <div data-testid="vault-reader" className="min-w-0 space-y-4">
+      {read.supersededBy && <Superseded by={read.supersededBy} onSelect={onSelect} />}
       <Preview read={read} onSelect={onSelect} />
       <Backlinks paths={read.backlinks} onSelect={onSelect} />
     </div>
