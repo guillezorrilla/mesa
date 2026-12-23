@@ -55,12 +55,12 @@ jobs:
 
   rust:
     runs-on: ubuntu-latest
-    # Twice the usual: a test that hangs fails here, not after GitHub's 6 hours.
-    timeout-minutes: 15
+    # Well over the usual: a test that hangs fails here, not after GitHub's 6 hours.
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        stage: [rust-lint, rust-test]
+        stage: [rust-lint, rust-test 1/4, rust-test 2/4, rust-test 3/4, rust-test 4/4]
     env:
       # No debugger here, and a build without debug info is quicker.
       CARGO_PROFILE_DEV_DEBUG: 0
@@ -75,9 +75,9 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: rust
-          key: ${{ matrix.stage }}
+          key: ${{ matrix.stage == 'rust-lint' && 'rust-lint' || 'rust-test' }}
       # The app cases expect no gcloud, which the runner's image has in /usr/bin.
-      - if: matrix.stage == 'rust-test'
+      - if: matrix.stage != 'rust-lint'
         run: |
           sudo apt-get install -y --no-install-recommends tmux zsh tzdata
           sudo rm -f /usr/bin/gcloud
