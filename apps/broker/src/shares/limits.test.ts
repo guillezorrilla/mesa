@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { get, post, sealed, sharesBroker, vendor } from '../broker-harness.js';
-import type { D1 } from '../installs/d1.js';
+import type { D1 } from '../d1.js';
 import type { Limit } from '../limit.js';
 import { d1Shares } from './d1.js';
 import {

@@ -1,7 +1,7 @@
 // The broker tests' set-up: a fake vendor, D1 over SQLite, and a broker that keeps shares.
 import { vi } from 'vitest';
 import { type Env, handle, type Upstream } from './broker.js';
-import type { D1 } from './installs/d1.js';
+import type { D1 } from './d1.js';
 import type { Limit } from './limit.js';
 import { d1Shares } from './shares/d1.js';
 import type { SharesDeps } from './shares/shares.js';

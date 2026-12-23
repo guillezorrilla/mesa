@@ -1,5 +1,5 @@
 // The share store in D1 (ADR-0041); its tables are migrations-shares/0001_shares.sql.
-import type { D1 } from '../installs/d1.js';
+import type { D1 } from '../d1.js';
 import { nextDay, nextSweep, type ShareLimits } from './limits.js';
 import type { Refused, ShareStore } from './shares.js';
 

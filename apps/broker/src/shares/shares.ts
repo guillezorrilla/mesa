@@ -3,6 +3,7 @@
 import type { Env } from '../broker.js';
 import { callerKey, type Limit, networkOf } from '../limit.js';
 import { bearer, json } from '../respond.js';
+import { letViewerRead } from '../site.js';
 import { hmac, randomToken, sha256 } from '../tokens.js';
 import { DEFAULT_DAYS, expiry, MAX_DAYS, SHARE_MIN_BYTES, type ShareLimits } from './limits.js';
 
@@ -37,17 +38,6 @@ export type ShareStore = {
 /** What the routes need on a broker that keeps shares. */
 export type SharesDeps = { store: ShareStore; uploads: Limit; views: Limit; now: () => Date };
 
-export const SITE = 'https://mesaai.dev';
-/** The addresses of the site whose page reads shares: `SITES` in rust/mesa-core's link.rs. */
-const VIEWER_ORIGINS = [SITE, 'https://mesa-hq.pages.dev'];
-
-/** Lets the page that asked read `answer`, when it is Mesa's, or the one SHARE_VIEWER_ORIGIN names. */
-export function letViewerRead(answer: Response, request: Request, env: Env) {
-  const viewers = env.SHARE_VIEWER_ORIGIN ? [env.SHARE_VIEWER_ORIGIN] : VIEWER_ORIGINS;
-  const viewer = viewers.find((origin) => origin === request.headers.get('origin'));
-  if (viewer) answer.headers.set('access-control-allow-origin', viewer);
-  answer.headers.set('vary', 'origin');
-}
 const ID = /^[\w-]{22}$/;
 
 /** The request's bytes, or undefined past `max`, which stops reading there. */

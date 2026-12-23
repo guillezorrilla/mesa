@@ -1,7 +1,8 @@
 // The Worker entrypoint: the only place that picks the real fetch and rate limiter (ADR-0008).
 
 import { type Env, handle } from './broker.js';
-import { type D1, d1Installs } from './installs/d1.js';
+import type { D1 } from './d1.js';
+import { d1Installs } from './installs/d1.js';
 import { unlimited } from './limit.js';
 import { apnsPusher } from './pairing/apns.js';
 import { Pairing as PairingObject, type PairingObjectState } from './pairing/pairing.js';

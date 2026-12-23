@@ -1,11 +1,6 @@
 // The install count's D1 store (ADR-0026); its tables are migrations/0001_installs.sql.
+import type { D1 } from '../d1.js';
 import type { InstallStore } from './installs.js';
-
-/** The part of D1's API the store uses, so the broker needs no Cloudflare types. */
-export type D1 = {
-  prepare: (sql: string) => { bind: (...values: unknown[]) => unknown };
-  batch: (statements: unknown[]) => Promise<{ results?: Record<string, unknown>[] }[]>;
-};
 
 /** The store over the Worker's D1 binding; each call is one batch, which D1 runs as a transaction. */
 export const d1Installs = (db: D1): InstallStore => ({

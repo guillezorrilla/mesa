@@ -7,7 +7,8 @@ import { PROVIDERS, type Provider } from './oauth/providers.js';
 import { type PairingsDeps, pairingsRoute } from './pairing/pairings.js';
 import { json } from './respond.js';
 import { shareLimits } from './shares/limits.js';
-import { letViewerRead, type SharesDeps, SITE, sharesRoute } from './shares/shares.js';
+import { type SharesDeps, sharesRoute } from './shares/shares.js';
+import { letViewerRead, SITE } from './site.js';
 
 /** The Worker's secrets and variables. */
 export type Env = Record<string, string | undefined>;
