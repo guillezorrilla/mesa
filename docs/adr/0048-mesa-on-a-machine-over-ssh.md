@@ -1,0 +1,33 @@
+# ADR-0048: Mesa runs whole on a Linux machine, and the Mac app drives it over SSH
+
+Status: accepted, amends ADR-0030 for a machine
+Date: 2026-12-23
+
+## Context
+
+The owner wants sessions that go on day and night, whatever the Mac does. The app already sends every command to one `mesa serve` over stdio (ADR-0030, ADR-0032), and sessions live in tmux (ADR-0001). So a machine that runs all of Mesa needs only a way for the app to reach it. Two other ways, from orca's documents (`remote-servers.mdx` and `ssh.mdx`, named in #1322), are a server on an open port with a pairing link, and a managed server the app installs. The spike `docs/spikes/mesa-on-a-vm.md` (#1322) tried the first idea in a container and on a real cloud VM.
+
+## Decision
+
+- **The whole of Mesa runs on the machine**: the CLI, the profile, the vault, tmux, the agents and their sign-ins, bots, the scheduler and the phone listener. The Mac app is a client. Nothing is split between the two.
+- **SSH is the app's only way in.** The phone goes through the broker, as it does with a Mac. No port is opened and Mesa adds no server of its own. The machine is named by an alias in the person's SSH config, which Mesa never edits. Mesa holds no address and no key.
+- **Only `mesa serve` crosses SSH for commands**, with every call as JSON on its stdin. A call is never put on an SSH command line: SSH joins the words and the machine's shell reads them again, so text of a goal ran as a command in the spike. The terminal crosses as `ssh -tt` with each word quoted.
+- **A call meant for a machine never runs on the Mac**, also when the machine cannot be reached. It fails and says so. The rule of ADR-0030 that starts the CLI once per call when a server never answered does not hold for a machine: each such call would open its own SSH connection.
+- **Agents sign in on the machine**, by the person. No login or token is copied from the Mac.
+- **A Mac with a company's Managed config may use a machine** (owner, 2026-12-23). Its rules do not apply there, and that is never silent: the app and the CLI say it when a machine is added and in its status. Rules for Linux are not built in this version.
+
+How secrets are kept on Linux, the systemd units, the retry rule, events over SSH, the setting in a release app and the vault's copy on the Mac are proposed in the spike and decided in the issues that build them.
+
+## Consequences
+
+- Work goes on with the Mac asleep: a 10 minute session finished on the VM, and the row in the app was right 7 s after the wake.
+- Everything on the Keychain or launchd needs a second implementation for Linux, and Mesa needs Linux builds.
+- A person who can sign in to the machine as its user has everything on it: the vault, the agents' sign-ins and Mesa's secrets.
+- What the app shows can be old when the network is away, so it has to say when it is not connected.
+- Company rules, the Company sign-in and the company's copy of the Audit log do not cover work on a machine.
+- Twice the app's page stopped answering, with its window hidden, after the machine had been away. The cause is open, and the issue that builds the connection has to find it.
+- The app must stop saying "this Mac" about a machine, and features that open something on the Mac (an editor, Finder, a browser on a local port) need their own answer.
+
+## Evidence
+
+`docs/spikes/mesa-on-a-vm.md`. On the VM a `sessions` call took 206 ms over a kept connection and 1.46 s with a connection per call, and typing came back in 68 ms (medians). Two sessions working and a third agent open took 891 MB, the whole VM included. With a stand-in that keeps secrets in files and systemd units written by hand, neither of which Mesa has yet, the phone paired with the VM through the broker, and after a restart its sessions, the scheduler and the phone listener came back with nobody signed in.
