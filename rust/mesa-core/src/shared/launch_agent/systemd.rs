@@ -194,7 +194,10 @@ pub(super) fn install(agent: &Agent, me: &[String], env: &Env) -> Result<Status,
     installed().map_err(|detail| {
         let _ = systemctl(&["disable", "--now", &agent.unit()]);
         remove(agent);
-        Threw::internal(format!("cannot install {}: {detail}", agent.what))
+        // With lingering off and nobody signed in there is no systemd of the person's to ask.
+        let why = unattended().map(|why| format!(" ({why})"));
+        let why = why.unwrap_or_default();
+        Threw::internal(format!("cannot install {}: {detail}{why}", agent.what))
     })?;
     status(agent)
 }

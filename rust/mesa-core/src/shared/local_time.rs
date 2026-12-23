@@ -120,9 +120,15 @@ pub fn zone_name() -> Option<String> {
     let name = match std::env::var("TZ") {
         Ok(tz) => tz.strip_prefix(':').unwrap_or(&tz).to_owned(),
         Err(std::env::VarError::NotPresent) => {
-            let target = std::fs::read_link("/etc/localtime").ok()?;
-            let target = target.to_str()?;
-            target.get(target.rfind("zoneinfo/")? + 9..)?.to_owned()
+            match std::fs::read_link("/etc/localtime") {
+                // As `offset_in` reads it.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => "UTC".to_owned(),
+                target => {
+                    let target = target.ok()?;
+                    let target = target.to_str()?;
+                    target.get(target.rfind("zoneinfo/")? + 9..)?.to_owned()
+                }
+            }
         }
         Err(_) => return None,
     };
@@ -236,17 +242,25 @@ const RENAMED: [&str; 71] = [
 
 /// The zone's offset from UTC, in seconds, at `t` seconds since 1970.
 fn offset_secs(t: i64) -> Option<i64> {
-    let file = match std::env::var("TZ") {
-        Err(std::env::VarError::NotPresent) => PathBuf::from("/etc/localtime"),
-        Err(_) => return None,
-        Ok(tz) => zone_file(tz.strip_prefix(':').unwrap_or(&tz))?,
-    };
+    match std::env::var("TZ") {
+        Err(std::env::VarError::NotPresent) => offset_in("/etc/localtime".into(), Some(0), t),
+        Err(_) => None,
+        Ok(tz) => offset_in(zone_file(tz.strip_prefix(':').unwrap_or(&tz))?, None, t),
+    }
+}
+
+/// `offset_secs` by zone file `file`, and `missing` when there is none: a small Linux machine has no
+/// /etc/localtime, which means UTC to every program on it.
+fn offset_in(file: PathBuf, missing: Option<i64>, t: i64) -> Option<i64> {
     ZONE.with_borrow_mut(|kept| {
         let fresh = kept
             .as_ref()
             .is_some_and(|(name, read, _)| *name == file && read.elapsed() < ZONE_KEPT);
         if !fresh {
-            let data = std::fs::read(&file).ok()?;
+            let data = match std::fs::read(&file) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return missing,
+                data => data.ok()?,
+            };
             *kept = Some((file, Instant::now(), data));
         }
         tzif(&kept.as_ref()?.2, t)
@@ -338,6 +352,12 @@ fn tzif(data: &[u8], t: i64) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_local_zone_file_is_utc() {
+        assert_eq!(offset_in("/no/such/file".into(), Some(0), 1), Some(0));
+        assert_eq!(offset_in("/no/such/file".into(), None, 1), None);
+    }
 
     #[test]
     fn reads_the_zone_files() {

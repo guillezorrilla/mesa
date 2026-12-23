@@ -171,7 +171,7 @@ The unix socket the Command server also answers on while it serves, `~/.mesa/<pr
 
 ## Machine
 
-A Linux computer that runs all of Mesa, with its own profile, vault, tmux server and agent sign-ins, and that the Mac app drives over SSH (ADR-0048). It is named by an alias in the person's SSH config, and Mesa holds neither its address nor a key. Commands go to its `mesa serve`, and a terminal through `ssh -tt`. A Managed config on the Mac does not apply on it. Decided and not built yet: `docs/spikes/mesa-on-a-vm.md` has what was measured. In other entries "this machine" and "the machine" are the computer Mesa itself runs on, and a process called the Mac's, such as the Phone listener, runs on the machine when Mesa does.
+A Linux computer that runs all of Mesa, with its own profile, vault, tmux server and agent sign-ins, and that the Mac app drives over SSH (ADR-0048). It is named by an alias in the person's SSH config, and Mesa holds neither its address nor a key. Commands go to its `mesa serve`, and a terminal through `ssh -tt`. A Managed config on the Mac does not apply on it. The `mesa` for Linux keeps secrets in `~/.mesa/secrets/` where a Mac has the Keychain, and its services are systemd units where a Mac has LaunchAgents, so what other entries say of the Keychain and LaunchAgents holds for these on a machine (ADR-0049). The app does not reach a machine yet: `docs/spikes/mesa-on-a-vm.md` has what was measured. In other entries "this machine" and "the machine" are the computer Mesa itself runs on, and a process called the Mac's, such as the Phone listener, runs on the machine when Mesa does.
 Not: the Mac the app runs on, a worktree, a Phone, a Share.
 
 ## Command card
@@ -1015,7 +1015,7 @@ Not: workflow, task, webhook, project config.
 
 ## Release
 
-A published Mesa version, `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (a prerelease on the beta channel), with one version for the app, the CLI and core (`pnpm release:version`, checked by `pnpm check:version`). Its GitHub Release holds the signed, notarised DMG (`Mesa_X.Y.Z_universal.dmg`, and `Mesa_universal.dmg` under a name that never changes), the update archive (`Mesa.app.tar.gz` and its `.sig`), `latest.json` (the updater's feed; a beta also replaces the one on the prerelease `beta`), and `SHA256SUMS`. The app carries the CLI as the bundled mesa, `Contents/MacOS/mesa`: the Rust binary (ADR-0035), whose skill library unpacks to `~/.mesa/.skills/`. `docs/release.md`, ADR-0017.
+A published Mesa version, `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (a prerelease on the beta channel), with one version for the app, the CLI and core (`pnpm release:version`, checked by `pnpm check:version`). Its GitHub Release holds the signed, notarised DMG (`Mesa_X.Y.Z_universal.dmg`, and `Mesa_universal.dmg` under a name that never changes), the update archive (`Mesa.app.tar.gz` and its `.sig`), `mesa` for Linux (`Mesa_X.Y.Z_linux_x86_64.gz` and `_aarch64.gz`, each with its `.sig`) and the `install.sh` that installs it (ADR-0049), `latest.json` (the updater's feed; a beta also replaces the one on the prerelease `beta`), and `SHA256SUMS`. The app carries the CLI as the bundled mesa, `Contents/MacOS/mesa`: the Rust binary (ADR-0035), whose skill library unpacks to `~/.mesa/.skills/`. `docs/release.md`, ADR-0017.
 Not: build, deploy, sidecar (the bundled mesa is one).
 
 ## Release note

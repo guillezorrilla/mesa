@@ -1,6 +1,6 @@
 # ADR-0017: CI on GitHub Actions, one version, and signed releases with the CLI inside the app
 
-Status: accepted
+Status: accepted, amended (below) and 2026-12-23 (mesa for Linux, ADR-0049)
 Date: 2026-10-02
 
 ## Context

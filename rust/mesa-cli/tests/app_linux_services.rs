@@ -89,6 +89,11 @@ fn one_that_does_not_start_leaves_nothing() {
         why.contains("cannot install scheduler: Failed to connect to bus"),
         "{why}"
     );
+    assert!(!why.contains("enable-linger"), "{why}");
+    live.write("linger", "no\n");
+    let said = install(&live);
+    assert!(message(&said).contains(OFF), "{said}");
+    live.write("linger", "yes\n");
     assert_eq!(units(&live, FILES), [""; 0]);
     std::fs::remove_file(live.home.join("no-systemd")).unwrap();
     assert_eq!(install(&live)["data"]["loaded"], true);
