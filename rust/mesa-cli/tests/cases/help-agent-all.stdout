@@ -3002,6 +3002,53 @@ Type a prompt into a session's agent, then Enter, once the guardrail allows it; 
 
 Example: `mesa send a1b2c3d4 "run the tests, then summarise the failures"`
 
+## machines
+
+### `mesa machines`
+
+List the machines this Mac knows: Mesa on another computer, reached over SSH. mesa --machine <name> <command> runs a command on one
+
+Example: `mesa machines --json`
+
+### `mesa machines list`
+
+List the machines this Mac knows
+
+Example: `mesa machines list --json`
+
+### `mesa machines add <alias> [--name <string>] [--machine-profile <string>]`
+
+Add a machine by its name in your SSH config; Mesa never changes that file and keeps no address and no key
+
+- `--name <string>`: What Mesa calls it (default: the alias)
+- `--machine-profile <string>`: The profile on the machine (default: default)
+
+Example: `mesa machines add tide-pool --machine-profile work`
+
+### `mesa machines test <name>`
+
+Try a machine and say which step fails: SSH, a host not known yet, Mesa not there, or another version
+
+Example: `mesa machines test tide-pool --json`
+
+### `mesa machines remove <name>`
+
+Take a machine off this Mac's list; what is on it stays there
+
+Example: `mesa machines remove tide-pool`
+
+### `mesa machines hosts`
+
+List the names in your SSH config a machine can be added by
+
+Example: `mesa machines hosts --json`
+
+### `mesa machines terminal <name> [words...]`
+
+Run a command in a terminal on a machine (the app runs a session's attach argv through it)
+
+Example: `mesa machines terminal tide-pool -- tmux ls`
+
 ## serve
 
 ### `mesa serve`
@@ -3975,7 +4022,7 @@ Example: `mesa update channel beta`
 
 ### `mesa update install`
 
-Open Mesa.app (starting it if closed) to download, verify and offer the newer Mesa; Install there
+Install the newer Mesa: on a Mac in Mesa.app, which opens to offer it; on Linux here, checked first
 
 Example: `mesa update install`
 

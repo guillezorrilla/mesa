@@ -51,6 +51,8 @@ pub const ACTIONS: &[&str] = &[
     "project.moved_in",
     "project.moved_out",
     "records.included",
+    "machine.added",
+    "machine.removed",
     "signin.in",
     "signin.out",
     "signin.refused",

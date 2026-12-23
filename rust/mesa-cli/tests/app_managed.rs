@@ -208,7 +208,7 @@ fn doctor_says_what_is_wrong_with_it() {
 }
 
 /// What still answers, or runs and waits, while the file is broken.
-const ANSWERS: [&str; 31] = [
+const ANSWERS: [&str; 34] = [
     "about",
     "about licenses",
     "help",
@@ -240,6 +240,10 @@ const ANSWERS: [&str; 31] = [
     "statusline",
     "audit status",
     "sign-out",
+    // A machine added before still opens; adding and removing one are refused.
+    "machines",
+    "machines list",
+    "machines test",
 ];
 
 /// The words of an example's `mesa` command, quotes read as a shell does.

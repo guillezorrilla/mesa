@@ -16,7 +16,10 @@ pub(super) fn check(call: &Call) -> (Value, bool) {
         return (row(true, "absent", managed::NOT_READ), false);
     }
     match managed::current() {
-        Err(broken) => (row(false, "invalid", &broken.message), true),
+        Err(broken) => {
+            let all = [vec![broken.message.clone()], machines()].concat();
+            (row(false, "invalid", &all.join("; ")), true)
+        }
         Ok(None) if managed::user_channel() => {
             let hint = "delivered to the user channel; deliver it to the device channel";
             (row(false, "absent", hint), true)
@@ -100,5 +103,15 @@ fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
     }
     said.extend(crate::signin::warnings(managed));
     said.extend(crate::audit::sending::status::warnings(call, managed));
+    said.extend(machines());
     said
+}
+
+/// The machines the rules do not reach (ADR-0048).
+fn machines() -> Vec<String> {
+    crate::machines::list()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| crate::machines::not_applied(&m.name))
+        .collect()
 }
