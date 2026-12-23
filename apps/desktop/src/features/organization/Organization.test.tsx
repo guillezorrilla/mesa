@@ -15,6 +15,7 @@ import {
   PROJECTS,
   renderWithMesa,
 } from '@/lib/testing';
+import { namesSessions } from './company';
 import { ManagedBar } from './ManagedBar';
 
 const own = () => appearanceConfig({})().data as Config;
@@ -110,6 +111,26 @@ test('a flag the company turned off reads Off with a named lock, and opens its p
   expect(words()).toContain('4 settings.');
   expect(words()).toContain('robin@larkfield.example');
   expect(byTestId('audit-state')[0]?.textContent).toBe('Sent 12m ago');
+});
+
+test('naming sessions is locked by its own rule, and by one that leaves nobody to ask', async () => {
+  const config = managed();
+  const larkfield = { org: { name: 'Larkfield' } };
+  const rules: Partial<Config>[] = [
+    { managed: ['sessions.autoName'], sessions: { ...config.sessions, autoName: false } },
+    { managed: ['headless.enabled'], managedOnly: { ...larkfield, headless: { enabled: false } } },
+    { managed: ['agents.allowed'], managedOnly: { ...larkfield, agents: { allowed: ['codex'] } } },
+  ] as Partial<Config>[];
+  for (const rule of rules) {
+    const ruled = { ...config, ...rule } as Config;
+    expect(namesSessions(ruled)).toBe(false);
+    await settings('sessions', ruled);
+    const row = [...document.querySelectorAll('#sessions-auto-name')]
+      .at(-1)
+      ?.closest('[data-setting-row]');
+    expect(row?.querySelector('[data-testid="set-by"]')?.textContent).toBe('OffSet by Larkfield');
+  }
+  expect(namesSessions(own())).toBe(true);
 });
 
 test('a record that is not sent says what waits, why, and that nobody has to act', async () => {

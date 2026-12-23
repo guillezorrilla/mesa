@@ -24,7 +24,8 @@
     "keepAwake": "off",
     "coordinatorAllows": false,
     "continueAfterLimit": false,
-    "botView": "structured"
+    "botView": "structured",
+    "autoName": true
   },
   "usage": {
     "dailyAlertUsd": 0,

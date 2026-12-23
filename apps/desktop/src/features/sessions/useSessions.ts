@@ -1,6 +1,6 @@
 import type { TreeRow } from '@mesa/core';
 import { wantsName } from '@mesa/core/browser';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { answerWithin } from '@/lib/answerWithin';
 import { oneAtATime } from '@/lib/oneAtATime';
 import { useCall, useNewFailureAlert } from '@/lib/useCommand';
@@ -17,14 +17,19 @@ export const LOOK_LIMIT_MS = 30_000;
  * actions, without overlapping requests, each given up after LOOK_LIMIT_MS. A row the Board is
  * unsure of is placed by the chosen model beside the look, never inside it; the next look shows the reply, so a screen that keeps
  * changing costs at most one ask per look. A session no one has named is named (mesa rename --auto) when it wants one (wantsName): once from its
- * item's title, else once per turn, between turns, until it has one.
+ * item's title, else once per turn, between turns, until it has one,
+ * while `names` (`namesSessions`).
  */
-export function useSessions() {
+export function useSessions(names = false) {
   const call = useCall();
   const alertNew = useNewFailureAlert('board');
   const [data, setData] = useState<TreeRow[]>();
   // The first look has answered, rows or a failure.
   const [loaded, setLoaded] = useState(false);
+  const naming = useRef(names);
+  useEffect(() => {
+    naming.current = names;
+  }, [names]);
   const look = useMemo(() => {
     // Quietly: a model that fails leaves the rules' state, and the row says why.
     const place = oneAtATime(async () => {
@@ -40,7 +45,8 @@ export function useSessions() {
       setData(rows);
       if (rows.some((row) => row.managed && row.supervision.pending)) void place();
       // Quietly: core asks each once (nameAsk), and no name yet is tried at the next ask.
-      for (const row of rows) if (wantsName(row)) void call('sessions.autoName', { id: row.id });
+      if (naming.current)
+        for (const row of rows) if (wantsName(row)) void call('sessions.autoName', { id: row.id });
     });
   }, [call, alertNew]);
   useSessionEvents(look);

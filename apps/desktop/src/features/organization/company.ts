@@ -25,6 +25,12 @@ const at = (tree: unknown, path: string) =>
     .split('.')
     .reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], tree);
 
+/** Whether the company's rules stop Mesa from asking Claude Code for a session's name. */
+export function noNaming(company: Company | undefined) {
+  const agents = company?.value('agents.allowed') as readonly string[] | undefined;
+  return company?.value('headless.enabled') === false || agents?.includes('claude') === false;
+}
+
 /** The company, when it has a Managed config on this Mac. */
 export function companyOf(config: Decided | undefined): Company | undefined {
   const { managed, managedOnly } = config ?? {};
@@ -47,3 +53,7 @@ export function companyOf(config: Decided | undefined): Company | undefined {
     value: (path) => at(managedOnly, path) ?? at(config, path),
   };
 }
+
+/** Whether Mesa names a session no one has named: neither the person nor the company turned it off. */
+export const namesSessions = (config: Config | undefined) =>
+  config?.sessions?.autoName === true && !noNaming(companyOf(config));

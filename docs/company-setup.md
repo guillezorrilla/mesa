@@ -52,7 +52,7 @@ A library with signed approvals cannot move, as Bitbucket has no rules for them.
 
 Mesa saves `Mesa for <company>.mobileconfig` in Downloads, readable by you alone, after it read the file back with the code that reads it on each Mac.
 
-- With company-only sharing it holds **the key that opens your company's shares**, and with your own Google client that client's secret. Every Mac that gets the file can read them. Delete your copy after you upload it.
+- With company-only sharing this file holds **the password to everything your people share**: the key that opens your company's shares. With your own Google client it also holds the password Mesa uses for your Google sign-in. Whoever has the file can read them, and so can every Mac that gets it. Send it privately, only to the person who looks after your Macs, and delete your copy after it is uploaded.
 - The key is made once and stays in your login Keychain, so a new file opens the old shares too. On another Mac, or after a lost Keychain, put it back with `mesa company key`; it is `sharing.companyKeys` in the file you uploaded. Mesa does not make a new one by itself, as older shares would stop opening.
 - After a change, save the file again and replace the old one in your device management. It has the same identifier.
 - A team can have a file of its own, with the same key: `mesa company team design`. Give each Mac one of the files, not both.

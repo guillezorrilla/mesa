@@ -235,7 +235,7 @@ A key that `config.yaml` also has keeps its name, place and form there, checked 
 | Agents | `defaultAgent`; `agents.claude.skipPermissions`; `agents.codex.approvalPolicy`, `.sandbox`, `.bypass`; `agents.antigravity.skipPermissions`, `.mode`, `.sandbox`; `run.permissionMode`, `run.allowedTools` |
 | What leaves | `sharing.enabled`, `sharing.store`, `sharing.bucket.*`; `update.channel`; `decisions.model`, `.threshold`, `.experimental`, `.cloudflareAccount`; `usage.polling.claude`, `.codex`; `usage.limits.antigravity`; `phone.push` |
 | Logs | `logs.gcp`, `logs.cloudTab`, `logs.mask`, `logs.prodAsk`, `logs.askModel`, `logs.fixProjects` |
-| Sessions | `sessions.log`, `.guidelines`, `.coordinatorAllows`, `.continueAfterLimit`, `.prEvents`, `.childReports`, `.sleepAfterMinutes`, `.workerSleepMinutes` |
+| Sessions | `sessions.log`, `.guidelines`, `.coordinatorAllows`, `.continueAfterLimit`, `.prEvents`, `.childReports`, `.sleepAfterMinutes`, `.workerSleepMinutes`, `.autoName` |
 | Spending | `usage.dailyAlertUsd`, `.weeklyAlertUsd`, `.monthlyAlertUsd`, `.limitWarnAt`, `usage.prices` |
 | Git | `git.commitMessageRecipe`, `git.pullRequestRecipe`; `worktrees.base`, `.fetch`, `.deleteBranch`, `.cleanupAfterDays` |
 | Knowledge | `skills`, `vaultCapture` |

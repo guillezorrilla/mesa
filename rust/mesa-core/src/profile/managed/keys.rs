@@ -55,6 +55,7 @@ const PROFILE: &[&str] = &[
     "sessions.childReports",
     "sessions.sleepAfterMinutes",
     "sessions.workerSleepMinutes",
+    "sessions.autoName",
     "git.commitMessageRecipe",
     "git.pullRequestRecipe",
     "worktrees.base",

@@ -69,6 +69,7 @@ export const CATEGORIES: {
     icon: SquareTerminal,
     sections: [
       ['defaults', 'Defaults'],
+      ['names', 'Names'],
       ['logs', 'Session logs'],
       ['status-line', 'Status line'],
       ['reviews', 'PR reviews'],

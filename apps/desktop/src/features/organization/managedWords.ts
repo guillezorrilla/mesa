@@ -23,6 +23,7 @@ const NAMES: Record<string, string> = {
   installs: 'Anonymous install count',
   'forges.enabled': 'Pull requests, through gh and twg',
   'headless.enabled': 'Agents Mesa starts by itself',
+  'sessions.autoName': 'Naming sessions automatically',
   'tools.install': 'Installing tools',
   'library.enabled': 'Shared skills',
   'library.invitation': 'Shared skills: library',

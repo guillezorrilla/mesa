@@ -224,6 +224,14 @@ fn services(config: &Value) -> Vec<Row<'static>> {
             &["headless.enabled", "agents.allowed"],
         ),
         row(
+            "Names for sessions",
+            unless("sessions.autoName", "Anthropic, through Claude Code")
+                .filter(|_| rules::on("headless.enabled").is_ok())
+                .filter(|_| crate::profile::managed::agents::starts("claude").is_ok())
+                .filter(|_| config["sessions"]["autoName"] != false),
+            &["sessions.autoName", "headless.enabled", "agents.allowed"],
+        ),
+        row(
             "Bots",
             unless("bots.enabled", provider),
             &["bots.enabled", "agents.allowed"],

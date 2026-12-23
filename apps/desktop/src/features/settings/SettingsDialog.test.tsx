@@ -109,6 +109,17 @@ test('Sessions picks Terminal or Chat for new sessions and for bots', async () =
   ]);
 });
 
+test('Sessions says where a first message goes for a name, and turns naming off', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  await render(bridge);
+  await click(nav('Sessions'));
+  const toggle = document.getElementById('sessions-auto-name');
+  expect(toggle?.getAttribute('aria-checked')).toBe('true');
+  expect(toggle?.closest('[data-setting-row]')?.textContent).toContain('to Anthropic');
+  await click(toggle ?? undefined);
+  expect(sets(calls)).toEqual([['sessions.autoName', 'false']]);
+});
+
 test('Coding Agents has Poll usage first for Claude Code and Codex, on by default, saved to usage.polling', async () => {
   const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
   await render(bridge);

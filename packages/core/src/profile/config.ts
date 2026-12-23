@@ -107,6 +107,8 @@ const ConfigShape = z.strictObject({
       continueAfterLimit: z.boolean().default(false),
       /** What a bot's Home and the sessions it starts open in, whatever `terminal.sessionView` says. */
       botView: z.enum(['structured', 'terminal']).default('structured'),
+      /** Name a session no one has named, by an ask of Claude Haiku over its first messages. */
+      autoName: z.boolean().default(true),
     })
     .prefault({}),
   usage: z

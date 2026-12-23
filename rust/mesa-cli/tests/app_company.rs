@@ -196,12 +196,12 @@ fn shares_get_a_key_that_stays_and_is_only_in_the_keychain_and_the_file() {
     picked(&live, &["sharing"]);
     assert!(!live.home.join(SHARE_KEY).exists());
     let made = json_of(&live, &["company", "file", "--json"]);
+    let held = made["secret"].as_str().unwrap();
     assert!(
-        made["secret"]
-            .as_str()
-            .unwrap()
-            .contains("Delete your copy")
+        held.starts_with("This file holds the password to everything your people share."),
+        "{held}"
     );
+    assert!(held.contains("Delete your copy"), "{held}");
     let key = live.read(SHARE_KEY);
     assert_eq!(key.len(), 44);
     let first = live.read(FILE);
@@ -793,7 +793,7 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
         said.contains("Mesa for Larkfield.mobileconfig\n\n1. Open Computers"),
         "{said}"
     );
-    assert!(!said.contains("holds a key"), "{said}");
+    assert!(!said.contains("password"), "{said}");
     json(&["company", "sent", "macs"]);
     let sent = json(&["company", "sent", "people"]);
     let all = [
@@ -809,7 +809,10 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
     let changed = set(&live, "sharing", json!({"sharing.audience": "company"}));
     assert_eq!(steps(&changed)[7..], ["to-do", "locked", "locked"]);
     let said = changed["messages"]["macs"].as_str().unwrap();
-    assert!(said.contains("The file holds a key"), "{said}");
+    assert!(
+        said.contains("This file holds the password to everything our people share."),
+        "{said}"
+    );
     let back = json(&["company", "later", "sharing"]);
     assert_eq!(back["parts"][1]["answers"]["sharing.audience"], "company");
     assert_eq!(steps(&back), all);

@@ -2951,6 +2951,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       coordinatorAllows: false,
       continueAfterLimit: false,
       botView: 'structured',
+      autoName: true,
     },
     sharing: { enabled: true, store: 'mesa' },
     usage: {

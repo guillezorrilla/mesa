@@ -127,7 +127,7 @@ function FileForMacs({ guide, setup, onTeam }: Props) {
           Not tested: {listed.format(untried)}. A mistake there shows only on your people's Macs.
         </Caution>
       )}
-      {setup.secret && <Caution icon={KeyRound}>{setup.secret} Send it privately.</Caution>}
+      {setup.secret && <Caution icon={KeyRound}>{setup.secret}</Caution>}
       {nobody && (
         <Caution>
           The record will not say who did what. To have names in it, add the work sign-in.

@@ -67,6 +67,7 @@ fn named(key: &str) -> Option<(&'static str, &'static str)> {
         "library.enabled" => ("The company library", "is"),
         "logs.cloud" => ("Cloud Logs", "is"),
         "phone.pairing" => ("The phone", "is"),
+        "sessions.autoName" => ("Naming sessions automatically", "is"),
         "sharing.enabled" => ("Sharing", "is"),
         "slack.enabled" => ("Slack", "is"),
         "tools.install" => ("Installing tools", "is"),
