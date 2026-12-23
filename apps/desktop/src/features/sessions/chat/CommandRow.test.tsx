@@ -240,7 +240,7 @@ const USAGE = [
   'Last 24h · 594 requests · 24 sessions',
   '  93%  Start fresh when you switch tasks · run /clear',
 ].join('\n');
-// What rust usage/plan_usage.rs reads USAGE as; the chat item carries it as `usage`.
+// What rust usage/limits/plan_usage.rs reads USAGE as; the chat item carries it as `usage`.
 const USAGE_REPORT = {
   notes: ['You are paying for the harbour with a lantern plan'],
   limits: [

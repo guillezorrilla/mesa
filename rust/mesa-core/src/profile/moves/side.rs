@@ -173,7 +173,7 @@ fn real(path: &Path) -> PathBuf {
 
 /// Refuses to go on while records of `side` are still to reach its company; `then` is what to do after.
 pub(super) fn all_sent(side: &Side, then: &str) -> Result<(), Failure> {
-    match crate::audit::status::unsent(&side.call, &side.config)? {
+    match crate::audit::sending::status::unsent(&side.call, &side.config)? {
         0 => Ok(()),
         unsent => Err(Failure::usage(format!(
             "{unsent} records of {} are still to be sent to your company's audit log: they go within the hour (mesa audit status), then {then}",

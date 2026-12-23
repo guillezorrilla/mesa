@@ -5,7 +5,7 @@
 use serde_json::Value;
 
 use crate::notifications::inbox::automation_item;
-use crate::shared::schema::iso_ms;
+use crate::shared::formats::schema::iso_ms;
 
 const MOST: usize = 3;
 const MINUTES: i64 = 10;

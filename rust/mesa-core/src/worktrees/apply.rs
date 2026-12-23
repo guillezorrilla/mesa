@@ -20,7 +20,7 @@ fn apply(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
     let (project, action) = (call.arg("project"), call.flag("action"));
     if call.values.given("stale") {
-        return crate::worktrees::batch::apply(call);
+        return crate::worktrees::cleanup::batch::apply(call);
     }
     let (preview, root) = preview(call, project, action, call.one("checkout"))?;
     if preview["token"] != call.flag("token") {
@@ -163,7 +163,7 @@ fn apply(call: &Call) -> Result<ExitCode, ExitCode> {
 pub(crate) enum Past {
     Nothing,
     /// A finished worktree's ignored files and unpublished commits, as its branch is merged
-    /// (worktrees/finished.rs); Git itself still refuses a change.
+    /// (worktrees/cleanup/finished.rs); Git itself still refuses a change.
     Merged,
     /// Every local work the preview listed.
     Force,

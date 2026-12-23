@@ -282,7 +282,7 @@ pub(crate) fn deny(agent: &str, bot: Option<&Value>, review: Option<&Value>) -> 
 
 /// `deny` for the session `record`, started again or copied.
 pub(crate) fn deny_again(call: &Call, agent: &str, record: &Map<String, Value>) -> Vec<String> {
-    // Only a bot's session has one (bots/workers.rs).
+    // Only a bot's session has one (bots/crew/workers.rs).
     let bot = || {
         record.get("permissionMode")?;
         let crew = Crew::load(call).ok()?;

@@ -11,7 +11,7 @@ use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::reports::delivery::PROPOSAL;
 use crate::reports::ledger;
-use crate::shared::untrusted::short;
+use crate::shared::text::untrusted::short;
 
 /// The longest a proposal's words run in a report.
 const WORDS: usize = 300;

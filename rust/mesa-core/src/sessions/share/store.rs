@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use super::link::{At, is_id};
 use super::place::{Placed, To, with_file};
 use crate::cli::output::Failure;
-use crate::shared::http::{Binary, binary};
-use crate::shared::schema::{S, obj, parse};
+use crate::shared::formats::schema::{S, obj, parse};
+use crate::shared::net::http::{Binary, binary};
 use crate::sources::about::{SHARE_MOST, bad_limits};
 use crate::sources::fetch::is_mesas;
 

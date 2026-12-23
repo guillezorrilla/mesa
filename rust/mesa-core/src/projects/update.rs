@@ -45,7 +45,7 @@ pub fn update(call: &Call) -> Option<ExitCode> {
     };
     let session_order = value("session-order").map(|v| {
         v.split(',')
-            .map(|s| crate::shared::schema::js_trim(s).to_owned())
+            .map(|s| crate::shared::formats::schema::js_trim(s).to_owned())
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
     });
@@ -136,7 +136,10 @@ pub fn visit(call: &Call) -> Option<ExitCode> {
         |entry| {
             let mut next = entry.clone();
             let visits = entry.get("visits").and_then(Value::as_f64).unwrap_or(0.0) + 1.0;
-            next.insert("visits".into(), crate::shared::js_json::number(visits));
+            next.insert(
+                "visits".into(),
+                crate::shared::formats::js_json::number(visits),
+            );
             let kept = entry
                 .get("visitedAt")
                 .and_then(Value::as_str)

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
-use crate::shared::schema::is_js_space;
+use crate::shared::formats::schema::is_js_space;
 
 const START: &str = "<!-- mesa:daily:start -->";
 const END: &str = "<!-- mesa:daily:end -->";
@@ -267,11 +267,11 @@ fn preflight(file: &Path, raw: &[u8]) -> Result<(), Failure> {
     let text = format!("{}\n", String::from_utf8_lossy(raw).replace("\r\n", "\n"));
     // `why` held as yaml::caught gives it.
     let malformed = |why: &str| {
-        let file = crate::shared::js_json::hold(&file.display().to_string());
+        let file = crate::shared::formats::js_json::hold(&file.display().to_string());
         let message = format!("{file} has malformed frontmatter: {why}");
         Err(Failure::new(
             "invalid_config",
-            crate::shared::js_json::held_lossy(&message),
+            crate::shared::formats::js_json::held_lossy(&message),
         ))
     };
     if !text.starts_with("---\n") {
@@ -284,7 +284,7 @@ fn preflight(file: &Path, raw: &[u8]) -> Result<(), Failure> {
     let frontmatter = if yaml.trim().is_empty() {
         Value::Null
     } else {
-        match crate::shared::yaml::caught(yaml) {
+        match crate::shared::formats::yaml::caught(yaml) {
             Ok(value) => value,
             Err(why) => return malformed(&why),
         }
@@ -442,7 +442,7 @@ fn entry(line: &str) -> Option<(&str, &str)> {
 }
 
 /// `new Date(started)` for a log line's time: the form toISOString writes, else any ISO time
-/// shared/schema.rs reads; anything else is no date here (shortcut: V8 reads more forms, such as
+/// shared/formats/schema.rs reads; anything else is no date here (shortcut: V8 reads more forms, such as
 /// `Jan 2 2026`; port Date.parse if logs carry them).
 fn time(started: &str) -> Option<i64> {
     let b = started.as_bytes();
@@ -456,7 +456,7 @@ fn time(started: &str) -> Option<i64> {
             _ => c.is_ascii_digit(),
         });
     if !form {
-        return crate::shared::schema::iso_ms(started);
+        return crate::shared::formats::schema::iso_ms(started);
     }
     let n = |from: usize, to: usize| started[from..to].parse::<i64>().ok();
     let (year, month, day) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
@@ -539,7 +539,7 @@ pub(crate) fn one_line(text: &str) -> String {
         }
     }
     flush(&mut run, &mut out);
-    crate::shared::schema::js_trim(&out).to_string()
+    crate::shared::formats::schema::js_trim(&out).to_string()
 }
 
 /// `!outOfScope(vault, target)` for a receipt's target.

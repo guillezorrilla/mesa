@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::shared::schema::{Enum, S, Time, def, int, list, obj, opt, parse, text};
+use crate::shared::formats::schema::{Enum, S, Time, def, int, list, obj, opt, parse, text};
 use crate::tasks::activity;
 
 /// Why a task failed whose worker ended and said nothing.
@@ -198,7 +198,7 @@ fn settle_at(
             let since = task["startedAt"].as_str().or(task["createdAt"].as_str());
             // Date.parse of a time that does not read is NaN, never past the grace.
             let late = since
-                .and_then(crate::shared::schema::iso_ms)
+                .and_then(crate::shared::formats::schema::iso_ms)
                 .is_some_and(|since| now - since > START_GRACE_MS);
             settled.push(if late {
                 failed_start(&task, "its worker never opened")
@@ -237,7 +237,7 @@ fn settle_at(
             let ended = match crate::sessions::record::store::find(sessions, &worker) {
                 Some(Ok(Some(record))) => record
                     .get("endedAt")
-                    .filter(|at| crate::shared::js_json::truthy(at))
+                    .filter(|at| crate::shared::formats::js_json::truthy(at))
                     .cloned(),
                 Some(Ok(None)) => Some(json!(crate::shared::state::iso(now))),
                 _ => {
@@ -267,7 +267,7 @@ pub(crate) fn next_file(mut tasks: Vec<Value>, gates: Vec<Value>) -> Value {
 
 /// Whether `report` came before `task` started (a follow-up given to a worker that had reported).
 fn reported_before(report: &Value, task: &Value) -> bool {
-    let at = |v: &Value| v.as_str().and_then(crate::shared::schema::iso_ms);
+    let at = |v: &Value| v.as_str().and_then(crate::shared::formats::schema::iso_ms);
     matches!((at(&report["at"]), at(&task["startedAt"])), (Some(r), Some(s)) if r < s)
 }
 
@@ -370,21 +370,26 @@ pub fn read(file: &std::path::Path) -> Option<Result<TasksAndGates, crate::cli::
     }
     let shown = file.to_str()?;
     let bytes = std::fs::read(file).ok()?;
-    let Some(raw) = crate::shared::js_json::parse(&String::from_utf8_lossy(&bytes))? else {
+    let Some(raw) = crate::shared::formats::js_json::parse(&String::from_utf8_lossy(&bytes))?
+    else {
         let message = format!("{shown}: task graphs is not valid JSON");
         return Some(Err(crate::cli::output::Failure::new(
             "invalid_config",
             message,
         )));
     };
-    Some(match crate::shared::schema::check(&schema(), Some(&raw)) {
-        Ok(parsed) => {
-            let parsed = parsed?;
-            let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
-            Ok((take("tasks"), take("gates")))
-        }
-        Err(issues) => Err(crate::shared::schema::invalid_config(shown, &issues)),
-    })
+    Some(
+        match crate::shared::formats::schema::check(&schema(), Some(&raw)) {
+            Ok(parsed) => {
+                let parsed = parsed?;
+                let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
+                Ok((take("tasks"), take("gates")))
+            }
+            Err(issues) => Err(crate::shared::formats::schema::invalid_config(
+                shown, &issues,
+            )),
+        },
+    )
 }
 
 /// The `TaskFile` schema.
@@ -421,7 +426,7 @@ fn schema() -> S {
                 ("endedAt", Time),
             ]))),
         ),
-        // A bot's item (bots/items.rs): its number in the profile, what the person reads, what
+        // A bot's item (bots/items/mod.rs): its number in the profile, what the person reads, what
         // happened (tasks/activity.rs) and how many of those entries the person has seen.
         ("number", opt(int(1.0, 9_007_199_254_740_991.0))),
         ("title", opt(text())),

@@ -79,7 +79,7 @@ impl Journal {
 
     pub fn save(&self, side: &Side) -> Result<(), Failure> {
         let folder = folder(side);
-        super::files::make_folder(&folder, 0o700)?;
+        super::shelves::files::make_folder(&folder, 0o700)?;
         let text = serde_json::to_vec_pretty(self).unwrap_or_default();
         crate::shared::state::written(&folder.join(format!("{}.json", self.id)), &text, 0o600)
     }

@@ -53,12 +53,12 @@ pub(crate) fn ms(at: &Value) -> Option<i64> {
     if let Ok(ms) = text.parse::<i64>() {
         return Some(ms);
     }
-    if let Some(ms) = crate::shared::schema::iso_offset_ms(text) {
+    if let Some(ms) = crate::shared::formats::schema::iso_offset_ms(text) {
         return Some(ms);
     }
     let cut = text.len().checked_sub(2)?;
     let (head, minutes) = (text.get(..cut)?, text.get(cut..)?);
-    crate::shared::schema::iso_offset_ms(&format!("{head}:{minutes}"))
+    crate::shared::formats::schema::iso_offset_ms(&format!("{head}:{minutes}"))
 }
 
 fn s(v: &Value) -> &str {
@@ -73,7 +73,7 @@ pub(crate) fn person(me: &str, id: &str, name: &Value, handles: &[&Value]) -> Pe
     let name = name.as_str().filter(|n| !n.is_empty()).unwrap_or("Someone");
     Person {
         mine: !me.is_empty() && me == id,
-        name: crate::shared::untrusted::short(name, 80).unwrap_or_default(),
+        name: crate::shared::text::untrusted::short(name, 80).unwrap_or_default(),
         handles: known,
     }
 }
@@ -294,7 +294,7 @@ fn of_clickup(src: &Sources, view: &Value, ticket: &Value, me: &str) -> Got<Rema
     let found = got!(clickup::comments(src, key, workspace, &what));
     let comments = found.iter().filter_map(|c| {
         let user = &c["user"];
-        let id = crate::shared::js_json::number_text(user["id"].as_f64()?);
+        let id = crate::shared::formats::js_json::number_text(user["id"].as_f64()?);
         let comment = s(&c["id"]);
         Some(Comment {
             id: comment.to_owned(),

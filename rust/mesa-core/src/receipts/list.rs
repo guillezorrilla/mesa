@@ -82,7 +82,7 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
             return Ok(fail(json, "not_found", &message));
         };
         let (r, entry) = read(file)?;
-        let yaml = crate::shared::yaml::write(&entry["receipt"], None);
+        let yaml = crate::shared::formats::yaml::write(&entry["receipt"], None);
         let text = format!("{}\n\n{}\n\n{}", r.path, yaml.trim_end(), r.body.trim_end());
         return Ok(say_data(json, &entry, &text));
     }

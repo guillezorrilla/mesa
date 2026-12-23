@@ -1,7 +1,7 @@
 //! `mesa worker <project> --task <id> --reuse`: a retried task started in the worktree and branch its
 //! last worker left (its `attempts`, tasks/file.rs), so that attempt's commits and edits are kept.
 //! Refused, starting nothing, when that worktree is gone or a live session holds it
-//! (worktrees/create.rs `checkout`).
+//! (worktrees/create/mod.rs `checkout`).
 
 use std::path::Path;
 

@@ -109,7 +109,7 @@ fn delivered(call: &Call, id: &str, kind: &str, checked: &Value) -> Result<Value
         let given = if k == "staged" || k == "notes" {
             !v.is_null()
         } else {
-            crate::shared::js_json::truthy(v)
+            crate::shared::formats::js_json::truthy(v)
         };
         if given {
             pending.insert(k.into(), v.clone());

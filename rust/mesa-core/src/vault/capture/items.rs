@@ -22,13 +22,13 @@ pub struct Item {
 }
 
 fn expected(what: &str, v: Option<&Value>) -> String {
-    let got = crate::shared::schema::type_of(v);
+    let got = crate::shared::formats::schema::type_of(v);
     format!("Invalid input: expected {what}, received {got}")
 }
 
 /// The output's JSON: trimmed, a ``````json` fence taken off, trimmed again.
 fn unfenced(output: &str) -> &str {
-    let text = crate::shared::schema::js_trim(output);
+    let text = crate::shared::formats::schema::js_trim(output);
     let inner = text
         .strip_prefix("```")
         .and_then(|t| t.strip_suffix("\n```"))
@@ -43,14 +43,14 @@ fn unfenced(output: &str) -> &str {
                 .and_then(|rest| Some(&rest[after(rest)?..]));
             json.or_else(|| Some(&body[after(body)?..]))
         });
-    crate::shared::schema::js_trim(inner.unwrap_or(text))
+    crate::shared::formats::schema::js_trim(inner.unwrap_or(text))
 }
 
 /// `text` (`z.string().trim().min(1)`) at `field`: the trimmed text, or zod's message.
 fn text(item: &Map<String, Value>, field: &str) -> Result<String, String> {
     match item.get(field) {
         Some(Value::String(s)) => {
-            let t = crate::shared::schema::js_trim(s);
+            let t = crate::shared::formats::schema::js_trim(s);
             if t.is_empty() {
                 return Err("Too small: expected string to have >=1 characters".into());
             }
@@ -69,7 +69,7 @@ fn unit(v: &Value) -> Result<Value, String> {
     if n > 1.0 {
         return Err("Too big: expected number to be <=1".into());
     }
-    Ok(crate::shared::js_json::number(n))
+    Ok(crate::shared::formats::js_json::number(n))
 }
 
 /// One item, or its issue's path below the item and message.

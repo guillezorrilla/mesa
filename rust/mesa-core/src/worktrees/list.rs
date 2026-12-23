@@ -188,7 +188,7 @@ pub(crate) fn inventory(call: &Call, project: &str) -> Result<Inventory, ExitCod
                 .into_iter()
                 .map(|r| {
                     let mut holder = json!({"id": r["id"]});
-                    if crate::shared::js_json::truthy(&r["name"]) {
+                    if crate::shared::formats::js_json::truthy(&r["name"]) {
                         holder["name"] = r["name"].clone();
                     }
                     holder["state"] = r["lastState"]["state"].clone();
@@ -327,7 +327,7 @@ fn details(row: &mut Value, base: Option<&str>) -> Result<(), Failed> {
         let range = format!("{base}..{head}");
         let ran = crate::git::command::command(&path, &["rev-list", "--count", &range], 5)?;
         if ran.ok {
-            let trimmed = crate::shared::schema::js_trim(&ran.stdout);
+            let trimmed = crate::shared::formats::schema::js_trim(&ran.stdout);
             // Number(''): 0; anything else not a count is NaN, left out.
             if trimmed.is_empty() {
                 row["ahead"] = json!(0);

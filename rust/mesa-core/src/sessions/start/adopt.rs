@@ -36,7 +36,7 @@ fn adopted(call: &Call, config: Value) -> Result<ExitCode, Failure> {
     let raw_name = call.values.value("name");
     let no_resume = call.values.given("no-resume");
     // sessionName: a given name must hold more than whitespace.
-    let given = match raw_name.map(crate::shared::schema::js_trim) {
+    let given = match raw_name.map(crate::shared::formats::schema::js_trim) {
         Some("") => return Err(Failure::new("usage", "the name is empty")),
         other => other,
     };

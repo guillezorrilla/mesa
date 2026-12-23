@@ -1,5 +1,5 @@
 //! `mesa sources connect` (sources/service.ts `connect` over connect.ts `connectSource`): a
-//! loopback listener (shared/loopback.rs, five minutes), the broker's
+//! loopback listener (shared/net/loopback.rs, five minutes), the broker's
 //! authorize page in the browser, the code it relays exchanged through the broker, the sites read
 //! with the new token, the connection kept, and the source's row with its receipt.
 
@@ -19,7 +19,7 @@ const PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><title>Mesa</title><p
 const WAIT: Duration = Duration::from_secs(5 * 60);
 
 fn param(query: &str, name: &str) -> Option<String> {
-    crate::shared::http::form_param(query, name)
+    crate::shared::net::http::form_param(query, name)
 }
 
 /// `connectSource`: the sign-in, kept as the source's connection.
@@ -44,7 +44,7 @@ fn connect(src: &Sources, source: &str) -> Got<()> {
     }
     let label = connection::label(source);
     let usage = |m: String| Some(Err(Failure::new("usage", m)));
-    let listener = match crate::shared::loopback::listen(0) {
+    let listener = match crate::shared::net::loopback::listen(0) {
         Ok(listened) => listened,
         Err(e) => {
             let message = crate::shared::state::node_error(&e, "listen", "127.0.0.1");

@@ -17,7 +17,10 @@ const TURN_STARTS_MS: i64 = 10_000;
 pub fn ready(call: &Call, name: &str) -> Result<(), Failure> {
     crate::profile::managed::rules::on("bots.enabled")?;
     if crate::bots::store::is_paused(&crate::bots::store::get(call, name)?) {
-        return Err(Failure::new(WAITING, crate::bots::held::refusal(name)));
+        return Err(Failure::new(
+            WAITING,
+            crate::bots::home::held::refusal(name),
+        ));
     }
     let Some(home) = crate::bots::home::awake(call, name)? else {
         return Ok(());
@@ -49,7 +52,7 @@ pub fn ready(call: &Call, name: &str) -> Result<(), Failure> {
 
 /// Whether `home` was typed into a moment ago and its state in `row` is still the one before that.
 fn just_asked(home: &Value, row: &Value) -> bool {
-    let ms = |at: &Value| at.as_str().and_then(crate::shared::schema::iso_ms);
+    let ms = |at: &Value| at.as_str().and_then(crate::shared::formats::schema::iso_ms);
     let events = home["events"].as_array().into_iter().flatten();
     let Some(sent) = events.rev().find(|e| e["type"] == "send") else {
         return false;

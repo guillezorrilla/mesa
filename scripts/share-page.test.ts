@@ -35,7 +35,7 @@ const BUNDLE = {
   diff: null,
 };
 
-/** A bundle sealed as rust/mesa-core/src/sessions/share/seal.rs seals it. */
+/** A bundle sealed as rust/mesa-core/src/sessions/share/seal/mod.rs seals it. */
 function sealed(plain: string | Buffer, aad = 'mesa-share-v1') {
   const [key, nonce] = [randomBytes(32), randomBytes(12)];
   const cipher = createCipheriv('aes-256-gcm', key, nonce).setAAD(Buffer.from(aad));

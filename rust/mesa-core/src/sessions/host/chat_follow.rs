@@ -15,7 +15,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::shared::js_json::compact;
+use crate::shared::formats::js_json::compact;
 
 /// How often a follow looks at the journal again, and asks whether the host still runs.
 const FOLLOW_MS: u64 = 50;
@@ -73,17 +73,19 @@ fn run(words: &[String]) -> Value {
     let internal =
         |message: &str| json!({"ok": false, "error": {"code": "internal", "message": message}});
     match ran {
-        Ok(out) => match crate::shared::js_json::parse(&String::from_utf8_lossy(&out.stdout)) {
-            Some(Some(reply)) => reply,
-            _ => internal("SyntaxError: Unexpected end of JSON input"),
-        },
+        Ok(out) => {
+            match crate::shared::formats::js_json::parse(&String::from_utf8_lossy(&out.stdout)) {
+                Some(Some(reply)) => reply,
+                _ => internal("SyntaxError: Unexpected end of JSON input"),
+            }
+        }
         Err(e) => internal(&e.to_string()),
     }
 }
 
 /// `runRequest`: the reply to one request line, none for a line that is no request.
 fn request(line: &str, session: &str) -> Option<Value> {
-    let request = crate::shared::js_json::parse(line)??;
+    let request = crate::shared::formats::js_json::parse(line)??;
     if request.get("type").and_then(Value::as_str) != Some("run") {
         return None;
     }
@@ -246,7 +248,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .cloned()
                 .unwrap_or_default();
             let more = read.data["more"] == json!(true);
-            let look = crate::bots::home_activity::of(call, &record, &shown, more);
+            let look = crate::bots::items::home_activity::of(call, &record, &shown, more);
             if let Ok(Some(look)) = look
                 && activity != json!(look)
             {
@@ -266,7 +268,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// When each file a bot's Home activity is made from last changed.
 fn activity_changed(call: &Call) -> Vec<Option<std::time::SystemTime>> {
-    let files = crate::bots::home_activity::FILES.iter();
+    let files = crate::bots::items::home_activity::FILES.iter();
     files
         .map(|file| {
             let file = crate::profile::context::path_of(call, file);
@@ -277,8 +279,10 @@ fn activity_changed(call: &Call) -> Vec<Option<std::time::SystemTime>> {
 
 /// Whether the session's record says it ended; a record gone ends the follow too.
 fn ended(sessions: &str, id: &str) -> bool {
-    crate::sessions::record::store::get(Path::new(sessions), id)
-        .is_none_or(|r| r.get("endedAt").is_some_and(crate::shared::js_json::truthy))
+    crate::sessions::record::store::get(Path::new(sessions), id).is_none_or(|r| {
+        r.get("endedAt")
+            .is_some_and(crate::shared::formats::js_json::truthy)
+    })
 }
 
 /// LiveChatDeps.windowAlive: its window still runs a process; tmux not answering counts as not.

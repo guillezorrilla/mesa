@@ -130,7 +130,7 @@ After a theft, one person proposes to remove the key and another approver approv
 
 ## Improving what is shared
 
-**Propose.** On a company Skill, Change makes a copy that is the person's own. Their sessions use it at once, marked "yours", so they try it before they send it. Propose to Lantern Cove then shows the exact difference, the reason they typed, their name, and nothing else: that is all that leaves the Mac. A text with a key in it is refused by the check the Guardrail has (`decisions/guardrail_patterns.rs`). The person presses Send. When the change is approved, their own copy goes away.
+**Propose.** On a company Skill, Change makes a copy that is the person's own. Their sessions use it at once, marked "yours", so they try it before they send it. Propose to Lantern Cove then shows the exact difference, the reason they typed, their name, and nothing else: that is all that leaves the Mac. A text with a key in it is refused by the check the Guardrail has (`decisions/guardrail/patterns.rs`). The person presses Send. When the change is approved, their own copy goes away.
 
 **A bot or a session may draft, and only a person sends.** `mesa library draft` puts a proposal in the Inbox, where the person reads, changes, sends or drops it. Sending and approving are refused inside a Mesa session, as `mesa projects trust` is today. That stops an agent by mistake, not one that works around it; the second person and the touch are what stop that.
 

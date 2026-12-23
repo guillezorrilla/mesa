@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::files;
-use super::lists::{self, List};
+use super::shelves::files;
+use super::shelves::lists::{self, List};
 use super::side::Side;
 use crate::cli::output::Failure;
 

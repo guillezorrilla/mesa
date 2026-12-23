@@ -15,7 +15,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::host::controls::in_turn;
 use crate::sessions::start::launch::Ctx;
-use crate::shared::js_json::truthy;
+use crate::shared::formats::js_json::truthy;
 
 /// A switch marker older than this is a crashed switch's, and a new switch takes it over.
 const STALE_SWITCH_MS: i64 = 2 * 60_000;
@@ -110,12 +110,15 @@ fn switch(
     // Refused before the TUI stops: the host's `claude -p` would fail on it and end the session.
     if to == "structured"
         && transcript.is_some_and(|t| {
-            crate::agents::code_mode::terminal_only(&t, &crate::agents::code_mode::installed())
+            crate::agents::claude::code_mode::terminal_only(
+                &t,
+                &crate::agents::claude::code_mode::installed(),
+            )
         })
     {
         return Err(refuse(&format!(
             "runs in Claude's Code Mode, which this Claude Code resumes only in Terminal view; the app's Chat shows it without a restart, and Claude Code {} resumes it",
-            crate::agents::code_mode::RESUMES
+            crate::agents::claude::code_mode::RESUMES
         )));
     }
     let tmux = |f: crate::sessions::window::tmux::Failed| Failure::new(f.code, f.message);
@@ -147,7 +150,7 @@ fn switch(
         let since = current
             .get("switching")
             .and_then(|s| s["at"].as_str())
-            .and_then(crate::shared::schema::iso_ms)
+            .and_then(crate::shared::formats::schema::iso_ms)
             .map_or(i64::MAX, |then| at_ms - then);
         // Decided on `found`: what changed since, another switch or a new turn, is checked again.
         refused = if since < STALE_SWITCH_MS {
@@ -206,7 +209,9 @@ fn switch(
                     break;
                 };
                 if waited >= GONE_WAIT_MS {
-                    let pid = crate::shared::js_json::number_text(running.pid.unwrap_or_default());
+                    let pid = crate::shared::formats::js_json::number_text(
+                        running.pid.unwrap_or_default(),
+                    );
                     return Err(refuse(&format!(
                         "still has claude running its conversation (pid {pid}); stop it first"
                     )));
@@ -295,7 +300,7 @@ fn start_in_place(
         None => None,
     };
     let codex_untrusted = crate::sessions::start::open::codex_untrusted(ctx, agent)?;
-    let reads = crate::bots::reads::of(found);
+    let reads = crate::bots::home::reads::of(found);
     // Its own model and effort come again: they are the session's, not the conversation's.
     let launch = agents::Launch {
         defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &record),

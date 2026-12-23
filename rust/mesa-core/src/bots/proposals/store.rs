@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use crate::bots::proposals::{kinds, outcome};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::schema::*;
-use crate::shared::yaml_list;
+use crate::shared::formats::schema::*;
+use crate::shared::formats::yaml_list;
 
 const HEADER: &str =
     "What Mesa's bots propose: answer one with mesa bots apply or mesa bots decline.";

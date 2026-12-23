@@ -27,7 +27,7 @@ const OUTPUT_TAIL: usize = 400;
 fn turn_seconds() -> u64 {
     let now = crate::shared::state::now_ms();
     let started = crate::serve::served::started_iso()
-        .and_then(|at| crate::shared::schema::iso_ms(&at))
+        .and_then(|at| crate::shared::formats::schema::iso_ms(&at))
         .unwrap_or(now);
     let left = started + PER_TURN_MS - TURN_EXIT_MS - now;
     (left / 1000).max(1) as u64
@@ -62,7 +62,7 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
     let asked = [query, goal]
         .into_iter()
         .flatten()
-        .map(crate::shared::schema::js_trim)
+        .map(crate::shared::formats::schema::js_trim)
         .find(|s| !s.is_empty())?;
     let model = model_for(call, session)?;
     let how = How {
@@ -184,11 +184,11 @@ pub fn check_done(call: &Call, session: &Map<String, Value>, reply: &str) -> Opt
         return None;
     }
     let file = crate::usage::readers::transcript(agent, native)??;
-    let evidence = turn_evidence(&crate::agents::turns::read(&file, agent)?);
+    let evidence = turn_evidence(&crate::agents::reading::turns::read(&file, agent)?);
     if evidence.is_empty() {
         return None;
     }
-    let claim = last_units(crate::shared::schema::js_trim(reply), 300);
+    let claim = last_units(crate::shared::formats::schema::js_trim(reply), 300);
     let request = json!({"site": "evidence", "claim": claim, "evidence": evidence});
     let how = How {
         automatic: true,
@@ -203,7 +203,7 @@ pub fn check_done(call: &Call, session: &Map<String, Value>, reply: &str) -> Opt
         let how: Vec<String> = [
             e["model"].as_str().unwrap_or_default().to_owned(),
             p.map_or(String::new(), |p| {
-                format!("p={} that it is shown", crate::shared::js_json::to_fixed(p, 2))
+                format!("p={} that it is shown", crate::shared::formats::js_json::to_fixed(p, 2))
             }),
         ]
         .into_iter()
@@ -248,7 +248,7 @@ pub fn check_done(call: &Call, session: &Map<String, Value>, reply: &str) -> Opt
         entry.insert("margin".into(), m.clone());
     }
     if let Some(p) = p {
-        let probabilities = json!({"supported": crate::shared::js_json::number(p), "unsupported": crate::shared::js_json::number(1.0 - p)});
+        let probabilities = json!({"supported": crate::shared::formats::js_json::number(p), "unsupported": crate::shared::formats::js_json::number(1.0 - p)});
         entry.insert("probabilities".into(), probabilities);
     }
     if e["latencyMs"].as_f64().is_some_and(|l| l != 0.0) {
@@ -261,7 +261,7 @@ pub fn check_done(call: &Call, session: &Map<String, Value>, reply: &str) -> Opt
 
 /// done-check.ts `turnEvidence`: each tool call and edit after the person's last prompt, the
 /// newest that fit in a packet, oldest first; empty when the turn ran none.
-fn turn_evidence(turns: &crate::agents::turns::Turns) -> String {
+fn turn_evidence(turns: &crate::agents::reading::turns::Turns) -> String {
     let prompt = turns
         .messages
         .iter()
@@ -287,8 +287,8 @@ fn turn_evidence(turns: &crate::agents::turns::Turns) -> String {
 }
 
 /// `stepLine`: a tool call with its target, whether it failed and its output's end; an edit.
-fn step_line(step: &crate::agents::turns::Step) -> Option<String> {
-    use crate::agents::turns::StepKind;
+fn step_line(step: &crate::agents::reading::turns::Step) -> Option<String> {
+    use crate::agents::reading::turns::StepKind;
     match &step.kind {
         StepKind::Edit {
             path,
@@ -307,7 +307,7 @@ fn step_line(step: &crate::agents::turns::Step) -> Option<String> {
             } else {
                 ""
             };
-            let output = crate::shared::schema::js_trim(output);
+            let output = crate::shared::formats::schema::js_trim(output);
             let shown = if output.encode_utf16().count() > OUTPUT_TAIL {
                 format!("...{}", last_units(output, OUTPUT_TAIL))
             } else {

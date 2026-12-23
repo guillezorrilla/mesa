@@ -1,7 +1,7 @@
 //! `mesa gates advise` (tasks/gates.ts `advise` over gate-advice.ts): an open gate, its task's
 //! title, and the Decision model's advice on its options, asked at the next-step site for the
 //! task's coordinator (advice only, kept nowhere); `unavailable` with why when it cannot be asked.
-//! The phone's gate call reads it through the command (phone/crew.rs).
+//! The phone's gate call reads it through the command (phone/answer/crew.rs).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -30,7 +30,7 @@ fn advise(call: &Call) -> Result<ExitCode, Failure> {
     let (tasks, _) = crate::tasks::commands::peek(Path::new(&file))?;
     let title = match tasks.iter().find(|t| t["id"] == gate["task"]) {
         Some(task) => {
-            crate::agents::turns::first_line_of(task["spec"].as_str().unwrap_or_default())
+            crate::agents::reading::turns::first_line_of(task["spec"].as_str().unwrap_or_default())
         }
         None => gate["task"].as_str().unwrap_or_default().to_owned(),
     };
@@ -70,7 +70,7 @@ fn advice_line(advice: &Value) -> String {
             format!(
                 "{} {}%",
                 o["option"].as_str().unwrap_or_default(),
-                crate::shared::js_json::number_text(percent)
+                crate::shared::formats::js_json::number_text(percent)
             )
         })
         .collect();
@@ -140,7 +140,7 @@ fn advice(gate: &Value, evaluation: &Value) -> Value {
         out["defer"] = defer.clone();
     }
     for key in ["model", "reason"] {
-        if crate::shared::js_json::truthy(&evaluation[key]) {
+        if crate::shared::formats::js_json::truthy(&evaluation[key]) {
             out[key] = evaluation[key].clone();
         }
     }

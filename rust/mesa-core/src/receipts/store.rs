@@ -1,7 +1,7 @@
 //! The vault's receipts as receipts/store.ts `listReceipts` reads them, for the daily note: every
 //! file under receipts/ named as a receipt, newest first, its frontmatter checked against
 //! ReceiptSchema. `None` for anything the original would read otherwise or refuse: a link on the
-//! way, a file shared/yaml.rs leaves to the original, or a receipt the schema refuses.
+//! way, a file shared/formats/yaml.rs leaves to the original, or a receipt the schema refuses.
 
 use std::fs;
 use std::path::Path;
@@ -145,7 +145,8 @@ pub fn read(vault: &Path, path: &str) -> Option<Receipt> {
     }
     let closing = text[3..].find("\n---\n")?;
     let body = &text[3 + closing + 5..];
-    let Value::Object(mut fields) = crate::shared::yaml::parse(&text[4..4 + closing])? else {
+    let Value::Object(mut fields) = crate::shared::formats::yaml::parse(&text[4..4 + closing])?
+    else {
         return None;
     };
     for name in NOTE_FIELDS {
@@ -261,7 +262,7 @@ fn decision(entry: &Value) -> bool {
 
 /// lib/time.ts NoteTimeSchema: `YYYY-MM-DDTHH:mm[:ss]` (local), or an ISO time in UTC.
 fn note_time(value: &str) -> bool {
-    local_form(value) || crate::shared::schema::iso_datetime(value)
+    local_form(value) || crate::shared::formats::schema::iso_datetime(value)
 }
 
 pub fn local_form(value: &str) -> bool {

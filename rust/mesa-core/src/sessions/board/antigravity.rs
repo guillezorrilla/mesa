@@ -14,7 +14,7 @@ pub fn moved_on(r: &Value, e: &Event, now_ms: i64, tail: Option<&str>) -> Option
         return None;
     }
     let state = hook_state("antigravity", e)??;
-    let shown = crate::agents::screen::state("antigravity", tail?)?;
+    let shown = crate::agents::reading::screen::state("antigravity", tail?)?;
     // The pane may trail the hook, but a dialog in it is there now.
     let settled = (now_ms - ms(e["at"].as_str()?)?) as f64 > LISTING_LAG_MS;
     (shown != state && (settled || waiting(shown))).then_some((shown, TAIL, "tmux"))

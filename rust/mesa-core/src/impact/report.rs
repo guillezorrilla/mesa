@@ -2,7 +2,7 @@
 //! Decision log (decisions/log.rs) and the vault's write receipts (receipts/store.rs) of the last days, as
 //! Moments per session under one sentence, each session named and followed from its record and
 //! hooks (impact/records.rs). A record, log line or time this port is not sure of, and paths or
-//! times shared/collate.rs cannot order, go to the original.
+//! times shared/text/collate.rs cannot order, go to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -54,7 +54,7 @@ fn waiting(state: Option<&str>) -> bool {
 
 /// A string of the Decision log (held as decision_log::Entry::text holds it) as JSON writes it.
 fn js(text: &str) -> Value {
-    crate::shared::js_json::held_text(text)
+    crate::shared::formats::js_json::held_text(text)
 }
 
 /// The group's id held as the log's strings are; its name and project as JS strings.
@@ -171,13 +171,13 @@ fn log_moment(
     if let Some(answer) = answer.filter(|a| !a.is_empty())
         && let Some(probabilities) = e.fields.get("probabilities")
     {
-        if crate::shared::js_json::PROTO.contains(&answer) {
+        if crate::shared::formats::js_json::PROTO.contains(&answer) {
             return None;
         }
         if let Some(p) = probabilities.get(answer) {
             m.insert(
                 "confidence".into(),
-                crate::shared::yaml::number(crate::shared::js_json::num(p)?)?,
+                crate::shared::formats::yaml::number(crate::shared::formats::js_json::num(p)?)?,
             );
         }
     }
@@ -185,7 +185,7 @@ fn log_moment(
     let site = e.text("site")?;
     let count = match site {
         "supervision" => {
-            if answer.is_some_and(|a| crate::shared::js_json::PROTO.contains(&a)) {
+            if answer.is_some_and(|a| crate::shared::formats::js_json::PROTO.contains(&a)) {
                 return None;
             }
             m.insert("title".into(), js(&format!("Saw it was {}", words(answer))));
@@ -259,19 +259,21 @@ fn placement(e: &Entry, answer: Option<&str>, record: Option<&ImpactRecord>) -> 
     let Some(record) = record else {
         return Some(Value::Null);
     };
-    let at = crate::shared::schema::iso_ms(e.at())?;
+    let at = crate::shared::formats::schema::iso_ms(e.at())?;
     if waiting(answer) {
         let Some(next) = record.prompts.iter().find(|p| p.as_str() > e.at()) else {
             return Some(Value::Null);
         };
-        let ms = crate::shared::schema::iso_ms(next)? - at;
+        let ms = crate::shared::formats::schema::iso_ms(next)? - at;
         // Math.round, then no less than 0.
         let minutes = ((ms as f64 / 60_000.0 + 0.5).floor() as i64).max(0);
         let text = format!("You answered {minutes} min later");
         return Some(json!({"kind": "answered", "minutes": minutes, "text": text}));
     }
     for (when, state) in &record.hook_states {
-        if when.as_str() > e.at() && crate::shared::schema::iso_ms(when)? <= at + 10 * 60_000 {
+        if when.as_str() > e.at()
+            && crate::shared::formats::schema::iso_ms(when)? <= at + 10 * 60_000
+        {
             return Some(if Some(*state) == answer {
                 outcome("hook-agreed", "A hook agreed later")
             } else {
@@ -288,7 +290,7 @@ fn placement(e: &Entry, answer: Option<&str>, record: Option<&ImpactRecord>) -> 
 /// `namesNote`: whether `input` names `note` (held as the log's strings are) as a whole path, no
 /// path character around it. `input` is JSON text, which holds no lone surrogate.
 fn names_note(input: &str, note: &str) -> bool {
-    let Some(note) = crate::shared::js_json::held_plain(note) else {
+    let Some(note) = crate::shared::formats::js_json::held_plain(note) else {
         return false;
     };
     let note = note.as_str();
@@ -370,7 +372,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         None => 7,
         Some(days) if crate::cli::checks::whole_number(days) => {
             // INFALLIBLE: whole_number keeps it to 2^53, well inside i64.
-            crate::shared::schema::js_trim(days)
+            crate::shared::formats::schema::js_trim(days)
                 .parse::<i64>()
                 .expect("a whole number")
         }
@@ -430,7 +432,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         }
         _ => Vec::new(),
     };
-    let held = crate::shared::js_json::hold;
+    let held = crate::shared::formats::js_json::hold;
     // The sessions they name that have a record: its name, prompts and hooks. A record's id is a
     // session id (profile::is_session_id), so one held with an escape names none.
     let receipt_sessions: Vec<String> = receipts
@@ -441,7 +443,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         .iter()
         .filter_map(|e| e.text("session"))
         .chain(receipt_sessions.iter().map(String::as_str))
-        .filter(|id| crate::shared::js_json::held_plain(id).as_deref() == Some(*id))
+        .filter(|id| crate::shared::formats::js_json::held_plain(id).as_deref() == Some(*id))
         .collect();
     let events = crate::profile::context::path_of(call, "events");
     let records =
@@ -556,7 +558,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         .push(moment);
     }
     let at = |m: &Map<String, Value>| m["at"].as_str().unwrap_or_default().to_owned();
-    let cmp = crate::shared::collate::locale_cmp;
+    let cmp = crate::shared::text::collate::locale_cmp;
     for g in &mut groups {
         g.moments.sort_by(|a, b| cmp(&at(a), &at(b)));
     }
@@ -574,11 +576,11 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         let shown = g
             .project
             .as_ref()
-            .and_then(crate::shared::js_json::lossy)
+            .and_then(crate::shared::formats::js_json::lossy)
             .filter(|p| !p.is_empty());
         text.push(format!(
             "{}{}",
-            crate::shared::js_json::lossy(&g.name).unwrap_or_default(),
+            crate::shared::formats::js_json::lossy(&g.name).unwrap_or_default(),
             shown.map_or(String::new(), |p| format!(" ({p})"))
         ));
         for m in &g.moments {
@@ -586,11 +588,13 @@ pub fn report(call: &Call) -> Option<ExitCode> {
                 Some((_, clock)) => clock,
                 None => return None,
             };
-            let rules = m.get("rulesAlone").and_then(crate::shared::js_json::lossy);
+            let rules = m
+                .get("rulesAlone")
+                .and_then(crate::shared::formats::js_json::lossy);
             let then = m["outcome"]["text"].as_str();
             text.push(format!(
                 "  {clock}  {}{}{}",
-                crate::shared::js_json::lossy(&m["title"]).unwrap_or_default(),
+                crate::shared::formats::js_json::lossy(&m["title"]).unwrap_or_default(),
                 rules.map_or(String::new(), |r| format!(" (rules: {r})")),
                 then.map_or(String::new(), |t| format!(". {t}")),
             ));

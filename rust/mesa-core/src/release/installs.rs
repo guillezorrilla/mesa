@@ -22,12 +22,12 @@ fn record() -> PathBuf {
 /// The record as InstallSchema parses it (unknown keys dropped), or none.
 fn read(file: &Path) -> Option<Map<String, Value>> {
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let found = crate::shared::js_json::parse(&text)??;
+    let found = crate::shared::formats::js_json::parse(&text)??;
     let found = found.as_object()?;
     let id = found
         .get("id")?
         .as_str()
-        .filter(|id| crate::shared::schema::uuid(id))?;
+        .filter(|id| crate::shared::formats::schema::uuid(id))?;
     let enabled = found.get("enabled")?.as_bool()?;
     let mut out = Map::new();
     out.insert("id".into(), json!(id));
@@ -45,7 +45,7 @@ fn read(file: &Path) -> Option<Map<String, Value>> {
 
 /// `JSON.stringify(install, null, 2)` and a newline.
 fn text(install: &Map<String, Value>) -> String {
-    crate::shared::js_json::stringify(&Value::Object(install.clone()), "  ") + "\n"
+    crate::shared::formats::js_json::stringify(&Value::Object(install.clone()), "  ") + "\n"
 }
 
 /// Whether the count may be sent, with the record this Mac has: the one place that decides.
@@ -64,7 +64,7 @@ pub(crate) fn sends() -> bool {
 /// Never sent, or a day ago.
 fn due(install: &Map<String, Value>, now: i64) -> bool {
     let at = install.get("sent").and_then(|sent| sent["at"].as_str());
-    let at = at.and_then(crate::shared::schema::iso_ms);
+    let at = at.and_then(crate::shared::formats::schema::iso_ms);
     at.is_none_or(|at| now - at >= DAY_MS)
 }
 
@@ -73,7 +73,7 @@ fn ask(method: &str, path: &str, body: Option<&str>) -> bool {
     let url = format!("{}/installs{path}", crate::sources::fetch::broker());
     let content = [("content-type", "application/json")];
     let headers: &[(&str, &str)] = if body.is_some() { &content } else { &[] };
-    crate::shared::http::request_within(method, &url, headers, body, Some(TIMEOUT_S))
+    crate::shared::net::http::request_within(method, &url, headers, body, Some(TIMEOUT_S))
         .is_some_and(|answer| answer.is_ok_and(|r| r.status == 204))
 }
 
@@ -98,7 +98,11 @@ pub fn ping(channel: &str) {
     }
     let version = crate::cli::table::table().version.as_str();
     let body = json!({"id": install["id"], "version": version, "channel": channel});
-    if ask("POST", "", Some(&crate::shared::js_json::compact(&body))) {
+    if ask(
+        "POST",
+        "",
+        Some(&crate::shared::formats::js_json::compact(&body)),
+    ) {
         crate::shared::state::locked(&file, || {
             if let Some(mut latest) = read(&file).filter(|i| i["enabled"] == true) {
                 let at = crate::shared::state::iso(now);
@@ -220,7 +224,7 @@ mod tests {
     fn due_once_a_day() {
         let sent = json!({"sent": {"at": "2026-10-14T12:00:00.000Z", "version": "1.0.0"}});
         let sent = sent.as_object().unwrap();
-        let at = |text: &str| crate::shared::schema::iso_ms(text).unwrap();
+        let at = |text: &str| crate::shared::formats::schema::iso_ms(text).unwrap();
         assert!(due(&Map::new(), 0));
         assert!(!due(sent, at("2026-10-15T11:59:59.999Z")));
         assert!(due(sent, at("2026-10-15T12:00:00.000Z")));

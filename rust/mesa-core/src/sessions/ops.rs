@@ -85,7 +85,7 @@ fn goal(call: &Call) -> Option<ExitCode> {
 fn logs(call: &Call) -> Option<ExitCode> {
     let id = call.arg("source");
     if id.contains(':') {
-        return crate::logs::read::answer(call);
+        return crate::logs::local::read::answer(call);
     }
     // lookups::answer refused a --tail that is no whole number.
     let tail = call
@@ -153,10 +153,10 @@ fn last(mut lines: Vec<String>, tail: Option<usize>) -> Vec<String> {
     lines
 }
 
-/// output-log.ts `outputTail`: a log too big is cut first (agents/run_result.rs `cut`); a cut that
+/// output-log.ts `outputTail`: a log too big is cut first (agents/reading/run_result.rs `cut`); a cut that
 /// fails (its lock held) reads the log as it is.
 fn output_tail(file: &Path, tail: Option<usize>) -> std::io::Result<Vec<String>> {
-    let _ = crate::agents::run_result::cut(&file.to_string_lossy());
+    let _ = crate::agents::reading::run_result::cut(&file.to_string_lossy());
     let size = fs::metadata(file)?.len();
     let Some(want) = tail else {
         return Ok(plain_lines(&String::from_utf8_lossy(&fs::read(file)?)));
@@ -185,7 +185,7 @@ fn output_tail(file: &Path, tail: Option<usize>) -> std::io::Result<Vec<String>>
 fn plain_lines(raw: &str) -> Vec<String> {
     crate::sessions::window::terminal_text::plain_text(raw)
         .split('\n')
-        .map(|l| l.trim_end_matches(crate::shared::schema::is_js_space))
+        .map(|l| l.trim_end_matches(crate::shared::formats::schema::is_js_space))
         .filter(|l| !l.is_empty())
         .map(str::to_owned)
         .collect()
@@ -277,7 +277,7 @@ pub(crate) fn archived(
 }
 
 /// `unarchive`: `archivedAt` cleared, the session left as it is; with --resume its conversation
-/// reopened as a new session too (sessions/start/resume.rs), or a warning saying why not.
+/// reopened as a new session too (sessions/start/resume/mod.rs), or a warning saying why not.
 fn unarchive(call: &Call) -> Option<ExitCode> {
     let id = call.arg("session");
     let (dir, found) = match record(call, id) {
@@ -348,7 +348,7 @@ pub fn rename(call: &Call) -> Option<ExitCode> {
         return crate::sessions::native::auto_name::answer(call, id);
     };
     // sessionName runs before the record is read.
-    let name = crate::shared::schema::js_trim(name);
+    let name = crate::shared::formats::schema::js_trim(name);
     if name.is_empty() {
         return Some(crate::cli::output::usage_error(
             call.json,
@@ -381,7 +381,7 @@ pub fn progress(call: &Call) -> Option<ExitCode> {
         .unwrap_or_default();
     let line = match call.one("text") {
         Some(text) => {
-            let line = crate::shared::untrusted::short(text, 120).unwrap_or_default();
+            let line = crate::shared::text::untrusted::short(text, 120).unwrap_or_default();
             if line.is_empty() {
                 return Some(crate::cli::output::usage_error(
                     json,
@@ -434,7 +434,7 @@ fn resize(call: &Call) -> Option<ExitCode> {
     let id = call.arg("session");
     let (cols, rows) = (call.arg("cols"), call.arg("rows"));
     for (name, n) in [("cols", cols), ("rows", rows)] {
-        let n: f64 = crate::shared::schema::js_trim(n)
+        let n: f64 = crate::shared::formats::schema::js_trim(n)
             .parse()
             .unwrap_or(f64::NAN);
         if !(n.fract() == 0.0 && (1.0..=MAX_CELLS).contains(&n)) {
@@ -453,8 +453,8 @@ fn resize(call: &Call) -> Option<ExitCode> {
     let cols = crate::prs::reach::number(cols);
     let rows = crate::prs::reach::number(rows);
     let (x, y) = (
-        crate::shared::js_json::number_text(cols),
-        crate::shared::js_json::number_text(rows),
+        crate::shared::formats::js_json::number_text(cols),
+        crate::shared::formats::js_json::number_text(rows),
     );
     let exact = crate::sessions::window::tmux::exact(target.0, target.1);
     let socket = crate::sessions::window::tmux::socket(call).unwrap_or_default();
@@ -477,7 +477,7 @@ fn resize(call: &Call) -> Option<ExitCode> {
         return Some(failed.print(call.json));
     }
     let label = format!("{}:{}", target.0, target.1);
-    let data = json!({"session": id, "target": label, "cols": crate::shared::js_json::number(cols), "rows": crate::shared::js_json::number(rows)});
+    let data = json!({"session": id, "target": label, "cols": crate::shared::formats::js_json::number(cols), "rows": crate::shared::formats::js_json::number(rows)});
     let text = format!("resized {label} to {x}x{y}");
     Some(say_data(call.json, &data, &text))
 }
@@ -515,7 +515,7 @@ pub(crate) fn interrupt_host(call: &Call, id: &str) -> Result<(), String> {
         Path::new(&crate::profile::context::path_of(call, "hosts")).join(format!("{id}.sock"));
     match crate::sessions::host::client::ask(&socket, "{\"type\":\"interrupt\"}") {
         None | Some(Value::Null) => Err("its host does not answer".into()),
-        Some(reply) if !crate::shared::js_json::truthy(&reply["ok"]) => {
+        Some(reply) if !crate::shared::formats::js_json::truthy(&reply["ok"]) => {
             Err(crate::sessions::host::client::js_string(&reply["error"]))
         }
         Some(_) => Ok(()),

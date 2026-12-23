@@ -11,9 +11,9 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::automations::cron;
-use crate::automations::forges::Forge;
-use crate::automations::project_read::{self, ProjectRead};
-use crate::automations::trackers::Tracker;
+use crate::automations::triggers::forges::Forge;
+use crate::automations::triggers::project_read::{self, ProjectRead};
+use crate::automations::triggers::trackers::Tracker;
 use crate::bots::asks::look::Look;
 use crate::cli::dispatch::Call;
 
@@ -46,13 +46,15 @@ fn observe(
         if paused && waits {
             continue;
         }
-        let key = hex(Sha256::digest(crate::shared::js_json::compact(rule).as_bytes()).as_slice());
+        let key = hex(
+            Sha256::digest(crate::shared::formats::js_json::compact(rule).as_bytes()).as_slice(),
+        );
         match rule["when"].as_str()? {
             // A bot still to be asked for the last occurrence is asked once, not once for each.
             "cron" if waits => {}
             "cron" => {
                 let after = match &observed_at {
-                    Some(at) => crate::shared::schema::iso_ms(at)?,
+                    Some(at) => crate::shared::formats::schema::iso_ms(at)?,
                     None => now - 60_000,
                 };
                 if let Some(occurrence) = cron::due(rule["cron"].as_str()?, after, now)? {
@@ -97,7 +99,7 @@ fn observe(
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                let mut triggers = crate::automations::pr_trigger::triggers(
+                let mut triggers = crate::automations::triggers::pr::triggers(
                     observations,
                     rule,
                     &key,
@@ -114,7 +116,7 @@ fn observe(
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                let mut triggers = crate::automations::ticket_trigger::triggers(
+                let mut triggers = crate::automations::triggers::ticket::triggers(
                     observations,
                     rule,
                     &key,
@@ -233,7 +235,7 @@ fn state_triggers(
             }
             if let Some(decision) = row
                 .get("decision")
-                .filter(|d| crate::shared::js_json::truthy(d))
+                .filter(|d| crate::shared::formats::js_json::truthy(d))
             {
                 trigger["decision"] = decision.clone();
             }
@@ -310,14 +312,14 @@ fn settle(ledger: &mut Map<String, Value>, rules: &[Value]) -> Option<bool> {
     let current: Vec<String> = rules
         .iter()
         .filter(|r| r["enabled"] == true)
-        .map(crate::shared::js_json::compact)
+        .map(crate::shared::formats::js_json::compact)
         .collect();
     let mut queued = false;
     for run in ledger.get_mut("runs")?.as_array_mut()?.iter_mut() {
         if run["status"] != "queued" && run["status"] != "pending" {
             continue;
         }
-        if current.contains(&crate::shared::js_json::compact(&run["rule"])) {
+        if current.contains(&crate::shared::formats::js_json::compact(&run["rule"])) {
             queued |= run["status"] == "queued";
             continue;
         }
@@ -406,9 +408,10 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     };
     let unobserved = || internal("the automation rules could not be observed");
     // The pr rules' forges, read once: the trial and the claim see the same pull requests.
-    let forges = crate::automations::forges::forges(call, &enabled).ok_or_else(unobserved)?;
+    let forges =
+        crate::automations::triggers::forges::forges(call, &enabled).ok_or_else(unobserved)?;
     // The ticket rules' trackers, read once as the forges are.
-    let trackers = crate::automations::trackers::trackers(call, &enabled);
+    let trackers = crate::automations::triggers::trackers::trackers(call, &enabled);
     let seen = before["observations"].as_object().ok_or_else(lost)?;
     let looks = crate::bots::asks::look::looks(call, seen, &enabled, &trackers, now)
         .ok_or_else(unobserved)?;
@@ -436,9 +439,9 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let Some(stops) = to_stop(call, &interrupted) else {
         return Ok(None);
     };
-    // A ledger shared/yaml.rs cannot write (a character past U+FFFF) is the original's, found before the
+    // A ledger shared/formats/yaml.rs cannot write (a character past U+FFFF) is the original's, found before the
     // notices are sent; a failed run's notice says no more than the ledger does.
-    crate::shared::yaml::write(&Value::Object(before.clone()), None);
+    crate::shared::formats::yaml::write(&Value::Object(before.clone()), None);
     // The notices as `notifications deliver` sends them (a busy tick sends none): before the
     // claim when it fails no run, after the failures otherwise.
     let notification = match &trial {
@@ -617,7 +620,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     };
     let text = match json {
         true => String::new(),
-        false => crate::shared::yaml::write(&data, None),
+        false => crate::shared::formats::yaml::write(&data, None),
     };
     Ok(Some(crate::cli::output::say_data(
         json,

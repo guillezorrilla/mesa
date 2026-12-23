@@ -39,7 +39,7 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
     let status = crate::git::command::status(checkout)?;
     let head = match crate::git::command::command(&root, &["rev-parse", "HEAD"], 5) {
-        Ok(ran) if ran.ok => crate::shared::schema::js_trim(&ran.stdout).to_owned(),
+        Ok(ran) if ran.ok => crate::shared::formats::schema::js_trim(&ran.stdout).to_owned(),
         Ok(ran) => {
             let message = format!("cannot read Git HEAD: {}", ran.detail().unwrap_or_default());
             return Some(crate::cli::output::usage_error(json, &message));
@@ -75,7 +75,7 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
     // ghVersion: missing is ENOENT; a failed run, or one past its time, is unavailable, its
     // reason kept.
     let mut reason = "failed";
-    let version = if crate::shared::which::on_path("gh") {
+    let version = if crate::shared::programs::which::on_path("gh") {
         match crate::shared::process::run("gh", &["--version"], 5) {
             Some(ran) => Some(
                 ran.ok

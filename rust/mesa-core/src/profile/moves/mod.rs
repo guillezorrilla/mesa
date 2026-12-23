@@ -3,24 +3,15 @@
 //! person says so, and `undo` takes the copy back. Nothing of a project that was not chosen goes along
 //! by itself, and nothing in the target is written over.
 
-mod bots;
 pub mod command;
 mod company;
 mod copy;
 mod ends;
-mod files;
-mod index;
 mod item;
 mod journal;
-mod lists;
+mod kinds;
 mod names;
-mod notes;
 mod plan;
-mod receipts;
-mod rest;
-mod sessions;
+mod shelves;
 mod side;
 mod sort;
-mod tickets;
-mod usage;
-mod whole;

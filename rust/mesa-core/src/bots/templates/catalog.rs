@@ -7,10 +7,11 @@ use serde_json::{Value, json};
 
 use crate::agents::permission_modes::{BOT_MODE_NAMES, DEFAULT_BOT_MODE};
 use crate::automations::rules;
-use crate::bots::{bot_file, proactive, store};
+use crate::bots::goals::proactive;
+use crate::bots::{bot_file, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 
 macro_rules! shipped {
     ($($id:literal),* $(,)?) => {
@@ -76,14 +77,14 @@ fn schema() -> S {
 
 /// The template `text` of `file` holds, once a bot can be made from it.
 fn read(file: &Path, text: &str) -> Result<Value, Failure> {
-    checked(file, &crate::shared::yaml::read(file, text)?)
+    checked(file, &crate::shared::formats::yaml::read(file, text)?)
 }
 
 /// The template `given`, of `file`, once a bot can be made from it.
 pub(crate) fn checked(file: &Path, given: &Value) -> Result<Value, Failure> {
     let name = file.display().to_string();
-    let template = crate::shared::yaml_list::parsed(&schema(), given, &name)?;
-    let template = bot_file::texts(&template, &crate::shared::untrusted::typeable);
+    let template = crate::shared::formats::yaml_list::parsed(&schema(), given, &name)?;
+    let template = bot_file::texts(&template, &crate::shared::text::untrusted::typeable);
     let wrong = |why: String| Failure::new("invalid_config", format!("{name}: {why}"));
     bot_file::goals(&template)?;
     if let [unknown, ..] = bot_file::checkins(&template).1[..] {
@@ -94,7 +95,7 @@ pub(crate) fn checked(file: &Path, given: &Value) -> Result<Value, Failure> {
             .map_err(|issues| invalid_config(&format!("{name}: {}", rule["name"]), &issues))?;
     }
     if let Some(avatar) = template["avatar"].as_str() {
-        crate::bots::avatar::checked(&Value::Null, avatar).map_err(|f| wrong(f.message))?;
+        crate::bots::record::avatar::checked(&Value::Null, avatar).map_err(|f| wrong(f.message))?;
     }
     Ok(template)
 }

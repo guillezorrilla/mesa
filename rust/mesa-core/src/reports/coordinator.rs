@@ -72,7 +72,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let verb = if allow { "allow" } else { "deny" };
     let worker = call.arg("worker");
     let reason = call.values.value("reason").unwrap_or_default();
-    if crate::shared::schema::js_trim(reason).is_empty() {
+    if crate::shared::formats::schema::js_trim(reason).is_empty() {
         return Some(usage_error(
             json,
             "--reason is empty: say why, or what to do instead",

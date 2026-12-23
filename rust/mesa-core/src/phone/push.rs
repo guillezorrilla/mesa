@@ -24,7 +24,7 @@ fn paired(call_: &Call) -> Option<Result<(Value, [u8; 32]), ExitCode>> {
         Ok(Some(kept))
             if kept
                 .get("phoneKey")
-                .is_some_and(crate::shared::js_json::truthy) =>
+                .is_some_and(crate::shared::formats::js_json::truthy) =>
         {
             kept
         }
@@ -34,7 +34,11 @@ fn paired(call_: &Call) -> Option<Result<(Value, [u8; 32]), ExitCode>> {
         }
     };
     let text = |k: &str| pairing[k].as_str();
-    match crate::phone::seal::mac_keys(text("privateKey")?, text("phoneKey")?, text("pairingId")?) {
+    match crate::phone::protocol::seal::mac_keys(
+        text("privateKey")?,
+        text("phoneKey")?,
+        text("pairingId")?,
+    ) {
         Err(message) => Some(Err(fail(json, "internal", &message))),
         Ok((seal, _)) => Some(Ok((pairing, seal))),
     }
@@ -50,7 +54,10 @@ fn spread(id: &str, answer: Value) -> Value {
         Value::Object(fields) => data.extend(fields),
         Value::String(text) => {
             for (i, unit) in text.encode_utf16().enumerate() {
-                data.insert(i.to_string(), crate::shared::js_json::string(&[unit]));
+                data.insert(
+                    i.to_string(),
+                    crate::shared::formats::js_json::string(&[unit]),
+                );
             }
         }
         Value::Array(items) => {
@@ -60,7 +67,7 @@ fn spread(id: &str, answer: Value) -> Value {
         }
         _ => {}
     }
-    Value::Object(crate::shared::js_json::object_order(data))
+    Value::Object(crate::shared::formats::js_json::object_order(data))
 }
 
 /// `phone push-test`: the broker's answer, with the pairing's id first.
@@ -71,14 +78,15 @@ pub fn test(call_: &Call) -> Option<ExitCode> {
         Ok(found) => found,
     };
     let (id, broker) = (pairing["pairingId"].as_str()?, pairing["broker"].as_str()?);
-    let notice = crate::phone::seal::seal_notice(
+    let notice = crate::phone::protocol::seal::seal_notice(
         &seal,
         id,
         "Mesa",
         "Pushes from this Mac reach your phone",
         None,
     )?;
-    let body = crate::shared::js_json::compact(&json!({"kind": "input", "notice": notice}));
+    let body =
+        crate::shared::formats::js_json::compact(&json!({"kind": "input", "notice": notice}));
     let path = format!("{}/push", at(id));
     let answer = match call(
         broker,
@@ -178,7 +186,7 @@ pub fn pushed(call_: &Call) -> Option<Result<Value, (&'static str, String)>> {
         Ok(Some(kept))
             if kept
                 .get("phoneKey")
-                .is_some_and(crate::shared::js_json::truthy) =>
+                .is_some_and(crate::shared::formats::js_json::truthy) =>
         {
             kept
         }
@@ -186,10 +194,11 @@ pub fn pushed(call_: &Call) -> Option<Result<Value, (&'static str, String)>> {
     };
     let text = |k: &str| pairing[k].as_str();
     let (id, broker, token) = (text("pairingId")?, text("broker")?, text("macToken")?);
-    let seal = match crate::phone::seal::mac_keys(text("privateKey")?, text("phoneKey")?, id) {
-        Err(message) => return Some(Err(("internal", message))),
-        Ok((seal, _)) => seal,
-    };
+    let seal =
+        match crate::phone::protocol::seal::mac_keys(text("privateKey")?, text("phoneKey")?, id) {
+            Err(message) => return Some(Err(("internal", message))),
+            Ok((seal, _)) => seal,
+        };
     let paired_at = pairing
         .get("pairedAt")
         .and_then(Value::as_str)
@@ -197,7 +206,7 @@ pub fn pushed(call_: &Call) -> Option<Result<Value, (&'static str, String)>> {
     let fresh: Vec<&Value> = items
         .iter()
         .filter(|item| {
-            crate::shared::collate::js_cmp(item["at"].as_str().unwrap_or_default(), paired_at)
+            crate::shared::text::collate::js_cmp(item["at"].as_str().unwrap_or_default(), paired_at)
                 .is_ge()
         })
         .collect();
@@ -226,13 +235,15 @@ pub fn pushed(call_: &Call) -> Option<Result<Value, (&'static str, String)>> {
             .and_then(Value::as_str)
             .unwrap_or("A session");
         let body = format!("{label}: {}", item["title"].as_str()?);
-        let notice = crate::phone::seal::seal_notice(&seal, id, title, &body, Some(session))?;
+        let notice =
+            crate::phone::protocol::seal::seal_notice(&seal, id, title, &body, Some(session))?;
         let kind = if item["kind"] == "finished" {
             "finished"
         } else {
             "input"
         };
-        let body = crate::shared::js_json::compact(&json!({"kind": kind, "notice": notice}));
+        let body =
+            crate::shared::formats::js_json::compact(&json!({"kind": kind, "notice": notice}));
         sends.push((item["id"].as_str()?.to_owned(), body));
     }
     let url = format!("{broker}{}/push", at(id));
@@ -301,11 +312,11 @@ mod twin {
         let (mut ok, mut unsure, mut bad) = (0, 0, Vec::new());
         for line in std::fs::read_to_string(path).unwrap().lines() {
             let (answer, node): (String, String) = serde_json::from_str(line).unwrap();
-            let Some(Some(value)) = crate::shared::js_json::parse(&answer) else {
+            let Some(Some(value)) = crate::shared::formats::js_json::parse(&answer) else {
                 unsure += 1;
                 continue;
             };
-            let got = crate::shared::js_json::compact(&super::spread("pid", value));
+            let got = crate::shared::formats::js_json::compact(&super::spread("pid", value));
             if got == node {
                 ok += 1;
             } else {

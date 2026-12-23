@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use super::{Managed, put};
 use crate::sessions::share::bucket::is_endpoint;
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 
 /// The keys of `config.yaml` a company may set, each replaced whole.
 const PROFILE: &[&str] = &[
@@ -196,7 +196,7 @@ fn is_https(text: &str) -> bool {
 }
 
 fn is_invitation(text: &str) -> bool {
-    crate::library::invitation::Invitation::read(text).is_ok()
+    crate::library::setup::invitation::Invitation::read(text).is_ok()
 }
 
 fn is_company_key(text: &str) -> bool {
@@ -207,7 +207,7 @@ fn is_company_key(text: &str) -> bool {
 pub(crate) fn company_key(text: &str) -> Option<[u8; 32]> {
     let plain = text.strip_suffix('=').filter(|_| text.len() == 44)?;
     let url_safe = plain.replace('+', "-").replace('/', "_");
-    let key = crate::shared::base64url::decode(&url_safe)?;
+    let key = crate::shared::formats::base64url::decode(&url_safe)?;
     key.try_into().ok()
 }
 

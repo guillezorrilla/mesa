@@ -18,7 +18,7 @@ type Record = Map<String, Value>;
 /// takes Mesa's writes, its inventory and its receipts.
 pub fn ready(vault: &str) -> Option<()> {
     crate::skills::landing::vault_ready(vault)?;
-    crate::vault::list::inventory(vault).map(|_| ())
+    crate::vault::reading::list::inventory(vault).map(|_| ())
 }
 
 /// One item ready to land: its title, note, covering note and name before any `-2`.
@@ -81,7 +81,7 @@ fn updatable(vault: &str, f: &Map<String, Value>, decision: bool) -> bool {
     f.get("source") == Some(&json!("mesa"))
         && !f.get("locked").is_some_and(truthy)
         && f.get("type") == Some(&json!(kind))
-        && crate::vault::supersede::replaced_by(vault, &Value::Object(f.clone())).is_none()
+        && crate::vault::tidy::supersede::replaced_by(vault, &Value::Object(f.clone())).is_none()
 }
 
 fn truthy(v: &Value) -> bool {
@@ -124,7 +124,7 @@ fn covering(
     let lower = title.to_lowercase();
     let words: Vec<String> = lower.split_whitespace().map(String::from).collect();
     let mut found: Vec<(bool, String, String)> = Vec::new();
-    for listed in crate::vault::list::inventory(vault.to_str()?)? {
+    for listed in crate::vault::reading::list::inventory(vault.to_str()?)? {
         let path = listed["path"].as_str()?;
         if listed["kind"] != "markdown" || listed.get("project") != Some(&json!(project)) {
             continue;
@@ -147,7 +147,7 @@ fn covering(
         let heading = body
             .split('\n')
             .find_map(|l| l.strip_prefix("# ").filter(|h| !h.is_empty()))
-            .map(|h| crate::shared::schema::js_trim(h).to_string())
+            .map(|h| crate::shared::formats::schema::js_trim(h).to_string())
             .unwrap_or_else(|| name.to_string());
         if heading.to_lowercase() != lower {
             continue;
@@ -203,7 +203,7 @@ fn plan(
             format!("# {title}\n\n{}\n", item.text)
         };
         let covering = covering(vault, project, &item, &title, session)?;
-        let slug = crate::shared::slug::word_slug(&title, 80)?;
+        let slug = crate::shared::text::slug::word_slug(&title, 80)?;
         if slug.is_empty() {
             let message = format!("the title {title} has no letter or digit to name its note");
             return Some(Err(Failure::new("usage", message)));
@@ -256,7 +256,7 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
     let replaced: Vec<String> = planned
         .iter()
         .filter_map(|p| p.item.supersedes.as_deref())
-        .map(crate::vault::supersede::note_path)
+        .map(crate::vault::tidy::supersede::note_path)
         .collect();
     for p in planned {
         let mut found = None;
@@ -293,7 +293,7 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
         let previous = crate::vault::save::existing(vault, path)?;
         let before = previous.as_ref().map(|(f, _)| f);
         let linked = |older: Option<&str>| {
-            crate::vault::supersede::linked(vault, path, before, p.fields.clone(), older)
+            crate::vault::tidy::supersede::linked(vault, path, before, p.fields.clone(), older)
         };
         let mut refused = None;
         let (fields, older) = match linked(p.item.supersedes.as_deref()) {
@@ -330,7 +330,7 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
         item.insert("path".into(), json!(path));
         item.insert("changed".into(), json!(!same));
         if let Some(older) = &p.item.supersedes {
-            let older = crate::vault::supersede::note_path(older);
+            let older = crate::vault::tidy::supersede::note_path(older);
             item.insert("supersedes".into(), json!(older));
         }
         if let Some(why) = refused {
@@ -385,7 +385,7 @@ pub fn failed(dir: &str, config: &Value, profile: &str, about: &Record, code: &s
             "failed"
         },
         inputs: json!({"session": id}),
-        outputs: json!({"error": {"code": code, "message": crate::shared::redact::whole(message, &home, &secrets)}}),
+        outputs: json!({"error": {"code": code, "message": crate::shared::text::redact::whole(message, &home, &secrets)}}),
         ..Default::default()
     };
     let vault = crate::receipts::write::vault_of(Some(config))
@@ -444,7 +444,7 @@ pub fn land(
             .unwrap_or("the vault-capture run failed");
         Err(Failure::internal(reason))
     } else {
-        let output = crate::shared::redact::whole(
+        let output = crate::shared::text::redact::whole(
             read["output"].as_str().unwrap_or_default(),
             &ctx.home,
             &secrets,
@@ -552,7 +552,7 @@ pub fn land(
             ((!receipt.is_null()).then_some(receipt), warning)
         }
         Some(Err(failure)) => {
-            let message = crate::shared::redact::whole(&failure.message, &ctx.home, &secrets);
+            let message = crate::shared::text::redact::whole(&failure.message, &ctx.home, &secrets);
             let outputs = json!({"error": {"code": failure.code, "message": message}});
             let summary = format!("Could not capture session {about_id} on {project}");
             let _ = crate::receipts::write::kept(

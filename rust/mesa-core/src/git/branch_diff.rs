@@ -5,7 +5,7 @@
 use serde_json::json;
 
 use crate::git::command::git;
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 
 /// MAX_UNTRACKED: untracked files past this many are left out of a branch's patch.
 const MAX_UNTRACKED: usize = 200;
@@ -46,7 +46,7 @@ pub fn read(cwd: &str, base: &str) -> Option<Result<BranchDiff, Refusal>> {
     let branch = crate::git::command::current_branch(cwd).ok()?;
     let range = format!("{merge_base}..HEAD");
     let ahead = match git(cwd, &["rev-list", "--count", &range])? {
-        Ok(count) => crate::shared::js_json::number_of(js_trim(&count)),
+        Ok(count) => crate::shared::formats::js_json::number_of(js_trim(&count)),
         Err(()) => 0.0,
     };
     let diff = [

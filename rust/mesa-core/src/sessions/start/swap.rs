@@ -87,13 +87,13 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
         .into_iter()
         .flatten()
         .any(|e| e["type"] == "send");
-    let goal = text("goal").is_some_and(|g| !crate::shared::schema::js_trim(g).is_empty());
+    let goal = text("goal").is_some_and(|g| !crate::shared::formats::schema::js_trim(g).is_empty());
     if goal || sent || hooked.iter().any(|e| e["event"] == "UserPromptSubmit") {
         return refuse(format!(
             "has a conversation, which {to} cannot carry on: mesa handoff {id} --agent {to} --note <file>"
         ));
     }
-    if crate::sessions::share::start::told(call, &found).is_some()
+    if crate::sessions::share::opening::start::told(call, &found).is_some()
         && let Some(why) = crate::sessions::show::untold(to, Path::new(&ctx.home), &ctx.me)
     {
         let message = format!("{to} would not be told of the share this session is from. {why}");
@@ -157,7 +157,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
     })?;
     // The old agent's hooks spoke for it, not for the new one.
     let _ = std::fs::remove_file(events_dir.join(format!("{id}.jsonl")));
-    let reads = crate::bots::reads::of(&found);
+    let reads = crate::bots::home::reads::of(&found);
     let launch = agents::Launch {
         defaults: &crate::agents::permission_modes::session_defaults(
             &ctx.config["agents"],

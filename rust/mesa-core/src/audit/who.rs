@@ -64,7 +64,7 @@ pub fn mac() -> String {
         let id = text.trim();
         let ours = id
             .strip_prefix("mac-")
-            .is_some_and(crate::shared::schema::uuid);
+            .is_some_and(crate::shared::formats::schema::uuid);
         ours.then(|| id.to_owned())
     };
     read()

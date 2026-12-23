@@ -26,7 +26,7 @@ impl Ran {
         } else {
             &self.failed
         };
-        Some(crate::shared::schema::js_trim(text))
+        Some(crate::shared::formats::schema::js_trim(text))
     }
 }
 
@@ -326,7 +326,7 @@ pub fn exec_at(
                     } else {
                         command()
                     };
-                    Outcome::Failed(crate::shared::schema::js_trim(&shown).to_owned())
+                    Outcome::Failed(crate::shared::formats::schema::js_trim(&shown).to_owned())
                 }
             }
         },

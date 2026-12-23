@@ -21,7 +21,7 @@ How does each agent's plan limit get read with no session open, and how is a res
 
 ## Antigravity
 
-orca reads agy's quota by running agy, never with a token of its own (`antigravity-usage-command.ts`): `agy usage --output-format json` on agy 1.5.22 or newer ("silent auth only"; print mode could open a browser sign-in), else `agy -p /usage --output-format json --print-timeout 20s` (1.1.11 to 1.5.21), with `AGY_CLI_DISABLE_AUTO_UPDATE=true` so no update runs during a read, a 30 s limit, buckets marked `disabled` left out, and a read that asks to sign in held until the person refreshes. The answer is the envelope Mesa already parses (`command.data.groups[].buckets[]`). agy has no reset credits. Mesa follows this in `usage/antigravity_limits.rs`.
+orca reads agy's quota by running agy, never with a token of its own (`antigravity-usage-command.ts`): `agy usage --output-format json` on agy 1.5.22 or newer ("silent auth only"; print mode could open a browser sign-in), else `agy -p /usage --output-format json --print-timeout 20s` (1.1.11 to 1.5.21), with `AGY_CLI_DISABLE_AUTO_UPDATE=true` so no update runs during a read, a 30 s limit, buckets marked `disabled` left out, and a read that asks to sign in held until the person refreshes. The answer is the envelope Mesa already parses (`command.data.groups[].buckets[]`). agy has no reset credits. Mesa follows this in `usage/polling/antigravity_limits.rs`.
 
 ## When orca asks
 

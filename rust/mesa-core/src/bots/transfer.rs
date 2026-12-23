@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 
 use crate::automations::rules;
 use crate::bots::command::shown;
-use crate::bots::create::{self, New};
 use crate::bots::crew::{self, Crew};
-use crate::bots::{bot_file, note, note_text, proactive, store};
+use crate::bots::goals::proactive;
+use crate::bots::record::create::{self, New};
+use crate::bots::{bot_file, note, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -23,7 +24,7 @@ const BYTES: u64 = 512 * 1024;
 /// with no terminal to ask on nothing is done without it.
 fn agreed(call: &Call, said: &str, question: &str) -> Result<(), Failure> {
     let needs = "look at what is in the file with --check, then confirm with --yes";
-    crate::decisions::guardrail_gate::agreed(call, said, question, needs, "nothing was written")
+    crate::decisions::guardrail::gate::agreed(call, said, question, needs, "nothing was written")
 }
 
 /// The text of the file at `path`.
@@ -77,7 +78,7 @@ pub(crate) fn export(call: &Call) -> Result<ExitCode, Failure> {
     };
     let file = bot_file::of(
         &bot,
-        note_text::purpose(&note::body(&config, name)?),
+        note::text::purpose(&note::body(&config, name)?),
         &rules::of_bot(call, name)?,
         &bot_file::lessons(&lessons)?,
     );
@@ -88,13 +89,16 @@ pub(crate) fn export(call: &Call) -> Result<ExitCode, Failure> {
             "{out} is there already: pick another name"
         )));
     }
-    let said = format!("{}{LEFT_OUT}", crate::shared::yaml::write(&file, None));
+    let said = format!(
+        "{}{LEFT_OUT}",
+        crate::shared::formats::yaml::write(&file, None)
+    );
     let mut data = json!({"bot": name, "file": out, "contents": file, "written": false});
     if call.values.given("check") {
         return Ok(say_data(call.json, &data, &said));
     }
     agreed(call, &said, &format!("Write this to {out}?"))?;
-    let text = format!("{}\n", crate::shared::js_json::pretty(&file));
+    let text = format!("{}\n", crate::shared::formats::js_json::pretty(&file));
     crate::shared::state::written(Path::new(&out), text.as_bytes(), 0o644)?;
     data["written"] = json!(true);
     Ok(say_data(call.json, &data, &format!("{said}\nwrote {out}")))
@@ -217,7 +221,7 @@ pub(crate) fn plan(call: &Call, config: &Value, file: &Value, name: &str) -> Res
 
 /// The whole of `file`, what of it is skipped, and how the bot `name` starts.
 pub(crate) fn whole(call: &Call, file: &Value, name: &str, skipped: &[String]) -> String {
-    let mut said = crate::shared::yaml::write(file, None);
+    let mut said = crate::shared::formats::yaml::write(file, None);
     for skipped in skipped {
         said.push_str(&format!("skipped {skipped}\n"));
     }
@@ -247,7 +251,7 @@ pub(crate) fn made(
             bot.shift_remove("setup");
         }
         for lesson in &plan.lessons {
-            note_text::add_memory(body, &note_text::dated(lesson));
+            note::text::add_memory(body, &note::text::dated(lesson));
         }
     })?;
     for rule in &plan.rules {

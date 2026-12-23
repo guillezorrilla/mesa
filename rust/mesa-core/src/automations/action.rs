@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::automations::holder::{WAITING, to_holder};
 use crate::automations::run_event::{event_of, with_event};
-use crate::bots::wake;
+use crate::bots::goals::wake;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -37,7 +37,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
     let profile = crate::profile::context::current(call);
     let argv = crate::cli::dispatch::argv()?;
     let mut decisions = Vec::new();
-    if crate::shared::js_json::truthy(&run["trigger"]["decision"]) {
+    if crate::shared::formats::js_json::truthy(&run["trigger"]["decision"]) {
         decisions = crate::receipts::write::decision_entries(&run["trigger"]["decision"]);
     }
     let mut inputs = json!({
@@ -121,7 +121,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
         }
         Err(failure) => {
             crate::profile::managed::receipt::unasked(call, failure.code, &failure.message);
-            let message = crate::shared::redact::whole(&failure.message, &home, &secrets);
+            let message = crate::shared::text::redact::whole(&failure.message, &home, &secrets);
             // Nothing was done: no receipt until the run is tried again, and none for a skip.
             if failure.code == wake::SKIPPED {
                 return Some(Err(("skipped", message)));
@@ -195,7 +195,7 @@ fn gate(
     decisions: &mut Vec<Value>,
 ) -> Option<Result<(), Failure>> {
     let (action, project) = (rule["run"].as_str()?, rule["project"].as_str()?);
-    let (check, gate) = crate::decisions::guardrail_gate::pass_with(
+    let (check, gate) = crate::decisions::guardrail::gate::pass_with(
         call,
         action,
         target,
@@ -205,8 +205,8 @@ fn gate(
     )?;
     decisions.extend(crate::receipts::write::decision_entries(&check.decision));
     Some(match gate {
-        crate::decisions::guardrail_gate::Gate::Through(_) => Ok(()),
-        crate::decisions::guardrail_gate::Gate::Blocked(message) => {
+        crate::decisions::guardrail::gate::Gate::Through(_) => Ok(()),
+        crate::decisions::guardrail::gate::Gate::Blocked(message) => {
             Err(Failure::new("guardrail_blocked", message).with(check.value()))
         }
     })
@@ -353,7 +353,7 @@ fn refresh(
     if let Err(failure) = gate(call, rule, approved, text, target, decisions)? {
         return Some(Err(failure));
     }
-    let options = crate::sources::import_refresh::Options {
+    let options = crate::sources::imports::refresh::Options {
         changed_only: true,
         agent: Some(rule["agent"].as_str().unwrap_or("claude").to_owned()),
         yes: Some(approved),
@@ -361,7 +361,7 @@ fn refresh(
     };
     let notes = rule["notes"].as_bool().unwrap_or(true);
     let project = rule["project"].as_str()?;
-    let done = match crate::sources::import_refresh::run(call, project, &[], notes, &options)? {
+    let done = match crate::sources::imports::refresh::run(call, project, &[], notes, &options)? {
         Ok(done) => done,
         Err(failure) => return Some(Err(failure)),
     };

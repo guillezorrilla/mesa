@@ -54,7 +54,9 @@ fn terminal_window(call: &Call, id: &str, keys: bool) -> Option<Result<Value, Ex
         Ok(pane) => pane,
         Err(failed) => return Some(Err(failed.print(json))),
     };
-    if crate::shared::js_json::truthy(&r["endedAt"]) || pane.is_none_or(|p| p["dead"] == true) {
+    if crate::shared::formats::js_json::truthy(&r["endedAt"])
+        || pane.is_none_or(|p| p["dead"] == true)
+    {
         return Some(Err(crate::sessions::record::store::session_ended(json)));
     }
     Some(Ok(r))
@@ -137,8 +139,8 @@ pub fn type_line(call: &Call) -> Option<ExitCode> {
     let force = call.values.given("force");
     let yes = call.values.given("yes");
     let via = call.values.value("via");
-    let typed = crate::shared::untrusted::typeable(line);
-    if crate::shared::schema::js_trim(&typed).is_empty() {
+    let typed = crate::shared::text::untrusted::typeable(line);
+    if crate::shared::formats::schema::js_trim(&typed).is_empty() {
         return Some(usage_error(json, "nothing to type: the line is empty"));
     }
     let r = match terminal_window(call, id, false)? {
@@ -171,7 +173,7 @@ pub fn type_line(call: &Call) -> Option<ExitCode> {
     let socket = crate::sessions::window::tmux::socket(call)?;
     // Gated from here: nothing below goes to the original.
     let (check, gate) =
-        crate::decisions::guardrail_gate::pass(call, "send", id, &typed, scoped, true)?;
+        crate::decisions::guardrail::gate::pass(call, "send", id, &typed, scoped, true)?;
     let action = |summary: String, status: &'static str, project: Option<&str>, outputs: Value| {
         let (short, ..) = receipt.as_ref()?;
         let mut inputs = Map::new();
@@ -198,11 +200,11 @@ pub fn type_line(call: &Call) -> Option<ExitCode> {
         })
     };
     let override_ = match gate {
-        crate::decisions::guardrail_gate::Gate::Through(o) => o,
-        crate::decisions::guardrail_gate::Gate::Blocked(message) => {
+        crate::decisions::guardrail::gate::Gate::Through(o) => o,
+        crate::decisions::guardrail::gate::Gate::Blocked(message) => {
             // recorder.ts `failed`: the scope (store.find's record) names the project as it is.
             if let Some((_, argv, Ok(vault), secrets, profile)) = &receipt {
-                let error = json!({"code": "guardrail_blocked", "message": crate::shared::redact::text(&message, secrets)});
+                let error = json!({"code": "guardrail_blocked", "message": crate::shared::text::redact::text(&message, secrets)});
                 let summary = format!("Could not type into terminal {id}");
                 if let Some(a) = action(summary, "blocked", Some(project), json!({"error": error}))
                 {

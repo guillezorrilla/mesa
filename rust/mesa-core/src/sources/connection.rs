@@ -57,7 +57,7 @@ pub fn read(profile: &str, source: &str) -> Option<Result<Option<Value>, String>
         match crate::shared::keychain::get(&service(profile), source)? {
             Err(message) => Err(message),
             Ok(None) => Ok(None),
-            Ok(Some(raw)) => Ok(crate::shared::js_json::parse(&raw)
+            Ok(Some(raw)) => Ok(crate::shared::formats::js_json::parse(&raw)
                 .flatten()
                 .as_ref()
                 .and_then(parse)),
@@ -68,7 +68,7 @@ pub fn read(profile: &str, source: &str) -> Option<Result<Option<Value>, String>
 /// `asciiJson`: JSON with every character past ASCII escaped, as the Keychain takes it.
 pub fn ascii_json(value: &Value) -> String {
     let mut out = String::new();
-    for c in crate::shared::js_json::compact(value).chars() {
+    for c in crate::shared::formats::js_json::compact(value).chars() {
         if (c as u32) < 0x7f {
             out.push(c);
         } else {
@@ -99,7 +99,7 @@ mod tests {
             {"id": "1", "name": "A", "url": "u", "extra": true}, {"id": "1", "name": "B", "url": "v"}]});
         let parsed = parse(&raw).unwrap();
         assert_eq!(
-            crate::shared::js_json::compact(&parsed),
+            crate::shared::formats::js_json::compact(&parsed),
             r#"{"accessToken":"a","sites":[{"id":"1","name":"A","url":"u"}],"status":"connected"}"#
         );
         assert!(parse(&json!({"accessToken": "a", "sites": [], "status": "gone"})).is_none());

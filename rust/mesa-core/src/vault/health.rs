@@ -1,5 +1,5 @@
 //! `vault health` (vault/health.ts `vaultHealth`): the knowledge notes and index.md of the
-//! inventory, each read for its frontmatter and its links (vault/links.rs), with what is broken,
+//! inventory, each read for its frontmatter and its links (vault/reading/links.rs), with what is broken,
 //! ambiguous, orphaned or missing its project. A note that does not read is core's error.
 
 use std::collections::HashSet;
@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::vault::links::{Resolution, resolve_links};
+use crate::vault::reading::links::{Resolution, resolve_links};
 
 const LIMITATIONS: [&str; 3] = [
     "Checks Markdown knowledge notes and index.md; raw inputs, receipts, daily notes, archived notes and layout instructions are excluded.",
@@ -71,12 +71,13 @@ fn health(call: &Call) -> Result<ExitCode, ExitCode> {
     let config = crate::profile::config::loaded(call)?;
     let vault = config["vault"].as_str().unwrap_or_default();
     crate::vault::scope::require_folder(json, vault)?;
-    let items = crate::vault::list::inventory(vault)
+    let items = crate::vault::reading::list::inventory(vault)
         .ok_or_else(|| broken(format!("the inventory of {vault}")))?;
     let text_of =
         |i: &Map<String, Value>, k: &str| i.get(k).and_then(Value::as_str).map(str::to_owned);
     let paths: Vec<String> = items.iter().filter_map(|i| text_of(i, "path")).collect();
-    let index = crate::vault::links::index(&paths.iter().map(String::as_str).collect::<Vec<_>>());
+    let index =
+        crate::vault::reading::links::index(&paths.iter().map(String::as_str).collect::<Vec<_>>());
     let mut findings = Vec::new();
     let mut incoming = HashSet::new();
     let mut notes = Vec::new();
@@ -112,7 +113,7 @@ fn health(call: &Call) -> Result<ExitCode, ExitCode> {
         if category == "wiki"
             && project
                 .as_deref()
-                .is_none_or(|p| crate::shared::schema::js_trim(p).is_empty())
+                .is_none_or(|p| crate::shared::formats::schema::js_trim(p).is_empty())
         {
             findings.push(Finding::new(
                 "missing-project",
@@ -168,9 +169,9 @@ fn health(call: &Call) -> Result<ExitCode, ExitCode> {
         ));
     }
     findings.sort_by(|a, b| {
-        crate::shared::collate::locale_cmp(&a.path, &b.path)
+        crate::shared::text::collate::locale_cmp(&a.path, &b.path)
             .then(a.line.unwrap_or(0).cmp(&b.line.unwrap_or(0)))
-            .then(crate::shared::collate::locale_cmp(a.kind, b.kind))
+            .then(crate::shared::text::collate::locale_cmp(a.kind, b.kind))
     });
     let mut lines = vec![format!(
         "{} findings in {checked} checked Markdown files",
@@ -194,13 +195,13 @@ fn health(call: &Call) -> Result<ExitCode, ExitCode> {
 /// frontmatter is a mapping or none, `None` for invalid frontmatter (an opening fence with no
 /// closing one too, or YAML that does not parse).
 fn note(text: &str) -> Option<(&str, usize)> {
-    let Some((yaml, body)) = crate::vault::list::fences(text) else {
+    let Some((yaml, body)) = crate::vault::reading::list::fences(text) else {
         let open = text.starts_with("---\n") || text.starts_with("---\r\n");
         return (!open).then_some((text, 0));
     };
     let mapping = yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r'))
         || matches!(
-            crate::shared::yaml::caught(yaml),
+            crate::shared::formats::yaml::caught(yaml),
             Ok(Value::Object(_) | Value::Null)
         );
     let offset = text[..text.len() - body.len()].matches('\n').count();

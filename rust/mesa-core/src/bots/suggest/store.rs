@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use crate::bots::suggest::idea::{alike, said};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::schema::*;
-use crate::shared::yaml_list;
+use crate::shared::formats::schema::*;
+use crate::shared::formats::yaml_list;
 
 const HEADER: &str = "Bots suggested from your sessions: see mesa bots suggest --dry-run.";
 /// How long one that was dismissed stays away.

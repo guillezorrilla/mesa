@@ -1,7 +1,7 @@
 //! `mesa open` and `mesa worker` (sessions/service/lifecycle.ts `open`, then sessions/start/open.ts
 //! `openSession`): the refusals in core's order (validateOpenInput, readGoal, the profile), then
 //! the start itself (sessions/start/open.rs), a worker's planned task claimed first (tasks/start.rs). A
-//! start from an item (--from) builds its goal from the item (sources/imports.rs) and keeps the item on the
+//! start from an item (--from) builds its goal from the item (sources/imports/mod.rs) and keeps the item on the
 //! record; an item not imported yet is imported first, its Write notes run's failure a warning.
 
 use std::path::Path;
@@ -160,7 +160,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Some("pass --parent or --no-parent, not both".into())
     } else if goal.is_some() && given("goal-file") {
         Some("pass --goal or --goal-file, not both".into())
-    } else if goal.is_some_and(|g| crate::shared::schema::js_trim(g).is_empty()) {
+    } else if goal.is_some_and(|g| crate::shared::formats::schema::js_trim(g).is_empty()) {
         Some("the goal is empty".into())
     } else if goal.is_some_and(|g| g.starts_with('-')) {
         Some("a goal cannot start with -: claude would read it as a flag".into())
@@ -179,7 +179,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         },
     };
     if let Some(g) = &goal {
-        let refused = if crate::shared::schema::js_trim(g).is_empty() {
+        let refused = if crate::shared::formats::schema::js_trim(g).is_empty() {
             Some("the goal is empty")
         } else if g.starts_with('-') {
             Some("a goal cannot start with -: claude would read it as a flag")
@@ -194,7 +194,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     // A share's text is fetched before anything of the start is made; its key goes no further.
     let asked = project.or(general.then_some(GENERAL_PROJECT));
-    let share = match crate::sessions::share::start::given(call, asked) {
+    let share = match crate::sessions::share::opening::start::given(call, asked) {
         Ok(share) => share,
         Err(failure) => return Some(failure.answer(json)),
     };
@@ -295,7 +295,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(yes) = value("guardrail") {
         let text = open.goal.clone().unwrap_or_default();
         let target = project.unwrap_or_default();
-        let (check, gate) = crate::decisions::guardrail_gate::pass_with(
+        let (check, gate) = crate::decisions::guardrail::gate::pass_with(
             call,
             "open",
             target,
@@ -305,10 +305,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         )?;
         gated = check;
         match gate {
-            crate::decisions::guardrail_gate::Gate::Through(how) => {
+            crate::decisions::guardrail::gate::Gate::Through(how) => {
                 open.decided = Some((&gated.decision, how))
             }
-            crate::decisions::guardrail_gate::Gate::Blocked(message) => {
+            crate::decisions::guardrail::gate::Gate::Blocked(message) => {
                 crate::sessions::start::open::blocked_receipt(
                     call,
                     &open,

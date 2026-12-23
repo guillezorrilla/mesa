@@ -6,24 +6,25 @@ use std::process::ExitCode;
 use serde_json::json;
 
 use super::audience::Audience;
-use super::seal::Key;
-use super::sealing::{parts, receipt, sealed, switched_on};
-use super::{bundle, manage, publish, received};
+use super::opening::received;
+use super::seal::sealing::{parts, receipt, sealed, switched_on};
+use super::seal::{Key, bundle};
+use super::{manage, publish};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::receipts::write::{record_or_warn, recorded};
-use crate::shared::redact;
+use crate::shared::text::redact;
 
 pub fn answer(call: &Call) -> ExitCode {
     let done = match call.name.as_str() {
         "share read" => read(call),
-        "share show" => super::start::show(call),
+        "share show" => super::opening::start::show(call),
         "share list" => manage::list(call),
         "share link" => manage::link(call),
         "share update" => publish::update(call),
         "share remove" => manage::remove(call),
         name if name.starts_with("share store ") => {
-            super::own::answer(call).map_err(|failure| failure.answer(call.json))
+            super::bucket::own::answer(call).map_err(|failure| failure.answer(call.json))
         }
         _ => share(call),
     };
@@ -83,10 +84,10 @@ fn share(call: &Call) -> Result<ExitCode, ExitCode> {
 
 /// `mesa share read`: a share opened, from a sealed file or by its link.
 fn read(call: &Call) -> Result<ExitCode, ExitCode> {
-    let bundle = super::open::opened(call).map_err(|failure| failure.answer(call.json))?;
+    let bundle = super::opening::open::opened(call).map_err(|failure| failure.answer(call.json))?;
     if call.values.given("summary") {
         let mut said = received::summary(&bundle);
-        let here = super::reader::summary(call, &bundle);
+        let here = super::opening::reader::summary(call, &bundle);
         let here = here.map_err(|failure| failure.answer(call.json))?;
         for (key, value) in here.as_object().into_iter().flatten() {
             said[key] = value.clone();
@@ -109,6 +110,6 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
         );
         return Ok(say_data(call.json, &said, &line));
     }
-    let text = super::markdown::of(&bundle);
+    let text = super::opening::markdown::of(&bundle);
     Ok(say_data(call.json, &bundle, text.trim_end()))
 }

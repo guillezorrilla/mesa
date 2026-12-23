@@ -7,8 +7,8 @@ use super::draft::{Draft, Secrets};
 use super::parts::Part;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::invitation::Invitation;
-use crate::library::join::{By, enter};
+use crate::library::setup::invitation::Invitation;
+use crate::library::setup::join::{By, enter};
 
 /// Tries `part` for real: what was found, and one sentence of it. Nothing on this Mac changes.
 pub(super) fn tried(call: &Call, draft: &Draft, part: Part) -> Result<(Value, String), Failure> {
@@ -21,7 +21,7 @@ pub(super) fn tried(call: &Call, draft: &Draft, part: Part) -> Result<(Value, St
         Part::Rules => (json!({}), "The rules are right.".into()),
         Part::Sharing => {
             if managed.sets("sharing.bucket") {
-                crate::sessions::share::check::trial(call, &managed)?;
+                crate::sessions::share::bucket::check::trial(call, &managed)?;
             }
             (json!({}), "Sharing is set up.".into())
         }
@@ -33,8 +33,8 @@ pub(super) fn tried(call: &Call, draft: &Draft, part: Part) -> Result<(Value, St
             (json!({"person": person, "company": company}), text)
         }
         Part::Record => {
-            crate::audit::sink::trial(call, &managed)?;
-            let to = crate::audit::sink::address(&managed);
+            crate::audit::sending::sink::trial(call, &managed)?;
+            let to = crate::audit::sending::sink::address(&managed);
             let text = "It works. The place for the record can be written to.".to_owned();
             (json!({"to": to}), text)
         }
@@ -54,7 +54,7 @@ fn server(about: &Value) -> String {
     let names: Vec<&str> = sources.filter_map(|s| s["label"].as_str()).collect();
     let tools = match names.is_empty() {
         true => "none yet".to_owned(),
-        false => super::told::listed(&names),
+        false => super::welcome::told::listed(&names),
     };
     let shares = match about["shareMaxBytes"].as_u64() {
         Some(most) => format!("up to {} KB each", most / 1000),

@@ -1,5 +1,5 @@
 //! The profile config as core's profile/config.ts loads it (`loadConfig`): `config.yaml` read
-//! (shared/yaml.rs) and parsed by `ConfigSchema`, defaults filled in, keys in the schema's order. The
+//! (shared/formats/yaml.rs) and parsed by `ConfigSchema`, defaults filled in, keys in the schema's order. The
 //! parts this port leaves to the original are `Only` their empty value: a custom terminal palette,
 //! an external editor, grid groups, Cloud Logs' source and views. A file
 //! that does not load (missing aside), holds a key this Mesa does not know, or any such part is
@@ -13,7 +13,7 @@ use serde_json::Map;
 
 use crate::cli::output::Failure;
 use crate::sessions::share::bucket;
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 
 /// Where a bucket is, all five or none; its access key is never beside it.
 pub(crate) fn bucket_shape() -> S {
@@ -545,11 +545,11 @@ fn shape() -> S {
             pre(obj(vec![
                 ("panel", boolean(true)),
                 ("cloudTab", boolean(true)),
-                ("gcp", opt(crate::logs::gcp_config::gcp_schema())),
+                ("gcp", opt(crate::logs::cloud::config::gcp_schema())),
                 (
                     "views",
                     def(
-                        list(obj(crate::logs::gcp_config::view_fields(true))),
+                        list(obj(crate::logs::cloud::config::view_fields(true))),
                         json!([]),
                     ),
                 ),
@@ -590,7 +590,7 @@ fn without_removed(value: Option<Value>) -> Option<Value> {
             .collect(),
         other => return other,
     };
-    let kept = crate::shared::schema::js_keys(&map)
+    let kept = crate::shared::formats::schema::js_keys(&map)
         .into_iter()
         .filter(|k| *k != "board")
         .map(|k| (k.clone(), map[k].clone()))
@@ -752,7 +752,7 @@ pub fn own(file: &Path) -> Result<Option<Value>, Failure> {
         return Ok(None);
     }
     let text = crate::shared::state::read_text(file)?;
-    let mut raw = crate::shared::yaml::read(file, &text)?;
+    let mut raw = crate::shared::formats::yaml::read(file, &text)?;
     let issues = match check(&schema(), Some(&raw)) {
         Ok(config) => return Ok(config),
         Err(issues) => issues,
@@ -805,7 +805,9 @@ fn delete_in(value: &mut Value, path: &[String]) {
 pub fn built(file: &str, input: &Value) -> Option<Result<Value, Failure>> {
     Some(match check(&schema(), Some(input)) {
         Ok(config) => Ok(config?),
-        Err(issues) => Err(crate::shared::schema::invalid_config(file, &issues)),
+        Err(issues) => Err(crate::shared::formats::schema::invalid_config(
+            file, &issues,
+        )),
     })
 }
 
@@ -816,7 +818,7 @@ pub fn load(file: &Path) -> Option<Option<Value>> {
 
 /// The config `raw` (the file read as YAML) as `ConfigSchema` parses it, strictly; its issues
 /// when it does not pass.
-pub fn checked(raw: &Value) -> Result<Value, Vec<crate::shared::schema::Issue>> {
+pub fn checked(raw: &Value) -> Result<Value, Vec<crate::shared::formats::schema::Issue>> {
     check(&schema(), Some(raw)).map(|config| config.unwrap_or(Value::Null))
 }
 
@@ -902,7 +904,7 @@ mod tests {
 
     #[test]
     fn the_file_init_writes_loads_as_core_loads_it() {
-        let config = crate::shared::yaml::parse(WRITTEN).and_then(loaded);
+        let config = crate::shared::formats::yaml::parse(WRITTEN).and_then(loaded);
         let expected: Value =
             serde_json::from_str(include_str!("../../fixtures/config.json")).unwrap_or_default();
         assert_eq!(config, Some(expected));

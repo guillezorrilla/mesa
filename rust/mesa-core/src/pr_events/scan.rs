@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::pr_events::ledger::Told;
-use crate::shared::schema::iso_ms;
+use crate::shared::formats::schema::iso_ms;
 
 /// A live session on a branch, whose pull request is watched (`PrWatch`).
 pub struct Watch {
@@ -104,7 +104,7 @@ pub fn problem_lines(problems: &[Value]) -> Vec<String> {
 /// A JSON number as JavaScript prints it (gh's numbers; anything else as empty).
 pub fn number(n: &Value) -> String {
     n.as_f64()
-        .map(crate::shared::js_json::number_text)
+        .map(crate::shared::formats::js_json::number_text)
         .unwrap_or_default()
 }
 
@@ -116,7 +116,7 @@ pub fn watched(row: &Value) -> bool {
 
 /// lifecycle.ts `sendable`: a live Mesa agent session, or a sleeping one, which a send wakes.
 pub fn sendable(row: &Value) -> bool {
-    let truthy = |k: &str| crate::shared::js_json::truthy(&row[k]);
+    let truthy = |k: &str| crate::shared::formats::js_json::truthy(&row[k]);
     let reviewable =
         row["managed"] == true && row["kind"] == "interactive" && row["agent"] != "terminal";
     let live = reviewable && truthy("alive") && !truthy("endedAt");
@@ -157,7 +157,7 @@ pub fn scan(call: &Call) -> Result<(Vec<Value>, Scan), Failure> {
 /// `scanPrEvents`: one `gh pr list` per project, then one `gh pr view` and one `gh api` per
 /// matched open pull request; a call that fails is a problem of its project or pull request.
 fn scan_prs(watches: &[Watch], told: &Told) -> Option<Scan> {
-    let gh = crate::shared::cli_state::cli_state("gh", &["auth", "status"])?;
+    let gh = crate::shared::programs::cli_state::cli_state("gh", &["auth", "status"])?;
     let mut found = Scan {
         gh,
         events: Vec::new(),
@@ -271,7 +271,7 @@ fn gh_json(cwd: &str, args: &[&str]) -> Option<Result<Value, &'static str>> {
     if !ran.ok {
         return Some(Err("failed"));
     }
-    Some(match crate::shared::js_json::parse(&ran.stdout) {
+    Some(match crate::shared::formats::js_json::parse(&ran.stdout) {
         Some(Some(v)) => Ok(v),
         _ => Err("invalid-data"),
     })
@@ -378,14 +378,14 @@ fn check_of(v: &Value) -> Option<Check> {
                 None => name,
             };
             Some(Check {
-                name: crate::shared::untrusted::short(&full, 160)?,
+                name: crate::shared::text::untrusted::short(&full, 160)?,
                 outcome: n("conclusion")?.unwrap_or_default(),
                 at: n("completedAt")?,
                 url: n("detailsUrl")?,
             })
         }
         "StatusContext" => Some(Check {
-            name: crate::shared::untrusted::short(&t("context")?, 160)?,
+            name: crate::shared::text::untrusted::short(&t("context")?, 160)?,
             outcome: t("state")?,
             at: n("startedAt")?,
             url: n("targetUrl")?,
@@ -428,7 +428,7 @@ fn inline_of(v: &Value) -> Option<Note> {
     let id = o.get("id")?;
     id.as_f64()?;
     Some(Note {
-        id: crate::shared::js_json::number_text(id.as_f64()?),
+        id: crate::shared::formats::js_json::number_text(id.as_f64()?),
         login: author(o, "user")?,
         association: opt_text(o, "author_association", false)?,
         body: body(o)?,
@@ -469,14 +469,14 @@ pub(crate) fn authored(e: &mut Map<String, Value>, note: &Note, bot: &str) -> Op
     let trusted =
         login == bot || TRUSTED.contains(&note.association.as_deref().unwrap_or_default());
     let excerpt = if trusted {
-        crate::shared::untrusted::short(&note.body, 160)?
+        crate::shared::text::untrusted::short(&note.body, 160)?
     } else {
         String::new()
     };
     if !login.is_empty() {
         e.insert(
             "author".into(),
-            json!(crate::shared::untrusted::short(login, 160)?),
+            json!(crate::shared::text::untrusted::short(login, 160)?),
         );
     }
     e.insert("trusted".into(), json!(trusted));
@@ -558,7 +558,7 @@ fn events_for(w: &Watch, pr: &Value, n: &str, a: &Activity, told: &Told) -> Opti
             if let Some(path) = note.path.as_ref().filter(|p| !p.is_empty()) {
                 e.insert(
                     "path".into(),
-                    json!(crate::shared::untrusted::short(path, 160)?),
+                    json!(crate::shared::text::untrusted::short(path, 160)?),
                 );
             }
             authored(&mut e, note, bot)?;

@@ -128,7 +128,7 @@ pub fn last_reply(events: &[Event]) -> Option<Value> {
             .as_object()?
             .get("last_assistant_message")?
             .as_str()?;
-        (!crate::shared::schema::js_trim(said).is_empty())
+        (!crate::shared::formats::schema::js_trim(said).is_empty())
             .then(|| json!({"text": said, "at": e["at"]}))
     })
 }

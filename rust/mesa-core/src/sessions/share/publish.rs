@@ -8,21 +8,20 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use super::audience::Audience;
-use super::bundle::Parts;
-use super::company;
 use super::kept::{self, Shares};
 use super::link::Link;
 use super::manage::{HOLDS, forget, known, link_of};
 use super::place::Place;
 use super::seal::Key;
-use super::sealing::{Sealed, parts, receipt, sealed, switched_on, tell};
-use super::store;
+use super::seal::bundle::Parts;
+use super::seal::sealing::{Sealed, parts, receipt, sealed, switched_on, tell};
+use super::{company, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::impact::report::counted;
 use crate::profile::context::{path_of, person_only};
 use crate::receipts::write::{record_or_warn, recorded};
-use crate::shared::js_json::str_of;
+use crate::shared::formats::js_json::str_of;
 use crate::shared::state::now_iso;
 
 /// How long a share lasts, and the longest it may (apps/broker/src/shares-limits.ts).
@@ -73,7 +72,7 @@ fn agreed(
         return Err(Failure::usage(message).with(details));
     }
     eprintln!("{leaves}");
-    Ok(crate::decisions::guardrail_gate::confirm("Share it?"))
+    Ok(crate::decisions::guardrail::gate::confirm("Share it?"))
 }
 
 fn not_shared(call: &Call) -> ExitCode {

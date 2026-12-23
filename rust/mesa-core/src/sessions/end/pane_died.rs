@@ -1,8 +1,8 @@
 //! `mesa hook tmux <event> <project> <window>`, run by the pane-died hook Mesa sets on its tmux
 //! server (sessions/end/end-signals.ts `tmuxEvent` over end/pane-died.ts `recordPaneDied`): the
 //! agent in a Mesa window exited, so its record says so, its receipt is marked (markExited), and
-//! a skill run ends (endRun), then what was queued after it starts (sessions/start/queue_start.rs). Settled before
-//! anything is written: a queued start sessions/start/force_start.rs leaves, or a run's end sessions/run/end.rs leaves, is
+//! a skill run ends (endRun), then what was queued after it starts (sessions/start/queue/start.rs). Settled before
+//! anything is written: a queued start sessions/start/queue/force_start.rs leaves, or a run's end sessions/run/end.rs leaves, is
 //! the original's.
 
 use std::path::Path;
@@ -61,7 +61,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Err(code) => return Some(code),
         };
         let ctx = crate::sessions::start::launch::Ctx::new(call, config)?;
-        let due = crate::sessions::start::queue_start::plan(call, &ctx, id)?;
+        let due = crate::sessions::start::queue::start::plan(call, &ctx, id)?;
         Some((ctx, due))
     } else {
         None
@@ -101,7 +101,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let code = say_data(json, &data, "");
     // startAfter, once this call recorded the exit; tmux drops what its hook prints.
     if let Some((ctx, due)) = queue.filter(|_| ending.wrote.get()) {
-        crate::sessions::start::queue_start::start(call, &ctx, due);
+        crate::sessions::start::queue::start::start(call, &ctx, due);
     }
     Some(code)
 }
@@ -120,8 +120,8 @@ fn settle(call: &Call, run: &Value, pane: Option<&Value>) -> Option<Run> {
     let runs = crate::profile::context::path_of(call, "runs");
     let exit = pane
         .filter(|p| p["dead"] == true)
-        .map(crate::agents::run_result::Exit::of_pane);
-    let read = crate::agents::run_result::run_result(
+        .map(crate::agents::reading::run_result::Exit::of_pane);
+    let read = crate::agents::reading::run_result::run_result(
         &runs,
         &ctx.logs,
         run.as_object()?,

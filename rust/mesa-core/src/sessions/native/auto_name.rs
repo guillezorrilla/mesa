@@ -40,12 +40,12 @@ fn ask_text(said: &[String], title: bool) -> String {
 
 /// `slugName`: a reply's first line as a name; none for a blank one or `none`.
 fn slug_name(reply: &str) -> Option<String> {
-    let first = crate::shared::schema::js_trim(reply)
+    let first = crate::shared::formats::schema::js_trim(reply)
         .split('\n')
         .next()
         .unwrap_or_default();
     let first = first.strip_suffix('\r').unwrap_or(first);
-    crate::shared::slug::word_slug(first, NAME_CHARS).filter(|s| !s.is_empty() && s != "none")
+    crate::shared::text::slug::word_slug(first, NAME_CHARS).filter(|s| !s.is_empty() && s != "none")
 }
 
 /// A record's field, `null` when it has none.
@@ -55,7 +55,10 @@ fn at<'a>(r: &'a Map<String, Value>, key: &str) -> &'a Value {
 
 /// labels.ts `nameable`: an interactive session no person, or its agent, has named, and no review.
 fn nameable(r: &Map<String, Value>) -> bool {
-    let set = |k: &str| r.get(k).is_some_and(crate::shared::js_json::truthy);
+    let set = |k: &str| {
+        r.get(k)
+            .is_some_and(crate::shared::formats::js_json::truthy)
+    };
     r.get("kind").is_some_and(|k| k == "interactive")
         && !set("name")
         && !set("agentName")
@@ -64,7 +67,7 @@ fn nameable(r: &Map<String, Value>) -> bool {
 
 /// labels.ts `nameAsk`: one ask for a session named from its item's title, else one per turn.
 fn name_ask(r: &Map<String, Value>) -> Value {
-    if crate::shared::js_json::truthy(&at(r, "from")["title"]) {
+    if crate::shared::formats::js_json::truthy(&at(r, "from")["title"]) {
         json!("title")
     } else {
         at(r, "lastState")["at"].clone()
@@ -102,11 +105,13 @@ fn source_of(call: &Call, r: &Map<String, Value>) -> Option<Vec<String>> {
         return Some(hooked);
     }
     let goal = at(r, "goal").as_str().unwrap_or_default();
-    Some(if crate::shared::schema::js_trim(goal).is_empty() {
-        vec![]
-    } else {
-        vec![goal.to_owned()]
-    })
+    Some(
+        if crate::shared::formats::schema::js_trim(goal).is_empty() {
+            vec![]
+        } else {
+            vec![goal.to_owned()]
+        },
+    )
 }
 
 /// Refuses to ask Claude for a name when the company does not let Mesa, or the person turned it off.
@@ -245,7 +250,7 @@ fn name(
     let home = std::env::var("HOME").unwrap_or_default();
     let asked: Vec<String> = said
         .iter()
-        .map(|t| crate::shared::redact::whole(t, &home, &secrets))
+        .map(|t| crate::shared::text::redact::whole(t, &home, &secrets))
         .collect();
     let Some(slug) = ask_haiku(&ask_text(&asked, title.is_some())).and_then(|r| slug_name(&r))
     else {
@@ -254,7 +259,7 @@ fn name(
     // Its own key only: lc-12-tide-alarm is not a name for lc-1.
     let agent_name = match &ticket {
         Some(t) if slug != *t && !slug.starts_with(&format!("{t}-")) => {
-            crate::shared::slug::word_slug(&format!("{t}-{slug}"), NAME_CHARS)
+            crate::shared::text::slug::word_slug(&format!("{t}-{slug}"), NAME_CHARS)
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| t.clone())
         }

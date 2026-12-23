@@ -4,10 +4,9 @@
 use serde_json::{Value, json};
 
 use super::draft::Draft;
-use super::hand_over;
 use super::parts::Part;
-use super::products;
-use crate::library::invitation::{Invitation, PAGE};
+use super::{hand_over, products};
+use crate::library::setup::invitation::{Invitation, PAGE};
 use crate::profile::managed::Managed;
 
 /// The message for whoever looks after the Macs, with the steps of `product`.

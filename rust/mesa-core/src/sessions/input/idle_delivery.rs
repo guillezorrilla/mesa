@@ -66,8 +66,8 @@ pub fn idle_placement(
         let reason = match placement {
             Some(_) => format!(
                 "idle at confidence {}, under decisions.threshold {}",
-                crate::shared::js_json::number_text(confidence),
-                crate::shared::js_json::number_text(threshold)
+                crate::shared::formats::js_json::number_text(confidence),
+                crate::shared::formats::js_json::number_text(threshold)
             ),
             None => "idle with no Faro placement".to_owned(),
         };

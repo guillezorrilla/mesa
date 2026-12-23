@@ -34,7 +34,7 @@ pub fn landing_of(
 }
 
 /// Whether the landing at `path` in `vault` is this port's to write: a laid-out vault taking
-/// Mesa's writes, a path with no link on the way, a note there and receipts shared/yaml.rs reads.
+/// Mesa's writes, a path with no link on the way, a note there and receipts shared/formats/yaml.rs reads.
 pub fn ready(vault: &str, path: &str) -> Option<()> {
     vault_ready(vault)?;
     crate::vault::save::scope(vault, path)?.ok()?;
@@ -114,7 +114,7 @@ pub fn land_output(
             Err(failure) => return Some(Err(failure)),
         }
     } else {
-        format!("{}\n", crate::shared::schema::js_trim(output))
+        format!("{}\n", crate::shared::formats::schema::js_trim(output))
     };
     let changed = !newer && old_body != Some(body.as_str());
     let mine = before.is_some_and(|f| text(f, "run").as_deref() == Some(l.run));

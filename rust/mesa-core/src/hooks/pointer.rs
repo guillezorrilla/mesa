@@ -66,7 +66,7 @@ pub(crate) fn started_pointer(
     let id = started["id"].as_str()?;
     if let Some(told) = started
         .as_object()
-        .and_then(|r| crate::sessions::share::start::told(call, r))
+        .and_then(|r| crate::sessions::share::opening::start::told(call, r))
     {
         said.push('\n');
         said.push_str(&told);
@@ -107,7 +107,7 @@ pub fn pointer(r: &Record, profile: &str, cwd: &str, decisions: bool, guidelines
     let mut lines = vec![
         format!(
             "Mesa session {id}{setup}; profile {profile}; project {project}; cwd {}.",
-            crate::shared::js_json::compact(&json!(cwd))
+            crate::shared::formats::js_json::compact(&json!(cwd))
         ),
         match r["goal"].as_str().filter(|g| !g.is_empty()) {
             Some(_) => format!("Your saved goal is in the startup prompt; keep it. Record: mesa show {id} --json."),

@@ -8,9 +8,10 @@ use serde_json::{Value, json};
 use crate::bots::advisor::store as advice;
 use crate::bots::cost::Costs;
 use crate::bots::crew::Crew;
-use crate::bots::item_view::{self, View};
+use crate::bots::items::view::View;
 use crate::bots::proposals::store as proposals;
-use crate::bots::{fields, store};
+use crate::bots::record::fields;
+use crate::bots::{items, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -32,7 +33,7 @@ fn to_settle(bot: &Value, proposals: &[Value], advice: &[Value]) -> usize {
 fn glances(call: &Call, bots: &[Value]) -> Option<Vec<(Value, Vec<Value>)>> {
     let view = View::still(call).ok()?;
     let (proposals, advice) = (proposals::open(call).ok()?, advice::list_all(call).ok()?);
-    let of = |bot| item_view::glance(&view, bot, to_settle(bot, &proposals, &advice));
+    let of = |bot| items::view::glance(&view, bot, to_settle(bot, &proposals, &advice));
     Some(bots.iter().map(of).collect())
 }
 
@@ -80,7 +81,10 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let said: Vec<String> = weeks
         .iter()
         .map(|week| match week {
-            Some(usd) => format!("{} in 7 days", crate::shared::js_json::usd(*usd, Some(2))),
+            Some(usd) => format!(
+                "{} in 7 days",
+                crate::shared::formats::js_json::usd(*usd, Some(2))
+            ),
             None => String::new(),
         })
         .collect();
@@ -116,7 +120,7 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
         .enumerate()
         .map(|(at, (bot, week))| {
             let mut bot = fields::settled(bot);
-            bot["cost7dUsd"] = json!(week.map(crate::shared::js_json::number));
+            bot["cost7dUsd"] = json!(week.map(crate::shared::formats::js_json::number));
             if !advising[at].is_empty() {
                 bot["advising"] = json!(advising[at]);
             }

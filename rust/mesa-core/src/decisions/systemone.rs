@@ -5,8 +5,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
-use crate::shared::http::{TIMED_OUT, encode_uri_component, request_within};
-use crate::shared::js_json::number;
+use crate::shared::formats::js_json::number;
+use crate::shared::net::http::{TIMED_OUT, encode_uri_component, request_within};
 
 /// One call's result (`SystemOneReply`): Faro's answers, the model id that answered, its input
 /// tokens and list price.
@@ -85,7 +85,7 @@ fn criterion<'a>(q: &'a Value, name: &str) -> Option<Option<&'a Value>> {
     let criteria = q.get("criteria")?;
     match criteria.get(name) {
         Some(v) => Some(Some(v)),
-        None if crate::shared::js_json::PROTO.contains(&name) => Some(None),
+        None if crate::shared::formats::js_json::PROTO.contains(&name) => Some(None),
         None => None,
     }
 }
@@ -132,7 +132,7 @@ pub fn wire_question(q: &Value) -> Value {
             }
         }
     }
-    json!({"type": "choice", "instructions": instructions, "criteria": crate::shared::js_json::object_order(criteria)})
+    json!({"type": "choice", "instructions": instructions, "criteria": crate::shared::formats::js_json::object_order(criteria)})
 }
 
 /// `normalised`: probabilities `ps` (one per name) scaled to sum to 1, or `None`.
@@ -175,7 +175,7 @@ fn to_faro(q: &Value, wire: &Value) -> Option<Value> {
             .zip(ps)
             .map(|(n, p)| ((*n).to_owned(), number(p)))
             .collect();
-        Value::Object(crate::shared::js_json::object_order(map))
+        Value::Object(crate::shared::formats::js_json::object_order(map))
     };
     if q["kind"] == "Choice" {
         let choice = wire["choice"]
@@ -252,7 +252,7 @@ pub fn ask(
             )
         })
         .collect();
-    let body = json!({"state": state, "model": id, "questions": crate::shared::js_json::object_order(wire)});
+    let body = json!({"state": state, "model": id, "questions": crate::shared::formats::js_json::object_order(wire)});
     // fetch's Headers: a value past Latin-1, or with a NUL, CR or LF, is a TypeError before any request.
     if key
         .chars()
@@ -272,7 +272,7 @@ pub fn ask(
         ("content-type", "application/json"),
         ("authorization", bearer.as_str()),
     ];
-    let body = crate::shared::js_json::compact(&body);
+    let body = crate::shared::formats::js_json::compact(&body);
     let response = match request_within("POST", &url, &headers, Some(&body), Some(seconds))? {
         Err(why) if why == TIMED_OUT => {
             let message = format!("{label} did not answer within {}000 ms", seconds);

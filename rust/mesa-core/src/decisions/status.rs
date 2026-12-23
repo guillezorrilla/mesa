@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, say_data};
-use crate::shared::js_json::number;
+use crate::shared::formats::js_json::number;
 
 /// request.ts REQUEST_SITES.
 pub const REQUEST_SITES: [&str; 3] = ["relevance", "next-step", "evidence"];
@@ -275,7 +275,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 } else {
                     format!(
                         "{} ms",
-                        crate::shared::js_json::number_text(u["latencyMs"].as_f64().unwrap_or(0.0))
+                        crate::shared::formats::js_json::number_text(
+                            u["latencyMs"].as_f64().unwrap_or(0.0)
+                        )
                     )
                 };
                 vec![t("at"), t("site"), t("status"), took, t("reason")]

@@ -1,11 +1,11 @@
 // A share fetched and opened in the browser: Web Crypto and the browser's gunzip, no code of ours.
 
-/** core's SEALED_MAX and UNPACKED_MAX (rust/mesa-core/src/sessions/share/seal.rs). */
+/** core's SEALED_MAX and UNPACKED_MAX (rust/mesa-core/src/sessions/share/seal/mod.rs). */
 const SEALED_MAX = 500_000;
 const UNPACKED_MAX = 20_000_000;
 const AAD = new TextEncoder().encode('mesa-share-v1');
 const VERSION = 1;
-/** The layer round a bundle for the people of one company (company_seal.rs). */
+/** The layer round a bundle for the people of one company (rust/mesa-core/src/sessions/share/seal/company.rs). */
 const COMPANY = 2;
 
 /** Why a share cannot be shown, in words for the person. */

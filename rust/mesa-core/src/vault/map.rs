@@ -48,7 +48,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let registry_file = crate::profile::context::path_of(call, "registry");
         let registry = crate::projects::registry::registry_read(Path::new(&registry_file))?;
         // listVault: every item, an unavailable one with why.
-        let items = crate::vault::list::inventory_all(vault)
+        let items = crate::vault::reading::list::inventory_all(vault)
             .ok_or_else(|| crate::profile::fresh::unlisted(root))?;
         let now = crate::shared::state::now_ms();
         let options = Options {
@@ -58,7 +58,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             all: call.values.given("all"),
         };
         let canvas = build(&records, &registry, &items, &options);
-        let text = format!("{}\n", crate::shared::js_json::pretty(&canvas));
+        let text = format!("{}\n", crate::shared::formats::js_json::pretty(&canvas));
         let shown = file.display().to_string();
         let changed = match std::fs::read(&file) {
             Ok(bytes) => bytes != text.as_bytes(),
@@ -113,7 +113,8 @@ fn build(
     let mut selected: Vec<String> = Vec::new();
     for record in records {
         // Date.parse of a time that does not read is NaN, outside no window.
-        let started = text(record, "startedAt").and_then(|s| crate::shared::schema::iso_ms(&s));
+        let started =
+            text(record, "startedAt").and_then(|s| crate::shared::formats::schema::iso_ms(&s));
         if !o.all && started.is_some_and(|t| t < o.from || t > o.through) {
             continue;
         }
@@ -142,11 +143,11 @@ fn build(
             .collect();
         sessions.sort_by(|a, b| {
             let at = |r: &Record| {
-                crate::shared::schema::iso_ms(r["startedAt"].as_str().unwrap_or_default())
+                crate::shared::formats::schema::iso_ms(r["startedAt"].as_str().unwrap_or_default())
             };
             at(a)
                 .cmp(&at(b))
-                .then(crate::shared::collate::locale_cmp(&id(a), &id(b)))
+                .then(crate::shared::text::collate::locale_cmp(&id(a), &id(b)))
         });
         let height = sessions.len().div_ceil(3) * 240 + 80;
         let label = projects
@@ -195,7 +196,7 @@ fn build(
         y += height + 80;
     }
     let mut ordered = included.clone();
-    ordered.sort_by(|a, b| crate::shared::collate::locale_cmp(&id(a), &id(b)));
+    ordered.sort_by(|a, b| crate::shared::text::collate::locale_cmp(&id(a), &id(b)));
     let edges: Vec<Value> = ordered
         .iter()
         .filter_map(|r| {
@@ -241,6 +242,6 @@ pub(crate) fn clip(text: &str, max: usize) -> String {
     let cut: String = text.chars().take(keep).collect();
     format!(
         "{}...",
-        cut.trim_end_matches(crate::shared::schema::is_js_space)
+        cut.trim_end_matches(crate::shared::formats::schema::is_js_space)
     )
 }

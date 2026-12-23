@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::window::tmux::Failed;
-use crate::shared::js_json::truthy;
+use crate::shared::formats::js_json::truthy;
 
 /// The flags: --force, --delete-worktree, --delete-branch.
 #[derive(Clone, Copy)]
@@ -154,7 +154,7 @@ fn refuse(
             crate::git::command::command(path, &["rev-parse", "--git-path", "modules"], 5)?;
         if modules.ok
             && Path::new(path)
-                .join(crate::shared::schema::js_trim(&modules.stdout))
+                .join(crate::shared::formats::schema::js_trim(&modules.stdout))
                 .exists()
         {
             return usage(format!(
@@ -363,7 +363,7 @@ fn remove(call: &Call, ctx: &Ctx, id: &str, flags: Flags) -> Result<Value, Faile
     gone(format!("{}/{id}.json", ctx.decisions));
     gone(format!("{}/{id}.json", ctx.review_notes));
     if let Some(record) = r.as_object() {
-        crate::sessions::share::start::forget(call, dir, record);
+        crate::sessions::share::opening::start::forget(call, dir, record);
     }
     crate::sessions::record::store::remove(dir, id).ok_or_else(|| {
         let lock = dir.join(format!("{id}.json.lock"));

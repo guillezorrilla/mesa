@@ -167,7 +167,7 @@ pub fn step(args: &[String]) -> Step {
     };
     if name == "automations tick" {
         // Before the gate, which a broken file closes: that it broke is to be known.
-        crate::audit::rules_seen::look(&call);
+        crate::audit::records::rules_seen::look(&call);
         // A fresh profile's tick does nothing else, and the sign-in is every profile's.
         if let Ok(Some(managed)) = crate::profile::managed::current() {
             crate::signin::keep(&call, &managed, false);

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::shared::schema::{S, Text, check, invalid_config, obj, refine};
+use crate::shared::formats::schema::{S, Text, check, invalid_config, obj, refine};
 use crate::shared::state::{Change, change_json};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -169,7 +169,7 @@ fn parsed(value: &Value, file: &str) -> Result<Vec<Value>, Failure> {
         set.len() == names.len()
     }
     let schema = refine(
-        crate::shared::schema::list(prompt_schema()),
+        crate::shared::formats::schema::list(prompt_schema()),
         vec![(unique, "saved prompt names must be unique", &[])],
     );
     check(&schema, Some(value))
@@ -185,7 +185,7 @@ fn valid(name: &str, text: &str) -> bool {
 
 /// The saved prompts as ListSchema parses them (names trimmed, `{name, text}` in that order);
 /// `None` for a list this does not judge: off the schema. toLocaleLowerCase is toLowerCase in
-/// the default locale (shared/collate.rs).
+/// the default locale (shared/text/collate.rs).
 pub(crate) fn saved(list: &Value) -> Option<Vec<Value>> {
     let mut parsed = Vec::new();
     let mut names: Vec<String> = Vec::new();
@@ -194,7 +194,7 @@ pub(crate) fn saved(list: &Value) -> Option<Vec<Value>> {
         if item.len() != 2 {
             return None;
         }
-        let name = crate::shared::schema::js_trim(item.get("name")?.as_str()?);
+        let name = crate::shared::formats::schema::js_trim(item.get("name")?.as_str()?);
         let text = item.get("text")?.as_str()?;
         if !valid(name, text) {
             return None;

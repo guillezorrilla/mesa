@@ -71,7 +71,7 @@ pub fn read(repo: &str) -> Option<Read> {
 pub fn open_ids(raw: &Value) -> Option<Vec<String>> {
     let rows = raw.as_array()?;
     rows.iter()
-        .map(|r| int(r.as_object()?.get("id")?).map(crate::shared::js_json::number_text))
+        .map(|r| int(r.as_object()?.get("id")?).map(crate::shared::formats::js_json::number_text))
         .collect()
 }
 
@@ -230,11 +230,11 @@ pub fn facts(v: &Value, me: &str) -> Option<Pr> {
     let mut last: Vec<(String, String)> = Vec::new();
     for (who, at, ..) in comments.iter().filter(|c| c.0 != author) {
         match last.iter_mut().find(|(w, _)| w == who) {
-            Some(seen) if crate::shared::collate::js_cmp(&seen.1, at).is_lt() => {
+            Some(seen) if crate::shared::text::collate::js_cmp(&seen.1, at).is_lt() => {
                 seen.1 = at.clone()
             }
             Some(_) => {}
-            None if crate::shared::collate::js_cmp("", at).is_lt() => {
+            None if crate::shared::text::collate::js_cmp("", at).is_lt() => {
                 last.push((who.clone(), at.clone()))
             }
             None => {}
@@ -247,7 +247,7 @@ pub fn facts(v: &Value, me: &str) -> Option<Pr> {
         .collect::<Vec<_>>();
     let reviews = decided.into_iter().chain(commented).collect();
     Some(Pr {
-        number: crate::shared::js_json::number(number),
+        number: crate::shared::formats::js_json::number(number),
         title: title.to_owned(),
         url: url.to_owned(),
         branch: branch.to_owned(),

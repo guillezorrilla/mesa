@@ -211,7 +211,7 @@ fn checked(call: &Call) -> Result<Value, ExitCode> {
         flag("revision"),
         flag("comment"),
     );
-    let hunk = crate::shared::js_json::number_of(flag("hunk"));
+    let hunk = crate::shared::formats::js_json::number_of(flag("hunk"));
     let staged = call.values.given("staged");
     let change = read(call, id, path, staged)?;
     if change["source"] != source || change["revision"] != revision {
@@ -229,7 +229,7 @@ fn checked(call: &Call) -> Result<Value, ExitCode> {
     if text.len() > 8 << 10 {
         return Err(usage_error(json, "selected hunk exceeds 8 KiB"));
     }
-    if crate::shared::schema::js_trim(comment).is_empty()
+    if crate::shared::formats::schema::js_trim(comment).is_empty()
         || comment.contains('\0')
         || comment.len() > 4 << 10
     {
@@ -243,9 +243,9 @@ fn checked(call: &Call) -> Result<Value, ExitCode> {
         "Review {} change in {path} at {base_kind} {base} (patch {}).\nQuoted hunk: {}\nComment: {comment}",
         if staged { "staged" } else { "working" },
         &src[..12],
-        crate::shared::js_json::compact(&json!(text)),
+        crate::shared::formats::js_json::compact(&json!(text)),
     );
-    let key = crate::shared::js_json::compact(&json!([
+    let key = crate::shared::formats::js_json::compact(&json!([
         id, path, staged, source, revision, index, comment
     ]));
     Ok(

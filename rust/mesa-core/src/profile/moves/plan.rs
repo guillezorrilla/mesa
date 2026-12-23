@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use super::item::{Item, Shelf, Unit};
 use super::journal::{Journal, Kept};
-use super::lists::{self, List};
 use super::names::Names;
+use super::shelves::lists::{self, List};
 use super::side::{self, Side};
 use super::sort::{self, Look, Project, Sorted};
 use super::{company, copy::Shelves};
@@ -129,8 +129,8 @@ impl Plan {
         let registry: Vec<Value> = lists::all(&from, List::Registry)?.into_values().collect();
         let there = lists::all(&to, List::Registry)?;
         let (projects, clashes) = chosen(&asked(call, &registry)?, &registry, &there)?;
-        let records = super::sessions::records(&from)?;
-        let items = super::notes::inventory(&from)?;
+        let records = super::kinds::sessions::records(&from)?;
+        let items = super::kinds::notes::inventory(&from)?;
         let others = sort::others(&from, &registry, &projects, &records.0, &items)?;
         let names = Names::new(&names_of(&projects), &others);
         let take = call

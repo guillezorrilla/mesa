@@ -2,7 +2,7 @@ import type { Question } from '../reports/reports.js';
 import type { SessionState } from '../sessions/record/states.js';
 import type { Gate, ItemActivity, Task } from '../tasks/task-file.js';
 
-// A bot's items as `mesa bots items` gives them (rust/mesa-core/src/bots/item_view.rs).
+// A bot's items as `mesa bots items` gives them (rust/mesa-core/src/bots/items/view.rs).
 
 /** What an item waits on the person for; `prompt` is its worker's own question or permission. */
 export type ItemNeed =

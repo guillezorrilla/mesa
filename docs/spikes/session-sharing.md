@@ -63,7 +63,7 @@ The free plan allows 10 ms, so shares are kept as base64url text, a third larger
 **What was counted.** A share as #1371 describes it: every prompt and reply, each step's line, up to 2,000 characters of each tool call's output, and the Session diff.
 
 - **Raw:** that, as JSON (`mesa chat`, `mesa diff` and the Rust transcript reader).
-- **Redacted:** after `redact::payload` (`rust/mesa-core/src/shared/redact.rs`) with the profile's keys and home folder.
+- **Redacted:** after `redact::payload` (`rust/mesa-core/src/shared/text/redact.rs`) with the profile's keys and home folder.
 - **Compressed:** `gzip -6`. Sealing adds 28 bytes, a nonce and a tag.
 
 The program was a throwaway outside the repo that printed only session ids, counts and bytes.
@@ -126,7 +126,7 @@ A view sends no custom header, so the browser makes no CORS preflight. The page 
 
 This is read from the code, not from the account's analytics, which only the owner sees.
 
-- **A paired Mac** dials the Broker every 5 minutes (`REDIAL_MS`, `rust/mesa-core/src/phone/serve.rs`): 288 requests a day if it never sleeps. The phone's opens and pushes add some; 300 is assumed below. Messages inside an open socket are not Worker requests.
+- **A paired Mac** dials the Broker every 5 minutes (`REDIAL_MS`, `rust/mesa-core/src/phone/serve/mod.rs`): 288 requests a day if it never sleeps. The phone's opens and pushes add some; 300 is assumed below. Messages inside an open socket are not Worker requests.
 - **Atlassian** refreshes about hourly in use: at most 24 a day for each person. Other sources need fewer.
 - **The install count** is 1 a day for each install.
 

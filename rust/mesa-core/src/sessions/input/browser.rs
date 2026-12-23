@@ -48,7 +48,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     if call.name == "browser select" {
         // Number(flag), then Number.isSafeInteger and at least 1.
-        let pid = crate::shared::js_json::number_of(flag(call, "owner-pid"));
+        let pid = crate::shared::formats::js_json::number_of(flag(call, "owner-pid"));
         if !(pid.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(&pid)) {
             return Some(usage_error(json, "browser owner PID is invalid"));
         }
@@ -71,7 +71,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     // annotate-preview: previewBrowserAnnotation's checks, then the webview's.
     let comment = flag(call, "comment");
-    if crate::shared::schema::js_trim(comment).is_empty()
+    if crate::shared::formats::schema::js_trim(comment).is_empty()
         || comment.contains('\0')
         || comment.len() > 4096
     {
@@ -173,7 +173,7 @@ fn live_selection(path: &str, session: &str) -> Option<Value> {
             Err(_) => return None,
         }
     }
-    let value = crate::shared::js_json::parse(&String::from_utf8_lossy(&got))??;
+    let value = crate::shared::formats::js_json::parse(&String::from_utf8_lossy(&got))??;
     ["url", "title", "selector", "text"]
         .iter()
         .all(|k| value.get(*k).is_some_and(Value::is_string))
@@ -193,7 +193,7 @@ fn selection(call: &Call, record: &Map<String, Value>) -> Result<(String, String
         return refuse("the browser selection belongs to another Mesa profile");
     }
     let selector = flag(call, "selector");
-    if crate::shared::schema::js_trim(selector).is_empty()
+    if crate::shared::formats::schema::js_trim(selector).is_empty()
         || selector.contains('\0')
         || selector.len() > 512
     {

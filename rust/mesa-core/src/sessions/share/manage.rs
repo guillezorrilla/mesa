@@ -13,7 +13,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context::{path_of, person_only};
 use crate::receipts::write::{Action, record_or_warn, recorded};
-use crate::shared::js_json::str_of;
+use crate::shared::formats::js_json::str_of;
 
 /// The share `named` is, by its id or its session's.
 pub(super) fn known(call: &Call, named: &str) -> Result<(String, Value), Failure> {
@@ -36,7 +36,7 @@ pub(super) fn forget(call: &Call, id: &str, session: &str) -> Result<(), Failure
     })?;
     if own {
         // A key left behind goes with the next share that does.
-        let _ = super::bucket_keys::sweep(call);
+        let _ = super::bucket::keys::sweep(call);
     }
     let sessions = path_of(call, "sessions");
     crate::sessions::record::store::update(Path::new(&sessions), session, |record| {
@@ -69,7 +69,7 @@ pub(super) fn remove(call: &Call) -> Result<ExitCode, ExitCode> {
         gone.map_err(refuse)?;
     }
     forget(call, &id, session).map_err(refuse)?;
-    super::sealing::tell(
+    super::seal::sealing::tell(
         call,
         "share.removed",
         session,
@@ -80,7 +80,7 @@ pub(super) fn remove(call: &Call) -> Result<ExitCode, ExitCode> {
         kind_type: "action",
         kind: "share",
         summary: format!("Removed the share of session {session} from {store}"),
-        project: super::sealing::project(call, session),
+        project: super::seal::sealing::project(call, session),
         session: Some(session.to_owned()),
         inputs: json!({}),
         outputs: json!({"removed": id, "to": {"store": store, "id": id}}),

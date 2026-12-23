@@ -4,12 +4,11 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use super::bucket::sigv4::Keys;
 use super::bucket::{Bucket, MAX_DAYS};
-use super::company;
 use super::link::{Address, At};
 use super::seal::SEALED_MAX;
-use super::sigv4::Keys;
-use super::store;
+use super::{company, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -46,7 +45,7 @@ impl Place {
         }
         let own = |failed: &dyn Fn(Failure) -> Failure| {
             company::may_use(true)?;
-            let (bucket, keys) = super::own::opened(call).map_err(failed)?;
+            let (bucket, keys) = super::bucket::own::opened(call).map_err(failed)?;
             company::may_fill(&bucket)?;
             Ok(Place::Own(bucket, keys))
         };
@@ -88,7 +87,7 @@ impl Place {
                 bucket.shown()
             ))
         };
-        let keys = super::bucket_keys::of(call, &bucket)?.ok_or_else(none)?;
+        let keys = super::bucket::keys::of(call, &bucket)?.ok_or_else(none)?;
         Ok(Place::Own(bucket, keys))
     }
 

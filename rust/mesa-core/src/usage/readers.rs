@@ -66,7 +66,7 @@ pub fn transcript(agent: &str, id: &str) -> Option<Option<PathBuf>> {
                     .find(|f| f.to_str().is_some_and(|s| s.ends_with(&suffix))),
             )
         }
-        "antigravity" => Some(crate::agents::antigravity_lines::transcript(&home, id)),
+        "antigravity" => Some(crate::agents::antigravity::lines::transcript(&home, id)),
         _ => Some(None),
     }
 }
@@ -108,7 +108,7 @@ fn count(v: Option<&Value>) -> Option<f64> {
 }
 
 fn num(n: Option<f64>) -> Value {
-    n.map_or(Value::Null, crate::shared::js_json::number)
+    n.map_or(Value::Null, crate::shared::formats::js_json::number)
 }
 
 /// `String(value)` for a scalar; `None` for an object or array.
@@ -205,7 +205,7 @@ pub(crate) fn claude_reading(line: &str, session: &str, native: &str) -> Option<
         return Some(None);
     };
     // Date.parse of anything but the ISO form zod keeps is V8's to judge.
-    if !crate::shared::schema::iso_datetime(timestamp) {
+    if !crate::shared::formats::schema::iso_datetime(timestamp) {
         return None;
     }
     let split: Option<Option<&Map<String, Value>>> = match usage.get("cache_creation") {
@@ -308,7 +308,7 @@ fn codex<'a>(
         {
             continue;
         }
-        if !crate::shared::schema::iso_datetime(timestamp) {
+        if !crate::shared::formats::schema::iso_datetime(timestamp) {
             return None;
         }
         let usage = usage.and_then(Value::as_object);

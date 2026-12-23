@@ -8,8 +8,9 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::logs::cloud_query::{self as q, Query};
-use crate::logs::gcloud::{Error, Fail};
+use crate::logs::cloud::gcloud::{Error, Fail};
+use crate::logs::cloud::query as q;
+use crate::logs::cloud::query::Query;
 
 /// A workload must have logged this long under other hashes before a new one counts as its deploy.
 const LEAD_MS: i64 = 5 * 60_000;
@@ -37,15 +38,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(e) => return Some(q::fail(call, e)),
     };
     query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
-    let caller = match crate::logs::cloud_agent::caller_read(call) {
+    let caller = match crate::logs::cloud::agent::caller_read(call) {
         Ok(caller) => caller,
         Err(failure) => return Some(failure.answer(call.json)),
     };
-    let gate = crate::logs::gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref());
+    let gate =
+        crate::logs::cloud::gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref());
     if let Err(code) = gate {
         return Some(code);
     }
-    if let Err(e) = crate::logs::google::access_token() {
+    if let Err(e) = crate::logs::cloud::google::access_token() {
         return Some(q::fail(call, e));
     }
     let file = crate::profile::context::path_of(call, "cloudDeploys");
@@ -170,7 +172,7 @@ pub(crate) fn cached(
         v.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
         v
     };
-    let key = crate::shared::js_json::compact(&json!([
+    let key = crate::shared::formats::js_json::compact(&json!([
         query.env,
         sorted(&query.projects),
         sorted(&query.services),
@@ -279,7 +281,9 @@ fn entry_deploys(
                         "--limit",
                         &limit,
                     ];
-                    crate::logs::gcloud::json_list(&crate::logs::gcloud::gcloud(project, &args)?)
+                    crate::logs::cloud::gcloud::json_list(&crate::logs::cloud::gcloud::gcloud(
+                        project, &args,
+                    )?)
                 })
             })
             .collect();
@@ -395,14 +399,14 @@ fn region(r: &str) -> bool {
 
 /// deploy-sources.ts `listed`: gcloud's JSON list in `project`; none when it does not use the source.
 fn listed(project: &str, argv: &[&str]) -> Result<Vec<Value>, Error> {
-    match crate::logs::gcloud::run(argv, crate::logs::gcloud::TIMEOUT) {
-        Ok(out) => crate::logs::gcloud::json_list(&out),
+    match crate::logs::cloud::gcloud::run(argv, crate::logs::cloud::gcloud::TIMEOUT) {
+        Ok(out) => crate::logs::cloud::gcloud::json_list(&out),
         Err(Fail::Failed { detail, output })
             if not_used(if output.is_empty() { &detail } else { &output }) =>
         {
             Ok(Vec::new())
         }
-        Err(fail) => Err(crate::logs::gcloud::error(&fail, project)),
+        Err(fail) => Err(crate::logs::cloud::gcloud::error(&fail, project)),
     }
 }
 

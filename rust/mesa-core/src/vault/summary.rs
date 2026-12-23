@@ -63,7 +63,7 @@ fn save(call: &Call) -> Result<ExitCode, ExitCode> {
             if let Some((fields, _)) = &previous {
                 refuse_foreign(&vault.join(&path), fields).map_err(|f| f.answer(json))?;
             }
-            let body = format!("{}\n", crate::shared::schema::js_trim(&summary));
+            let body = format!("{}\n", crate::shared::formats::schema::js_trim(&summary));
             let changed = previous.as_ref().is_none_or(|(_, b)| *b != body);
             let now = crate::shared::state::now_ms();
             if changed {

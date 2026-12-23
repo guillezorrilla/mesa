@@ -12,7 +12,7 @@ use crate::library::bots::improve::Here;
 use crate::library::bots::link::{self, Link};
 use crate::library::bots::parts;
 use crate::library::bots::shelf::Shelved;
-use crate::library::staff::Said;
+use crate::library::people::staff::Said;
 use crate::shared::hash::sha256;
 
 /// The bot `call` names with its file, and the name it would have here.

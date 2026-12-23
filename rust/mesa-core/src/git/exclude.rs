@@ -23,7 +23,7 @@ fn repository_of(folder: &str) -> Option<Option<(String, String)>> {
             let Some(gitdir) = text
                 .split('\n')
                 .find_map(|l| l.strip_prefix("gitdir: ").filter(|g| !g.is_empty()))
-                .map(crate::shared::schema::js_trim)
+                .map(crate::shared::formats::schema::js_trim)
                 .filter(|g| !g.is_empty())
             else {
                 return Some(None);
@@ -32,7 +32,7 @@ fn repository_of(folder: &str) -> Option<Option<(String, String)>> {
             let common = format!("{own}/commondir");
             let root = if Path::new(&common).exists() {
                 let text = String::from_utf8(std::fs::read(&common).ok()?).ok()?;
-                join(&own, crate::shared::schema::js_trim(&text))?
+                join(&own, crate::shared::formats::schema::js_trim(&text))?
             } else {
                 own
             };

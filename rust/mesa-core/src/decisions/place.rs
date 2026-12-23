@@ -10,8 +10,8 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::shared::js_json::{number, object_order, to_fixed};
-use crate::shared::schema::{iso_datetime, iso_ms};
+use crate::shared::formats::js_json::{number, object_order, to_fixed};
+use crate::shared::formats::schema::{iso_datetime, iso_ms};
 use crate::shared::state::{Change, change_json, iso, now_ms};
 
 const STATES: [(&str, &str); 6] = [
@@ -289,8 +289,8 @@ pub(crate) fn want_of(found: &Value, agent: &str, tail: &str, provider: &str) ->
         found["id"].as_str()?,
         model_id(provider)
     );
-    let rules =
-        crate::agents::screen::state(agent, tail).or(found["lastState"]["state"].as_str())?;
+    let rules = crate::agents::reading::screen::state(agent, tail)
+        .or(found["lastState"]["state"].as_str())?;
     Some(json!({"key": key, "state": state, "project": found["project"], "rules": rules}))
 }
 
@@ -402,7 +402,7 @@ fn ask(
         asked["fallbackReason"] = json!(format!(
             "abstained: margin {} below {}",
             to_fixed(m, 3),
-            crate::shared::js_json::compact(&number(accept_at))
+            crate::shared::formats::js_json::compact(&number(accept_at))
         ));
     } else {
         let state = answer["answer"].as_str().unwrap_or_default();
@@ -478,7 +478,7 @@ fn placed(call: &Call) -> Result<ExitCode, Failure> {
     // configIfAny: a config that does not read is none.
     let config = crate::profile::config::load(Path::new(&config_file)).flatten();
     if let Ok(text) = std::fs::read_to_string(&file)
-        && matches!(crate::shared::js_json::parse(&text), Some(None))
+        && matches!(crate::shared::formats::js_json::parse(&text), Some(None))
     {
         let message = format!("{}: placements is not valid JSON", file.display());
         return Err(Failure::new("invalid_config", message));

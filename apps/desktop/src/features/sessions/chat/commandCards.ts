@@ -12,7 +12,7 @@ type CommandCard =
 
 /** The card a finished command's reply reads as, by the command run; none for any other. */
 function replyCard(message: ChatMessage, text: string, output: string): CommandCard | undefined {
-  // `/usage`'s report comes read with the message (rust usage/plan_usage.rs).
+  // `/usage`'s report comes read with the message (rust usage/limits/plan_usage.rs).
   if (message.usage) return { kind: 'usage', report: message.usage };
   const context = text === '/context' ? parseContextReport(output) : undefined;
   return context ? { kind: 'context', report: context } : undefined;

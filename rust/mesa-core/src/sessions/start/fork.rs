@@ -65,7 +65,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
             return Err(crate::cli::commands::unreadable(&dir, id));
         }
     };
-    crate::bots::workers::place(call, &source)?;
+    crate::bots::crew::workers::place(call, &source)?;
     let text = |k: &str| source.get(k).and_then(Value::as_str);
     // RecordSchema gives every record an agent and a project.
     let agent = text("agent").unwrap_or_default().to_owned();
@@ -116,7 +116,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
     // A fork of a review keeps its guard; it drafts, as a resume does (carriedReview).
     let review = source
         .get("review")
-        .filter(|r| crate::shared::js_json::truthy(r))
+        .filter(|r| crate::shared::formats::js_json::truthy(r))
         .map(|r| {
             let mut review = r.clone();
             review["mode"] = json!("drafts");
@@ -201,7 +201,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
     if let Some(review) = review {
         fields.insert("review".into(), review);
     }
-    fields.extend(crate::bots::workers::carried(call, &source));
+    fields.extend(crate::bots::crew::workers::carried(call, &source));
     let permission = fields
         .get("permissionMode")
         .and_then(Value::as_str)

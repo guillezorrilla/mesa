@@ -33,12 +33,12 @@ pub fn changes(r: &Value) -> Option<Patch> {
         (Some(f), _) => codex_context(f)?,
     };
     let mut patch: Patch = Vec::new();
-    let text = |v: &Option<Value>| v.as_ref().map(crate::shared::js_json::compact);
+    let text = |v: &Option<Value>| v.as_ref().map(crate::shared::formats::js_json::compact);
     if text(&context) != text(&r.get("context").cloned()) {
         if let Some(c) = &context {
             let fits = c["at"]
                 .as_str()
-                .is_some_and(crate::shared::schema::iso_offset)
+                .is_some_and(crate::shared::formats::schema::iso_offset)
                 && c["used"].as_f64().is_some_and(|u| u >= 0.0)
                 && c["window"]
                     .as_f64()
@@ -76,7 +76,7 @@ fn js_round(x: f64) -> f64 {
 
 /// `used`: input in percent of the window, to two places, as core rounds it.
 fn percent(tokens: f64, window: f64) -> Value {
-    crate::shared::js_json::number(js_round(10_000.0 * tokens / window) / 100.0)
+    crate::shared::formats::js_json::number(js_round(10_000.0 * tokens / window) / 100.0)
 }
 
 /// `nativeWindow`: 1M for Opus 4.7, Sonnet 5 and Haiku 5.5 and later, and Fable; 200k for the other
@@ -216,7 +216,7 @@ fn settings_env() -> serde_json::Map<String, Value> {
 
 /// The last reply's tokens in percent of Antigravity's window, with its model and thinking level.
 fn antigravity_context(file: &Path) -> Option<Option<Value>> {
-    use crate::agents::antigravity_lines::{WINDOW, model_and_effort};
+    use crate::agents::antigravity::lines::{WINDOW, model_and_effort};
     let found = last_matching_line(file, None, |line| {
         if !line.contains("\"input_tokens\"") {
             return Some(None);
@@ -305,11 +305,11 @@ fn codex_usage(line: &str) -> Option<Option<Value>> {
         return Some(None);
     };
     // Date.parse of anything but the ISO forms zod keeps is V8's to judge.
-    if !crate::shared::schema::iso_offset(at) {
+    if !crate::shared::formats::schema::iso_offset(at) {
         return None;
     }
     Some(Some(
-        json!({"used": percent(input, window), "window": crate::shared::js_json::number(window), "at": at, "source": "transcript"}),
+        json!({"used": percent(input, window), "window": crate::shared::formats::js_json::number(window), "at": at, "source": "transcript"}),
     ))
 }
 
@@ -328,7 +328,7 @@ fn claude_branch(file: &Path) -> Option<Option<String>> {
         let branch = entry
             .get("gitBranch")
             .and_then(Value::as_str)
-            .map_or("", crate::shared::schema::js_trim);
+            .map_or("", crate::shared::formats::schema::js_trim);
         Some(Some(branch.to_owned()))
     })
     .ok()?

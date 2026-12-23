@@ -7,10 +7,10 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::shared::collate::js_cmp;
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 use crate::shared::state::{Change, change_json};
-use crate::shared::untrusted::short;
+use crate::shared::text::collate::js_cmp;
+use crate::shared::text::untrusted::short;
 
 /// reports.ts `EXPLICIT_KINDS`.
 const EXPLICIT: [&str; 3] = ["done", "failed", "blocked"];
@@ -49,7 +49,7 @@ fn report_schema() -> S {
         // A bot's proposal the person answered, and the bot's id.
         ("proposal", opt(text())),
         ("bot", opt(text())),
-        // The sign-off a `done` report waits for (bots/advisor/hold.rs).
+        // The sign-off a `done` report waits for (bots/advisor/review/hold.rs).
         ("advisor", opt(text())),
         ("files", opt(list(text()))),
         ("details", opt(text())),
@@ -81,7 +81,7 @@ pub fn open_questions(state: &Value) -> impl Iterator<Item = &Value> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|q| !crate::shared::js_json::truthy(&q["answeredAt"]))
+        .filter(|q| !crate::shared::formats::js_json::truthy(&q["answeredAt"]))
 }
 
 /// The ledger's `State`.
@@ -110,7 +110,7 @@ pub fn read(file: &Path) -> Option<Result<Option<Value>, String>> {
         return Some(Ok(None));
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    match crate::shared::js_json::parse(&text)? {
+    match crate::shared::formats::js_json::parse(&text)? {
         None => Some(Err(format!(
             "{}: child reports is not valid JSON",
             file.to_str()?
@@ -138,7 +138,7 @@ pub fn change<R>(
             return Change::Original;
         };
         match f(state).and_then(|(next, r)| Some((parse(&schema(), Some(&next))??, r))) {
-            Some((next, r)) => Change::Next(crate::shared::js_json::as_js(&next), r),
+            Some((next, r)) => Change::Next(crate::shared::formats::js_json::as_js(&next), r),
             None => Change::Original,
         }
     })?;
@@ -236,8 +236,9 @@ fn event_report(child: &Value, e: &Map<String, Value>) -> Option<Option<Value>> 
     {
         report["tool"] = json!(short(tool, 60)?);
         if tool != "AskUserQuestion" {
-            let input = crate::agents::prompt_readers::field(e.get("payload"), "tool_input");
-            let summary = crate::agents::prompt_readers::tool_summary(tool, input);
+            let input =
+                crate::agents::reading::prompt_readers::field(e.get("payload"), "tool_input");
+            let summary = crate::agents::reading::prompt_readers::tool_summary(tool, input);
             report["summary"] = json!(short(&summary.replace(['\n', '\r'], " "), 160)?);
         }
         // The id mesa prompt gives it, so the parent can deny it without reading the pane.
@@ -307,7 +308,7 @@ pub(crate) fn with_latest(latest: &mut Map<String, Value>, report: &Value) {
     let newer = latest
         .get(child)
         .is_none_or(|kept| js_cmp(at(kept), at(report)).is_le());
-    if crate::shared::js_json::truthy(&report["message"]) && newer {
+    if crate::shared::formats::js_json::truthy(&report["message"]) && newer {
         latest.insert(child.to_owned(), report.clone());
     }
 }
@@ -340,7 +341,7 @@ pub fn collect(
         let id = child["id"].as_str()?;
         if let Some(seen) = state["active"]
             .get(id)
-            .filter(|s| crate::shared::js_json::truthy(s))
+            .filter(|s| crate::shared::formats::js_json::truthy(s))
         {
             active.insert(id.into(), seen.clone());
         }

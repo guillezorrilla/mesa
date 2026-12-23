@@ -6,9 +6,9 @@ use serde_json::{Value, json};
 use crate::bots::bot_file;
 use crate::cli::output::Failure;
 use crate::library::bots::content;
-use crate::library::content::{listed, slug};
 use crate::library::place::State;
 use crate::library::repo::{Entry, Repo};
+use crate::library::versions::content::{listed, slug};
 
 pub struct Shelved {
     pub name: String,

@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::bots::advisor::pull::runs_on;
+use crate::bots::advisor::review::pull::runs_on;
 use crate::bots::advisor::{overdue, store};
 use crate::bots::store as bots;
 use crate::cli::dispatch::Call;
@@ -49,7 +49,7 @@ fn line(s: &Value) -> String {
     let text = |key: &str| s[key].as_str().unwrap_or_default();
     let what = match text("kind") {
         store::PULL => format!("#{}", s["pr"]),
-        _ => crate::shared::untrusted::short(text("text"), 80).unwrap_or_default(),
+        _ => crate::shared::text::untrusted::short(text("text"), 80).unwrap_or_default(),
     };
     let mut said: Vec<String> = Vec::new();
     said.extend(s["answer"].as_str().map(str::to_owned));

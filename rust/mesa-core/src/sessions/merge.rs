@@ -86,7 +86,10 @@ fn merge_branch(into: &str, from: &str, branch: &str) -> Result<Map<String, Valu
     if merged.ok {
         let head = must(into, &["rev-parse", "HEAD"], "cannot read the merge", 60)?;
         out.insert("merged".into(), json!(true));
-        out.insert("head".into(), json!(crate::shared::schema::js_trim(&head)));
+        out.insert(
+            "head".into(),
+            json!(crate::shared::formats::schema::js_trim(&head)),
+        );
         return Ok(out);
     }
     // Nothing under way before it, so a merge under way now is this one's.

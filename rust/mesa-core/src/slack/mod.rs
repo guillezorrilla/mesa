@@ -1,32 +1,16 @@
 //! Slack: the one app this Mac is asked from (ADR-0040), its tokens and its settings.
 
-pub mod agent;
 pub mod api;
-pub mod askers;
 pub mod asks;
-pub mod asks_list;
-pub mod check;
 pub mod command;
 pub mod connect;
 pub mod default_bot;
-pub mod deliver;
-pub mod escape;
-pub mod hand;
-pub mod links;
+pub mod listener;
 pub mod manifest;
-pub mod mark;
 pub mod mentions;
-pub mod names;
 pub mod notice;
-pub mod parts;
 pub mod people;
-pub mod post;
-pub mod prompt;
-pub mod refusal;
-pub mod reply;
-pub mod serve;
+pub mod posting;
 pub mod settings;
 pub mod status;
-pub mod tell;
 pub mod tokens;
-pub mod unanswered;

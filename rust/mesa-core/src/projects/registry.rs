@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail};
 use crate::profile::config::AGENTS;
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 
 /// registry.ts `HEADER`, the comment atop registry.yaml.
 pub const HEADER: &str = "Projects registered with this profile. Managed by mesa register.";
@@ -28,7 +28,7 @@ pub fn registry_read(file: &Path) -> Result<Vec<Value>, Failure> {
         return Ok(Vec::new());
     }
     let text = crate::shared::state::read_text(file)?;
-    parse_registry(file, &crate::shared::yaml::read(file, &text)?)
+    parse_registry(file, &crate::shared::formats::yaml::read(file, &text)?)
 }
 
 /// `updateRegistry` (changeYaml under `registry.yaml.lock`): `change` on the entries, which are
@@ -43,7 +43,8 @@ pub fn change_registry<R, E>(
         let changed = change(&mut entries);
         if changed.is_ok() {
             let entries = parse_registry(file, &json!({"projects": entries}))?;
-            let text = crate::shared::yaml::write(&json!({"projects": entries}), Some(HEADER));
+            let text =
+                crate::shared::formats::yaml::write(&json!({"projects": entries}), Some(HEADER));
             crate::shared::state::written(file, text.as_bytes(), 0o600)?;
         }
         Ok(changed)
@@ -189,13 +190,13 @@ fn project_schema(full: bool) -> S {
         ("terminal", opt(obj(vec![("theme", opt(Enum(themes)))]))),
         ("logs", opt(obj(vec![("panel", opt(Bool))]))),
         // Whether its sessions may be shared, or only to the person's own store
-        // (sessions/share/sealing.rs).
+        // (sessions/share/seal/sealing.rs).
         (
             "sharing",
             opt(Union(vec![Bool, obj(vec![("store", Enum(&["own"]))])])),
         ),
         // The advisor of its new sessions and what that checks (bots/advisor/link.rs), and the paths
-        // one never signs off by itself (bots/advisor/forced.rs).
+        // one never signs off by itself (bots/advisor/review/forced.rs).
         (
             "advisor",
             opt(obj(vec![
@@ -232,7 +233,7 @@ pub fn restore(dir: &str, name: &str) -> Result<(), Failure> {
     }
     let file = Path::new(dir).join("mesa.yaml");
     let minimal = json!({"name": name, "priority": 0.5, "guardrail": "normal"});
-    let text = crate::shared::yaml::write(&minimal, None);
+    let text = crate::shared::formats::yaml::write(&minimal, None);
     crate::shared::state::create_atomic(&file, text.as_bytes(), 0o666)
         .map(drop)
         .ok_or_else(|| {
@@ -276,7 +277,7 @@ pub fn own(file: &Path, full: bool) -> Result<Value, Failure> {
         return Err(Failure::new("not_found", message));
     }
     let text = crate::shared::state::read_text(file)?;
-    let input = crate::shared::yaml::read(file, &text)?;
+    let input = crate::shared::formats::yaml::read(file, &text)?;
     checked(input, full).map_err(|issues| invalid_config(&file.display().to_string(), &issues))
 }
 
@@ -361,7 +362,7 @@ pub fn by_name(mut rows: Vec<Value>) -> Vec<Value> {
         b["pinned"]
             .as_bool()
             .cmp(&a["pinned"].as_bool())
-            .then_with(|| crate::shared::collate::locale_cmp_base(&key(a), &key(b)))
+            .then_with(|| crate::shared::text::collate::locale_cmp_base(&key(a), &key(b)))
     });
     rows
 }
@@ -384,9 +385,12 @@ pub fn sorted(
         let started = s
             .get("startedAt")
             .and_then(Value::as_str)
-            .and_then(crate::shared::schema::iso_offset_ms)
+            .and_then(crate::shared::formats::schema::iso_offset_ms)
             .unwrap_or(0);
-        let truthy = |k: &str| s.get(k).is_some_and(crate::shared::js_json::truthy);
+        let truthy = |k: &str| {
+            s.get(k)
+                .is_some_and(crate::shared::formats::js_json::truthy)
+        };
         let active = !crate::sessions::start::open::is_over(s)
             && !truthy("archivedAt")
             && !truthy("resumedBy");
@@ -402,7 +406,7 @@ pub fn sorted(
         let active = name.as_str().and_then(|n| activity.get(n));
         match sort {
             "recent" => visit(name)
-                .and_then(|e| crate::shared::schema::iso_ms(e["visitedAt"].as_str()?))
+                .and_then(|e| crate::shared::formats::schema::iso_ms(e["visitedAt"].as_str()?))
                 .unwrap_or(0),
             "last-session" => active.map_or(0, |a| a.0),
             "active-sessions" => active.map_or(0, |a| a.1),

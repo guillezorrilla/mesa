@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::{self, Call, Step};
 use crate::cli::output::{Failure, say_data};
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 use crate::shared::state::{Change, change_json, read_json};
 use crate::tasks::file::{is_live, valid, with_gates};
 
@@ -333,7 +333,8 @@ fn report_gate(call: &Call, gate: &Value, coordinator: &str) -> Result<(), Failu
     let parent = crate::sessions::board::look::successor(&records, id, coordinator)
         .unwrap_or_else(|| coordinator.to_owned());
     // reports.ts MESSAGE_CHARS.
-    let short = |text: &str, max| crate::shared::untrusted::short(text, max).unwrap_or_default();
+    let short =
+        |text: &str, max| crate::shared::text::untrusted::short(text, max).unwrap_or_default();
     let report = json!({
         "id": format!("{parent}:gate:{id}"),
         "parent": parent,

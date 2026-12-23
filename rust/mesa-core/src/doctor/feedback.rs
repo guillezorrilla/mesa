@@ -14,7 +14,7 @@ const MAX: usize = 5000;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let text = crate::shared::schema::js_trim(call.one("message").unwrap_or_default());
+    let text = crate::shared::formats::schema::js_trim(call.one("message").unwrap_or_default());
     if text.is_empty() {
         return Some(usage_error(json, "feedback needs a message"));
     }
@@ -38,8 +38,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let url = format!("{}/feedback", crate::sources::fetch::broker());
     let headers = [("content-type", "application/json")];
     // fetch's rejection, caught: no answer reads as a failed one.
-    let response = crate::shared::http::request("POST", &url, &headers, Some(&body.to_string()))
-        .and_then(Result::ok);
+    let response =
+        crate::shared::net::http::request("POST", &url, &headers, Some(&body.to_string()))
+            .and_then(Result::ok);
     Some(match response {
         Some(r) if r.status == 429 => fail(
             json,

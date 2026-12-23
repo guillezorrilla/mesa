@@ -43,7 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         // queue.ts `queueList`: phoneQueue's `list(session)`.
         "queue list" => {
             let file = Path::new(&path("root")).join("phone-queue.json");
-            let held = match crate::phone::queue::all(&file) {
+            let held = match crate::phone::serve::queue::all(&file) {
                 Ok(held) => held,
                 Err(message) => {
                     return Some(crate::cli::output::fail(
@@ -126,7 +126,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Err(failure) => return Some(failure.answer(call.json)),
             };
             if installed {
-                crate::audit::sink::tick(call);
+                crate::audit::sending::sink::tick(call);
             }
             if installed && enabled {
                 return crate::automations::tick::answer(call, &rules);
@@ -140,9 +140,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "prs voice" => {
             let path = path("prVoice");
             let voice = match crate::shared::text_file::read(&path, "review voice") {
-                Ok(text) => {
-                    Some(crate::shared::schema::js_trim(&text).to_owned()).filter(|t| !t.is_empty())
-                }
+                Ok(text) => Some(crate::shared::formats::schema::js_trim(&text).to_owned())
+                    .filter(|t| !t.is_empty()),
                 Err(("not_found", _)) => None,
                 Err((code, message)) => {
                     return Some(crate::cli::output::fail(call.json, code, &message));
@@ -236,7 +235,7 @@ fn ticket_words(view: Option<&str>, project: &str) -> String {
 
 /// describe.ts `cronWords`: a cron schedule's common shapes in words, else its expression.
 fn cron_words(expression: &str) -> String {
-    let parts: Vec<&str> = crate::shared::schema::js_trim(expression)
+    let parts: Vec<&str> = crate::shared::formats::schema::js_trim(expression)
         .split_whitespace()
         .collect();
     let at = |i: usize| parts.get(i).copied();
@@ -299,11 +298,11 @@ pub fn unread(file: &Path) -> Failure {
         Err(failure) => return failure,
     };
     let yaml = file.extension().is_some_and(|e| e == "yaml" || e == "yml");
-    if yaml && let Err(failure) = crate::shared::yaml::read(file, &text) {
+    if yaml && let Err(failure) = crate::shared::formats::yaml::read(file, &text) {
         return failure;
     }
     let shown = file.display();
-    if !yaml && crate::shared::js_json::parse(&text).is_some_and(|v| v.is_none()) {
+    if !yaml && crate::shared::formats::js_json::parse(&text).is_some_and(|v| v.is_none()) {
         return Failure::new("invalid_config", format!("{shown}: not valid JSON"));
     }
     Failure::new("invalid_config", format!("{shown}: (root): Invalid input"))

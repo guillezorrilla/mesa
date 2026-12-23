@@ -25,7 +25,7 @@ fn in_flight(s: &Record, now: i64) -> Option<bool> {
     {
         return Some(true);
     }
-    Some(now - crate::shared::schema::iso_ms(c["at"].as_str()?)? <= STALE_CLAIM_MS)
+    Some(now - crate::shared::formats::schema::iso_ms(c["at"].as_str()?)? <= STALE_CLAIM_MS)
 }
 
 /// `captureMark`: its own last capture's mark, else that of the session it resumed, and on back.

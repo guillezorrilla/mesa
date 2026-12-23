@@ -354,7 +354,7 @@ fn candidate(item: &Value) -> Option<Value> {
 /// zod's datetime accepts; `None` for any other form, which this port leaves to core.
 fn iso_ms(text: &str) -> Option<i64> {
     (text.len() == 24 && text.as_bytes()[19] == b'.').then_some(())?;
-    crate::shared::schema::iso_ms(text)
+    crate::shared::formats::schema::iso_ms(text)
 }
 
 #[cfg(test)]

@@ -18,7 +18,7 @@ pub(crate) const CODEX_PRESETS: [(&str, &str, &str); 3] = [
     ("full-access", "never", "dangerFullAccess"),
 ];
 
-/// Antigravity's modes, as its ACP server names them (agents/acp.rs); `default` asks each time.
+/// Antigravity's modes, as its ACP server names them (agents/antigravity/acp.rs); `default` asks each time.
 pub(crate) const ANTIGRAVITY_MODES: [&str; 4] = ["auto", "default", "accept-edits", "plan"];
 
 /// The modes `agent` can be given while it runs, in its own words.

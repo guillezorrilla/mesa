@@ -31,7 +31,7 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         .ok_or_else(|| broken(format!("the Decision log in {dir}")))?;
     let line = entries.iter().find(|e| {
         e.is_decision()
-            && e.text("id") == Some(&crate::shared::js_json::hold(moment))
+            && e.text("id") == Some(&crate::shared::formats::js_json::hold(moment))
             && e.fields.get("changed") == Some(&Value::Bool(true))
     });
     let (session, project) = match line {

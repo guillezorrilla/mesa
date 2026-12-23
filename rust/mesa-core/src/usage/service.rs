@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{say_data, say_rows};
-use crate::shared::js_json::number;
+use crate::shared::formats::js_json::number;
 use crate::usage::ledger::Row;
 
 /// What `list` gives its callers: the report, its unknowns, and the records it read.
@@ -147,7 +147,7 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
                 continue;
             };
             for mut reading in readings {
-                if within(crate::shared::schema::iso_ms(&reading.at)?) {
+                if within(crate::shared::formats::schema::iso_ms(&reading.at)?) {
                     (reading.org, reading.person) = (who.org.clone(), who.person.clone());
                     fresh.push(reading);
                 }
@@ -176,10 +176,10 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
         .map(|r| {
             Some((
                 text(r, "id").to_owned(),
-                crate::shared::schema::iso_ms(text(r, "startedAt"))?,
+                crate::shared::formats::schema::iso_ms(text(r, "startedAt"))?,
                 match r.get("endedAt") {
                     None => None,
-                    Some(e) => Some(crate::shared::schema::iso_ms(e.as_str()?)?),
+                    Some(e) => Some(crate::shared::formats::schema::iso_ms(e.as_str()?)?),
                 },
             ))
         })
@@ -290,10 +290,10 @@ pub(crate) fn window(
         .filter(|s| !s.is_empty())
         .collect();
     ends.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    let start = crate::shared::schema::iso_ms(text(record, "startedAt"))?;
+    let start = crate::shared::formats::schema::iso_ms(text(record, "startedAt"))?;
     let until = match ends.first() {
         None => None,
-        Some(u) => Some(crate::shared::schema::iso_ms(u)?),
+        Some(u) => Some(crate::shared::formats::schema::iso_ms(u)?),
     };
     Some(Ok(Box::new(move |at| {
         at >= start && until.is_none_or(|u| at < u)
@@ -369,7 +369,7 @@ pub fn summarize(rows: &[Row], now: i64, unknown: &[(String, i64, Option<i64>)])
     };
     let times: Vec<(i64, &Row)> = rows
         .iter()
-        .map(|r| Some((crate::shared::schema::iso_ms(&r.at)?, r)))
+        .map(|r| Some((crate::shared::formats::schema::iso_ms(&r.at)?, r)))
         .collect::<Option<_>>()?;
     let since = |from: i64| {
         let found: Vec<&Row> = times
@@ -443,7 +443,7 @@ pub fn alert_text(alert: &Value) -> Option<String> {
         "month" => "calendar month",
         p => p,
     };
-    let usd = crate::shared::js_json::usd(alert["thresholdUsd"].as_f64()?, Some(2));
+    let usd = crate::shared::formats::js_json::usd(alert["thresholdUsd"].as_f64()?, Some(2));
     Some(format!(
         "Known estimated {period} cost reached your {usd} alert. Agents keep running."
     ))
@@ -471,7 +471,7 @@ pub fn usage(call: &Call) -> Option<ExitCode> {
                 cell(t.cache_read),
                 cell(t.cache_write),
                 r.estimated_cost_usd.map_or("cost unknown".to_owned(), |c| {
-                    crate::shared::js_json::usd(c, None)
+                    crate::shared::formats::js_json::usd(c, None)
                 }),
             ]
         })

@@ -75,11 +75,11 @@ pub fn read(call: &Call, id: &str) -> Option<Result<Read, Failure>> {
     };
     let agent = r["agent"].as_str().unwrap_or_default();
     let prompt = match agent {
-        "claude" => crate::agents::prompt_readers::claude(&tail, event.as_ref()),
-        "codex" => crate::agents::prompt_readers::codex(&tail, event.as_ref()),
+        "claude" => crate::agents::reading::prompt_readers::claude(&tail, event.as_ref()),
+        "codex" => crate::agents::reading::prompt_readers::codex(&tail, event.as_ref()),
         _ => None,
     };
-    let state = crate::agents::screen::state(agent, &tail)
+    let state = crate::agents::reading::screen::state(agent, &tail)
         .or(r["lastState"]["state"].as_str())
         .unwrap_or_default();
     let waiting = matches!(state, "waiting-permission" | "waiting-question");
@@ -124,7 +124,7 @@ fn prompt_id(event: Option<&Map<String, Value>>, p: &Prompt) -> String {
         .map(|o| o.option["label"].clone())
         .collect();
     let at = event.map_or(Value::Null, |e| e["at"].clone());
-    let text = crate::shared::js_json::compact(&json!([at, p.kind, p.summary, labels]));
+    let text = crate::shared::formats::js_json::compact(&json!([at, p.kind, p.summary, labels]));
     let hash = Sha256::digest(text.as_bytes());
     hash.iter().map(|b| format!("{b:02x}")).collect::<String>()[..12].to_owned()
 }
@@ -133,16 +133,16 @@ fn prompt_id(event: Option<&Map<String, Value>>, p: &Prompt) -> String {
 /// without its pane, so a Child report can name it; none for any other event.
 pub fn claude_permission_id(event: &Map<String, Value>) -> Option<String> {
     let payload = event.get("payload");
-    let tool = crate::agents::prompt_readers::field(payload, "tool_name")?.as_str()?;
+    let tool = crate::agents::reading::prompt_readers::field(payload, "tool_name")?.as_str()?;
     if event.get("event")? != "PermissionRequest" || tool == "AskUserQuestion" {
         return None;
     }
-    let input = crate::agents::prompt_readers::field(payload, "tool_input");
+    let input = crate::agents::reading::prompt_readers::field(payload, "tool_input");
     let prompt = Prompt {
         kind: "permission",
         tool: Some(tool.to_owned()),
-        summary: crate::agents::prompt_readers::tool_summary(tool, input),
-        options: crate::agents::prompt_readers::allow_deny("1"),
+        summary: crate::agents::reading::prompt_readers::tool_summary(tool, input),
+        options: crate::agents::reading::prompt_readers::allow_deny("1"),
         free_text: None,
     };
     Some(prompt_id(Some(event), &prompt))

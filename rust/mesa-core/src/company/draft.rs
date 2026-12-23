@@ -262,7 +262,7 @@ fn any_key_made(call: &Call) -> bool {
 
 /// The company's name as an id in its records.
 fn org_id(name: &str) -> String {
-    let slug = crate::shared::slug::word_slug(name, 60).unwrap_or_default();
+    let slug = crate::shared::text::slug::word_slug(name, 60).unwrap_or_default();
     match slug.is_empty() {
         true => "company".into(),
         false => slug,

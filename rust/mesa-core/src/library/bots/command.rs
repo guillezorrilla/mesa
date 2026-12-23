@@ -3,16 +3,17 @@
 
 use serde_json::{Value, json};
 
-use crate::bots::{avatar, store};
+use crate::bots::record::avatar;
+use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::bots::link::{self, Link};
 use crate::library::bots::shelf::{self, Shelved};
 use crate::library::bots::{accept, install, propose};
 use crate::library::company;
+use crate::library::people::staff::Said;
 use crate::library::place::{Place, State};
 use crate::library::repo::Repo;
-use crate::library::staff::Said;
 use crate::profile::context::person_only;
 
 /// The library this profile uses, with its bots and those of this Mac that came from it.
@@ -31,7 +32,7 @@ impl Library {
         let state = company::in_use(&place)?.ok_or_else(|| {
             Failure::new("not_found", "this profile has not joined a company library")
         })?;
-        let repo = crate::library::take::copy(&place)?;
+        let repo = crate::library::versions::take::copy(&place)?;
         Ok(Library {
             config: crate::profile::config::opened(call)?,
             shelf: shelf::read(&repo, &state)?,

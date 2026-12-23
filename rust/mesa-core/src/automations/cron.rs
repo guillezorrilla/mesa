@@ -14,8 +14,8 @@ fn on_day(expression: &str, fields: &[[bool; 60]], month: i64, day: i64, weekday
 }
 
 fn words(expression: &str) -> Vec<&str> {
-    crate::shared::schema::js_trim(expression)
-        .split(crate::shared::schema::is_js_space)
+    crate::shared::formats::schema::js_trim(expression)
+        .split(crate::shared::formats::schema::is_js_space)
         .filter(|w| !w.is_empty())
         .collect()
 }

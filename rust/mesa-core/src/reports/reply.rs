@@ -31,7 +31,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             &format!("question {id} was answered at {at}"),
         ));
     }
-    if crate::shared::schema::js_trim(answer).is_empty() {
+    if crate::shared::formats::schema::js_trim(answer).is_empty() {
         return Some(usage_error(json, "the answer is empty"));
     }
     let sessions = crate::profile::context::path(call, "sessions")?;

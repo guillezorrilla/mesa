@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::output::Failure;
 use crate::library::notes::content::PREFIX;
 use crate::library::notes::shelf::{ABOUT, Note, Shelf};
-use crate::vault::links::{Index, Resolution, index, resolve_links};
+use crate::vault::reading::links::{Index, Resolution, index, resolve_links};
 
 /// The code fence a company note is quoted in.
 const FENCE: &str = "untrusted-company-note";
@@ -39,7 +39,8 @@ pub fn read(shelf: Option<&Shelf>, given: &str) -> Result<Map<String, Value>, Fa
     let back = shelf.notes.iter().filter(|n| links_to(n, &links, &at));
     let back: Vec<&Value> = back.map(|n| &n.item["path"]).collect();
     read.insert("backlinks".into(), json!(back));
-    let mut preview = crate::vault::read::markdown(&note.text, &links, &at).ok_or_else(unread)?;
+    let mut preview =
+        crate::vault::reading::read::markdown(&note.text, &links, &at).ok_or_else(unread)?;
     for link in preview["links"].as_array_mut().into_iter().flatten() {
         theirs(link);
     }
@@ -48,7 +49,7 @@ pub fn read(shelf: Option<&Shelf>, given: &str) -> Result<Map<String, Value>, Fa
 }
 
 fn links_to(note: &Note, links: &Index, path: &str) -> bool {
-    let body = crate::vault::list::parse_note(&note.text).map_or("", |(_, body)| body);
+    let body = crate::vault::reading::list::parse_note(&note.text).map_or("", |(_, body)| body);
     let found = resolve_links(links, &note.path, body).unwrap_or_default();
     let to = |r: &Resolution| matches!(r, Resolution::Resolved(p) if p == path);
     note.path != path && found.iter().any(|l| to(&l.resolution))

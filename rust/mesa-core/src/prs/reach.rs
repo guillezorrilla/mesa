@@ -102,7 +102,10 @@ pub fn gh_graphql(
     for (k, v) in ints {
         args.extend([
             "-F".to_owned(),
-            format!("{k}={}", crate::shared::js_json::number_text(v.trunc())),
+            format!(
+                "{k}={}",
+                crate::shared::formats::js_json::number_text(v.trunc())
+            ),
         ]);
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -125,7 +128,7 @@ pub fn twg(args: &[&str]) -> Result<Value, ReadFailure> {
 
 /// A PR number the CLI checked (`wholeNumber`).
 pub fn number(text: &str) -> f64 {
-    crate::shared::schema::js_trim(text)
+    crate::shared::formats::schema::js_trim(text)
         .parse()
         .unwrap_or(f64::NAN)
 }

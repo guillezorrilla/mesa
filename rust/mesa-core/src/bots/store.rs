@@ -1,5 +1,5 @@
 //! The profile's `bots.yaml`: each bot's record as its schema reads it, changed under the file's
-//! lock. A bot's purpose and memory are its vault note's (bots/note.rs).
+//! lock. A bot's purpose and memory are its vault note's (bots/note/mod.rs).
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::agents::permission_modes::BOT_MODE_NAMES;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 
 const HEADER: &str = "Mesa bots: change them with mesa bots set.";
 pub(crate) const NAME_CHARS: usize = 40;
@@ -19,7 +19,7 @@ fn file(call: &Call) -> PathBuf {
 
 /// Whether `name` can name a bot: a slug, as its vault note and its branch are named by it.
 pub(crate) fn is_name(name: &str) -> bool {
-    !name.is_empty() && name.len() <= NAME_CHARS && crate::shared::slug::slugify(name) == name
+    !name.is_empty() && name.len() <= NAME_CHARS && crate::shared::text::slug::slugify(name) == name
 }
 
 fn schema() -> S {
@@ -27,7 +27,7 @@ fn schema() -> S {
     let bot = obj(vec![
         ("id", line()),
         ("name", Pattern(is_name, "a bot's name is a slug")),
-        // One this version does not know shows as the name's (bots/avatar.rs).
+        // One this version does not know shows as the name's (bots/record/avatar.rs).
         ("avatar", opt(line())),
         ("project", opt(line())),
         ("agent", Enum(crate::profile::config::AGENTS)),
@@ -46,7 +46,7 @@ fn schema() -> S {
         ("advisor", opt(line())),
         (
             "advisorChecks",
-            opt(crate::shared::schema::list(Enum(
+            opt(crate::shared::formats::schema::list(Enum(
                 crate::bots::advisor::link::CHECKS,
             ))),
         ),
@@ -59,11 +59,11 @@ fn schema() -> S {
             opt(List(Box::new(Enum(crate::bots::asks::settings::OFF)))),
         ),
         ("askers", opt(List(Box::new(line())))),
-        // The branch its Home's worktree is on, once made (bots/worktree.rs).
+        // The branch its Home's worktree is on, once made (bots/home/worktree.rs).
         ("branch", opt(line())),
         ("paused", opt(paused())),
         ("goals", opt(crate::bots::goals::schema())),
-        // Its first chat still asks for what is missing (bots/setup_brief.rs).
+        // Its first chat still asks for what is missing (bots/home/setup_brief.rs).
         ("setup", opt(Enum(&["pending"]))),
     ]);
     refine(
@@ -73,7 +73,7 @@ fn schema() -> S {
 }
 
 /// Since when a bot is paused, what the pause stopped, and the messages that came since
-/// (bots/held.rs).
+/// (bots/home/held.rs).
 fn paused() -> S {
     let stopped = obj(vec![
         ("session", text()),
@@ -83,8 +83,14 @@ fn paused() -> S {
     let message = obj(vec![("text", text()), ("from", opt(text())), ("at", Time)]);
     obj(vec![
         ("at", Time),
-        ("stopped", opt(crate::shared::schema::list(stopped))),
-        ("waiting", opt(crate::shared::schema::list(message))),
+        (
+            "stopped",
+            opt(crate::shared::formats::schema::list(stopped)),
+        ),
+        (
+            "waiting",
+            opt(crate::shared::formats::schema::list(message)),
+        ),
     ])
 }
 
@@ -96,7 +102,7 @@ fn unique(bots: &Value) -> bool {
 
 /// Every bot, in the order they were made; none with no file.
 pub(crate) fn list(call: &Call) -> Result<Vec<Value>, Failure> {
-    crate::shared::yaml_list::read(&file(call), &schema())
+    crate::shared::formats::yaml_list::read(&file(call), &schema())
 }
 
 /// Where the bot named `name` is in `bots`, case aside.
@@ -134,7 +140,7 @@ pub(crate) fn update<T>(
     call: &Call,
     change: impl FnOnce(&mut Vec<Value>) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
-    crate::shared::yaml_list::update(&file(call), &schema(), HEADER, change)
+    crate::shared::formats::yaml_list::update(&file(call), &schema(), HEADER, change)
 }
 
 /// `change` made to the record of the bot with the id `id`: what it gives, none when the bot is gone.

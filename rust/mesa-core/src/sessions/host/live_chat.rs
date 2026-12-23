@@ -7,10 +7,10 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::turns::{Event, HUNK_LINES, Step, StepKind, first_line_of, keep};
+use crate::agents::reading::turns::{Event, HUNK_LINES, Step, StepKind, first_line_of, keep};
 use crate::cli::dispatch::Call;
 use crate::cli::output::fail;
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 
 /// StreamChat: finished items, the run in progress, the reply streaming, the command waiting on
 /// its output, the fold's count and the folder steps name files against.
@@ -64,7 +64,7 @@ impl Stream {
         {
             let command = item["text"].as_str().unwrap_or_default();
             let report = (key == "output")
-                .then(|| crate::usage::plan_usage::command_report(command, value.as_str()?))
+                .then(|| crate::usage::limits::plan_usage::command_report(command, value.as_str()?))
                 .flatten();
             if let Some(report) = report {
                 item["usage"] = report;
@@ -121,7 +121,7 @@ impl Stream {
                     }
                     let Some(raw) = raw(block) else { continue };
                     let prefix = format!("stream:{}:{index}", self.seq);
-                    let events = crate::agents::turns::block_events(
+                    let events = crate::agents::reading::turns::block_events(
                         Some("assistant"),
                         &[raw],
                         &self.cwd,
@@ -137,12 +137,15 @@ impl Stream {
             }
             Some("user") => {
                 let blocks: Vec<Value> = e["content"].as_array()?.iter().filter_map(raw).collect();
-                for event in
-                    crate::agents::turns::block_events(Some("user"), &blocks, &self.cwd, "")?
-                {
+                for event in crate::agents::reading::turns::block_events(
+                    Some("user"),
+                    &blocks,
+                    &self.cwd,
+                    "",
+                )? {
                     if let Event::Result { id, failed, output } = event {
                         for step in &mut self.run {
-                            crate::agents::turns::finish(step, &id, failed, &output)?;
+                            crate::agents::reading::turns::finish(step, &id, failed, &output)?;
                         }
                     }
                 }
@@ -268,7 +271,7 @@ impl Stream {
                     _ => "",
                 };
                 for step in &mut self.run {
-                    crate::agents::turns::finish(step, id, failed, output)?;
+                    crate::agents::reading::turns::finish(step, id, failed, output)?;
                 }
             }
         }
@@ -329,7 +332,7 @@ fn change_edit(id: String, change: &Value) -> Step {
         .collect();
     let counted = |sign| lines.iter().filter(|l| l.starts_with(sign)).count();
     let (added, removed, hunk) = if change["change"] == "add" && counted('+') == 0 {
-        crate::agents::turns::edit_hunk("", diff)
+        crate::agents::reading::turns::edit_hunk("", diff)
     } else {
         let hunk = lines
             .iter()
@@ -361,7 +364,7 @@ pub type Folded = (Vec<Value>, Option<String>);
 fn entries(lines: &[&str]) -> Option<Vec<Entry>> {
     let mut out = Vec::new();
     for line in lines {
-        let Some(entry) = crate::shared::js_json::parse_lossy(line) else {
+        let Some(entry) = crate::shared::formats::js_json::parse_lossy(line) else {
             continue;
         };
         let at = match entry.get("at") {
@@ -370,10 +373,14 @@ fn entries(lines: &[&str]) -> Option<Vec<Entry>> {
             Some(_) => return None,
         };
         match (entry.get("sent"), entry.get("event")) {
-            (Some(sent), _) if crate::shared::js_json::truthy(sent) => {
+            (Some(sent), _) if crate::shared::formats::js_json::truthy(sent) => {
                 out.push((at, Some(sent.clone()), None))
             }
-            (_, Some(event)) => out.push((at, None, Some(crate::shared::js_json::compact(event)))),
+            (_, Some(event)) => out.push((
+                at,
+                None,
+                Some(crate::shared::formats::js_json::compact(event)),
+            )),
             _ => {}
         }
     }
@@ -457,7 +464,11 @@ fn near(a: &Value, b: &Value) -> Option<bool> {
     ) else {
         return Some(true);
     };
-    Some((crate::shared::schema::iso_ms(a)? - crate::shared::schema::iso_ms(b)?).abs() <= 5_000)
+    Some(
+        (crate::shared::formats::schema::iso_ms(a)? - crate::shared::formats::schema::iso_ms(b)?)
+            .abs()
+            <= 5_000,
+    )
 }
 
 /// same: a run's id or a shared step, else who said what, within moments.
@@ -520,7 +531,7 @@ fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
     let mut kept = Vec::new();
     for item in &live {
         let at = item["at"].as_str().filter(|s| !s.is_empty());
-        let before = matches!((since, at), (Some(s), Some(a)) if crate::shared::collate::js_cmp(a, s).is_lt());
+        let before = matches!((since, at), (Some(s), Some(a)) if crate::shared::text::collate::js_cmp(a, s).is_lt());
         let mut had = false;
         for h in &history {
             if same(h, item)? {
@@ -540,7 +551,7 @@ fn hosted(lines: &[&str]) -> Option<Vec<(i64, i64)>> {
     let mut spans: Vec<(i64, i64)> = Vec::new();
     for (at, _, event) in entries(lines)? {
         let Some(event) = event else { continue };
-        let at = crate::shared::schema::iso_ms(&at)?;
+        let at = crate::shared::formats::schema::iso_ms(&at)?;
         match spans.last_mut() {
             Some(span) if !event.contains(r#""subtype":"init""#) => span.1 = at,
             _ => spans.push((at, at)),
@@ -552,7 +563,11 @@ fn hosted(lines: &[&str]) -> Option<Vec<(i64, i64)>> {
 /// The journal's `items` with what `history` has from outside the `spans` it covers, by time:
 /// Antigravity's transcript gives its tool calls no ids to match them by, as `merge` does.
 fn beside(history: Vec<Value>, items: Vec<Value>, spans: &[(i64, i64)]) -> Vec<Value> {
-    let at = |item: &Value| item["at"].as_str().and_then(crate::shared::schema::iso_ms);
+    let at = |item: &Value| {
+        item["at"]
+            .as_str()
+            .and_then(crate::shared::formats::schema::iso_ms)
+    };
     // The transcript is written a moment before or after the journal.
     let covered = |at: i64| {
         spans

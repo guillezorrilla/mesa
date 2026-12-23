@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
-use crate::automations::project_read;
-use crate::automations::trackers::{Tracker, View};
+use crate::automations::triggers::project_read;
+use crate::automations::triggers::trackers::{Tracker, View};
 use crate::bots::asks::ask::labelled;
 use crate::bots::asks::seen::Keys;
 use crate::bots::asks::settings::is_on;
@@ -50,7 +50,7 @@ fn changed<'a>(
     let mut tickets = Vec::new();
     for view in views {
         let since = seen.get(&keys.view(&view.name)).and_then(Value::as_str);
-        let Some(since) = since.and_then(crate::shared::schema::iso_ms) else {
+        let Some(since) = since.and_then(crate::shared::formats::schema::iso_ms) else {
             continue;
         };
         for ticket in &view.tickets {

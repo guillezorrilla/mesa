@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
-use crate::shared::untrusted::FENCE;
+use crate::shared::text::untrusted::FENCE;
 
 /// At most this many events go in one prompt; the rest wait for the session's next idle turn.
 const PER_PROMPT: usize = 10;

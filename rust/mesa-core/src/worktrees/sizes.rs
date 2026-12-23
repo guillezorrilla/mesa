@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::js_json::number;
+use crate::shared::formats::js_json::number;
 use crate::shared::state::{Change, change_json, iso, now_ms};
 
 /// Each of `paths`' size in bytes, null when it cannot be measured, and when it was measured; one
@@ -66,7 +66,7 @@ fn measure(
     let young = |hit: &Value| {
         hit["at"]
             .as_str()
-            .and_then(crate::shared::schema::iso_ms)
+            .and_then(crate::shared::formats::schema::iso_ms)
             .is_some_and(|t| now - t < FRESH_MS)
     };
     let mut measured: Vec<(Option<f64>, String)> = Vec::new();
@@ -127,9 +127,9 @@ fn measure(
 
 /// sizes.ts `duBytes`: bytes from `du -sk`'s first field (kibibytes), when it is a number.
 fn du_bytes(output: &str) -> Option<f64> {
-    let trimmed = crate::shared::schema::js_trim(output);
+    let trimmed = crate::shared::formats::schema::js_trim(output);
     let first = trimmed.split_whitespace().next().unwrap_or_default();
-    let kib = crate::shared::js_json::number_of(first);
+    let kib = crate::shared::formats::js_json::number_of(first);
     (!trimmed.is_empty() && kib.is_finite()).then_some(kib * 1024.0)
 }
 
@@ -143,11 +143,11 @@ pub(crate) fn format_bytes(bytes: f64) -> String {
         unit += 1;
     }
     if unit == 0 {
-        format!("{} B", crate::shared::js_json::number_text(value))
+        format!("{} B", crate::shared::formats::js_json::number_text(value))
     } else {
         format!(
             "{} {}",
-            crate::shared::js_json::to_fixed(value, 1),
+            crate::shared::formats::js_json::to_fixed(value, 1),
             UNITS[unit]
         )
     }
