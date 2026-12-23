@@ -56,7 +56,7 @@ fn said(draft: &Draft, part: Part) -> Option<String> {
                 Some(agents) => {
                     let agents = agents.iter().filter_map(Value::as_str);
                     let names: Vec<&str> = agents.map(crate::agents::command::label).collect();
-                    super::told::listed(&names)
+                    super::welcome::told::listed(&names)
                 }
             };
             let asks = match super::parts::asks(|key| draft.settings.get(key)) {
@@ -85,7 +85,7 @@ fn said(draft: &Draft, part: Part) -> Option<String> {
 /// Where the library of the setup is.
 pub(super) fn library(draft: &Draft) -> Option<crate::library::host::Place> {
     let link = draft.settings.get("library.invitation")?.as_str()?;
-    let invitation = crate::library::invitation::Invitation::read(link).ok()?;
+    let invitation = crate::library::setup::invitation::Invitation::read(link).ok()?;
     crate::library::host::place(&invitation.url).ok()
 }
 

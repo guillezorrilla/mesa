@@ -7,13 +7,13 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use super::copy::Shelves;
-use super::files;
 use super::item::Shelf;
 use super::journal::{Journal, Kept, State};
-use super::lists::{self, List};
+use super::shelves::files;
+use super::shelves::lists::{self, List};
 use super::side::{self, Side};
 use crate::audit::event::{self, Event};
-use crate::audit::moved::{self, Moved};
+use crate::audit::records::moved::{self, Moved};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::receipts::record_scope::session_projects;
@@ -129,7 +129,7 @@ fn ended(
 
 /// Why the project `name` cannot leave `side` yet: a session is on it.
 fn on_it(side: &Side) -> Result<impl Fn(&str) -> Option<String>, Failure> {
-    let (records, _) = super::sessions::records(side)?;
+    let (records, _) = super::kinds::sessions::records(side)?;
     let on: Vec<(String, bool, Vec<String>)> = records
         .iter()
         .map(|r| {
@@ -208,9 +208,9 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
 /// What of `unit` is in `side` now, where a unit can grow.
 fn shelves(side: &Side, unit: &str) -> Result<Vec<Shelf>, Failure> {
     match unit.split_once(':') {
-        Some(("session", id)) => Ok(super::sessions::shelves(side, id)),
-        Some(("bot", name)) => super::bots::shelves(side, name),
-        Some(("tasks", graph)) => super::rest::graph(side, graph),
+        Some(("session", id)) => Ok(super::kinds::sessions::shelves(side, id)),
+        Some(("bot", name)) => super::kinds::bots::shelves(side, name),
+        Some(("tasks", graph)) => super::kinds::tasks::graph(side, graph),
         _ => Ok(Vec::new()),
     }
 }
@@ -218,7 +218,7 @@ fn shelves(side: &Side, unit: &str) -> Result<Vec<Shelf>, Failure> {
 /// Why `unit` is not to be removed when it is a bot: a session of it runs.
 fn working(side: &Side, unit: &str) -> Option<String> {
     let name = unit.strip_prefix("bot:")?;
-    let (records, _) = super::sessions::records(side).ok()?;
+    let (records, _) = super::kinds::sessions::records(side).ok()?;
     let own = |r: &&serde_json::Map<String, Value>| {
         r.get("bot").is_some_and(|bot| bot == name) && !r.contains_key("endedAt")
     };

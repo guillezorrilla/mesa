@@ -24,7 +24,7 @@ pub(super) fn share_key(profile: &str, made: bool) -> Result<String, Failure> {
         )
         .with(serde_json::json!({"reason": "no_key", "part": "sharing"})));
     }
-    let key = crate::shared::base64url::standard(&crate::shared::random::bytes::<32>()?);
+    let key = crate::shared::formats::base64url::standard(&crate::shared::random::bytes::<32>()?);
     asked(keychain::set(&service(profile), SHARES, &key))?;
     Ok(key)
 }

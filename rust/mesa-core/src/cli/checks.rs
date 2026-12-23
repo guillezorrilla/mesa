@@ -96,7 +96,7 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
         // A ref with a provider: prefix is read apart; a bare one is a Jira key.
         "tickets assign" | "tickets progress" | "tickets show" => {
             let key = call.arg("key");
-            if key.contains(':') || jira_key(crate::shared::schema::js_trim(key)) {
+            if key.contains(':') || jira_key(crate::shared::formats::schema::js_trim(key)) {
                 return Ok(None);
             }
             format!("{key} is not a Jira issue key")
@@ -225,13 +225,13 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
         }
         // gates.create's checks, before it reads the caller or the tasks file.
         "gates create" => {
-            let question = crate::shared::schema::js_trim(call.arg("question"));
+            let question = crate::shared::formats::schema::js_trim(call.arg("question"));
             let options: Vec<&str> = call
                 .values
                 .value("options")
                 .unwrap_or_default()
                 .split(',')
-                .map(crate::shared::schema::js_trim)
+                .map(crate::shared::formats::schema::js_trim)
                 .filter(|o| !o.is_empty())
                 .collect();
             let len = |s: &str| s.encode_utf16().count();
@@ -247,7 +247,7 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
             } else if !options.iter().all(|o| seen.insert(*o)) {
                 "each option must differ from the others".into()
             } else if let Some(option) = call.values.value("recommend")
-                && !options.contains(&crate::shared::schema::js_trim(option))
+                && !options.contains(&crate::shared::formats::schema::js_trim(option))
             {
                 format!("--recommend is one of the options, not {option}")
             } else {
@@ -320,7 +320,7 @@ fn pr_target(number: Option<&str>) -> Option<String> {
 }
 
 pub(crate) fn whole_number(value: &str) -> bool {
-    let t = crate::shared::schema::js_trim(value);
+    let t = crate::shared::formats::schema::js_trim(value);
     !t.is_empty()
         && t.bytes().all(|b| b.is_ascii_digit())
         && t.parse::<f64>().is_ok_and(|n| n <= 9_007_199_254_740_991.0)

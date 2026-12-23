@@ -96,7 +96,10 @@ fn written(json: bool, vault: &Path) -> Result<ExitCode, Failure> {
             .exists()
             .then(|| crate::shared::state::read_text(&file))
             .transpose()?;
-        let text = format!("{OWNER}{}", crate::shared::yaml::write(&definition, None));
+        let text = format!(
+            "{OWNER}{}",
+            crate::shared::formats::yaml::write(&definition, None)
+        );
         files.push((path, file, current, text));
     }
     let (mut written, mut kept) = (Vec::new(), Vec::new());

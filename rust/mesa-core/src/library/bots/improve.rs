@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::automations::rules;
-use crate::bots::{home, note, note_text, store};
+use crate::bots::{home, note, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::bots::link::{self, Link, News};
@@ -82,7 +82,7 @@ impl Here {
         let name = bot["name"].as_str().unwrap_or_default();
         let rules = rules::of_bot(call, name)?;
         let body = note::body(config, name)?;
-        let file = parts::file_of(bot, note_text::purpose(&body), &rules, &link.rules);
+        let file = parts::file_of(bot, note::text::purpose(&body), &rules, &link.rules);
         Ok(Here {
             bot: bot.clone(),
             mine: parts::of(&file),
@@ -208,7 +208,7 @@ pub fn look(call: &Call, state: &State) -> Result<(), Failure> {
     if links.is_empty() || crate::profile::managed::rules::on("bots.enabled").is_err() {
         return Ok(());
     }
-    let repo = crate::library::take::copy(&Place::here(call))?;
+    let repo = crate::library::versions::take::copy(&Place::here(call))?;
     let shelf = shelf::read(&repo, state)?;
     let bots = store::list(call)?;
     for old in links {
@@ -253,7 +253,7 @@ fn one(
         }
         link.gone = true;
         link::save(call, &link)?;
-        crate::library::news::bot_gone(call, state, (name, &link.item));
+        crate::library::versions::news::bot_gone(call, state, (name, &link.item));
         return Ok(());
     };
     let new = match &shelved.file {
@@ -302,7 +302,13 @@ fn one(
         .filter(|n| n.version.commit == state.version.commit);
     let told = told.map_or(&[][..], |n| &n.changed);
     if !all.is_empty() {
-        crate::library::news::bot_improved(call, state, (name, &shelved.blob), told, &all);
+        crate::library::versions::news::bot_improved(
+            call,
+            state,
+            (name, &shelved.blob),
+            told,
+            &all,
+        );
     }
     Ok(())
 }

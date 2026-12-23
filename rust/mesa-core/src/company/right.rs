@@ -52,7 +52,7 @@ pub(super) fn sign_in(given: &mut Map<String, Value>) -> Result<(), Failure> {
         .collect();
     let fits = |name: &String| match google {
         true => name.contains('.') && !name.contains(['@', '/', ':', ' ']),
-        false => crate::shared::schema::uuid(name),
+        false => crate::shared::formats::schema::uuid(name),
     };
     if names.is_empty() || !names.iter().all(fits) {
         return wrong(

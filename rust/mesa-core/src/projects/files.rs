@@ -101,7 +101,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Err(code) => return Some(code),
             };
             let content = call.values.given("content");
-            let term = crate::shared::schema::js_trim(query).to_lowercase();
+            let term = crate::shared::formats::schema::js_trim(query).to_lowercase();
             if term.is_empty() {
                 return Some(usage_error(json, "search query is required"));
             }
@@ -195,7 +195,7 @@ fn line_flag(call: &Call) -> Option<Result<Option<u64>, ExitCode>> {
     let Some(v) = call.values.value("line") else {
         return Some(Ok(None));
     };
-    let n = crate::shared::js_json::number_of(v);
+    let n = crate::shared::formats::js_json::number_of(v);
     if n.fract() == 0.0 && (1.0..=MAX_SAFE as f64).contains(&n) {
         return Some(Ok(Some(n as u64)));
     }
@@ -265,7 +265,7 @@ fn walk(
         children.sort_by(|(a, ka), (b, kb)| {
             kb.is_dir()
                 .cmp(&ka.is_dir())
-                .then_with(|| crate::shared::collate::locale_cmp(a, b))
+                .then_with(|| crate::shared::text::collate::locale_cmp(a, b))
         });
         for (name, kind) in children {
             if name == ".git" || kind.is_symlink() || (!kind.is_file() && !kind.is_dir()) {
@@ -506,7 +506,7 @@ fn link(call: &Call) -> Option<ExitCode> {
 /// file-target.ts `parseFileTarget`: the path and the line it names (`Some(None)`: past a safe
 /// integer), or `None` with no path; `.` stops at a line terminator, as JavaScript's does.
 fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
-    let target = crate::shared::schema::js_trim(target);
+    let target = crate::shared::formats::schema::js_trim(target);
     if target.contains(['\n', '\r', '\u{2028}', '\u{2029}']) {
         return None;
     }

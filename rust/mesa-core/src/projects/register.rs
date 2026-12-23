@@ -54,7 +54,7 @@ pub(crate) fn label(value: Option<&str>) -> Result<Option<String>, Failure> {
     let Some(value) = value else {
         return Ok(None);
     };
-    let label = crate::shared::schema::js_trim(value);
+    let label = crate::shared::formats::schema::js_trim(value);
     let units = label.encode_utf16().count();
     if units == 0 || units > 80 || label.chars().any(|c| (c as u32) < 32 || c as u32 == 127) {
         return Err(Failure::new(
@@ -76,7 +76,7 @@ pub(crate) fn register_at(
     let created = create && !Path::new(real).join("mesa.yaml").exists();
     let project = if created {
         let base = Path::new(real).file_name().unwrap_or_default();
-        let name = crate::shared::slug::slugify(&base.to_string_lossy());
+        let name = crate::shared::text::slug::slugify(&base.to_string_lossy());
         minimal(real, &name)?
     } else {
         crate::projects::registry::project_full(real)?

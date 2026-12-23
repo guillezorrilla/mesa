@@ -3,10 +3,11 @@
 use serde_json::{Map, Value, json};
 
 use crate::automations::rules;
-use crate::bots::create::{self, New};
 use crate::bots::crew::Crew;
 use crate::bots::proposals::kinds::name_of;
-use crate::bots::{goals, note, note_text, remove, store};
+use crate::bots::record::create::{self, New};
+use crate::bots::record::remove;
+use crate::bots::{goals, note, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -21,7 +22,7 @@ pub(super) fn held(call: &Call, value: &Value) -> Result<Value, Failure> {
     let mut now = Map::new();
     for (key, _) in keys {
         let held = match key.as_str() {
-            "purpose" => json!(note_text::purpose(&note::body(&config, name_of(made))?)),
+            "purpose" => json!(note::text::purpose(&note::body(&config, name_of(made))?)),
             "goal" => match made["goals"].as_array().map(Vec::as_slice) {
                 Some([only]) if goals::milestones(only).is_empty() => only["text"].clone(),
                 _ => Value::Null,

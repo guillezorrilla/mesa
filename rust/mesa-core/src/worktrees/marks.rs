@@ -66,7 +66,7 @@ fn set(call: &Call, path: &str, key: &str, value: Option<Value>) -> Result<(), F
 /// Why a sweep leaves a worktree with these marks alone at `now`.
 pub(crate) fn resting_at(mark: &Value, now: i64) -> Option<String> {
     let within = |key: &str| {
-        crate::shared::schema::iso_ms(mark[key].as_str()?).filter(|at| now - at < DAY_MS)
+        crate::shared::formats::schema::iso_ms(mark[key].as_str()?).filter(|at| now - at < DAY_MS)
     };
     if let Some(at) = within("openedAt") {
         return Some(format!("it was opened at {}", iso(at)));

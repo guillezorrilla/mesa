@@ -1,7 +1,7 @@
 //! `projects set` (projects/projects.ts `overrideProject`, project-file.ts `setProjectOverride`,
 //! lib/yaml-file.ts `setYamlPath`): one override in a project's mesa.yaml set to its value read as
 //! YAML (a git recipe as written), or removed, under `mesa.yaml.lock`, the file written back as
-//! the `yaml` package's Document writes it (shared/yaml.rs), comments kept. A setup, teardown or check
+//! the `yaml` package's Document writes it (shared/formats/yaml.rs), comments kept. A setup, teardown or check
 //! written outside a Mesa window is approved as written (trust.ts `approveScripts`); one written
 //! inside loses its approval.
 
@@ -43,7 +43,7 @@ fn set_override(call: &Call) -> Result<ExitCode, ExitCode> {
     let name = call.arg("project");
     let dotted = call.arg("path");
     // outsideSession(): a window's session record that does not read throws.
-    let caller = crate::logs::cloud_agent::caller_read(call).map_err(|f| f.answer(json))?;
+    let caller = crate::logs::cloud::agent::caller_read(call).map_err(|f| f.answer(json))?;
     let approve = !caller.in_window;
     let registry_file = crate::profile::context::path_of(call, "registry");
     let unread_registry = || {
@@ -107,7 +107,7 @@ fn set_override(call: &Call) -> Result<ExitCode, ExitCode> {
     } else {
         format!(
             "{dotted} = {} in {name}",
-            crate::shared::js_json::compact(&shown)
+            crate::shared::formats::js_json::compact(&shown)
         )
     };
     let script = dotted.strip_prefix("worktrees.").unwrap_or(dotted);
@@ -135,9 +135,9 @@ fn set_override(call: &Call) -> Result<ExitCode, ExitCode> {
 /// recipe, kept as written unless it is a JSON string.
 fn override_value(dotted: &str, text: &str) -> Result<Value, Failure> {
     if !dotted.starts_with("git.") {
-        return crate::shared::yaml::caught(text).map_err(Failure::internal);
+        return crate::shared::formats::yaml::caught(text).map_err(Failure::internal);
     }
-    Ok(match crate::shared::js_json::parse(text) {
+    Ok(match crate::shared::formats::js_json::parse(text) {
         Some(Some(Value::String(read))) => Value::String(read),
         _ => Value::String(text.to_owned()),
     })
@@ -152,7 +152,7 @@ pub(crate) fn set(file: &Path, keys: &[String], value: Option<&Value>) -> Result
     let unset = || Failure::internal(format!("{shown}: could not set {}", keys.join(".")));
     let done = crate::shared::state::waited(&lock, 400, 5, || {
         let text = crate::shared::state::read_text(file)?;
-        let mut doc = crate::shared::yaml::document(file, &text)?;
+        let mut doc = crate::shared::formats::yaml::document(file, &text)?;
         doc.set(keys, value).ok_or_else(unset)?;
         let changed = doc.value().ok_or_else(unset)?;
         let next = crate::projects::registry::parsed(file, changed, true).ok_or_else(unset)??;

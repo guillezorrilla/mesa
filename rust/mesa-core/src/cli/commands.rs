@@ -72,7 +72,7 @@ pub fn unlisted(dir: &str) -> String {
 /// lacks stays out, as JSON.stringify drops undefined).
 pub(crate) fn agent_row(s: &Value) -> Value {
     let managed = s["managed"] == true;
-    let truthy = crate::shared::js_json::truthy;
+    let truthy = crate::shared::formats::js_json::truthy;
     let mut row = serde_json::Map::new();
     let mut put = |key: &str, v: Option<&Value>| {
         if let Some(v) = v {
@@ -113,7 +113,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let json = call.json;
-    if let Err(failure) = crate::bots::guard::check(call) {
+    if let Err(failure) = crate::bots::crew::guard::check(call) {
         return Some(failure.answer(json));
     }
     match call.name.as_str() {
@@ -124,7 +124,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 if let Err(failure) = crate::profile::managed::shown(&mut data) {
                     return Some(failure.answer(json));
                 }
-                let text = crate::shared::yaml::write(&data, None);
+                let text = crate::shared::formats::yaml::write(&data, None);
                 Some(say_data(json, &data, text.trim_end()))
             }
         },
@@ -362,7 +362,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 .or_else(|| crate::sessions::board::crew::answer(call, id, agent_view))
         }
         // Each reads the session's record first (`store.get`) and nothing before it shows.
-        "force-start" => crate::sessions::start::force_start::answer(call),
+        "force-start" => crate::sessions::start::queue::force_start::answer(call),
         "files link" => crate::projects::files::answer(call),
         "image preview" | "image send" => crate::sessions::input::image::answer(call),
         "review changes" => crate::sessions::record::lookups::session(call, call.arg("session"))
@@ -378,7 +378,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 .or_else(|| crate::sessions::input::review_notes::answer(call))
         }
         "sessions config" => crate::sessions::record::lookups::session(call, call.arg("session"))
-            .or_else(|| crate::agents::config_values::answer(call)),
+            .or_else(|| crate::agents::claude::config_values::answer(call)),
         "sessions continue-limited" => crate::sessions::input::continue_limited::answer(call),
         "sessions controls" => crate::sessions::record::lookups::session(call, call.arg("session"))
             .or_else(|| Some(crate::sessions::host::controls::controls(call))),
@@ -421,7 +421,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         },
         "wake" => match crate::profile::config::loaded(call) {
             Err(code) => Some(code),
-            Ok(config) => crate::sessions::start::wake::answer(call, config),
+            Ok(config) => crate::sessions::start::resume::wake::answer(call, config),
         },
         "swap" => match crate::profile::config::loaded(call) {
             Err(code) => Some(code),
@@ -448,7 +448,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         // --tail is read first, and a source with a colon is a log source, not a session.
         "logs" => crate::sessions::record::lookups::answer(call)
             .or_else(|| crate::sessions::ops::answer(call))
-            .or_else(|| crate::logs::read::answer(call)),
+            .or_else(|| crate::logs::local::read::answer(call)),
         "answer" => crate::sessions::answer::command::answer(call),
         "wait" => crate::sessions::wait::answer(call),
         "send" => crate::sessions::record::lookups::session(call, call.arg("session"))
@@ -476,19 +476,19 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::agents::instructions::answer(call)
         }
         "import list" | "import status" | "import goal" => crate::sources::imports::answer(call),
-        "import" | "import refresh" => crate::sources::import_refresh::answer(call),
+        "import" | "import refresh" => crate::sources::imports::refresh::answer(call),
         // logs reads the registry without opening the profile.
         "logs sources" | "logs files" | "logs modules" | "logs file" | "logs run" | "logs add"
         | "logs remove" => crate::logs::local::answer(call),
-        "logs request" => crate::logs::read::answer(call),
+        "logs request" => crate::logs::local::read::answer(call),
         // Cloud Logs reads logs.gcp first.
-        "logs gcp" => crate::logs::gcp::answer(call),
-        "logs volume" => crate::logs::volume::answer(call),
+        "logs gcp" => crate::logs::cloud::gcp::answer(call),
+        "logs volume" => crate::logs::counts::volume::answer(call),
         "logs deploys" => crate::logs::deploys::answer(call),
-        "logs counts" => crate::logs::metrics::answer(call),
+        "logs counts" => crate::logs::counts::metrics::answer(call),
         "logs errors samples" => crate::logs::errors::samples(call),
         "logs errors" => crate::logs::errors::errors(call),
-        "logs query" => crate::logs::gcp::query(call),
+        "logs query" => crate::logs::cloud::gcp::query(call),
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::projects::files::answer(call),
         "init" => crate::profile::init::init(call),
@@ -509,10 +509,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "reports reply"
         | "discover adopt"
         | "backup restore" => crate::sessions::record::lookups::answer(call),
-        "vault read" => crate::vault::read::answer(call),
-        "vault search" => crate::vault::search::answer(call),
-        "vault goals" => crate::vault::session_goals::answer(call),
-        "vault context" => crate::vault::project_context::answer(call),
+        "vault read" => crate::vault::reading::read::answer(call),
+        "vault search" => crate::vault::reading::search::answer(call),
+        "vault goals" => crate::vault::reading::session_goals::answer(call),
+        "vault context" => crate::vault::reading::project_context::answer(call),
         "vault mcp" => crate::vault::mcp::answer(call),
         "automations add" => crate::automations::rules::answer(call),
         "automations edit" => {
@@ -579,12 +579,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "log" => crate::vault::daily::log(call),
         "daily" => crate::vault::daily::daily(call),
         "worktrees list" => crate::worktrees::list::answer(call),
-        "worktrees stale" => crate::worktrees::stale::answer(call),
+        "worktrees stale" => crate::worktrees::cleanup::stale::answer(call),
         "worktrees pin" | "worktrees unpin" | "worktrees visit" => {
             crate::worktrees::marks::answer(call)
         }
-        "worktrees sweep" => crate::worktrees::sweep::answer(call),
-        "worktrees progress" => crate::worktrees::progress::answer(call),
+        "worktrees sweep" => crate::worktrees::cleanup::sweep::answer(call),
+        "worktrees progress" => crate::worktrees::cleanup::progress::answer(call),
         "backup create" => crate::profile::backup::create(call),
         "worktrees create" => crate::worktrees::create::create(call),
         "skills list" | "skills sync" | "skills read" | "skills write" | "skills set" => {
@@ -643,19 +643,19 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault save note" => crate::vault::save::answer(call),
         "vault save decision" => crate::vault::save::answer(call),
         "vault save summary" => crate::vault::summary::answer(call),
-        "logs star" => crate::logs::star::answer(call),
+        "logs star" => crate::logs::cloud::star::answer(call),
         "logs asks" | "logs asking" => crate::logs::asks::answer(call),
         "logs ask" => crate::logs::ask::ask(call),
         "logs session" => crate::logs::session::answer(call),
         "logs views export" | "logs views import" | "logs views import-metrics" => {
-            crate::logs::views::answer(call)
+            crate::logs::cloud::views::answer(call)
         }
         "vault bases" => crate::vault::bases::answer(call),
         "vault status" | "vault init" => crate::vault::layout::answer(call),
-        "vault list" => crate::vault::list::answer(call),
+        "vault list" => crate::vault::reading::list::answer(call),
         "vault health" => crate::vault::health::answer(call),
         "vault tidy" => crate::vault::tidy::answer(call),
-        "vault archive" | "vault restore" => crate::vault::archive::answer(call),
+        "vault archive" | "vault restore" => crate::vault::tidy::archive::answer(call),
         "impact" => crate::impact::report::report(call),
         "map" => crate::vault::map::answer(call),
         "impact mark" => crate::sessions::record::lookups::answer(call)
@@ -699,9 +699,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "resize" => crate::sessions::record::lookups::session(call, call.arg("session"))
             .or_else(|| crate::sessions::ops::answer(call)),
         "discover" => crate::sessions::native::discover::answer(call),
-        "resume" => crate::sessions::start::session_resume::resume(call),
-        "dependency" => crate::sessions::start::dependency::answer(call),
-        "workflow" => crate::sessions::start::session_resume::workflow(call),
+        "resume" => crate::sessions::start::resume::command::resume(call),
+        "dependency" => crate::sessions::start::queue::dependency::answer(call),
+        "workflow" => crate::sessions::start::resume::command::workflow(call),
         _ => crate::profile::fresh::answer(call),
     }
 }

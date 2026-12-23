@@ -30,14 +30,14 @@ fn gh_pr_list(cwd: &str, extra: &[&str]) -> Result<Vec<Value>, &'static str> {
         .chain(&["--json", FIELDS])
         .map(|s| (*s).to_owned())
         .collect();
-    if !crate::shared::which::on_path("gh") {
+    if !crate::shared::programs::which::on_path("gh") {
         return Err("failed");
     }
     let ran = crate::shared::process::run_in("gh", &args, 30, cwd, &[]).ok_or("timeout")?;
     if !ran.ok {
         return Err("failed");
     }
-    let Some(Some(raw)) = crate::shared::js_json::parse(&ran.stdout) else {
+    let Some(Some(raw)) = crate::shared::formats::js_json::parse(&ran.stdout) else {
         return Err("invalid-data");
     };
     raw.as_array()

@@ -64,7 +64,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let groups = match call.name.as_str() {
                 "grid save" => {
                     // saveGridGroup: the same name, in any case, updates that group.
-                    let trimmed = crate::shared::schema::js_trim(name);
+                    let trimmed = crate::shared::formats::schema::js_trim(name);
                     if trimmed.is_empty() || trimmed.encode_utf16().count() > 60 {
                         let message = "grid group name must be 1 to 60 characters";
                         return Some(usage_error(json, message));

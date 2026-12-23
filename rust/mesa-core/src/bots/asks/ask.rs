@@ -2,8 +2,8 @@
 
 use serde_json::Value;
 
-use crate::shared::schema::js_trim;
-use crate::shared::untrusted::typeable;
+use crate::shared::formats::schema::js_trim;
+use crate::shared::text::untrusted::typeable;
 use crate::tickets::remarks::{BOT_LABEL, bot_labels};
 
 /// How much of an ask reaches a bot; it can read the rest where it was asked.

@@ -7,7 +7,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{linear, nullish, text_of};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
@@ -69,7 +69,8 @@ fn cycle_ok(c: &Value) -> bool {
 fn to_cycle(c: &Value) -> Value {
     let name = c["name"].as_str().filter(|n| !n.is_empty()).map_or_else(
         || {
-            let n = crate::shared::js_json::number(c["number"].as_f64().unwrap_or_default());
+            let n =
+                crate::shared::formats::js_json::number(c["number"].as_f64().unwrap_or_default());
             format!("Cycle {n}")
         },
         str::to_owned,
@@ -107,7 +108,7 @@ pub fn teams(s: &Sources) -> Got<Vec<Value>> {
         .map(to_team)
         .collect();
     teams.sort_by(|a, b| {
-        crate::shared::collate::locale_cmp(
+        crate::shared::text::collate::locale_cmp(
             a["name"].as_str().unwrap_or_default(),
             b["name"].as_str().unwrap_or_default(),
         )
@@ -284,7 +285,7 @@ fn id_of(input: &str, kind: &str) -> Got<String> {
         return Some(Ok(text.to_owned()));
     }
     // URL.parse: a link it refuses names no slug.
-    let path = match crate::shared::web_url::parse(text)? {
+    let path = match crate::shared::net::web_url::parse(text)? {
         Ok(url) if url.host == "linear.app" => url.path,
         _ => "",
     };
@@ -514,7 +515,7 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
             t
         })
         .collect();
-    let sent = crate::shared::js_json::compact(&filter);
+    let sent = crate::shared::formats::js_json::compact(&filter);
     let query = match custom {
         Some(c) => format!("customView(id: \"{c}\") issues(filter: {sent})"),
         None => format!("issues(filter: {sent})"),
@@ -588,7 +589,7 @@ fn all_comments(s: &Sources, id: &str, first: &Value, what: &str) -> Got<Vec<Val
         page = next["issue"]["comments"]["pageInfo"].clone();
     }
     comments.sort_by(|a, b| {
-        crate::shared::collate::locale_cmp(s_of(&a["createdAt"]), s_of(&b["createdAt"]))
+        crate::shared::text::collate::locale_cmp(s_of(&a["createdAt"]), s_of(&b["createdAt"]))
     });
     Some(Ok(comments))
 }
@@ -609,7 +610,7 @@ pub(crate) fn is_identifier(text: &str) -> bool {
 
 /// The row's `key`: `input` as an issue identifier, upper-cased.
 pub fn key(input: &str) -> Result<String, Failure> {
-    let text = crate::shared::schema::js_trim(input);
+    let text = crate::shared::formats::schema::js_trim(input);
     if !is_identifier(text) {
         let message = format!("{input} is not a Linear issue identifier, such as ENG-123");
         return Err(Failure::new("usage", message));
@@ -809,12 +810,12 @@ fn named(v: &Value, k: &str) -> bool {
 /// when unchanged since `previous` (its `updatedAt`).
 pub fn item(
     s: &Sources,
-    r: &crate::sources::item_links::ItemRef,
+    r: &crate::sources::items::links::ItemRef,
     previous: Option<&str>,
-) -> Got<Option<crate::sources::item_links::Item>> {
-    use crate::sources::item_links::{Item, facts};
-    let path = crate::shared::web_url::parse(&r.url)?.ok()?.path;
-    let Some((_, kind, slug)) = crate::sources::item_links::linear_link(path) else {
+) -> Got<Option<crate::sources::items::links::Item>> {
+    use crate::sources::items::links::{Item, facts};
+    let path = crate::shared::net::web_url::parse(&r.url)?.ok()?.path;
+    let Some((_, kind, slug)) = crate::sources::items::links::linear_link(path) else {
         let message = format!("{} is not a Linear issue, project or document", r.url);
         return Some(Err(Failure::new("usage", message)));
     };
@@ -863,13 +864,15 @@ pub fn item(
                     Some(n) => n.to_owned(),
                     None => format!(
                         "Cycle {}",
-                        crate::shared::js_json::compact(&raw["cycle"]["number"])
+                        crate::shared::formats::js_json::compact(&raw["cycle"]["number"])
                     ),
                 }
             });
-            let estimate = raw["estimate"]
-                .as_f64()
-                .map(|n| crate::shared::js_json::compact(&crate::shared::js_json::number(n)));
+            let estimate = raw["estimate"].as_f64().map(|n| {
+                crate::shared::formats::js_json::compact(&crate::shared::formats::js_json::number(
+                    n,
+                ))
+            });
             let labels: Vec<&str> = raw["labels"]["nodes"]
                 .as_array()?
                 .iter()
@@ -902,7 +905,7 @@ pub fn item(
             let description = js_trim(raw["description"].as_str().unwrap_or_default());
             Some(Ok(Some(Item {
                 title: format!("{}: {}", s_of(&raw["identifier"]), s_of(&raw["title"])),
-                markdown: crate::sources::item_links::ticket_markdown(
+                markdown: crate::sources::items::links::ticket_markdown(
                     lines,
                     description,
                     &discussion,

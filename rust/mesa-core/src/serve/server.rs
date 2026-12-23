@@ -34,7 +34,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut calls = Vec::new();
     let mut lines = Lines::new(std::io::stdin().lock());
     while let Some(line) = lines.next_line() {
-        if crate::shared::schema::js_trim(&line).is_empty() {
+        if crate::shared::formats::schema::js_trim(&line).is_empty() {
             continue;
         }
         let Some(request) = parse_request(&line) else {
@@ -99,13 +99,13 @@ impl Server {
 
     fn reply(&self, id: &Value, code: u8, stdout: &str, stderr: &str) {
         let reply = json!({"id": id, "code": code, "stdout": stdout, "stderr": stderr});
-        self.write(&crate::shared::js_json::compact(&reply));
+        self.write(&crate::shared::formats::js_json::compact(&reply));
     }
 
     /// The call handed back: its caller runs it in its own process.
     fn here(&self, id: &Value) {
         let here = json!({"id": id, "here": true, "code": 0, "stdout": "", "stderr": ""});
-        self.write(&crate::shared::js_json::compact(&here));
+        self.write(&crate::shared::formats::js_json::compact(&here));
     }
 }
 
@@ -123,16 +123,16 @@ fn parse_request(line: &str) -> Option<Request> {
         args: None,
         stdin: String::new(),
     };
-    let Some(value) = crate::shared::js_json::parse(line)? else {
+    let Some(value) = crate::shared::formats::js_json::parse(line)? else {
         return Some(none(Value::Null));
     };
     let Value::Object(map) = value else {
         return Some(none(Value::Null));
     };
     let id = match map.get("id") {
-        Some(id @ Value::Number(_)) => {
-            crate::shared::js_json::number(crate::shared::js_json::number_value(id))
-        }
+        Some(id @ Value::Number(_)) => crate::shared::formats::js_json::number(
+            crate::shared::formats::js_json::number_value(id),
+        ),
         _ => return Some(none(Value::Null)),
     };
     let args = match map.get("args") {
@@ -160,7 +160,10 @@ fn parse_request(line: &str) -> Option<Request> {
 /// serve.ts `refused`: a usage failure as the envelope a `--json` call prints.
 pub fn refused(message: &str) -> (u8, String) {
     let failed = json!({"ok": false, "error": {"code": "usage", "message": message}});
-    (2, format!("{}\n", crate::shared::js_json::compact(&failed)))
+    (
+        2,
+        format!("{}\n", crate::shared::formats::js_json::compact(&failed)),
+    )
 }
 
 /// Lines as node's readline gives them (`crlfDelay: Infinity`): ended by `\n`, `\r\n` or a
@@ -236,7 +239,7 @@ mod tests {
     #[test]
     fn requests_parse_as_serve_ts_reads_them() {
         let r = parse_request(r#"{"id":1.0,"args":["x"],"stdin":null}"#).unwrap();
-        assert_eq!(crate::shared::js_json::compact(&r.id), "1");
+        assert_eq!(crate::shared::formats::js_json::compact(&r.id), "1");
         assert_eq!(
             (r.args, r.stdin),
             (Some(vec!["x".to_owned()]), String::new())

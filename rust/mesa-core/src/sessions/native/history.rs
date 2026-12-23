@@ -45,7 +45,7 @@ pub fn history(call: &Call) -> Option<ExitCode> {
         .iter()
         .take(LIMIT)
         .map(|row| {
-            let cwd = crate::shared::js_json::held_text(&row.cwd);
+            let cwd = crate::shared::formats::js_json::held_text(&row.cwd);
             let mut out =
                 json!({"agent": row.agent, "id": row.id, "cwd": cwd, "updatedAt": row.updated_at});
             // A name line serde_json cannot read is no name.
@@ -54,7 +54,7 @@ pub fn history(call: &Call) -> Option<ExitCode> {
                 _ => codex_name(&codex_home(&home).join("session_index.jsonl"), &row.id),
             };
             if let Some(name) = name.flatten() {
-                out["name"] = crate::shared::js_json::held_text(&name);
+                out["name"] = crate::shared::formats::js_json::held_text(&name);
             }
             if let Some(id) = &row.imported_as {
                 out["importedAs"] = json!(id);
@@ -77,7 +77,7 @@ pub fn history(call: &Call) -> Option<ExitCode> {
     // stdout writes a lone surrogate as U+FFFD, one UTF-16 unit as it was.
     let cwds: Vec<String> = rows
         .iter()
-        .map(|r| crate::shared::js_json::held_lossy(&r.cwd))
+        .map(|r| crate::shared::formats::js_json::held_lossy(&r.cwd))
         .collect();
     let cells: Vec<Vec<&str>> = rows
         .iter()
@@ -105,7 +105,7 @@ pub fn search(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let query = call.rest("words").join(" ");
-    let needle = crate::shared::schema::js_trim(&query);
+    let needle = crate::shared::formats::schema::js_trim(&query);
     let length = needle.encode_utf16().count();
     if !(2..=200).contains(&length) || needle.contains('\0') {
         return Some(usage_error(
@@ -133,7 +133,7 @@ pub fn search(call: &Call) -> Option<ExitCode> {
         .map(|h| {
             ["id", "agent", "role", "excerpt"]
                 .iter()
-                .map(|k| crate::shared::js_json::lossy(&h[*k]).unwrap_or_default())
+                .map(|k| crate::shared::formats::js_json::lossy(&h[*k]).unwrap_or_default())
                 .collect()
         })
         .collect();
@@ -190,7 +190,7 @@ fn listed(call: &Call) -> Result<Vec<Row>, ExitCode> {
         .iter()
         .find(|e| e["name"] == name)
         .expect("a registered project");
-    let root = crate::shared::js_json::hold(entry["path"].as_str().unwrap_or_default());
+    let root = crate::shared::formats::js_json::hold(entry["path"].as_str().unwrap_or_default());
     let sessions = crate::profile::context::path_of(call, "sessions");
     let scanned = crate::sessions::record::store::scan(Path::new(&sessions))
         .filter(|(_, unreadable)| *unreadable == 0);
@@ -293,21 +293,21 @@ pub(crate) fn first_prompt(file: &Path, agent: &str) -> Option<(Option<String>, 
     let unsure = std::cell::Cell::new(false);
     let found = |head: &str| -> Option<Option<String>> {
         for raw in head.split('\n') {
-            let line = match crate::shared::js_json::parse_lossy(raw) {
+            let line = match crate::shared::formats::js_json::parse_lossy(raw) {
                 None => continue,
                 Some(Value::Null) => return None,
                 Some(line) => line,
             };
             for text in user_texts(&line, agent)? {
-                if let Some(prompt) =
-                    text.as_str()
-                        .map(crate::shared::schema::js_trim)
-                        .filter(|p| {
-                            !p.is_empty()
-                                && !["<", "Caveat:", "# AGENTS.md", "The following is the Codex"]
-                                    .iter()
-                                    .any(|s| p.starts_with(s))
-                        })
+                if let Some(prompt) = text
+                    .as_str()
+                    .map(crate::shared::formats::schema::js_trim)
+                    .filter(|p| {
+                        !p.is_empty()
+                            && !["<", "Caveat:", "# AGENTS.md", "The following is the Codex"]
+                                .iter()
+                                .any(|s| p.starts_with(s))
+                    })
                 {
                     return Some(Some(prompt.to_owned()));
                 }
@@ -342,13 +342,13 @@ pub(crate) fn prompts(file: &Path, agent: &str, count: usize) -> Vec<String> {
     let found = |head: &str| -> Vec<String> {
         let mut prompts = Vec::new();
         for raw in head.split('\n') {
-            let Some(line) = crate::shared::js_json::parse_lossy(raw) else {
+            let Some(line) = crate::shared::formats::js_json::parse_lossy(raw) else {
                 continue;
             };
             for text in user_texts(&line, agent).unwrap_or_default() {
                 let prompt = text
                     .as_str()
-                    .map(crate::shared::schema::js_trim)
+                    .map(crate::shared::formats::schema::js_trim)
                     .filter(|p| {
                         !p.is_empty()
                             && !["<", "Caveat:", "# AGENTS.md", "The following is the Codex"]
@@ -373,7 +373,7 @@ fn user_texts<'a>(line: &'a Value, agent: &str) -> Option<Vec<&'a Value>> {
     let (blocks, kind) = if agent == "claude" {
         let message = field(line, "message");
         if field(line, "type") != Some(&json!("user"))
-            || field(line, "isMeta").is_some_and(crate::shared::js_json::truthy)
+            || field(line, "isMeta").is_some_and(crate::shared::formats::js_json::truthy)
             || message.and_then(|m| field(m, "role")) != Some(&json!("user"))
         {
             return Some(Vec::new());
@@ -416,7 +416,7 @@ fn clip(text: &str, max: usize) -> String {
     let cut: String = text.chars().take(max - 3).collect();
     format!(
         "{}...",
-        cut.trim_end_matches(crate::shared::schema::is_js_space)
+        cut.trim_end_matches(crate::shared::formats::schema::is_js_space)
     )
 }
 
@@ -515,12 +515,13 @@ pub(crate) fn cwd_of(head: &str) -> Option<Option<String>> {
 /// JSON.parse of a transcript line as an object, every value JS reads held (js_json::parse_js);
 /// none when it is no object or does not parse.
 fn line_entry(line: &str) -> Option<serde_json::Map<String, Value>> {
-    crate::shared::js_json::entries(&crate::shared::js_json::parse_js(line)?).cloned()
+    crate::shared::formats::js_json::entries(&crate::shared::formats::js_json::parse_js(line)?)
+        .cloned()
 }
 
 /// `typeof value === 'string'`: the string held as js_json::key_of holds it, none for another type.
 fn held_str(value: Option<&Value>) -> Option<String> {
-    value.and_then(crate::shared::js_json::text_of)
+    value.and_then(crate::shared::formats::js_json::text_of)
 }
 
 /// A held cwd or name as a Rust string for readers that need one; None (unsure) for one with a
@@ -528,13 +529,13 @@ fn held_str(value: Option<&Value>) -> Option<String> {
 pub(crate) fn plain(held: Option<String>) -> Option<Option<String>> {
     match held {
         None => Some(None),
-        Some(text) => crate::shared::js_json::held_plain(&text).map(Some),
+        Some(text) => crate::shared::formats::js_json::held_plain(&text).map(Some),
     }
 }
 
-/// JSON.parse of a line (shared/js_json.rs), `Some(None)` when it is no object or does not parse.
+/// JSON.parse of a line (shared/formats/js_json.rs), `Some(None)` when it is no object or does not parse.
 pub(crate) fn parsed(line: &str) -> Option<Option<serde_json::Map<String, Value>>> {
-    Some(match crate::shared::js_json::parse_lossy(line) {
+    Some(match crate::shared::formats::js_json::parse_lossy(line) {
         Some(Value::Object(entry)) => Some(entry),
         _ => None,
     })
@@ -604,7 +605,7 @@ pub(crate) fn last_matching_line<T>(
 /// transcripts.ts named: a string trimmed (held as held_str holds it), none when blank.
 fn named(value: Option<&Value>) -> Option<Option<String>> {
     let text = held_str(value).unwrap_or_default();
-    let text = crate::shared::schema::js_trim(&text);
+    let text = crate::shared::formats::schema::js_trim(&text);
     Some((!text.is_empty()).then(|| text.to_owned()))
 }
 
@@ -741,11 +742,11 @@ pub(crate) fn thread_of(first: &str) -> Option<Option<(String, String)>> {
     };
     let payload = meta
         .get("payload")
-        .and_then(crate::shared::js_json::entries);
+        .and_then(crate::shared::formats::js_json::entries);
     let field = |k: &str| payload.and_then(|p| p.get(k)).and_then(Value::as_str);
     let valid = meta.get("type").and_then(Value::as_str) == Some("session_meta")
         && field("id").is_some_and(uuid)
-        && field("timestamp").is_some_and(crate::shared::schema::iso_datetime)
+        && field("timestamp").is_some_and(crate::shared::formats::schema::iso_datetime)
         && field("originator") == Some("codex-tui");
     if !valid {
         return Some(None);
@@ -791,7 +792,7 @@ mod tests {
             let dir = Path::new(&dir);
             let file = dir.join("transcripts/p/0a1b2c3d-0000-4000-8000-00000000000f.jsonl");
             let got = (|| {
-                let held = |t: &str| crate::shared::js_json::held_text(t);
+                let held = |t: &str| crate::shared::formats::js_json::held_text(t);
                 let cwds: Vec<Value> = claude_history(&dir.join("transcripts"), None)?
                     .into_iter()
                     .map(|r| held(&r.cwd))
@@ -802,7 +803,7 @@ mod tests {
                         .into_iter()
                         .map(|r| (r.id, held(&r.cwd)))
                         .collect();
-                Some(crate::shared::js_json::compact(
+                Some(crate::shared::formats::js_json::compact(
                     &serde_json::json!({"cwds": cwds, "name": name, "codex": codex}),
                 ))
             })();
@@ -837,7 +838,7 @@ mod tests {
         // A lone surrogate JSON.parse reads and serde_json refuses.
         assert_eq!(
             cwd_of(&format!("{{\"cwd\":\"{}ud800\"}}", '\\')),
-            Some(Some(crate::shared::js_json::key_of(&[0xd800])))
+            Some(Some(crate::shared::formats::js_json::key_of(&[0xd800])))
         );
         let meta = r#"{"type":"session_meta","payload":{"id":"0a1b2c3d-0000-4000-8000-00000000000f","cwd":"/a","timestamp":"2026-01-02T03:04:05.678Z","originator":"codex-tui"}}"#;
         let thread = Some(Some((

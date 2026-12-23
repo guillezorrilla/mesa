@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail_with, say_data};
-use crate::logs::gcp_config::view_fields;
-use crate::shared::schema::*;
+use crate::logs::cloud::config::view_fields;
+use crate::shared::formats::schema::*;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
@@ -55,7 +55,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 true => crate::shared::state::read_text(file),
             };
             let session = match read(&file) {
-                Ok(text) => crate::shared::schema::js_trim(&text).to_owned(),
+                Ok(text) => crate::shared::formats::schema::js_trim(&text).to_owned(),
                 Err(failure) => return Some(failure.answer(call.json)),
             };
             let text = if session.is_empty() {
@@ -106,7 +106,7 @@ pub fn claude_stream(stdout: &str) -> String {
     for line in stdout.split('\n') {
         // A line that is no JSON is skipped, as readClaudeStream's catch does; one serde_json
         // cannot hold is no stream event Claude writes.
-        let Some(Some(d)) = crate::shared::js_json::parse(line) else {
+        let Some(Some(d)) = crate::shared::formats::js_json::parse(line) else {
             continue;
         };
         if d["type"] != "stream_event" {
@@ -202,7 +202,8 @@ pub fn read_asks(file: &Path) -> Vec<Value> {
     };
     // readFileSync(file, 'utf8'): bytes that are not UTF-8 read as U+FFFD. A value serde_json
     // cannot hold (a number past f64, nesting past its depth) the schema refuses too.
-    let parsed = crate::shared::js_json::parse_strings(&String::from_utf8_lossy(&bytes)).flatten();
+    let parsed =
+        crate::shared::formats::js_json::parse_strings(&String::from_utf8_lossy(&bytes)).flatten();
     let asks = parsed
         .and_then(|raw| parse(&asks_schema(), Some(&raw)))
         .flatten()

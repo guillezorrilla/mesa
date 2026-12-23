@@ -12,7 +12,7 @@ use crate::profile::managed::{self, Managed, agents, overrides, rules};
 /// `{sends, refused, locked}`: where the target's records go, which units would not run, and which
 /// settings of a project the company stands above.
 pub(super) fn said(to: &Side, projects: &[Project], goes: &[Unit]) -> Result<Value, Failure> {
-    let sends = crate::audit::sink::collects(&to.call)?;
+    let sends = crate::audit::sending::sink::collects(&to.call)?;
     let Some(managed) = managed::current()? else {
         return Ok(json!({"sends": sends, "refused": [], "locked": []}));
     };

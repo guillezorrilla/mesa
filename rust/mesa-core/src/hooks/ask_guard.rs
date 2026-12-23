@@ -13,7 +13,7 @@ use crate::cli::output::{say_data, usage_error};
 pub(crate) fn ask_guard(call: &Call, payload: &str) -> Option<ExitCode> {
     // hookCommand: the Bash command a PreToolUse payload carries; empty when it carries none.
     // A payload JSON cannot hold as read here (a lone surrogate) carries no command: a block.
-    let command = match crate::shared::js_json::parse(payload).flatten() {
+    let command = match crate::shared::formats::js_json::parse(payload).flatten() {
         Some(v) => v["tool_input"]["command"]
             .as_str()
             .unwrap_or_default()
@@ -33,7 +33,7 @@ pub(crate) fn ask_guard(call: &Call, payload: &str) -> Option<ExitCode> {
 /// `askCommandAllowed`: it starts with a Cloud Logs read, and has no unquoted separator,
 /// redirection, substitution or escape, and no substitution in double quotes.
 pub(crate) fn allowed(command: &str) -> bool {
-    let text = crate::shared::schema::js_trim(command);
+    let text = crate::shared::formats::schema::js_trim(command);
     let reads = ["mesa logs gcp", "mesa logs errors", "mesa logs counts"];
     if !reads
         .iter()

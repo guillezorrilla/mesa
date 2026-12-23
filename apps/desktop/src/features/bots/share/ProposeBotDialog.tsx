@@ -12,7 +12,7 @@ import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';
 
-/** A line of a bot's memory without its date, as others would read it (rust/mesa-core/src/bots/note_text.rs). */
+/** A line of a bot's memory without its date, as others would read it (rust/mesa-core/src/bots/note/text.rs). */
 const lessonOf = (line: string) => line.replace(/^\d{4}-\d{2}-\d{2}: /, '');
 
 /**

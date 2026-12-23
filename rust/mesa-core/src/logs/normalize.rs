@@ -1,10 +1,10 @@
 //! What varies between lines of one kind (logs/normalize.ts): ids, uuids, hex, numbers, dates and
 //! quoted values as `#`, so two errors of one failure group together. Its regexes run as JS runs
-//! them (shared/js_regex.rs).
+//! them (shared/text/js_regex.rs).
 
 use std::sync::LazyLock;
 
-use crate::shared::js_regex::JsRegex;
+use crate::shared::text::js_regex::JsRegex;
 
 /// A regex `\w` character.
 pub fn word(c: char) -> bool {

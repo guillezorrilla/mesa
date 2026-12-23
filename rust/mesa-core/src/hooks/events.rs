@@ -43,7 +43,7 @@ pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<Strin
     };
     let mut events = Vec::new();
     for line in text.split('\n') {
-        if let Some(Value::Object(e)) = crate::shared::js_json::parse_lossy(line)
+        if let Some(Value::Object(e)) = crate::shared::formats::js_json::parse_lossy(line)
             && e.get("event").is_some_and(Value::is_string)
             && e.get("at").is_some_and(Value::is_string)
         {
@@ -51,7 +51,7 @@ pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<Strin
         }
     }
     let at = |e: &Map<String, Value>| e["at"].as_str().unwrap_or_default().to_owned();
-    events.sort_by(|a, b| crate::shared::collate::locale_cmp(&at(a), &at(b)));
+    events.sort_by(|a, b| crate::shared::text::collate::locale_cmp(&at(a), &at(b)));
     Some(events)
 }
 
@@ -64,7 +64,7 @@ pub fn has(dir: &Path, id: &str, event: &str) -> Option<bool> {
     let mut log = std::io::BufReader::new(std::fs::File::open(file).ok()?);
     let mut line = Vec::new();
     while log.read_until(b'\n', &mut line).ok()? > 0 {
-        let said = crate::shared::js_json::parse_lossy(&String::from_utf8_lossy(&line));
+        let said = crate::shared::formats::js_json::parse_lossy(&String::from_utf8_lossy(&line));
         if said.is_some_and(|e| e["event"] == event) {
             return Some(true);
         }
@@ -113,7 +113,7 @@ pub fn append(dir: &Path, id: &str, line: &Map<String, Value>) -> Result<(), Fai
         .create(dir)
         .map_err(|e| failed(&e, "mkdir", dir))?;
     let log = dir.join(format!("{id}.jsonl"));
-    let text = crate::shared::js_json::compact(&Value::Object(line.clone()));
+    let text = crate::shared::formats::js_json::compact(&Value::Object(line.clone()));
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -136,7 +136,7 @@ fn js_string(v: &Value) -> Option<String> {
         Value::String(s) => s.clone(),
         Value::Null => "null".into(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(n) => crate::shared::yaml::number(n.as_f64()?)?.to_string(),
+        Value::Number(n) => crate::shared::formats::yaml::number(n.as_f64()?)?.to_string(),
         Value::Array(items) => items
             .iter()
             .map(|i| {
@@ -153,9 +153,9 @@ fn js_string(v: &Value) -> Option<String> {
 }
 
 /// Whether a Claude Code `StopFailure` ended its turn on a usage limit: its `error`, or its last
-/// message (usage/limit_message.rs).
+/// message (usage/limits/message.rs).
 fn limited(error: &Option<String>, said: &Option<String>) -> bool {
-    crate::usage::limit_message::claude_turn(error.as_deref(), said.as_deref(), 0).is_some()
+    crate::usage::limits::message::claude_turn(error.as_deref(), said.as_deref(), 0).is_some()
 }
 
 /// Whether a Codex PermissionRequest asks nobody, as its own review answers it (`mesa hook` marks it).

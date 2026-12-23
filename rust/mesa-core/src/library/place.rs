@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::cli::output::Failure;
-use crate::library::check::Good;
-use crate::library::draft::Drafts;
-use crate::library::folder::{failed, link, names, remove, unpack};
-use crate::library::invitation::Invitation;
+use crate::library::proposals::draft::Drafts;
 use crate::library::repo::{APPROVED, ROLES};
+use crate::library::setup::invitation::Invitation;
+use crate::library::versions::check::Good;
+use crate::library::versions::folder::{failed, link, names, remove, unpack};
 use crate::library::way::Way;
 
 /// A version by the host's merges has no mark; this names it in the Audit log.
@@ -38,7 +38,7 @@ pub struct State {
     pub joined_at: String,
     pub version: Version,
     /// The good versions so far, and what was taken back.
-    pub ledger: crate::library::ledger::Ledger,
+    pub ledger: crate::library::versions::ledger::Ledger,
     /// The company Skills this person switched off.
     #[serde(default)]
     pub off: Vec<String>,
@@ -99,7 +99,7 @@ impl Refused {
         Refused {
             kind: kind.into(),
             number,
-            why: crate::shared::untrusted::clean(why),
+            why: crate::shared::text::untrusted::clean(why),
         }
     }
 
@@ -208,7 +208,7 @@ impl Place {
 
     /// Why the library the company names could not be joined at the last look; joining clears it.
     pub fn waits(&self, why: &str) -> Result<(), Failure> {
-        let why = crate::shared::untrusted::clean(why);
+        let why = crate::shared::text::untrusted::clean(why);
         std::fs::create_dir_all(&self.dir).map_err(|e| failed(&e, "mkdir", &self.dir))?;
         crate::shared::state::written(&self.dir.join("waiting"), why.as_bytes(), 0o600)
     }

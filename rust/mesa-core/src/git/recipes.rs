@@ -2,7 +2,7 @@
 //! cut fairly by file to PATCH_LIMIT_BYTES (`cutPatch`), each value fenced as data (`dataFence`),
 //! and an answer split into a title and a body (message.ts `splitTitle`).
 
-use crate::shared::schema::{is_js_space, js_trim};
+use crate::shared::formats::schema::{is_js_space, js_trim};
 
 /// PATCH_LIMIT_BYTES: how much of a patch a recipe is given.
 const LIMIT: usize = 60_000;

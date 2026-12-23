@@ -11,8 +11,8 @@ use serde_json::Value;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::sessions::record::store::GENERAL_PROJECT;
-use crate::shared::schema::*;
-use crate::shared::yaml_list::parsed;
+use crate::shared::formats::schema::*;
+use crate::shared::formats::yaml_list::parsed;
 
 const HEADER: &str = "Mesa automations: install the scheduler explicitly to run these rules.";
 const AGENT_STATES: &[&str] = &[
@@ -41,7 +41,7 @@ const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("ask", &["bot", "prompt", "preset"], &["bot"]),
 ];
 /// A bot's Heartbeat and check-ins, whose prompt is built from its goals when one is due
-/// (bots/prompts.rs).
+/// (bots/goals/prompts.rs).
 pub const PRESETS: &[&str] = &["heartbeat", "daily", "weekly", "monthly"];
 
 /// `mesa automations add`: the CLI's parseDocument, then rules.ts `add`.
@@ -96,7 +96,7 @@ fn with_scheduler(call: &Call, rule: &Value, text: String) -> String {
 /// The rule a person or a bot wrote as `text`, not checked yet.
 pub(crate) fn definition(text: &str) -> Result<Value, Failure> {
     let usage = |message: &str| Failure::new("usage", message);
-    let input = crate::shared::yaml::caught(text)
+    let input = crate::shared::formats::yaml::caught(text)
         .map_err(|_| usage("automation definition is not valid YAML"))?;
     if input.get("preset").is_some() {
         let message = "mesa bots heartbeat and mesa bots checkins make a bot's presets";
@@ -326,13 +326,13 @@ pub(crate) fn update<T>(
     file: &Path,
     change: impl FnOnce(&mut Vec<Value>) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
-    crate::shared::yaml_list::update(file, &rules_schema(), HEADER, change)
+    crate::shared::formats::yaml_list::update(file, &rules_schema(), HEADER, change)
 }
 
 /// `readYaml(file, AutomationRulesSchema)`, none when there is no file: the rules, or core's
 /// error for a file that does not read or parse.
 pub fn rules(file: &Path) -> Result<Vec<Value>, Failure> {
-    crate::shared::yaml_list::read(file, &rules_schema())
+    crate::shared::formats::yaml_list::read(file, &rules_schema())
 }
 
 /// As `rules`, for callers that take an `Option`.

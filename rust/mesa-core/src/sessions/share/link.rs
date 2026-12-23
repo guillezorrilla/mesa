@@ -7,8 +7,8 @@
 use std::cell::OnceCell;
 
 use super::seal::Key;
-use crate::shared::base64url;
-use crate::shared::js_regex::JsRegex;
+use crate::shared::formats::base64url;
+use crate::shared::text::js_regex::JsRegex;
 
 /// The site whose page reads a share in a browser: a new link starts with it.
 pub(super) const SITE: &str = "https://mesaai.dev";
@@ -70,7 +70,7 @@ impl Address {
 /// The time `20130524T000000Z` is.
 fn started(at: &str) -> Option<i64> {
     let part = |from: usize, to: usize| at.get(from..to);
-    crate::shared::schema::iso_ms(&format!(
+    crate::shared::formats::schema::iso_ms(&format!(
         "{}-{}-{}T{}:{}:{}Z",
         part(0, 4)?,
         part(4, 6)?,

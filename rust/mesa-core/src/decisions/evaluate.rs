@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
 use crate::decisions::session_decisions::{EVALUATION, use_data, valid};
-use crate::shared::js_json::{number, to_fixed};
+use crate::shared::formats::js_json::{number, to_fixed};
 use crate::shared::state::Change;
 use crate::vault::map::clip;
 
@@ -80,7 +80,7 @@ fn step_id(id: &str) -> bool {
 }
 
 fn unknown(issues: &mut Issues, path: &str, m: &Map<String, Value>, shape: &[&str]) {
-    let keys: Vec<String> = crate::shared::js_json::object_order(m.clone())
+    let keys: Vec<String> = crate::shared::formats::js_json::object_order(m.clone())
         .keys()
         .filter(|k| !shape.contains(&k.as_str()))
         .map(|k| format!("\"{k}\""))
@@ -233,7 +233,7 @@ pub(crate) fn flat(text: &str) -> String {
     let mut out = String::new();
     let mut space = false;
     for c in text.chars() {
-        if crate::shared::schema::is_js_space(c) {
+        if crate::shared::formats::schema::is_js_space(c) {
             space = true;
         } else {
             if space && !out.is_empty() {
@@ -291,7 +291,7 @@ fn packet(
         ) else {
             return Err("evidence needs a claim and the evidence for it".into());
         };
-        let trim = crate::shared::schema::js_trim;
+        let trim = crate::shared::formats::schema::js_trim;
         if trim(claim).is_empty() || trim(evidence).is_empty() {
             return Err("evidence needs a claim and the evidence for it".into());
         }
@@ -310,7 +310,7 @@ fn packet(
     if let Some(bad) = ids.iter().find(|id| !step_id(id) || **id == "defer") {
         return Err(format!(
             "candidate id {} is not a short slug",
-            crate::shared::js_json::compact(&json!(bad))
+            crate::shared::formats::js_json::compact(&json!(bad))
         ));
     }
     if ids.iter().enumerate().any(|(i, id)| ids[..i].contains(id)) {
@@ -356,7 +356,7 @@ pub(crate) fn margin(answer: &Value) -> f64 {
             let p = p.as_f64().unwrap_or(0.0);
             vec![p, 1.0 - p]
         }
-        Value::Object(m) => crate::shared::js_json::object_order(m.clone())
+        Value::Object(m) => crate::shared::formats::js_json::object_order(m.clone())
             .values()
             .filter_map(Value::as_f64)
             .collect(),
@@ -375,7 +375,7 @@ fn ordered(e: &Value) -> Value {
     let mut out = Map::new();
     for k in EVALUATION {
         if let Some(v) = e.get(k) {
-            out.insert(k.into(), crate::shared::js_json::normalize(v));
+            out.insert(k.into(), crate::shared::formats::js_json::normalize(v));
         }
     }
     Value::Object(out)
@@ -600,12 +600,12 @@ pub fn evaluate_with(
         let query = request
             .get("query")
             .and_then(Value::as_str)
-            .map(crate::shared::schema::js_trim)
+            .map(crate::shared::formats::schema::js_trim)
             .filter(|q| !q.is_empty());
         let goal = session
             .get("goal")
             .and_then(Value::as_str)
-            .map(crate::shared::schema::js_trim)
+            .map(crate::shared::formats::schema::js_trim)
             .filter(|g| !g.is_empty());
         let Some(query) = query.or(goal).map(str::to_owned) else {
             return Some(Done::Refused(
@@ -649,10 +649,11 @@ pub fn evaluate_with(
             how.automatic && crate::decisions::status::site_mode(&model, &site, opted).1;
         let accept_at = crate::decisions::status::accept_at(&model, &site);
         let keyed = json!([site, model, number(accept_at), revision, text, question]);
-        let key: String = Sha256::digest(crate::shared::js_json::compact(&keyed).as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let key: String =
+            Sha256::digest(crate::shared::formats::js_json::compact(&keyed).as_bytes())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
         let ready = state
             .as_ref()
             .and_then(|s| s["ready"].as_array())
@@ -692,7 +693,7 @@ pub fn evaluate_with(
                             crate::decisions::decide::DEADLINE_S,
                         )?;
                         let asked = json!([question]);
-                        let r = crate::shared::schema::js_trim(r);
+                        let r = crate::shared::formats::schema::js_trim(r);
                         receipt = Some(crate::decisions::decide::keep(
                             call,
                             config.as_ref(),

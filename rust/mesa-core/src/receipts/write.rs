@@ -92,7 +92,7 @@ pub fn command(argv: &[String]) -> String {
 /// and the command line with that word shortened to it, each word's key values redacted as
 /// `redactCommand` does.
 pub fn receipt_text(text: &str, secrets: &[String]) -> Option<(String, Vec<String>)> {
-    let short: String = crate::shared::redact::text(text, secrets)
+    let short: String = crate::shared::text::redact::text(text, secrets)
         .chars()
         .take(80)
         .collect();
@@ -105,7 +105,7 @@ pub fn receipt_text(text: &str, secrets: &[String]) -> Option<(String, Vec<Strin
                 word
             }
         })
-        .map(|word| crate::shared::redact::text(&word, secrets))
+        .map(|word| crate::shared::text::redact::text(&word, secrets))
         .collect();
     Some((short, argv))
 }
@@ -288,7 +288,7 @@ pub fn write(
 
 /// A receipt note's text (serializeNote): its frontmatter, its summary, no details.
 fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
-    let frontmatter = crate::shared::yaml::write(&Value::Object(fields.clone()), None);
+    let frontmatter = crate::shared::formats::yaml::write(&Value::Object(fields.clone()), None);
     Some(format!(
         "---\n{frontmatter}---\n{summary}\n\n## Details\n\nNone.\n"
     ))
@@ -385,7 +385,7 @@ fn redacted_labels(labels: &[&str], redact: &dyn Fn(&str) -> String) -> Vec<(Str
 pub fn decision_entries_with(decision: &Value, redact: &dyn Fn(&str) -> String) -> Vec<Value> {
     fn six(v: &Value) -> Value {
         match v {
-            Value::Number(n) => crate::shared::js_json::number(
+            Value::Number(n) => crate::shared::formats::js_json::number(
                 (n.as_f64().unwrap_or(0.0) * 1e6 + 0.5).floor() / 1e6,
             ),
             Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), six(v))).collect()),

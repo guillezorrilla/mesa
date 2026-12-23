@@ -6,15 +6,15 @@ use serde_json::json;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::company;
-use crate::library::compare;
-use crate::library::content::File;
-use crate::library::desk::Desk;
-use crate::library::draft::of_item;
 use crate::library::notes::content::{self, PREFIX};
+use crate::library::people::desk::Desk;
+use crate::library::people::staff::Said;
 use crate::library::place::Place;
-use crate::library::propose::{Outgoing, send};
+use crate::library::proposals::compare;
+use crate::library::proposals::draft::of_item;
+use crate::library::proposals::propose::{Outgoing, send};
 use crate::library::repo::Repo;
-use crate::library::staff::Said;
+use crate::library::versions::content::File;
 use crate::profile::context::person_only;
 
 struct Draft {
@@ -45,7 +45,7 @@ fn own(call: &Call, path: &str) -> Result<String, Failure> {
 /// A name for the branch and the title: the file's, in plain letters.
 fn slug(path: &str) -> String {
     let name = path.rsplit('/').next().unwrap_or(path);
-    let slug = crate::shared::slug::truncated(name.trim_end_matches(".md"), 60);
+    let slug = crate::shared::text::slug::truncated(name.trim_end_matches(".md"), 60);
     if slug.is_empty() { "note".into() } else { slug }
 }
 
@@ -79,7 +79,7 @@ fn drafted(call: &Call, repo: &Repo, main: &str) -> Result<Draft, Failure> {
         (Some(text), _) => text.to_owned(),
         (None, None) => own(call, given)?,
         (None, Some(_)) => now.map_or(String::new(), |file| {
-            crate::shared::untrusted::typeable(&String::from_utf8_lossy(&file.bytes))
+            crate::shared::text::untrusted::typeable(&String::from_utf8_lossy(&file.bytes))
         }),
     };
     if change.is_some() && theirs.is_empty() {
@@ -106,7 +106,7 @@ pub fn propose(call: &Call) -> Said {
     let place = Place::here(call);
     if !call.values.given("check") {
         person_only("Proposing a note to a company library")?;
-        crate::library::take::take(call)?;
+        crate::library::versions::take::take(call)?;
         let desk = Desk::open(call)?;
         let main = desk.repo.main().ok_or_else(unread)?;
         let draft = drafted(call, &desk.repo, &main)?;
@@ -115,7 +115,7 @@ pub fn propose(call: &Call) -> Said {
     let state = company::in_use(&place)?.ok_or_else(|| {
         Failure::new("not_found", "this profile has not joined a company library")
     })?;
-    let repo = crate::library::take::copy(&place)?;
+    let repo = crate::library::versions::take::copy(&place)?;
     let main = repo.main().ok_or_else(unread)?;
     let Draft { to, text, out } = drafted(call, &repo, &main)?;
     let id = compare::id(&repo, &out.main, &out.mine).ok_or_else(unread)?;

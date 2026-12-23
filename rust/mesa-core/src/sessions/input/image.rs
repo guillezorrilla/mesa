@@ -69,7 +69,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let message = "the selected image changed; preview it again";
             return Some(fail(json, "locked", message));
         }
-        let note = crate::shared::schema::js_trim(call.values.value("note").unwrap_or(""));
+        let note = crate::shared::formats::schema::js_trim(call.values.value("note").unwrap_or(""));
         let note = if note.is_empty() {
             String::new()
         } else {
@@ -80,7 +80,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let data_url = format!(
         "data:{mime};base64,{}",
-        crate::shared::base64url::standard(&bytes)
+        crate::shared::formats::base64url::standard(&bytes)
     );
     let data = json!({
         "profile": crate::profile::context::current(call),

@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::shared::formats::schema::*;
 use crate::shared::launch_agent::{Agent, Threw};
-use crate::shared::schema::*;
 
 /// `StateSchema`'s keys, in the order its parse writes them.
 const KEYS: [&str; 9] = [
@@ -122,7 +122,7 @@ fn run_schema() -> S {
                 "done",
                 "failed",
                 "cancelled",
-                // A bot's Heartbeat or check-in that was not its time (bots/wake.rs).
+                // A bot's Heartbeat or check-in that was not its time (bots/goals/wake.rs).
                 "skipped",
             ]),
         ),
@@ -152,7 +152,7 @@ fn kept_decision(d: &Value) -> bool {
 /// does not parse.
 fn runs(file: &Path, list: &Value) -> Result<Value, crate::cli::output::Failure> {
     let shown = file.display().to_string();
-    let invalid = |issues: &[Issue]| crate::shared::schema::invalid_config(&shown, issues);
+    let invalid = |issues: &[Issue]| crate::shared::formats::schema::invalid_config(&shown, issues);
     // An empty list reads as zod's `Invalid input` at the root.
     let refused = || invalid(&[]);
     let mut out = Vec::new();
@@ -196,9 +196,9 @@ pub fn ledger(file: &Path) -> Result<Map<String, Value>, crate::cli::output::Fai
         return Ok(default());
     }
     let text = crate::shared::state::read_text(file)?;
-    let read = crate::shared::yaml::read(file, &text)?;
+    let read = crate::shared::formats::yaml::read(file, &text)?;
     let shown = file.display().to_string();
-    let refused = || crate::shared::schema::invalid_config(&shown, &[]);
+    let refused = || crate::shared::formats::schema::invalid_config(&shown, &[]);
     let read = read.as_object().ok_or_else(refused)?;
     let fine =
         |k: &str, check: fn(&Value) -> bool, required: bool| read.get(k).map_or(!required, check);
@@ -240,7 +240,7 @@ pub fn refusal(file: &Path) -> crate::cli::output::Failure {
     let parsed = std::fs::read(file)
         .ok()
         .and_then(|raw| String::from_utf8(raw).ok())
-        .and_then(|text| crate::shared::yaml::parse(&text));
+        .and_then(|text| crate::shared::formats::yaml::parse(&text));
     let message = match &parsed {
         None => format!("{shown}: not valid YAML"),
         Some(Value::Object(read)) => match read.keys().find(|k| !KEYS.contains(&k.as_str())) {
@@ -324,7 +324,7 @@ fn saved(file: &Path, ledger: &Map<String, Value>) -> Result<(), crate::cli::out
         .collect();
     let listed = ordered.get("runs").cloned().unwrap_or_default();
     ordered.insert("runs".into(), runs(file, &listed)?);
-    let text = crate::shared::yaml::write(&Value::Object(ordered), None);
+    let text = crate::shared::formats::yaml::write(&Value::Object(ordered), None);
     crate::shared::state::written(file, text.as_bytes(), 0o600)
 }
 
@@ -376,7 +376,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let data = ledger(&file).and_then(|ledger| status(&ledger, &agent).map_err(Failure::from));
         return Some(match data {
             Ok(data) => {
-                let text = crate::shared::yaml::write(&data, None);
+                let text = crate::shared::formats::yaml::write(&data, None);
                 say_data(json, &data, text.trim_end())
             }
             Err(failure) => failure.answer(json),
@@ -386,7 +386,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let install = call.name == "automations install";
-    if !install && let Err(failure) = crate::audit::sink::may_stop(call) {
+    if !install && let Err(failure) = crate::audit::sending::sink::may_stop(call) {
         return Some(failure.answer(json));
     }
     // ctx.open(), read before the mark; its refusal is printed once the mark is gone.

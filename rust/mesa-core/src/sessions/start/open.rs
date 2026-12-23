@@ -52,12 +52,12 @@ pub struct Open<'a> {
     pub automation: Option<Value>,
     /// The pull request it reviews (mesa prs start), kept on its record; its deny rules follow.
     pub review: Option<Value>,
-    /// The bot whose Home it is (bots/home.rs), kept on its record.
+    /// The bot whose Home it is (bots/home/mod.rs), kept on its record.
     pub bot: Option<&'a str>,
     /// The advisor it gets, or `none`, and what that checks (mesa open --advisor).
     pub advisor: Option<(&'a str, Option<&'a str>)>,
     /// The share it starts from (mesa open --from-share), whose goal is this one.
-    pub share: Option<crate::sessions::share::start::Shared>,
+    pub share: Option<crate::sessions::share::opening::start::Shared>,
 }
 
 type Record = Map<String, Value>;
@@ -319,7 +319,7 @@ pub fn login_line(run: Option<&str>) -> String {
         crate::shared::process::shell_word(shell.as_deref().unwrap_or("/bin/zsh"))
     );
     match run
-        .map(crate::shared::schema::js_trim)
+        .map(crate::shared::formats::schema::js_trim)
         .filter(|r| !r.is_empty())
     {
         Some(first) => format!("{first}; {shell}"),
@@ -480,7 +480,7 @@ pub(crate) fn probe(agent: &str) -> Option<crate::cli::output::Failure> {
     } else {
         format!("install with `{install}`")
     };
-    let why = if !crate::shared::which::on_path(binary) {
+    let why = if !crate::shared::programs::which::on_path(binary) {
         "not found on PATH".to_owned()
     } else {
         match crate::shared::process::run(binary, &["--version"], 2) {
@@ -559,7 +559,7 @@ pub fn open(call: &Call, config: Value, o: &Open, also: Option<String>) -> Optio
 
 /// `lifecycle.open`, its outcome for the caller to say; under a bot, as that bot has it.
 pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
-    crate::bots::workers::opened(call, o, |o, bot| opened_for(call, config, o, bot))
+    crate::bots::crew::workers::opened(call, o, |o, bot| opened_for(call, config, o, bot))
 }
 
 fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Option<Opened> {
@@ -643,7 +643,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
                 .is_some_and(|m| m == permission_modes::SHARED)
         });
     let permission = bot
-        .map(crate::bots::workers::permission)
+        .map(crate::bots::crew::workers::permission)
         .or(shared.then_some(permission_modes::SHARED));
     if let Some(why) = permission_modes::refusal(&agent, permission) {
         return refuse("agent_unavailable", &why);
@@ -728,7 +728,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         || (o.view.is_none()
             && !o.background
             && match bot {
-                // As its Home does (bots/home.rs).
+                // As its Home does (bots/home/mod.rs).
                 Some(_) => ctx.config["sessions"]["botView"] == "structured",
                 None => ctx.config["terminal"]["sessionView"] == "structured",
             });
@@ -742,7 +742,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     let reads = match bot.filter(|_| o.bot.is_some()) {
         Some(bot) => {
             let cwd = o.general.then_some(ctx.home.as_str());
-            match crate::bots::reads::folders(call, bot, cwd) {
+            match crate::bots::home::reads::folders(call, bot, cwd) {
                 Ok(reads) => reads,
                 Err(failure) => return Some(Opened::Refused(failure)),
             }
@@ -858,7 +858,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         fields.insert("reads".into(), json!(reads));
     }
     if let Some(bot) = bot {
-        fields.extend(crate::bots::workers::fields(bot));
+        fields.extend(crate::bots::crew::workers::fields(bot));
     } else if shared {
         fields.insert("permissionMode".into(), json!(permission_modes::SHARED));
     }
@@ -1118,7 +1118,10 @@ pub(crate) fn launch_guardrail(agents_config: &Value, r: &Record) -> Map<String,
         agents_config,
         r.get("permissionMode").and_then(Value::as_str),
     );
-    let truthy = |k: &str| r.get(k).is_some_and(crate::shared::js_json::truthy);
+    let truthy = |k: &str| {
+        r.get(k)
+            .is_some_and(crate::shared::formats::js_json::truthy)
+    };
     if truthy("resumedFrom") && truthy("backgroundId") {
         return out;
     }
@@ -1148,7 +1151,7 @@ pub fn blocked_receipt(call: &Call, o: &Open, decision: &Value, message: &str) -
     let secrets = crate::decisions::guardrail::secrets(Some(&config))?;
     let (short, argv) = crate::receipts::write::receipt_text(goal, &secrets)?;
     let vault = crate::receipts::write::vault_for(call)?.ok()?;
-    let error = json!({"code": "guardrail_blocked", "message": crate::shared::redact::text(message, &secrets)});
+    let error = json!({"code": "guardrail_blocked", "message": crate::shared::text::redact::text(message, &secrets)});
     let action = crate::receipts::write::Action {
         kind_type: "session",
         kind: "guardrail",

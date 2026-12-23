@@ -9,7 +9,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 
-use crate::shared::js_json::number;
+use crate::shared::formats::js_json::number;
 
 /// One reading: what an agent said a message or turn charged.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,7 +59,7 @@ impl Row {
     fn valid(&self) -> bool {
         ["claude", "codex", "antigravity"].contains(&self.agent.as_str())
             && ["claude-transcript", "codex-rollout"].contains(&self.source.as_str())
-            && crate::shared::schema::iso_datetime(&self.at)
+            && crate::shared::formats::schema::iso_datetime(&self.at)
             && self.estimated_cost_usd.is_none_or(|n| n >= 0.0)
     }
 }
@@ -181,7 +181,7 @@ fn merge(
         }
     }
     ledger.rows.extend(new.into_values());
-    let cmp = crate::shared::collate::locale_cmp;
+    let cmp = crate::shared::text::collate::locale_cmp;
     ledger
         .rows
         .sort_by(|a, b| cmp(&a.at, &b.at).then_with(|| cmp(&a.id, &b.id)));

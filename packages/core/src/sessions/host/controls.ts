@@ -3,7 +3,7 @@
 // live on claude 2.1.325: `set_model` answers with the model and the next init names it; `/effort
 // <level>` answers with a synthetic "Set effort level to <level>"; `set_permission_mode` answers
 // with the mode and a `system/status` event. Codex takes a model and effort on its next turn.
-// Antigravity confirms each change as it is asked (rust/mesa-core/src/agents/acp.rs).
+// Antigravity confirms each change as it is asked (rust/mesa-core/src/agents/antigravity/acp.rs).
 
 import type { PlanUsage } from '../../agents/claude/plan-usage.js';
 import type { Agent } from '../../agents/names.js';

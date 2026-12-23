@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use crate::agents::codex_rollout::{self, Turn};
+use crate::agents::reading::codex_rollout::{self, Turn};
 use crate::hooks::signals::{Event, hook_state};
 use crate::sessions::board::faro::{LISTING_LAG_MS, PROCESS, TAIL, ms, waiting};
 
@@ -22,7 +22,7 @@ pub fn moved_on(r: &Value, e: &Event, now_ms: i64, tail: Option<&str>) -> Option
         return None;
     }
     let turn = codex_rollout::file(&e["payload"]).and_then(|f| codex_rollout::turn(&f));
-    let screen = tail.and_then(|t| crate::agents::screen::state("codex", t));
+    let screen = tail.and_then(|t| crate::agents::reading::screen::state("codex", t));
     let settled = (now_ms - ms(e["at"].as_str()?)?) as f64 > LISTING_LAG_MS;
     read(state, e, settled, turn.as_ref(), screen).filter(|(now, ..)| *now != state)
 }

@@ -120,7 +120,7 @@ fn verdicts(call: &Call, project: &str, number: f64) -> Map<String, Value> {
     };
     let file = std::path::Path::new(&dir).join(project).join(format!(
         "{}.json",
-        crate::shared::js_json::number_text(number)
+        crate::shared::formats::js_json::number_text(number)
     ));
     let read = crate::shared::state::read_json(&file).flatten();
     for v in read
@@ -143,7 +143,7 @@ fn text(d: &Value) -> String {
     let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let n = |v: &Value| {
         v.as_f64()
-            .map(crate::shared::js_json::number_text)
+            .map(crate::shared::formats::js_json::number_text)
             .unwrap_or_default()
     };
     let drafts = d["drafts"].as_array().cloned().unwrap_or_default();
@@ -244,7 +244,10 @@ fn first(body: &Value) -> String {
 pub fn place(c: &Value) -> String {
     match c["path"].as_str().filter(|p| !p.is_empty()) {
         Some(path) => match c["line"].as_f64().filter(|l| *l != 0.0) {
-            Some(line) => format!("{path}:{}", crate::shared::js_json::number_text(line)),
+            Some(line) => format!(
+                "{path}:{}",
+                crate::shared::formats::js_json::number_text(line)
+            ),
             None => path.to_owned(),
         },
         None => "Review summary".into(),
@@ -308,7 +311,7 @@ fn order_checks(mut checks: Vec<Value>) -> Vec<Value> {
     };
     checks.sort_by(|a, b| {
         rank(a).cmp(&rank(b)).then_with(|| {
-            crate::shared::collate::locale_cmp(
+            crate::shared::text::collate::locale_cmp(
                 a["name"].as_str().unwrap_or_default(),
                 b["name"].as_str().unwrap_or_default(),
             )
@@ -437,7 +440,7 @@ fn github_read(raw: &Value) -> Option<PrRead> {
     if let Some(review) = nodes(node.get("pending")?)?.first() {
         let id = text_of(review, "id")?;
         let body = text_of(review, "body")?;
-        if !crate::shared::schema::js_trim(&body).is_empty() {
+        if !crate::shared::formats::schema::js_trim(&body).is_empty() {
             drafts.push(json!({"id": format!("{SUMMARY_PREFIX}{id}"), "path": null, "line": null, "body": body}));
         }
         for c in nodes(review.get("comments")?)? {
@@ -484,7 +487,7 @@ fn github_read(raw: &Value) -> Option<PrRead> {
 
 /// `showBitbucket`: who I am and the PR with its comments, and its diffstat, through `twg`.
 pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
-    let n = crate::shared::js_json::number_text(number);
+    let n = crate::shared::formats::js_json::number_text(number);
     // Read together in core: every read runs before any is judged.
     let who = twg(&["whoami"]);
     let got = twg(&[
@@ -522,7 +525,7 @@ fn diffstat(raw: &Value) -> Option<Vec<Value>> {
 fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     let pr = crate::prs::bitbucket::facts(raw, me)?;
     let author_id = pr.author.clone();
-    let id_text = |v: &Value| v.as_f64().map(crate::shared::js_json::number_text);
+    let id_text = |v: &Value| v.as_f64().map(crate::shared::formats::js_json::number_text);
     let user = |c: &Value| crate::prs::bitbucket::user(c.get("user")?);
     let all = raw.get("_comments")?.as_array()?;
     let posted: Vec<&Value> = all
@@ -549,7 +552,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     let ms = |c: &Value| {
         c["created_on"]
             .as_str()
-            .and_then(crate::shared::schema::iso_offset_ms)
+            .and_then(crate::shared::formats::schema::iso_offset_ms)
     };
     let mut last: Vec<(Value, &Value)> = Vec::new();
     for c in &posted {
@@ -640,7 +643,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
 /// bitbucket-pr.ts `draftOf`: a comment as a draft; no inline anchor is the summary, a parent
 /// makes it a reply.
 pub fn draft_of(c: &Value) -> Option<Value> {
-    let id = crate::shared::js_json::number_text(c.get("id")?.as_f64()?);
+    let id = crate::shared::formats::js_json::number_text(c.get("id")?.as_f64()?);
     let inline = c.get("inline").filter(|i| i.is_object());
     let mut d = json!({"id": id,
         "path": inline.map_or(Value::Null, |i| i["path"].clone()),
@@ -651,7 +654,7 @@ pub fn draft_of(c: &Value) -> Option<Value> {
         .and_then(|p| p.get("id"))
         .and_then(Value::as_f64)
     {
-        d["replyTo"] = json!(crate::shared::js_json::number_text(parent));
+        d["replyTo"] = json!(crate::shared::formats::js_json::number_text(parent));
     }
     Some(d)
 }

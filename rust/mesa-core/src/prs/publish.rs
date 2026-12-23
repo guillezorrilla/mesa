@@ -30,7 +30,7 @@ pub fn publish(call: &Call) -> Option<ExitCode> {
 
 fn published(call: &Call) -> Result<ExitCode, Failure> {
     let (project, number) = target(call)?;
-    let n = crate::shared::js_json::number_text(number);
+    let n = crate::shared::formats::js_json::number_text(number);
     let review = review_caller(
         call,
         &project,
@@ -53,7 +53,7 @@ fn published(call: &Call) -> Result<ExitCode, Failure> {
         kind: "connection",
         summary: format!("Published {count} review comments on {project} #{n}"),
         project: Some(project.clone()),
-        inputs: json!({"project": project, "number": crate::shared::js_json::number(number), "round": review["round"]}),
+        inputs: json!({"project": project, "number": crate::shared::formats::js_json::number(number), "round": review["round"]}),
         outputs: json!({"provider": at.provider, "published": count}),
         ..Default::default()
     };
@@ -73,7 +73,7 @@ pub fn verdict(call: &Call) -> Option<ExitCode> {
 
 fn verdicted(call: &Call) -> Result<ExitCode, Failure> {
     let (project, number) = target(call)?;
-    let n = crate::shared::js_json::number_text(number);
+    let n = crate::shared::formats::js_json::number_text(number);
     let review = review_caller(
         call,
         &project,
@@ -87,7 +87,7 @@ fn verdicted(call: &Call) -> Result<ExitCode, Failure> {
     // decimal(--confidence): a number, else the CLI's usage error.
     let confidence = match call.values.value("confidence").filter(|c| !c.is_empty()) {
         Some(c) => {
-            let parsed = crate::shared::schema::js_trim(c)
+            let parsed = crate::shared::formats::schema::js_trim(c)
                 .parse::<f64>()
                 .ok()
                 .filter(|v| v.is_finite());
@@ -117,7 +117,10 @@ fn verdicted(call: &Call) -> Result<ExitCode, Failure> {
         verdict.insert("note".into(), json!(note));
     }
     if let Some(c) = confidence {
-        verdict.insert("confidence".into(), crate::shared::js_json::number(c));
+        verdict.insert(
+            "confidence".into(),
+            crate::shared::formats::js_json::number(c),
+        );
     }
     verdict.insert("round".into(), review["round"].clone());
     verdict.insert("at".into(), json!(crate::shared::state::now_iso()));
@@ -139,7 +142,7 @@ fn verdicted(call: &Call) -> Result<ExitCode, Failure> {
     }
     let text = format!(
         "{thread}: {state} (round {})",
-        crate::shared::js_json::number_text(review["round"].as_f64().unwrap_or_default())
+        crate::shared::formats::js_json::number_text(review["round"].as_f64().unwrap_or_default())
     );
     Ok(say_data(call.json, &Value::Object(verdict), &text))
 }
@@ -194,7 +197,7 @@ fn publish_github(repo: &str, number: f64) -> Result<f64, ReadFailure> {
         .ok_or(("invalid-data", None))?;
     let comments = pending["comments"]["nodes"].as_array().map_or(0, Vec::len);
     let body = pending["body"].as_str().unwrap_or_default();
-    let summary = usize::from(!crate::shared::schema::js_trim(body).is_empty());
+    let summary = usize::from(!crate::shared::formats::schema::js_trim(body).is_empty());
     Ok((comments + summary) as f64)
 }
 

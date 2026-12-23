@@ -21,7 +21,7 @@ pub fn hash20(text: &str) -> String {
 pub fn hook_item(session: &str, e: &Map<String, Value>) -> Option<Option<Value>> {
     let at = e.get("at")?.as_str()?;
     // inbox-items.ts: an event whose time does not parse is no notice.
-    if crate::logs::cloud_query::date_parse(at).is_none() {
+    if crate::logs::cloud::query::date_parse(at).is_none() {
         return Some(None);
     }
     let empty = Map::new();
@@ -54,7 +54,7 @@ pub fn hook_item(session: &str, e: &Map<String, Value>) -> Option<Option<Value>>
     let field = |k: &str| {
         payload
             .get(k)
-            .map(crate::shared::js_json::as_js)
+            .map(crate::shared::formats::js_json::as_js)
             .unwrap_or(Value::Null)
     };
     let mut parts = vec![
@@ -67,7 +67,9 @@ pub fn hook_item(session: &str, e: &Map<String, Value>) -> Option<Option<Value>>
     if setup_failed {
         parts.push(json!(SETUP_FAILED));
     }
-    let fingerprint = hash20(&crate::shared::js_json::compact(&Value::Array(parts)));
+    let fingerprint = hash20(&crate::shared::formats::js_json::compact(&Value::Array(
+        parts,
+    )));
     Some(Some(json!({
         "session": session,
         "at": at,

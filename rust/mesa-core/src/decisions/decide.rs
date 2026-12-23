@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::usage_error;
-use crate::shared::js_json::{number, object_order, to_fixed};
+use crate::shared::formats::js_json::{number, object_order, to_fixed};
 
 /// ON_DEMAND_MS: a call a person waits on.
 pub(crate) const DEADLINE_S: u64 = 10;
@@ -32,7 +32,7 @@ fn expected(path: &str, what: &str, v: Option<&Value>) -> Issue {
         path.to_owned(),
         format!(
             "Invalid input: expected {what}, received {}",
-            crate::shared::schema::type_of(v)
+            crate::shared::formats::schema::type_of(v)
         ),
     )
 }
@@ -224,7 +224,9 @@ fn asked(
             )));
         }
         // A key Node holds with a lone surrogate goes out as fetch sends it: U+FFFD.
-        Ok(Some((key, _))) => String::from_utf16_lossy(&crate::shared::js_json::units(&key)?),
+        Ok(Some((key, _))) => {
+            String::from_utf16_lossy(&crate::shared::formats::js_json::units(&key)?)
+        }
     };
     let account = config["decisions"]["cloudflareAccount"]
         .as_str()
@@ -236,7 +238,7 @@ fn asked(
     }
     let text = match state {
         Value::String(s) => s.clone(),
-        other => crate::shared::js_json::compact(other),
+        other => crate::shared::formats::js_json::compact(other),
     };
     let reply = crate::decisions::systemone::ask(model, &key, account, &text, questions, seconds)?;
     Some(reply.map_err(|f| f.message))
@@ -335,7 +337,7 @@ fn odds(x: &Value) -> String {
 /// `mesa decide` once stdin is read.
 pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
     let json = call.json;
-    let Some(Some(input)) = crate::shared::js_json::parse(text) else {
+    let Some(Some(input)) = crate::shared::formats::js_json::parse(text) else {
         return Some(usage_error(
             json,
             r#"stdin is not JSON: pipe {"state": ..., "questions": [...]}"#,
@@ -358,7 +360,7 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
             ));
         }
     };
-    let rationale = flag("rationale").map(crate::shared::schema::js_trim);
+    let rationale = flag("rationale").map(crate::shared::formats::schema::js_trim);
     if scope.project.as_deref().is_some_and(|p| !p.is_empty())
         && rationale.is_none_or(str::is_empty)
     {
@@ -421,7 +423,10 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
         .as_str()
         .map_or(String::new(), |m| format!(", model {m}"));
     let cost = decision["costUsd"].as_f64().map_or(String::new(), |c| {
-        format!(" (list price {})", crate::shared::js_json::usd(c, Some(4)))
+        format!(
+            " (list price {})",
+            crate::shared::formats::js_json::usd(c, Some(4))
+        )
     });
     lines.push(format!(
         "backend {}{model_part}{cost}",
@@ -496,7 +501,7 @@ pub(crate) fn keep(
     let home = std::env::var("HOME").ok()?;
     let secrets = crate::decisions::guardrail::secrets(config)?;
     // redactPayload's default: each string past 200 characters cut.
-    let redact = |v: &Value| crate::shared::redact::payload(v, &home, &secrets, Some(200));
+    let redact = |v: &Value| crate::shared::text::redact::payload(v, &home, &secrets, Some(200));
     let mut inputs = Map::new();
     inputs.insert("state".into(), redact(state));
     inputs.insert("questions".into(), redact(raw?));
@@ -525,7 +530,7 @@ pub(crate) fn keep(
         .and_then(|s| s["agent"].as_str())
         .filter(|a| *a != "terminal")
         .map(str::to_owned);
-    let words = |t: &str| crate::shared::redact::whole(t, &home, &secrets);
+    let words = |t: &str| crate::shared::text::redact::whole(t, &home, &secrets);
     let action = crate::receipts::write::Action {
         kind_type: "decision",
         kind: "decision",
@@ -578,7 +583,7 @@ mod tests {
         ))
         .unwrap_or_default();
         assert_eq!(
-            crate::shared::js_json::compact(&ok[0]),
+            crate::shared::formats::js_json::compact(&ok[0]),
             r#"{"kind":"Noul","id":"a","statement":"s"}"#
         );
         let even = even(&json!({"kind": "Score", "id": "s", "levels": ["a", "b", "c"]}));

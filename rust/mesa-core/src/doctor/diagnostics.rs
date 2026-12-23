@@ -62,11 +62,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .and_then(Value::as_str)
                 .filter(|a| crate::profile::config::AGENTS.contains(a));
             // Number.isFinite(Date.parse(at)).
-            let (Some(_), Some(entry_agent)) = (crate::logs::cloud_query::date_parse(at), ok_agent)
+            let (Some(_), Some(entry_agent)) =
+                (crate::logs::cloud::query::date_parse(at), ok_agent)
             else {
                 continue;
             };
-            let event = crate::shared::redact::payload(&entry["event"], &home, &secrets, Some(80));
+            let event =
+                crate::shared::text::redact::payload(&entry["event"], &home, &secrets, Some(80));
             let event = event.as_str().unwrap_or_default().to_owned();
             if agent.is_some_and(|a| a != entry_agent)
                 || wanted
@@ -80,7 +82,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     // b.at.localeCompare(a.at), stable.
     events.sort_by(|a, b| {
-        crate::shared::collate::locale_cmp(
+        crate::shared::text::collate::locale_cmp(
             b["at"].as_str().unwrap_or_default(),
             a["at"].as_str().unwrap_or_default(),
         )

@@ -119,7 +119,7 @@ pub fn has_records(call: &Call) -> Option<bool> {
 
 /// `wholeNumber` in the CLI: trimmed, only digits, and a safe integer.
 pub(crate) fn whole(value: &str) -> Option<u64> {
-    let trimmed = crate::shared::schema::js_trim(value);
+    let trimmed = crate::shared::formats::schema::js_trim(value);
     if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }

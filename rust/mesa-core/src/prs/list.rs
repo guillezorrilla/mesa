@@ -78,10 +78,10 @@ pub fn read_json(cli: &str, args: &[&str], seconds: u64) -> Option<Result<Value,
             .unwrap_or_else(|| format!("Command failed: {cli} {}", args.join(" ")));
         return Some(Err((
             "failed",
-            Some(crate::shared::schema::js_trim(&detail).to_owned()),
+            Some(crate::shared::formats::schema::js_trim(&detail).to_owned()),
         )));
     }
-    match crate::shared::js_json::parse(&ran.stdout) {
+    match crate::shared::formats::js_json::parse(&ran.stdout) {
         Some(Some(raw)) => Some(Ok(raw)),
         _ => Some(Err(("invalid-data", None))),
     }
@@ -124,7 +124,7 @@ fn login(v: &Value, key: &str) -> Option<String> {
 /// provider ever sends a URL this misjudges.
 pub fn https_url(s: &str) -> bool {
     let plain = !s.chars().any(|c| {
-        crate::shared::schema::is_js_space(c)
+        crate::shared::formats::schema::is_js_space(c)
             || c.is_control()
             || matches!(c, '\u{ad}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}')
     });
@@ -231,7 +231,7 @@ pub fn to_pr(n: &Value, me: &str) -> Option<Pr> {
 /// `bucketOf`: the PR's bucket for `me` and the evidence (`since`); `None` for a time
 /// Date.parse would read apart from the ISO form.
 pub fn bucket(pr: &Pr, me: &str) -> Option<(&'static str, Value)> {
-    let ms = crate::shared::schema::iso_offset_ms;
+    let ms = crate::shared::formats::schema::iso_offset_ms;
     let times = pr.reviews.iter().map(|r| &r.2);
     let times = times
         .chain(pr.comments.iter().map(|c| &c.1))

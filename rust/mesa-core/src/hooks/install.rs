@@ -171,7 +171,7 @@ fn status(call: &Call, home: &Path, me: &[String], agents: [Value; 3]) -> Option
 /// `paneDiedHookState`: whether a server runs on `socket` with exactly this mesa's hook. No tmux,
 /// or one that does not answer, reads as no server.
 fn pane_died(socket: &str, me: &[String], profile: &str) -> (bool, bool) {
-    if !crate::shared::which::on_path("tmux") {
+    if !crate::shared::programs::which::on_path("tmux") {
         return (false, false);
     }
     let args = [

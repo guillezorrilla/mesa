@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::automations::cron;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::schema::iso_ms;
+use crate::shared::formats::schema::iso_ms;
 use crate::usage::ledger::Row;
 
 const WEEK_MS: i64 = 7 * 86_400_000;
@@ -99,9 +99,9 @@ impl Costs {
             .sum::<f64>();
         let cost = totals["estimatedCostUsd"].as_f64().map(|usd| usd * times);
         json!({
-            "wakes": crate::shared::js_json::number((times * 100.0).round() / 100.0),
+            "wakes": crate::shared::formats::js_json::number((times * 100.0).round() / 100.0),
             "tokens": (tokens * times).round() as i64,
-            "estimatedCostUsd": cost.map(crate::shared::js_json::number),
+            "estimatedCostUsd": cost.map(crate::shared::formats::js_json::number),
         })
     }
 }
@@ -111,10 +111,14 @@ pub(crate) fn words(week: &Value) -> String {
     let Some(tokens) = week["tokens"].as_i64() else {
         return "what it costs is unknown until it has run once".to_owned();
     };
-    let wakes = crate::shared::js_json::number_text(week["wakes"].as_f64().unwrap_or_default());
+    let wakes =
+        crate::shared::formats::js_json::number_text(week["wakes"].as_f64().unwrap_or_default());
     let usd = match week["estimatedCostUsd"].as_f64() {
         Some(usd) if usd > 0.0 && usd < 0.01 => "under $0.01 a week".to_owned(),
-        Some(usd) => format!("about {} a week", crate::shared::js_json::usd(usd, Some(2))),
+        Some(usd) => format!(
+            "about {} a week",
+            crate::shared::formats::js_json::usd(usd, Some(2))
+        ),
         None => "its price is unknown".to_owned(),
     };
     format!("{usd}: {tokens} tokens over {wakes} wakes, going by the last one")

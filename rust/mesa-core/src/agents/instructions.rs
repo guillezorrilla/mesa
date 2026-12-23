@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
-use crate::shared::collate::locale_cmp;
+use crate::shared::text::collate::locale_cmp;
 
 const ALL: &[&str] = &["claude", "codex", "antigravity"];
 

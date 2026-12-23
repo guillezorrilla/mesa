@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use crate::agents::command::binary;
 use crate::automations::{rules, scheduler};
 use crate::bots::command::shown;
-use crate::bots::create::{self, New};
 use crate::bots::note::Recorded;
+use crate::bots::record::create::{self, New};
 use crate::bots::templates::catalog;
 use crate::bots::templates::needs::{self, Needs};
 use crate::bots::{bot_file, note, store};
@@ -63,7 +63,7 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
 /// there, as only its rules also keep a session from pushing or approving.
 fn reviewer(config: &Value, author: &str) -> Vec<(String, String)> {
     let there = |agent: &str| {
-        binary(agent).is_some_and(|(binary, _)| crate::shared::which::on_path(binary))
+        binary(agent).is_some_and(|(binary, _)| crate::shared::programs::which::on_path(binary))
     };
     let field = |key: &str, value: &str| (key.to_owned(), value.to_owned());
     if author != "claude" {
@@ -208,7 +208,7 @@ impl Plan {
             data.shift_remove("id");
         }
         data["made"] = json!(false);
-        let text = crate::shared::yaml::write(&data, None);
+        let text = crate::shared::formats::yaml::write(&data, None);
         (data, text.trim_end().to_owned())
     }
 

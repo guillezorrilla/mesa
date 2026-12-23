@@ -2,8 +2,8 @@
 //! prompt typed into a live session's agent, or handed to a Structured session's host, then its
 //! `send` event (and the sender's `sent`). Every refusal is settled before anything is typed; the
 //! guardrail's stop or override keeps a receipt and a Decision log line. A sleeping session is
-//! woken first (sessions/start/wake.rs) and given up to 30 s to take input; a background session with no live
-//! view gets one first (agents/claude_background.rs).
+//! woken first (sessions/start/resume/wake.rs) and given up to 30 s to take input; a background session with no live
+//! view gets one first (agents/claude/background.rs).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -88,7 +88,7 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
     };
     let r = &done.result;
     if r.contains_key("waiting") {
-        let text = crate::bots::held::said(r["bot"].as_str().unwrap_or_default());
+        let text = crate::bots::home::held::said(r["bot"].as_str().unwrap_or_default());
         return Some(say_data(json, &Value::Object(r.clone()), &text));
     }
     let mut data = if plain {
@@ -133,7 +133,7 @@ pub fn sent(
     notes: Option<&Value>,
 ) -> Option<Result<Delivered, Refused>> {
     let flags = flags(call);
-    match crate::bots::held::to_session(call, id, prompt, &flags) {
+    match crate::bots::home::held::to_session(call, id, prompt, &flags) {
         Ok(None) => sent_with(call, id, prompt, notes, flags),
         Ok(Some(held)) => Some(Ok(Delivered {
             result: held,
@@ -189,7 +189,7 @@ pub fn sender(call: &Call, dir: &Path, flags: &Flags) -> Option<Result<Sender, F
         return Some(Err(Failure::new("usage", "--from needs a session id")));
     }
     let (window, in_window) = caller(call, dir)?;
-    let ended = |r: &Value| crate::shared::js_json::truthy(&r["endedAt"]);
+    let ended = |r: &Value| crate::shared::formats::js_json::truthy(&r["endedAt"]);
     let sender = match flags.from {
         Some(from) => {
             let Some(found) = find(dir, from)? else {
@@ -255,31 +255,31 @@ pub fn sent_with(
         }
     };
     if !resumes {
-        match crate::bots::held::paused_home(call, &r) {
+        match crate::bots::home::held::paused_home(call, &r) {
             Ok(None) => {}
             Ok(Some(bot)) => {
-                let message = crate::bots::held::refusal(bot["name"].as_str()?);
+                let message = crate::bots::home::held::refusal(bot["name"].as_str()?);
                 return Some(Err(Refused::Failed(Failure::new("usage", message))));
             }
             Err(failure) => return Some(Err(Refused::Failed(failure))),
         }
     }
     // ensureBackgroundView: a background session with no live view gets one.
-    if let Err(failure) = crate::agents::claude_background::ensure_view(call, r.as_object()?) {
+    if let Err(failure) = crate::agents::claude::background::ensure_view(call, r.as_object()?) {
         return Some(Err(Refused::Failed(failure)));
     }
-    let typed = crate::shared::untrusted::typeable(prompt);
-    let empty = crate::shared::schema::js_trim(&typed).is_empty();
+    let typed = crate::shared::text::untrusted::typeable(prompt);
+    let empty = crate::shared::formats::schema::js_trim(&typed).is_empty();
     // wakeFirst: a sleeping session woken, then its agent given up to WAKE_WAIT_MS to take input;
     // the send types either way.
-    let woke = if crate::shared::js_json::truthy(&r["sleeping"]) && !empty {
+    let woke = if crate::shared::formats::js_json::truthy(&r["sleeping"]) && !empty {
         let config = match crate::profile::config::opened(call) {
             Ok(config) => config,
             Err(failure) => return Some(Err(Refused::Failed(failure))),
         };
         let ctx = crate::sessions::start::launch::Ctx::new(call, config)?;
         let mut warning = None;
-        match crate::sessions::start::wake::wake(call, &ctx, r.as_object()?.clone())? {
+        match crate::sessions::start::resume::wake::wake(call, &ctx, r.as_object()?.clone())? {
             Ok((_, w)) => warning = w,
             // Another send or the app woke it first: wait for its agent all the same.
             Err((code, message)) => {
@@ -298,10 +298,11 @@ pub fn sent_with(
             .unwrap_or_default()
             .to_owned();
         let events = crate::profile::context::path(call, "events")?;
-        let late = (!crate::sessions::start::wake::agent_started(Path::new(&events), id, &since))
-            .then(|| {
-                format!("session {id} woke, but its agent took no input in 30 s; sent anyway")
-            });
+        let late =
+            (!crate::sessions::start::resume::wake::agent_started(Path::new(&events), id, &since))
+                .then(|| {
+                    format!("session {id} woke, but its agent took no input in 30 s; sent anyway")
+                });
         Some(crate::sessions::start::launch::join_warnings(warning, late))
     } else {
         None
@@ -391,7 +392,7 @@ pub fn sent_with(
         ))
     };
     // Gated from here: nothing below goes to the original.
-    let (check, gate) = crate::decisions::guardrail_gate::pass_with(
+    let (check, gate) = crate::decisions::guardrail::gate::pass_with(
         call,
         "send",
         id,
@@ -441,11 +442,11 @@ pub fn sent_with(
         })
     };
     let override_ = match gate {
-        crate::decisions::guardrail_gate::Gate::Through(o) => o,
-        crate::decisions::guardrail_gate::Gate::Blocked(message) => {
+        crate::decisions::guardrail::gate::Gate::Through(o) => o,
+        crate::decisions::guardrail::gate::Gate::Blocked(message) => {
             // recorder.ts `failed`: a guardrail stop keeps its receipt, written or not.
             if let Some((_, argv, Ok(vault), secrets, profile)) = &receipt {
-                let error = json!({"code": "guardrail_blocked", "message": crate::shared::redact::text(&message, secrets)});
+                let error = json!({"code": "guardrail_blocked", "message": crate::shared::text::redact::text(&message, secrets)});
                 let summary = format!("Could not send to session {id}");
                 if let Some(a) = action(summary, "blocked", json!({"error": error})) {
                     crate::receipts::write::write(
@@ -469,15 +470,16 @@ pub fn sent_with(
     let mut queued = false;
     if structured {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
-        let request = crate::shared::js_json::compact(&json!({"type": "send", "text": text}));
+        let request =
+            crate::shared::formats::js_json::compact(&json!({"type": "send", "text": text}));
         let Some(reply) =
             crate::sessions::host::client::ask(&socket, &request).filter(|r| !r.is_null())
         else {
             return Some(Err(Refused::Failed(ended())));
         };
-        if !crate::shared::js_json::truthy(&reply["ok"]) {
+        if !crate::shared::formats::js_json::truthy(&reply["ok"]) {
             let error = crate::sessions::host::client::js_string(&reply["error"]);
-            if !crate::shared::js_json::truthy(&reply["unsure"]) {
+            if !crate::shared::formats::js_json::truthy(&reply["unsure"]) {
                 let details = json!({"safeNoSend": true});
                 let message = format!("session {id}: {error}; send again");
                 return Some(Err(Refused::Failed(

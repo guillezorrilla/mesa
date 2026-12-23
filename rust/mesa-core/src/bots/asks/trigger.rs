@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
-use crate::automations::forges::Pulls;
-use crate::automations::trackers::View;
+use crate::automations::triggers::forges::Pulls;
+use crate::automations::triggers::trackers::View;
 use crate::bots::asks::ask::{ask_of, is_label_of, labelled};
 use crate::bots::asks::look::{Look, stamp};
 use crate::bots::asks::mark::is_marked;
@@ -63,7 +63,7 @@ impl<'a> Place<'a> {
     /// Since when what `key` names is watched: none the first time, which is its baseline.
     fn since(&mut self, key: String) -> Option<i64> {
         let since = self.seen.get(&key).and_then(Value::as_str);
-        let since = since.and_then(crate::shared::schema::iso_ms);
+        let since = since.and_then(crate::shared::formats::schema::iso_ms);
         if since.is_none() {
             self.seen.insert(key, json!(self.at));
         }
@@ -151,9 +151,9 @@ fn of_pulls(place: &mut Place, pulls: &Pulls) -> Vec<Value> {
     let Some(since) = place.since(place.keys.pulls()) else {
         return Vec::new();
     };
-    let of = |said: &crate::automations::forges::PrComment| {
+    let of = |said: &crate::automations::triggers::forges::PrComment| {
         let mut trigger = place.of_comment(&said.comment, since)?;
-        trigger["pr"] = crate::shared::js_json::number(said.number);
+        trigger["pr"] = crate::shared::formats::js_json::number(said.number);
         trigger["prUrl"] = json!(said.url);
         Some(trigger)
     };
@@ -239,7 +239,7 @@ fn of_tickets(place: &mut Place, look: &Look, views: &[View], now: i64) -> Vec<V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::automations::forges::PrComment;
+    use crate::automations::triggers::forges::PrComment;
     use crate::tickets::remarks::Label;
 
     const DAY: i64 = 86_400_000;

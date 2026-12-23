@@ -25,7 +25,7 @@ struct Status {
     recorded: Option<String>,
     /// The turn's Codex `rateLimits` snapshots: one that ends on a limit of the plan or of its
     /// model marks the session `limited`.
-    limits: crate::usage::codex_turn::CodexTurn,
+    limits: crate::usage::limits::codex_turn::CodexTurn,
 }
 
 /// Where the host writes: the session's journal and record, and the profile's Plan limits.
@@ -44,7 +44,7 @@ impl Session {
         entry.insert(key.into(), value);
         let line = format!(
             "{}\n",
-            crate::shared::js_json::compact(&Value::Object(entry))
+            crate::shared::formats::js_json::compact(&Value::Object(entry))
         );
         let _ = std::fs::DirBuilder::new()
             .recursive(true)
@@ -83,7 +83,7 @@ pub fn journal_lines(text: &str) -> Vec<&str> {
 /// The status line, redrawn in place: Structured, the model, what the agent does, its list price.
 fn show(s: &Status) {
     let cost = if s.cost != 0.0 {
-        crate::shared::js_json::usd(s.cost, Some(2))
+        crate::shared::formats::js_json::usd(s.cost, Some(2))
     } else {
         String::new()
     };
@@ -161,7 +161,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         if let Some(pid) = running.and_then(|p| p.pid) {
             let message = format!(
                 "claude already runs session {id}'s conversation (pid {}); stop it first",
-                crate::shared::js_json::number_text(pid)
+                crate::shared::formats::js_json::number_text(pid)
             );
             return Some(usage_error(json, &message));
         }
@@ -174,7 +174,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let resume = transcript.is_some() || (!claude && session_id.is_some());
     let dirs = crate::sessions::start::additional::dirs(&record);
     let deny = crate::bots::advisor::link::deny_again(call, &agent, &record);
-    let reads = crate::bots::reads::of(&record);
+    let reads = crate::bots::home::reads::of(&record);
     let launch = crate::agents::command::Launch {
         defaults: &crate::agents::permission_modes::record_defaults(&config["agents"], &record),
         model: text("model"),
@@ -190,11 +190,11 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     if let Some(hooks) = hooks.filter(|_| claude) {
         settings.insert("hooks".into(), hooks);
     }
-    if transcript.is_some_and(|file| crate::agents::code_mode::on(&file)) {
-        settings.insert("env".into(), crate::agents::code_mode::env());
+    if transcript.is_some_and(|file| crate::agents::claude::code_mode::on(&file)) {
+        settings.insert("env".into(), crate::agents::claude::code_mode::env());
     }
     if !settings.is_empty() {
-        let settings = crate::shared::js_json::compact(&Value::Object(settings));
+        let settings = crate::shared::formats::js_json::compact(&Value::Object(settings));
         args.push(format!("--settings={settings}"));
     }
     let socket =
@@ -203,7 +203,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         id: id.to_owned(),
         journal: journal_file(call, id),
         sessions,
-        limits: crate::usage::plan_limits::file(call),
+        limits: crate::usage::limits::plan_limits::file(call),
     });
     let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume);
     // The socket first: a second host is refused before it starts an agent on the conversation.
@@ -242,16 +242,21 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let exited = runner.watch(move |line, signal| {
         let mut s = lock(&on_status);
         // Kept as the text it was when it is not JSON (or JSON serde_json is unsure of).
-        let raw = match crate::shared::js_json::parse(line) {
-            Some(Some(value)) => crate::shared::js_json::as_js(&value),
+        let raw = match crate::shared::formats::js_json::parse(line) {
+            Some(Some(value)) => crate::shared::formats::js_json::as_js(&value),
             _ => json!(line),
         };
         on_session.journal("event", raw.clone());
         if let Some(log) = &unhooked {
             log.saw(&raw);
         }
-        crate::usage::plan_limits::observe(&on_session.limits, &watched, &raw, &on_session.id);
-        if let Some(snapshot) = crate::usage::codex_snapshot::rate_limits(&raw) {
+        crate::usage::limits::plan_limits::observe(
+            &on_session.limits,
+            &watched,
+            &raw,
+            &on_session.id,
+        );
+        if let Some(snapshot) = crate::usage::limits::codex_snapshot::rate_limits(&raw) {
             s.limits.saw(snapshot);
         }
         let Some(signal) = signal else { return };
@@ -351,7 +356,7 @@ fn apply(s: &mut Status, session: &Session, signal: Signal) {
                 &session.id,
                 |r| match limit {
                     Some(resets) => {
-                        vec![("limited", Some(crate::usage::limit_message::mark(resets)))]
+                        vec![("limited", Some(crate::usage::limits::message::mark(resets)))]
                     }
                     None if r.contains_key("limited")
                         && r.get("agent").and_then(Value::as_str) == Some("codex") =>

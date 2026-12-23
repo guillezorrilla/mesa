@@ -26,7 +26,10 @@ fn paths_of(input: Option<&Value>, roots: &[String]) -> Option<String> {
     let named = ["file_path", "path", "command"]
         .iter()
         .filter_map(|k| fields.get(*k))
-        .map(|v| crate::shared::js_json::ordered(v).then(|| crate::shared::js_json::compact(v)))
+        .map(|v| {
+            crate::shared::formats::js_json::ordered(v)
+                .then(|| crate::shared::formats::js_json::compact(v))
+        })
         .collect::<Option<Vec<_>>>()?;
     Some(
         roots
@@ -50,7 +53,10 @@ pub fn gather(
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let mut roots: Vec<String> = Vec::new();
     if let Some(vault) = vault {
-        for root in [vault.to_owned(), crate::shared::redact::home(vault, &home)] {
+        for root in [
+            vault.to_owned(),
+            crate::shared::text::redact::home(vault, &home),
+        ] {
             let root = format!("{}/", root.strip_suffix('/').unwrap_or(&root));
             if !roots.contains(&root) {
                 roots.push(root);

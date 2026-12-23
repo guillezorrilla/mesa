@@ -29,7 +29,7 @@ pub(crate) fn hooks(record: &Map<String, Value>, me: &[String]) -> Option<Value>
     let checks = record.get("advisor").map(|own| &own["checks"]);
     let plan = checks.and_then(Value::as_array);
     let plan = plan.is_some_and(|checks| checks.is_empty() || checks.contains(&json!("plan")));
-    // Only a bot's session has one (bots/workers.rs).
+    // Only a bot's session has one (bots/crew/workers.rs).
     let mode = record.get("permissionMode");
     if !plan && mode.is_none_or(|m| *m == crate::agents::permission_modes::SHARED) {
         return None;
@@ -181,7 +181,7 @@ pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
     let Some(id) = crate::profile::context::window_id() else {
         return allowed();
     };
-    let payload = crate::shared::js_json::parse(payload)
+    let payload = crate::shared::formats::js_json::parse(payload)
         .flatten()
         .unwrap_or_default();
     let input = &payload["tool_input"];

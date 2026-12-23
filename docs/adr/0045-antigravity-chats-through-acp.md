@@ -11,10 +11,10 @@ ADR-0029 weighed ACP as an adapter in front of every agent and left it, to look 
 
 ## Decision
 
-- `mesa host` runs `agy acp` behind the same runner seam as the others. One module, `agents/acp.rs`, turns its messages into the lines Claude Code's stream-json would have, and Mesa's actions into its requests. The journal, the chat, the permission cards, the phone and `mesa logs` read one format and do not know the difference.
+- `mesa host` runs `agy acp` behind the same runner seam as the others. One module, `agents/antigravity/acp.rs`, turns its messages into the lines Claude Code's stream-json would have, and Mesa's actions into its requests. The journal, the chat, the permission cards, the phone and `mesa logs` read one format and do not know the difference.
 - It is for Antigravity only. Claude Code and Codex keep their own protocols, which say more (suggested rules, steering a turn, usage).
 - The model, the thinking level (Mesa's effort) and the mode are ACP session settings, set after the session opens and before its first message, as `agy acp` takes no flags for them. A resume sets them again, as it forgets them.
-- Its transcripts are read as Claude Code's by one module too, `agents/antigravity_lines.rs`, so chat history, context use, vault capture and replies come from the readers there are.
+- Its transcripts are read as Claude Code's by one module too, `agents/antigravity/lines.rs`, so chat history, context use, vault capture and replies come from the readers there are.
 - State comes from its hooks: `PreInvocation`, `PostToolUse` and `Stop`, in the one entry `mesa hooks install` writes. What no hook says, a permission asked for and a turn that ends without `Stop`, the host logs in Structured view and the screen tells in Terminal view.
 - A bot's modes map to its own: `ask` to `default`, `edits` to `accept-edits`, `trust` to `auto`. It has none for `read`, which refuses rather than asks (ADR-0039), so a bot on it cannot have that mode. In a Terminal, asking each time is given by `--settings` for that launch only, since `--mode` has no word for it and nothing may change the person's own settings.
 - Its `auto` review asks about Mesa's own commands too, and it takes no allow rule for one launch. In Structured view the host answers for the commands Claude Code and Codex already run unasked (ADR-0031), when the request is one such command, in the session's own folder, and nothing else: no chain, redirect, substitution or variable. In Terminal view the person answers.

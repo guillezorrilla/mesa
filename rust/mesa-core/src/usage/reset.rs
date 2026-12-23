@@ -46,7 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    if !crate::usage::provider_poll::on(&config, "codex") {
+    if !crate::usage::polling::provider_poll::on(&config, "codex") {
         return Some(fail(
             json,
             "usage",
@@ -63,7 +63,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             ));
         }
         let question = "Spend one Codex reset credit? It cannot be undone.";
-        if !crate::decisions::guardrail_gate::confirm(question) {
+        if !crate::decisions::guardrail::gate::confirm(question) {
             return Some(say_data(
                 false,
                 &json!({"outcome": "cancelled"}),
@@ -75,7 +75,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let Some((id, retried)) = reset_attempts::open(&resets) else {
         return Some(fail(json, "internal", "cannot write the reset attempt"));
     };
-    let outcome = match crate::usage::codex_account::consume(&id) {
+    let outcome = match crate::usage::polling::codex_account::consume(&id) {
         Ok(outcome) => outcome,
         Err(no_result) => {
             let (_, reason) = no_result.why;
@@ -93,9 +93,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     reset_attempts::settle(&resets, &id, outcome);
     // Every outcome says the numbers Mesa has are old: the polled ones go, so a read that fails
     // leaves no reset to offer on them.
-    let polled = crate::usage::provider_poll::file(call);
-    crate::usage::provider_poll::forget(&polled, "codex");
-    crate::usage::provider_poll::poll(&polled, "codex", true);
+    let polled = crate::usage::polling::provider_poll::file(call);
+    crate::usage::polling::provider_poll::forget(&polled, "codex");
+    crate::usage::polling::provider_poll::poll(&polled, "codex", true);
     let words = words(outcome, retried);
     let data = json!({"agent": "codex", "outcome": outcome, "words": words, "attempt": id, "retried": retried});
     Some(say_data(json, &data, words))

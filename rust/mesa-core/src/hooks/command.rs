@@ -85,7 +85,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         return Ok(said(call, None, ""));
     };
     // A payload that is not JSON still marks that the hook fired.
-    let payload = match crate::shared::js_json::parse_lossy(input) {
+    let payload = match crate::shared::formats::js_json::parse_lossy(input) {
         Some(v @ (Value::Object(_) | Value::Array(_))) => v,
         _ => Value::Object(Map::new()),
     };
@@ -190,12 +190,12 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     }
     line.insert(
         "payload".into(),
-        crate::shared::redact::payload(&payload, &home, &secrets, Some(200)),
+        crate::shared::text::redact::payload(&payload, &home, &secrets, Some(200)),
     );
     if agent == "codex"
         && event == "PermissionRequest"
-        && crate::agents::codex_rollout::file(&payload)
-            .is_some_and(|f| crate::agents::codex_rollout::reviews_itself(&f))
+        && crate::agents::reading::codex_rollout::file(&payload)
+            .is_some_and(|f| crate::agents::reading::codex_rollout::reviews_itself(&f))
     {
         line.insert("selfReviewed".into(), json!(true));
     }
@@ -219,7 +219,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         let shared = record
             .as_ref()
             .filter(|_| event == "SessionStart")
-            .and_then(|r| crate::sessions::share::start::told(call, r.as_object()?));
+            .and_then(|r| crate::sessions::share::opening::files::told(call, r.as_object()?));
         return Ok(said(call, None, &shared.unwrap_or_default()));
     }
     // The record follows its agent session id: its first, or the one a /clear moved it to.
@@ -282,14 +282,14 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         next.insert("event".into(), json!(STOP_CONTINUED));
         next.insert(
             "payload".into(),
-            crate::shared::redact::payload(&payload, &home, &secrets, Some(200)),
+            crate::shared::text::redact::payload(&payload, &home, &secrets, Some(200)),
         );
         let _ = append(&next);
-        instruction = crate::shared::js_json::compact(&continuation(agent, &reason));
+        instruction = crate::shared::formats::js_json::compact(&continuation(agent, &reason));
     }
     // startAfter, once the event is written; what it prints the agent never reads.
     if let Some((ctx, due)) = plan.queue {
-        crate::sessions::start::queue_start::start(call, &ctx, due);
+        crate::sessions::start::queue::start::start(call, &ctx, due);
     }
     // A UserPromptSubmit answers with the prompt's advice as additionalContext (promptContext).
     let advice = plan.advise.and_then(|(asking, prompt)| {
@@ -305,7 +305,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         return Ok(say_data(
             call.json,
             &data,
-            &crate::shared::js_json::compact(&context),
+            &crate::shared::formats::js_json::compact(&context),
         ));
     }
     Ok(said(call, Some(&event), &instruction))
@@ -328,7 +328,7 @@ const STOP_CONTINUED: &str = "StopContinued";
 
 /// agents/claude/explore-model.ts `exploreOnHaiku`: an Explore subagent with no model runs on Haiku.
 pub(crate) fn explore_on_haiku(payload: &str) -> Option<String> {
-    let call = crate::shared::js_json::parse(payload)??;
+    let call = crate::shared::formats::js_json::parse(payload)??;
     let input = call.get("tool_input")?.as_object()?;
     let falsy = |v: &Value| match v {
         Value::Null | Value::Bool(false) => true,
@@ -342,11 +342,11 @@ pub(crate) fn explore_on_haiku(payload: &str) -> Option<String> {
     {
         return None;
     }
-    let mut updated = crate::shared::js_json::object_order(input.clone());
+    let mut updated = crate::shared::formats::js_json::object_order(input.clone());
     updated.insert("model".into(), json!("haiku"));
     let out =
         json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": updated}});
-    Some(crate::shared::js_json::compact(&out))
+    Some(crate::shared::formats::js_json::compact(&out))
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use crate::usage::reading::{NoReading, limit};
+use crate::usage::limits::reading::{NoReading, limit};
 
 const SECURITY: &str = "/usr/bin/security";
 const SERVICE: &str = "Claude Code-credentials";
@@ -55,7 +55,7 @@ fn window_limit(label: &str, kind: &str, model: Option<&str>, window: &Value) ->
         .as_f64()
         .or(window["used_percentage"].as_f64())?;
     let resets = match &window["resets_at"] {
-        Value::String(at) => crate::shared::schema::iso_offset_ms(at),
+        Value::String(at) => crate::shared::formats::schema::iso_offset_ms(at),
         // Seconds before 2286, else milliseconds (orca's reading).
         Value::Number(n) => n.as_f64().map(|n| {
             if n > 1e10 {
@@ -132,7 +132,7 @@ pub fn read() -> Result<Value, NoReading> {
         ("anthropic-beta", "oauth-2025-04-20"),
         ("User-Agent", "claude-code/2.1.0"),
     ];
-    let answered = crate::shared::http::get_no_redirect(URL, &headers, REQUEST_S)
+    let answered = crate::shared::net::http::get_no_redirect(URL, &headers, REQUEST_S)
         .ok_or(("unavailable", "curl did not start".to_owned()))?
         .map_err(|e| ("unavailable", format!("Anthropic did not answer ({e})")))?;
     match answered.status {

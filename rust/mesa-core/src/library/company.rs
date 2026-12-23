@@ -7,11 +7,11 @@ use serde_json::Value;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::folder::remove;
-use crate::library::invitation::Invitation;
-use crate::library::join::{By, enter};
-use crate::library::news;
 use crate::library::place::{Place, State};
+use crate::library::setup::invitation::Invitation;
+use crate::library::setup::join::{By, enter};
+use crate::library::versions::folder::remove;
+use crate::library::versions::news;
 use crate::profile::context;
 use crate::profile::managed::{self, rules};
 use crate::profile::profiles::beside;

@@ -4,9 +4,9 @@
 use serde_json::{Value, json};
 
 use crate::automations::rules::{self, TRIGGERS};
-use crate::bots::{goals, proactive};
+use crate::bots::goals::{self, proactive};
 use crate::cli::output::Failure;
-use crate::shared::untrusted::typeable;
+use crate::shared::text::untrusted::typeable;
 
 pub(crate) const KIND: &str = "mesa-bot";
 /// The version this Mesa writes, and the newest it reads.

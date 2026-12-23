@@ -61,8 +61,8 @@ fn note_of(v: &Value) -> Option<Map<String, Value>> {
 }
 
 /// The `Notes` schema, for its refusal in zod's words.
-fn notes_schema() -> crate::shared::schema::S {
-    use crate::shared::schema::*;
+fn notes_schema() -> crate::shared::formats::schema::S {
+    use crate::shared::formats::schema::*;
     let least = |min| S::Text {
         trim: false,
         min,
@@ -91,10 +91,11 @@ fn notes_in(path: &Path, file: Option<&Value>) -> Result<Vec<Map<String, Value>>
         return Ok(Vec::new());
     };
     let shown = path.display().to_string();
-    let invalid = |issues: &[crate::shared::schema::Issue]| -> Failed {
-        crate::shared::schema::invalid_config(&shown, issues).into()
+    let invalid = |issues: &[crate::shared::formats::schema::Issue]| -> Failed {
+        crate::shared::formats::schema::invalid_config(&shown, issues).into()
     };
-    crate::shared::schema::check(&notes_schema(), Some(file)).map_err(|issues| invalid(&issues))?;
+    crate::shared::formats::schema::check(&notes_schema(), Some(file))
+        .map_err(|issues| invalid(&issues))?;
     // The schema has checked each note; one note_of still refuses is zod's `Invalid input`.
     file.get("notes")
         .and_then(Value::as_array)
@@ -243,7 +244,7 @@ impl<'a> Notes<'a> {
         Some(match git(&["hash-object", "--", &relative]) {
             Ok(out) => Ok(Some((
                 text,
-                crate::shared::schema::js_trim(&out).to_owned(),
+                crate::shared::formats::schema::js_trim(&out).to_owned(),
             ))),
             Err(f) => Err(f),
         })
@@ -390,7 +391,7 @@ fn placed(mut note: Map<String, Value>, file: Option<&NoteFile>) -> Map<String, 
             };
             if at(line - 1) {
                 false
-            } else if crate::shared::schema::js_trim(&quoted).is_empty() {
+            } else if crate::shared::formats::schema::js_trim(&quoted).is_empty() {
                 true
             } else {
                 let found: Vec<usize> = (0..lines.len()).filter(|&i| at(i)).collect();
@@ -410,7 +411,7 @@ fn placed(mut note: Map<String, Value>, file: Option<&NoteFile>) -> Map<String, 
 
 /// `checkedText`.
 fn checked_text(text: &str) -> Result<(), Failed> {
-    if crate::shared::schema::js_trim(text).is_empty()
+    if crate::shared::formats::schema::js_trim(text).is_empty()
         || text.contains('\0')
         || text.len() > 4 << 10
     {
@@ -850,10 +851,10 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
     let blobs: Vec<Value> = batch.iter().map(|n| json!([n["id"], n["blob"]])).collect();
     let join = |k: &str| batch.iter().map(|n| s(n, k)).collect::<Vec<_>>().join("\n");
     let checked = json!({
-        "id": sha(&crate::shared::js_json::compact(&json!([id, keyed]))),
+        "id": sha(&crate::shared::formats::js_json::compact(&json!([id, keyed]))),
         "target": asked,
         "source": sha(&text),
-        "revision": sha(&crate::shared::js_json::compact(&Value::Array(blobs))),
+        "revision": sha(&crate::shared::formats::js_json::compact(&Value::Array(blobs))),
         "passage": join("quoted"),
         "comment": join("text"),
         "prompt": text,

@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 
 use crate::bots::cost::Costs;
 use crate::bots::crew::Crew;
-use crate::bots::{fields, note, note_text, store};
+use crate::bots::record::fields;
+use crate::bots::{note, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -15,45 +16,45 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let done = match call.name.as_str() {
         "bots list" => crate::bots::list::list(call),
         "bots show" => show(call),
-        "bots create" => crate::bots::create::create(call),
+        "bots create" => crate::bots::record::create::create(call),
         "bots templates" => crate::bots::templates::command::list(call),
-        "bots avatars" => crate::bots::avatar::list(call),
-        "bots set" if call.values.given("check") => crate::bots::set::check(call),
-        "bots set" => {
-            crate::bots::home::alone(call, call.arg("name"), |_| crate::bots::set::set(call))
-        }
+        "bots avatars" => crate::bots::record::avatar::list(call),
+        "bots set" if call.values.given("check") => crate::bots::record::set::check(call),
+        "bots set" => crate::bots::home::alone(call, call.arg("name"), |_| {
+            crate::bots::record::set::set(call)
+        }),
         "bots chat" => crate::bots::home::chat(call),
         "bots ask" => crate::bots::home::ask(call),
-        "bots pause" => crate::bots::pause::pause(call),
-        "bots resume" => crate::bots::pause::resume(call),
-        "bots fresh" => crate::bots::pause::alone(call, call.arg("name"), |_| {
+        "bots pause" => crate::bots::home::pause::pause(call),
+        "bots resume" => crate::bots::home::pause::resume(call),
+        "bots fresh" => crate::bots::home::pause::alone(call, call.arg("name"), |_| {
             crate::bots::home::alone(call, call.arg("name"), |bot| {
-                crate::bots::fresh::fresh(call, bot)
+                crate::bots::home::fresh::fresh(call, bot)
             })
         }),
-        "bots heartbeat" => crate::bots::proactive::heartbeat(call),
-        "bots checkins" => crate::bots::proactive::checkins(call),
+        "bots heartbeat" => crate::bots::goals::proactive::heartbeat(call),
+        "bots checkins" => crate::bots::goals::proactive::checkins(call),
         "bots propose" | "bots proposals" | "bots apply" | "bots decline" | "bots undo"
         | "bots ask-again" => crate::bots::proposals::command::answer(call),
         "bots export" => crate::bots::transfer::export(call),
         "bots import" => crate::bots::transfer::import(call),
         name if name.starts_with("bots suggest") => crate::bots::suggest::command::answer(call),
-        "bots reading" => crate::bots::goals_command::answer(call),
+        "bots reading" => crate::bots::goals::command::answer(call),
         name if name.starts_with("bots goals") || name.starts_with("bots milestones") => {
-            crate::bots::goals_command::answer(call)
+            crate::bots::goals::command::answer(call)
         }
-        "bots items" => crate::bots::item_view::list(call),
-        "bots items show" => crate::bots::item_view::show(call),
+        "bots items" => crate::bots::items::view::list(call),
+        "bots items show" => crate::bots::items::view::show(call),
         name if name.starts_with("bots items ") => crate::bots::items::answer(call),
-        "bots reports" => crate::bots::reports::reports(call),
+        "bots reports" => crate::bots::note::reports::reports(call),
         "bots dashboard" | "bots dashboard keep" | "bots dashboard discard" => {
-            crate::bots::dashboard::answer(call)
+            crate::bots::note::dashboard::answer(call)
         }
         "bots usage" => crate::bots::usage::usage(call),
-        "bots remember" => crate::bots::memory::remember(call),
-        "bots forget" => crate::bots::memory::forget(call),
+        "bots remember" => crate::bots::note::memory::remember(call),
+        "bots forget" => crate::bots::note::memory::forget(call),
         "bots remove" => crate::bots::home::alone(call, call.arg("name"), |bot| {
-            crate::bots::remove::remove(call, bot)
+            crate::bots::record::remove::remove(call, bot)
         }),
         _ => return None,
     };
@@ -65,9 +66,9 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let bot = store::get(call, call.arg("name"))?;
     let crew = Crew::load(call)?;
     let name = words(&bot["name"]);
-    let waiting = crate::bots::held::waiting(call, &bot)?;
+    let waiting = crate::bots::home::held::waiting(call, &bot)?;
     let costs = Costs::load(call).ok();
-    let proactive = crate::bots::proactive::block(call, &bot, costs.as_ref())?;
+    let proactive = crate::bots::goals::proactive::block(call, &bot, costs.as_ref())?;
     let asks = crate::bots::asks::show::block(call, &bot)?;
     let mut data = shown(&config, bot)?;
     data["asks"] = asks;
@@ -79,14 +80,14 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let sessions: Vec<Value> = crew.live(&name).into_iter().map(session_row).collect();
     data["sessions"] = json!(sessions);
     let mut rules = crate::automations::rules::of_bot(call, &name)?;
-    let runs = crate::bots::proactive::Runs::load(call)?;
+    let runs = crate::bots::goals::proactive::Runs::load(call)?;
     for rule in &mut rules {
         rule["next"] = json!(runs.next(rule));
         rule["last"] = json!(runs.last(|of| of["name"] == rule["name"]));
         rule["weeklyCost"] = costs.as_ref().map_or(Value::Null, |c| c.a_week(rule));
     }
     data["rules"] = json!(rules);
-    let text = crate::shared::yaml::write(&data, None);
+    let text = crate::shared::formats::yaml::write(&data, None);
     Ok(say_data(call.json, &data, text.trim_end()))
 }
 
@@ -101,8 +102,8 @@ fn session_row(record: &Value) -> Value {
 pub(crate) fn shown(config: &Value, mut bot: Value) -> Result<Value, Failure> {
     let name = bot["name"].as_str().unwrap_or_default().to_owned();
     let body = note::body(config, &name)?;
-    bot["purpose"] = json!(note_text::purpose(&body));
-    bot["memory"] = json!(note_text::memory(&body));
+    bot["purpose"] = json!(note::text::purpose(&body));
+    bot["memory"] = json!(note::text::memory(&body));
     bot["note"] = json!(note::path(&name));
     Ok(fields::settled(bot))
 }

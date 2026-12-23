@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use super::item::Unit;
+use super::kinds::notes::Listed;
+use super::kinds::sessions::Record;
 use super::names::Names;
-use super::notes::Listed;
-use super::sessions::Record;
 use super::side::Side;
 use crate::cli::output::Failure;
 
@@ -121,16 +121,16 @@ impl Sorted {
 /// Everything of the chosen projects, sorted. The later ones ask what the earlier ones came to.
 pub(super) fn sorted(look: &Look) -> Result<Sorted, Failure> {
     let mut sorted = Sorted::default();
-    super::bots::sort(look, &mut sorted)?;
-    super::sessions::sort(look, &mut sorted)?;
-    super::notes::sort(look, &mut sorted)?;
-    super::receipts::sort(look, &mut sorted)?;
-    super::rest::prompts(look, &mut sorted)?;
-    super::rest::automations(look, &mut sorted)?;
-    super::rest::tasks(look, &mut sorted)?;
-    super::rest::projects(look, &mut sorted)?;
+    super::kinds::bots::sort(look, &mut sorted)?;
+    super::kinds::sessions::sort(look, &mut sorted)?;
+    super::kinds::notes::sort(look, &mut sorted)?;
+    super::kinds::receipts::sort(look, &mut sorted)?;
+    super::kinds::prompts::sort(look, &mut sorted)?;
+    super::kinds::automations::sort(look, &mut sorted)?;
+    super::kinds::tasks::sort(look, &mut sorted)?;
+    super::kinds::projects::sort(look, &mut sorted)?;
     if look.whole {
-        super::whole::sort(look, &mut sorted)?;
+        super::kinds::whole::sort(look, &mut sorted)?;
     }
     Ok(sorted)
 }

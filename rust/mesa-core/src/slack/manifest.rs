@@ -31,10 +31,10 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         let message = format!("--name is 1 to {NAME_MAX} characters");
         return Err(Failure::usage(message));
     }
-    let yaml = crate::shared::yaml::write(&manifest(name), None);
+    let yaml = crate::shared::formats::yaml::write(&manifest(name), None);
     let link = format!(
         "https://api.slack.com/apps?new_app=1&manifest_yaml={}",
-        crate::shared::http::encode_uri_component(&yaml)
+        crate::shared::net::http::encode_uri_component(&yaml)
     );
     let text = match call.values.given("link") {
         true => link.as_str(),

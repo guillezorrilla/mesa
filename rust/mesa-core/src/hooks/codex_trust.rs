@@ -1,6 +1,6 @@
 //! The trust Codex records for its hooks in `config.toml`, as core's agents/codex/hooks.ts reads it:
-//! smol-toml's `parse` (shared/toml.rs), then `trustSchema`, for each `hooks.state."<source>:<event>:<g>:<h>"`
-//! table's `trusted_hash`. A file shared/toml.rs leaves to the original, or a shape `trustSchema` refuses,
+//! smol-toml's `parse` (shared/formats/toml.rs), then `trustSchema`, for each `hooks.state."<source>:<event>:<g>:<h>"`
+//! table's `trusted_hash`. A file shared/formats/toml.rs leaves to the original, or a shape `trustSchema` refuses,
 //! is `None`: the original then reads the file, or says why it cannot.
 
 use std::path::Path;
@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 /// Each state key, true when its `trusted_hash` is a non-empty string.
 pub fn state(path: &Path) -> Option<Map<String, Value>> {
     let text = String::from_utf8(std::fs::read(path).ok()?).ok()?;
-    let config = crate::shared::toml::parse(&text)?;
+    let config = crate::shared::formats::toml::parse(&text)?;
     let mut trust = Map::new();
     // trustSchema: `hooks` and `hooks.state` optional objects, each state an object whose
     // `trusted_hash` is an optional string.

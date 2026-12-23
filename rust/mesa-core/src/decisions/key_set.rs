@@ -58,7 +58,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let before = &config["decisions"];
-    let key = crate::shared::schema::js_trim(&value);
+    let key = crate::shared::formats::schema::js_trim(&value);
     if key.is_empty() {
         return Some(usage_error(
             json,
@@ -68,7 +68,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let account = call
         .values
         .value("account")
-        .map(crate::shared::schema::js_trim)
+        .map(crate::shared::formats::schema::js_trim)
         .filter(|a| !a.is_empty());
     if account.is_some() && provider != "cloudflare" {
         return Some(usage_error(
@@ -101,7 +101,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(message) = crate::shared::keychain::set(
         &service,
         provider,
-        &crate::shared::js_json::compact(&stored),
+        &crate::shared::formats::js_json::compact(&stored),
     )? {
         return Some(failed(json, &message));
     }

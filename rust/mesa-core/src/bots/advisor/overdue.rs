@@ -2,13 +2,14 @@
 
 use serde_json::Value;
 
-use crate::bots::advisor::reach::unable;
-use crate::bots::advisor::{hold, store};
+use crate::bots::advisor::questions::reach::unable;
+use crate::bots::advisor::review::hold;
+use crate::bots::advisor::store;
 use crate::bots::crew::Crew;
 use crate::bots::store as bots;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::js_json::str_of;
+use crate::shared::formats::js_json::str_of;
 
 const MINUTE: i64 = 60_000;
 /// How long an advisor that does nothing may leave what waits for it, and one that works.
@@ -51,7 +52,7 @@ fn try_pass_on(call: &Call) -> Result<(), Failure> {
 
 fn silent(crew: &Crew, advisor: &Value, entry: &Value) -> Option<String> {
     let name = str_of(advisor, "name");
-    let since = crate::shared::schema::iso_ms(str_of(entry, "at"))?;
+    let since = crate::shared::formats::schema::iso_ms(str_of(entry, "at"))?;
     let waited = crate::shared::state::now_ms() - since;
     let works = || {
         let live = crew.live(name);

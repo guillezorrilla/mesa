@@ -5,11 +5,12 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::notifications::inbox::automation_item;
+use crate::shared::formats::schema::iso_ms;
 use crate::shared::local_time::said;
-use crate::shared::schema::iso_ms;
+use crate::slack::listener::mark;
 use crate::slack::mentions::channel;
-use crate::slack::names::label;
-use crate::slack::{mark, mentions, settings};
+use crate::slack::people::names::label;
+use crate::slack::{mentions, settings};
 
 /// One item per person refused, their latest, until they are allowed, and one for the gaps.
 pub(crate) fn items(call: &Call) -> Vec<Value> {
@@ -28,7 +29,7 @@ pub(crate) fn items(call: &Call) -> Vec<Value> {
     refused.chain(gaps.as_ref().map(missed)).collect()
 }
 
-/// The one notice of the gaps `missed` (slack/mark.rs): a new gap makes it a new notice.
+/// The one notice of the gaps `missed` (slack/listener/mark.rs): a new gap makes it a new notice.
 pub(crate) fn missed(missed: &Value) -> Value {
     let time = |gap: &str, end: &str| {
         let at = missed[gap][end].as_str().and_then(iso_ms);

@@ -84,7 +84,7 @@ fn mesas(config: &Value) -> Vec<Row<'static>> {
     };
     // What the file says, whichever profile asks: doctor's managed check tells one it is not for.
     let collected = managed::current().ok().flatten();
-    let collected = collected.and_then(|m| crate::audit::sink::address(&m));
+    let collected = collected.and_then(|m| crate::audit::sending::sink::address(&m));
     let signs_in = SOURCES.iter().any(|(id, _)| rules::source(id).is_ok());
     vec![
         row("Your company's audit log", collected, &["audit.sink"]),

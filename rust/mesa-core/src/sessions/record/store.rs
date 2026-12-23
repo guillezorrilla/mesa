@@ -1,6 +1,6 @@
 //! Session records as sessions/record/store.ts reads them (`scan`, `readable`, `get`, `find`):
 //! `<id>.json` in the profile's sessions folder, parsed by SessionRecordSchema (record.ts) through
-//! shared/schema.rs, its unknown top-level keys stripped. A file reads, does not (the store leaves it out
+//! shared/formats/schema.rs, its unknown top-level keys stripped. A file reads, does not (the store leaves it out
 //! and Doctor names it), or this port is not sure of it (a file serde_json and JSON.parse could
 //! read apart, bytes that are not UTF-8), which is `None`, for the original.
 
@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::profile::context::is_session_id;
 use crate::receipts::store::ulid;
-use crate::shared::schema::*;
+use crate::shared::formats::schema::*;
 
 const SAFE: f64 = 9_007_199_254_740_991.0;
 const SESSION_STATES: &[&str] = &[
@@ -346,7 +346,7 @@ const RULES: &str = "plain terminals need terminal kind and agent; General sessi
 pub fn rules_refusal(dir: &Path, id: &str) -> Option<crate::cli::output::Failure> {
     let file = dir.join(format!("{id}.json"));
     let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
-    let known = fielded(&crate::shared::js_json::parse(&text)??)?;
+    let known = fielded(&crate::shared::formats::js_json::parse(&text)??)?;
     (known.get("id")? == id && !rules(&known)).then(|| {
         let message = format!("{}: (root): {RULES}", file.display());
         crate::cli::output::Failure::new("invalid_config", message)
@@ -445,7 +445,7 @@ fn rules(r: &Map<String, Value>) -> bool {
 /// schema refuses it, or another id inside), `None` for the original.
 fn read(file: &Path, id: &str) -> Option<Option<Map<String, Value>>> {
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let Some(value) = crate::shared::js_json::parse(&text)? else {
+    let Some(value) = crate::shared::formats::js_json::parse(&text)? else {
         return Some(None);
     };
     Some(parse_record(&value).filter(|record| record["id"] == id))
@@ -488,7 +488,7 @@ pub fn scan(dir: &Path) -> Option<(Vec<Map<String, Value>>, usize)> {
         }
     }
     let at = |r: &Map<String, Value>| r["startedAt"].as_str().unwrap_or_default().to_owned();
-    records.sort_by(|a, b| crate::shared::collate::locale_cmp(&at(a), &at(b)));
+    records.sort_by(|a, b| crate::shared::text::collate::locale_cmp(&at(a), &at(b)));
     Some((records, unreadable))
 }
 
@@ -544,7 +544,7 @@ pub fn listed(dir: &Path) -> Result<Vec<Map<String, Value>>, Failure> {
         }
     }
     let at = |r: &Map<String, Value>| r["startedAt"].as_str().unwrap_or_default().to_owned();
-    records.sort_by(|a, b| crate::shared::collate::locale_cmp(&at(a), &at(b)));
+    records.sort_by(|a, b| crate::shared::text::collate::locale_cmp(&at(a), &at(b)));
     Ok(records)
 }
 
@@ -552,7 +552,7 @@ pub fn listed(dir: &Path) -> Result<Vec<Map<String, Value>>, Failure> {
 fn reason(file: &Path) -> Option<String> {
     let shown = file.to_str()?;
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let received = match crate::shared::js_json::parse(&text)? {
+    let received = match crate::shared::formats::js_json::parse(&text)? {
         None => return Some(format!("{shown}: not valid JSON")),
         Some(Value::Object(o)) => {
             let record = parse_record(&Value::Object(o))?;
@@ -607,7 +607,7 @@ pub fn record(dir: &Path, id: &str) -> Result<Map<String, Value>, Failure> {
     let shown = file.display().to_string();
     let text = crate::shared::state::read_text(&file)?;
     let invalid = |why: String| Failure::new("invalid_config", format!("{shown}: {why}"));
-    let value = match crate::shared::js_json::parse(&text) {
+    let value = match crate::shared::formats::js_json::parse(&text) {
         Some(Some(value)) => value,
         _ => return Err(invalid("not valid JSON".into())),
     };
@@ -766,7 +766,7 @@ pub fn title(r: &Value, fallback: &str) -> String {
         return agent.to_owned();
     }
     let goal = text("goal").map(|g| {
-        let line = crate::shared::schema::js_trim(g)
+        let line = crate::shared::formats::schema::js_trim(g)
             .split('\n')
             .next()
             .unwrap_or_default();
@@ -814,7 +814,7 @@ pub fn write(dir: &Path, record: &Map<String, Value>) -> Option<()> {
     let id = record.get("id")?.as_str()?;
     let text = format!(
         "{}\n",
-        crate::shared::js_json::pretty(&Value::Object(record.clone()))
+        crate::shared::formats::js_json::pretty(&Value::Object(record.clone()))
     );
     crate::shared::state::write_atomic(&dir.join(format!("{id}.json")), text.as_bytes(), 0o666)
 }

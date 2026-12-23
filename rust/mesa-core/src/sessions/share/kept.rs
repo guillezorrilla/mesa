@@ -82,7 +82,7 @@ pub(super) fn find<'a>(kept: &'a Shares, named: &str) -> Option<(&'a String, &'a
 
 /// The shares and the bucket's key under profile `to`'s name too, for a rename.
 pub(crate) fn copy(from: &str, to: &str) -> Result<(), String> {
-    for account in [ACCOUNT, super::bucket_keys::ACCOUNT] {
+    for account in [ACCOUNT, super::bucket::keys::ACCOUNT] {
         if let Some(kept) = keychain::answered(keychain::get(&service(from), account))? {
             keychain::answered(keychain::set(&service(to), account, &kept))?;
         }

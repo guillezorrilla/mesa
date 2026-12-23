@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use crate::shared::http::{Response, closed, form_encode};
+use crate::shared::net::http::{Response, closed, form_encode};
 use crate::signin::clock::{self, SKEW};
 use crate::signin::provider::{Kind, Provider};
 

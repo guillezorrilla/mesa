@@ -17,7 +17,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let advised = if call.name == "decisions advise" {
         let example = r#"{"candidates": [...]} or {"claim": ..., "evidence": ...}"#;
         let input = crate::cli::piped::read_stdin().unwrap_or_default();
-        match crate::shared::js_json::parse(&String::from_utf8_lossy(&input)).flatten() {
+        match crate::shared::formats::js_json::parse(&String::from_utf8_lossy(&input)).flatten() {
             Some(Value::Object(mut request)) => {
                 request.insert("site".into(), json!(call.arg("site")));
                 Some(Value::Object(request))
@@ -90,7 +90,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let goal = session
                 .get("goal")
                 .and_then(Value::as_str)
-                .map(crate::shared::schema::js_trim);
+                .map(crate::shared::formats::schema::js_trim);
             let why = why.or_else(|| {
                 goal.is_none_or(str::is_empty)
                     .then(|| "no saved goal".into())

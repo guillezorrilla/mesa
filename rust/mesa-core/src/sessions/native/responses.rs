@@ -9,10 +9,10 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::agents::turns::{Step, StepKind};
+use crate::agents::reading::turns::{Step, StepKind};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 
 pub(crate) const MAX_TEXT: usize = 64 << 10;
 const MAX_RESPONSES: usize = 30;
@@ -82,7 +82,7 @@ fn prompt_of(text: &str) -> Option<&str> {
 /// printed (`Err`, with whether to stderr).
 fn command_of(text: &str) -> Option<Result<String, (String, bool)>> {
     if !text
-        .trim_start_matches(crate::shared::schema::is_js_space)
+        .trim_start_matches(crate::shared::formats::schema::is_js_space)
         .starts_with('<')
     {
         return None;
@@ -114,7 +114,7 @@ pub fn read(
     limit: usize,
     json: bool,
 ) -> Option<Result<Responses, ExitCode>> {
-    read_last(r, id, limit, json, crate::agents::turns::TAIL)
+    read_last(r, id, limit, json, crate::agents::reading::turns::TAIL)
 }
 
 /// `read` over the last `bytes` of the transcript.
@@ -163,7 +163,7 @@ pub fn read_last(
     else {
         return none("Native transcript is not available");
     };
-    let turns = crate::agents::turns::read_last(&file, agent, bytes)?;
+    let turns = crate::agents::reading::turns::read_last(&file, agent, bytes)?;
     let (messages, placed) = (&turns.messages, &turns.steps);
     let mut rows = Vec::new();
     let mut said = Vec::new();
@@ -310,10 +310,11 @@ fn reply_blocks(text: &str, cut: bool) -> Vec<String> {
                 open = None;
                 lines.clear();
             }
-            Some((_, indent)) => lines
-                .push(line.strip_prefix(indent.as_str()).unwrap_or_else(|| {
-                    line.trim_start_matches(crate::shared::schema::is_js_space)
-                })),
+            Some((_, indent)) => {
+                lines.push(line.strip_prefix(indent.as_str()).unwrap_or_else(|| {
+                    line.trim_start_matches(crate::shared::formats::schema::is_js_space)
+                }))
+            }
         }
     }
     if open.is_some() && !cut {
@@ -454,7 +455,7 @@ pub fn list(call: &Call) -> Option<ExitCode> {
 /// `Number(flag)` when it is a whole number of at least 0.
 fn number(call: &Call, flag: &str) -> Option<usize> {
     let value = call.flag(flag);
-    if crate::shared::schema::js_trim(value).is_empty() {
+    if crate::shared::formats::schema::js_trim(value).is_empty() {
         return Some(0);
     }
     usize::try_from(crate::sessions::record::lookups::whole(value)?).ok()
@@ -528,13 +529,14 @@ fn checked(call: &Call) -> Option<Result<Value, ExitCode>> {
         let message = "review comment must be 1-4096 bytes and contain no NUL";
         return Some(Err(usage_error(json, message)));
     }
-    let quoted = crate::shared::js_json::compact(&json!(passage));
+    let quoted = crate::shared::formats::js_json::compact(&json!(passage));
     let prompt = format!(
         "Review your response in native conversation {} (source {}).\nQuoted passage: {quoted}\nComment: {comment}",
         read.native,
         &row.source[..12]
     );
-    let key = crate::shared::js_json::compact(&json!([source, revision, start, end, comment]));
+    let key =
+        crate::shared::formats::js_json::compact(&json!([source, revision, start, end, comment]));
     let data = json!({"id": sha(&key), "target": id, "source": row.source,
         "revision": row.revision, "passage": passage, "comment": comment, "prompt": prompt});
     Some(Ok(data))

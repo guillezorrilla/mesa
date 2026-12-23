@@ -146,7 +146,8 @@ pub fn linear(
     what: &str,
     shape: impl Fn(&Value) -> bool,
 ) -> Got<Value> {
-    let body = crate::shared::js_json::compact(&json!({"query": query, "variables": variables}));
+    let body =
+        crate::shared::formats::js_json::compact(&json!({"query": query, "variables": variables}));
     let response = got!(s.fetch("linear", "POST", LINEAR_API, Some(&body)));
     let parsed = response.json().flatten();
     let error_ok = |e: &Value| {
@@ -343,7 +344,7 @@ pub fn account(s: &Sources, source: &str) -> Got<Value> {
         }
         "github" => {
             let user = got!(github_user(s));
-            let id = crate::shared::js_json::number(user["id"].as_f64()?).to_string();
+            let id = crate::shared::formats::js_json::number(user["id"].as_f64()?).to_string();
             let mut out =
                 json!({"id": id, "name": filled(&user, "name").or(user["login"].as_str())});
             if let Some(email) = filled(&user, "email") {
@@ -383,7 +384,7 @@ pub fn account(s: &Sources, source: &str) -> Got<Value> {
                     && nullish(u, "email")
             }));
             let u = &body["user"];
-            let id = crate::shared::js_json::number(u["id"].as_f64()?).to_string();
+            let id = crate::shared::formats::js_json::number(u["id"].as_f64()?).to_string();
             let mut out = json!({"id": id, "name": filled(u, "username").or(filled(u, "email")).unwrap_or("ClickUp")});
             if let Some(email) = filled(u, "email") {
                 out["email"] = json!(email);

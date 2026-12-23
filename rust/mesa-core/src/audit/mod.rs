@@ -3,21 +3,12 @@
 //! by hand or sent to the company's sink by the scheduler. No line holds a prompt, a reply, a
 //! file's content, a key or a share link: `records` names what goes in, `line` cleans it again.
 
-mod chain;
 pub mod command;
-mod deliver;
 pub mod event;
-mod export;
-mod forms;
 pub(crate) mod line;
-pub(crate) mod moved;
-mod place;
-mod records;
-mod reduce;
-pub mod rules_seen;
-pub mod sink;
-pub mod status;
+pub mod records;
+pub mod sending;
 mod verify;
 pub mod who;
 
-pub(crate) use reduce::word;
+pub(crate) use records::reduce::word;

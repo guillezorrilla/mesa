@@ -46,7 +46,7 @@ pub(crate) fn js_text(v: Option<&Value>) -> Option<String> {
 pub(crate) fn at(pairing_id: &str) -> String {
     format!(
         "/pairings/{}",
-        crate::shared::http::encode_uri_component(pairing_id)
+        crate::shared::net::http::encode_uri_component(pairing_id)
     )
 }
 
@@ -55,7 +55,7 @@ pub(crate) fn at(pairing_id: &str) -> String {
 pub(crate) fn plain_url(url: &str) -> bool {
     let named = url.split_once("://").and_then(|(scheme, rest)| {
         let end = rest.find(['/', '?', '#', ':']).unwrap_or(rest.len());
-        crate::phone::message::ipv4(&rest[..end])
+        crate::phone::protocol::message::ipv4(&rest[..end])
             .then(|| format!("{scheme}://ipv4.invalid{}", &rest[end..]))
     });
     let url = named.as_deref().unwrap_or(url);
@@ -100,7 +100,7 @@ pub(crate) fn call(
     if !token.is_empty() {
         headers.push(("authorization", bearer.as_str()));
     }
-    let response = match crate::shared::http::request(method, &url, &headers, body)? {
+    let response = match crate::shared::net::http::request(method, &url, &headers, body)? {
         Err(_) => return Some(Err(Broke::Status(0, "unreachable".into(), None))),
         Ok(r) => r,
     };
@@ -191,7 +191,8 @@ fn confirm(
 ) -> Option<Result<bool, String>> {
     let text = |k: &str| pairing[k].as_str();
     let (id, broker, token) = (text("pairingId")?, text("broker")?, text("macToken")?);
-    let open_key = match crate::phone::seal::mac_keys(text("privateKey")?, phone_key, id) {
+    let open_key = match crate::phone::protocol::seal::mac_keys(text("privateKey")?, phone_key, id)
+    {
         Err(message) => return Some(Err(message)),
         Ok((_, open_key)) => open_key,
     };
@@ -204,7 +205,8 @@ fn confirm(
     // in core whose wording only node has: those go to the original.
     for delivery in read.get("messages")?.as_array()? {
         let sealed = delivery.get("box")?.as_str()?;
-        let Some((seq, secret)) = crate::phone::seal::hello(&open_key, id, sealed)? else {
+        let Some((seq, secret)) = crate::phone::protocol::seal::hello(&open_key, id, sealed)?
+        else {
             continue;
         };
         if text("secret") != Some(secret.as_str()) {
@@ -215,7 +217,7 @@ fn confirm(
         next.insert("phoneKey".into(), json!(phone_key));
         next.insert("pairedAt".into(), joined.clone());
         next.insert("takenSeq".into(), seq);
-        let kept = crate::shared::js_json::compact(&Value::Object(next));
+        let kept = crate::shared::formats::js_json::compact(&Value::Object(next));
         if let Err(message) = crate::shared::keychain::set(&service(profile), "pairing", &kept)? {
             return Some(Err(message));
         }
@@ -223,7 +225,7 @@ fn confirm(
         if let Some(delivery_id) = delivery.get("id") {
             up_to.insert("upTo".into(), delivery_id.clone());
         }
-        let body = crate::shared::js_json::compact(&Value::Object(up_to));
+        let body = crate::shared::formats::js_json::compact(&Value::Object(up_to));
         if let Err(e) = call(
             broker,
             "POST",
@@ -249,7 +251,7 @@ fn mac_name(computer: Option<&str>, profile: &str) -> String {
 
 /// link.ts `formatPairingLink`: the name cut to 64 UTF-16 units, as `slice` cuts it.
 fn pairing_link(broker: &str, id: &str, secret: &str, mac_key: &str, name: &str) -> String {
-    use crate::shared::http::form_encode as e;
+    use crate::shared::net::http::form_encode as e;
     let mut link = format!(
         "mesa://pair?v=1&b={}&p={}&s={}&k={}",
         e(broker),
@@ -282,7 +284,7 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
     if let Some(kept) = &existing {
         if kept
             .get("phoneKey")
-            .is_some_and(crate::shared::js_json::truthy)
+            .is_some_and(crate::shared::formats::js_json::truthy)
         {
             let message = format!(
                 "this profile is paired with a phone ({}); mesa phone unpair first",
@@ -298,10 +300,11 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
         let _ = call(broker, "DELETE", &at(id), token, None)?;
     }
     let broker = crate::sources::fetch::broker();
-    let secret = crate::phone::seal::new_secret()?;
-    let (private_key, public_key) = crate::phone::seal::new_key_pair()?;
-    let body =
-        crate::shared::js_json::compact(&json!({"joinHash": crate::phone::seal::hash_of(&secret)}));
+    let secret = crate::phone::protocol::seal::new_secret()?;
+    let (private_key, public_key) = crate::phone::protocol::seal::new_key_pair()?;
+    let body = crate::shared::formats::js_json::compact(
+        &json!({"joinHash": crate::phone::protocol::seal::hash_of(&secret)}),
+    );
     let created = match call(&broker, "POST", "/pairings", "", Some(&body))? {
         Err(e) => return Some(fail(json, "internal", &broker_error(&e, &broker))),
         Ok(created) => created,
@@ -331,7 +334,7 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
     put("sentSeq", Some(json!(0)));
     put("takenSeq", Some(json!(0)));
     let pairing = Value::Object(pairing);
-    let kept = crate::shared::js_json::compact(&pairing);
+    let kept = crate::shared::formats::js_json::compact(&pairing);
     if let Err(message) = crate::shared::keychain::set(&service(&profile), "pairing", &kept)? {
         return Some(fail(json, "internal", &message));
     }
@@ -374,7 +377,7 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
 }
 
 /// `phone serve` with no confirmed pairing: `servePhone` ends before the lock. A paired one
-/// holds the broker's socket and answers the phone's calls (phone/serve.rs).
+/// holds the broker's socket and answers the phone's calls (phone/serve/mod.rs).
 pub fn serve(call_: &Call) -> Option<ExitCode> {
     let json = call_.json;
     let profile = crate::profile::context::name(call_)?;
@@ -386,7 +389,7 @@ pub fn serve(call_: &Call) -> Option<ExitCode> {
         Ok(Some(kept))
             if kept
                 .get("phoneKey")
-                .is_some_and(crate::shared::js_json::truthy) =>
+                .is_some_and(crate::shared::formats::js_json::truthy) =>
         {
             let served = crate::phone::serve::serve(call_, &profile, &kept);
             served.or_else(|| {
@@ -414,7 +417,7 @@ pub fn status(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
     let me = crate::shared::self_path::me();
     let paired = pairing
         .get("phoneKey")
-        .is_some_and(crate::shared::js_json::truthy);
+        .is_some_and(crate::shared::formats::js_json::truthy);
     let not_paired = || Some(say_data(json, &json!({"paired": false}), "not paired"));
     // Its listener is not started again.
     if let Err(refused) = allowed(broker) {
@@ -440,7 +443,7 @@ pub fn status(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
         Err(_) if paired => json!("unreachable"),
         Err(e) => return Some(fail(json, "internal", &broker_error(&e, broker))),
     };
-    if !crate::shared::js_json::truthy(&state) {
+    if !crate::shared::formats::js_json::truthy(&state) {
         return not_paired();
     }
     let unreachable = state == "unreachable";
@@ -450,13 +453,13 @@ pub fn status(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
         let mut text = format!("paired {id} since {}", js_text(data.get("since"))?);
         if data
             .get("phoneLastSeen")
-            .is_some_and(crate::shared::js_json::truthy)
+            .is_some_and(crate::shared::formats::js_json::truthy)
         {
             text += &format!(", phone last seen {}", js_text(data.get("phoneLastSeen"))?);
         }
         if data
             .get("listenerOutdated")
-            .is_some_and(crate::shared::js_json::truthy)
+            .is_some_and(crate::shared::formats::js_json::truthy)
         {
             text += &format!(
                 "; the listener still runs {}",
@@ -469,11 +472,12 @@ pub fn status(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
         let mut data = json!({"paired": true, "pairingId": id});
         if pairing
             .get("pairedAt")
-            .is_some_and(crate::shared::js_json::truthy)
+            .is_some_and(crate::shared::formats::js_json::truthy)
         {
             data["since"] = pairing["pairedAt"].clone();
         }
-        if !unreachable && field("phoneSeenAt").is_some_and(crate::shared::js_json::truthy) {
+        if !unreachable && field("phoneSeenAt").is_some_and(crate::shared::formats::js_json::truthy)
+        {
             data["phoneLastSeen"] = field("phoneSeenAt")?.clone();
         }
         return answer(data, agent.ensure(me.as_deref())?);
@@ -481,8 +485,8 @@ pub fn status(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
     if unreachable {
         return not_paired();
     }
-    if field("phoneKey").is_some_and(crate::shared::js_json::truthy)
-        && field("joinedAt").is_some_and(crate::shared::js_json::truthy)
+    if field("phoneKey").is_some_and(crate::shared::formats::js_json::truthy)
+        && field("joinedAt").is_some_and(crate::shared::formats::js_json::truthy)
     {
         // The listener may need this CLI's words: known before anything is written.
         me.as_ref()?;

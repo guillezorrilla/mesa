@@ -26,9 +26,12 @@ const PROVIDERS: [(&str, &str); 4] = [
 /// `qualifiedTicket`: the provider a ticket id such as linear:ENG-123 names, and its key.
 pub fn qualified(input: &str) -> Option<(&'static str, &str)> {
     let at = input.find(':').filter(|at| *at > 0)?;
-    let named = crate::shared::schema::js_trim(&input[..at]).to_lowercase();
+    let named = crate::shared::formats::schema::js_trim(&input[..at]).to_lowercase();
     let (id, _) = PROVIDERS.iter().find(|(id, _)| *id == named)?;
-    Some((id, crate::shared::schema::js_trim(&input[at + 1..])))
+    Some((
+        id,
+        crate::shared::formats::schema::js_trim(&input[at + 1..]),
+    ))
 }
 
 /// `ticketRef`: the provider a ticket id names and its key, else a bare Jira key.
@@ -40,7 +43,7 @@ fn ticket_ref(input: &str) -> (&'static str, &str) {
 fn key_of(provider: &str, input: &str) -> Option<Result<String, Failure>> {
     Some(match provider {
         "jira" => {
-            let text = crate::shared::schema::js_trim(input);
+            let text = crate::shared::formats::schema::js_trim(input);
             if crate::cli::checks::jira_key(text) {
                 Ok(text.to_ascii_uppercase())
             } else {

@@ -6,7 +6,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::hooks::signals::{Event, hook_state};
-pub use crate::shared::schema::iso_ms as ms;
+pub use crate::shared::formats::schema::iso_ms as ms;
 
 pub const AGENT_STATES: [&str; 6] = [
     "working",
@@ -168,7 +168,7 @@ pub fn classify(s: &Signals) -> Option<Value> {
     }
     let from_tail = s
         .tail
-        .and_then(|t| crate::agents::screen::state(s.agent, t));
+        .and_then(|t| crate::agents::reading::screen::state(s.agent, t));
     if let Some(state) = from_tail {
         return Some(seen(state, TAIL, "tmux"));
     }

@@ -104,7 +104,8 @@ impl SessionHits {
             .filter(|r| !text.is_empty() || !over(r))
             .collect();
         let at = |r: &Value| r["lastState"]["at"].as_str().unwrap_or_default().to_owned();
-        let newest = |a: &&Value, b: &&Value| crate::shared::collate::locale_cmp(&at(b), &at(a));
+        let newest =
+            |a: &&Value, b: &&Value| crate::shared::text::collate::locale_cmp(&at(b), &at(a));
         if switcher && text.is_empty() {
             open.sort_by(|a, b| need(a).cmp(&need(b)).then_with(|| newest(a, b)));
         } else {

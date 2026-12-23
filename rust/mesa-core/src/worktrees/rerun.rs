@@ -1,5 +1,5 @@
 //! `mesa worktrees rerun` (worktrees/service.ts `rerun`): the configured setup run again in a
-//! linked worktree of the project (worktrees/create.rs `script`, `run_script`).
+//! linked worktree of the project (worktrees/create/mod.rs `script`, `run_script`).
 
 use std::path::Path;
 use std::process::ExitCode;

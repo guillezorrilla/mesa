@@ -1,6 +1,6 @@
 //! A Structured session's agent process under `mesa host` (agents/runner.ts, ADR-0029): Claude
 //! Code's stream-json (agents/claude/stream/runner.ts), Codex's app-server
-//! (agents/codex/appserver/runner.ts) and Antigravity's ACP server (agents/acp.rs, whose lines are
+//! (agents/codex/appserver/runner.ts) and Antigravity's ACP server (agents/antigravity/acp.rs, whose lines are
 //! read as Claude Code's), one long-lived child speaking JSON lines on stdio, each line it prints
 //! read with what it signals, and the messages and answers Mesa sends written.
 
@@ -13,7 +13,7 @@ use std::thread::JoinHandle;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::acp::{Acp, Start};
+use crate::agents::antigravity::acp::{Acp, Start};
 
 /// `RunnerSignal`: what `mesa host` shows of one event.
 #[derive(Default)]
@@ -176,7 +176,7 @@ impl Runner {
     fn write(&self, message: &Value) {
         let mut stdin = self.stdin.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(stdin) = stdin.as_mut() {
-            let line = format!("{}\n", crate::shared::js_json::compact(message));
+            let line = format!("{}\n", crate::shared::formats::js_json::compact(message));
             let _ = stdin
                 .write_all(line.as_bytes())
                 .and_then(|()| stdin.flush());
@@ -255,7 +255,7 @@ impl Runner {
             return;
         }
         c.starting = true;
-        if crate::shared::schema::js_trim(&text) == "/compact" {
+        if crate::shared::formats::schema::js_trim(&text) == "/compact" {
             self.request(c, "thread/compact/start", json!({"threadId": thread}));
         } else {
             let mut params = Map::new();
@@ -406,7 +406,7 @@ impl Runner {
                     bytes.clear();
                     // lineSplitter: a blank line is none; the last one may have no newline.
                     let line = text.strip_suffix('\n').unwrap_or(&text);
-                    if !crate::shared::schema::js_trim(line).is_empty() {
+                    if !crate::shared::formats::schema::js_trim(line).is_empty() {
                         read(line);
                     }
                 }
@@ -430,7 +430,7 @@ impl Runner {
     /// One line of Antigravity's, each line of Claude Code's it stands for to `on_line`; a server
     /// with no session to go on with is stopped, as the others end by themselves.
     fn read_acp(&self, line: &str, on_line: &mut impl FnMut(&str, Option<Signal>)) {
-        let mut said = crate::agents::acp::Said::default();
+        let mut said = crate::agents::antigravity::acp::Said::default();
         self.acp(|acp| {
             said = acp.read(line);
             std::mem::take(&mut said.send)
@@ -444,7 +444,7 @@ impl Runner {
     /// Antigravity's `events`, as Claude Code's lines.
     fn tell(&self, events: &[Value], on_line: &mut impl FnMut(&str, Option<Signal>)) {
         for event in events {
-            let line = crate::shared::js_json::compact(event);
+            let line = crate::shared::formats::js_json::compact(event);
             let mut signal = self.read(&line);
             if event["subtype"] == "init" {
                 let signal = signal.get_or_insert_default();
@@ -563,8 +563,8 @@ fn claude_signal(e: &Value) -> Option<Signal> {
 fn first_line(text: &str) -> &str {
     let line = text
         .split('\n')
-        .find(|l| !crate::shared::schema::js_trim(l).is_empty());
-    crate::shared::schema::js_trim(line.unwrap_or_default())
+        .find(|l| !crate::shared::formats::schema::js_trim(l).is_empty());
+    crate::shared::formats::schema::js_trim(line.unwrap_or_default())
 }
 
 /// codex/appserver/runner.ts `codexSignal`.

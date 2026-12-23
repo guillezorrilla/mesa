@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
-use crate::shared::schema::{is_js_space, js_trim};
+use crate::shared::formats::schema::{is_js_space, js_trim};
 use crate::shared::state::node_error;
 
 /// `repositoryUrl`: the URL to clone and its project slug, or core's usage message.
@@ -52,7 +52,7 @@ pub(crate) fn repository_url(input: &str) -> Result<(String, String), &'static s
         decode_uri_component(parsed.path()).ok_or("repository URL has an invalid path")?
     };
     let repo = path.split('/').rfind(|p| !p.is_empty()).unwrap_or_default();
-    let slug = crate::shared::slug::slugify(repo.strip_suffix(".git").unwrap_or(repo));
+    let slug = crate::shared::text::slug::slugify(repo.strip_suffix(".git").unwrap_or(repo));
     if slug.is_empty() {
         return Err("repository URL needs a project name");
     }
@@ -181,9 +181,9 @@ fn clone_and_register(
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let minimal = json!({"name": crate::shared::slug::slugify(&name)});
+        let minimal = json!({"name": crate::shared::text::slug::slugify(&name)});
         crate::projects::registry::checked(minimal, true).map_err(|issues| {
-            crate::shared::schema::invalid_config(&file.display().to_string(), &issues)
+            crate::shared::formats::schema::invalid_config(&file.display().to_string(), &issues)
         })?
     } else {
         crate::projects::registry::project_full(&real)?

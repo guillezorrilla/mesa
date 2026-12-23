@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use crate::bots::asks::seen::Keys;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::schema::js_trim;
+use crate::shared::formats::schema::js_trim;
 use crate::tickets::remarks::Person;
 
 /// Every place a bot can be asked in, and its name. GitHub is both its issues and its pull requests.

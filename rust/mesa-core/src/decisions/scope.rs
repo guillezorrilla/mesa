@@ -1,6 +1,6 @@
 //! Whose context a decision call may use (decisions/scope.ts `decisionBinding` over
 //! vault/mount/binding.ts `vaultBinding`): inside a Mesa window its own session only, outside one
-//! the session named, bound as the vault server binds (vault/binding.rs); a stopped, removed or
+//! the session named, bound as the vault server binds (vault/mcp/binding.rs); a stopped, removed or
 //! foreign session is refused.
 
 use serde_json::{Map, Value};
@@ -52,10 +52,10 @@ pub fn binding(call: &Call, given: Option<&str>) -> Option<Result<Record, String
         Some(_) => std::env::var("MESA_PROFILE").ok(),
         None => Some(profile),
     };
-    match crate::vault::binding::binding(call, &id, window_profile.as_deref())? {
+    match crate::vault::mcp::binding::binding(call, &id, window_profile.as_deref())? {
         Ok(session) => Some(Ok(session)),
-        Err(crate::vault::binding::Unbound::Refused(why)) => Some(Err(why)),
-        Err(crate::vault::binding::Unbound::Threw(message)) => {
+        Err(crate::vault::mcp::binding::Unbound::Refused(why)) => Some(Err(why)),
+        Err(crate::vault::mcp::binding::Unbound::Threw(message)) => {
             Some(Err(format!("session binding failed: {message}")))
         }
     }

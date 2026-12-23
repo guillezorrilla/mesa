@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::prompt_readers::{asked_question, tool_summary};
+use crate::agents::reading::prompt_readers::{asked_question, tool_summary};
 use crate::cli::dispatch::Call;
 use crate::sessions::window::tmux::Failed;
 
@@ -40,7 +40,7 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
         None => pending.push(w),
     };
     for line in lines {
-        let Some(entry) = crate::shared::js_json::parse_lossy(line) else {
+        let Some(entry) = crate::shared::formats::js_json::parse_lossy(line) else {
             continue;
         };
         // `entry.at` of a null line throws in the original.
@@ -48,7 +48,7 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
             return None;
         }
         let sent = &entry["sent"];
-        if crate::shared::js_json::truthy(sent) {
+        if crate::shared::formats::js_json::truthy(sent) {
             match sent["type"].as_str() {
                 Some("interrupt" | "stop") => pending.clear(),
                 Some("allow" | "deny") => {
@@ -62,7 +62,7 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
         let Some(event) = entry.get("event") else {
             continue;
         };
-        let text = crate::shared::js_json::compact(event);
+        let text = crate::shared::formats::js_json::compact(event);
         if agent == "codex" {
             let e = codex_appserver_events::port::parse_app_server_line(text).ok()?;
             match e["type"].as_str() {
@@ -304,13 +304,13 @@ pub fn answer(
     };
     let reply = crate::sessions::host::client::ask(
         &socket(call, id)?,
-        &crate::shared::js_json::compact(&ask),
+        &crate::shared::formats::js_json::compact(&ask),
     );
     let Some(reply) = reply else {
         let message = format!("session {id}'s host does not answer");
         return Some(Err(Failed::new("agent_unavailable", message)));
     };
-    if !crate::shared::js_json::truthy(&reply["ok"]) {
+    if !crate::shared::formats::js_json::truthy(&reply["ok"]) {
         let message = format!(
             "session {id}'s host: {}",
             crate::sessions::host::client::js_string(&reply["error"])

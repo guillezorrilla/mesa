@@ -2,7 +2,7 @@ import type { BotRuns } from '@mesa/core';
 import { money, shortAgo } from '@mesa/core/browser';
 import { nextAt } from '../when';
 
-/** The intervals of a Heartbeat (rust/mesa-core/src/bots/proactive.rs). */
+/** The intervals of a Heartbeat (rust/mesa-core/src/bots/goals/proactive.rs). */
 export const EVERY = [
   ['30m', 'Every 30 minutes'],
   ['1h', 'Every hour'],

@@ -49,7 +49,7 @@ fn uses(call: &Call, project: &str) -> Result<Uses, Failure> {
     let config = crate::profile::config::opened(call)?;
     let imports = config["vault"]
         .as_str()
-        .and_then(|vault| crate::sources::snapshots::rows(vault, project))
+        .and_then(|vault| crate::sources::imports::snapshots::rows(vault, project))
         .unwrap_or_default();
     let imported = imports.iter().filter_map(|r| r["source"].as_str());
     for source in followed.chain(imported) {
@@ -62,7 +62,8 @@ fn uses(call: &Call, project: &str) -> Result<Uses, Failure> {
     ))
     .unwrap_or_default();
     let path = registry.iter().find(|e| e["name"] == project);
-    let forge = path.and_then(|e| crate::automations::forges::forge_of(e["path"].as_str()));
+    let forge =
+        path.and_then(|e| crate::automations::triggers::forges::forge_of(e["path"].as_str()));
     Ok(Uses {
         tracker,
         views: !read.is_empty(),

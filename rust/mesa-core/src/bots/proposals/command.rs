@@ -6,10 +6,11 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::bots::crew::Crew;
+use crate::bots::home::setup_brief;
 use crate::bots::proposals::kinds::name_of;
 use crate::bots::proposals::summary::summary;
 use crate::bots::proposals::{asked, kinds, outcome, store as proposals};
-use crate::bots::{goals, home, setup_brief, store};
+use crate::bots::{goals, home, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 

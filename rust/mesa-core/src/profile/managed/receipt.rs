@@ -110,7 +110,7 @@ fn keep(call: &Call, key: &str, message: &str) -> Option<()> {
     let argv = crate::cli::dispatch::argv()?;
     let argv: Vec<String> = argv
         .iter()
-        .map(|word| crate::shared::redact::text(word, &secrets))
+        .map(|word| crate::shared::text::redact::text(word, &secrets))
         .collect();
     let action = Action {
         kind_type: "action",

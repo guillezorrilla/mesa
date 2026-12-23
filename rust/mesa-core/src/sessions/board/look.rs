@@ -190,7 +190,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             let kept = json!({"at": now, "processes": listed});
             writes.push(Write::Listing(format!(
                 "{}\n",
-                crate::shared::js_json::compact(&kept)
+                crate::shared::formats::js_json::compact(&kept)
             )));
             listed
         }
@@ -401,7 +401,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
     };
     let rows = crew_news(rows, &tasks, &latest, &asking);
     let logs_dir = sessions.join("logs");
-    let installed = crate::agents::code_mode::installed();
+    let installed = crate::agents::claude::code_mode::installed();
     let mut rows: Vec<Value> = rows
         .into_iter()
         .map(|mut row| {
@@ -416,7 +416,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         })
         .collect();
     for row in &mut rows {
-        *row = crate::shared::js_json::normalize(row);
+        *row = crate::shared::formats::js_json::normalize(row);
     }
     // Every write. A file another process holds locked is not waited for or written (store.update
     // with wait: false): this look still shows what it learned, and the next one tries again.
@@ -446,7 +446,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
                 });
             }
             Write::Prs(value) => {
-                let value = crate::shared::js_json::normalize(&value);
+                let value = crate::shared::formats::js_json::normalize(&value);
                 let _ = crate::shared::state::change_json::<(), ()>(&file, |_| {
                     crate::shared::state::Change::Next(value, ())
                 });
@@ -470,8 +470,8 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             .and_then(|config| crate::sessions::start::launch::Ctx::new(call, config))
     {
         for after in &due_after {
-            if let Some(due) = crate::sessions::start::queue_start::plan(call, &ctx, after) {
-                changed |= crate::sessions::start::queue_start::start(call, &ctx, due).0;
+            if let Some(due) = crate::sessions::start::queue::start::plan(call, &ctx, after) {
+                changed |= crate::sessions::start::queue::start::start(call, &ctx, due).0;
             }
         }
     }
@@ -484,7 +484,10 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
 
 /// Whether Chat shows live Terminal session `row` from its transcript, its agent running on, as
 /// `mesa sessions view` cannot restart it in Structured view (code_mode::terminal_only).
-fn chat_reads_transcript(row: &Value, installed: &crate::agents::code_mode::Installed) -> bool {
+fn chat_reads_transcript(
+    row: &Value,
+    installed: &crate::agents::claude::code_mode::Installed,
+) -> bool {
     row["agent"] == "claude"
         && row["kind"] == "interactive"
         && row["alive"] == true
@@ -494,7 +497,7 @@ fn chat_reads_transcript(row: &Value, installed: &crate::agents::code_mode::Inst
         && row["agentSessionId"]
             .as_str()
             .and_then(|id| crate::usage::readers::transcript("claude", id).flatten())
-            .is_some_and(|file| crate::agents::code_mode::terminal_only(&file, installed))
+            .is_some_and(|file| crate::agents::claude::code_mode::terminal_only(&file, installed))
 }
 
 /// store.update's `{...current, ...patch}` of what a look changed: each field `value` sets apart
@@ -504,7 +507,7 @@ fn merge_into(raw: &mut Map<String, Value>, before: Option<&Value>, value: &Valu
     let old = before.and_then(Value::as_object);
     for (k, v) in value.as_object().into_iter().flatten() {
         if old.and_then(|o| o.get(k)) != Some(v) {
-            raw.insert(k.clone(), crate::shared::js_json::normalize(v));
+            raw.insert(k.clone(), crate::shared::formats::js_json::normalize(v));
         }
     }
     for k in old.into_iter().flat_map(|o| o.keys()) {
@@ -974,7 +977,7 @@ fn foreign_row(
         "attention".into(),
         attention
             .is_finite()
-            .then(|| crate::shared::js_json::number(attention))?,
+            .then(|| crate::shared::formats::js_json::number(attention))?,
     );
     row.insert("decision".into(), decision);
     let own = p
@@ -1055,7 +1058,7 @@ fn terminal_row(
     map.insert("alive".into(), json!(alive));
     map.insert("runningSeconds".into(), json!(running));
     if let Some(tail) = tail.filter(|t| !t.is_empty()) {
-        let trimmed = tail.trim_end_matches(crate::shared::schema::is_js_space);
+        let trimmed = tail.trim_end_matches(crate::shared::formats::schema::is_js_space);
         map.insert(
             "lastOutput".into(),
             json!(trimmed.split('\n').next_back().unwrap_or_default()),
@@ -1114,7 +1117,7 @@ fn agent_row(
     let moved_on = event.and_then(|e| super::moved_on(found, e, now_ms, tail.as_deref()));
     let last_output = tail
         .as_deref()
-        .and_then(|t| crate::agents::screen::last_line(agent, t))
+        .and_then(|t| crate::agents::reading::screen::last_line(agent, t))
         .filter(|l| !l.is_empty());
     let ran = faro::AGENT_STATES.contains(&found["lastState"]["state"].as_str()?);
     let last = &found["lastState"];
@@ -1234,7 +1237,7 @@ fn agent_row(
     };
     let conversation = record["goal"]
         .as_str()
-        .is_some_and(|g| !crate::shared::schema::js_trim(g).is_empty())
+        .is_some_and(|g| !crate::shared::formats::schema::js_trim(g).is_empty())
         || record["events"]
             .as_array()?
             .iter()
@@ -1253,7 +1256,7 @@ fn agent_row(
         "attention".into(),
         attention
             .is_finite()
-            .then(|| crate::shared::js_json::number(attention))?,
+            .then(|| crate::shared::formats::js_json::number(attention))?,
     );
     if let Some(decision) = decision {
         map.insert("decision".into(), decision);
@@ -1361,7 +1364,7 @@ fn line_counts(
     };
     let read = match text {
         None => None,
-        Some(text) => crate::shared::js_json::parse(&text)?,
+        Some(text) => crate::shared::formats::js_json::parse(&text)?,
     };
     let cache = match read {
         None => {
@@ -1370,7 +1373,7 @@ fn line_counts(
             }
             Value::Object(Map::new())
         }
-        Some(cache) => match crate::shared::schema::check(&line_cache(), Some(&cache)) {
+        Some(cache) => match crate::shared::formats::schema::check(&line_cache(), Some(&cache)) {
             Ok(Some(cache)) => cache,
             _ => {
                 std::fs::remove_file(&file).ok()?;
@@ -1462,10 +1465,12 @@ fn keep_line_counts(root: &Path, fresh: Map<String, Value>) {
     let _ = crate::shared::state::change_json::<(), ()>(&file, |current| {
         let mut next = match current {
             None => Map::new(),
-            Some(current) => match crate::shared::schema::check(&line_cache(), Some(current)) {
-                Ok(Some(Value::Object(current))) => current,
-                _ => return crate::shared::state::Change::Fail(()),
-            },
+            Some(current) => {
+                match crate::shared::formats::schema::check(&line_cache(), Some(current)) {
+                    Ok(Some(Value::Object(current))) => current,
+                    _ => return crate::shared::state::Change::Fail(()),
+                }
+            }
         };
         next.extend(fresh);
         crate::shared::state::Change::Next(Value::Object(next), ())
@@ -1473,20 +1478,20 @@ fn keep_line_counts(root: &Path, fresh: Map<String, Value>) {
 }
 
 /// line-counts.ts `Cache`: each session's counts and the key and state time they were read at.
-fn line_cache() -> crate::shared::schema::S {
-    let entry = crate::shared::schema::obj(vec![
-        ("key", crate::shared::schema::text()),
-        ("at", crate::shared::schema::text()),
+fn line_cache() -> crate::shared::formats::schema::S {
+    let entry = crate::shared::formats::schema::obj(vec![
+        ("key", crate::shared::formats::schema::text()),
+        ("at", crate::shared::formats::schema::text()),
         (
             "added",
-            crate::shared::schema::num(f64::NEG_INFINITY, f64::INFINITY),
+            crate::shared::formats::schema::num(f64::NEG_INFINITY, f64::INFINITY),
         ),
         (
             "removed",
-            crate::shared::schema::num(f64::NEG_INFINITY, f64::INFINITY),
+            crate::shared::formats::schema::num(f64::NEG_INFINITY, f64::INFINITY),
         ),
     ]);
-    crate::shared::schema::record(entry)
+    crate::shared::formats::schema::record(entry)
 }
 
 /// line-counts.ts `measure`: the session's diff as `mesa diff` reads it (readSessionDiff)
@@ -1500,7 +1505,7 @@ fn measure(
 ) -> Option<Option<Value>> {
     // readSessionDiff: from the top of the folder its agent works in.
     let top = match crate::git::command::git(folder, &["rev-parse", "--show-toplevel"]) {
-        Some(Ok(out)) => crate::shared::schema::js_trim(&out).to_owned(),
+        Some(Ok(out)) => crate::shared::formats::schema::js_trim(&out).to_owned(),
         _ => folder.to_owned(),
     };
     // sessionDiffBase: a worktree's recorded base while it is on its branch, else the default.
@@ -1614,7 +1619,7 @@ fn with_pull_requests(
     let file = root.join("pr-branches.json");
     // readCache: a cache that does not read or validate is removed and read as none.
     let cached = crate::shared::state::read_json(&file)
-        .and_then(|c| crate::shared::schema::parse(&pr_cache(), c.as_ref())?)
+        .and_then(|c| crate::shared::formats::schema::parse(&pr_cache(), c.as_ref())?)
         .and_then(|c| c.as_object().cloned());
     let mut known = match cached {
         Some(known) => known,
@@ -1645,7 +1650,7 @@ fn with_pull_requests(
     let mut ready: Option<bool> = None;
     let mut gh_ready = || {
         *ready.get_or_insert_with(|| {
-            crate::shared::cli_state::cli_state("gh", &["auth", "status"])
+            crate::shared::programs::cli_state::cli_state("gh", &["auth", "status"])
                 .is_some_and(|s| s["state"] == "ready")
         })
     };
@@ -1801,8 +1806,8 @@ fn listed_of(pr: &Value) -> Value {
 type Branches = Vec<(String, Vec<String>)>;
 
 /// The pull request cache's schema (pull-requests.ts `Cache`), its URLs read as `HttpsUrl`.
-fn pr_cache() -> crate::shared::schema::S {
-    use crate::shared::schema::*;
+fn pr_cache() -> crate::shared::formats::schema::S {
+    use crate::shared::formats::schema::*;
     let url = Matches(crate::prs::list::https_url);
     record(obj(vec![
         ("at", text()),
@@ -1857,7 +1862,7 @@ fn crew_news(
     asking: &[String],
 ) -> Vec<Value> {
     let first_line = |t: &str| {
-        crate::shared::schema::js_trim(t)
+        crate::shared::formats::schema::js_trim(t)
             .split('\n')
             .next()
             .unwrap_or_default()
@@ -2092,7 +2097,7 @@ pub fn text(rows: &[Value], archived: bool) -> Option<String> {
             agent,
             state,
             format!("{}%", js_round(confidence * 100.0)),
-            crate::shared::js_json::to_fixed(s["attention"].as_f64()?, 2),
+            crate::shared::formats::js_json::to_fixed(s["attention"].as_f64()?, 2),
             context,
             duration(seconds as f64),
             last,
@@ -2113,7 +2118,7 @@ fn js_round(x: f64) -> i64 {
 
 /// duration: `42s`, `5m03s`, `2h07m`.
 pub(crate) fn duration(seconds: f64) -> String {
-    use crate::shared::js_json::number_text as t;
+    use crate::shared::formats::js_json::number_text as t;
     let (h, m, s) = (
         (seconds / 3600.0).floor(),
         (seconds / 60.0).floor() % 60.0,

@@ -66,7 +66,7 @@ pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
     if json && CAPTURE.with(|c| c.borrow().is_some()) {
         kept(&json!({"ok": true, "data": data}));
     } else if json {
-        let data = crate::shared::js_json::compact(data);
+        let data = crate::shared::formats::js_json::compact(data);
         print(
             std::io::stdout().lock(),
             &format!("{{\"ok\":true,\"data\":{data}}}"),
@@ -80,7 +80,7 @@ pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
 /// `say_data` with --json for `data` with `rows` first in it: they are too many to hold as JSON.
 pub fn say_rows<T: serde::Serialize>(rows: &[T], data: &serde_json::Value) -> ExitCode {
     let capturing = CAPTURE.with(|c| c.borrow().is_some());
-    let rest = crate::shared::js_json::compact(data);
+    let rest = crate::shared::formats::js_json::compact(data);
     let comma = if rest == "{}" { "" } else { "," };
     if capturing {
         let mut whole = serde_json::Map::from_iter([("rows".to_owned(), json!(rows))]);
@@ -198,11 +198,11 @@ pub fn fail_held(
     message: &str,
     details: Option<serde_json::Value>,
 ) -> ExitCode {
-    let held = crate::shared::js_json::held_text(message);
+    let held = crate::shared::formats::js_json::held_text(message);
     if held.is_string() {
         return fail_with(json, code, held.as_str().unwrap_or_default(), details);
     }
-    let lossy = crate::shared::js_json::held_lossy(message);
+    let lossy = crate::shared::formats::js_json::held_lossy(message);
     LAST_FAILURE.with(|last| *last.borrow_mut() = Some((code.to_owned(), lossy.clone())));
     if QUIET.with(|q| q.get()) {
         return exit_of(code);
@@ -217,7 +217,7 @@ pub fn fail_held(
     if json {
         print(
             std::io::stdout().lock(),
-            &crate::shared::js_json::compact(&failed),
+            &crate::shared::formats::js_json::compact(&failed),
         );
     } else {
         print(std::io::stderr().lock(), &lossy);

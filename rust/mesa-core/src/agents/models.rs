@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
-use crate::shared::line_process::LineProcess;
+use crate::shared::programs::line_process::LineProcess;
 
 /// How long an agent may take to list its models, its start included.
 const LIST_S: u64 = 10;
@@ -47,7 +47,7 @@ impl Offered {
             row["hint"] = json!(self.hint);
         }
         if let Some(tokens) = self.context {
-            row["context"] = crate::shared::js_json::number(tokens);
+            row["context"] = crate::shared::formats::js_json::number(tokens);
         }
         row
     }
@@ -213,7 +213,7 @@ fn codex_models(codex: &Path) -> Vec<Offered> {
 fn antigravity_rows(printed: &str) -> Vec<Offered> {
     let rows = printed.lines().filter_map(|line| {
         let (id, shown) = line.split_once('\t')?;
-        let (id, _) = crate::agents::antigravity_lines::model_and_effort(id.trim());
+        let (id, _) = crate::agents::antigravity::lines::model_and_effort(id.trim());
         Some(Offered {
             id: id.to_owned(),
             resolved: id.to_owned(),
@@ -222,7 +222,7 @@ fn antigravity_rows(printed: &str) -> Vec<Offered> {
             hint: String::new(),
             context: id
                 .starts_with("gemini")
-                .then_some(crate::agents::antigravity_lines::WINDOW),
+                .then_some(crate::agents::antigravity::lines::WINDOW),
         })
     });
     newest(rows.collect())
@@ -237,7 +237,7 @@ fn base_name(shown: &str) -> &str {
 /// this Mac, or the company does not allow it.
 fn antigravity_models(home: &Path) -> Option<(Vec<Offered>, Option<String>)> {
     let (program, _) = crate::agents::command::binary("antigravity")?;
-    if !crate::shared::which::on_path(program)
+    if !crate::shared::programs::which::on_path(program)
         || crate::profile::managed::agents::starts("antigravity").is_err()
     {
         return None;
@@ -291,7 +291,7 @@ pub fn answer(call: &Call) -> ExitCode {
             };
             (CLAUDE_FAMILIES.map(row).into(), None)
         });
-    let set = crate::agents::config_values::values(&["model".into()], home, home);
+    let set = crate::agents::claude::config_values::values(&["model".into()], home, home);
     let set = set["model"].as_str().filter(|m| *m != "default");
     // The person's own setting, else what the agent recommends.
     // shortcut: a project's own .claude/settings.json model is not read; take a project when a picker shows a wrong default.
@@ -301,7 +301,7 @@ pub fn answer(call: &Call) -> ExitCode {
     let codex = codex_models(&codex_home);
     let set = std::fs::read_to_string(codex_home.join("config.toml"))
         .ok()
-        .and_then(|text| crate::shared::toml::parse(&text))
+        .and_then(|text| crate::shared::formats::toml::parse(&text))
         .and_then(|config| config["model"].as_str().map(str::to_owned));
     let codex_default = set.or(codex.first().map(|o| o.id.clone()));
 

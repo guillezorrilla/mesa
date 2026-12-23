@@ -9,9 +9,10 @@ use crate::cli::output::Failure;
 use crate::profile::config_set;
 use crate::receipts::write::{Action, record_or_warn, recorded};
 use crate::shared::state;
-use crate::shared::untrusted::short;
+use crate::shared::text::untrusted::short;
+use crate::slack::listener::{agent, mark};
 use crate::slack::tokens::Tokens;
-use crate::slack::{agent, api, mark, mentions, settings, status, tokens};
+use crate::slack::{api, mentions, settings, status, tokens};
 
 /// What the manifest cannot set and Slack does not tell, so it is said each time; the app's setup
 /// says the same (SlackSetupDialog.tsx).

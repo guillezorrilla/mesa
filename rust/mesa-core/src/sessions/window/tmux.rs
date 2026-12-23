@@ -105,7 +105,7 @@ pub fn run(
     let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
     all.extend_from_slice(args);
     crate::shared::process::run_input("tmux", &all, 5, input).ok_or_else(|| {
-        let message = if crate::shared::which::on_path("tmux") {
+        let message = if crate::shared::programs::which::on_path("tmux") {
             "tmux did not answer within 5 s"
         } else {
             "tmux not found on PATH; install with `brew install tmux`"
@@ -217,7 +217,7 @@ pub fn send_text(
         "display-message",
         &["-p", "#{pane_dead}\t#{pane_current_command}"],
     )?;
-    let pane = crate::shared::schema::js_trim(&pane);
+    let pane = crate::shared::formats::schema::js_trim(&pane);
     let mut parts = pane.split('\t');
     let dead = parts.next().unwrap_or_default();
     let command = parts.next().unwrap_or_default();
@@ -293,7 +293,7 @@ pub enum Listed {
 /// `listWindows` on server `socket`: every window, or one project's; none when the server or
 /// project is absent. tmux missing is `Missing`; a timeout or any other failure is `None`.
 pub fn list_windows(socket: &str, project: Option<&str>) -> Option<Listed> {
-    if !crate::shared::which::on_path("tmux") {
+    if !crate::shared::programs::which::on_path("tmux") {
         return Some(Listed::Missing);
     }
     windows(socket, project).ok().map(Listed::Rows)
@@ -392,7 +392,7 @@ pub enum Called {
 
 /// One call on the profile's server (backend.ts `tmux`): `-u -L <socket> -f /dev/null` first.
 pub fn call(socket: &str, args: &[&str]) -> Called {
-    if !crate::shared::which::on_path("tmux") {
+    if !crate::shared::programs::which::on_path("tmux") {
         return Called::Unavailable("tmux not found on PATH; install with `brew install tmux`");
     }
     let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];

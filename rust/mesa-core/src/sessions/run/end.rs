@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::run_result::Exit;
+use crate::agents::reading::run_result::Exit;
 use crate::cli::dispatch::Call;
 use crate::sessions::start::launch::Ctx;
 
@@ -56,14 +56,14 @@ pub fn wait_and_say(
     };
     let r = &data;
     let ok = r["ok"] == true;
-    let shown = |k: &str| crate::shared::js_json::lossy(&r[k]);
+    let shown = |k: &str| crate::shared::formats::js_json::lossy(&r[k]);
     let said = if ok {
         "done".to_owned()
     } else {
         format!("failed ({})", shown("reason").unwrap_or("undefined".into()))
     };
     // Math.round: half up, a whole number as it is.
-    let ms = crate::shared::js_json::num(&r["durationMs"]).unwrap_or(0.0) / 1000.0;
+    let ms = crate::shared::formats::js_json::num(&r["durationMs"]).unwrap_or(0.0) / 1000.0;
     let seconds = if ms.fract() == 0.0 {
         ms
     } else {
@@ -71,8 +71,13 @@ pub fn wait_and_say(
     };
     let price = r
         .get("costUsd")
-        .and_then(crate::shared::js_json::num)
-        .map(|c| format!(" (list price {})", crate::shared::js_json::usd(c, Some(4))))
+        .and_then(crate::shared::formats::js_json::num)
+        .map(|c| {
+            format!(
+                " (list price {})",
+                crate::shared::formats::js_json::usd(c, Some(4))
+            )
+        })
         .unwrap_or_default();
     let about = format!(
         "{said}: session {}, agent session {}, {}{price}",
@@ -185,8 +190,8 @@ pub fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
     if !crate::hooks::due::queued_after(Path::new(&ctx.sessions), id)? {
         return None;
     }
-    let due = crate::sessions::start::queue_start::plan(call, ctx, id)?;
-    crate::sessions::start::queue_start::start(call, ctx, due).1
+    let due = crate::sessions::start::queue::start::plan(call, ctx, id)?;
+    crate::sessions::start::queue::start::start(call, ctx, due).1
 }
 
 /// How a run ended: its result, the receipt its output landed with, and what could not be recorded.
@@ -227,7 +232,7 @@ pub fn end(
         .map(str::to_owned)
         .unwrap_or_else(crate::shared::state::now_iso);
     let mut result =
-        crate::agents::run_result::run_result(runs, &ctx.logs, &run, exit.as_ref(), &at);
+        crate::agents::reading::run_result::run_result(runs, &ctx.logs, &run, exit.as_ref(), &at);
     if let Some(k) = killed {
         result.insert("ok".into(), json!(false));
         result.insert("reason".into(), json!(k));
@@ -240,12 +245,12 @@ pub fn end(
         let ok = result["ok"] == true;
         r.insert("endedAt".into(), json!(at));
         let asid = &result["agentSessionId"];
-        if crate::shared::js_json::units(asid).is_some_and(|a| !a.is_empty()) {
+        if crate::shared::formats::js_json::units(asid).is_some_and(|a| !a.is_empty()) {
             r.insert("agentSessionId".into(), asid.clone());
         }
         if !ok {
-            let reason =
-                Some(&result["reason"]).filter(|v| crate::shared::js_json::units(v).is_some());
+            let reason = Some(&result["reason"])
+                .filter(|v| crate::shared::formats::js_json::units(v).is_some());
             r.insert(
                 "runFailure".into(),
                 reason.cloned().unwrap_or(json!("run failed")),
@@ -281,21 +286,26 @@ pub fn end(
         run["tmux"]["window"].as_str()?
     );
     let _ = crate::sessions::window::tmux::call(&ctx.socket, &["kill-window", "-t", &target]);
-    let _ = std::fs::remove_file(crate::agents::run_result::input_file(runs, &id));
+    let _ = std::fs::remove_file(crate::agents::reading::run_result::input_file(runs, &id));
     let ended_at = ended
         .get("endedAt")
         .and_then(Value::as_str)
         .unwrap_or(&at)
         .to_owned();
     let winner = exited(&ended).or(exit);
-    let mut last =
-        crate::agents::run_result::run_result(runs, &ctx.logs, &ended, winner.as_ref(), &ended_at);
+    let mut last = crate::agents::reading::run_result::run_result(
+        runs,
+        &ctx.logs,
+        &ended,
+        winner.as_ref(),
+        &ended_at,
+    );
     if let Some(failure) = ended.get("runFailure") {
         last.insert("ok".into(), json!(false));
         last.insert("reason".into(), failure.clone());
     }
     if run["agent"] == "claude" {
-        crate::agents::run_result::compact(runs, &id);
+        crate::agents::reading::run_result::compact(runs, &id);
     }
     Some(crate::sessions::run::land::finish(
         ctx, runs, &ended, last, opening, locked,

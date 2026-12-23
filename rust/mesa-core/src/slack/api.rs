@@ -52,7 +52,7 @@ pub(crate) fn call(method: &str, token: &str, args: &[(&str, &str)]) -> Result<V
     }
     let form: Vec<String> = args
         .iter()
-        .map(|(key, value)| format!("{key}={}", crate::shared::http::form_encode(value)))
+        .map(|(key, value)| format!("{key}={}", crate::shared::net::http::form_encode(value)))
         .collect();
     let bearer = format!("Bearer {token}");
     let headers = [
@@ -60,7 +60,7 @@ pub(crate) fn call(method: &str, token: &str, args: &[(&str, &str)]) -> Result<V
         ("content-type", "application/x-www-form-urlencoded"),
     ];
     let url = format!("https://slack.com/api/{method}");
-    let sent = crate::shared::http::request_within(
+    let sent = crate::shared::net::http::request_within(
         "POST",
         &url,
         &headers,

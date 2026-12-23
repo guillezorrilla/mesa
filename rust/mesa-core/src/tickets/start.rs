@@ -15,8 +15,8 @@ pub fn goal_condition(goal: &str) -> Option<&str> {
         return Some("");
     }
     let first = rest.chars().next()?;
-    crate::shared::schema::is_js_space(first)
-        .then(|| crate::shared::schema::js_trim(&rest[first.len_utf8()..]))
+    crate::shared::formats::schema::is_js_space(first)
+        .then(|| crate::shared::formats::schema::js_trim(&rest[first.len_utf8()..]))
 }
 
 /// An imported item as `mesa import list` shows it, what a goal names of it.
@@ -46,12 +46,12 @@ fn item_id(key: &str) -> String {
 
 /// `ticketBranch`.
 pub(crate) fn ticket_branch(key: &str, title: &str) -> Option<String> {
-    let own = crate::shared::slug::slugify(&branch_of(key));
+    let own = crate::shared::text::slug::slugify(&branch_of(key));
     let keyed = title
         .find(": ")
         .filter(|sep| *sep > 0 && item_id(&title[..*sep]) == item_id(key));
     let rest = keyed.map_or(title, |sep| &title[sep + 2..]);
-    let cut = crate::shared::slug::word_slug(&format!("{own} {rest}"), 50)?;
+    let cut = crate::shared::text::slug::word_slug(&format!("{own} {rest}"), 50)?;
     Some(if cut.len() > own.len() { cut } else { own })
 }
 
@@ -135,7 +135,7 @@ If you saved it and a fix is needed, offer to fix it in a new session, and stop.
 mesa open {project} --from {key} --as goal --branch {branch}-fix")
         }
         _ => {
-            let own = crate::shared::slug::slugify(&branch_of(key));
+            let own = crate::shared::text::slug::slugify(&branch_of(key));
             let branch = ticket_branch(key, t.title)?;
             format!("/goal Finish {key}: do what the ticket asks. It is done when your latest message shows, with the commands you ran and their output:
 - each acceptance criterion (the ticket's, or the ones it plainly implies) with the test or check that proves it; for a bug, a test that failed before the fix and passes after it;
@@ -149,7 +149,7 @@ Change only what the ticket needs and commit only those files; leave changes alr
 {brief}")
         }
     };
-    let trim = crate::shared::schema::js_trim;
+    let trim = crate::shared::formats::schema::js_trim;
     let rules = rules
         .filter(|r| !r.is_empty())
         .map(|r| goal_condition(trim(r)).unwrap_or(trim(r)));
@@ -192,7 +192,7 @@ pub fn item_goal(t: &Brief, source: &str, extra: Option<&str>) -> String {
     }
     lines.push(format!("- Latest snapshot: {}", t.snapshot));
     match extra {
-        Some(extra) if !crate::shared::schema::js_trim(extra).is_empty() => {
+        Some(extra) if !crate::shared::formats::schema::js_trim(extra).is_empty() => {
             format!("{}\n\n{extra}", lines.join("\n"))
         }
         _ => lines.join("\n"),

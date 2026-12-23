@@ -11,7 +11,7 @@ use super::{copy, ends};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context::person_only;
-use crate::shared::js_json::str_of;
+use crate::shared::formats::js_json::str_of;
 
 pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     person_only("Moving projects to another profile")?;
@@ -65,7 +65,7 @@ fn agreed(call: &Call, said: &str, question: &str) -> Result<(), Failure> {
         "profile move" => "look at what it does with --dry-run, then confirm with --yes",
         _ => "confirm with --yes",
     };
-    crate::decisions::guardrail_gate::agreed(call, said, question, needs, "nothing was changed")
+    crate::decisions::guardrail::gate::agreed(call, said, question, needs, "nothing was changed")
 }
 
 fn moved(call: &Call) -> Result<(Value, String), Failure> {

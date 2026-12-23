@@ -22,7 +22,7 @@ const LIMIT: usize = 300;
 /// `wholeNumber` in the CLI's input/flags.ts: `Ok` the number, `Err` for its usage error. The
 /// digits are read trimmed, as `Number` and `.trim()` read them.
 pub(crate) fn whole_number(value: &str) -> Result<u64, ()> {
-    let value = crate::shared::schema::js_trim(value);
+    let value = crate::shared::formats::schema::js_trim(value);
     let digits = !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
     value
         .parse::<u64>()
@@ -174,14 +174,14 @@ pub(crate) fn codex_listed(home: &str, now: i64) -> Option<Vec<Listed>> {
 /// listClaudeProcesses: `claude agents --json --all` (2 s); a run that fails, or output that is
 /// not a list ListingSchema takes, lists none. `None` when unsure.
 pub(crate) fn claude_listed() -> Option<Vec<Listed>> {
-    if !crate::shared::which::on_path("claude") {
+    if !crate::shared::programs::which::on_path("claude") {
         return Some(Vec::new());
     }
     let ran = crate::shared::process::run("claude", &["agents", "--json", "--all"], 2)?;
     if !ran.ok {
         return Some(Vec::new());
     }
-    match crate::shared::js_json::parse(&ran.stdout)? {
+    match crate::shared::formats::js_json::parse(&ran.stdout)? {
         Some(Value::Array(list)) => claude_listing(&list),
         _ => Some(Vec::new()),
     }
@@ -259,7 +259,7 @@ fn renamed(pid: Option<f64>, id: &str) -> Option<String> {
         .join("sessions");
     let text = std::fs::read_to_string(dir.join(format!("{}.json", pid? as i64))).ok()?;
     let state: Value = serde_json::from_str(&text).ok()?;
-    let name = crate::shared::schema::js_trim(state["name"].as_str()?);
+    let name = crate::shared::formats::schema::js_trim(state["name"].as_str()?);
     (state["nameSource"] == "user" && state["sessionId"] == id && !name.is_empty())
         .then(|| name.to_owned())
 }

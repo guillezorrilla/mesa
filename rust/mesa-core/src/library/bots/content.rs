@@ -70,7 +70,7 @@ fn colons(text: &str) -> usize {
 fn shows(value: &Value) -> bool {
     let plain = |text: &str| {
         let mut lines = text.split('\n');
-        lines.all(|line| crate::shared::untrusted::seen(line) == line)
+        lines.all(|line| crate::shared::text::untrusted::seen(line) == line)
     };
     match value {
         Value::String(text) => plain(text),
@@ -95,7 +95,7 @@ fn all(value: &Value, of: impl Fn(&Value) -> bool) -> bool {
 fn kinds(file: &Value) -> Option<&'static str> {
     let maybe = |value: &Value| value.is_null() || is_line(value);
     let purpose = file["purpose"].as_str().is_some_and(|text| {
-        text.len() <= PURPOSE_BYTES && !text.lines().any(crate::bots::note_text::is_heading)
+        text.len() <= PURPOSE_BYTES && !text.lines().any(crate::bots::note::text::is_heading)
     });
     let state = |item: &Value| {
         let known = crate::bots::goals::STATES;

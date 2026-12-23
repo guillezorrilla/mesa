@@ -4,9 +4,11 @@ use serde_json::{Map, Value, json};
 
 use crate::automations::rules;
 use crate::bots::bot_file::only;
-use crate::bots::create::{self, New};
+use crate::bots::goals::proactive;
 use crate::bots::proposals::kinds::{GOAL, KINDS, MILESTONE, fields_of, held, name_of};
-use crate::bots::{fields, goals, note, proactive, set, store};
+use crate::bots::record::create::{self, New};
+use crate::bots::record::{fields, set};
+use crate::bots::{goals, note, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -96,7 +98,8 @@ fn milestones(bot: &Value, words: &[&str]) -> Result<Value, Failure> {
     let [of, definition] = words else {
         return Err(Failure::usage(wanted));
     };
-    let given = crate::shared::yaml::caught(definition).map_err(|_| Failure::usage(wanted))?;
+    let given =
+        crate::shared::formats::yaml::caught(definition).map_err(|_| Failure::usage(wanted))?;
     let given = given
         .as_array()
         .filter(|m| (1..=MILESTONES).contains(&m.len()));
@@ -193,7 +196,10 @@ fn new_bot(call: &Call, words: &[&str]) -> Result<Value, Failure> {
     let mut to = Map::from_iter([("name".to_owned(), made["name"].clone())]);
     for (key, value) in [("goal", new.goal), ("purpose", new.purpose)] {
         if let Some(value) = value {
-            to.insert(key.into(), json!(crate::shared::schema::js_trim(value)));
+            to.insert(
+                key.into(),
+                json!(crate::shared::formats::schema::js_trim(value)),
+            );
         }
     }
     for (key, _) in &new.fields {

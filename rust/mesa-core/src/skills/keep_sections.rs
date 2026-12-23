@@ -10,7 +10,8 @@ pub const KEEP_MARKER: &str = "<!-- keep -->";
 fn markers(text: &str) -> Vec<usize> {
     text.match_indices("<!--")
         .filter(|(at, _)| {
-            let rest = text[at + 4..].trim_start_matches(crate::shared::schema::is_js_space);
+            let rest =
+                text[at + 4..].trim_start_matches(crate::shared::formats::schema::is_js_space);
             let rest = rest.strip_prefix('/').unwrap_or(rest);
             rest.strip_prefix("keep").is_some_and(|after| {
                 !after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
@@ -52,7 +53,7 @@ pub fn keep_sections(generated: &str, previous: &str, path: &str) -> Result<Stri
             "agent output contains a keep marker",
         ));
     }
-    let mut parts = vec![crate::shared::schema::js_trim(generated)];
+    let mut parts = vec![crate::shared::formats::schema::js_trim(generated)];
     parts.extend(blocks);
     Ok(format!("{}\n", parts.join("\n\n")))
 }
@@ -68,7 +69,7 @@ pub fn restore_kept(generated: &str, previous: &str, path: &str) -> Result<Strin
         }
     }
     let dropped = kept.iter().filter(|b| !text.contains(**b)).copied();
-    let parts: Vec<&str> = std::iter::once(crate::shared::schema::js_trim(&text))
+    let parts: Vec<&str> = std::iter::once(crate::shared::formats::schema::js_trim(&text))
         .chain(dropped)
         .collect();
     Ok(format!("{}\n", parts.join("\n\n")))

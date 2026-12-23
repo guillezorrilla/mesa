@@ -10,11 +10,12 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, fail_held, say_data, usage_error};
 use crate::git::recipes::data_fence;
-use crate::logs::cloud_agent::{mask_entry, mask_text};
-use crate::logs::cloud_query::{self as q, Query};
-use crate::logs::error_groups::folded_message;
-use crate::shared::js_json::{held_lossy, held_text, text_of};
-use crate::shared::schema::js_trim;
+use crate::logs::cloud::agent::{mask_entry, mask_text};
+use crate::logs::cloud::query as q;
+use crate::logs::cloud::query::Query;
+use crate::logs::errors::groups::folded_message;
+use crate::shared::formats::js_json::{held_lossy, held_text, text_of};
+use crate::shared::formats::schema::js_trim;
 use crate::vault::map::clip;
 
 const SKILL: &str = "cloud-logs";
@@ -70,7 +71,7 @@ fn answer_query(answer: &str) -> Option<String> {
     (!query.is_empty()).then(|| query.to_owned())
 }
 
-/// `logs query` past its checks (logs/gcp.rs): the entries read, then `queryFromWords`.
+/// `logs query` past its checks (logs/cloud/gcp.rs): the entries read, then `queryFromWords`.
 pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Option<ExitCode> {
     let json = call.json;
     let read = match q::cloud_logs(gcp, query, crate::shared::state::now_ms()) {
@@ -79,7 +80,7 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
     };
     let mut fields: Vec<String> = Vec::new();
     for e in &read.entries {
-        let keys = crate::shared::js_json::object_order(
+        let keys = crate::shared::formats::js_json::object_order(
             e["fields"].as_object().cloned().unwrap_or_default(),
         );
         for k in keys.keys() {
@@ -124,7 +125,7 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
     let output = text_of(&done["output"]).unwrap_or_default();
     let found = answer_query(&output);
     let problem = match &found {
-        Some(query) => crate::logs::gcp_config::filter_problem(query),
+        Some(query) => crate::logs::cloud::config::filter_problem(query),
         None => Some("is missing"),
     };
     match found {
@@ -177,14 +178,14 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         Ok(filters) => filters,
         Err(e) => return Some(q::fail(call, e)),
     };
-    let caller = match crate::logs::cloud_agent::caller_read(call) {
+    let caller = match crate::logs::cloud::agent::caller_read(call) {
         Ok(caller) => caller,
         Err(failure) => return Some(failure.answer(call.json)),
     };
     let allow = call.values.given("allow-prod") && !caller.in_window;
-    let prod = crate::logs::cloud_agent::reads_prod(&gcp, env.as_deref());
+    let prod = crate::logs::cloud::agent::reads_prod(&gcp, env.as_deref());
     if let Err(code) =
-        crate::logs::cloud_agent::prod_gate_allowing(call, &config, &filters, prod, allow)
+        crate::logs::cloud::agent::prod_gate_allowing(call, &config, &filters, prod, allow)
     {
         return Some(code);
     }
@@ -347,7 +348,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         .collect();
     let id = conversation.map_or_else(|| session.clone(), str::to_owned);
     let kept = keep_turn(Path::new(&asks_file), &id, turn)?;
-    let shown: Vec<Value> = if crate::logs::cloud_agent::masks(&caller, &config) {
+    let shown: Vec<Value> = if crate::logs::cloud::agent::masks(&caller, &config) {
         read.entries.iter().map(mask_entry).collect()
     } else {
         read.entries
@@ -452,7 +453,7 @@ fn run_queries(file: &str) -> Vec<Value> {
     };
     text.split('\n')
         .filter(|l| !l.is_empty())
-        .filter_map(|l| crate::shared::js_json::parse(l).flatten())
+        .filter_map(|l| crate::shared::formats::js_json::parse(l).flatten())
         .collect()
 }
 
@@ -488,11 +489,14 @@ fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
         let mut next = vec![json!({"id": id, "turns": turns})];
         next.extend(kept.into_iter().filter(|a| a["id"] != id));
         next.truncate(KEPT);
-        let valid = crate::shared::schema::parse(
+        let valid = crate::shared::formats::schema::parse(
             &crate::logs::asks::asks_schema(),
             Some(&Value::Array(next)),
         )??;
-        let text = format!("{}\n", crate::shared::js_json::stringify(&valid, "  "));
+        let text = format!(
+            "{}\n",
+            crate::shared::formats::js_json::stringify(&valid, "  ")
+        );
         let old = std::fs::read_to_string(file).ok();
         if old.as_deref() != Some(text.as_str()) {
             let mode = match &old {
@@ -512,7 +516,7 @@ fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
 /// range-read.ts `readRange`: the range's error groups (masked with `mask`), counts and deploys; one
 /// that fails is a note, never the Ask's error.
 fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Value> {
-    let failed = |e: crate::logs::gcloud::Error| json!({"failed": e.1});
+    let failed = |e: crate::logs::cloud::gcloud::Error| json!({"failed": e.1});
     let errors = match crate::logs::errors::cloud_errors(gcp, query, crate::shared::state::now_ms())
     {
         Ok(found) => {
@@ -525,7 +529,7 @@ fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Val
         }
         Err(e) => failed(e),
     };
-    let volume = crate::logs::volume::volume(gcp, query).unwrap_or_else(failed);
+    let volume = crate::logs::counts::volume::volume(gcp, query).unwrap_or_else(failed);
     let deploy_query = Query {
         env: query.env.clone(),
         projects: query.projects.clone(),
@@ -663,7 +667,7 @@ fn range_summary(facts: &Value, max_bytes: f64) -> String {
                 let counts = s["severities"]
                     .as_object()
                     .cloned()
-                    .map(crate::shared::js_json::object_order)
+                    .map(crate::shared::formats::js_json::object_order)
                     .unwrap_or_default();
                 let counts = counts.iter().map(|(k, v)| (k.clone(), num(v))).collect();
                 lines.push(format!(
@@ -751,7 +755,7 @@ fn group_samples(groups: &[Value]) -> Vec<String> {
                 break;
             }
             let line = json!({"group": group, "time": s["time"], "service": s["service"], "message": folded_message(message, SAMPLE_HEAD)});
-            out.push(crate::shared::js_json::compact(&line));
+            out.push(crate::shared::formats::js_json::compact(&line));
         }
     }
     out
@@ -776,7 +780,7 @@ fn ask_input(
     let (samples, sample_bytes) = fitting(all_samples, left * (1.0 / 3.0));
     let lines: Vec<String> = entries
         .iter()
-        .map(|e| crate::shared::js_json::compact(&model_entry(e)))
+        .map(|e| crate::shared::formats::js_json::compact(&model_entry(e)))
         .collect();
     let (page, _) = fitting(lines, left - sample_bytes as f64);
     let turns = &earlier[earlier.len().saturating_sub(TURNS_KEPT)..];
@@ -787,8 +791,8 @@ fn ask_input(
             .map(|t| {
                 format!(
                     "Q: {}\nA: {}",
-                    crate::shared::js_json::lossy(&t["question"]).unwrap_or_default(),
-                    crate::shared::js_json::lossy(&t["answer"]).unwrap_or_default()
+                    crate::shared::formats::js_json::lossy(&t["question"]).unwrap_or_default(),
+                    crate::shared::formats::js_json::lossy(&t["answer"]).unwrap_or_default()
                 )
             })
             .collect();
@@ -843,14 +847,15 @@ mod tests {
         let (mut ok, mut bad) = (0, Vec::new());
         for line in std::fs::read_to_string(path).unwrap().lines() {
             let (output, node): (String, String) = serde_json::from_str(line).unwrap();
-            let output = text_of(&crate::shared::js_json::parse_js(&output).unwrap()).unwrap();
+            let output =
+                text_of(&crate::shared::formats::js_json::parse_js(&output).unwrap()).unwrap();
             let answer = js_trim(&output).to_owned();
             let query = answer_query(&output);
             let problem = match &query {
-                Some(q) => crate::logs::gcp_config::filter_problem(q),
+                Some(q) => crate::logs::cloud::config::filter_problem(q),
                 None => Some("is missing"),
             };
-            let got = crate::shared::js_json::compact(&json!({
+            let got = crate::shared::formats::js_json::compact(&json!({
                 "answer": held_text(&answer),
                 "cited": cited(&answer),
                 "query": query.as_deref().map(held_text),

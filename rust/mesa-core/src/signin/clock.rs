@@ -73,7 +73,7 @@ pub fn of_header(text: &str) -> Option<i64> {
         return None;
     };
     let month = MONTHS.iter().position(|m| *m == month)? + 1;
-    crate::shared::schema::iso_ms(&format!("{year}-{month:02}-{day}T{time}.000Z"))
+    crate::shared::formats::schema::iso_ms(&format!("{year}-{month:02}-{day}T{time}.000Z"))
 }
 
 #[cfg(test)]

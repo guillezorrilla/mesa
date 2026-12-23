@@ -1,5 +1,5 @@
-//! `mesa library`: which part answers each command, and the plain ones: status, leave, and a company
-//! Skill switched on or off.
+//! `mesa library`: which part answers each command, and the plain ones: the link others join with, leave,
+//! and a company Skill switched on or off.
 
 use std::process::ExitCode;
 
@@ -8,12 +8,9 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::library::company;
-use crate::library::draft::Drafts;
-use crate::library::draft_command::row;
-use crate::library::host::Host;
-use crate::library::host_merges::{Stands, approval};
 use crate::library::place::{Place, State};
-use crate::library::take::take;
+use crate::library::status::{now, waiting};
+use crate::library::versions::take::take;
 use crate::library::way::Way;
 use crate::profile::context::person_only;
 
@@ -87,7 +84,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         "library join" => {
             person_only("Joining a company library")?;
-            crate::library::join::join(call, call.arg("invitation"))?
+            crate::library::setup::join::join(call, call.arg("invitation"))?
         }
         "library leave" => {
             person_only("Leaving a company library")?;
@@ -106,17 +103,17 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             person_only("Switching a company Skill")?;
             switch(call)?
         }
-        "library people" => crate::library::staff::answer(call)?,
+        "library people" => crate::library::people::staff::answer(call)?,
         "library invite" | "library role" | "library confirm" | "library remove"
         | "library owner" | "library accept-key" => {
             person_only("Changing a company library's people")?;
-            crate::library::staff::answer(call)?
+            crate::library::people::staff::answer(call)?
         }
-        "library change" => crate::library::draft_command::change(call)?,
-        "library diff" => crate::library::draft_command::diff(call)?,
+        "library change" => crate::library::proposals::draft_command::change(call)?,
+        "library diff" => crate::library::proposals::draft_command::diff(call)?,
         "library drop" => {
             person_only("Giving up your copy of a company Skill")?;
-            crate::library::draft_command::drop(call)?
+            crate::library::proposals::draft_command::drop(call)?
         }
         "library bots"
         | "library bot"
@@ -128,46 +125,46 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "library propose-note" => crate::library::notes::propose::propose(call)?,
         "library propose" => {
             person_only("Proposing a change to a company library")?;
-            crate::library::propose::propose(call)?
+            crate::library::proposals::propose::propose(call)?
         }
-        "library proposals" => crate::library::approve::proposals(call)?,
-        "library proposal" => crate::library::approve::proposal(call)?,
+        "library proposals" => crate::library::proposals::approve::proposals(call)?,
+        "library proposal" => crate::library::proposals::approve::proposal(call)?,
         "library approve" => {
             person_only("Approving a change to a company library")?;
-            crate::library::approve::approve(call)?
+            crate::library::proposals::approve::approve(call)?
         }
         "library send-back" => {
             person_only("Sending a proposal back")?;
-            crate::library::approve::send_back(call)?
+            crate::library::proposals::approve::send_back(call)?
         }
-        "library history" => crate::library::history::history(call)?,
+        "library history" => crate::library::versions::history::history(call)?,
         "library take-back" => {
             person_only("Taking a company Skill back")?;
-            crate::library::take_back::take_back(call)?
+            crate::library::proposals::take_back::take_back(call)?
         }
         "library start" => {
             person_only("Starting a company library")?;
             company::may_start()?;
-            crate::library::start::start(call)?
+            crate::library::setup::start::start(call)?
         }
-        "library look" => crate::library::adopt::look(call)?,
+        "library look" => crate::library::setup::adopt::look(call)?,
         "library adopt" => {
             person_only("Making a repository your company's library")?;
             company::may_start()?;
-            crate::library::adopt::adopt(call)?
+            crate::library::setup::adopt::adopt(call)?
         }
         "library move" => {
             person_only("Moving a company library")?;
-            crate::library::relocate::relocate(call)?
+            crate::library::setup::relocate::relocate(call)?
         }
-        "library access" | "library find-people" => crate::library::access::answer(call)?,
+        "library access" | "library find-people" => crate::library::people::access::answer(call)?,
         "library give-access" | "library end-access" => {
             person_only("Changing who may open a company library")?;
-            crate::library::access::answer(call)?
+            crate::library::people::access::answer(call)?
         }
         "library key" => {
             person_only("A key for a company library")?;
-            crate::library::key_command::own(call)?
+            crate::library::signing::command::own(call)?
         }
         // The app asks every few minutes in every profile, so none joined is an answer.
         "library take" => {
@@ -175,104 +172,13 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             // From another library than the company's nothing new is taken.
             if waiting(call)?.is_none() && company::in_use(&Place::here(call))?.is_some() {
                 let state = take(call)?;
-                crate::library::proposal_news::look(call, &state);
+                crate::library::proposals::news::look(call, &state);
             }
             now(call)?
         }
         _ => now(call)?,
     };
     Ok(say_data(call.json, &data, &text))
-}
-
-fn waiting(call: &Call) -> Result<Option<String>, Failure> {
-    let profile = crate::profile::context::current(call);
-    company::waiting(&Place::here(call), &profile)
-}
-
-/// The library this profile uses as it is now, or that it uses none.
-fn now(call: &Call) -> Result<(Value, String), Failure> {
-    let decided = company::decides(&crate::profile::context::current(call))?;
-    let (mut data, mut text) = match company::in_use(&Place::here(call))? {
-        Some(state) => shown(call, &state)?,
-        None => {
-            let text = match decided {
-                Some("off") => "company libraries are turned off by your company",
-                _ => "this profile has not joined a company library",
-            };
-            let asked = crate::library::adopt::waiting(call);
-            let mut data = json!({"joined": false});
-            if let Some(asked) = asked {
-                data["asked"] = json!(asked);
-            }
-            (data, text.to_owned())
-        }
-    };
-    if let Some(decided) = decided {
-        data["company"] = json!(decided);
-    }
-    if let Some(why) = waiting(call)? {
-        text = format!("{text}\n! not in your company's library yet: {why}");
-        data["waiting"] = json!(why);
-    }
-    Ok((data, text))
-}
-
-fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
-    let place = Place::here(call);
-    let drafts = Drafts::of(&place, state).all();
-    let repo = crate::library::take::copy(&place)?;
-    let drafts = drafts.iter().map(|d| row(&repo, &place, state, d));
-    let drafts = drafts.collect::<Result<Vec<Value>, Failure>>()?;
-    let skills: Vec<Value> = Place::here(call)
-        .shared()
-        .into_iter()
-        .map(|name| json!({"on": !state.off.contains(&name), "name": name}))
-        .collect();
-    let mut data = json!(state);
-    data["joined"] = json!(true);
-    data["skills"] = json!(skills);
-    data["drafts"] = json!(drafts);
-    data["host"] = json!(Host::of(&state.url).name());
-    data["approvalRule"] = json!(crate::library::start::approval_rule(Host::of(&state.url)));
-    let at = crate::library::host::place(&state.url).ok();
-    data["repository"] = json!(at.as_ref().map(|at| at.repository()));
-    data["rulesPage"] = json!(at.map(|at| at.rules_page()));
-    let v = &state.version;
-    let mut lines = vec![format!("{}: version {}, {}", state.name, v.number, v.title)];
-    lines.extend(skills.iter().map(|s| {
-        let on = if s["on"] == true { "on" } else { "off" };
-        format!("  {} {on}", s["name"].as_str().unwrap_or_default())
-    }));
-    lines.extend(drafts.iter().map(|d| {
-        let used = if d["used"] == true {
-            "in use"
-        } else {
-            "not in use"
-        };
-        let stands = serde_json::from_value::<Stands>(d["stands"].clone()).ok();
-        let sent = stands.zip(d["url"].as_str());
-        let sent = sent.map(|(stands, url)| format!("; {url} {}", stands.words()));
-        format!(
-            "  your copy of {}, {used}{}",
-            d["name"].as_str().unwrap_or_default(),
-            sent.unwrap_or_default()
-        )
-    }));
-    if state.way == Way::PullRequests {
-        let url = v.url.iter().map(|url| format!(", {url}"));
-        let by = approval(Host::of(&state.url), v.approver.as_deref());
-        lines.insert(1, format!("  {by}{}", url.collect::<String>()));
-    }
-    if state.started && state.asks_approval == Some(false) {
-        lines.push(format!(
-            "! {}",
-            crate::library::start::no_approval(Host::of(&state.url))
-        ));
-    }
-    let refused = state.refused.iter();
-    lines.extend(refused.map(|r| format!("! refused {}", r.words())));
-    lines.extend(state.problem.iter().map(|p| format!("! not reached: {p}")));
-    Ok((data, lines.join("\n")))
 }
 
 /// `mesa library skill <name> --enabled true|false`, for this Mac's profile alone.

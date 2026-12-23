@@ -11,9 +11,10 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, fail_with, say_data, usage_error};
 use crate::git::recipes::data_fence;
-use crate::logs::cloud_agent::mask_text;
-use crate::logs::cloud_query::{self as q, Query};
-use crate::shared::schema::{Enum, Matches, Nullable, S, Strip, list, num, text};
+use crate::logs::cloud::agent::mask_text;
+use crate::logs::cloud::query as q;
+use crate::logs::cloud::query::Query;
+use crate::shared::formats::schema::{Enum, Matches, Nullable, S, Strip, list, num, text};
 use crate::vault::map::clip;
 
 /// What a session from Cloud Logs may run to check its fix once it is deployed (`VERIFY`).
@@ -27,7 +28,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if conversation.is_none() {
         // A terminal on stdin pipes nothing; what JSON.parse throws on is the same usage error.
         let input = crate::cli::piped::read_stdin().unwrap_or_default();
-        match crate::shared::js_json::parse(&String::from_utf8_lossy(&input)) {
+        match crate::shared::formats::js_json::parse(&String::from_utf8_lossy(&input)) {
             Some(Some(read)) => group = read,
             _ => {
                 let message = "pipe an error group as JSON on stdin, or pass --conversation";
@@ -39,7 +40,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
-    let masks = crate::shared::js_json::truthy(&config["logs"]["mask"]);
+    let masks = crate::shared::formats::js_json::truthy(&config["logs"]["mask"]);
     let goal = match (conversation, group) {
         (Some(id), _) => {
             let asks = crate::logs::asks::read_asks(Path::new(&crate::profile::context::path_of(
@@ -62,7 +63,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         (None, group) => {
             // parseWith's words for a group that does not read are the original's.
-            let Some(Some(group)) = crate::shared::schema::parse(&fix_group(), Some(&group)) else {
+            let Some(Some(group)) =
+                crate::shared::formats::schema::parse(&fix_group(), Some(&group))
+            else {
                 return Some(group_refusal(json, &group));
             };
             // FixGroupSchema keeps project a string.
@@ -83,14 +86,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(filters) => filters,
                 Err(e) => return Some(q::fail(call, e)),
             };
-            let caller = match crate::logs::cloud_agent::caller_read(call) {
+            let caller = match crate::logs::cloud::agent::caller_read(call) {
                 Ok(caller) => caller,
                 Err(failure) => return Some(failure.answer(call.json)),
             };
             let allow = call.values.given("allow-prod") && !caller.in_window;
-            let prod = crate::logs::cloud_agent::reads_prod(&gcp, env.as_deref());
+            let prod = crate::logs::cloud::agent::reads_prod(&gcp, env.as_deref());
             if let Err(code) =
-                crate::logs::cloud_agent::prod_gate_allowing(call, &config, &filters, prod, allow)
+                crate::logs::cloud::agent::prod_gate_allowing(call, &config, &filters, prod, allow)
             {
                 return Some(code);
             }
@@ -101,7 +104,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let general = target == "general";
     let project = (!general).then_some(target);
     // lifecycle.ts `open` with `guardrail: { yes }`: the goal passes it first; no one is asked.
-    let (check, gate) = crate::decisions::guardrail_gate::pass(
+    let (check, gate) = crate::decisions::guardrail::gate::pass(
         call,
         "open",
         project.unwrap_or_default(),
@@ -139,8 +142,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         share: None,
     };
     let how = match gate {
-        crate::decisions::guardrail_gate::Gate::Through(how) => how,
-        crate::decisions::guardrail_gate::Gate::Blocked(message) => {
+        crate::decisions::guardrail::gate::Gate::Through(how) => how,
+        crate::decisions::guardrail::gate::Gate::Blocked(message) => {
             crate::sessions::start::open::blocked_receipt(call, &open, &check.decision, &message);
             return Some(fail_with(
                 json,
@@ -183,7 +186,7 @@ fn group_refusal(json: bool, group: &Value) -> ExitCode {
     let expected = |what: &str, v: Option<&Value>| {
         format!(
             "Invalid input: expected {what}, received {}",
-            crate::shared::schema::type_of(v)
+            crate::shared::formats::schema::type_of(v)
         )
     };
     let mut issues: Vec<(String, String)> = Vec::new();
@@ -201,7 +204,7 @@ fn group_refusal(json: bool, group: &Value) -> ExitCode {
             text(
                 "project",
                 Some((
-                    crate::logs::gcp_config::gcp_project,
+                    crate::logs::cloud::config::gcp_project,
                     "must be a GCP project id",
                 )),
             );
@@ -275,7 +278,7 @@ fn fix_group() -> S {
         })
     };
     Strip(vec![
-        ("project", Matches(crate::logs::gcp_config::gcp_project)),
+        ("project", Matches(crate::logs::cloud::config::gcp_project)),
         ("id", name()),
         ("message", text()),
         ("sample", text()),
@@ -333,7 +336,7 @@ fn error_fix_goal(group: &Value, masks: bool) -> String {
         "Its message:".into(),
         data_fence("log", &masked(s("message"), masks)),
         "One occurrence, its stack folded to its exceptions, causes and own frames:".into(),
-        data_fence("log", &masked(&crate::logs::error_groups::folded_message(sample, 2000), masks)),
+        data_fence("log", &masked(&crate::logs::errors::groups::folded_message(sample, 2000), masks)),
         String::new(),
         VERIFY.into(),
         format!("Read more with: mesa logs {query}"),
@@ -352,7 +355,7 @@ const ENTRY: usize = 500;
 /// the entries it cited, each fenced as data, masked and bounded; then how to verify a fix.
 fn ask_session_goal(turns: &[Value], masks: bool) -> String {
     // shortcut: an answer's lone surrogate reads as U+FFFD, as Node writes the goal to a file; a --json goal would escape it.
-    let s = |v: &Value| crate::shared::js_json::lossy(v).unwrap_or_default();
+    let s = |v: &Value| crate::shared::formats::js_json::lossy(v).unwrap_or_default();
     let said: Vec<String> = turns
         .iter()
         .map(|t| {
@@ -423,7 +426,7 @@ fn ask_session_goal(turns: &[Value], masks: bool) -> String {
         format!("The entries it cited ({} of {}), stacks folded, one JSON object a line:", cited.len().min(ENTRIES), cited.len()),
         data_fence(
             "jsonl",
-            &or_none(cited.iter().take(ENTRIES).map(|(_, e)| clip(&masked(&crate::shared::js_json::compact(e), masks), ENTRY)).collect()),
+            &or_none(cited.iter().take(ENTRIES).map(|(_, e)| clip(&masked(&crate::shared::formats::js_json::compact(e), masks), ENTRY)).collect()),
         ),
         String::new(),
         VERIFY.into(),

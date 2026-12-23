@@ -18,7 +18,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(crate::usage::statusline::answer(call, &text));
     }
     // JSON.parse('') and whitespace alone throw, as does what serde_json cannot hold.
-    let parsed = crate::shared::js_json::parse(&text).flatten();
+    let parsed = crate::shared::formats::js_json::parse(&text).flatten();
     // The rest is `decisions evaluate`, the only other command that comes here.
     match (call.name == "decide", parsed) {
         (true, None) => Some(usage_error(

@@ -2,7 +2,9 @@
 
 use std::process::ExitCode;
 
-use crate::bots::advisor::{answer, ask, correct, log, verdict};
+use crate::bots::advisor::log;
+use crate::bots::advisor::questions::{answer, ask, correct};
+use crate::bots::advisor::review::verdict;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 

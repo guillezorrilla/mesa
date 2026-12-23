@@ -108,7 +108,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         Ok(d) => d,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let n = crate::shared::js_json::number(number);
+    let n = crate::shared::formats::js_json::number(number);
     let mut inputs = Map::new();
     inputs.insert("project".into(), json!(project));
     inputs.insert("number".into(), json!(n));
@@ -118,7 +118,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
             "line".into(),
             input
                 .line
-                .map(crate::shared::js_json::number)
+                .map(crate::shared::formats::js_json::number)
                 .map_or(Value::Null, |l| json!(l)),
         );
     }
@@ -128,7 +128,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
     if let Some(score) = score {
         inputs.insert("score".into(), json!(score as i64));
     }
-    let n_text = crate::shared::js_json::number_text(number);
+    let n_text = crate::shared::formats::js_json::number_text(number);
     let action = crate::receipts::write::Action {
         kind_type: "action",
         kind: "connection",
@@ -153,7 +153,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
 /// service.ts `draft`'s checks on the draft itself, before any provider call.
 fn check(input: &DraftInput, score: Option<f64>) -> Result<(), Failure> {
     let usage = |m: &str| Err(Failure::new("usage", m));
-    if crate::shared::schema::js_trim(input.text).is_empty() {
+    if crate::shared::formats::schema::js_trim(input.text).is_empty() {
         return usage("a draft needs --text");
     }
     if score.is_some_and(|s| !(1.0..=10.0).contains(&s)) {
@@ -283,7 +283,7 @@ fn draft_github(repo: &str, number: f64, input: &DraftInput) -> Result<Value, Re
         return summary(&review);
     }
     let body = text(&review, "body")?;
-    if crate::shared::schema::js_trim(body).is_empty() {
+    if crate::shared::formats::schema::js_trim(body).is_empty() {
         let why = "GitHub cannot add a summary to a pending review that has none; write it when you submit on GitHub";
         return Err(("failed", Some(why.into())));
     }
@@ -305,7 +305,7 @@ pub(crate) fn create_comment(
     input: &DraftInput,
     pending: bool,
 ) -> Result<Value, ReadFailure> {
-    let n = crate::shared::js_json::number_text(number);
+    let n = crate::shared::formats::js_json::number_text(number);
     let mut args = vec![
         "bitbucket".to_owned(),
         "pull-requests".into(),
@@ -325,7 +325,7 @@ pub(crate) fn create_comment(
         if let Some(line) = input.line {
             args.push(format!(
                 "--line={}",
-                crate::shared::js_json::number_text(line)
+                crate::shared::formats::js_json::number_text(line)
             ));
         }
     }
@@ -351,13 +351,13 @@ pub fn discard(call: &Call) -> Option<ExitCode> {
     if let Err(failure) = unwrap(at.cli(), read) {
         return Some(failure.answer(json));
     }
-    let n = crate::shared::js_json::number_text(number);
+    let n = crate::shared::formats::js_json::number_text(number);
     let action = crate::receipts::write::Action {
         kind_type: "action",
         kind: "connection",
         summary: format!("Discarded a pending comment on {project} #{n}"),
         project: Some(project.to_owned()),
-        inputs: json!({"project": project, "number": crate::shared::js_json::number(number), "id": id}),
+        inputs: json!({"project": project, "number": crate::shared::formats::js_json::number(number), "id": id}),
         outputs: json!({"provider": at.provider, "id": id}),
         ..Default::default()
     };
@@ -385,7 +385,7 @@ fn discard_github(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> 
         (None, _) => false,
     };
     if !mine {
-        let n = crate::shared::js_json::number_text(number);
+        let n = crate::shared::formats::js_json::number_text(number);
         return Err((
             "failed",
             Some(format!("{id} is not a pending draft of yours on #{n}")),
@@ -419,7 +419,7 @@ fn discard_github(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> 
 
 /// `discardBitbucket`: the comment deleted once it reads still pending; a posted one stays.
 fn discard_bitbucket(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> {
-    let n = crate::shared::js_json::number_text(number);
+    let n = crate::shared::formats::js_json::number_text(number);
     let (comment, repo_flag) = (format!("--comment={id}"), format!("--repo={repo}"));
     let found = twg(&[
         "bitbucket",
@@ -440,7 +440,7 @@ fn discard_bitbucket(repo: &str, number: f64, id: &str) -> Result<(), ReadFailur
 
 /// bitbucket-drafts.ts `deleteComment`: the comment deleted.
 pub(crate) fn delete_comment(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> {
-    let n = crate::shared::js_json::number_text(number);
+    let n = crate::shared::formats::js_json::number_text(number);
     let (pr, comment, repo_flag) = (
         format!("--pull-request={n}"),
         format!("--comment={id}"),

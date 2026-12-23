@@ -199,7 +199,7 @@ impl Part {
                     })?));
                 }
                 let link = given["library.invitation"].as_str().unwrap_or_default();
-                crate::library::invitation::Invitation::read(link).map_err(|_| {
+                crate::library::setup::invitation::Invitation::read(link).map_err(|_| {
                     wrong(
                         self,
                         "library.invitation",

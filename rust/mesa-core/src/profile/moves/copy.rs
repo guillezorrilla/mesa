@@ -4,14 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use super::files;
 use super::item::{Item, Shelf};
 use super::journal::{Journal, Kept, State};
-use super::lists::{self, Entry, List};
 use super::plan::{Plan, Step};
+use super::shelves::files;
+use super::shelves::lists::{self, Entry, List};
 use super::side::Side;
 use crate::audit::event::{self, Event};
-use crate::audit::moved::{self, Moved};
+use crate::audit::records::moved::{self, Moved};
 use crate::cli::output::Failure;
 
 /// What is on the shelves of one side, each list read once.

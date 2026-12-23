@@ -134,13 +134,14 @@ impl Listening {
 }
 
 fn send(mut stream: &UnixStream, message: &Value) {
-    let _ = stream.write_all(format!("{}\n", crate::shared::js_json::compact(message)).as_bytes());
+    let _ = stream
+        .write_all(format!("{}\n", crate::shared::formats::js_json::compact(message)).as_bytes());
 }
 
 /// command-socket.ts `parse`: a line's JSON object, or an empty one; `None` when JSON.parse
 /// could read it apart.
 fn parse(text: &str) -> Option<Map<String, Value>> {
-    Some(match crate::shared::js_json::parse(text)? {
+    Some(match crate::shared::formats::js_json::parse(text)? {
         Some(Value::Object(map)) => map,
         Some(Value::Array(items)) => items
             .into_iter()
@@ -241,7 +242,7 @@ fn answer(stream: &UnixStream, identity: &(String, String), running: &Mutex<Hash
             reply
         }
     };
-    let line = crate::shared::js_json::compact(&reply);
+    let line = crate::shared::formats::js_json::compact(&reply);
     if line.len() < MAX_MESSAGE_BYTES {
         send(stream, &reply);
     } else {
@@ -276,8 +277,9 @@ fn forwarded(v: &Map<String, Value>) -> Option<(String, String, Vec<String>, Cal
             .collect::<Option<_>>()?,
         _ => return None,
     };
-    let started_at =
-        crate::shared::js_json::number_value(v.get("startedAt").filter(|n| n.is_number())?);
+    let started_at = crate::shared::formats::js_json::number_value(
+        v.get("startedAt").filter(|n| n.is_number())?,
+    );
     Some((
         text("version")?,
         text("build")?,

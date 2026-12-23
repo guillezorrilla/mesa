@@ -113,12 +113,15 @@ fn scripts_of(pending: &[(&str, Vec<String>, String)]) -> Map<String, Value> {
 
 /// script-hint.ts `oneStringHint`: why an argv whose program is a whole command line fails.
 pub fn one_string_hint(argv: &[&str]) -> Option<String> {
-    let program = crate::shared::schema::js_trim(argv.first()?);
-    if !program.chars().any(crate::shared::schema::is_js_space) {
+    let program = crate::shared::formats::schema::js_trim(argv.first()?);
+    if !program
+        .chars()
+        .any(crate::shared::formats::schema::is_js_space)
+    {
         return None;
     }
     let mut split: Vec<&str> = program
-        .split(crate::shared::schema::is_js_space)
+        .split(crate::shared::formats::schema::is_js_space)
         .filter(|w| !w.is_empty())
         .collect();
     split.extend(&argv[1..]);
@@ -226,7 +229,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let question = format!(
             "{name}'s mesa.yaml runs {described} on this machine, a setup or teardown without a shell. Approve?"
         );
-        if !crate::decisions::guardrail_gate::confirm(&question) {
+        if !crate::decisions::guardrail::gate::confirm(&question) {
             return Some(usage_error(json, "nothing was approved"));
         }
         expected = waiting.into_iter().map(|p| p.2).collect();

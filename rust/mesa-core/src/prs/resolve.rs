@@ -34,13 +34,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(failure) => return Some(failure.answer(json)),
     };
     let word = if resolved { "Resolved" } else { "Reopened" };
-    let n = crate::shared::js_json::number_text(number);
+    let n = crate::shared::formats::js_json::number_text(number);
     let action = crate::receipts::write::Action {
         kind_type: "action",
         kind: "connection",
         summary: format!("{word} a thread on {project} #{n}"),
         project: Some(project.to_owned()),
-        inputs: json!({"project": project, "number": crate::shared::js_json::number(number), "thread": thread, "resolved": resolved}),
+        inputs: json!({"project": project, "number": crate::shared::formats::js_json::number(number), "thread": thread, "resolved": resolved}),
         outputs: json!({"provider": "github"}),
         ..Default::default()
     };
@@ -63,9 +63,9 @@ fn resolve(
         &crate::profile::context::name(call)?,
         std::path::Path::new(&dir),
     )?;
-    if let Some(s) =
-        session.filter(|s| crate::shared::js_json::truthy(s.get("review").unwrap_or(&Value::Null)))
-    {
+    if let Some(s) = session.filter(|s| {
+        crate::shared::formats::js_json::truthy(s.get("review").unwrap_or(&Value::Null))
+    }) {
         let id = s.get("id").and_then(Value::as_str).unwrap_or_default();
         return Some(Err(Failure::new(
             "usage",
@@ -80,7 +80,10 @@ fn resolve(
         let message = format!("{project} is on Bitbucket; Mesa resolves threads on GitHub only");
         return Some(Err(Failure::new("usage", message)));
     }
-    let name = format!("{project} #{}", crate::shared::js_json::number_text(number));
+    let name = format!(
+        "{project} #{}",
+        crate::shared::formats::js_json::number_text(number)
+    );
     // The receipt names this PR, so a thread on any other is refused before a write.
     let on = gh_graphql(THREAD, &[("thread", thread)], &[]).and_then(|raw| {
         let node = raw

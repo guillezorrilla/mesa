@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::decisions::evaluate::{Done, evaluate};
-use crate::shared::js_json::compact;
-use crate::vault::mcp_server::tool_text;
+use crate::shared::formats::js_json::compact;
+use crate::vault::mcp::server::tool_text;
 
 const SERVER: &str = "mesa-decisions";
 const TOOL: &str = "decision_evaluate";
@@ -64,7 +64,7 @@ fn call_tool(call: &Call, session: &Map<String, Value>, args: &Value) -> Value {
 /// `mesa decisions mcp`.
 pub fn answer_call(call: &Call) -> Option<ExitCode> {
     if call.values.given("tools") {
-        return crate::vault::mcp_server::say_tools(call.json, &tools());
+        return crate::vault::mcp::server::say_tools(call.json, &tools());
     }
     let first = ready(call).unwrap_or_else(|| Err("session binding failed".into()));
     let said = match &first {
@@ -94,11 +94,11 @@ pub fn answer_call(call: &Call) -> Option<ExitCode> {
             None => tool_text(&format!("{SERVER} is inert: session binding failed"), true),
         }))
     };
-    let handlers = crate::vault::mcp_server::Handlers {
+    let handlers = crate::vault::mcp::server::Handlers {
         tools: &listed,
         call: &called,
     };
-    crate::vault::mcp_server::serve(SERVER, &handlers);
+    crate::vault::mcp::server::serve(SERVER, &handlers);
     Some(ExitCode::SUCCESS)
 }
 

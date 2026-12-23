@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::schema::*;
-use crate::shared::yaml_list;
+use crate::shared::formats::schema::*;
+use crate::shared::formats::yaml_list;
 
 const HEADER: &str = "What Mesa's advisors were asked and said: see mesa advisor log.";
 /// How many settled entries are kept, the newest.
@@ -85,7 +85,7 @@ pub(crate) fn said(
     given: &str,
     most: usize,
 ) -> Result<String, Failure> {
-    let given = crate::shared::schema::js_trim(given);
+    let given = crate::shared::formats::schema::js_trim(given);
     let chars = given.chars().count();
     if chars == 0 || chars > most {
         return Err(Failure::usage(format!(
