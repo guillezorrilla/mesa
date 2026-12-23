@@ -3,6 +3,7 @@
 
 pub(crate) mod access;
 pub(crate) mod bitbucket;
+mod bitbucket_approvals;
 pub(crate) mod merges;
 pub(crate) mod people;
 pub(crate) mod proposals;

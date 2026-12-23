@@ -152,14 +152,28 @@ fn nobody_is_named_when_it_is_not_known_who_pushed_what() {
     assert!(pushed_by(Value::Null).is_empty());
     // Nor when somebody is written with one of their two ids alone.
     assert!(pushed_by(json!({"uuid": "{cy}", "display_name": "cy"})).is_empty());
+    // Nor when the branch went to another commit and back since they pushed it.
+    let mut back = vec![update(5, "bbb"), update(10, "ccc"), update(20, "bbb")];
+    back[0]["update"]["author"] = who("cy");
+    back.extend([yes(25, "cy"), merged(30)]);
+    assert!(by(&pull(), &back).is_empty());
+    back[0]["update"]["author"] = who("di");
+    assert_eq!(by(&pull(), &back), ["cy"]);
     let mut nobodys = pull();
     nobodys["author"] = Value::Null;
     assert!(by(&nobodys, &with(&[yes(11, "cy")])).is_empty());
     // One that does not read may be another commit after the approval.
-    for (key, to) in [("date", json!(null)), ("source", json!(null))] {
+    for (key, to) in [
+        ("date", json!(null)),
+        ("source", json!(null)),
+        ("state", json!(null)),
+    ] {
         let mut unread = update(20, "ccc");
         unread["update"][key] = to;
         let more = [yes(11, "cy"), unread, update(21, "bbb")];
         assert!(by(&pull(), &with(&more)).is_empty(), "{key}");
     }
+    let mut whose = update(20, "ccc");
+    whose["pull_request"] = json!(null);
+    assert!(by(&pull(), &with(&[yes(11, "cy"), whose])).is_empty());
 }

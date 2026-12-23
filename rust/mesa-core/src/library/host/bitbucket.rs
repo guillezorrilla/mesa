@@ -4,6 +4,7 @@
 
 use serde_json::Value;
 
+use crate::library::host::bitbucket_approvals::{EVENTS, approvers, uuid};
 use crate::library::host::merges::{Merge, Stands};
 use crate::library::host::{Account, Host, Place, Refusal, clean};
 use crate::prs::bitbucket::{BATCH, open_ids};
@@ -65,6 +66,8 @@ fn unread() -> Refusal {
 fn each(answer: Value) -> Vec<Value> {
     match answer {
         Value::Array(all) => all.into_iter().flat_map(each).collect(),
+        // One that twg could not read says nothing of the others.
+        Value::Object(one) if one.get("ok") == Some(&Value::Bool(false)) => Vec::new(),
         Value::Object(mut one) => match one.remove("items").or_else(|| one.remove("data")) {
             Some(inner) => each(inner),
             None => vec![Value::Object(one)],
@@ -87,87 +90,6 @@ pub fn me() -> Result<Account, Refusal> {
         id: id.into(),
         login: login.ok_or_else(unread)?.into(),
     })
-}
-
-/// A moment of Bitbucket's own clock, to the second; none for one written in another way.
-fn moment(at: &Value) -> Option<&str> {
-    let at = at.as_str()?;
-    (at.ends_with("+00:00") || at.ends_with('Z')).then(|| at.get(..19))?
-}
-
-/// Who `person` is, by the one id that every answer has.
-fn id(person: &Value) -> Option<&str> {
-    person["uuid"].as_str()
-}
-
-/// How long the text that was merged stood before it was, and who brought it.
-struct Stood<'a> {
-    since: &'a str,
-    until: &'a str,
-    pushers: Vec<&'a str>,
-}
-
-/// None when the log of `pull` leaves any of it open. The pull request itself does not say when it was
-/// merged: the first of its updates that says MERGED does, as a change after the merge says so too.
-fn stood<'a>(pull: &Value, events: &[&'a Value]) -> Option<Stood<'a>> {
-    let head = pull["source"]["commit"]["hash"].as_str()?;
-    let mut until: Option<&str> = None;
-    let mut updates = Vec::new();
-    for update in events.iter().filter_map(|e| e.get("update")) {
-        // One that does not read may be another commit, or the merge.
-        let at = moment(&update["date"])?;
-        if update["state"] == "MERGED" {
-            until = Some(until.map_or(at, |first| first.min(at)));
-        } else {
-            let hash = update["source"]["commit"]["hash"].as_str()?;
-            updates.push((at, hash, id(&update["author"])));
-        }
-    }
-    updates.sort();
-    let newest = updates.iter().rev();
-    let (since, ..) = *newest.take_while(|(_, hash, _)| *hash == head).last()?;
-    let brought = updates
-        .iter()
-        .filter(|(at, hash, _)| (*at, *hash) == (since, head));
-    Some(Stood {
-        since,
-        until: until?,
-        pushers: brought.map(|(.., by)| *by).collect::<Option<_>>()?,
-    })
-}
-
-/// Who approved exactly what was merged, before it was: Bitbucket may keep an approval of an older text.
-fn approvers(pull: &Value, events: &[&Value]) -> Vec<String> {
-    // Not all that happened is known then.
-    let whole = events.len() < EVENTS;
-    let stood = whole.then(|| stood(pull, events)).flatten();
-    let (Some(stood), Some(author)) = (stood, id(&pull["author"])) else {
-        return Vec::new();
-    };
-    let still = |who: &str| {
-        let mut all = pull["participants"].as_array().into_iter().flatten();
-        all.any(|p| p["approved"] == true && id(&p["user"]) == Some(who))
-    };
-    let approvals: Vec<&Value> = events.iter().filter_map(|e| e.get("approval")).collect();
-    // Who approved after the merge had none when it was merged, whatever they did before.
-    let before = |who: &str| {
-        let mut theirs = approvals.iter().filter(|a| id(&a["user"]) == Some(who));
-        theirs.all(|a| moment(&a["date"]).is_some_and(|at| at < stood.until))
-    };
-    let mut found = Vec::new();
-    for approval in &approvals {
-        let (Some(at), Some(who)) = (moment(&approval["date"]), id(&approval["user"])) else {
-            continue;
-        };
-        let name = clean(&approval["user"]["display_name"]);
-        // Nor by who wrote it, or pushed the text that was merged.
-        let own = who == author || stood.pushers.contains(&who);
-        let counts = at > stood.since && before(who) && !own && still(who);
-        if counts && !name.is_empty() && !found.contains(&name) {
-            found.push(name);
-        }
-    }
-    found
 }
 
 /// Whether `pattern`, a branch name with `*`, is one for the main branch.
@@ -213,16 +135,17 @@ fn asks(rules: &[Value]) -> bool {
         && !main("enforce_merge_checks").is_empty()
 }
 
-/// The most events of one pull request that are read.
-const EVENTS: usize = 50;
-
 fn merge(pull: &Value, events: &[Value], page: impl Fn(u64) -> String) -> Option<Merge> {
     let id = pull["id"].as_u64()?;
     let commit = pull["merge_commit"]["hash"].as_str()?;
     let plain = commit.len() >= 12 && commit.bytes().all(|b| b.is_ascii_hexdigit());
     let main = pull["destination"]["branch"]["name"] == "main";
     (plain && main && pull["state"] == "MERGED").then_some(())?;
-    let its = events.iter().filter(|e| e["pull_request"]["id"] == id);
+    // One of no pull request may be a commit of this one.
+    let told = events.iter().all(|e| e["pull_request"]["id"].is_u64());
+    let its = events
+        .iter()
+        .filter(|e| told && e["pull_request"]["id"] == id);
     Some(Merge {
         commit: commit.into(),
         title: clean(&pull["title"]),
@@ -315,9 +238,9 @@ impl Place {
     pub(super) fn stands_at_bitbucket(&self, number: u64) -> Result<Stands, Refusal> {
         let pull = self.pulls_at_bitbucket(&["get", &number.to_string()])?;
         let pull = each(pull).into_iter().next().ok_or_else(unread)?;
-        let author = id(&pull["author"]);
+        let author = uuid(&pull["author"]);
         let others = pull["participants"].as_array().into_iter().flatten();
-        let others: Vec<&Value> = others.filter(|p| id(&p["user"]) != author).collect();
+        let others: Vec<&Value> = others.filter(|p| uuid(&p["user"]) != author).collect();
         Ok(match pull["state"].as_str() {
             Some("MERGED") => Stands::Merged,
             Some("DECLINED" | "SUPERSEDED") => Stands::Closed,
