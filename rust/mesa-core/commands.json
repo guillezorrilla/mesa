@@ -5788,6 +5788,10 @@
         "new-owner": {
           "type": "string",
           "description": "The new owner's name, to agree to an invitation that replaces the owner of the library you are in"
+        },
+        "new-place": {
+          "type": "string",
+          "description": "The new place as the invitation shows it, to agree that the library you are in moved there"
         }
       },
       "example": "mesa library join 'mesa://library#eyJ2Ijox...' --yes"
@@ -6149,9 +6153,101 @@
         "look": {
           "type": "boolean",
           "description": "Say which account makes which repository, and make nothing"
+        },
+        "from": {
+          "type": "string",
+          "description": "Copy the skills that are ready to share from this repository, which stays as it is"
         }
       },
       "example": "mesa library start lantern-cove --name \"Lantern Cove\""
+    },
+    {
+      "name": "library look",
+      "summary": "Look which skills a repository of your company holds, which are ready to share and which need a change first; nothing is changed there",
+      "args": [
+        "repository"
+      ],
+      "flags": {},
+      "example": "mesa library look github.com/lantern-cove/agent-skills --json"
+    },
+    {
+      "name": "library adopt",
+      "summary": "Make a repository that has skills already your company's library where it is: opens a pull request that adds library.yaml, and with --merged uses it once your team merged that",
+      "args": [
+        "repository"
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "The company's name, as people will read it"
+        },
+        "merged": {
+          "type": "boolean",
+          "description": "The pull request is merged: use the library"
+        }
+      },
+      "example": "mesa library adopt github.com/lantern-cove/agent-skills --name \"Lantern Cove\""
+    },
+    {
+      "name": "library move",
+      "summary": "Copy your library from GitHub to Bitbucket or back, with its history, to a new private repository; the old one stays as it is",
+      "args": [
+        "company"
+      ],
+      "flags": {
+        "repository": {
+          "type": "string",
+          "description": "The new repository's name (default the same)"
+        },
+        "look": {
+          "type": "boolean",
+          "description": "Say which account makes which repository, and copy nothing"
+        }
+      },
+      "example": "mesa library move lantern-cove"
+    },
+    {
+      "name": "library access",
+      "summary": "Show who was given your library's repository, and what each may do",
+      "args": [],
+      "flags": {},
+      "example": "mesa library access --json"
+    },
+    {
+      "name": "library find-people",
+      "summary": "Find people and teams of your organization on GitHub by name",
+      "args": [
+        "text"
+      ],
+      "flags": {},
+      "example": "mesa library find-people maya --json"
+    },
+    {
+      "name": "library give-access",
+      "summary": "Let a person or a team of your organization use your library, or have GitHub invite someone by work email",
+      "args": [
+        "who"
+      ],
+      "flags": {
+        "can": {
+          "type": "string",
+          "description": "use (default) or change, which lets them suggest changes too"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send the invitation by email, which can use a paid seat; without it, only say what it means"
+        }
+      },
+      "example": "mesa library give-access team:design --can change"
+    },
+    {
+      "name": "library end-access",
+      "summary": "Take a person, a team or an invitation off your library's repository",
+      "args": [
+        "who"
+      ],
+      "flags": {},
+      "example": "mesa library end-access team:design"
     },
     {
       "name": "library people",

@@ -100,6 +100,26 @@ pub fn name(yaml: &str) -> Result<String, String> {
     Ok(clean)
 }
 
+/// A `library.yaml` for `name`, with the names in `skills/` that it leaves out; none for a name no library
+/// may have.
+pub fn about(company: &str, out: &[String]) -> Option<String> {
+    let mut text = format!("version: {VERSION}\nname: {}\n", serde_json::json!(company));
+    if !out.is_empty() {
+        text += &format!("leaves-out: {}\n", serde_json::json!(out));
+    }
+    name(&text).is_ok().then_some(text)
+}
+
+/// The names in `skills/` that are the company's own and no part of its library. A library with signed
+/// approvals has none: its repository holds nothing else.
+pub fn left_out(yaml: &str) -> Vec<String> {
+    let read = crate::shared::yaml::parse(yaml).unwrap_or_default();
+    let names = read["leaves-out"].as_array().into_iter().flatten();
+    names
+        .filter_map(|name| Some(name.as_str()?.to_owned()))
+        .collect()
+}
+
 /// The names of the Skills in `files`, each once.
 pub fn skills(files: &[File]) -> Vec<String> {
     let mut names: Vec<String> = files

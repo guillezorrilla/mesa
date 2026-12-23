@@ -40,11 +40,14 @@ pub struct Repo {
     pub way: Way,
 }
 
-/// Whether `path` is a part of the library in a repository that may hold more.
-fn of_library(path: &str) -> bool {
+/// Whether `path` is a part of the library in a repository that may hold more, `out` being what its
+/// `library.yaml` leaves out of `skills/`.
+fn of_library(path: &str, out: &[String]) -> bool {
+    let in_skills = path.strip_prefix("skills/");
+    let name = in_skills.map(|rest| rest.split('/').next().unwrap_or_default());
     // Any other file in `bots/` or `vault/` is the company's own, as the rest of its repository is.
     path == "library.yaml"
-        || path.starts_with("skills/")
+        || name.is_some_and(|name| !out.iter().any(|left| left == name))
         || crate::library::bots::shelf::name(path).is_some()
         || crate::library::notes::content::name(path).is_some()
 }
@@ -66,6 +69,16 @@ impl Entry {
             blob,
             size: file.bytes.len(),
         }
+    }
+
+    /// Whether it is a file, and no link or submodule.
+    pub fn is_plain(&self) -> bool {
+        ["100644", "100755"].contains(&self.mode.as_str())
+    }
+
+    /// Whether it is larger than a file of a library may be.
+    pub fn is_large(&self) -> bool {
+        self.size > FILE_BYTES
     }
 }
 
@@ -229,9 +242,18 @@ impl Repo {
     /// What of `tree` is the library's.
     pub fn held(&self, mut tree: Vec<Entry>) -> Vec<Entry> {
         if self.way == Way::PullRequests {
-            tree.retain(|e| of_library(&e.path));
+            let out = self.left_out(&tree);
+            tree.retain(|e| of_library(&e.path, &out));
         }
         tree
+    }
+
+    /// What the `library.yaml` of `tree` leaves out: the company's own there, which no Mac gets.
+    pub fn left_out(&self, tree: &[Entry]) -> Vec<String> {
+        let about = tree.iter().find(|e| e.path == "library.yaml");
+        let text = about.and_then(|e| self.files(std::slice::from_ref(e)));
+        let text = text.and_then(|files| String::from_utf8(files.into_iter().next()?.bytes).ok());
+        text.map_or(Vec::new(), |text| crate::library::content::left_out(&text))
     }
 
     pub fn follows(&self, before: &str, after: &str) -> bool {
@@ -263,8 +285,8 @@ impl Repo {
             .collect()
     }
 
-    /// Every file of `commit`; the words for a tree that holds anything but plain files, or too much.
-    pub fn tree(&self, commit: &str) -> Result<Vec<Entry>, String> {
+    /// Every file of `commit` as git lists it, whatever it is.
+    pub fn listed(&self, commit: &str) -> Result<Vec<Entry>, String> {
         let listed = self
             .bytes(&["ls-tree", "-r", "-z", "-l", "--full-tree", commit], None)
             .ok_or("its files do not read")?;
@@ -274,19 +296,35 @@ impl Repo {
         for line in listed.split_terminator('\0') {
             let (about, path) = line.split_once('\t').ok_or("its files do not read")?;
             let about: Vec<&str> = about.split_whitespace().collect();
-            let [mode, kind, blob, size] = about[..] else {
+            let [mode, _, blob, size] = about[..] else {
                 return Err("its files do not read".into());
             };
-            let entry = |size| Entry {
+            found.push(Entry {
                 path: path.into(),
                 mode: mode.into(),
                 blob: blob.into(),
-                size,
-            };
-            if self.way == Way::PullRequests && !of_library(path) {
-                found.push(entry(0));
+                // A submodule has none.
+                size: size.parse().unwrap_or(0),
+            });
+        }
+        Ok(found)
+    }
+
+    /// The same of a library; the words for a tree that holds anything but plain files, or too much.
+    pub fn tree(&self, commit: &str) -> Result<Vec<Entry>, String> {
+        let mut found = self.listed(commit)?;
+        let more = self.way == Way::PullRequests;
+        let out = if more {
+            self.left_out(&found)
+        } else {
+            Vec::new()
+        };
+        for entry in &mut found {
+            if more && !of_library(&entry.path, &out) {
+                entry.size = 0;
                 continue;
             }
+            let path = entry.path.as_str();
             // It is shown to whoever may approve it.
             if path.contains(char::is_control) || crate::shared::untrusted::seen(path) != path {
                 return Err(format!(
@@ -294,19 +332,16 @@ impl Repo {
                     path.escape_debug()
                 ));
             }
-            if kind != "blob" || !["100644", "100755"].contains(&mode) {
+            if !entry.is_plain() {
                 return Err(format!(
                     "it holds a link or a submodule, {}",
                     path.escape_debug()
                 ));
             }
-            found.push(entry(size.parse().map_err(|_| "its files do not read")?));
         }
         let total: usize = found.iter().map(|e| e.size).sum();
-        let files = found
-            .iter()
-            .filter(|e| self.way == Way::Signed || of_library(&e.path));
-        if files.count() > FILES || total > ALL_BYTES || found.iter().any(|e| e.size > FILE_BYTES) {
+        let files = found.iter().filter(|e| !more || of_library(&e.path, &out));
+        if files.count() > FILES || total > ALL_BYTES || found.iter().any(Entry::is_large) {
             return Err("it is larger than a library may be".into());
         }
         Ok(found)

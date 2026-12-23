@@ -19,17 +19,38 @@ use crate::library::way::Way;
 
 const NAME: &str = "mesa-library";
 
-pub fn start(call: &Call) -> Result<(Value, String), Failure> {
-    if let Some(state) = Place::here(call).joined()? {
+/// Refuses where this profile has a library already.
+pub fn none_yet(call: &Call) -> Result<(), Failure> {
+    Place::here(call).joined()?.map_or(Ok(()), |state| {
         let message = format!(
             "this profile is in {}'s library already; a profile has one",
             state.name
         );
-        return Err(Failure::usage(message));
-    }
+        Err(Failure::usage(message))
+    })
+}
+
+/// The Skills ready to share in the repository `--from` names, which stays as it is.
+fn brought(call: &Call) -> Result<Vec<File>, Failure> {
+    let Some(from) = call.values.value("from") else {
+        return Ok(Vec::new());
+    };
+    crate::library::found::read(call, from, |_, found| {
+        let files: Vec<File> = found.ready().flat_map(|s| s.files.clone()).collect();
+        match files.is_empty() {
+            true => Err(Failure::usage(format!(
+                "{} holds no skill that is ready to share",
+                found.at.repository()
+            ))),
+            false => Ok(files),
+        }
+    })
+}
+
+pub fn start(call: &Call) -> Result<(Value, String), Failure> {
+    none_yet(call)?;
     let name = call.flag("name");
-    let about = format!("version: 1\nname: {}\n", json!(name));
-    crate::library::content::name(&about).map_err(|_| {
+    let about = crate::library::content::about(name, &[]).ok_or_else(|| {
         Failure::usage("--name is the company's name, in at most 60 plain characters")
     })?;
     let repository = call.values.value("repository").unwrap_or(NAME);
@@ -64,6 +85,7 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
             "repository": repository});
         return Ok((data, text));
     }
+    let brought = brought(call)?;
     let (rules, people) = match way {
         Way::PullRequests => {
             at.repository_for(&me, way).map_err(Failure::usage)?;
@@ -79,7 +101,8 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
         executable: false,
         bytes: text.into_bytes(),
     };
-    let mut files = vec![file("library.yaml", about)];
+    let mut files = vec![crate::library::found::library(about)];
+    files.extend(brought);
     files.extend(people.map(|people| file("people", people)));
     let trial = Place::here(call).trial();
     let first = crate::library::take::copy(&trial).and_then(|repo| {
@@ -112,31 +135,21 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
         name: name.into(),
         from: Some(me.login),
     };
-    let (mut joined, _) =
-        crate::library::join::enter(call, &invitation, crate::library::join::By::Person)?;
     let (link, repository, access) = (invitation.link(), at.repository(), at.access_page());
-    let mut data = json!({
-        "started": true, "host": host.name(), "repository": joined["repository"], "name": joined["name"],
-        "way": way, "owner": joined["owner"], "state": joined["state"].take(),
-    });
     if way == Way::Signed {
+        let (mut joined, _) =
+            crate::library::join::enter(call, &invitation, crate::library::join::By::Person)?;
+        let data = json!({
+            "started": true, "host": host.name(), "repository": joined["repository"], "name": joined["name"],
+            "way": way, "owner": joined["owner"], "state": joined["state"].take(),
+        });
         let text = format!(
             "{name}'s library is ready, in the private repository {repository}. Every change to what is shared needs a second person, you too.\nNext: mesa library invite <GitHub name> --role admin"
         );
         return Ok((data, text));
     }
-    let place = Place::here(call);
-    let state = place.alone(|| {
-        let mut state = place.require()?;
-        (state.started, state.asks_approval) = (true, Some(asks.0));
-        place.save(&state)?;
-        Ok::<_, Failure>(state)
-    })??;
-    data["state"] = json!(state);
-    data["invitation"] = json!(link);
-    data["access"] = json!(access);
+    let mut data = begun(call, &invitation, Some(asks.0))?;
     data["said"] = json!(asks.1);
-    data["approvalRule"] = json!(approval_rule(host));
     let warning = match (asks.0, &*asks.1) {
         (true, _) => String::new(),
         (false, "") => format!("\n! {}", no_approval(host)),
@@ -146,6 +159,25 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
         "{name}'s library is ready, in the private repository {repository}. A change is a pull request there, and what is merged reaches every Mac.{warning}\nNext: give people access at {access}, and send them this:\n{link}"
     );
     Ok((data, text))
+}
+
+/// This Mac in the library of `invitation` as whoever began it there: what the app and the CLI say of it.
+pub fn begun(call: &Call, invitation: &Invitation, asks: Option<bool>) -> Result<Value, Failure> {
+    let at = crate::library::host::place(&invitation.url).map_err(Failure::usage)?;
+    let (joined, _) =
+        crate::library::join::enter(call, invitation, crate::library::join::By::Person)?;
+    let place = Place::here(call);
+    let state = place.alone(|| {
+        let mut state = place.require()?;
+        (state.started, state.asks_approval) = (true, asks);
+        place.save(&state)?;
+        Ok::<_, Failure>(state)
+    })??;
+    Ok(json!({
+        "started": true, "host": at.host.name(), "repository": joined["repository"], "name": joined["name"],
+        "way": state.way, "skills": joined["skills"], "state": state, "invitation": invitation.link(),
+        "access": at.access_page(), "approvalRule": approval_rule(at.host),
+    }))
 }
 
 /// What whoever started a library reads for as long as it is so.

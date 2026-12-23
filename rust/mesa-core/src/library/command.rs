@@ -156,6 +156,21 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             company::may_start()?;
             crate::library::start::start(call)?
         }
+        "library look" => crate::library::adopt::look(call)?,
+        "library adopt" => {
+            person_only("Making a repository your company's library")?;
+            company::may_start()?;
+            crate::library::adopt::adopt(call)?
+        }
+        "library move" => {
+            person_only("Moving a company library")?;
+            crate::library::relocate::relocate(call)?
+        }
+        "library access" | "library find-people" => crate::library::access::answer(call)?,
+        "library give-access" | "library end-access" => {
+            person_only("Changing who may open a company library")?;
+            crate::library::access::answer(call)?
+        }
         "library key" => {
             person_only("A key for a company library")?;
             crate::library::key_command::own(call)?
@@ -190,7 +205,12 @@ fn now(call: &Call) -> Result<(Value, String), Failure> {
                 Some("off") => "company libraries are turned off by your company",
                 _ => "this profile has not joined a company library",
             };
-            (json!({"joined": false}), text.to_owned())
+            let asked = crate::library::adopt::waiting(call);
+            let mut data = json!({"joined": false});
+            if let Some(asked) = asked {
+                data["asked"] = json!(asked);
+            }
+            (data, text.to_owned())
         }
     };
     if let Some(decided) = decided {

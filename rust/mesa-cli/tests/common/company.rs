@@ -255,8 +255,13 @@ impl Company {
     }
 
     pub fn invitation(&self, start: &str) -> String {
+        Company::invitation_to(URL, start)
+    }
+
+    /// An invitation anyone could make, to any address.
+    pub fn invitation_to(url: &str, start: &str) -> String {
         let body =
-            json!({"v": 1, "url": URL, "start": start, "name": "Lantern Cove", "from": "cy"});
+            json!({"v": 1, "url": url, "start": start, "name": "Lantern Cove", "from": "cy"});
         let body = base64(body.to_string().as_bytes());
         let body = body
             .trim_end_matches('=')
@@ -341,7 +346,50 @@ fn signs_as_ssh_keygen() {
     std::fs::write(dir.join("signature"), signature).unwrap();
 }
 
+/// twg: each call is a line in `twg-log`; its answer is the file of its first words, and one without is
+/// refused.
+const TWG: &str = r#"#!/bin/sh
+D='[dir]'
+echo "$*" >> "$D/twg-log"
+case "$1 $2" in 'bitbucket repo'|'bitbucket pull-requests') name="$2-$3" ;; *) name=$1 ;; esac
+[ "$3" = branch-restriction ] && name=rules
+[ -f "$D/$name" ] || { echo "$name: not found" >&2; exit 1; }
+cat "$D/$name"
+"#;
+
 impl Company {
+    /// An empty repository at `url`, in a folder of the case.
+    pub fn hosts(&self, url: &str) {
+        let folder = self.live.root.join(url.rsplit('/').next().unwrap());
+        let folder = folder.with_extension("git").display().to_string();
+        self.git(&["init", "-q", "--bare", "-b", "main", &folder]);
+        let config = self.live.read(".gitconfig");
+        let rewrite = format!("[url \"{folder}\"]\n\tinsteadOf = {url}\n");
+        self.live.write(".gitconfig", &(config + &rewrite));
+    }
+
+    /// This Mac has twg, signed in as Ada, with an empty private repository made there when asked.
+    pub fn has_twg(&self) {
+        let dir = self.fakes();
+        std::fs::create_dir_all(&dir).unwrap();
+        self.live
+            .tool("twg", &TWG.replace("[dir]", dir.to_str().unwrap()));
+        let me = json!({"data": {"accountId": "557058:ada", "name": "Ada <Pebble>"}});
+        self.twg_says("whoami", me);
+        self.twg_says("repo-create", json!({}));
+        self.twg_says("repo-get", json!({"is_private": true}));
+        self.twg_says("rules", json!([]));
+        self.twg_says("pull-requests-query", json!([]));
+    }
+
+    pub fn twg_says(&self, call: &str, answer: Value) {
+        std::fs::write(self.fakes().join(call), answer.to_string()).unwrap();
+    }
+
+    pub fn twg_asked(&self) -> String {
+        std::fs::read_to_string(self.fakes().join("twg-log")).unwrap_or_default()
+    }
+
     pub fn fakes(&self) -> PathBuf {
         self.live.root.join("fakes")
     }

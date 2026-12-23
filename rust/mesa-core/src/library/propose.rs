@@ -243,7 +243,15 @@ fn replaced(desk: &Desk, own: &Outgoing, main: &[Entry]) -> Result<Vec<Entry>, F
     let mut after: Vec<Entry> = main.to_vec();
     after.retain(|e| !own.main.contains(e));
     after.extend(own.mine.iter().cloned());
-    let files: Option<Vec<File>> = desk.repo.files(&desk.repo.held(after.clone()));
+    let held = desk.repo.held(after.clone());
+    if own.mine.iter().any(|e| !held.contains(e)) {
+        return Err(Failure::usage(format!(
+            "the library leaves {} out, so nobody would get this: take its name out of library.yaml at {} first",
+            own.name,
+            desk.at.host.name()
+        )));
+    }
+    let files: Option<Vec<File>> = desk.repo.files(&held);
     let files = files.ok_or_else(|| Failure::internal("your change does not read"))?;
     match content::refusal(&files, &crate::library::take::shipped()?) {
         Some(why) => Err(Failure::usage(format!("a library cannot hold this: {why}"))),

@@ -37,6 +37,8 @@ pub fn join(call: &Call, link: &str) -> Result<(Value, String), Failure> {
 pub enum By {
     Looking,
     Person,
+    /// The person who copied the library to its new place.
+    Mover,
     Company,
 }
 
@@ -45,8 +47,14 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
     let at = crate::library::host::place(&invitation.url).map_err(Failure::usage)?;
     let place = Place::here(call);
     let before = place.joined()?;
+    // The same library at another place, which only its first version says so far: what is there is
+    // looked at below, and a person reads both places.
+    let moved = before.as_ref().filter(|s| {
+        s.url != invitation.url && s.start == invitation.start && s.way == Way::PullRequests
+    });
     if let Some(state) = &before
         && state.url != invitation.url
+        && moved.is_none()
         && by != By::Company
     {
         let message = format!(
@@ -60,7 +68,7 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
     // The same library again goes on from the version this Mac has.
     let same = before
         .as_ref()
-        .filter(|s| s.start == invitation.start && s.url == invitation.url);
+        .filter(|s| s.start == invitation.start && (s.url == invitation.url || moved.is_some()));
     let last = same.map(|s| s.version.commit.as_str());
     let done = tried(&trial, invitation, last).and_then(|found| {
         let Tried {
@@ -87,6 +95,8 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
             "owner": signed.then_some(&owner), "admins": admins, "approvers": approvers, "skills": skills, "means": means, "way": way,
             "from": invitation.from,
         });
+        let from_place = moved.map(|state| repository_of(&state.url));
+        data["moves"] = json!(from_place.as_ref().map(|from| json!({"from": from, "to": repository})));
         // The library before it, for the notice of a move nobody here asked for.
         data["instead"] = json!(before.as_ref().map(|s| &s.name));
         let replaced = before.as_ref().filter(|s| s.start != invitation.start);
@@ -118,20 +128,30 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
         } else {
             "Changes are pull requests there, approved by that repository's own rules.".into()
         };
+        let moving = from_place.as_ref().map(|old| moving(&name, old, &repository));
+        let warning = warning.or(moving);
         let about = format!(
             "{}{name}, at {repository}\n{from}\n{people}\nSkills: {}\n{means}",
             warning.unwrap_or_default(),
             skills.join(", "),
         );
         if by == By::Looking {
-            let how = match replaced {
-                Some(_) => format!("--yes --new-owner {}", owner),
-                None => "--yes".into(),
+            let how = match (replaced, moved) {
+                (Some(_), _) => format!("--yes --new-owner {owner}"),
+                (_, Some(_)) => format!("--yes --new-place {repository}"),
+                _ => "--yes".into(),
             };
             return Ok((data, format!("{about}\nTo go on, run it again with {how}.")));
         }
         if by == By::Person && replaced.is_some() && call.values.value("new-owner") != Some(owner.as_str()) {
             let message = format!("{about}\nTo go on, name the new owner with --new-owner");
+            return Err(Failure::usage(message));
+        }
+        if by == By::Person
+            && moved.is_some()
+            && call.values.value("new-place") != Some(repository.as_str())
+        {
+            let message = format!("{about}\nTo go on, name the new place with --new-place");
             return Err(Failure::usage(message));
         }
         // What this person set stays with the library it was set for.
@@ -145,7 +165,10 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
             name,
             way,
             started: before.as_ref().is_some_and(|s| s.started),
-            asks_approval: before.as_ref().and_then(|s| s.asks_approval),
+            asks_approval: before
+                .as_ref()
+                .filter(|_| moved.is_none())
+                .and_then(|s| s.asks_approval),
             joined_at: before.as_ref().map_or(now.clone(), |s| s.joined_at.clone()),
             version: (&good).into(),
             ledger,
@@ -165,12 +188,34 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
             place.link_skills(&state)?;
             place.save(&state)
         })??;
+        if moved.is_some() {
+            crate::library::relocate::forgets(call, &state)?;
+        }
         data["state"] = json!(state);
         crate::library::audit::done(call, "library.joined", &at.repository(), json!({"start": state.start, "byCompany": by == By::Company}));
         Ok((data, format!("joined {about}")))
     });
     let _ = remove(&trial.dir);
     done
+}
+
+/// `<site>/<owner>/<name>` of the library at `url`.
+fn repository_of(url: &str) -> String {
+    let at = crate::library::host::place(url);
+    at.map_or(url.to_owned(), |at| {
+        format!("{}/{}", at.host.site(), at.repository())
+    })
+}
+
+/// What a person reads before their library is taken from another place. Whoever could read the old one
+/// can make a copy that has all of it, so only the person can tell a move from a forged one.
+fn moving(name: &str, old: &str, new: &str) -> String {
+    format!(
+        "THIS CHANGES WHERE YOUR SHARED SKILLS COME FROM.\nNow: {old}\nFrom now on: {new}\n\
+         It holds the version this Mac has. That does not show who made it: anyone who could open the old \
+         place could copy it.\nIf you did not expect this, stop, and ask someone at {name} whom you \
+         know, in person or by phone. Do not answer the message it came in.\n\n"
+    )
 }
 
 /// The owner of the library this profile is in, as its own copy has it.
