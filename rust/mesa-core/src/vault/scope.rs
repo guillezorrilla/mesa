@@ -3,7 +3,7 @@
 use std::process::ExitCode;
 
 /// vault/layout.ts `INTERNALS`, lowercase.
-const INTERNALS: [&str; 5] = [".obsidian", ".mesa", ".trash", ".git", ".ds_store"];
+pub(crate) const INTERNALS: [&str; 5] = [".obsidian", ".mesa", ".trash", ".git", ".ds_store"];
 
 /// `isInternal`: whether a vault-relative path is, or lies in, a vault internal, in any folder.
 pub fn is_internal(path: &str) -> bool {

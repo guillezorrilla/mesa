@@ -10,6 +10,7 @@ import { type Place, PlaceContext, THIS_MAC, usePlace } from '@/lib/place/usePla
 import { MachineState } from './MachineState';
 import { RulesNote } from './RulesNote';
 import { TestResult } from './TestResult';
+import { VaultCopyNote } from './VaultCopyNote';
 
 /** Settings > Machines: the list this Mac keeps, whatever the window shows. */
 export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
@@ -120,6 +121,17 @@ function MachineRow(props: { machine: Machine; place: Place; onOpen: () => void 
           <Button
             size="sm"
             variant="ghost"
+            aria-label={`Setup of ${machine.name}`}
+            onClick={() => {
+              props.onOpen();
+              place.setup(machine.name);
+            }}
+          >
+            Setup
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
             className="text-destructive"
             disabled={acting}
             aria-expanded={asking}
@@ -131,16 +143,18 @@ function MachineRow(props: { machine: Machine; place: Place; onOpen: () => void 
         </span>
       }
     >
-      {(machine.company || tried || asking) && (
+      {(machine.company || machine.copy || tried || asking) && (
         <div className="space-y-2">
           <RulesNote company={machine.company} />
+          <VaultCopyNote machine={machine.name} copy={machine.copy} place={place} />
           {tried && !tried.error && <TestResult test={tried.test} />}
           <ErrorLine>{tried?.error}</ErrorLine>
           {asking && (
             <div className="flex items-center gap-3 text-sm">
               <p className="flex-1">
                 Takes {machine.name} off this Mac's list. Its sessions, vault and sign-ins stay on
-                the machine, and your SSH config is not changed.
+                the machine, and so does its copy here. Your SSH config is not changed. To delete
+                the machine itself, use Add machine, Guide me, How to delete it.
               </p>
               <Button
                 size="sm"

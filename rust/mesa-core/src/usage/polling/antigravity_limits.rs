@@ -29,8 +29,22 @@ const MIN_VERSION: [u64; 3] = [1, 1, 11];
 const USAGE_VERSION: [u64; 3] = [1, 5, 22];
 /// How long one read may run.
 pub const READ_S: u64 = 30;
-/// What agy prints when it is not signed in.
-const SIGN_IN: &str = "Authentication required";
+/// What agy prints when it is not signed in: since 1.6.3 the second.
+const SIGN_IN: [&str; 2] = ["Authentication required", "Please sign in"];
+
+fn asks_to_sign_in(text: &str) -> bool {
+    SIGN_IN.iter().any(|words| text.contains(words))
+}
+
+/// Whether agy is signed in; none when it does not say.
+pub fn signed_in() -> Option<bool> {
+    let version = crate::shared::process::run("agy", &["--version"], 10)?;
+    let said = run_usage(Path::new("/"), usage_args(&version.stdout)).ok()?;
+    if asks_to_sign_in(&said) {
+        return Some(false);
+    }
+    parse(&said).is_ok().then_some(true)
+}
 
 /// A bucket's window kind: Mesa's word for one it knows, else agy's own.
 fn kind(window: &str) -> String {
@@ -68,7 +82,7 @@ fn bucket_limit(bucket: &Value, group: Option<&str>) -> Option<Value> {
 
 /// The reading in agy's `/usage` JSON answer, or why there is none.
 pub fn parse(output: &str) -> Result<Value, NoReading> {
-    if output.contains(SIGN_IN) {
+    if asks_to_sign_in(output) {
         return Err((
             "not-signed-in",
             "agy is not signed in; run agy login".into(),
@@ -159,7 +173,7 @@ fn run_usage(cwd: &Path, words: &str) -> Result<String, NoReading> {
             Ok(line) => {
                 text.push_str(&line);
                 text.push('\n');
-                if line.contains(SIGN_IN) {
+                if asks_to_sign_in(&line) {
                     return Ok(text);
                 }
             }

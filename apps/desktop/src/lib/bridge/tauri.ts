@@ -60,6 +60,8 @@ export const tauriPlatform = (machine?: string): Platform => ({
     connect: (name) => invoke('machine_connect', { machine: name }),
     onStatus: (handler) =>
       listen<Parameters<typeof handler>[0]>('machine://status', (event) => handler(event.payload)),
+    onVault: (handler) => listen<string>('machine://vault', (event) => handler(event.payload)),
+    signIn: (name, agent) => invoke('sign_in_open', { machine: name, agent }),
   },
   // An undefined count removes the badge.
   dock: { badge: (count) => getCurrentWindow().setBadgeCount(count || undefined) },

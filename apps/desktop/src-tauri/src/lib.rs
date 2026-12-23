@@ -121,6 +121,7 @@ pub fn run() {
             terminal::term_close,
             terminal::clipboard_write,
             follow::follow_open,
+            follow::sign_in_open,
             follow::follow_ready,
             follow::follow_write,
             follow::follow_close,

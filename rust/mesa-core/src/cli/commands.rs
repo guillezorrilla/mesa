@@ -601,8 +601,18 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "phone serve" => crate::phone::pair::serve(call),
         "attach" => crate::sessions::window::attach::answer(call),
         "serve" => crate::serve::server::answer(call),
-        "machines" | "machines list" | "machines add" | "machines test" | "machines remove"
-        | "machines hosts" | "machines terminal" => crate::machines::command::answer(call),
+        "machines"
+        | "machines list"
+        | "machines add"
+        | "machines test"
+        | "machines remove"
+        | "machines hosts"
+        | "machines terminal"
+        | "machines setup"
+        | "machines sign-in"
+        | "machines vault new"
+        | "machines vault send"
+        | "machines vault sync" => crate::machines::command::answer(call),
         "phone beta" => crate::phone::beta::answer(call),
         "phone push-test" => crate::phone::push::test(call),
         "phone push" => crate::phone::push::push(call),
@@ -654,6 +664,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "vault bases" => crate::vault::bases::answer(call),
         "vault status" | "vault init" => crate::vault::layout::answer(call),
+        "vault history" => Some(crate::vault::history::answer(call)),
         "vault list" => crate::vault::reading::list::answer(call),
         "vault health" => crate::vault::health::answer(call),
         "vault tidy" => crate::vault::tidy::answer(call),
@@ -696,6 +707,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "feedback" => crate::doctor::feedback::answer(call),
         "host" => crate::sessions::host::session::host(call),
         "agents" => crate::agents::capabilities::answer(call),
+        "agents accounts" => Some(crate::agents::sign_in::command::accounts(call)),
+        "agents sign-in" => Some(crate::agents::sign_in::command::sign_in(call)),
         "agents models" => Some(crate::agents::models::answer(call)),
         "awake" | "sleep" => crate::sessions::ops::answer(call),
         "resize" => crate::sessions::record::lookups::session(call, call.arg("session"))

@@ -19,6 +19,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "machines remove" => remove(call),
         "machines hosts" => Ok(hosts(call)),
         "machines terminal" => terminal(call),
+        "machines setup" => super::setup::answer(call),
+        "machines sign-in" => super::sign_in::answer(call),
+        "machines vault new" | "machines vault send" | "machines vault sync" => {
+            super::vault::answer(call)
+        }
         _ => return None,
     };
     Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
@@ -26,7 +31,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// The company whose rules hold on this Mac and not on a machine, said wherever a machine is
 /// (ADR-0048): a file that cannot be used is still a company's.
-fn company() -> Option<String> {
+pub(super) fn company() -> Option<String> {
     match crate::profile::managed::current() {
         Ok(None) => None,
         Ok(Some(managed)) => Some(managed.company().to_owned()),
@@ -48,7 +53,13 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
     let company = company();
     let rows: Vec<Value> = all
         .iter()
-        .map(|m| noticed(m.json(), company.as_deref()))
+        .map(|m| {
+            let mut row = noticed(m.json(), company.as_deref());
+            if let Some(copy) = super::vault::copy_of(&m.name) {
+                row["copy"] = copy;
+            }
+            row
+        })
         .collect();
     let mut text: Vec<String> = all
         .iter()
@@ -100,14 +111,18 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
 fn remove(call: &Call) -> Result<ExitCode, Failure> {
     let machine = store::remove(call.arg("name"))?;
     note(call, "machine.removed", &machine);
-    let text = format!(
+    let mut text = format!(
         "removed {}: what is on it stays there, and your SSH config is not changed",
         machine.name
     );
+    if let Some(copy) = super::vault::copy_of(&machine.name) {
+        let folder = copy["folder"].as_str().unwrap_or_default();
+        text.push_str(&format!("\nThe copy of its vault stays at {folder}"));
+    }
     Ok(say_data(call.json, &machine.json(), &text))
 }
 
-fn note(call: &Call, action: &'static str, machine: &Machine) {
+pub(super) fn note(call: &Call, action: &'static str, machine: &Machine) {
     crate::audit::event::note(
         call,
         crate::audit::event::Event {
@@ -120,7 +135,11 @@ fn note(call: &Call, action: &'static str, machine: &Machine) {
 
 /// Which step fails: `ssh`, `host`, `mesa`, `version`, or none.
 fn test(call: &Call) -> Result<ExitCode, Failure> {
-    let machine = store::find(call.arg("name"))?;
+    let name = call.arg("name");
+    let machine = match call.values.given("new") {
+        true => Machine::checked(name, name, "default")?,
+        false => store::find(name)?,
+    };
     let started = Instant::now();
     let here = &crate::cli::table::table().version;
     let mut data = machine.json();

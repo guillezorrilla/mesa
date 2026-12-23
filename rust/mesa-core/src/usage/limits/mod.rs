@@ -24,21 +24,12 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
 use crate::usage::polling::{antigravity_poll, provider_poll};
 
-/// Claude Code's account as `claude auth status --json` reports it: signed in, and its plan.
-fn claude_account() -> Option<Value> {
-    let ran = crate::shared::process::run("claude", &["auth", "status", "--json"], 10)?;
-    serde_json::from_str(&ran.stdout).ok()
-}
-
 /// Why an installed agent with no reading has none: its `status` and `reason`; `off` says why
 /// Antigravity is not read in the background, when it is not.
 fn missing(agent: &str, claude: Option<&Value>, file: &Path, off: Option<&str>) -> Value {
     let status = match agent {
         "claude" if claude.is_some_and(|a| a["loggedIn"] == false) => "not-signed-in",
-        "codex"
-            if crate::shared::process::run("codex", &["login", "status"], 10)
-                .is_some_and(|r| !r.ok) =>
-        {
+        "codex" if crate::agents::sign_in::accounts::signed_in("codex") == Some(false) => {
             "not-signed-in"
         }
         "antigravity" if crate::usage::polling::antigravity_poll::loading(file) => "loading",
@@ -82,7 +73,10 @@ pub fn read(call: &Call, config: &Value, ask: Ask) -> (Vec<Value>, Vec<Value>) {
     if forced && found.contains(&"claude") && !polling.contains(&"claude") {
         refreshed.push(crate::usage::polling::claude_refresh::refresh(call, &file));
     }
-    let claude = found.contains(&"claude").then(claude_account).flatten();
+    let claude = found
+        .contains(&"claude")
+        .then(crate::agents::sign_in::accounts::claude)
+        .flatten();
     let mut readings = crate::shared::state::read_object(&file);
     let failed = provider_poll::overlay(&mut readings, &polled, &polling);
     let installed: Vec<(&str, Value)> = found

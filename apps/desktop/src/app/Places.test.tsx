@@ -183,18 +183,18 @@ test("a company's rules are said to stop at the machine, with nothing to dismiss
   expect(byTestId('rules-note')[0]?.querySelector('button')).toBeNull();
 });
 
-test('adding a machine picks a name from the SSH config, tries it, and opens it', async () => {
+test('adding a machine picks a name from the SSH config and goes on with its setup', async () => {
   const { byTestId, mac, machines } = await open(
     { machines: [], ...COMPANY },
     {},
     {
       'machines hosts': () => envelope(['tide-box', 'shore']),
       'machines add': () => envelope(BOX),
-      'machines test': () =>
-        envelope({ ...BOX, ok: false, step: 'mesa', message: 'mesa is not on tide-box.' }),
+      'machines setup': () => failure('tide-box answers, but SSH does not let you in.'),
     },
   );
   await click(byTestId('add-machine')[0]);
+  await click(byTestId('way-pick')[0]);
   expect(byTestId('rules-notice')[0]?.textContent).toContain(
     "Lantern Cove's rules do not apply on this machine. They hold on your Mac only.",
   );
@@ -208,8 +208,9 @@ test('adding a machine picks a name from the SSH config, tries it, and opens it'
     '--',
     'tide-box',
   ]);
-  expect(byTestId('machine-test')[0]?.textContent).toBe('mesa is not on tide-box.');
-  expect(byTestId('submit-machine')[0]?.textContent).toBe('Test again');
+  const dialog = byTestId('machine-dialog')[0];
+  expect(dialog?.textContent).toContain('Set up tide-box');
+  expect(dialog?.querySelector('[role="alert"]')?.textContent).toContain('does not let you in');
   expect(machines.calls).toEqual([]);
 });
 
@@ -223,10 +224,20 @@ test('a refused machine says why and stays in the dialog', async () => {
     },
   );
   await click(byTestId('add-machine')[0]);
+  await click(byTestId('way-pick')[0]);
   await click(byTestId('submit-machine')[0]);
-  expect(byTestId('add-machine-dialog')[0]?.querySelector('[role="alert"]')?.textContent).toBe(
+  expect(byTestId('machine-dialog')[0]?.querySelector('[role="alert"]')?.textContent).toBe(
     'the settings of your company cannot be read',
   );
+});
+
+test('news of the vault reads the list of machines again', async () => {
+  const { mac, machines } = await open();
+  const lists = () =>
+    mac.calls.filter((call) => call.includes('list') && call.includes('machines'));
+  const before = lists().length;
+  await act(async () => machines.vault('tide-box'));
+  expect(lists()).toHaveLength(before + 1);
 });
 
 test('after a loss, actions and what was said wait until the sessions are read again', async () => {

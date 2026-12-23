@@ -1,13 +1,18 @@
 //! Machines (ADR-0048): Mesa on another computer, used from this one over SSH. Only `mesa serve`
-//! crosses for commands, each call as JSON on its stdin, and a terminal crosses as `ssh -tt`.
+//! crosses for commands, each call as JSON on its stdin, a terminal crosses as `ssh -tt`, and the vault
+//! as git (ADR-0050).
 //! A call meant for a machine never runs here: it goes there or fails.
 
 pub mod command;
 mod elsewhere;
 mod hosts;
 mod link;
+mod setup;
+mod sign_in;
 mod ssh;
 mod store;
+mod vault;
+mod vault_copy;
 
 pub use elsewhere::answer as elsewhere;
 pub use store::list;

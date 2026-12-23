@@ -41,6 +41,8 @@ pub enum Told {
     Status(Status),
     /// A session there changed.
     Sessions,
+    /// Its vault did.
+    Vault,
 }
 
 /// How long each wait is; tests make them short.
@@ -344,6 +346,10 @@ impl Connection {
             let Ok(said) = serde_json::from_slice::<Value>(&line) else {
                 continue;
             };
+            if said["event"] == "vault" {
+                (self.tell)(Told::Vault);
+                continue;
+            }
             if said["event"] == "sessions" {
                 (self.tell)(Told::Sessions);
                 continue;

@@ -23,7 +23,7 @@ while read -r line; do
   id=$(printf '%s' "$line" | sed 's/.*"id":\([0-9]*\).*/\1/')
   case "$line" in
     *--version*) data='"1.2.3"'; [ -f "$1/dead" ] && continue ;;
-    *'"events"'*) echo '{"event":"sessions"}'; continue ;;
+    *'"events"'*) echo '{"event":"sessions"}'; echo '{"event":"vault"}'; continue ;;
     *'"follow"'*) printf '{"id":%s,"line":"{}"}\n' "$id"; continue ;;
     *'"input"'*|*'"end"'*) echo "$line" >> "$1/asked"; continue ;;
     *) echo "$line" >> "$1/asked"; data=$id
@@ -64,6 +64,7 @@ impl Fake {
                 says.lock().unwrap().push(match news {
                     Told::Status(status) => format!("{:?}", status.state),
                     Told::Sessions => "sessions".to_owned(),
+                    Told::Vault => "vault".to_owned(),
                 });
             }),
             Timing {
@@ -129,8 +130,11 @@ fn calls_wait_for_the_first_connection_and_share_it() {
     assert_eq!(fake.count("starts"), 1);
     let status = fake.connection.status();
     assert_eq!(status.version.as_deref(), Some("1.2.3"));
-    fake.until("news of the sessions", || {
-        fake.told.lock().unwrap().contains(&"sessions".to_owned())
+    fake.until("news of the sessions and the vault", || {
+        let told = fake.told.lock().unwrap();
+        ["sessions", "vault"]
+            .iter()
+            .all(|news| told.contains(&(*news).to_owned()))
     });
 }
 

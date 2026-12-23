@@ -6,6 +6,8 @@ Commands:
   adopt <agentSessionId>                     Import a Claude Code or Codex conversation and reopen it in a Mesa window
   agents                                     Show qualified native agent operations and unsupported capabilities
   agents models                              List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
+  agents accounts                            Say which agents are on this computer and signed in, as each says itself; no sign-in is read
+  agents sign-in <agent>                     Sign an agent in on this Linux machine, installing it when it is not there: it prints the page to open, and reads the code the page gives from stdin (mesa machines sign-in runs it from a Mac)
   archive <session> [more...]                End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
   attach <session>                           Attach to a session's tmux window here, or in your terminal app with --app
   awake [mode]                               Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it
@@ -349,6 +351,11 @@ Commands:
   machines remove <name>                     Take a machine off this Mac's list; what is on it stays there
   machines hosts                             List the names in your SSH config a machine can be added by
   machines terminal <name> [words...]        Run a command in a terminal on a machine (the app runs a session's attach argv through it)
+  machines setup <name>                      List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; it changes nothing on the machine
+  machines sign-in <name> <agent>            Sign an agent in on a machine: its page opens in this Mac's browser, and the code you paste goes to the machine and is kept nowhere
+  machines vault new <name>                  Make a new vault on a machine that has none
+  machines vault send <name>                 Copy this Mac's vault to a machine that has none; the one on this Mac is not changed
+  machines vault sync <name>                 Bring the copy of a machine's vault on this Mac in step, making it the first time; a file changed in the copy stops it and nothing is written over
   serve                                      Serve the app's commands on stdin and stdout, one JSON request and one reply a line (started by the app)
   type <session> <line>                      Type a line into a plain terminal session, then Enter, once the guardrail allows it; a person only
   keys <session> [keys...]                   Press keys in a session, in order: Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>; a person only
@@ -488,6 +495,7 @@ Commands:
   vault archive <note> [more...]             Move notes mesa vault tidy lists to archive/, with one receipt; refused for a note changed since. Only a person does it, never a session
   vault restore <note> [more...]             Move archived notes back to where they were, with their index lines. Only a person does it, never a session
   vault status                               Check that the profile vault has its layout
+  vault history                              Keep the vault as it is now in its own history on this machine, which a copy on a Mac reads, and say where both are
   vault context [project]                    A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals, and your company's notes
   vault goals [project]                      A project's earlier session goals, newest first, the calling session's left out
   view <project>                             Show a project's sessions side by side in one tmux window, laid out by its mesa.yaml tmux.layout, here or in your terminal app with --app

@@ -1,6 +1,6 @@
 import type { MachineList } from '@mesa/core';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AddMachineDialog } from '@/features/machines/AddMachineDialog';
+import { MachineDialog, type MachineView } from '@/features/machines/dialog/MachineDialog';
 import { MachineDoor } from '@/features/machines/MachineDoor';
 import { type AskedPath, PathDialog } from '@/features/machines/PathDialog';
 import { MacNotifications } from '@/features/notifications/MacNotifications';
@@ -30,7 +30,7 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
   const [readBack, setReadBack] = useState(0);
   const [readAt, setReadAt] = useState<number>();
   const [known, setKnown] = useState<MachineList>();
-  const [adding, setAdding] = useState(false);
+  const [dialog, setDialog] = useState<MachineView>();
   const [asked, setAsked] = useState<AskedPath>();
   const shown = useRef<string>(undefined);
   const last = useRef<{ state?: MachineStatus['state']; read?: number }>({});
@@ -47,6 +47,11 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
     if (list?.ok) setKnown(list.data);
   }, [mac]);
   useEffect(() => void refreshKnown(), [refreshKnown]);
+
+  useEffect(() => {
+    const listening = mac.platform.machines.onVault(() => void refreshKnown());
+    return () => void listening.then((stop) => stop());
+  }, [mac, refreshKnown]);
 
   const heard = useCallback((next: MachineStatus) => {
     const before = last.current.state;
@@ -136,7 +141,8 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
       connect: () => {
         if (machine) void mac.platform.machines.connect(machine);
       },
-      add: () => setAdding(true),
+      add: () => setDialog({ view: 'start' }),
+      setup: (name) => setDialog({ view: 'setup', name }),
     }),
     [machine, status, live, back, readAt, known, refreshKnown, mac, show, takeTarget],
   );
@@ -144,7 +150,9 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
     <PlaceContext value={place}>
       <MesaRoot key={machine ?? ''} {...root}>
         {machine && !back ? <Door /> : children}
-        {adding && <AddMachineDialog onClose={() => setAdding(false)} />}
+        {dialog && (
+          <MachineDialog view={dialog} onView={setDialog} onClose={() => setDialog(undefined)} />
+        )}
         {asked && <PathDialog asked={asked} onDone={() => setAsked(undefined)} />}
       </MesaRoot>
       {machine && (
