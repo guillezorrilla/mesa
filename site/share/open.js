@@ -1,4 +1,5 @@
 // A share fetched and opened in the browser: Web Crypto and the browser's gunzip, no code of ours.
+import { firstWords } from './dom.js';
 
 /** core's SEALED_MAX and UNPACKED_MAX (rust/mesa-core/src/sessions/share/seal/mod.rs). */
 const SEALED_MAX = 500_000;
@@ -10,7 +11,7 @@ const COMPANY = 2;
 
 /** Why a share cannot be shown, in words for the person. */
 export class Shut extends Error {
-  /** `app`: the Mesa app may open what this page cannot. */
+  /** `app`: the Mesa app may open what this page cannot, or `'asked'` when only the person can know. */
   constructor(title, detail, app = false) {
     super(title);
     this.detail = detail;
@@ -33,12 +34,21 @@ const GONE = () =>
     'This share is gone',
     'It expired, or the person who shared it took it back. Ask them for a new link.',
   );
+/** A company's own server makes links of the same form, and the page cannot tell them apart. */
+const NOT_HERE = () => {
+  const gone = GONE();
+  return new Shut(
+    gone.message,
+    `${gone.detail} If this session was shared through a company's own server, open the link in Mesa: this page reads only Mesa's own store.`,
+    'asked',
+  );
+};
 const UNREAD = () =>
   new Shut('This share cannot be read', 'It opened, but what is in it is no session Mesa knows.');
 
 /** The maker of the share wrote `name`: only its first words, as text. */
 const forCompany = (name) => {
-  const who = [...words(name).replace(/\s+/g, ' ').trim()].slice(0, 80).join('');
+  const who = firstWords(name, 80);
   return new Shut(
     who ? `This session is for people at ${who}` : 'This session is for people in one company',
     'Open it in Mesa on your work Mac. If you do not work there, ask the person who sent it to you.',
@@ -79,7 +89,7 @@ async function refused(answer, share) {
     );
   }
   const { error } = await answer.json().catch(() => ({}));
-  if (error === 'unknown_share') return GONE();
+  if (error === 'unknown_share') return NOT_HERE();
   if (error === 'sharing_off')
     return new Shut(
       'Sharing is turned off for now',

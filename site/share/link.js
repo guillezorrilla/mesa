@@ -8,7 +8,8 @@ const LONGEST = 2048;
 const SIGNED =
   /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(:[1-9]\d{0,4})?\/(?:[\w-][\w.-]*\/)+([\w-]{22})\?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=[\w%.-]+&X-Amz-Date=(\d{8}T\d{6}Z)&X-Amz-Expires=([1-9]\d{0,5})&X-Amz-SignedHeaders=host&X-Amz-Signature=[0-9a-f]{64}$/;
 
-const plain = (base64url) => {
+/** The bytes a base64url spells, one a character; none when it spells nothing. */
+export const plain = (base64url) => {
   try {
     return atob(base64url.replaceAll('-', '+').replaceAll('_', '/'));
   } catch {
