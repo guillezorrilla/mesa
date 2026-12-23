@@ -84,6 +84,8 @@ Your Mac keeps doing the work; your phone keeps you in it. Mesa for iPhone is in
 
 ## Mesa for a company
 
+**Coming in the next version of Mesa.**
+
 Teach one agent, and the whole team has it. Every part is optional, and Mesa is free.
 
 <p align="center">
