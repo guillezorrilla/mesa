@@ -5,10 +5,12 @@ import { IconButton } from '@/components/controls/IconButton';
 import { type Message, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { MachinesSettingsPanel } from '@/features/machines/MachinesSettingsPanel';
 import { companyOf, unusable } from '@/features/organization/company';
 import { OrganizationPanel } from '@/features/organization/OrganizationPanel';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import { AgentSettingsPanel } from './agents/AgentSettingsPanel';
 import { CATEGORIES, type SettingsCategory } from './categories';
@@ -68,6 +70,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
   const [query, setQuery] = useState('');
   const config = useCommand('config.get');
   const profile = useCommand('profile.get');
+  const { machine, live } = usePlace();
   const run = useRun();
   const { acting, act } = useAct();
   const saveAll = (fields: readonly (readonly [string, unknown])[]) =>
@@ -124,6 +127,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
       notifications: <NotificationSettingsPanel />,
       agents: <AgentSettingsPanel doctor={props.doctor} />,
       connections: <ConnectionSettingsPanel />,
+      machines: <MachinesSettingsPanel onOpen={() => props.onOpenChange(false)} />,
       phone: (
         <>
           <PhoneSettingsPanel />
@@ -135,6 +139,12 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
       decisions: <DecisionSettingsPanel />,
       advanced: <AdvancedSettingsPanel onBackup={() => go('backup')} onUsage={() => go('usage')} />,
     })[id];
+  // The machines are this Mac's; every other setting is the shown place's, off while it is away.
+  const settingsOf = (id: SettingsCategory) => (
+    <fieldset disabled={!live && id !== 'machines'} className="contents">
+      {page(id)}
+    </fieldset>
+  );
   const known = companyOf(config.data);
   const company = known && { ...known, show: () => show('organization') };
   const missing = [
@@ -164,6 +174,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
           <div className="border-b px-5 py-4">
             <p className="truncate text-sm font-semibold">
               Profile: {profile.data?.profile ?? '...'}
+              {machine && ` on ${machine}`}
             </p>
             <Muted size="xs" className="truncate" title={profile.data?.dir}>
               {profile.data?.dir}
@@ -242,14 +253,14 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
                       </Muted>
                       {categories.map((entry) => (
                         <div key={entry.id} className="space-y-8">
-                          {page(entry.id)}
+                          {settingsOf(entry.id)}
                         </div>
                       ))}
                     </>
                   ) : (
                     <>
                       <h2 className="text-lg font-medium">{current?.label}</h2>
-                      {current && page(current.id)}
+                      {current && settingsOf(current.id)}
                     </>
                   )}
                 </div>

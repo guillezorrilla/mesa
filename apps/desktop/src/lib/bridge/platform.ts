@@ -102,6 +102,24 @@ export type UpdateHost = {
   quit: () => Promise<void>;
 };
 
+/** The connection to the machine the window shows (Rust machines/, ADR-0048). */
+export type MachineStatus = {
+  /** The first try, connected, a later try, or waiting for the next one. */
+  state: 'connecting' | 'connected' | 'reconnecting' | 'away';
+  /** The Mesa there, once it has answered. */
+  version: string | null;
+};
+export type MachineHost = {
+  /** Connects to a machine, or with none ends the connection: the window shows this Mac. */
+  show: (machine: string | null) => Promise<MachineStatus | null>;
+  /** Tries now rather than at the next try. */
+  connect: (machine: string) => Promise<void>;
+  onStatus: (handler: (status: MachineStatus & { machine: string }) => void) => Promise<() => void>;
+};
+
+/** What a clicked notification opens, on a machine when it came from one. */
+export type NotificationTarget = NativeNotice['target'] & { machine?: string | null };
+
 /** What the app asks of the OS itself, apart from mesa: dialogs, terminals, the pasteboard. A seam like the bridge. */
 export type Platform = {
   lifecycle: {
@@ -122,11 +140,12 @@ export type Platform = {
     status: () => Promise<NotificationStatus>;
     requestPermission: () => Promise<NotificationStatus>;
     send: (notice: NativeNotice) => Promise<void>;
-    onOpen: (handler: (target: NativeNotice['target']) => void) => Promise<() => void>;
-    takeOpened: () => Promise<NativeNotice['target'] | null>;
+    onOpen: (handler: (target: NotificationTarget) => void) => Promise<() => void>;
+    takeOpened: () => Promise<NotificationTarget | null>;
   };
   /** A hook event landed in the profile's `sessions/events/` (events.rs, debounced). Returns the unsubscribe. */
   sessions: { onChanged: (handler: () => void) => Promise<() => void> };
+  machines: MachineHost;
   /** The app's Dock icon: `badge(count)` shows the count, and 0 clears it. */
   dock: { badge: (count: number) => Promise<void> };
   terminal: TerminalHost;

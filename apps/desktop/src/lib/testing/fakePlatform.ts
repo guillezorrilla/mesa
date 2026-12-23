@@ -2,6 +2,8 @@ import type {
   BrowserHost,
   ChatFollowHost,
   FileDrop,
+  MachineHost,
+  MachineStatus,
   Platform,
   TerminalHost,
   UpdateHost,
@@ -147,6 +149,30 @@ export function fakeFileDrops() {
   };
 }
 
+/** The connection to a machine: what the app asked of it, and `say` plays its news. */
+export function fakeMachines(first: MachineStatus = { state: 'connecting', version: null }) {
+  const listeners = new Set<Parameters<MachineHost['onStatus']>[0]>();
+  const calls: string[] = [];
+  const host: MachineHost = {
+    show: async (machine) => {
+      calls.push(`show ${machine ?? 'this Mac'}`);
+      return machine ? first : null;
+    },
+    connect: async (machine) => void calls.push(`connect ${machine}`),
+    onStatus: async (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return {
+    host,
+    calls,
+    say: (machine: string, state: MachineStatus['state'], version: string | null = '1.4.0') => {
+      for (const listener of listeners) listener({ machine, state, version });
+    },
+  };
+}
+
 /** A platform whose pickers return `folder` and `file` (none: the user cancelled), recording
  * the pasteboard, each Dock badge count, and each profile switched to. */
 export const fakePlatform = ({
@@ -191,6 +217,7 @@ export const fakePlatform = ({
   menu = { onAbout: async () => () => {} },
   fileDrops = fakeFileDrops().host,
   sessions = fakeSessionEvents().host,
+  machines = fakeMachines().host,
 }: {
   folder?: string | null;
   file?: string | null;
@@ -204,6 +231,7 @@ export const fakePlatform = ({
   menu?: Platform['menu'];
   fileDrops?: Platform['fileDrops'];
   sessions?: Platform['sessions'];
+  machines?: MachineHost;
 } = {}): Platform & {
   pasteboard: string[];
   badges: number[];
@@ -226,6 +254,7 @@ export const fakePlatform = ({
     browser,
     fileDrops,
     sessions,
+    machines,
     clipboard: { write: async (text) => void pasteboard.push(text) },
     pasteboard,
     dock: { badge: async (count) => void badges.push(count) },

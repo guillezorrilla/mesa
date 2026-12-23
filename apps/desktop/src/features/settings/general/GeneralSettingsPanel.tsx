@@ -14,6 +14,7 @@ import { ProfilesSettingsPanel } from '@/features/profile/ProfilesSettingsPanel'
 import { UpdateSettingsPanel } from '@/features/update/UpdateSettingsPanel';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
+import { usePlace } from '@/lib/place/usePlace';
 import { ToggleField } from '../controls/ToggleField';
 import { SettingRow } from '../SettingRow';
 import { SettingSection } from '../SettingSection';
@@ -35,6 +36,7 @@ export function GeneralSettingsPanel(props: {
   const { pickFolder } = usePlatform();
   const { acting: picking, act } = useAct();
   const { application } = config;
+  const { machine } = usePlace();
   const tour = useBotsTourContext();
   return (
     <>
@@ -146,7 +148,8 @@ export function GeneralSettingsPanel(props: {
           }
         />
       </SettingSection>
-      <ProfilesSettingsPanel />
+      {/* Another profile is another launch of the app, on this Mac. */}
+      {!machine && <ProfilesSettingsPanel />}
       <AppearanceSettingsPanel />
       <SettingSection id="doctor" title="Doctor" description="Verify your setup is healthy">
         <SettingRow

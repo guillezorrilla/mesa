@@ -25,6 +25,8 @@ import { Badge } from '@/components/ui/badge';
 import { AutomationBanner } from '@/features/automations/AutomationBanner';
 import { BotMark } from '@/features/bots/avatar/BotMark';
 import { useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
+import { clock } from '@/lib/time/clock';
 import { cn } from '@/lib/utils';
 import type { SessionLocation } from '../../start/useStartSession';
 import { stateTone } from '../../state/stateTone';
@@ -93,6 +95,7 @@ export function SessionCard(props: {
   const shared =
     session.managed && session.shared && Date.parse(session.shared.expiresAt) > Date.now();
   const run = useRun();
+  const { live, readAt } = usePlace();
   /** Keeps the card's last line off its corner's marks. */
   const clear = pr ? (shared ? 'pr-18' : 'pr-12') : shared && 'pr-6';
   // The frame's border, which a card with children shares with its rows below; its fill marks
@@ -110,7 +113,7 @@ export function SessionCard(props: {
     unread && 'bg-state-unread/25',
   );
   return (
-    <div className="group relative mb-1">
+    <div className={cn('group relative mb-1', !live && 'opacity-60')}>
       <div className="relative">
         <button
           type="button"
@@ -230,6 +233,11 @@ export function SessionCard(props: {
                 {session.lastState.state}
                 {unread && ' · unread'}
               </span>
+              {!live && readAt && (
+                <span className="pl-5.5 text-[11px] text-muted-foreground">
+                  Read at {clock(readAt)}
+                </span>
+              )}
               {progress && (
                 <span
                   data-testid="session-progress"

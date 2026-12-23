@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Muted } from '@/components/text/Muted';
+import { useWords } from '@/lib/place/words';
 import { cn } from '@/lib/utils';
 import { useMatches } from './useMatches';
 
@@ -23,6 +24,7 @@ export function SettingRow(props: {
   const matches = useMatches(
     `${props.title} ${typeof props.description === 'string' ? props.description : ''} ${props.keywords ?? ''}`,
   );
+  const words = useWords();
   const Icon = props.icon;
   return (
     <div data-setting-row hidden={!matches} className="rounded-lg border bg-card/60 px-4 py-3">
@@ -38,7 +40,7 @@ export function SettingRow(props: {
             htmlFor={props.htmlFor}
             className={cn('block text-sm', props.tone === 'danger' && 'text-destructive')}
           >
-            {props.title}
+            {words(props.title)}
           </label>
           {props.description && <Muted size="xs">{props.description}</Muted>}
         </div>

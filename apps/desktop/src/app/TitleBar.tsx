@@ -5,6 +5,7 @@ import type { RefObject } from 'react';
 import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
 import { HelpMenu } from '@/features/help/HelpMenu';
+import { RulesNote } from '@/features/machines/RulesNote';
 import { type HiddenCount, NotificationsMenu } from '@/features/notifications/NotificationsMenu';
 import { ProfileMenu } from '@/features/profile/ProfileMenu';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
@@ -12,6 +13,7 @@ import { PortsMenu } from '@/features/sessions/PortsMenu';
 import { NewSessionMenu } from '@/features/sessions/start/NewSessionMenu';
 import type { SessionPreset } from '@/features/sessions/start/useStartSession';
 import type { SettingsCategory } from '@/features/settings/categories';
+import { usePlace } from '@/lib/place/usePlace';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import mesaLogo from '../../src-tauri/icons/128x128.png';
 import type { Overlay } from './navigation/navigation';
@@ -41,6 +43,7 @@ export function TitleBar(props: {
   onTab?: (tab: SidebarTabId) => void;
 }) {
   const { view, navigate } = props;
+  const { machine, known } = usePlace();
   return (
     <header
       data-tauri-drag-region="deep"
@@ -129,6 +132,7 @@ export function TitleBar(props: {
           onTab={props.onTab}
         />
       </nav>
+      {machine && <RulesNote company={known?.company} />}
       <ProfileMenu
         ref={props.profileMenu}
         doctor={props.doctor}

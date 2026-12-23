@@ -1,0 +1,159 @@
+import type { MachineList } from '@mesa/core';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AddMachineDialog } from '@/features/machines/AddMachineDialog';
+import { MachineDoor } from '@/features/machines/MachineDoor';
+import { type AskedPath, PathDialog } from '@/features/machines/PathDialog';
+import { MesaRoot } from '@/lib/bridge/MesaRoot';
+import type { MachineStatus, NotificationTarget, Platform } from '@/lib/bridge/platform';
+import { type Bridge, createClient } from '@/lib/client';
+import { machineBridge, notReached } from '@/lib/place/machineBridge';
+import { type Place, PlaceContext } from '@/lib/place/usePlace';
+
+/** The bridge and the platform to a machine, or to this Mac with none. */
+export type Hosts = {
+  bridge: (machine?: string) => Bridge;
+  platform: (machine?: string) => Platform;
+};
+
+/**
+ * The place the window shows and everything under it: this Mac, or one machine in its stead. Each
+ * place is a tree of its own, so nothing of one is left on the other's screens, and a machine's
+ * is there once it has answered for the first time.
+ */
+export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode }) {
+  const [machine, setMachine] = useState<string>();
+  const [status, setStatus] = useState<MachineStatus>();
+  const [back, setBack] = useState(0);
+  const [readAt, setReadAt] = useState<number>();
+  const [known, setKnown] = useState<MachineList>();
+  const [adding, setAdding] = useState(false);
+  const [asked, setAsked] = useState<AskedPath>();
+  const shown = useRef<string>(undefined);
+  const last = useRef<{ state?: MachineStatus['state']; read?: number }>({});
+  const target = useRef<NotificationTarget>(undefined);
+  const mac = useMemo(
+    () => ({ client: createClient(hosts.bridge()), platform: hosts.platform() }),
+    [hosts],
+  );
+
+  const refreshKnown = useCallback(async () => {
+    // Without the list the menu has this Mac alone; Settings says what is wrong with it.
+    const list = await mac.client.call('machines.list').catch(() => undefined);
+    if (list?.ok) setKnown(list.data);
+  }, [mac]);
+  useEffect(() => void refreshKnown(), [refreshKnown]);
+
+  const heard = useCallback((next: MachineStatus) => {
+    const before = last.current.state;
+    last.current.state = next.state;
+    setStatus(next);
+    if (next.state === 'connected' && before !== 'connected') setBack((count) => count + 1);
+    if (next.state !== 'connected') setReadAt(last.current.read);
+  }, []);
+  useEffect(() => {
+    const listening = mac.platform.machines.onStatus(({ machine: of, ...next }) => {
+      if (of === shown.current) heard(next);
+    });
+    return () => void listening.then((stop) => stop());
+  }, [mac, heard]);
+
+  const show = useCallback(
+    (name?: string, opens?: NotificationTarget) => {
+      target.current = opens;
+      if (shown.current === name) return;
+      shown.current = name;
+      last.current = {};
+      setBack(0);
+      setReadAt(undefined);
+      setMachine(name);
+      setStatus(name ? { state: 'connecting', version: null } : undefined);
+      void mac.platform.machines
+        .show(name ?? null)
+        // One this Mac no longer knows.
+        .catch(() => (name ? ({ state: 'away', version: null } as const) : null))
+        .then((first) => {
+          // News that came first is newer.
+          if (first && shown.current === name && !last.current.state) heard(first);
+        });
+    },
+    [mac, heard],
+  );
+
+  const place = useMemo<Place>(
+    () => ({
+      machine,
+      status,
+      live: !machine || status?.state === 'connected',
+      back,
+      readAt,
+      known,
+      refreshKnown,
+      mac: mac.client,
+      show,
+      takeTarget: () => {
+        const taken = target.current;
+        target.current = undefined;
+        return taken;
+      },
+      connect: () => {
+        if (machine) void mac.platform.machines.connect(machine);
+      },
+      add: () => setAdding(true),
+    }),
+    [machine, status, back, readAt, known, refreshKnown, mac, show],
+  );
+  const root = useMemo(() => {
+    if (!machine) return { bridge: hosts.bridge(), platform: mac.platform };
+    const bridge = machineBridge(machine, hosts.bridge(machine), hosts.bridge(), () => {
+      last.current.read = Date.now();
+    });
+    return { bridge, platform: machinePlatform(machine, hosts.platform(machine), setAsked) };
+  }, [hosts, mac, machine]);
+
+  return (
+    <PlaceContext value={place}>
+      <MesaRoot key={machine ?? ''} {...root}>
+        {machine && !back ? <MachineDoor /> : children}
+        {adding && <AddMachineDialog onClose={() => setAdding(false)} />}
+        {asked && <PathDialog asked={asked} onDone={() => setAsked(undefined)} />}
+      </MesaRoot>
+    </PlaceContext>
+  );
+}
+
+/** What the OS does for a machine's screens: what is only of the Mac is left out or asked for. */
+function machinePlatform(
+  machine: string,
+  there: Platform,
+  ask: (asked: AskedPath) => void,
+): Platform {
+  // The Mac's picker shows the Mac's folders, so the path is typed.
+  const pick = (kind: AskedPath['kind']) => () =>
+    new Promise<string | null>((answer) => ask({ kind, answer }));
+  const reached =
+    <Rest extends unknown[], T>(
+      open: (session: string, url: string, ...rest: Rest) => Promise<T>,
+    ) =>
+    async (session: string, url: string, ...rest: Rest) => {
+      const why = notReached(url, machine);
+      if (why) throw new Error(why);
+      return open(session, url, ...rest);
+    };
+  return {
+    ...there,
+    pickFolder: pick('folder'),
+    pickFile: pick('file'),
+    browser: {
+      ...there.browser,
+      open: reached(there.browser.open),
+      navigate: reached(there.browser.navigate),
+    },
+    // A file of the Mac's has no path there.
+    fileDrops: { onDrop: async () => () => {} },
+    // Its sessions go on while the Mac sleeps.
+    awake: {
+      hold: () => Promise.reject(new Error('not for a machine')),
+      release: async () => {},
+    },
+  };
+}

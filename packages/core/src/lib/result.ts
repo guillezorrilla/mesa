@@ -24,6 +24,12 @@ export const EXIT_CODES = {
   /** A sign-in that kept nobody: Mesa or the provider refused it, or the provider did not answer. */
   sign_in_refused: 1,
   sign_in_failed: 1,
+  /** A machine that is not connected: the call was not sent. */
+  machine_away: 1,
+  /** The connection ended with the call under way: it may have run there. */
+  machine_lost: 1,
+  /** The machine answers and has no Mesa. */
+  machine_no_mesa: 1,
   /** The person ended what waited for them. */
   cancelled: 1,
 } as const;

@@ -1,6 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { crewTitle, doingNow, reportedState, shortAgo } from '@mesa/core/browser';
 import { TriangleAlert, X } from 'lucide-react';
+import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import { StateIcon } from '../../state/StateIcon';
 import { useUnreadContext } from '../../useUnread';
@@ -31,6 +32,7 @@ export function WorkerRows(props: {
   onArchive?: (id: string) => void;
 }) {
   const now = Date.now();
+  const { live } = usePlace();
   const unreadContext = useUnreadContext();
   /** A row's mark is the warning icon alone, so its title keeps the room; the card's says so. */
   const marks = (owner: string, worded = false) =>
@@ -120,7 +122,7 @@ export function WorkerRows(props: {
                 {shortAgo(session.lastState.at, now)}
               </span>
               {/* Over the time, which hides while it shows. */}
-              {session.managed && (
+              {session.managed && live && (
                 <button
                   type="button"
                   aria-label={`Archive ${title} (${session.id})`}

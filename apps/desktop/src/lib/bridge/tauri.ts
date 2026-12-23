@@ -8,8 +8,11 @@ import type { Bridge } from '../client';
 import { fromBase64 } from './bytes';
 import type { BrowserSelection, Platform, UpdateStatus } from './platform';
 
-/** The real bridge: the Rust `run_mesa` command, which spawns the mesa CLI. */
-export const tauriBridge: Bridge = (args, stdin) => invoke('run_mesa', { args, stdin });
+/** The real bridge: the Rust `run_mesa` command, which runs the mesa CLI here or on `machine`. */
+export const tauriBridge =
+  (machine?: string): Bridge =>
+  (args, stdin) =>
+    invoke('run_mesa', { args, stdin, machine });
 
 const browserLifecycle = new Map<string, Promise<unknown>>();
 function withBrowserLifecycle<T>(sessionId: string, task: () => Promise<T>): Promise<T> {
@@ -25,8 +28,11 @@ function withBrowserLifecycle<T>(sessionId: string, task: () => Promise<T>): Pro
   return next;
 }
 
-/** The real platform: Tauri's native dialogs, the Rust terminals, and the pasteboard. */
-export const tauriPlatform: Platform = {
+/**
+ * The real platform: Tauri's native dialogs, the Rust terminals, and the pasteboard. The terminals,
+ * the chats and the news of the sessions are `machine`'s when given.
+ */
+export const tauriPlatform = (machine?: string): Platform => ({
   lifecycle: {
     onCloseRequested: (handler) => getCurrentWindow().onCloseRequested(handler),
     close: () => getCurrentWindow().close(),
@@ -36,14 +42,25 @@ export const tauriPlatform: Platform = {
     status: () => invoke('notification_status'),
     requestPermission: () => invoke('notification_request_permission'),
     send: ({ id, title, body, sound, target }) =>
-      invoke('notification_send', { id, title, body, sound, target }),
+      invoke('notification_send', { id, title, body, sound, target, machine }),
     onOpen: (handler) =>
       listen('notification-open', (event) =>
         handler(event.payload as Parameters<typeof handler>[0]),
       ),
     takeOpened: () => invoke('notification_take_opened'),
   },
-  sessions: { onChanged: (handler) => listen('sessions://changed', () => handler()) },
+  sessions: {
+    onChanged: (handler) =>
+      machine
+        ? listen<string>('machine://sessions', (event) => event.payload === machine && handler())
+        : listen('sessions://changed', () => handler()),
+  },
+  machines: {
+    show: (name) => invoke('machine_show', { machine: name }),
+    connect: (name) => invoke('machine_connect', { machine: name }),
+    onStatus: (handler) =>
+      listen<Parameters<typeof handler>[0]>('machine://status', (event) => handler(event.payload)),
+  },
   // An undefined count removes the badge.
   dock: { badge: (count) => getCurrentWindow().setBadgeCount(count || undefined) },
   profiles: { switch: (name) => invoke('profile_switch', { profile: name }) },
@@ -56,7 +73,7 @@ export const tauriPlatform: Platform = {
     return typeof picked === 'string' ? picked : null;
   },
   terminal: {
-    open: (sessionId, cols, rows) => invoke('term_open', { sessionId, cols, rows }),
+    open: (sessionId, cols, rows) => invoke('term_open', { sessionId, cols, rows, machine }),
     write: (termId, data) => invoke('term_write', { termId, data }),
     resize: (termId, cols, rows) => invoke('term_resize', { termId, cols, rows }),
     close: (termId) => invoke('term_close', { termId }),
@@ -66,7 +83,7 @@ export const tauriPlatform: Platform = {
     ready: (termId) => invoke('term_ready', { termId }),
   },
   follow: {
-    open: (sessionId, count) => invoke('follow_open', { sessionId, count }),
+    open: (sessionId, count) => invoke('follow_open', { sessionId, count, machine }),
     onLine: (followId, listener) =>
       listen<string>(`follow://line/${followId}`, (e) => listener(e.payload)),
     onExit: (followId, listener) => listen(`follow://exit/${followId}`, () => listener()),
@@ -136,4 +153,4 @@ export const tauriPlatform: Platform = {
     quit: () => invoke('update_quit'),
   },
   menu: { onAbout: (handler) => listen('menu://about', () => handler()) },
-};
+});

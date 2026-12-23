@@ -12,6 +12,7 @@ import { CompanyWelcome } from '@/features/company/welcome/CompanyWelcome';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
 import { JoinLibraryDialog } from '@/features/library/joining/JoinLibraryDialog';
 import { useLibraryTaking } from '@/features/library/useLibraryTaking';
+import { MachineBar } from '@/features/machines/MachineBar';
 import { useNativeNotifications } from '@/features/notifications/useNativeNotifications';
 import { useVisualAlert } from '@/features/notifications/useVisualAlert';
 import { companyOf, unusable } from '@/features/organization/company';
@@ -49,6 +50,8 @@ import { cleanupIsOn, useCleanupPass } from '@/features/worktrees/cleanup/useCle
 import { openWorktrees, useWorktreeVisits } from '@/features/worktrees/cleanup/useWorktreeVisits';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { LiveActions } from '@/lib/place/LiveActions';
+import { usePlace } from '@/lib/place/usePlace';
 import { useEvery } from '@/lib/time/useEvery';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import { LoadingScreen } from './LoadingScreen';
@@ -108,6 +111,7 @@ function AppShell() {
   const [openTab, setOpenTab] = useState<{ tab: SidebarTabId; at: number }>();
   const openSidebarTab = (tab: SidebarTabId) => setOpenTab({ tab, at: Date.now() });
   const profileMenu = useRef<HTMLDetailsElement>(null);
+  const { live } = usePlace();
   const run = useRun();
   const toast = useToast();
   const { openVault } = useOpenInObsidian();
@@ -196,6 +200,7 @@ function AppShell() {
   const canStart =
     !unusable(config.error) &&
     !signIn.locked &&
+    live &&
     (projects.data?.some((entry) => entry.exists) ?? false);
   const { starting, requestNewSession } = useStartSession({
     view,
@@ -300,6 +305,7 @@ function AppShell() {
                   onTab={openSidebarTab}
                 />
               </div>
+              <MachineBar />
               <ManagedBar
                 error={config.error}
                 busy={config.busy}
@@ -371,33 +377,36 @@ function AppShell() {
                     </div>
                   </UnreadContext>
                   <NavigateContext value={navigate}>
-                    <WorkspaceMain
-                      view={view}
-                      project={project}
-                      navigate={navigate}
-                      config={config}
-                      projects={projects}
-                      needsProfileSetup={needsProfileSetup}
-                      onProfileInitialised={profileInitialised}
-                      prompts={prompts}
-                      doctor={doctor}
-                      sessions={sessions}
-                      onRowsChange={setSessions}
-                      onSessionsLoaded={onSessionsLoaded}
-                      filesDirty={workspace.filesDirty}
-                      onFilesDirtyChange={workspace.setFilesDirty}
-                      prTabs={workspace.prTabs}
-                      onPrTab={workspace.setPrTab}
-                      onNewSession={requestNewSession}
-                      onAddProject={setProjectAdd}
-                      onProjectUnregistered={projectUnregistered}
-                      onCloseGuide={workspace.closeGuide}
-                      onVaultSettings={() => workspace.openSettings('general')}
-                      archiveSessionRequest={archiveSessionRequest}
-                      dependencySessionRequest={dependencySessionRequest}
-                      shareSessionRequest={shareSessionRequest}
-                      promptInsertRequest={promptInsertRequest}
-                    />
+                    {/* What was read stays to read while a machine is away; its actions are off. */}
+                    <LiveActions>
+                      <WorkspaceMain
+                        view={view}
+                        project={project}
+                        navigate={navigate}
+                        config={config}
+                        projects={projects}
+                        needsProfileSetup={needsProfileSetup}
+                        onProfileInitialised={profileInitialised}
+                        prompts={prompts}
+                        doctor={doctor}
+                        sessions={sessions}
+                        onRowsChange={setSessions}
+                        onSessionsLoaded={onSessionsLoaded}
+                        filesDirty={workspace.filesDirty}
+                        onFilesDirtyChange={workspace.setFilesDirty}
+                        prTabs={workspace.prTabs}
+                        onPrTab={workspace.setPrTab}
+                        onNewSession={requestNewSession}
+                        onAddProject={setProjectAdd}
+                        onProjectUnregistered={projectUnregistered}
+                        onCloseGuide={workspace.closeGuide}
+                        onVaultSettings={() => workspace.openSettings('general')}
+                        archiveSessionRequest={archiveSessionRequest}
+                        dependencySessionRequest={dependencySessionRequest}
+                        shareSessionRequest={shareSessionRequest}
+                        promptInsertRequest={promptInsertRequest}
+                      />
+                    </LiveActions>
                   </NavigateContext>
                 </div>
               </PrsContext>

@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { SidebarGroup } from '@/features/sidebar/SidebarGroup';
+import { LiveActions } from '@/lib/place/LiveActions';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
 import { type BotState, botActivity } from '../botActivity';
@@ -113,9 +114,11 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
                 </DropdownMenuContent>
               </DropdownMenu>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <IconButton label="Bots menu" icon={MoreHorizontal} size="icon-xs" />
-                </DropdownMenuTrigger>
+                <LiveActions>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton label="Bots menu" icon={MoreHorizontal} size="icon-xs" />
+                  </DropdownMenuTrigger>
+                </LiveActions>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'pause-several' })}>
                     <CirclePause aria-hidden /> Pause or resume several
@@ -126,12 +129,14 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
           )}
           {/* Folded, the avatars take its place; the app's + menu still has it. */}
           {(unfolded || !all.length) && (
-            <IconButton
-              label="New bot"
-              icon={Plus}
-              size="icon-xs"
-              onClick={() => bots.openDialog({ kind: 'new' })}
-            />
+            <LiveActions>
+              <IconButton
+                label="New bot"
+                icon={Plus}
+                size="icon-xs"
+                onClick={() => bots.openDialog({ kind: 'new' })}
+              />
+            </LiveActions>
           )}
         </>
       )}

@@ -1,8 +1,11 @@
 import type { ComponentProps } from 'react';
+import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 
-/** A session card's small icon button, shown while the card is hovered or focused. */
+/** A session card's small icon button, shown while the card is hovered or focused, and not while its machine is away. */
 export function HoverAction({ className, ...props }: ComponentProps<'button'>) {
+  const { live } = usePlace();
+  if (!live) return null;
   return (
     <button
       type="button"
