@@ -42,6 +42,7 @@ export function SharingStep(props: {
     <GuideStep
       guide={guide}
       title="Who can open a shared session?"
+      given={who}
       trying="Saving, reading and deleting a test file..."
       disabled={who === 'own' && !bucket}
       onSubmit={() =>

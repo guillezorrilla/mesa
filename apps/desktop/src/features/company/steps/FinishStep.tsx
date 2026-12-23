@@ -157,7 +157,7 @@ export function FinishStep(props: {
         )}
       </ol>
       <Muted size="xs" data-testid="company-untested">
-        Not tried for real yet: {setup.untested.join('. ')}. Try it on one Mac first.
+        Not tried for real yet: {setup.untested.join(', ')}. Try it on one Mac first.
       </Muted>
       <TeamFiles setup={setup} team={team} onTeam={props.onTeam} />
       <StepFoot onBack={guide.back} next="Done" onNext={props.onClose} quiet={!saved} />

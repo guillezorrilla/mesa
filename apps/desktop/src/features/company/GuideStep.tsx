@@ -8,6 +8,8 @@ import type { CompanyGuide } from './useCompanyGuide';
 export function GuideStep(props: {
   guide: CompanyGuide;
   title: string;
+  /** What is filled in now: once it changes, what was said of it goes. */
+  given: unknown;
   /** The fields that say themselves what is wrong with them. */
   fields?: readonly string[];
   next?: string;
@@ -22,6 +24,13 @@ export function GuideStep(props: {
   const { wrong, works, busy } = guide;
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
+  const given = JSON.stringify(props.given);
+  const before = useRef(given);
+  useEffect(() => {
+    if (before.current === given) return;
+    before.current = given;
+    if (wrong) guide.changed();
+  });
   return (
     <form
       className="grid gap-4"

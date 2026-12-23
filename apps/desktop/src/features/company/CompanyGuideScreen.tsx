@@ -50,8 +50,8 @@ function Guide(props: Props) {
         title="Set up Mesa for a company"
         description={
           team
-            ? `For the team ${team} alone. Nothing changes on this Mac.`
-            : 'Pick what you need. Nothing changes on this Mac.'
+            ? `For the team ${team} alone. You can stop at any time and go on later.`
+            : 'Pick what you need. You can stop at any time and go on later.'
         }
       >
         <Button variant="ghost" data-testid="company-close" onClick={props.onClose}>

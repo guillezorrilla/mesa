@@ -36,6 +36,7 @@ export function RulesStep(props: { guide: CompanyGuide; setup: CompanySetup; par
     <GuideStep
       guide={guide}
       title="What may agents do?"
+      given={[agents, ways, more]}
       onSubmit={() =>
         void guide.answer('rules', {
           ask: ways.includes('ask'),

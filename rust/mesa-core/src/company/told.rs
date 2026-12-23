@@ -53,6 +53,12 @@ pub(super) fn listed(names: &[&str]) -> String {
     }
 }
 
+/// "the work profile", "the work and design profiles".
+pub(super) fn profiles(names: &[&str]) -> String {
+    let many = if names.len() > 1 { "s" } else { "" };
+    format!("the {} profile{many}", listed(names))
+}
+
 pub(super) fn told(managed: &Managed, record: Option<&Record>) -> Value {
     let name = managed.only("org.name").as_str();
     let company = name.unwrap_or("Your company");
@@ -120,14 +126,14 @@ fn sees(record: Option<&Record>) -> Vec<String> {
     let before = others
         .iter()
         .any(|name| record.here.iter().any(|here| here == name));
-    let names = listed(&others);
+    let names = profiles(&others);
     which.extend(match (others.is_empty(), before) {
         (true, _) => None,
         (_, true) => Some(format!(
-            "Your work in the profile {names}, also what you did there before"
+            "Your work in {names}, also what you did there before"
         )),
-        _ if first.is_empty() => Some(format!("Only your work in the profile {names}")),
-        _ => Some(format!("Your work in the profile {names}")),
+        _ if first.is_empty() => Some(format!("Only your work in {names}")),
+        _ => Some(format!("Your work in {names}")),
     });
     let what = [
         "The names of your projects",

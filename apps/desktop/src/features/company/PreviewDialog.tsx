@@ -27,7 +27,7 @@ export function PreviewDialog({ team, onClose }: { team?: string; onClose: () =>
     >
       <Caution icon={Eye}>Preview. Nothing changed on this Mac.</Caution>
       {data ? (
-        <CompanyWords screen={data.screen} />
+        <CompanyWords screen={data.screen} press={data.screen.signIn ? 'Sign in' : 'Continue'} />
       ) : (
         <Muted>{error?.message ?? 'Drawing it...'}</Muted>
       )}

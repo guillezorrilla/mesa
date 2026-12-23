@@ -87,6 +87,7 @@ export function RecordStep({ guide, part }: { guide: CompanyGuide; part: Company
     <GuideStep
       guide={guide}
       title="Where should the record go?"
+      given={[answered, work, key]}
       fields={kind === 'folder' ? ['audit.sink.dir'] : ['audit.sink.url']}
       trying="Sending one test line..."
       disabled={kind === 's3' && !(answered.endpoint && answered.bucket && answered.region)}

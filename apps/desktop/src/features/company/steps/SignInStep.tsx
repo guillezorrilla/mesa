@@ -57,6 +57,7 @@ export function SignInStep({ guide, part }: { guide: CompanyGuide; part: Company
     <GuideStep
       guide={guide}
       title="Which accounts do people have?"
+      given={answered}
       fields={['signIn.companies', 'signIn.issuer', 'signIn.clientId', 'signIn.clientSecret']}
       trying="Sign in with your own account in the browser..."
       onSubmit={() => void guide.answer('sign-in', answered, {})}
@@ -114,7 +115,10 @@ export function SignInStep({ guide, part }: { guide: CompanyGuide; part: Company
         </>
       )}
       {provider === 'google' && (
-        <ChoiceCards label="Sign-in app" value={app} choices={APPS} onChange={setApp} />
+        <div className="grid gap-2">
+          <p className="font-medium text-sm">Which app asks them?</p>
+          <ChoiceCards label="Sign-in app" value={app} choices={APPS} onChange={setApp} />
+        </div>
       )}
       {own && (
         <>

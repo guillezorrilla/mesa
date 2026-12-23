@@ -445,7 +445,13 @@ function AppShell() {
                 offerPhoneBeta={settled && !tour.busy}
                 openSettings={workspace.openSettings}
               />
-              <BotsTourDialog />
+              {ready && !onboarding && company ? (
+                <CompanyWelcome onChanged={profileInitialised}>
+                  <BotsTourDialog />
+                </CompanyWelcome>
+              ) : (
+                <BotsTourDialog />
+              )}
               <TourReturn />
               <BotDialogs projects={projects.data} project={project?.name} />
               {cloneLink && (
@@ -471,7 +477,6 @@ function AppShell() {
                   }}
                 />
               )}
-              {ready && !onboarding && company && <CompanyWelcome onChanged={profileInitialised} />}
               {invitation !== undefined && (
                 <JoinLibraryDialog
                   invitation={invitation}

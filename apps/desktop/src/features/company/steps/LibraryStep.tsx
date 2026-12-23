@@ -43,7 +43,9 @@ export function LibraryStep(props: {
   const choices = [
     ...(kept ? [['kept', 'The library you chose', 'Nothing about it changes.'] as const] : []),
     ...(here
-      ? [['here', `${here.name}'s library`, 'The one this Mac uses.'] as const]
+      ? kept
+        ? []
+        : [['here', `${here.name}'s library`, 'The one this Mac uses.'] as const]
       : [
           ['GitHub', 'A new one on GitHub', 'In a private repository of your company.'] as const,
           [
@@ -72,7 +74,7 @@ export function LibraryStep(props: {
         return undefined;
       }
       await status.refreshEverywhere();
-      setPicked('here');
+      setPicked(undefined);
       setLook(undefined);
       await guide.answer('library', {}, {});
       return undefined;
@@ -82,6 +84,7 @@ export function LibraryStep(props: {
     <GuideStep
       guide={guide}
       title="Where is your library?"
+      given={link}
       fields={['library.invitation']}
       next={look && host ? `Make it on ${host}` : undefined}
       busy={acting}

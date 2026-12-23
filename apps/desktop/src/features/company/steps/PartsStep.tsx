@@ -23,6 +23,7 @@ export function PartsStep({ guide, setup }: { guide: CompanyGuide; setup: Compan
     <GuideStep
       guide={guide}
       title="What do you want to set up?"
+      given={[name, on]}
       fields={['name']}
       disabled={on.length === 0}
       onSubmit={() => void guide.pick(name, on)}

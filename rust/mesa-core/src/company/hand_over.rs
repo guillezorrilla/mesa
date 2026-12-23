@@ -69,7 +69,7 @@ pub(super) fn untested(managed: &Managed) -> Vec<String> {
     }) {
         said.push("A library at Bitbucket".into());
     }
-    said.push("Every device management product: nobody has uploaded this file to one yet".into());
+    said.push("Uploading this file to device management".into());
     said
 }
 

@@ -371,7 +371,7 @@ fn a_record_goes_from_work_to_a_folder_that_was_tried() {
     let sees = &preview()["screen"]["sees"];
     assert_eq!(
         (&sees[0], &sees[1]),
-        (&json!(first), &json!("Your work in the profile work"))
+        (&json!(first), &json!("Your work in the work profile"))
     );
     // The admin's own profiles do not change what a new person sees.
     set(&live, "record", json!({"audit.sink": {"dir": to}}));
@@ -693,7 +693,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
         will.contains("a profile called work") && will.contains("once an hour"),
         "{will}"
     );
-    assert_eq!(told["sees"][0], "Only your work in the profile work");
+    assert_eq!(told["sees"][0], "Only your work in the work profile");
     // Looking does nothing.
     assert!(!live.home.join(".mesa/work").exists());
     let plist = "Library/LaunchAgents/com.mesa.automations.work.plist";
@@ -704,7 +704,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     assert!(live.home.join(".mesa/work/config.yaml").exists());
     assert!(live.home.join(plist).exists());
     assert!(
-        done["sends"].as_str().unwrap().contains("on for work"),
+        done["sends"].as_str().unwrap().contains("on for the work profile"),
         "{done}"
     );
     assert_eq!(done["will"], json!([]));

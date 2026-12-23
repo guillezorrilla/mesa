@@ -28,6 +28,7 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
   const signsIn = told.signIn && !!provider && !signIn?.status?.person;
   // Read before, and nothing is left to do.
   const reads = told.seen && told.will.length === 0 && !told.needs.recordKey;
+  const label = reads ? 'Close' : signsIn ? `Sign in with ${providerName(provider)}` : 'Continue';
   const goOn = () =>
     act(async () => {
       setError(undefined);
@@ -59,14 +60,14 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
       size="wide"
       finished
       submit={{
-        label: reads ? 'Close' : signsIn ? `Sign in with ${providerName(provider)}` : 'Continue',
+        label,
         testId: 'company-welcome-yes',
         disabled: acting,
       }}
       onSubmit={() => (reads ? props.onClose() : void goOn())}
       onCancel={props.onClose}
     >
-      <CompanyWords screen={told} />
+      <CompanyWords screen={told} press={label} />
       {told.needs.recordKey && (
         <GuideField
           field="record-key"

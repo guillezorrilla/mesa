@@ -29,7 +29,12 @@ async function render(told: Told) {
       return envelope({ kept: 'company-record' });
     },
   });
-  const byTestId = await renderWithMesa(<CompanyWelcome onChanged={() => {}} />, bridge);
+  const byTestId = await renderWithMesa(
+    <CompanyWelcome onChanged={() => {}}>
+      <p data-testid="another-first-page" />
+    </CompanyWelcome>,
+    bridge,
+  );
   await act(async () => {});
   return { byTestId, calls, kept: () => kept };
 }
@@ -40,9 +45,11 @@ test('what Continue turns on is said before the press, and happens only on it', 
   expect(words).toContain('Larkfield manages Mesa on this Mac');
   expect(words).toContain('it sends the record once an hour');
   expect(calls.flat()).not.toContain('--continue');
+  expect(byTestId('another-first-page')).toEqual([]);
   await click(byTestId('company-welcome-yes')[0]);
   expect(calls.at(-1)).toEqual(['--json', 'company', 'welcome', '--continue']);
   expect(byTestId('company-welcome')).toEqual([]);
+  expect(byTestId('another-first-page')).toHaveLength(1);
 });
 
 test('read before, or on a Mac no company manages, it does not open', async () => {
