@@ -7,7 +7,7 @@ import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
-import { useCall, useCommand } from '@/lib/calls/useCommand';
+import { useCall, useCommand, useOptional } from '@/lib/calls/useCommand';
 import { useProfiles } from '../useProfiles';
 import { CheckStep } from './CheckStep';
 import { ChooseStep } from './ChooseStep';
@@ -32,6 +32,8 @@ export function MoveProjectsDialog(props: {
 }) {
   const projects = useCommand('projects.list');
   const moves = useCommand('moves.list');
+  // The sidebar counts them.
+  const archived = useOptional('sessions.archived');
   const { profiles, error: unlisted, refresh: relist, switchTo } = useProfiles();
   const others = profiles?.filter((profile) => !profile.current);
   const draft = useMoveDraft(
@@ -57,7 +59,7 @@ export function MoveProjectsDialog(props: {
       const left = await call('projects.list');
       if (left.ok && !left.data.some((project) => project.name === props.chosen))
         props.onRemoved?.();
-      await projects.refreshEverywhere();
+      await Promise.all([projects.refreshEverywhere(), archived.refreshEverywhere()]);
     }
     props.onClose();
   };
@@ -79,13 +81,14 @@ export function MoveProjectsDialog(props: {
       return undefined;
     });
   const open = (move: ProjectMove) => {
-    if (move.state === 'copied')
+    if (move.state === 'copied' || move.left)
       setCopied({
         id: move.id,
         from: profiles?.find((profile) => profile.current)?.name ?? 'this profile',
         to: move.to,
         whole: kept,
         projects: move.projects,
+        left: move.left?.how,
       });
     else {
       draft.setExisting(move.to);

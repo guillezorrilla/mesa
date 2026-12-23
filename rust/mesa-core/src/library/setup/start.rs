@@ -151,8 +151,8 @@ pub fn start(call: &Call) -> Result<(Value, String), Failure> {
     data["said"] = json!(asks.1);
     let warning = match (asks.0, &*asks.1) {
         (true, _) => String::new(),
-        (false, "") => format!("\n! {}", no_approval(host)),
-        (false, said) => format!("\n! {} GitHub said: {said}", no_approval(host)),
+        (false, "") => format!("\n! {}", no_approval(host, true)),
+        (false, said) => format!("\n! {} GitHub said: {said}", no_approval(host, true)),
     };
     let text = format!(
         "{name}'s library is ready, in the private repository {repository}. A change is a pull request there, and what is merged reaches every Mac.{warning}\nNext: give people access at {access}, and send them this:\n{link}"
@@ -187,12 +187,15 @@ pub fn started_here(call: &Call, asks: Option<bool>) -> Result<State, Failure> {
     })?
 }
 
-/// What whoever started a library reads for as long as it is so.
-pub fn no_approval(host: Host) -> String {
+/// What everyone in a library reads for as long as it is so, and whoever `started` it how to change it.
+pub fn no_approval(host: Host, started: bool) -> String {
+    let name = host.name();
+    let then = match started {
+        true => approval_rule(host).to_owned(),
+        false => format!("Whoever set up the library can change that on {name}."),
+    };
     format!(
-        "{} does not ask for an approval in this repository, so one person alone can change a Skill on every Mac. {}",
-        host.name(),
-        approval_rule(host)
+        "{name} does not ask for an approval in this repository, so one person alone can change a skill on every Mac. {then}"
     )
 }
 

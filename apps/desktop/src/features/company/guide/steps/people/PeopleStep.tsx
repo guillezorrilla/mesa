@@ -76,6 +76,8 @@ function AccessPage(props: { library: Shared; added: boolean; onAdded: (added: b
       <Muted>
         {host} lets people in on its own page. Add a person or a group there, by name or work email.
         "Read" is enough to use the skills.
+        {host === 'GitHub' &&
+          ' In a personal account GitHub always gives the right to change them too.'}
       </Muted>
       <div>
         <Button asChild variant={opened ? 'outline' : 'default'}>

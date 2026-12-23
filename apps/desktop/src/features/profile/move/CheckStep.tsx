@@ -75,21 +75,32 @@ export function CheckStep(props: {
         </section>
       )}
       {plan.company.sends && (
-        <p
+        <div
           data-testid="move-company"
-          className="rounded-lg bg-state-waiting/10 px-3 py-2.5 text-xs leading-5"
+          className="rounded-lg bg-state-waiting/10 px-3 py-2.5 text-sm leading-6"
         >
-          <span className="font-medium">Your company sees the activity in {name}</span>: project
-          names, sessions with their folder and branch, Mesa commands, decisions, cost, and who did
-          it. Never your conversations or what your notes say. Older activity is held back. You can
-          send it to your company's record later, in Settings &gt; Organization of {name}: Mesa
-          first shows how much there is, and asks you.
+          <p className="font-medium">Your company sees the activity in {name} from now on.</p>
+          <p>Never what you and your agents say, or what your notes say.</p>
+          <p>Older activity is not sent, unless you send it.</p>
           {plan.wholeVault && (
-            <span className="block font-medium">
+            <p>
               Your personal notes are copied there too. Mesa does not send them to your company.
-            </span>
+            </p>
           )}
-        </p>
+          <details className="text-xs leading-5">
+            <summary className="mt-1 w-fit list-none rounded font-medium underline [&::-webkit-details-marker]:hidden">
+              Read more
+            </summary>
+            <p className="pt-1">
+              It sees project names, sessions with their folder and branch, Mesa commands,
+              decisions, cost, and who did it.
+            </p>
+            <p className="pt-1">
+              To send older activity later, open Settings &gt; Organization in {name}. Mesa first
+              shows how much there is, and asks you.
+            </p>
+          </details>
+        </div>
       )}
       <div className="space-y-1">
         <MoveList name="Everything that goes" items={plan.goes} />

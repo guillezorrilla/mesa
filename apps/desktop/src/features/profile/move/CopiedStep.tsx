@@ -13,6 +13,8 @@ export type Copied = {
   to: string;
   whole: boolean;
   projects: readonly string[];
+  /** It was ended before, and not all of it could go. */
+  left?: Ending;
 };
 export type Ending = 'finish' | 'undo';
 
@@ -71,9 +73,9 @@ export function CopiedStep(props: {
       </>
     );
   return (
-    <div className="flex flex-col items-center gap-3 py-9 text-center">
-      <CircleCheck aria-hidden className="size-10 text-state-idle" strokeWidth={1.5} />
-      <p className="max-w-sm break-words text-sm leading-6" data-testid="move-outcome">
+    <div className="flex items-start gap-2.5">
+      <CircleCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-state-idle" />
+      <p className="min-w-0 break-words text-sm leading-6" data-testid="move-outcome">
         {!ended ? (
           <>
             <span className="font-medium">{projectWords(copied.projects)}</span>{' '}

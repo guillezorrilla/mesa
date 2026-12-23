@@ -172,6 +172,16 @@ test('settings keep saying what this Mac refused and that no approval is asked f
   expect(text()).toContain('GitHub names no approver');
 });
 
+test('whoever only joined reads that no approval is asked for, without a page they cannot open', async () => {
+  const { bridge } = fakeBridge({
+    'library status': () => envelope({ ...library, started: false, asksApproval: false }),
+  });
+  await renderWithMesa(<LibrarySettingsPanel />, bridge);
+  expect(text()).toContain('GitHub does not ask for an approval');
+  expect(text()).toContain('Whoever set up the library can change that on GitHub.');
+  expect(text()).not.toContain('Open the settings on GitHub');
+});
+
 test('a library is started at Bitbucket, which says what a person has to set there', async () => {
   const { bridge, calls } = fakeBridge({
     'library status': () => envelope({ joined: false }),

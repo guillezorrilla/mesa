@@ -7,14 +7,11 @@ export const personTitle = (company: string, locks: boolean) =>
   locks ? `${company} manages Mesa on this Mac` : `Join ${company}?`;
 
 /** What a person of the company reads, drawn from the setup. Nothing of it is in force. */
-export function PersonPage({ screen, locks }: { screen: CompanyScreen; locks: boolean }) {
+export function PersonPage({ screen }: { screen: CompanyScreen }) {
   const { needs } = screen;
   return (
     <>
-      <CompanyWords
-        screen={screen}
-        press={locks ? (screen.signIn ? 'Sign in' : 'Continue') : 'Join'}
-      />
+      <CompanyWords screen={screen} />
       {needs.recordKey && (
         <Muted size="xs">They also add the key you give them for the record, once.</Muted>
       )}

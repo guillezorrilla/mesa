@@ -32,6 +32,8 @@ export type SharePreview = Holds & {
   withoutDiff?: string;
   /** It goes to the person's own bucket. */
   own: boolean;
+  /** It goes to a server other than Mesa's, such as the company's. */
+  ownServer: boolean;
   audience: ShareAudience;
   days: number;
 };
@@ -44,6 +46,8 @@ export type ShareRow = Holds & {
   expiresAt: string;
   store: string;
   own: boolean;
+  /** `store` is a server other than Mesa's, such as the company's. */
+  ownServer: boolean;
   audience: ShareAudience;
   /** Its link opens nothing any more; in the person's bucket the file is still there. */
   ended: boolean;

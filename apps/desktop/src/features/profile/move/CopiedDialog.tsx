@@ -1,18 +1,22 @@
 import type { MoveEnd } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
+import { ArrowRightLeft, type LucideIcon, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
-import { Button } from '@/components/ui/button';
+import { Muted } from '@/components/text/Muted';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
+import { cn } from '@/lib/utils';
 import { type Copied, CopiedStep, type Ending } from './CopiedStep';
 import { MoveStep } from './MoveStep';
 
 const ASK: Record<
   Ending,
   {
+    icon: LucideIcon;
     open: string;
+    line: string;
     title: string;
     after: string;
     submit: string;
@@ -21,7 +25,9 @@ const ASK: Record<
   }
 > = {
   finish: {
+    icon: Trash2,
     open: 'Remove the originals...',
+    line: 'They go from this profile. This cannot be undone.',
     title: 'Remove the originals?',
     after: 'Only what was copied and checked is removed. This cannot be undone.',
     submit: 'Remove originals',
@@ -29,7 +35,9 @@ const ASK: Record<
     command: 'moves.finish',
   },
   undo: {
+    icon: Undo2,
     open: 'Undo the copy...',
+    line: 'The copy goes. Everything stays in this profile.',
     title: 'Undo the copy?',
     after: 'You can copy these projects again later.',
     submit: 'Undo the copy',
@@ -48,6 +56,41 @@ const outcome = ({ removed, stays }: MoveEnd) =>
     ? `${counted(removed, 'thing')} removed, ${stays.length} left where ${stays.length === 1 ? 'it was' : 'they were'}.`
     : 'You can close this.';
 
+/** One thing to do with the copy, besides keeping both. */
+function Way(props: {
+  testId: string;
+  icon: LucideIcon;
+  title: string;
+  line: string;
+  danger?: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={props.testId}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      className="flex w-full items-start gap-3 px-3 py-2.5 text-left text-sm outline-none enabled:hover:bg-accent focus-visible:bg-accent disabled:opacity-50"
+    >
+      <props.icon
+        aria-hidden
+        className={cn(
+          'mt-0.5 size-4 shrink-0 text-muted-foreground',
+          props.danger && 'text-destructive',
+        )}
+      />
+      <span className="min-w-0">
+        <span className={cn('block truncate font-medium', props.danger && 'text-destructive')}>
+          {props.title}
+        </span>
+        <Muted size="xs">{props.line}</Muted>
+      </span>
+    </button>
+  );
+}
+
 /** The last step: both are kept, unless the person says otherwise and says it once more. */
 export function CopiedDialog(props: {
   copied: Copied;
@@ -56,7 +99,7 @@ export function CopiedDialog(props: {
   onOpen: () => Promise<void>;
 }) {
   const { copied } = props;
-  const [asking, setAsking] = useState<Ending>();
+  const [asking, setAsking] = useState(copied.left);
   const [ended, setEnded] = useState<{ how: Ending; result: MoveEnd }>();
   const [failed, setFailed] = useState<string>();
   const { acting, act } = useAct();
@@ -77,6 +120,7 @@ export function CopiedDialog(props: {
     });
   const back = () => {
     if (acting) return;
+    if (copied.left) return close();
     setFailed(undefined);
     setAsking(undefined);
   };
@@ -113,20 +157,6 @@ export function CopiedDialog(props: {
       }
       finished
       submit={{ label: ended ? 'Close' : 'Keep both', testId: 'move-keep', disabled: acting }}
-      note={
-        !ended && (
-          <Button
-            type="button"
-            variant="outline"
-            className="text-foreground"
-            data-testid="move-open-profile"
-            disabled={acting}
-            onClick={() => run(props.onOpen)}
-          >
-            <span className="max-w-56 truncate">Open {copied.to} profile</span>
-          </Button>
-        )
-      }
       onSubmit={close}
       onCancel={close}
     >
@@ -135,20 +165,26 @@ export function CopiedDialog(props: {
       ) : (
         <MoveStep at={3}>
           <CopiedStep copied={copied} asking={undefined} ended={undefined} />
-          <div className="flex flex-wrap justify-between border-t pt-3">
-            {(['finish', 'undo'] as const).map((how) => (
-              <Button
+          <div className="divide-y overflow-hidden rounded-lg border bg-card/60">
+            <Way
+              testId="move-open-profile"
+              icon={ArrowRightLeft}
+              title={`Open ${copied.to} profile`}
+              line="Mesa switches to the copy."
+              disabled={acting}
+              onClick={() => run(props.onOpen)}
+            />
+            {(['undo', 'finish'] as const).map((how) => (
+              <Way
                 key={how}
-                type="button"
-                size="sm"
-                variant="link"
-                className="px-0 font-normal text-muted-foreground underline hover:text-foreground"
-                data-testid={`move-${how}`}
+                testId={`move-${how}`}
+                icon={ASK[how].icon}
+                title={ASK[how].open}
+                line={ASK[how].line}
+                danger={how === 'finish'}
                 disabled={acting}
                 onClick={() => setAsking(how)}
-              >
-                {ASK[how].open}
-              </Button>
+              />
             ))}
           </div>
         </MoveStep>

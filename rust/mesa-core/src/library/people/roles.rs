@@ -48,7 +48,7 @@ const TABLE: [(Right, &str, &[Role]); 9] = [
     ),
     (
         Right::Approve(Part::Skills),
-        "approve Skills",
+        "approve skills",
         &[Owner, Admin, Approver],
     ),
     (
@@ -165,7 +165,7 @@ mod tests {
         assert!(!may(Approver, &PARTS, Right::Settings));
         assert_eq!(
             refusal(Right::Approve(Part::Skills)),
-            "only the owner or an admin or an approver of skills may approve Skills"
+            "only the owner or an admin or an approver of skills may approve skills"
         );
     }
 }

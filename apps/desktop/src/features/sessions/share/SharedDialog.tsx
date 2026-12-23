@@ -18,7 +18,7 @@ import {
 import type { Company } from '@/features/organization/company';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useCall } from '@/lib/calls/useCommand';
-import { day, readers, shareError, until } from './shareWords';
+import { day, notInBrowser, readers, shareError, until } from './shareWords';
 import { previewOf } from './useSharePreview';
 
 /** A shared session: its link with Copy, what it holds, Update and Stop sharing. */
@@ -31,6 +31,7 @@ export function SharedDialog(props: {
   onClose: () => void;
 }) {
   const { share, off } = props;
+  const mesaOnly = notInBrowser(share);
   const call = useCall();
   const { clipboard } = usePlatform();
   const [link, setLink] = useState<string>();
@@ -84,7 +85,7 @@ export function SharedDialog(props: {
             {readers(share.audience, props.company)} can read it until {day(share.expiresAt)}.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <p
             data-testid="share-link"
             className="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs leading-5"
@@ -99,6 +100,7 @@ export function SharedDialog(props: {
             {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
             {copied ? 'Copied' : 'Copy link'}
           </Button>
+          {mesaOnly && <Muted className="basis-full">{mesaOnly}</Muted>}
         </div>
         {off ? (
           <Muted size="xs">{off}. The link works until you stop sharing.</Muted>
@@ -135,7 +137,7 @@ export function SharedDialog(props: {
                 'Store',
                 share.own
                   ? `Your own bucket, ${share.store}`
-                  : "Mesa's store, which cannot read it",
+                  : `${share.ownServer ? share.store : "Mesa's store"}, which cannot read it`,
               ],
               ['Expires', `${day(share.expiresAt)}, ${until(share.expiresAt)}`],
             ]}

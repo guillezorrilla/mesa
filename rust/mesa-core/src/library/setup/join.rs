@@ -16,7 +16,7 @@ use crate::library::versions::folder::remove;
 use crate::library::way::Way;
 
 const MERGES: &str = "Joining lets whoever may merge into this repository send instructions to the agents on this Mac: what is merged there arrives by itself.";
-const MEANS: &str = "Joining lets this library's approvers send instructions to the agents on this Mac: approved Skills arrive by themselves.";
+const MEANS: &str = "Joining lets this library's approvers send instructions to the agents on this Mac: approved skills arrive by themselves.";
 
 /// `mesa library join`: without `--yes`, only what joining means.
 pub fn join(call: &Call, link: &str) -> Result<(Value, String), Failure> {
@@ -165,10 +165,13 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
             name,
             way,
             started: before.as_ref().is_some_and(|s| s.started),
-            asks_approval: before
-                .as_ref()
-                .filter(|_| moved.is_none())
-                .and_then(|s| s.asks_approval),
+            asks_approval: (way == Way::PullRequests)
+                .then(|| at.asks_approval().ok())
+                .flatten()
+                .unwrap_or_else(|| {
+                    let same = before.as_ref().filter(|_| moved.is_none());
+                    same.and_then(|s| s.asks_approval)
+                }),
             joined_at: before.as_ref().map_or(now.clone(), |s| s.joined_at.clone()),
             version: (&good).into(),
             ledger,

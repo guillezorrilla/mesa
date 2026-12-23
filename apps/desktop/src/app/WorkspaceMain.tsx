@@ -56,6 +56,7 @@ export function WorkspaceMain(props: {
   onAddProject: (request: ProjectAddRequest) => void;
   onProjectUnregistered: (name: string) => void;
   onVaultSettings: () => void;
+  onCloseGuide: () => void;
   archiveSessionRequest?: SessionRequest;
   dependencySessionRequest?: SessionRequest;
   shareSessionRequest?: SessionRequest;
@@ -218,9 +219,7 @@ export function WorkspaceMain(props: {
       )}
       {view.kind === 'automations' && <AutomationsScreen />}
       {view.kind === 'backup' && <BackupScreen />}
-      {view.kind === 'company' && (
-        <CompanyGuideScreen onClose={() => navigate({ kind: 'sessions' })} />
-      )}
+      {view.kind === 'company' && <CompanyGuideScreen onClose={props.onCloseGuide} />}
       {view.kind === 'onboarding' && (
         <OnboardingScreen
           doctor={props.doctor}

@@ -31,7 +31,7 @@ export function CheckStep({ guide, setup }: { guide: CompanyGuide; setup: Compan
               <h3 className="font-semibold text-lg">
                 {personTitle(data.screen.company, setup.locks)}
               </h3>
-              <PersonPage screen={data.screen} locks={setup.locks} />
+              <PersonPage screen={data.screen} />
             </>
           ) : (
             <Muted>{error?.message ?? 'Drawing it...'}</Muted>

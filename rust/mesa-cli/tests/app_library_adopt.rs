@@ -135,6 +135,23 @@ fn what_no_mac_would_take_needs_a_change_first() {
 }
 
 #[test]
+fn one_skill_that_stays_out_reads_as_one() {
+    let company = company();
+    company.git(&["rm", "-q", "skills/README.md"]);
+    company.merge("No list", &[]);
+    adopt(&company);
+    let all = branches(&company);
+    let branch = all.iter().find(|b| b.starts_with("mesa/library-")).unwrap();
+    company.git(&["fetch", "-q", "origin", branch]);
+    let why = company.git(&["log", "-1", "--format=%b", "FETCH_HEAD"]);
+    assert!(
+        why.contains("Mesa does not share this one as it is. It stays here"),
+        "{why}"
+    );
+    assert!(why.contains("To share it later,"), "{why}");
+}
+
+#[test]
 fn it_is_used_where_it_is_once_its_team_merged_one_file() {
     let company = company();
     let main = company.git(&["rev-parse", "HEAD"]);
@@ -157,6 +174,9 @@ fn it_is_used_where_it_is_once_its_team_merged_one_file() {
         about,
         "version: 1\nname: \"Lantern Cove\"\nleaves-out: [\"deploy-preview\",\"README.md\"]"
     );
+    let why = company.git(&["log", "-1", "--format=%b", "FETCH_HEAD"]);
+    let left = "Mesa does not share these as they are. They stay here as before:\n\n- `deploy-preview`: SKILL.md would run a command as it loads\n- `README.md`: it is not the folder of a skill\n\nTo share one later,";
+    assert!(why.contains(left), "{why}");
     // Nobody has it yet, this Mac neither, and the guide can be opened again here.
     let status = company.mesa(&["library", "status"]);
     assert_eq!(

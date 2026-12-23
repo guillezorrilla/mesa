@@ -2,6 +2,11 @@ import { useId } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { cn } from '@/lib/utils';
+
+/** A choice in a card, around its radio or as a button that is pressed. Only the picked one has the colour: hover and keyboard focus stay grey. */
+export const CHOICE_CARD =
+  'rounded-lg border bg-card/60 px-4 has-[[data-state=checked]]:border-state-waiting has-[[data-state=checked]]:bg-state-waiting/10 aria-pressed:border-state-waiting aria-pressed:bg-state-waiting/10';
 
 /** One of a few choices, each with a line under it. */
 export function ChoiceCards<Id extends string>(props: {
@@ -23,7 +28,10 @@ export function ChoiceCards<Id extends string>(props: {
         <Label
           key={id}
           htmlFor={`${base}-${id}`}
-          className="flex items-start gap-3 rounded-lg border bg-card/60 px-4 py-2 font-normal leading-normal has-[[data-state=checked]]:border-state-waiting"
+          className={cn(
+            CHOICE_CARD,
+            'flex items-start gap-3 py-2 font-normal leading-normal has-[[data-state=unchecked]]:hover:bg-accent',
+          )}
         >
           <RadioGroupItem
             data-testid={`choice-${id}`}

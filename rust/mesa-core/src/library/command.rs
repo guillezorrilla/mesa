@@ -1,5 +1,5 @@
 //! `mesa library`: which part answers each command, and the plain ones: the link others join with, leave,
-//! and a company Skill switched on or off.
+//! and a company skill switched on or off.
 
 use std::process::ExitCode;
 
@@ -91,16 +91,25 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             company::may_leave(call)?;
             let place = Place::here(call);
             let state = place.require()?;
+            // First, as nothing is left to find them by after; a session's start brings them back
+            // where leaving fails.
+            let kept = crate::skills::service::unlink(call, &place.skills());
             place.leave()?;
             if let Ok(at) = crate::library::host::place(&state.url) {
                 let data = json!({"start": state.start});
                 crate::library::audit::done(call, "library.left", &at.repository(), data);
             }
-            let text = format!("left {}'s library; its Skills are off", state.name);
-            (json!({"left": true, "name": state.name}), text)
+            let mut text = format!("left {}'s library; its skills are off", state.name);
+            for link in &kept {
+                text.push_str(&format!("\n! the link {link} could not be removed"));
+            }
+            (
+                json!({"left": true, "name": state.name, "links": kept}),
+                text,
+            )
         }
         "library skill" => {
-            person_only("Switching a company Skill")?;
+            person_only("Switching a company skill")?;
             switch(call)?
         }
         "library people" => crate::library::people::staff::answer(call)?,
@@ -112,7 +121,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "library change" => crate::library::proposals::draft_command::change(call)?,
         "library diff" => crate::library::proposals::draft_command::diff(call)?,
         "library drop" => {
-            person_only("Giving up your copy of a company Skill")?;
+            person_only("Giving up your copy of a company skill")?;
             crate::library::proposals::draft_command::drop(call)?
         }
         "library bots"
@@ -139,7 +148,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         "library history" => crate::library::versions::history::history(call)?,
         "library take-back" => {
-            person_only("Taking a company Skill back")?;
+            person_only("Taking a company skill back")?;
             crate::library::proposals::take_back::take_back(call)?
         }
         "library start" => {
@@ -194,7 +203,7 @@ fn switch(call: &Call) -> Result<(Value, String), Failure> {
     place.alone(|| {
         let mut state = place.require()?;
         if !place.shared().contains(&name) {
-            let message = format!("no company Skill {name} in {}'s library", state.name);
+            let message = format!("no company skill {name} in {}'s library", state.name);
             return Err(Failure::new("not_found", message));
         }
         state.off.retain(|s| *s != name);

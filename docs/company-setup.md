@@ -38,7 +38,9 @@ Only whoever runs your device management can change the rules, the sign-in, the 
 
 **Who may change a shared skill** is decided at the repository, not in Mesa. Without a rule there, anyone who can write to it changes a skill on every Mac, so ask for a second person's approval; on the free GitHub plan a private repository cannot. The strictest way is a library with signed approvals (`mesa library start --signed`), where an owner, admins, approvers and members each have their own rights ([ADR-0042](adr/0042-company-library-signed-git-repository.md)). The shared skills arrive in the profile the record is about, or in people's first one when there is no record.
 
-**Letting people in.** On GitHub you add them in the guide, by name, team or work email. For an email Mesa first says what it means: GitHub sends an invitation to your organization, which can use a paid seat and which only an owner of the organization can send. Nothing is sent before you press. If new people in your organization can open no repository by themselves, Mesa says so instead: invite them on GitHub, then add them by name. On Bitbucket you add people on its own page, which the guide opens.
+**Letting people in.** On GitHub you add them in the guide, by name, team or work email. For an email Mesa first says what it means: GitHub sends an invitation to your organization, which can use a paid seat and which only an owner of the organization can send. Nothing is sent before you press. If new people in your organization can open no repository by themselves, Mesa says so instead: invite them on GitHub, then add them by name. A personal GitHub account has no right that only lets people use the skills: everyone you invite can also change them, so Mesa says it and asks before it invites. For the smaller right the library has to belong to an organization. Whoever was invited has to accept at GitHub before they can join. On Bitbucket you add people on its own page, which the guide opens.
+
+**Email addresses in the history.** When GitHub merges a pull request with a squash, it writes the email address each person chose at GitHub into the library's history, for good, where everyone in the library can read it. Each person can keep theirs private at GitHub, in Settings > Emails, with **Keep my email addresses private**.
 
 **Moving from GitHub to Bitbucket, or back.** Mesa copies the main branch with its history to a new private repository, and the old one stays until you delete it. Other branches, pull requests and Git LFS files are not copied. After it:
 
@@ -109,7 +111,7 @@ These were built from the vendors' documents and tested against fakes:
 - every device management product, and a file that one delivered to a managed Mac
 - sign-in with Microsoft, Okta and any other provider but Google
 - a library at Bitbucket, and moving one there or back
-- making a library of a repository that has skills, and adding people to one from Mesa
+- adding people, teams and emails of an organization to a library from Mesa
 - a server of your own at Cloudflare, set up from `wrangler.company.toml`
 - the activity record to Splunk, Datadog, a bucket or another address
 

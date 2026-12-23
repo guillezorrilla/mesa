@@ -11,10 +11,10 @@ const TOLD = {
   company: 'Larkfield',
   sets: ['Agents ask before they act'],
   sees: ['Only your work in the profile work'],
-  hides: ['What you ask an agent, and what it answers'],
+  hides: ['What you ask an agent, or its answers'],
   record: true,
   signIn: false,
-  will: ["Mesa's scheduler goes on for work: it sends the record once an hour."],
+  will: ["Mesa's scheduler starts for work: it sends the record every hour."],
   sends: null,
   needs: { recordKey: null, shareKey: false },
 } satisfies Told;
@@ -43,7 +43,7 @@ test('what Continue turns on is said before the press, and happens only on it', 
   const { byTestId, calls } = await render(TOLD);
   const words = byTestId('company-welcome')[0]?.textContent;
   expect(words).toContain('Larkfield manages Mesa on this Mac');
-  expect(words).toContain('it sends the record once an hour');
+  expect(words).toContain('it sends the record every hour');
   expect(calls.flat()).not.toContain('--continue');
   expect(byTestId('another-first-page')).toEqual([]);
   await click(byTestId('company-welcome-yes')[0]);

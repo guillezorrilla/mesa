@@ -16,7 +16,7 @@ export function GiveAccess() {
         <div className="min-w-0 flex-1">
           <GuideField
             field="who"
-            label="Name, team or work email"
+            label={organization ? 'Name, team or work email' : 'GitHub name'}
             value={of.typed}
             onValue={of.type}
             onKeyDown={(event) => {
@@ -78,22 +78,28 @@ export function GiveAccess() {
               disabled={acting}
               onClick={of.invite}
             >
-              Send the invitation
+              {asks.who.includes('@') ? 'Send the invitation' : 'Invite with the right to change'}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={of.cancel}>
-              Do not send it
+              Do not invite
             </Button>
           </div>
         </div>
       )}
       {access.data ? (
         <ul aria-label="Who gets the shared skills">
-          {access.data.people.map(({ who, name, detail, can, invited }) => (
+          {access.data.people.map(({ who, name, detail, can, invited, expired }) => (
             <GuideRow
               key={who}
               wraps
               title={name}
-              line={invited ? 'Invited, and has not answered yet' : detail}
+              line={
+                expired
+                  ? 'The invitation expired. Remove it and invite again.'
+                  : invited
+                    ? 'Invited. Can use it after accepting at GitHub.'
+                    : detail
+              }
             >
               {can === 'manage' ? (
                 <Muted size="xs">Manages it</Muted>
@@ -110,9 +116,11 @@ export function GiveAccess() {
                       else if (next === 'use' || next === 'change') void of.give(who, next);
                     }}
                   >
-                    <NativeSelectOption value="use">Can use</NativeSelectOption>
+                    {(organization || can === 'use') && (
+                      <NativeSelectOption value="use">Can use</NativeSelectOption>
+                    )}
                     {(!invited || can === 'change') && (
-                      <NativeSelectOption value="change">Can suggest changes</NativeSelectOption>
+                      <NativeSelectOption value="change">Can change it</NativeSelectOption>
                     )}
                     <NativeSelectOption value="end">Remove</NativeSelectOption>
                   </NativeSelect>

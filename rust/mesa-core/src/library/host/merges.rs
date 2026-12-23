@@ -41,8 +41,9 @@ impl Stands {
     }
 }
 
-/// The newest commits with the pull request that brought each, however it was merged: one call.
-const COMMITS: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: \"refs/heads/main\") { target { ... on Commit { history(first: 100) { nodes { oid associatedPullRequests(first: 5) { nodes { state baseRefName mergedAt headRefOid title url author { login } latestOpinionatedReviews(first: 10) { nodes { state submittedAt authorCanPushToRepository commit { oid } author { login } } } } } } } } } } } }";
+/// The newest commits with the pull request that brought each, however it was merged, and the pull
+/// requests merged last, which name their commit a moment before the commit names them: one call.
+const COMMITS: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: \"refs/heads/main\") { target { ... on Commit { history(first: 100) { nodes { oid associatedPullRequests(first: 5) { nodes { ...pull } } } } } } } pullRequests(states: MERGED, baseRefName: \"main\", first: 20, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { mergeCommit { oid } ...pull } } } } fragment pull on PullRequest { state baseRefName mergedAt headRefOid title url author { login } latestOpinionatedReviews(first: 10) { nodes { state submittedAt authorCanPushToRepository commit { oid } author { login } } } }";
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state reviewDecision mergedAt headRefOid latestOpinionatedReviews(first: 10) { nodes { state submittedAt authorCanPushToRepository commit { oid } } } } } }";
 
 fn reviews<'a>(pull: &'a Value, state: &'a str) -> impl Iterator<Item = &'a Value> {
@@ -85,8 +86,14 @@ impl Place {
         if self.host == Host::Bitbucket {
             return self.merges_at_bitbucket();
         }
+        let answer = self.query(COMMITS, None)?;
+        let nodes = |of: &Value| of["nodes"].as_array().cloned().unwrap_or_default();
+        let last = nodes(&answer["pullRequests"]);
         let one = |commit: &Value| {
-            let mut pulls = commit["associatedPullRequests"]["nodes"].as_array()?.iter();
+            let named = nodes(&commit["associatedPullRequests"]);
+            let last = last.iter();
+            let brought = last.filter(|p| p["mergeCommit"]["oid"] == commit["oid"]);
+            let mut pulls = named.iter().chain(brought);
             let pull = pulls.find(|p| p["state"] == "MERGED" && p["baseRefName"] == "main")?;
             let by = approvals(pull).map(|r| clean(&r["author"]["login"]));
             Some(Merge {
@@ -97,7 +104,6 @@ impl Place {
                 url: self.own_page(pull["url"].as_str()?)?,
             })
         };
-        let answer = self.query(COMMITS, None)?;
         let commits = answer["ref"]["target"]["history"]["nodes"].as_array();
         let commits = commits.ok_or_else(|| self.host.unread())?;
         Ok(commits.iter().filter_map(one).collect())
@@ -164,27 +170,32 @@ impl Place {
         })
     }
 
-    /// Whether the host asks for an approval before anything is merged into the main branch.
-    pub fn asks_approval(&self) -> Result<bool, Refusal> {
+    /// Whether the host asks for an approval before anything is merged into the main branch; none where
+    /// it has a rule that this person may not read.
+    pub fn asks_approval(&self) -> Result<Option<bool>, Refusal> {
         if self.host == Host::Bitbucket {
-            return self.asks_approval_at_bitbucket();
+            return self.asks_approval_at_bitbucket().map(Some);
         }
         let count = |p: &Value| p["required_approving_review_count"].as_u64() >= Some(1);
         let rules = match self.asked(&[&self.path("/rules/branches/main")], None) {
             Ok(rules) => rules,
             // The plan has no rules for a private repository.
-            Err(refusal) if refusal.status == Some(403) => json!([]),
+            Err(refusal) if refusal.said.contains("Upgrade") => return Ok(Some(false)),
             Err(refusal) => return Err(refusal),
         };
         let mut rules = rules.as_array().into_iter().flatten();
         if rules.any(|r| r["type"] == "pull_request" && count(&r["parameters"])) {
-            return Ok(true);
+            return Ok(Some(true));
         }
         // The older kind, which only an administrator may read.
         match self.asked(&[&self.path("/branches/main/protection")], None) {
-            Ok(old) => Ok(count(&old["required_pull_request_reviews"])),
-            Err(refusal) if matches!(refusal.status, Some(403 | 404)) => Ok(false),
-            Err(refusal) => Err(refusal),
+            Ok(old) => Ok(Some(count(&old["required_pull_request_reviews"]))),
+            Err(refusal) if refusal.said.contains("Branch not protected") => Ok(Some(false)),
+            // Whether there is one, everyone who reads the repository may see.
+            Err(refusal) => match self.asked(&[&self.path("/branches/main")], None) {
+                Ok(branch) => Ok((branch["protected"] == false).then_some(false)),
+                Err(_) => Err(refusal),
+            },
         }
     }
 }

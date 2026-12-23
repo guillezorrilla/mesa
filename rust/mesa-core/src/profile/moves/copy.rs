@@ -66,6 +66,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     journal.whole = plan.whole;
     journal.take = plan.take.iter().cloned().collect();
     journal.state = State::Copying;
+    journal.left = None;
     journal.save(&plan.from)?;
     let new = hold(&plan)?;
     place(&plan)?;

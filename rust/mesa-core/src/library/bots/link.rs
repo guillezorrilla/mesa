@@ -97,6 +97,31 @@ pub fn save(call: &Call, link: &Link) -> Result<(), Failure> {
     })
 }
 
+/// `link`, as it was read before the host was asked, kept as sent as the proposal `number`: only that goes
+/// onto the one there now, which its person may have answered since. `new` says it had none to answer.
+pub fn sent(call: &Call, link: Link, new: bool, number: u64) -> Result<(), Failure> {
+    let link = Link {
+        sent: Some(number),
+        stands: None,
+        ..link
+    };
+    update(call, |links| {
+        let same = |l: &&mut Link| (&l.bot, &l.start) == (&link.bot, &link.start);
+        match links.iter_mut().find(same) {
+            Some(now) if new && now.gone => *now = link,
+            Some(now) => {
+                (now.sent, now.stands) = (link.sent, None);
+                if now.proposed && link.proposed {
+                    (now.base, now.placed) = (link.base, link.placed);
+                }
+            }
+            None if new => links.push(link),
+            // Its person let go of it meanwhile.
+            None => {}
+        }
+    })
+}
+
 /// `change` made to `link` as it is now, as its person may have answered since it was read; it goes when
 /// `change` says no. False when it went, or its bot was sent again.
 pub fn stood(

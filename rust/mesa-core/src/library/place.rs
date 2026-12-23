@@ -29,10 +29,10 @@ pub struct State {
     /// How its changes are approved, as it was when this Mac joined.
     #[serde(default)]
     pub way: Way,
-    /// Whether this person started it, and so hears when the host asks for no approval.
+    /// Whether this person started it, and so reads how to have the host ask for an approval.
     #[serde(default)]
     pub started: bool,
-    /// Whether the host asked for an approval at the last look; only whoever started it asks.
+    /// Whether the host asked for an approval at the last look that could tell.
     #[serde(default)]
     pub asks_approval: Option<bool>,
     pub joined_at: String,
@@ -52,6 +52,7 @@ pub struct State {
     /// the change of roles it was looked at with.
     #[serde(default)]
     pub asked: Vec<String>,
+    /// The last look that read the library.
     pub checked_at: String,
     /// Why the last look could not reach the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -292,8 +293,7 @@ impl Place {
             .try_for_each(|(_, name)| remove(&self.dir.join(name)))
     }
 
-    /// The library gone from this profile, its projects' links left to dangle until each one's next
-    /// session clears them.
+    /// The library gone from this profile; `skills::service::unlink` takes its projects' links.
     pub fn leave(&self) -> Result<(), Failure> {
         // Alone, so a look that is running cannot write it back; and the state goes first: from then
         // on nothing reads the rest.

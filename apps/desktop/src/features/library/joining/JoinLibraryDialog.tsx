@@ -35,11 +35,7 @@ export function JoinLibraryDialog(props: {
       <ActionDialog
         testId="library-join"
         title={error ? 'This library cannot be opened' : 'Reading the invitation...'}
-        description={
-          error?.code === 'no_access'
-            ? 'You need access to its repository first. Ask whoever invited you to give it to your account there.'
-            : 'Nothing is joined yet.'
-        }
+        description="Nothing is joined yet."
         submit={{ label: 'Try again', testId: 'library-join-again', disabled: !error }}
         onSubmit={() => void look()}
         onCancel={props.onCancel}

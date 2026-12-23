@@ -125,6 +125,8 @@ pub(super) fn list(call: &Call) -> Result<ExitCode, ExitCode> {
             row.insert(key.to_owned(), share[key].clone());
         }
         row.insert("own".to_owned(), json!(kept::is_own(share)));
+        let server = super::place::own_server(kept::is_own(share), str_of(share, "store"));
+        row.insert("ownServer".to_owned(), json!(server));
         row.insert("audience".to_owned(), json!(audience::name_of(share)));
         row.insert("ended".to_owned(), json!(kept::ended(share)));
         let session = Value::Object(get(sessions, str_of(share, "session")).unwrap_or_default());

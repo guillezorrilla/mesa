@@ -17,6 +17,9 @@ import { RecordRow } from './RecordRow';
 import { SignInRow } from './SignInRow';
 import { useSignInContext } from './useSignIn';
 
+/** How many steps that are left are named; the rest are counted. */
+const NAMED = 3;
+
 /**
  * Settings > Organization: the company, whom it knows here, its Audit log, and all it decides; then the
  * guide for whoever sets Mesa up for one.
@@ -77,6 +80,26 @@ function CompanySections({ company }: { company: Company }) {
 }
 
 function GuideSection({ onGuide }: { onGuide: () => void }) {
+  const setup = useOptional('company.show', {}).data;
+  const left = (setup?.steps ?? [])
+    .filter(({ state }) => state === 'to-do' || state === 'locked')
+    .map(({ title }) => title);
+  const more = left.length - NAMED;
+  const words = !setup?.begun
+    ? {
+        title: 'Set up Mesa for a company',
+        text: 'For whoever looks after Mesa at a company: choose rules, sharing and sign-in for everyone there.',
+        open: 'Open the guide',
+      }
+    : {
+        title: `Mesa for ${setup.name || 'your company'}`,
+        ...(left.length > 0
+          ? {
+              text: `Left to do: ${left.slice(0, NAMED).join(', ')}${more > 0 ? `, and ${more} more` : ''}.`,
+              open: 'Continue',
+            }
+          : { text: 'It is all set up.', open: 'Open the guide' }),
+      };
   return (
     <SettingSection
       id="guide"
@@ -84,12 +107,12 @@ function GuideSection({ onGuide }: { onGuide: () => void }) {
       description="Optional. Mesa works the same without it."
     >
       <SettingRow
-        title="Set up Mesa for a company"
-        description="For whoever looks after Mesa at a company: choose rules, sharing and sign-in for everyone there."
-        keywords="organization admin device management managed guide"
+        title={words.title}
+        description={words.text}
+        keywords="organization admin device management managed guide set up"
         control={
           <Button size="sm" variant="outline" data-testid="company-guide-open" onClick={onGuide}>
-            Open the guide
+            {words.open}
           </Button>
         }
       />

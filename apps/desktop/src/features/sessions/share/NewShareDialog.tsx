@@ -124,6 +124,7 @@ export function NewShareDialog(props: {
           <AudienceFact
             company={company}
             audience={audience}
+            ownServer={preview?.ownServer ?? false}
             disabled={sharing}
             onPick={(who) => choose(() => setAsked(who))}
             onShow={() => show('organization')}
@@ -227,7 +228,9 @@ export function NewShareDialog(props: {
               });
             }}
           >
-            <NativeSelectOption value="mesa">Mesa's store</NativeSelectOption>
+            <NativeSelectOption value="mesa">
+              {company?.value('broker.url') ? `${company.title}'s server` : "Mesa's store"}
+            </NativeSelectOption>
             <NativeSelectOption value="own" disabled={!hasOwn}>
               {hasOwn ? 'Your own bucket' : 'Your own bucket (not set up)'}
             </NativeSelectOption>

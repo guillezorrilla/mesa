@@ -1,5 +1,6 @@
 import { FolderOpen } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { CHOICE_CARD } from '@/components/controls/ChoiceCards';
 import { Muted } from '@/components/text/Muted';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -9,6 +10,7 @@ import { InstallButton } from '@/features/doctor/InstallButton';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { cn } from '@/lib/utils';
 
 /**
  * Where Mesa keeps its memory: one of Obsidian's vaults, most recent first, a new folder, or
@@ -74,7 +76,7 @@ export function VaultStep(props: {
           <div
             key={option.path}
             data-testid="vault-choice"
-            className="flex items-start gap-3 rounded-md border px-3 py-2 text-sm has-[[data-state=checked]]:border-primary"
+            className={cn(CHOICE_CARD, 'flex items-start gap-3 py-2 text-sm')}
           >
             <RadioGroupItem id={`vault-${index}`} value={option.path} className="mt-0.5" />
             <Label htmlFor={`vault-${index}`} className="block min-w-0 cursor-pointer font-normal">

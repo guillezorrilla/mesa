@@ -98,19 +98,21 @@ fn ask(call: &Call, repo: &Repo, found: &Found) -> Result<Asked, Failure> {
     let tree = found.as_library(repo, name).map_err(Failure::usage)?;
     let me = found.at.host.me().map_err(failed)?;
     let title = "Share the skills here with everyone through Mesa";
-    let out = found.leaves_out();
-    let left = match out.is_empty() {
-        true => String::new(),
-        false => {
-            let names: Vec<String> = out
-                .iter()
-                .map(|n| format!("`{}`", n.replace('`', "'")))
-                .collect();
-            format!(
-                "\n\nIt leaves out {}, which Mesa does not share as they are. They stay here as before. To share one later, mend it and take its name out of `library.yaml`.",
-                names.join(", ")
-            )
-        }
+    let plain = |text: &str| text.replace('`', "'");
+    let out: Vec<String> = found
+        .leaves_out()
+        .iter()
+        .map(|(name, why)| format!("- `{}`: {}", plain(name), plain(why)))
+        .collect();
+    let list = out.join("\n");
+    let left = match out.len() {
+        0 => String::new(),
+        1 => format!(
+            "\n\nMesa does not share this one as it is. It stays here as before:\n\n{list}\n\nTo share it later, mend it and take its name out of `library.yaml`."
+        ),
+        _ => format!(
+            "\n\nMesa does not share these as they are. They stay here as before:\n\n{list}\n\nTo share one later, mend it and take its name out of `library.yaml`."
+        ),
     };
     let why = format!(
         "This adds one file, `library.yaml`, and changes nothing else. Once it is merged, the company's people can join this repository in Mesa, and what is merged into `skills/` from then on reaches their Macs.{left}"
@@ -170,7 +172,7 @@ fn begin(call: &Call, found: &Found) -> Result<(Value, String), Failure> {
         name: found.library.clone().unwrap_or_default(),
         from: found.at.host.me().ok().map(|me| me.login),
     };
-    let asks = found.at.asks_approval().ok();
+    let asks = found.at.asks_approval().ok().flatten();
     let mut data = crate::library::setup::start::begun(call, &invitation, asks)?;
     let _ = std::fs::remove_file(file(call));
     data["adopted"] = json!(true);

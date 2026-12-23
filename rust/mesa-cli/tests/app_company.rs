@@ -355,7 +355,7 @@ fn a_record_goes_from_work_to_a_folder_that_was_tried() {
     );
     let preview = json_of(&live, &["company", "preview"]);
     let sees = preview["screen"]["sees"][0].as_str().unwrap();
-    let first = "Everything in your first profile, also what you did there before";
+    let first = "Everything in your first profile, past work too";
     assert_eq!(sees, first);
     // With another profile beside it, it is still said.
     let both = json!({"audit.sink": {"dir": to}, "audit.profiles": ["work", "default"]});
@@ -428,6 +428,23 @@ fn a_server_for_the_record_gets_one_line_and_its_token_is_not_kept() {
     assert!(setup["untested"].to_string().contains("server or a bucket"));
 }
 
+#[test]
+fn the_file_is_saved_without_a_downloads_folder_or_says_why_not() {
+    let live = Live::new();
+    live.local_network();
+    picked(&live, &["rules"]);
+    json_of(&live, &["company", "file"]);
+    assert!(live.home.join(FILE).is_file());
+
+    let downloads = live.home.join("Downloads");
+    std::fs::remove_dir_all(&downloads).unwrap();
+    std::fs::write(&downloads, "").unwrap();
+    let said = live.said(&["company", "file", "--json"], "", &[]);
+    let why = message(&said);
+    assert!(why.starts_with("There is no folder"), "{said}");
+    assert!(!said.to_string().contains("ENOENT"), "{said}");
+}
+
 /// A library at its host, private or not, and this Mac's person in it.
 fn library() -> Company {
     let company = Company::merged();
@@ -438,7 +455,7 @@ fn library() -> Company {
 
 fn host(company: &Company, private: bool) {
     let body = format!(
-        "case \"$*\" in\n  *rules/branches*) echo '[]' ;;\n  *protection*) echo '(HTTP 404)' >&2; exit 1 ;;\n  *graphql*) echo '{{}}' ;;\n  *repos/lantern-cove/library*) echo '{{\"private\": {private}}}' ;;\n  *) exit 1 ;;\nesac\n"
+        "case \"$*\" in\n  *rules/branches*) echo '[]' ;;\n  *protection*) echo 'gh: Branch not protected (HTTP 404)' >&2; exit 1 ;;\n  *graphql*) echo '{{}}' ;;\n  *repos/lantern-cove/library*) echo '{{\"private\": {private}}}' ;;\n  *) exit 1 ;;\nesac\n"
     );
     company.live.tool("gh", &body);
 }
@@ -677,7 +694,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     assert_eq!(told["seen"], false);
     let will = told["will"].to_string();
     assert!(
-        will.contains("a profile called work") && will.contains("once an hour"),
+        will.contains("a profile called work") && will.contains("every hour"),
         "{will}"
     );
     assert_eq!(told["sees"][0], "Only your work in the work profile");
@@ -694,7 +711,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
         done["sends"]
             .as_str()
             .unwrap()
-            .contains("on for the work profile"),
+            .contains("sends the record of the work profile"),
         "{done}"
     );
     assert_eq!(done["will"], json!([]));
@@ -709,7 +726,7 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     assert!(
         again["will"]
             .to_string()
-            .contains("goes on for the default profile"),
+            .contains("starts for the default profile"),
         "{again}"
     );
 }
@@ -941,8 +958,8 @@ fn a_server_of_ones_own_is_asked_before_its_address_is_kept() {
     assert_eq!(
         told["sets"],
         json!([
-            "Mesa uses Larkfield's own server, so phone notifications do not arrive yet",
-            "If you used Mesa before, unpair and pair your phone, and connect your ticket tools again"
+            "Mesa uses Larkfield's own server: no phone notifications yet",
+            "Used Mesa before? Unpair and pair your phone, and connect your ticket tools again"
         ])
     );
 }

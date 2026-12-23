@@ -406,9 +406,17 @@ fn a_copy_is_taken_back() {
     live.write("work-vault/wiki/Lamp oil.md", &format!("{lamp}More."));
     let undo = ["profile", "moves", "undo", id, "--yes", "--json"];
     let first = live.json(&undo, &[])["data"].clone();
+    let left = moves(&live)[0]["left"].clone();
+    assert_eq!(left, json!({"how": "undo", "stays": first["stays"]}));
+    let (_, listed, _) = live.run(&["profile", "moves"], "", &[]);
+    assert!(
+        listed.contains("still in work: ") && listed.contains("it changed in work since"),
+        "{listed}"
+    );
     live.write("work-vault/wiki/Lamp oil.md", &lamp);
     let undone = live.json(&undo, &[])["data"].clone();
     assert_eq!(undone["stays"], json!([]), "{undone:#}");
+    assert_eq!(moves(&live)[0]["left"], Value::Null);
     let stayed = first["stays"].as_array().unwrap().len();
     assert_eq!(undone["removed"], stayed, "{first:#} {undone:#}");
     assert_eq!(profile(&live, "default", "vault"), before);

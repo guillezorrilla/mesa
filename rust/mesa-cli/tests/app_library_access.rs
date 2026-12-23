@@ -190,6 +190,30 @@ fn an_open_invitation_ends_with_the_access_however_the_name_is_typed() {
 }
 
 #[test]
+fn an_invitation_that_ended_is_in_the_log_also_when_github_refuses_the_rest() {
+    let company = company();
+    let maya = r#"{"id": 31, "login": "maya", "expired": false}"#;
+    let uninvite = format!("DELETE {REPO}/invitations/31");
+    invitations(&company, maya, &uninvite, "true");
+    let off = format!("DELETE {REPO}/collaborators/maya");
+    company.answers(&off, "!gh: Must have admin rights (HTTP 403)");
+    let said = company.refuses(&["library", "end-access", "maya"]);
+    assert!(said.contains("invitation ended, but"), "{said}");
+    assert_eq!(changes(&company), [uninvite, off]);
+    let ended = || {
+        let log = company.live.read(".mesa/default/audit/events.jsonl");
+        let lines = log.lines().filter(|l| l.contains("library.access_ended"));
+        lines.map(str::to_owned).collect::<Vec<_>>()
+    };
+    let line: Value = serde_json::from_str(&ended()[0]).unwrap();
+    assert_eq!(line["data"], json!({"only": "invitation", "sure": false}));
+    // With no invitation nothing ended, and nothing is said to.
+    company.answers(&format!("GET {REPO}/invitations?per_page=100"), "");
+    company.refuses(&["library", "end-access", "maya"]);
+    assert_eq!(ended().len(), 1);
+}
+
+#[test]
 fn nobody_is_said_to_be_off_while_an_invitation_may_be_open() {
     let company = company();
     let refuses = |before: &str, after: &str| {
@@ -212,4 +236,107 @@ fn nobody_is_said_to_be_off_while_an_invitation_may_be_open() {
     let old = r#"{"id": 33, "login": null, "expired": true}"#;
     invitations(&company, old, "DELETE", &format!("echo '{old}'"));
     company.mesa(&["library", "end-access", "maya"]);
+}
+
+/// The library in a person's own account, with GitHub's answers of 2026-12-22.
+fn personal() -> Company {
+    let company = company();
+    company.answers(&format!("GET {REPO}"), r#"{"owner": {"type": "User"}}"#);
+    let maya = format!("{REPO}/collaborators/maya");
+    let read = r#"case "$*" in *pull*) echo 'gh: Cannot assign maya permission of read (Validation Failed) (HTTP 422)' >&2; exit 1 ;; esac"#;
+    company.answers(&format!("PUT {maya}"), &format!("#!/bin/sh\n{read}\n"));
+    company
+}
+
+#[test]
+fn on_a_personal_account_the_right_to_change_is_asked_for_before_it_is_given() {
+    let company = personal();
+    let look = company.mesa(&["library", "give-access", "maya"]);
+    assert_eq!(
+        (&look["given"], &look["can"]),
+        (&json!(false), &json!("change"))
+    );
+    let means = look["means"].as_str().unwrap();
+    assert!(means.contains("the right to change"), "{means}");
+    // A yes is not the right to change.
+    let look = company.mesa(&["library", "give-access", "maya", "--yes"]);
+    assert_eq!(look["given"], false);
+    assert_eq!(changes(&company), Vec::<String>::new());
+
+    let row = |may: &str| format!("{}\n", json!({"login": "Maya", "may": may}));
+    let open = format!("GET {REPO}/invitations?per_page=100");
+    let direct = format!("GET {REPO}/collaborators?affiliation=direct&per_page=100");
+    company.answers(&direct, "");
+    company.answers(&open, &row("write"));
+    let give = ["library", "give-access", "maya", "--can", "change"];
+    let (_, said, _) = company.live.run(&give, "", &[]);
+    let words = "maya was invited. They can use and change the library once they accept";
+    assert!(said.contains(words) && !said.contains('!'), "{said}");
+    let put = format!(r#"PUT {REPO}/collaborators/maya {{"permission":"push"}}"#);
+    assert_eq!(changes(&company), [put]);
+
+    let (_, said, _) = company.live.run(&["library", "end-access", "bo"], "", &[]);
+    assert!(said.contains("bo was taken off the list."), "{said}");
+    assert!(!said.contains("organization"), "{said}");
+}
+
+#[test]
+fn what_github_gave_is_said_when_it_is_not_what_was_asked() {
+    let company = company();
+    let direct = format!("GET {REPO}/collaborators?affiliation=direct&per_page=100");
+    company.answers(&format!("GET {REPO}/invitations?per_page=100"), "");
+    let row = json!({"login": "maya", "admin": false, "push": true}).to_string();
+    company.answers(&direct, &format!("{row}\n"));
+    company.answers(&format!("GET {REPO}/teams?per_page=100"), "");
+    let given = company.mesa(&["library", "give-access", "maya"]);
+    assert_eq!(given["can"], "change");
+    let warning = given["warning"].as_str().unwrap();
+    assert!(warning.contains("they can use and change"), "{warning}");
+    company.answers(&direct, "!gh: Bad gateway (HTTP 502)");
+    let (_, said, _) = company
+        .live
+        .run(&["library", "give-access", "maya"], "", &[]);
+    assert!(
+        said.contains("could not read") && !said.contains("maya can use"),
+        "{said}"
+    );
+    let given = company.mesa(&["library", "give-access", "maya"]);
+    assert_eq!(given["invited"], Value::Null);
+}
+
+#[test]
+fn what_the_organization_gives_everyone_is_said_too() {
+    let company = company();
+    company.answers(
+        "GET orgs/lantern-cove",
+        r#"{"default_repository_permission": "write"}"#,
+    );
+    let look = company.mesa(&["library", "give-access", "lee@lanterncove.example"]);
+    assert_eq!(look["can"], "change");
+    let means = look["means"].as_str().unwrap();
+    assert!(
+        means.contains("can use and change the library, so they can too"),
+        "{means}"
+    );
+
+    let direct = format!("GET {REPO}/collaborators?affiliation=direct&per_page=100");
+    company.answers(&direct, "");
+    let old = json!({"login": "bo", "may": "admin", "expired": true});
+    company.answers(
+        &format!("GET {REPO}/invitations?per_page=100"),
+        &format!("{old}\n"),
+    );
+    let team = json!({"slug": "harbour", "name": "Harbour", "admin": false, "push": false});
+    company.answers(
+        &format!("GET {REPO}/teams?per_page=100"),
+        &format!("{team}\n"),
+    );
+    let given = company.mesa(&["library", "give-access", "team:harbour"]);
+    assert_eq!(given["can"], "change");
+    assert!(given["warning"].is_string());
+    let bo = &company.mesa(&["library", "access"])["people"][0];
+    assert_eq!(
+        (&bo["can"], &bo["expired"]),
+        (&json!("manage"), &json!(true))
+    );
 }

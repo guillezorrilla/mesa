@@ -55,7 +55,25 @@ pub(super) struct Journal {
     /// What the person took along, by `Unit::key`: a move that was cut off goes on with the same.
     #[serde(default)]
     pub take: Vec<String>,
+    /// What the last finish or undo could not remove; none once the projects are copied again.
+    #[serde(default)]
+    pub left: Option<Left>,
     pub kept: Vec<Kept>,
+}
+
+/// Which end of a move: the original goes, or the copy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum End {
+    Finish,
+    Undo,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Left {
+    pub how: End,
+    /// `{key, title, why}` of each.
+    pub stays: Vec<Value>,
 }
 
 fn folder(side: &Side) -> PathBuf {
@@ -73,6 +91,7 @@ impl Journal {
             state: State::Copying,
             whole: false,
             take: Vec::new(),
+            left: None,
             kept: Vec::new(),
         })
     }
@@ -133,7 +152,7 @@ impl Journal {
 
     pub fn json(&self) -> Value {
         json!({"id": self.id, "to": self.to, "at": self.at, "projects": self.projects,
-            "state": self.state, "wholeVault": self.whole, "take": self.take})
+            "state": self.state, "wholeVault": self.whole, "take": self.take, "left": self.left})
     }
 }
 

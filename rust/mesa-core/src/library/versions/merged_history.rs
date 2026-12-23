@@ -33,7 +33,7 @@ pub fn history(repo: &Repo, state: &State, name: Option<&str>, at: Option<u32>) 
     let is = |(n, c): &&(u32, Commit)| (*n == 1 && first) || changed.iter().any(|x| x.id == c.id);
     let rows: Vec<&(u32, Commit)> = all.iter().filter(is).collect();
     if let Some(name) = name.filter(|_| rows.is_empty()) {
-        let message = format!("{} never had a Skill {name}", state.name);
+        let message = format!("{} never had a skill {name}", state.name);
         return Err(Failure::new("not_found", message));
     }
     if let Some(number) = at {

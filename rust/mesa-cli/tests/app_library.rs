@@ -77,9 +77,40 @@ fn a_profile_joins_takes_what_is_approved_and_leaves() {
     company.mesa(&["library", "skill", "tide-check", "--enabled", "true"]);
     assert!(file.exists());
 
-    company.mesa(&["library", "leave"]);
-    company.mesa(&["skills", "sync", "lantern-cove"]);
-    assert!(std::fs::symlink_metadata(file.parent().unwrap()).is_err());
+    // Its links go from every project and worktree at once, and only those.
+    let project = company.live.home.join("code/lantern-cove");
+    let tree = company.live.home.join("code/tree");
+    let tree = tree.to_str().unwrap();
+    company
+        .live
+        .git(&project, &["worktree", "add", "-q", "--detach", tree]);
+    let link = |to: &std::path::Path, at: String| {
+        std::fs::create_dir_all(std::path::Path::new(&at).parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(to, at).unwrap();
+    };
+    let ours = company.live.home.join(".mesa/default/library/skills");
+    let in_tree = format!("{tree}/.agents/skills/tide-check");
+    link(&ours.join("tide-check"), in_tree.clone());
+    let theirs = ["gone", "tide-check-2"].map(|n| project.join(".claude/skills").join(n));
+    link("/nowhere/gone".as_ref(), theirs[0].display().to_string());
+    link(&ours.join("tide-check"), theirs[1].display().to_string());
+    // One in a folder nobody may change is said.
+    let locked = company.live.home.join("code/tree/.claude/skills");
+    link(
+        &ours.join("tide-check"),
+        format!("{}/tide-check", locked.display()),
+    );
+    let lock = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&locked, mode).unwrap();
+    };
+    lock(0o500);
+    let left = company.mesa(&["library", "leave"]);
+    lock(0o700);
+    assert_eq!(left["links"].as_array().unwrap().len(), 1, "{left}");
+    let there = |path: &std::path::Path| std::fs::symlink_metadata(path).is_ok();
+    assert!(!there(file.parent().unwrap()) && !there(in_tree.as_ref()));
+    assert!(theirs.iter().all(|path| there(path)));
     assert!(!company.live.home.join(".mesa/default/library").exists());
 }
 
@@ -386,7 +417,7 @@ fn a_version_holds_only_what_a_library_may() {
         c.approve(2, &commit, &c.ada);
     };
     let tools = skill("Look.").replace("name:", "\"allowed-tools\": Bash(*)\nname:");
-    stopped("more than a shared Skill may", |c| {
+    stopped("more than a shared skill may", |c| {
         approved(c, &[(SKILL, &tools)])
     });
     let runs = skill("Now: !`id`");
@@ -688,8 +719,10 @@ fn nothing_is_taken_while_a_change_of_roles_does_not_arrive() {
     company.tag("roles-1", "roles-1", &broken, "x\n", |_| String::new());
     let better = company.push(BO, "Better", &[(SKILL, &skill("Margin."))]);
     company.approve(2, &better, &company.ada);
+    let before = company.mesa(&["library", "status"])["checkedAt"].clone();
     let state = company.takes(1);
     assert!(state["problem"].to_string().contains("roles-"), "{state}");
+    assert_eq!(state["checkedAt"], before);
 }
 
 #[test]

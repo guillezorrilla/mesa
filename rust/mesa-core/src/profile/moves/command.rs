@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::journal::{self, Journal};
+use super::journal::{self, End, Journal};
 use super::plan::Plan;
 use super::side::{Fresh, Side};
 use super::{copy, ends};
@@ -40,13 +40,25 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             let line = |j: &Journal| {
                 let state = json!(j.state);
                 let state = state.as_str().unwrap_or_default().to_owned();
-                format!(
+                let mut lines = vec![format!(
                     "{}  {state}  {} to {}  {}",
                     j.id,
                     j.projects.join(", "),
                     j.to,
                     j.at
-                )
+                )];
+                if let Some(left) = &j.left {
+                    let place = match left.how {
+                        End::Undo => &*j.to,
+                        End::Finish => "this profile",
+                    };
+                    let not = left.stays.iter();
+                    lines.extend(not.map(|unit| {
+                        let (key, why) = (str_of(unit, "key"), str_of(unit, "why"));
+                        format!("  still in {place}: {key}: {why}")
+                    }));
+                }
+                lines.join("\n")
             };
             let text: Vec<String> = all.iter().map(line).collect();
             let text = match text.is_empty() {

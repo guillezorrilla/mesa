@@ -83,10 +83,10 @@ pub fn answer(call: &Call) -> Result<(Value, String), Failure> {
             let people = at.given().map_err(refused)?;
             let line = |p: &Value| {
                 let text = |key: &str| p[key].as_str().unwrap_or_default().to_owned();
-                let wait = if p["invited"] == true {
-                    ", invited"
-                } else {
-                    ""
+                let wait = match (p["invited"] == true, p["expired"] == true) {
+                    (_, true) => ", the invitation expired",
+                    (true, _) => ", invited",
+                    _ => "",
                 };
                 format!(
                     "  {} ({}): {}{wait}",
@@ -107,17 +107,21 @@ pub fn answer(call: &Call) -> Result<(Value, String), Failure> {
 fn find(at: &At, text: &str) -> Result<(Value, String), Failure> {
     let text = text.trim();
     let mut found = Vec::new();
+    let mut nobody = "Nobody by that name. Try their work email.";
     if !text.is_empty() && !text.contains('@') {
-        if at.is_organisation().map_err(refused)? {
+        if !at.is_organisation().map_err(refused)? {
+            nobody = "Nobody on GitHub has that name.";
+            if let Ok(account) = at.host.named(text) {
+                found.push(person(&account.login, &Value::Null));
+            }
+        } else {
             found = at.people_like(text).map_err(refused)?;
-        } else if let Ok(account) = at.host.named(text) {
-            found.push(person(&account.login, &Value::Null));
         }
     }
     let lines = found.iter().map(|w| format!("  {} ({})", w.name, w.who));
     let lines: Vec<String> = lines.collect();
     let said = match lines.is_empty() {
-        true => "Nobody by that name. Try their work email.".to_owned(),
+        true => nobody.to_owned(),
         false => lines.join("\n"),
     };
     let rows: Vec<Value> = found.iter().map(|w| w.row()).collect();
@@ -131,34 +135,120 @@ fn give(call: &Call, at: &At) -> Result<(Value, String), Failure> {
         Some("change") => May::Change,
         Some(_) => return Err(Failure::usage("--can is use or change")),
     };
-    let name = match who {
+    let (name, now) = match who {
         Who::Email(email) => return invite(call, at, email, may),
         Who::Invited(_) => return Err(wrong("That is an invitation already.")),
         Who::Team(slug) => {
             at.let_team_in(slug, may).map_err(refused)?;
-            format!("The team {slug}")
+            (
+                format!("The team {slug}"),
+                Now::read(at, call.arg("who"), may),
+            )
         }
         Who::Person(login) => {
             // Someone from outside could cost a seat, which nobody said yes to here.
-            if at.is_organisation().map_err(refused)? && !at.is_member(login).map_err(refused)? {
+            let organisation = at.is_organisation().map_err(refused)?;
+            if organisation && !at.is_member(login).map_err(refused)? {
                 return Err(wrong(&format!(
                     "{login} is not in {} on GitHub. Type their work email, and GitHub invites them.",
                     at.owner
                 )));
             }
+            if !organisation && may == May::Use {
+                return Ok(only_change(at, login));
+            }
             at.let_in(login, may).map_err(refused)?;
-            login.to_owned()
+            (login.to_owned(), Now::read(at, login, may))
         }
     };
-    noted(call, at, "library.access_given", json!({"can": may.word()}));
-    let text = match may {
-        May::Use => format!("{name} can use the library."),
-        May::Change => format!("{name} can use the library and suggest changes."),
+    noted(call, at, "library.access_given", json!({"can": now.can}));
+    let does = does(now.can);
+    let mut text = match now.invited {
+        Some(true) => {
+            format!(
+                "{name} was invited. They can {does} once they accept the invitation at GitHub."
+            )
+        }
+        Some(false) => format!("{name} can {does}."),
+        None => format!("GitHub took it for {name}."),
     };
-    Ok((
-        json!({"given": true, "who": call.arg("who"), "can": may.word()}),
-        text,
-    ))
+    if let Some(warning) = &now.warning {
+        text = format!("{text}\n! {warning}");
+    }
+    let data = json!({"given": true, "who": call.arg("who"), "can": now.can, "invited": now.invited,
+        "warning": now.warning});
+    Ok((data, text))
+}
+
+fn does(can: &str) -> &'static str {
+    match can {
+        "use" => "use the library",
+        "change" => "use and change the library",
+        _ => "manage the library",
+    }
+}
+
+/// What someone has at GitHub after they were let in.
+struct Now {
+    can: &'static str,
+    /// None when it could not be read.
+    invited: Option<bool>,
+    /// What a person has to know when that is not what they asked for, or could not be read.
+    warning: Option<String>,
+}
+
+impl Now {
+    /// As GitHub lists `who`, whose name it takes in any case, and as its organisation lets everyone.
+    fn read(at: &At, who: &str, asked: May) -> Now {
+        let given = at.given().unwrap_or_default();
+        let theirs = |p: &&Value| {
+            let listed = p["who"].as_str().unwrap_or_default();
+            p["expired"] != true && listed.eq_ignore_ascii_case(who)
+        };
+        let Some(row) = given.iter().find(theirs) else {
+            let page = at.access_page();
+            return Now {
+                can: asked.word(),
+                invited: None,
+                warning: Some(format!(
+                    "Mesa could not read at GitHub what {who} can do now, or whether they have to accept an invitation first. Look at {page}"
+                )),
+            };
+        };
+        let everyone = match at.is_organisation() {
+            Ok(true) => at.members_may().ok().flatten(),
+            _ => None,
+        };
+        let either = [row["can"].as_str(), everyone];
+        let can = ["manage", "change", "use"]
+            .into_iter()
+            .find(|can| either.contains(&Some(can)))
+            .unwrap_or("use");
+        let warning = (can != asked.word()).then(|| {
+            format!(
+                "You asked for {who} to {}, and at GitHub they can {}.",
+                does(asked.word()),
+                does(can)
+            )
+        });
+        Now {
+            can,
+            invited: Some(row["invited"] == true),
+            warning,
+        }
+    }
+}
+
+/// A person's own account at GitHub lets nobody in who may only read, so what `login` would get is said
+/// first, and only the right to change that was asked for is given.
+fn only_change(at: &At, login: &str) -> (Value, String) {
+    let means = format!(
+        "{} is a personal GitHub account, where everyone you invite gets the right to change the library, not only to use it. {login} could then change a skill on every Mac.",
+        at.owner
+    );
+    let text = format!("{means}\nTo invite them, run it again with --can change.");
+    let data = json!({"given": false, "who": login, "can": "change", "means": means});
+    (data, text)
 }
 
 /// Someone who is not at GitHub with the company yet. It can cost a seat, so without `--yes` it is only
@@ -175,16 +265,22 @@ fn invite(call: &Call, at: &At, email: &str, may: May) -> Result<(Value, String)
             "Someone new can only use the skills at first. Let them suggest changes once they joined.",
         ));
     }
-    if !at.members_may_read().map_err(refused)? {
+    let Some(can) = at.members_may().map_err(refused)? else {
         return Err(wrong(&format!(
             "In {org} new people can open no repository by themselves. Invite them to {org} on GitHub, then add them here by name."
         )));
-    }
-    let means = format!(
+    };
+    let mut means = format!(
         "GitHub sends {email} an invitation to join {org}. GitHub may charge for one more person, and only an owner of {org} can send it."
     );
+    if can != "use" {
+        means = format!(
+            "{means} Everyone in {org} can {}, so they can too.",
+            does(can)
+        );
+    }
     if !call.values.given("yes") {
-        let data = json!({"given": false, "email": email, "means": means});
+        let data = json!({"given": false, "who": email, "can": can, "means": means});
         return Ok((
             data,
             format!("{means}\nTo send it, run it again with --yes."),
@@ -198,24 +294,42 @@ fn invite(call: &Call, at: &At, email: &str, may: May) -> Result<(Value, String)
         Failure::new("host_refused", why).with(json!({"field": "who"}))
     })?;
     noted(call, at, "library.person_invited", json!({}));
-    let data = json!({"given": true, "who": email, "can": "use", "invited": true});
-    Ok((data, format!("GitHub sent {email} an invitation to {org}.")))
+    let data = json!({"given": true, "who": email, "can": can, "invited": true});
+    Ok((
+        data,
+        format!(
+            "GitHub sent {email} an invitation to {org}. They can {} once they accept it.",
+            does(can)
+        ),
+    ))
 }
 
 fn end(call: &Call, at: &At) -> Result<(Value, String), Failure> {
     let word = call.arg("who");
     let who = Who::read(word)?;
-    match &who {
+    let mut invitation_ended = false;
+    let done = match &who {
         Who::Team(slug) => at.keep_team_out(slug),
-        Who::Person(login) => at.keep_login_out(login),
+        Who::Person(login) => at.keep_login_out(login, &mut invitation_ended),
         Who::Invited(id) => at.uninvite_email(*id),
         Who::Email(_) => {
             return Err(wrong(
                 "Take back an invitation by its id: mesa library access shows it.",
             ));
         }
+    };
+    if let Err(refusal) = done {
+        let mut failed = refused(refusal);
+        if invitation_ended {
+            let data = json!({"only": "invitation", "sure": false});
+            noted(call, at, "library.access_ended", data);
+            failed.message = format!(
+                "{word}'s invitation ended, but ending their access failed. {}",
+                failed.message
+            );
+        }
+        return Err(failed);
     }
-    .map_err(refused)?;
     let sure = match who {
         Who::Person(login) => uninvited(at, login),
         _ => Ok(()),
@@ -226,9 +340,13 @@ fn end(call: &Call, at: &At) -> Result<(Value, String), Failure> {
     };
     noted(call, at, "library.access_ended", data);
     sure?;
-    let text = format!(
-        "{word} was taken off the list. Someone may still get in by a team, by the organization's own settings, or by an invitation to the organization."
-    );
+    let other = match at.is_organisation() {
+        Ok(false) => "",
+        _ => {
+            " Someone may still get in by a team, by the organization's own settings, or by an invitation to the organization."
+        }
+    };
+    let text = format!("{word} was taken off the list.{other}");
     Ok((json!({"ended": true, "who": word}), text))
 }
 

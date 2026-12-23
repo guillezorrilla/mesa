@@ -189,6 +189,12 @@ fn a_session_is_shared_by_link_updated_and_removed() {
         .unwrap();
     assert_eq!((key.len(), &made["expiresAt"]), (43, &json!(EXPIRES)));
     assert_eq!(made.to_string().matches(key).count(), 1, "{made}");
+    // The case's store is not Mesa's, so the page of the link cannot read it.
+    let listed = live.json(&["share", "list", "--json"], &store.env());
+    assert_eq!(
+        (&made["ownServer"], &listed["data"][0]["ownServer"]),
+        (&json!(true), &json!(true))
+    );
     {
         let state = store.state.lock().unwrap();
         assert_eq!(state.heard[0].0, "POST /shares?days=3 HTTP/1.1");

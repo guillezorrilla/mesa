@@ -135,13 +135,19 @@ impl Place {
     pub fn ask_approval(&self) -> (bool, String) {
         // A person sets it there: twg cannot.
         if self.host == Host::Bitbucket {
-            return (self.asks_approval().unwrap_or(false), String::new());
+            return (
+                self.asks_approval().is_ok_and(|asks| asks == Some(true)),
+                String::new(),
+            );
         }
         let path = self.path("/rulesets");
         let rules = main_rules(Way::PullRequests, "active");
         let made = self.asked(&["-X", "POST", &path], Some(&rules));
         let said = made.err().map_or(String::new(), |refusal| refusal.said);
-        (self.asks_approval().unwrap_or(false), said)
+        (
+            self.asks_approval().is_ok_and(|asks| asks == Some(true)),
+            said,
+        )
     }
 
     /// The rules made, the one for the main branch not in force yet, as the first version has to get

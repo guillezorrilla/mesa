@@ -47,6 +47,8 @@ export type ProjectMove = {
   wholeVault: boolean;
   /** What the person took along, by `MoveUnit.key`. */
   take: string[];
+  /** What the last finish or undo could not remove. */
+  left: { how: 'finish' | 'undo'; stays: MoveEnd['stays'] } | null;
 };
 
 /** What finishing or undoing a move removed, and what it left. */

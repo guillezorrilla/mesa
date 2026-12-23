@@ -134,6 +134,17 @@ fn place(call: &Call, name: &str) -> Result<PathBuf, Failure> {
             Path::new(&home).join("Downloads").join(name)
         }
     };
+    let folder = path.parent().unwrap_or(&path);
+    if call.values.value("to").is_none() {
+        // What is wrong with it is said below.
+        let _ = std::fs::create_dir(folder);
+    }
+    if !folder.is_dir() {
+        return Err(Failure::usage(format!(
+            "There is no folder {}, so the file was not saved. Make it, then save again.",
+            folder.display()
+        )));
+    }
     let ours = |path: &Path| std::fs::read(path).is_ok_and(|b| mobileconfig::is_ours(&b));
     match path.symlink_metadata().is_ok() && !ours(&path) {
         true => Err(Failure::usage(format!(

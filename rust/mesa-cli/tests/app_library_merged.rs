@@ -96,6 +96,73 @@ fn what_is_merged_reaches_this_mac() {
     );
 }
 
+/// GitHub names a commit's pull request only a moment after the merge, and the pull request its commit
+/// at once.
+#[test]
+fn a_version_that_just_arrived_has_its_pull_request() {
+    let company = joined();
+    let commit = company.merge("Add more (#4)", &[(SKILL, &skill("Add 0.5 m."))]);
+    says(&company, "another commit", &["cy"], ("OPEN", ""));
+    let file = company.answer("POST graphql");
+    let mut answer: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let repository = &mut answer["data"]["repository"];
+    let row = &mut repository["ref"]["target"]["history"]["nodes"][0];
+    let mut pull = row["associatedPullRequests"]["nodes"][0].take();
+    *row = json!({"oid": commit, "associatedPullRequests": {"nodes": []}});
+    pull["mergeCommit"] = json!({"oid": commit});
+    repository["pullRequests"] = json!({"nodes": [pull]});
+    company.answers("POST graphql", &answer.to_string());
+    let version = company.takes(2)["version"].clone();
+    assert_eq!(
+        (&version["title"], &version["url"], &version["approver"]),
+        (&json!("Add more"), &json!(LINK), &json!("cy"))
+    );
+}
+
+/// GitHub answers someone without access as if the repository were not there.
+#[test]
+fn no_access_is_said_in_plain_words_and_is_no_look() {
+    let company = joined();
+    let before = status(&company)["checkedAt"].clone();
+    company.live.tool(
+        "git",
+        "case \"$*\" in *' fetch '*) echo 'remote: Repository not found.' >&2; exit 128 ;; esac\nexec /usr/bin/git \"$@\"\n",
+    );
+    let state = company.mesa(&["library", "take"]);
+    let why = state["problem"].as_str().unwrap();
+    assert!(
+        why.starts_with("GitHub does not show the library to your account.")
+            && why.contains("may still wait for you to accept it")
+            && why.contains("Ask whoever invited you"),
+        "{why}"
+    );
+    assert_eq!(state["checkedAt"], before);
+    company.mesa(&["library", "leave"]);
+    let said = company.refuses(&["library", "join", &company.invitation(&company.start)]);
+    assert_eq!(said, why);
+}
+
+/// Whoever joined may not read the older kind of rule, and reads that there is none all the same.
+#[test]
+fn everyone_reads_that_no_approval_is_asked_for() {
+    let company = company();
+    let rules = format!("GET {REPO}/rules/branches/main");
+    let branch = format!("GET {REPO}/branches/main");
+    company.answers(&rules, "[]");
+    company.answers(&branch, r#"{"protected": false}"#);
+    company.join();
+    let said = || company.live.run(&["library", "status"], "", &[]).1;
+    assert!(said().contains("one person alone can change a skill"));
+    assert!(said().contains("Whoever set up the library can change that on GitHub."));
+    // A host that does not answer changes nothing; a rule this person may not read ends the warning.
+    company.answers(&branch, "!gh: down (HTTP 502)");
+    company.mesa(&["library", "take"]);
+    assert_eq!(status(&company)["asksApproval"], json!(false));
+    company.answers(&branch, r#"{"protected": true}"#);
+    company.mesa(&["library", "take"]);
+    assert_eq!(status(&company)["asksApproval"], Value::Null);
+}
+
 #[test]
 fn one_without_an_approval_does_not_hide_behind_another() {
     let company = joined();
@@ -234,6 +301,9 @@ fn a_change_is_a_pull_request_and_mesa_shows_how_it_stands() {
     let sent = company.mesa(&[&propose[..], &["The harbour asked."]].concat());
     let page = "https://github.com/lantern-cove/library/pull/12";
     assert_eq!(sent["url"], page);
+    let (_, said, _) = company.live.run(&["library", "status"], "", &[]);
+    let line = format!("your copy of tide-check, in use; proposed: {page}");
+    assert!(said.contains(&line), "{said}");
     let asked = company.asked();
     assert!(
         !asked.contains("ssh-keygen") && !asked.contains("Approve this in Mesa"),

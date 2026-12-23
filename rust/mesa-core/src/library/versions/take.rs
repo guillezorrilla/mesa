@@ -50,14 +50,16 @@ pub fn take(call: &Call) -> Result<State, Failure> {
             return Ok((state, News::default()));
         }
         was = state.refused.clone();
-        state.checked_at = crate::shared::state::now_iso();
         state.problem = reached.err();
-        state.asks_approval = heard.asks_approval.or(state.asks_approval);
+        state.asks_approval = heard.asks_approval.unwrap_or(state.asks_approval);
         let news = match state.way {
             _ if state.problem.is_some() => News::default(),
             Way::Signed => newer(&place, &repo, &mut state)?,
             Way::PullRequests => merged(&place, &repo, &mut state, heard.merges)?,
         };
+        if state.problem.is_none() {
+            state.checked_at = crate::shared::state::now_iso();
+        }
         place.save(&state)?;
         Ok::<_, Failure>((state, news))
     })??;
@@ -76,7 +78,7 @@ pub fn take(call: &Call) -> Result<State, Failure> {
 struct Heard {
     /// None when it did not answer, or was not asked.
     merges: Option<Vec<Merge>>,
-    asks_approval: Option<bool>,
+    asks_approval: Option<Option<bool>>,
 }
 
 impl Heard {
@@ -92,11 +94,7 @@ impl Heard {
             } else {
                 None
             },
-            asks_approval: if state.started {
-                at.asks_approval().ok()
-            } else {
-                None
-            },
+            asks_approval: at.asks_approval().ok(),
         }
     }
 }
@@ -221,11 +219,13 @@ fn merged(
     })
 }
 
-/// Whether the host is asked about `good` again: it did not answer, or named no pull request, which
-/// GitHub does only a moment after the merge. A commit that is an hour old came without one.
+/// Whether the host is asked about `good` again: it did not answer, or named no pull request or no
+/// approver of all its commits, which GitHub does only a moment after the merge. A commit that is an
+/// hour old came without.
 fn untold(good: &Good, answered: bool) -> bool {
     let hour_ago = crate::shared::state::now_ms() / 1000 - 3600;
-    !answered || good.url.is_none() && good.at.is_some_and(|at| at > hour_ago)
+    let whole = good.url.is_some() && good.approver.is_some();
+    !answered || !whole && good.at.is_some_and(|at| at > hour_ago)
 }
 
 /// The people of the library that starts at `start`, with each change of roles since.
@@ -283,7 +283,10 @@ pub fn doctor(profile_root: &str) -> Option<Value> {
     if state.started && state.asks_approval == Some(false) {
         return Some(row(
             false,
-            crate::library::setup::start::no_approval(crate::library::host::Host::of(&state.url)),
+            crate::library::setup::start::no_approval(
+                crate::library::host::Host::of(&state.url),
+                true,
+            ),
         ));
     }
     Some(row(true, String::new()))
@@ -298,6 +301,7 @@ mod tests {
         let now = crate::shared::state::now_ms() / 1000;
         let good = |url: Option<&str>, at: i64| Good {
             url: url.map(str::to_owned),
+            approver: Some("cy".into()),
             at: Some(at),
             ..Good::default()
         };
@@ -305,5 +309,11 @@ mod tests {
         assert!(untold(&good(Some("page"), now), false));
         assert!(!untold(&good(Some("page"), now), true));
         assert!(!untold(&good(None, now - 7200), true));
+        // Of a rebase only the last commit is known by then.
+        let part = Good {
+            approver: None,
+            ..good(Some("page"), now)
+        };
+        assert!(untold(&part, true));
     }
 }

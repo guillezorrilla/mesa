@@ -3,7 +3,7 @@
 
 use super::content::{File, plain};
 
-/// The frontmatter a shared Skill may have. `allowed-tools` skips permission prompts and `hooks`
+/// The frontmatter a shared skill may have. `allowed-tools` skips permission prompts and `hooks`
 /// run commands, so what is not listed is refused.
 const FIELDS: [&str; 5] = [
     "name",
@@ -101,13 +101,13 @@ fn pulls_a_file(text: &str) -> bool {
 }
 
 /// A SKILL.md whose frontmatter every reader takes the same way: it starts the file, each key stands
-/// at the start of its line, and each is one a shared Skill may have.
+/// at the start of its line, and each is one a shared skill may have.
 pub(super) fn frontmatter(skill: &str, text: &str) -> Result<(), String> {
     if text.contains(|c: char| (c.is_control() && c != '\n' && c != '\t') || ODD.contains(&c)) {
         return Err("holds a control character".into());
     }
     let none = || "needs a name and a description in its frontmatter".to_owned();
-    let more = |what: &str| format!("has more than a shared Skill may in its frontmatter: {what}");
+    let more = |what: &str| format!("has more than a shared skill may in its frontmatter: {what}");
     let rest = text.strip_prefix("---\n").ok_or_else(none)?;
     let head = match rest.split_once("\n---\n") {
         Some((head, _)) => head,

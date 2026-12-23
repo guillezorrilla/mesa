@@ -110,6 +110,14 @@ impl Host {
         }
     }
 
+    /// What is known when the host answers as if a library were not there: it does not say why.
+    pub fn unseen(self) -> String {
+        let name = self.name();
+        format!(
+            "{name} does not show the library to your account. You may have no access, or no longer have it, or an invitation at {name} may still wait for you to accept it. Ask whoever invited you to the library."
+        )
+    }
+
     pub fn unread(self) -> Refusal {
         self.refusal(format!("{}'s answer does not read", self.name()))
     }

@@ -3201,7 +3201,7 @@ test("on a new Mac the company's page comes before the setup, with no profile ye
         company: 'Larkfield',
         sets: ['Agents ask before they act'],
         sees: [],
-        hides: ['What you ask an agent, and what it answers'],
+        hides: ['What you ask an agent, or its answers'],
         record: false,
         signIn: false,
         will: [],
