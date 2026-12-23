@@ -7,6 +7,8 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use crate::shared::system::linux;
+
 /// The local wall-clock date and time of one instant, to the minute.
 pub struct Local {
     pub year: i64,
@@ -122,7 +124,7 @@ pub fn zone_name() -> Option<String> {
         Err(std::env::VarError::NotPresent) => {
             match std::fs::read_link("/etc/localtime") {
                 // As `offset_in` reads it.
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => "UTC".to_owned(),
+                Err(e) if linux() && e.kind() == std::io::ErrorKind::NotFound => "UTC".into(),
                 target => {
                     let target = target.ok()?;
                     let target = target.to_str()?;
@@ -243,7 +245,9 @@ const RENAMED: [&str; 71] = [
 /// The zone's offset from UTC, in seconds, at `t` seconds since 1970.
 fn offset_secs(t: i64) -> Option<i64> {
     match std::env::var("TZ") {
-        Err(std::env::VarError::NotPresent) => offset_in("/etc/localtime".into(), Some(0), t),
+        Err(std::env::VarError::NotPresent) => {
+            offset_in("/etc/localtime".into(), linux().then_some(0), t)
+        }
         Err(_) => None,
         Ok(tz) => offset_in(zone_file(tz.strip_prefix(':').unwrap_or(&tz))?, None, t),
     }

@@ -73,6 +73,10 @@ pub struct Status {
     pub pid: Option<f64>,
 }
 
+/// The services a profile can have, by name.
+const SCHEDULER: &str = "automations";
+const LISTENERS: [&str; 2] = ["phone", "slack"];
+
 fn label(name: &str, profile: &str) -> String {
     format!("com.mesa.{name}.{profile}")
 }
@@ -110,7 +114,7 @@ impl Agent {
 
     /// The phone listener's agent (`phoneListener`): `mesa phone serve`, kept alive.
     pub fn phone(call: &Call) -> Option<Agent> {
-        Agent::new(call, "phone")
+        Agent::new(call, LISTENERS[0])
     }
 
     /// The Slack listener's agent: `mesa slack serve`, kept alive until it ends by itself.
@@ -119,7 +123,7 @@ impl Agent {
             command: &["slack", "serve"],
             log: "slack",
             what: "Slack listener",
-            ..Agent::new(call, "slack")?
+            ..Agent::new(call, LISTENERS[1])?
         })
     }
 
@@ -130,7 +134,7 @@ impl Agent {
             log: "automation",
             what: "scheduler",
             every: Some(30),
-            ..Agent::new(call, "automations")?
+            ..Agent::new(call, SCHEDULER)?
         })
     }
 

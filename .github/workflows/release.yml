@@ -57,7 +57,8 @@ jobs:
     if: needs.published.outputs.by-hand != 'true'
     uses: ./.github/workflows/linux-build.yml
     with:
-      ref: ${{ inputs.tag || github.ref_name }}
+      # The whole name: checkout takes a branch of the short one before the tag.
+      ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
   release:
     needs: [verify, linux]
@@ -73,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
+          ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
           # The build number is the commit count.
           fetch-depth: 0

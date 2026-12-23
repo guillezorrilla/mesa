@@ -193,7 +193,7 @@ pub fn start_queued(
         }
         Some(crate::sessions::window::tmux::Listed::Missing) => {
             let message = crate::shared::programs::install::no_tmux();
-            return failed(("tmux_unavailable", message.into()));
+            return failed(("tmux_unavailable", message));
         }
         None => return failed(("internal", format!("could not start session {id}"))),
     };

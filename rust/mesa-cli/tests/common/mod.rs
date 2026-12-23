@@ -73,7 +73,7 @@ const REFUSED: [&str; 8] = [
 ];
 // Tools scripted to answer as the recorder's did: gh installed (a seven-character version, as the
 // recorder's gh was: doctor's version column is as wide as its longest version) and signed out, an empty
-// Keychain (keychain.rs's JXA get and delete find no item, errSecItemNotFound), and a launchd
+// Keychain (keychain/mac.rs's JXA get and delete find no item, errSecItemNotFound), and a launchd
 // that holds no Mesa agent yet and takes bootstrap and bootout (the runner's real one did);
 // anything else they are asked is refused.
 const SCRIPTED: [(&str, &str); 3] = [

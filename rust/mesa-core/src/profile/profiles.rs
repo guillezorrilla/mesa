@@ -194,29 +194,27 @@ fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
             let text = format!("the app opens profile {name}");
             Ok(say_data(json, &json!({"profile": name}), &text))
         }
-        "profile open" if crate::shared::system::linux() => {
-            let refused = crate::shared::system::needs_mac("opening a folder in Finder");
-            refused
-                .map_err(|f| f.answer(json))
-                .map(|()| ExitCode::SUCCESS)
-        }
-        "profile open" => match crate::shared::process::exec("/usr/bin/open", &[root], 5, None) {
-            Some(Ok(_)) => Ok(say_data(
-                json,
-                &json!({"profile": name, "dir": root}),
-                &format!("opened {root}"),
-            )),
-            failed => {
-                let detail = failed
-                    .and_then(Result::err)
-                    .unwrap_or_else(|| "open did not answer".into());
-                Err(fail(
+        "profile open" => {
+            crate::shared::system::needs_mac("opening a folder in Finder")
+                .map_err(|refused| refused.answer(json))?;
+            match crate::shared::process::exec("/usr/bin/open", &[root], 5, None) {
+                Some(Ok(_)) => Ok(say_data(
                     json,
-                    "internal",
-                    &format!("cannot open {root}: {detail}"),
-                ))
+                    &json!({"profile": name, "dir": root}),
+                    &format!("opened {root}"),
+                )),
+                failed => {
+                    let detail = failed
+                        .and_then(Result::err)
+                        .unwrap_or_else(|| "open did not answer".into());
+                    Err(fail(
+                        json,
+                        "internal",
+                        &format!("cannot open {root}: {detail}"),
+                    ))
+                }
             }
-        },
+        }
         // "profile remove", the last the unit routes here.
         _ => {
             if name == crate::profile::context::current(call) {

@@ -4,6 +4,8 @@
 use minisign_verify::{PublicKey, Signature};
 use serde_json::Value;
 
+use crate::shared::formats::base64url::from_standard;
+
 /// Where the app's updater has the key, so there is one.
 const APP: &str = include_str!("../../../../apps/desktop/src-tauri/tauri.conf.json");
 
@@ -18,7 +20,7 @@ fn key() -> Option<String> {
 
 /// Tauri writes a key and a signature as the base64 of minisign's file.
 fn text(encoded: &str) -> Option<String> {
-    let bytes = crate::library::signing::signature::base64(encoded.trim())?;
+    let bytes = from_standard(encoded.trim())?;
     String::from_utf8(bytes).ok()
 }
 
@@ -87,7 +89,7 @@ mod tests {
         // The same signature marked as one of the hash's bytes themselves, which it truly is.
         let signed = text(SIGNED).unwrap();
         let line = signed.lines().nth(1).unwrap();
-        let mut bytes = crate::library::signing::signature::base64(line).unwrap();
+        let mut bytes = from_standard(line).unwrap();
         assert_eq!(&bytes[..2], b"ED");
         bytes[1] = b'd';
         let legacy = signed.replace(line, &standard(&bytes));

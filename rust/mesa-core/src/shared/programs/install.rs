@@ -21,14 +21,12 @@ pub fn how(program: &str) -> &'static str {
         // Debian's and Ubuntu's names; another Linux has the same programs under its own.
         (System::Linux, "tmux") => "sudo apt-get install -y tmux",
         (System::Linux, "gh") => "sudo apt-get install -y gh",
-        _ => "sudo apt-get install -y git",
+        (System::Linux, "git") => "sudo apt-get install -y git",
+        _ => "from its own site",
     }
 }
 
 /// What a command that needs tmux says without it.
-pub fn no_tmux() -> &'static str {
-    match system::here() {
-        System::Mac => "tmux not found on PATH; install with `brew install tmux`",
-        System::Linux => "tmux not found on PATH; install with `sudo apt-get install -y tmux`",
-    }
+pub fn no_tmux() -> String {
+    format!("tmux not found on PATH; install with `{}`", how("tmux"))
 }

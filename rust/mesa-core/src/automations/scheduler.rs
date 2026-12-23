@@ -1,6 +1,6 @@
 //! `mesa automations status|install|uninstall` as core's automations/service.ts runs them: the
-//! run ledger (automations/state.ts) with no runs, and the profile's scheduler LaunchAgent
-//! (automations/launchd.ts over shared/launch_agent.rs); the tick reads it too (`run_ledger`).
+//! run ledger (automations/state.ts) with no runs, and the profile's scheduler service
+//! (automations/launchd.ts over shared/launch_agent/); the tick reads it too (`run_ledger`).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -278,19 +278,20 @@ pub fn installed(call: &Call) -> Result<bool, crate::cli::output::Failure> {
 
 /// What a command that made a bot or turned a rule `on` adds while the scheduler is not installed:
 /// what it is for and what to run. None once it is, or when its ledger does not read.
-pub fn missing(call: &Call, on: bool) -> Option<&'static str> {
+pub fn missing(call: &Call, on: bool) -> Option<String> {
     if installed(call).ok()? {
         return None;
     }
-    Some(match on {
-        true => "nothing runs until the scheduler is on: mesa automations install",
-        false if crate::shared::system::linux() => {
-            "to work by itself (Heartbeat, check-ins, automations, asks from tickets and pull requests) it needs the scheduler, a background job on this machine: mesa automations install. Its chat works without it."
-        }
-        false => {
-            "to work by itself (Heartbeat, check-ins, automations, asks from tickets and pull requests) it needs the scheduler, a background job on this Mac: mesa automations install. Its chat works without it."
-        }
-    })
+    if on {
+        return Some("nothing runs until the scheduler is on: mesa automations install".into());
+    }
+    let here = match crate::shared::system::linux() {
+        true => "machine",
+        false => "Mac",
+    };
+    Some(format!(
+        "to work by itself (Heartbeat, check-ins, automations, asks from tickets and pull requests) it needs the scheduler, a background job on this {here}: mesa automations install. Its chat works without it."
+    ))
 }
 
 fn default() -> Map<String, Value> {
@@ -301,7 +302,7 @@ fn default() -> Map<String, Value> {
     m
 }
 
-/// `status`: the ledger, then launchd's look at the plist.
+/// `status`: the ledger, then the system's look at the service.
 fn status(ledger: &Map<String, Value>, agent: &Agent) -> Result<Value, Threw> {
     let found = agent.status()?;
     let mut data = ledger.clone();

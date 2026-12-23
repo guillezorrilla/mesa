@@ -46,6 +46,7 @@ fn doctor_names_what_linux_needs_in_its_own_commands() {
     assert!(hint("git").contains("`sudo apt-get install -y git`"));
     assert!(hint("claude").contains("https://claude.ai/install.sh"));
     assert!(hint("lingering").contains("sudo loginctl enable-linger "));
+    assert!(hint("restart").contains("`mesa automations install`"));
     assert_eq!(hint("secrets"), "");
     assert!(hint("managed").contains(NO_RULES));
 

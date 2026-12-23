@@ -21,7 +21,7 @@ const REQUIREMENT_LINUX: &str =
     "tmux, git and at least one agent (claude or codex or antigravity) are required";
 const NOT_INSTALLED: &str = "not installed: run `mesa hooks install`";
 
-/// needed: tmux, the agents (each one's versionArgs), then the PR CLIs. Linux has git to install too.
+/// What doctor looks for: tmux, the agents (each one's versionArgs), then the PR CLIs. Linux has git to install too.
 fn binaries() -> Vec<(&'static str, &'static str, &'static str)> {
     let mut all = vec![
         ("tmux", "-V", "required"),
@@ -207,7 +207,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     }
     let mut rest = match system::here() {
         System::Mac => vec![obsidian.unwrap_or_else(|| unread("obsidian"))],
-        System::Linux => super::linux::checks(),
+        System::Linux => super::linux::checks(&crate::profile::context::current(call)),
     };
     rest.push(profile_dir(&root).unwrap_or_else(|| unread("profile dir")));
     if let Some(config) = &config {

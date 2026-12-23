@@ -43,7 +43,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
 }
 
 /// Runs the listener until it is let go or Slack refuses it for good, which is no failure:
-/// launchd starts a failed one again.
+/// the system starts a failed one again.
 fn listen(call: &Call, app: &str) -> Result<ExitCode, Failure> {
     let root = crate::profile::context::path_of(call, "root");
     let lock = Path::new(&root).join("slack-listener.lock");

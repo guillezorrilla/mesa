@@ -14,6 +14,16 @@ pub fn encode(bytes: &[u8]) -> String {
     out
 }
 
+/// The bytes of padded standard base64, written the one way there is.
+pub fn from_standard(text: &str) -> Option<Vec<u8>> {
+    let url = text
+        .trim_end_matches('=')
+        .replace('+', "-")
+        .replace('/', "_");
+    let bytes = decode(&url)?;
+    (standard(&bytes) == text).then_some(bytes)
+}
+
 /// Buffer's `base64`: the standard alphabet, padded.
 pub fn standard(bytes: &[u8]) -> String {
     let mut out: String = encode(bytes)

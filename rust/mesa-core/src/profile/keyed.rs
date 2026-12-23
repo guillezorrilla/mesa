@@ -253,7 +253,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(keyed(call).unwrap_or_else(|code| code))
 }
 
-/// The Keychain's answer that this port did not read (`None` from shared/keychain.rs) as an error.
+/// The Keychain's answer that this port did not read (`None` from shared/keychain/) as an error.
 fn unread<T>(json: bool, read: Option<Result<T, String>>) -> Result<T, ExitCode> {
     crate::shared::keychain::answered(read).map_err(|message| failed(json, &message))
 }

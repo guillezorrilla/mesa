@@ -1,6 +1,6 @@
 //! packages/core/src/phone/pair.ts `startPairing`, and `pairingStatus` and `unpair` for a kept pairing, over
 //! protocol/client.ts `pairingClient`'s routes on the pairing's broker: the broker's view, a
-//! phone that joined confirmed from its sealed hello, and the listener's LaunchAgent.
+//! phone that joined confirmed from its sealed hello, and the listener's service.
 
 use std::process::ExitCode;
 
@@ -517,7 +517,7 @@ pub fn status(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
 }
 
 /// `phone unpair` for a kept pairing: the broker told, the Keychain item gone even when it
-/// cannot be, then the listener's LaunchAgent; a receipt names the pairing.
+/// cannot be, then the listener's service; a receipt names the pairing.
 pub fn unpair(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> {
     let json = call_.json;
     let id = pairing["pairingId"].as_str()?;

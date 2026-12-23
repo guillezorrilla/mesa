@@ -2,6 +2,7 @@
 //! keys that need a touch count (`sk-` keys, PROTOCOL.u2f), and only a signature that says one was
 //! given. Anything else, and anything that does not read to its last byte, is no signature.
 
+use crate::shared::formats::base64url::from_standard;
 use ring::digest::{SHA256, SHA512, digest};
 use ring::signature::{ECDSA_P256_SHA256_FIXED, ED25519, UnparsedPublicKey};
 
@@ -60,17 +61,6 @@ impl<'a> Wire<'a> {
     }
 }
 
-/// Padded standard base64, as OpenSSH writes it.
-pub(crate) fn base64(text: &str) -> Option<Vec<u8>> {
-    let url = text
-        .trim_end_matches('=')
-        .replace('+', "-")
-        .replace('/', "_");
-    let bytes = crate::shared::formats::base64url::decode(&url)?;
-    // Only the one way to write them counts.
-    (crate::shared::formats::base64url::standard(&bytes) == text).then_some(bytes)
-}
-
 /// The key's type, its point or bytes, and its application.
 fn parts(blob: &[u8]) -> Option<(&str, &[u8], &[u8])> {
     let mut wire = Wire(blob);
@@ -87,7 +77,7 @@ fn parts(blob: &[u8]) -> Option<(&str, &[u8], &[u8])> {
 
 /// The key of `<type> <base64>`; `None` for one that needs no touch or does not read.
 pub fn key(kind: &str, encoded: &str) -> Option<Key> {
-    let blob = base64(encoded)?;
+    let blob = from_standard(encoded)?;
     (parts(&blob)?.0 == kind).then(|| Key {
         text: format!("{kind} {encoded}"),
         blob,
@@ -103,7 +93,7 @@ pub fn armored(line: &str) -> String {
 pub fn signer(armored: &str, message: &[u8], namespace: &str, keys: &[Key]) -> Option<usize> {
     let body = armored.strip_prefix(BEGIN)?;
     let body = body.strip_suffix('\n').unwrap_or(body).strip_suffix(END)?;
-    let blob = base64(&body.replace('\n', ""))?;
+    let blob = from_standard(&body.replace('\n', ""))?;
     let mut wire = Wire(&blob);
     (wire.take(6)? == b"SSHSIG" && wire.number()? == 1).then_some(())?;
     let public = wire.string()?;

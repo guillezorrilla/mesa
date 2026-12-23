@@ -63,6 +63,7 @@ fn the_scheduler_is_a_timer_and_goes_with_all_it_brought() {
         "{resume}"
     );
 
+    assert_eq!(live.check(&[], "restart").unwrap()["ok"], true);
     // Its profile stays while it is there.
     let deleted = live.said(
         &["profile", "delete", "default", "--yes", "--json"],

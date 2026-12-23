@@ -49,7 +49,7 @@ main() {
 
   echo "Mesa $version is at $mesa."
   # A command SSH runs has the system's PATH alone.
-  echo "For 'ssh <this machine> mesa' to find it, an administrator runs once:"
+  echo "For 'ssh <this machine> mesa' to find it, on a machine that is yours alone, run once:"
   echo "  sudo ln -s $mesa /usr/local/bin/mesa"
   echo "What else this machine needs: $mesa doctor"
 }

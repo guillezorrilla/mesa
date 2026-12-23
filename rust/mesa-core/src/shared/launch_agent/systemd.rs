@@ -14,9 +14,12 @@ const SYSTEMCTL: &str = "/usr/bin/systemctl";
 const LOGINCTL: &str = "/usr/bin/loginctl";
 const SYSTEMD_RUN: &str = "/usr/bin/systemd-run";
 
+/// Where the person's units are, under the home.
+const UNITS: &str = ".config/systemd/user";
+
 /// A service's file under the home.
 pub(super) fn file(label: &str) -> String {
-    format!(".config/systemd/user/{label}.service")
+    format!("{UNITS}/{label}.service")
 }
 
 /// `program` with the way to the person's systemd, which a session that no login made does not know.
@@ -206,9 +209,9 @@ pub(super) fn install(agent: &Agent, me: &[String], env: &Env) -> Result<Status,
 fn remove(agent: &Agent) {
     let _ = std::fs::remove_file(&agent.file);
     let _ = std::fs::remove_file(agent.timer());
-    let others = ["automations", "phone", "slack"];
-    let left = others
+    let left = super::LISTENERS
         .iter()
+        .chain([&super::SCHEDULER])
         .any(|name| super::installed(&agent.home, name, &agent.profile));
     let (resume, file) = resume(agent);
     if !left && file.exists() {
@@ -242,13 +245,15 @@ pub(super) fn uninstall(agent: &Agent) -> Result<(), Threw> {
 /// After an update: every profile's listeners that run, started again on the new binary. The scheduler's
 /// next run has it by itself, and what a service started is left alone.
 pub fn renew_listeners() {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let units = std::fs::read_dir(Path::new(&home).join(".config/systemd/user"));
+    let home = crate::profile::context::home();
+    let units = std::fs::read_dir(Path::new(&home).join(UNITS));
     let names = units.into_iter().flatten().flatten();
     let names = names.filter_map(|unit| unit.file_name().into_string().ok());
     let listeners: Vec<String> = names
-        .filter(|name| name.starts_with("com.mesa.phone.") || name.starts_with("com.mesa.slack."))
-        .filter(|name| name.ends_with(".service"))
+        .filter(|name| {
+            let of = |listener: &&str| name.starts_with(&super::label(listener, ""));
+            super::LISTENERS.iter().any(of) && name.ends_with(".service")
+        })
         .collect();
     if !listeners.is_empty() {
         let listeners = listeners.iter().map(String::as_str);

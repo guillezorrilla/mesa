@@ -59,7 +59,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         &["list-panes", "-t", &exact, "-F", "#{pane_id}"],
     ) {
         crate::sessions::window::tmux::Called::Unavailable(message) => {
-            return Some(fail(json, "tmux_unavailable", message));
+            return Some(fail(json, "tmux_unavailable", &message));
         }
         crate::sessions::window::tmux::Called::Ran(ran) if !ran.ok => {
             return Some(crate::sessions::record::store::session_ended(json));

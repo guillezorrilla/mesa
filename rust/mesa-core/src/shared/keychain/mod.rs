@@ -21,7 +21,7 @@ pub fn get(service: &str, account: &str) -> Option<Result<Option<String>, String
 /// `set`: values are printable ASCII.
 pub fn set(service: &str, account: &str, value: &str) -> Option<Result<(), String>> {
     if !value.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
-        return Some(Err("a Keychain value must be printable ASCII".into()));
+        return Some(Err("a secret must be printable ASCII".into()));
     }
     match system::here() {
         System::Mac => mac::set(service, account, value),

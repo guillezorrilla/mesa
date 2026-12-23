@@ -25,7 +25,7 @@ fn secrets(live: &Live) -> PathBuf {
     live.home.join(".mesa/secrets")
 }
 
-/// A case whose Decision model answers, on a Mac whose Keychain refuses to be asked.
+/// A case whose Decision model answers, on Linux, with an osascript that would log a call.
 fn linux() -> (Live, String) {
     let live = Live::linux();
     let base = http::serve(&live, |_| {
@@ -161,6 +161,32 @@ fn a_connection_and_the_sign_in_go_from_their_files() {
     let (_, out, _) = live.run(&["sign-out"], "", &[]);
     assert!(out.contains("gone from ~/.mesa/secrets"), "{out}");
     assert_eq!(std::fs::read_dir(secrets(&live)).unwrap().count(), 0);
+}
+
+#[test]
+fn a_renamed_profile_keeps_its_key() {
+    let (live, base) = linux();
+    let env = [("MESA_TEST_BASE_URL", base.as_str())];
+    let vault = live.home.join("reef-vault").display().to_string();
+    live.json(
+        &["profile", "create", "reef", "--vault", &vault, "--json"],
+        &[],
+    );
+    let set = [
+        "--profile",
+        "reef",
+        "decisions",
+        "key",
+        "set",
+        "typesafe",
+        "--json",
+    ];
+    let said = live.said(&set, KEY, &env);
+    assert_eq!(said["ok"], true, "{said}");
+    let kept = || common::systemd::units(&live, ".mesa/secrets");
+    assert_eq!(kept(), ["mesa-reef-decisions@typesafe"]);
+    live.json(&["profile", "rename", "reef", "cove", "--json"], &[]);
+    assert_eq!(kept(), ["mesa-cove-decisions@typesafe"]);
 }
 
 #[test]

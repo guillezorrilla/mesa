@@ -85,7 +85,7 @@ pub fn serve(call: &Call, profile: &str, kept: &Value) -> Option<ExitCode> {
             &format!("the pairing's broker {broker} is no plain URL"),
         ));
     }
-    // No failure: launchd starts a failed listener again.
+    // No failure: the system starts a failed listener again.
     let ended = |why: &Failure| {
         let data = json!({"pairingId": id, "ended": "managed"});
         Some(say_data(json, &data, &format!("stopped: {}", why.message)))

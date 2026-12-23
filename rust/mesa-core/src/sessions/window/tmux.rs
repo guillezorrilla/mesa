@@ -107,7 +107,7 @@ pub fn run(
     all.extend_from_slice(args);
     crate::shared::process::run_input("tmux", &all, 5, input).ok_or_else(|| {
         let message = if crate::shared::programs::which::on_path("tmux") {
-            "tmux did not answer within 5 s"
+            "tmux did not answer within 5 s".to_owned()
         } else {
             crate::shared::programs::install::no_tmux()
         };
@@ -387,7 +387,7 @@ fn parse_window(line: &str) -> Option<Value> {
 
 /// What a tmux call that must answer did: tmux missing or hung is core's tmux_unavailable.
 pub enum Called {
-    Unavailable(&'static str),
+    Unavailable(String),
     Ran(crate::shared::process::Ran),
 }
 
@@ -400,7 +400,7 @@ pub fn call(socket: &str, args: &[&str]) -> Called {
     all.extend_from_slice(args);
     match crate::shared::process::run("tmux", &all, 5) {
         Some(ran) => Called::Ran(ran),
-        None => Called::Unavailable("tmux did not answer within 5 s"),
+        None => Called::Unavailable("tmux did not answer within 5 s".into()),
     }
 }
 
@@ -529,7 +529,11 @@ fn started_apart(socket: &str, words: &[&str]) -> bool {
         return false;
     }
     let args = [&["-u", "-L", socket, "-f", "/dev/null"][..], words].concat();
-    crate::shared::launch_agent::run_apart("tmux", &args).is_some()
+    let apart = crate::shared::launch_agent::run_apart("tmux", &args).is_some();
+    if !apart && let Some(why) = crate::shared::launch_agent::unattended() {
+        eprintln!("mesa: tmux, with every session in it: {why}");
+    }
+    apart
 }
 
 /// `ensureServer`: starts the profile's server, or updates it, with Mesa's options and hook.
@@ -551,7 +555,7 @@ fn ensure_server(socket: &str, me: &[String], profile: &str) -> Result<(), (&'st
         return Ok(());
     }
     match call(socket, &words) {
-        Called::Unavailable(m) => Err(("tmux_unavailable", m.to_owned())),
+        Called::Unavailable(m) => Err(("tmux_unavailable", m)),
         Called::Ran(ran) if ran.ok => Ok(()),
         Called::Ran(ran) => Err(("internal", failed("could not start tmux", &ran))),
     }
@@ -654,7 +658,7 @@ pub fn open_window(
         call(socket, &words)
     };
     let has = match call(socket, &["has-session", "-t", &session]) {
-        Called::Unavailable(m) => return Err(("tmux_unavailable", m.to_owned())),
+        Called::Unavailable(m) => return Err(("tmux_unavailable", m)),
         Called::Ran(ran) => ran.ok,
     };
     let mut opened = open(has);
@@ -670,7 +674,7 @@ pub fn open_window(
         opened = open(true);
     }
     match opened {
-        Called::Unavailable(m) => Err(("tmux_unavailable", m.to_owned())),
+        Called::Unavailable(m) => Err(("tmux_unavailable", m)),
         Called::Ran(ran) if ran.ok => Ok(()),
         Called::Ran(ran) => Err((
             "internal",
