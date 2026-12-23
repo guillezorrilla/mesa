@@ -1,6 +1,6 @@
 # ADR-0030: The app sends its commands to one long-lived mesa serve
 
-Status: accepted, amends ADR-0007; amended 2026-11-16 (the Command socket, ADR-0032)
+Status: accepted, amends ADR-0007; amended 2026-11-16 (the Command socket, ADR-0032) and 2026-12-23 (no process per call for a machine, ADR-0048)
 Date: 2026-11-16
 
 ## Context

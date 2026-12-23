@@ -6,13 +6,14 @@ Date: 2026-12-23. Issue: #1322, epic #1321. Decision: ADR-0048. No code shipped.
 
 ## Outcome
 
-- **All of Mesa can run on a Linux machine with the Mac app as its client over SSH.** The CLI builds and runs there unpatched, and a debug build of the app drove it with no app change: Board, terminal, sessions.
-- **Work goes on while the Mac sleeps.** A 10 minute session finished on the VM with the Mac asleep, and 7 s after the wake the app showed it as finished.
+- **All of Mesa can run on a Linux machine with the Mac app as its client over SSH.** The CLI builds and runs there unpatched, and a debug build of the app drove it with no change to its code: Board, sessions, and the terminal through a small stand-in for `tmux` on the Mac.
+- **Work goes on while the Mac sleeps.** A 10 minute session finished on the VM with the Mac asleep (two short wakes of its own aside), and 7 s after the wake the row in the app showed it as finished. An old error stayed on the page for at least half a minute more.
 - **Memory is not the limit it was feared to be.** Two sessions working and a third agent open took 891 MB, the whole VM included. One session did its task with only 960 MB, with little to spare.
-- **Two Mac-only parts block the rest: the Keychain and launchd.** With a stand-in that keeps secrets in files, and systemd units, the phone, the scheduler and Slack's connect worked.
+- **Two Mac-only parts block the rest: the Keychain and launchd.** With parts made by hand for the spike, a stand-in that keeps secrets in files and systemd units, the phone, the scheduler and Slack's connect worked. Mesa as it is does none of these on Linux.
 - **Claude Code and Antigravity sign in and run without a screen.** Codex was installed only.
 - **Live events do not cross.** The Board falls back to its poll: 25 s (median). A small push over SSH brought it to 0.4 s.
 - **After a lost network the app comes back, but can stay slow:** when a try to reconnect also fails, every call opens its own SSH connection until the app restarts, 1.5 s a call on the VM.
+- **The app's page stopped answering twice** after the machine had been away, each time with its window hidden. The cause is not known, and it has to be found before this ships.
 - **The wrapper in the issue is unsafe.** `ssh <alias> mesa "$@"` lets the machine's shell run text from a goal. Only `mesa serve` should cross SSH, with calls on its stdin.
 - **Company rules on the Mac do not reach the machine, and today nothing says so.** The owner decided that this is allowed and must be said (see Company rules).
 
@@ -103,6 +104,13 @@ exec ssh <alias> "mesa$q"
 
 The Mac and the machine held different sessions (8 live, and 13 rows with 6 live), so the rows on the Mac are not a like-for-like comparison. What the table shows is the cost of SSH: a kept `mesa serve` adds about one round trip, and a connection per call adds many.
 
+The two ways, for one call:
+
+```sh
+echo '{"id":1,"args":["--json","sessions"],"stdin":null}' | ssh <alias> mesa serve   # one server, a line per call
+ssh <alias> mesa --json sessions                                                    # one connection per call
+```
+
 On the VM, through the cloud's gateway, with 3 sessions:
 
 | Path | Median | Worst |
@@ -112,7 +120,7 @@ On the VM, through the cloud's gateway, with 3 sessions:
 | SSH, one connection per call | 1.46 s | 1.75 s |
 | SSH, one process per call over a shared connection | 315 ms | 438 ms |
 
-Most of the 206 ms is the VM's own slower CPU. The app's first 54 calls took 10 s there, so its first screen needs a "connecting" state.
+Most of the 206 ms is the VM's own slower CPU. The app's first 62 calls were all answered after 6 s there, the first after 1.5 s, so its first screen needs a "connecting" state.
 
 **Profile.** The Mac's `MESA_PROFILE` does not cross SSH. The app was on one profile and the machine answered with its `default`. The machine's profile has to be part of the setting and be sent as `mesa --profile <name> serve`.
 
@@ -126,6 +134,8 @@ A session's terminal opened in the app and took typing: `you typed: hello over s
 | A pty outside the app | 9 ms | 16 ms |
 | The same with 40 ms delay | 51 ms | 61 ms |
 | VM, a pty outside the app | 68 ms | 161 ms |
+
+Outside the app, a script opened `ssh -tt <alias> tmux -L mesa-<profile> attach -t <window>` in a pty, wrote one letter at a time and timed the first byte back (27 letters).
 
 Shipped, this is `ssh -tt` in front of the arguments in `src-tauri/src/terminal.rs`, with each word quoted.
 
@@ -141,13 +151,15 @@ The app watches the Mac's own `~/.mesa/<profile>/sessions/events` (`src-tauri/sr
 | VM, by the poll, window hidden (5 looks) | 25.5 s | 28.4 s |
 | VM, a push over SSH (10 changes) | 0.43 s | 0.70 s |
 
+A change was one line added to a file in `~/.mesa/<profile>/sessions/events` on the VM, and the end was the next `sessions` call in the log.
+
 With the window in front the poll is every 10 s (from `useSessionEvents.ts`, not measured).
 
 The push was a script on the machine that printed a line per change through a second SSH connection, and touched a file the app watches. **Proposed:** `mesa serve` watches the event folder itself and writes an event line on the stream it already has. That needs no second connection, and works the same on the Mac.
 
 ## When the connection drops
 
-The app's own `server.rs` was run outside the window, with one `sessions` call every 3 s. SSH had `ServerAliveInterval 5` and `ServerAliveCountMax 3`. Packets were stopped with `tc qdisc add dev eth0 root netem loss 100%`, and connections refused with `systemctl stop ssh.socket ssh`.
+The app's own `server.rs` was run outside the window, with one `sessions` call every 3 s. SSH had `ServerAliveInterval 5` and `ServerAliveCountMax 3`. Packets were stopped with `tc qdisc add dev eth0 root netem loss 100%`, and connections refused with `systemctl stop ssh.socket ssh`. On the VM, packets were stopped with `sudo iptables -I INPUT -p tcp --dport 22 -j DROP; sleep 33; sudo iptables -D INPUT -p tcp --dport 22 -j DROP`.
 
 | Case | Calls during it | After it |
 | --- | --- | --- |
@@ -165,7 +177,12 @@ The app's own `server.rs` was run outside the window, with one `sessions` call e
 - **A lost connection can leave the old `mesa serve` running on the machine.** The next one then said "no Command socket: another mesa serve answers on it". Setting `ClientAliveInterval` on the machine should end the old one sooner (not tried).
 - **Sessions are not touched.** tmux and its sessions went on through every drop.
 
-In one run the app's page stopped answering after a 45 s outage. The process was healthy and its main thread idle. The window was hidden, so macOS having suspended the page is the likely cause, but this was not proven. It did not happen when the Mac slept and woke in the VM test.
+**The app's page stopped answering twice**, both times with the window hidden:
+
+- In the container, after a 45 s outage. The process was healthy and its main thread idle.
+- On the VM, after its restart. The app started a new `mesa serve`, which ended after 5 s, and went on with one connection per call. The page showed "mesa serve exited before it answered", and from about 45 s later it answered none of nine looks in over 2 minutes, until the app was closed for the end of the test.
+
+macOS having suspended a hidden page is a possible cause, but this was not proven, and whether bringing the window to the front helps was not tried. It did not happen when the Mac slept and woke.
 
 **Proposed.** For a machine, no `broken` and no process per call: keep one `mesa serve`, try again after 1, 2, 5, then every 15 s, and at once when the Mac wakes or its network changes. Meanwhile the header says "Not connected to <machine>. Trying again.", the rows are greyed with the time they were last read, and actions are off.
 
@@ -184,7 +201,7 @@ A Claude Code session on the VM ran a script ten times that waits a minute and w
 | 18:33:19 | the row went from "working" to idle with its last words | a log of the app's page, every 2 s |
 
 - While it slept and until 7 s after the wake, the window showed the session as working, with nothing to say that this was old.
-- The alert "mesa serve exited before it answered" was in the page after one of the short wakes and went away later. A screenshot by the person, taken later, shows the finished session, its whole terminal and no error.
+- The alert "mesa serve exited before it answered" was in the page from one of the short wakes until at least 18:33:45, half a minute after the row was right, and was gone by 18:34:33. A screenshot by the person, taken later, shows the finished session, its whole terminal and no error.
 - The open terminal showed the final text with no new connection for it in the log.
 - The 7 s are from the logs. The person did not time it, and whether they clicked is not known.
 
@@ -204,7 +221,7 @@ A Claude Code session on the VM ran a script ten times that waits a minute and w
 - The app and the machine compare versions when they connect, and say so when they differ.
 - One window shows one machine or the Mac, chosen where the profile is chosen. A Board that mixes both is not proposed.
 
-About 56 files of the app and 93 of the core say "this Mac". On a machine that is wrong: the Board offered to start "one small background job on this Mac". `CONTEXT.md` already uses "this machine" for the computer the app is on, so the new term needs its own words there.
+About 56 files of the app and 93 of the core say "this Mac". On a machine that is wrong: the Board offered to start "one small background job on this Mac". `CONTEXT.md` used "this machine" for the computer Mesa runs on, and its new entry "Machine" says how to tell the two apart.
 
 Not tried, and needing a decision each: opening a file in the Mac's editor or in Finder, dropping a picture into a chat, the Browser panel on a port of the machine, and sign-ins that come back to a port on the machine while the browser is on the Mac.
 
@@ -230,16 +247,21 @@ systemd user services, tried for the scheduler. A timer runs `mesa automations t
 ```ini
 [Service]
 Type=oneshot
-Environment=MESA_PROFILE=%i PATH=/usr/local/bin:/usr/bin:/bin
+Environment=MESA_PROFILE=%i SHELL=/bin/bash LANG=en_US.UTF-8
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/.mesa/%i
 ExecStart=/usr/local/bin/mesa automations tick
 KillMode=process
 ```
 
+The phone listener is the same with `ExecStart=/usr/local/bin/mesa phone serve`, `Restart=on-failure` and no `Type`. The one at boot is the same with `mesa resume --all --json`. The timer has `OnActiveSec=1` and `OnUnitActiveSec=30`.
+
+- **A tick does nothing until Mesa thinks its scheduler is installed.** `automations install` fails on Linux, so the spike wrote `installed: true`, `observations: {}` and `runs: []` into `~/.mesa/<profile>/automation-state.yaml` by hand. Without it a tick answers `inert: true`.
 - **`KillMode=process` is required.** With systemd's default, a tick that opened a session was followed by systemd killing the tmux server and every session in it. With it they live on, but stay in the tick's own group. **Proposed** instead: tmux in a service of its own, that the ticks and SSH both use.
 - **Lingering is required, and needs root once:** `sudo loginctl enable-linger <user>`. As the user it said "Access denied".
 - **After a reboot with nobody logged in**, the timer ran by itself. tmux and its sessions were gone and their records stayed. **Proposed:** a service that runs `mesa resume --all --interrupted` at boot, once that command knows Linux's boot time.
 - **On the VM** the timer opened a Claude Code session for a rule on its minute. After a restart, with nobody logged in, the timer and the phone listener were running and all four sessions had come back, through a service that runs `mesa resume --all` at boot. SSH answered about 73 s after the restart was asked for. `resume --all --interrupted` found none of them.
-- **The phone pairs with the machine through the broker.** The person scanned the code that `mesa phone pair` printed on the VM, beside the pairing the phone already had with the Mac. The list showed, a reply reached the session and was answered in a few seconds, and a test notification arrived. `mesa phone serve` ran as a service with `Restart=on-failure`, 7 to 16 MB, with no restart but the VM's own, and the pairing outlived it. The phone was on Wi-Fi; mobile data was not tried.
+- **The phone pairs with the machine through the broker, once Mesa can keep a secret there.** This was with the file stand-in for `osascript` (see Secrets), since Mesa as it is fails at the Keychain. The person scanned the code that `mesa phone pair` printed on the VM, beside the pairing the phone already had with the Mac. The list showed, a reply reached the session and was answered in a few seconds, and a test notification arrived. `mesa phone serve` ran as a service with `Restart=on-failure`, 7 to 16 MB, with no restart but the VM's own, and the pairing outlived it. The phone was on Wi-Fi; mobile data was not tried.
 - The phone names the machine by the profile only, since Mesa asks macOS for the computer's name. `phone status` says `listening: false` while the service runs: it looks for a LaunchAgent.
 - The Slack listener would have the same form and was not tried as a service.
 
@@ -290,7 +312,7 @@ What each part does on Linux, tried in the container with test files (`MESA_TEST
 | --- | --- | --- |
 | Managed config | No file is found, so there are no rules, and nothing says so. Given a file, the rules hold: a forbidden agent is `managed_blocked`, locked settings stay locked, and a file others can write stops new work. | The notice below. |
 | Company sign-in | When required, `open` stops with "the Keychain did not give Mesa your sign-in: unlock it", which nobody can do on Linux. The sign-in answers to a port on the machine while the browser is on the Mac (from ADR-0046, not tried). | Not required on a machine in this version. With the secret store, the message is reworded for Linux. |
-| Activity record | It is written, and sending to a folder works. Sending to a web address fails on the Keychain: `audit status` shows the error, and what waits is kept. | Works with the secret store. The notice says that work on the machine is not in the company's record. |
+| Audit log (the app calls it the activity record) | It is written, and sending to a folder works. Sending to a web address fails on the Keychain: `audit status` shows the error, and what waits is kept. | Works with the secret store. The notice says that work on the machine is not in what the company collects. |
 | Company library | `library status` works. A signing key cannot be made (no Secure Enclave), so a machine cannot approve. Taking a company's library was not tried live. | A machine may take the library; approving stays on a Mac, and the error says that. |
 | Moving projects to another profile | Fails on the Keychain, even with no secret to move. With the file store the dry run lists what goes. | Works with the secret store. The move itself is tried when that is built. |
 
@@ -309,9 +331,14 @@ Shown only when the Mac has a Managed config. "Lantern Cove" is the invented com
 
 It cannot be dismissed. It also appears for a machine that was added before the Managed config arrived.
 
-Two questions for the owner: should adding a machine be written to the Mac's own activity record, and what should happen when the Mac's Managed config is invalid, which stops new work on the Mac?
+Two questions for the owner: should adding a machine be written to the Mac's own Audit log, and what should happen when the Mac's Managed config is invalid, which stops new work on the Mac?
 
 ## Memory and size
+
+```sh
+mesa open <project> --worktree --agent claude --goal "<the seven steps>" --json   # one to three times
+free -m; uptime                                                                  # before, during and after
+```
 
 On the VM, sampled every 2 s from `/proc/meminfo`, `/proc/stat` and each process's `smaps_rollup`, with `free -m` and `uptime` before and after. "Used" is the whole VM: total less available, 3908 MB in all. Each working session did the same seven steps on the invented project in its own worktree, with tests and six commits, in about a minute.
 
@@ -326,7 +353,7 @@ On the VM, sampled every 2 s from `/proc/meminfo`, `/proc/stat` and each process
 - No run swapped (there is no swap) or had a process killed.
 - **In the third run only two sessions worked.** Antigravity stood at its question about trusting the new worktree. Three sessions working at once were not measured.
 - **1 GB:** a program took and locked memory so that 960 MB were left (`mlock`). One session did its whole task, all six commits, in 83 s, while four others stayed open and idle. Memory pressure reached 6%. A real 1 GB VM was not tried.
-- **The smallest VM:** by these numbers 2 GB holds three sessions with room for their builds and tests, but 2 GB itself was not tried. These tasks were small: a compiler or a browser in a session needs its own memory on top.
+- **The smallest VM:** by these numbers 2 GB should hold three sessions with room for their builds and tests, but 2 GB itself was not tried. These tasks were small: a compiler or a browser in a session needs its own memory on top.
 - An unexplained 2.2 GB for about 4 s was seen once, in a run that was thrown away. No process of the user's had it, and it did not come back.
 
 Mesa's own part, in the container. Read from `/proc/<pid>/smaps_rollup` and `VmRSS` for what stays running, `getrusage` for a tick, and `docker stats` for the container. 8 tmux windows held stand-in agents, so this is Mesa and not the agents.
@@ -415,6 +442,8 @@ Host <alias>
 13. Install the agents, and sign in to each (see Agents on the machine).
 14. `mesa init --vault ~/vault`, `mesa register <path> --create`, `mesa hooks install`, and the systemd units (see Listeners).
 
+**With Mesa as it is, this gives sessions, the Board and the terminal, but no phone, no Slack and no scheduler.** Those need the first issue below. The spike used parts made by hand for them (see Secrets and Listeners), which are not for a person to copy.
+
 **What it costs**, by Google's price pages on 2026-12-23, before tax: about 0.034 USD an hour for the VM, 0.005 USD an hour for its address and 3.00 USD a month for the disk, so about 31 USD for a full month. Traffic out is about 0.12 USD a GiB after the first.
 
 ## Not tried
@@ -428,5 +457,5 @@ Host <alias>
 ## Issues to write
 
 1. **Mesa runs on Linux.** Parts: release builds for x86-64 and arm64, and `mesa update` for them; the file secret store; systemd units behind `launch_agent.rs`, with tmux in its own service; the boot time, so that sessions come back after a reboot; `doctor` and the errors in Linux's words.
-2. **The app and the CLI use a machine over SSH.** Parts: the machine setting with add, status and remove; one `mesa serve` over SSH with the retry rule and the "not connected" state; the terminal through `ssh -tt`; events on the `serve` stream; the company notice; "this Mac" in the texts, and the actions that only make sense on the Mac.
+2. **The app and the CLI use a machine over SSH.** Parts: the machine setting with add, status and remove; one `mesa serve` over SSH with the retry rule and the "not connected" state; why the page stopped answering; the terminal through `ssh -tt`; events on the `serve` stream; the company notice; "this Mac" in the texts, and the actions that only make sense on the Mac.
 3. **The vault's copy on the Mac, and the guide.** Parts: git over SSH with a pull on each event; edits from the Mac, with conflicts; the guide's pages (create the VM, sign in the agents, disk and user, lingering).

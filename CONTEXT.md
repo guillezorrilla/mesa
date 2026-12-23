@@ -171,7 +171,7 @@ The unix socket the Command server also answers on while it serves, `~/.mesa/<pr
 
 ## Machine
 
-A Linux computer that runs all of Mesa, with its own profile, vault, tmux server and agent sign-ins, and that the Mac app drives over SSH (ADR-0048). It is named by an alias in the person's SSH config, and Mesa holds neither its address nor a key. Commands go to its `mesa serve`, and a terminal through `ssh -tt`. A Managed config on the Mac does not apply on it. Decided and not built yet: `docs/spikes/mesa-on-a-vm.md` has what was measured. In other entries "this machine" is the computer Mesa itself runs on.
+A Linux computer that runs all of Mesa, with its own profile, vault, tmux server and agent sign-ins, and that the Mac app drives over SSH (ADR-0048). It is named by an alias in the person's SSH config, and Mesa holds neither its address nor a key. Commands go to its `mesa serve`, and a terminal through `ssh -tt`. A Managed config on the Mac does not apply on it. Decided and not built yet: `docs/spikes/mesa-on-a-vm.md` has what was measured. In other entries "this machine" and "the machine" are the computer Mesa itself runs on, and a process called the Mac's, such as the Phone listener, runs on the machine when Mesa does.
 Not: the Mac the app runs on, a worktree, a Phone, a Share.
 
 ## Command card
