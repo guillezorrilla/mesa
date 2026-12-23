@@ -2,7 +2,6 @@
 //! a new optional field keeps the version; a field that changes its meaning or goes raises it.
 
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::audit::who::Who;
 use crate::cli::dispatch::Call;
@@ -38,13 +37,6 @@ pub struct Writer {
     who: Who,
     mac: String,
     cleaner: Cleaner,
-}
-
-pub fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 impl Writer {

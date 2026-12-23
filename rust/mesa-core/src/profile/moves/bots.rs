@@ -11,10 +11,7 @@ use super::side::Side;
 use super::sort::{Look, Sorted, Verdict};
 use crate::cli::output::Failure;
 use crate::receipts::record_scope::session_projects;
-
-fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or_default()
-}
+use crate::shared::js_json::str_of;
 
 pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
     let bots = crate::bots::store::list(&look.from.call)?;
@@ -28,20 +25,18 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
         .values()
         .filter_map(|t| t["task"]["number"].as_u64())
         .collect();
-    let paths = super::index::paths(look.from)?;
-    let (records, _) = super::sessions::records(look.from)?;
+    let (records, _) = look.records;
     for bot in &bots {
-        let name = text_of(bot, "name");
+        let name = str_of(bot, "name");
         let mut unit = Unit::new("bot", name, name);
         let own: Vec<&Value> = rules.iter().filter(|r| r["bot"] == name).collect();
         let graph = crate::bots::items::graph(bot);
         let items = tasks.iter().filter(|(_, t)| t["task"]["graph"] == *graph);
         let items: Vec<(&String, &Value)> = items.collect();
         let (note, folder) = (format!("bots/{name}.md"), format!("bots/{name}/"));
-        let notes = paths
-            .iter()
-            .filter(|p| **p == note || p.starts_with(&folder));
-        let notes: Vec<&String> = notes.collect();
+        let notes = look.items.iter().filter_map(|i| i["path"].as_str());
+        let notes = notes.filter(|p| *p == note || p.starts_with(&folder));
+        let notes: Vec<&str> = notes.collect();
         let mut said = format!("{bot}\n{}\n", json!(own));
         said.extend(items.iter().map(|(_, item)| format!("{item}\n")));
         for path in &notes {
@@ -88,7 +83,7 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
         }
         unit.entry(List::Bots, &lists::key(bot), bot, &next);
         for path in notes {
-            unit.file(look.from, Shelf::Vault(path.clone()), None)?;
+            unit.file(look.from, Shelf::Vault(path.to_owned()), None)?;
         }
         for rule in own {
             unit.entry(List::Automations, &lists::key(rule), rule, &off(rule));

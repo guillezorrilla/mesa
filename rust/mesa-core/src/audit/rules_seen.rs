@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::audit::event::{self, Event};
-use crate::audit::line::sha256;
 use crate::cli::dispatch::Call;
 use crate::profile::managed;
+use crate::shared::hash::sha256;
 
 #[derive(Default, Deserialize, Serialize)]
 struct Seen {

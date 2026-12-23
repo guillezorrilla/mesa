@@ -21,11 +21,7 @@ pub(super) fn page(provider: Provider, name: &str) -> String {
 /// Why the bucket was not used, in plain words, and which step mends it.
 pub(super) fn refused(provider: Provider, name: &str, why: &Failure) -> Failure {
     let label = provider.label();
-    let reason = why
-        .details
-        .as_ref()
-        .and_then(|d| d["reason"].as_str())
-        .unwrap_or_default();
+    let reason = why.reason().unwrap_or_default();
     let (message, fix, step) = match reason {
         "public" => {
             let close = match provider {

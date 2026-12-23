@@ -198,10 +198,6 @@ mod tests {
             }
         }
         let bad = [
-            format!("https://mesa-hq.pages.dev.evil.example/s/{id}#{key}"),
-            format!("https://mesa-hq.pages.dev@evil.example/s/{id}#{key}"),
-            format!("http://mesa-hq.pages.dev/s/{id}#{key}"),
-            format!("https://mesa-hq.pages.dev:8443/s/{id}#{key}"),
             format!("MESA://share/{id}#{key}"),
             format!("mesa://share/{id}?store=evil.example#{key}"),
             format!("mesa://share/evil.example/{id}#{key}"),

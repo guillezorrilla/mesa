@@ -129,7 +129,9 @@ impl Plan {
         let registry: Vec<Value> = lists::all(&from, List::Registry)?.into_values().collect();
         let there = lists::all(&to, List::Registry)?;
         let (projects, clashes) = chosen(&asked(call, &registry)?, &registry, &there)?;
-        let others = sort::others(&from, &registry, &projects)?;
+        let records = super::sessions::records(&from)?;
+        let items = super::notes::inventory(&from)?;
+        let others = sort::others(&from, &registry, &projects, &records.0, &items)?;
         let names = Names::new(&names_of(&projects), &others);
         let take = call
             .values
@@ -149,6 +151,8 @@ impl Plan {
                 false => sort::sorted(&Look {
                     from: &from,
                     to: &to,
+                    records: &records,
+                    items: &items,
                     projects: &projects,
                     names: &names,
                     take: &take,

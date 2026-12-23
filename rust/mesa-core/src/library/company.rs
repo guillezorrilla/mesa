@@ -14,6 +14,7 @@ use crate::library::news;
 use crate::library::place::{Place, State};
 use crate::profile::context;
 use crate::profile::managed::{self, rules};
+use crate::profile::profiles::beside;
 
 const SWITCH: &str = "library.enabled";
 const KEY: &str = "library.invitation";
@@ -145,9 +146,7 @@ pub fn waiting(place: &Place, profile: &str) -> Result<Option<String>, Failure> 
 /// that no profile of this Mac is one the library is for.
 pub fn warning(root: &Path) -> Option<String> {
     let (_, profiles) = named().ok()??;
-    let all = root.parent()?;
-    let there = |name: &String| all.join(name).join("config.yaml").exists();
-    if !profiles.iter().any(there) {
+    if !profiles.iter().any(|name| beside(root, name)) {
         let names = profiles.join(", ");
         return Some(format!(
             "your company's library is for the profile {names}, and this Mac has none"

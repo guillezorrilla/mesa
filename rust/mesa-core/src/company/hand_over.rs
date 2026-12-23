@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::draft::{self, Draft, EVERYONE, Secrets};
+use super::draft::{Draft, EVERYONE, Secrets};
 use super::parts::Part;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::managed::{Managed, mobileconfig};
+use crate::shared::state::new_uuid;
 
 /// The first picked part that has no answers yet, or why there is nothing to hand over.
 fn unfinished(call: &Call, draft: &Draft) -> Option<Failure> {
@@ -91,7 +92,7 @@ pub(super) fn file_name(draft: &Draft) -> String {
 pub(super) fn write(call: &Call, draft: &mut Draft) -> Result<(Value, String), Failure> {
     let managed = whole(call, draft)?;
     let settings = draft.tree(call, &draft.parts, Secrets::Real)?;
-    let (outer, inner) = (draft::new_id()?, draft::new_id()?);
+    let (outer, inner) = (new_uuid()?, new_uuid()?);
     let title = title(draft);
     let label = mobileconfig::Label {
         name: &title,

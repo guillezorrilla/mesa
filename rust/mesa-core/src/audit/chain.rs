@@ -11,8 +11,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::audit::event;
-use crate::audit::line::{Entry, Writer, sha256};
+use crate::audit::line::{Entry, Writer};
 use crate::cli::output::Failure;
+use crate::shared::hash::sha256;
 
 /// The most lines and bytes of one batch.
 const LINES: usize = 1000;
@@ -75,6 +76,13 @@ fn unwritable(path: &Path) -> Failure {
     Failure::internal(format!("{}: could not be written", path.display()))
 }
 
+impl State {
+    /// When something was last sent, in milliseconds.
+    pub fn sent_ms(&self) -> Option<i64> {
+        crate::shared::schema::iso_ms(self.last_sent.as_deref()?)
+    }
+}
+
 impl Chain {
     /// The log kept in `dir` for `place`. One for another place ends: a new log starts, and says
     /// which it follows. What was written there stays known.
@@ -110,10 +118,8 @@ impl Chain {
             json!({}),
             |s| json!({"log": s.log, "seq": s.seq, "hash": s.hash}),
         );
-        let id = crate::shared::state::uuid()
-            .ok_or_else(|| Failure::internal("no random bytes to read"))?;
         chain.state = State {
-            log: id,
+            log: crate::shared::state::new_uuid()?,
             place: place.to_owned(),
             opening: event::own("log.started", Some(reason), json!({"before": data})),
             started: crate::shared::state::now_iso(),

@@ -27,9 +27,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             draft.parts.retain(|picked| *picked != part);
             draft.later.retain(|later| *later != part);
             draft.later.push(part);
-            draft
-                .later
-                .sort_by_key(|p| Part::ALL.iter().position(|q| q == p));
+            draft.later.sort();
             Ok(())
         })?,
         "company checked" => changed(call, |draft| steps::check(call, draft))?,
@@ -276,9 +274,7 @@ fn set(call: &Call) -> Result<(Value, String), Failure> {
     draft.later.retain(|later| *later != part);
     if !draft.has(part) {
         draft.parts.push(part);
-        draft
-            .parts
-            .sort_by_key(|p| Part::ALL.iter().position(|q| q == p));
+        draft.parts.sort();
     }
     draft.looked_at(call, &[part], super::draft::Secrets::Told)?;
     let own_google = draft.settings.get("signIn.provider") == Some(&json!("google"))
@@ -333,11 +329,7 @@ fn team(call: &Call) -> Result<(Value, String), Failure> {
         if !draft::teams(call).iter().any(|team| team == name) {
             return Err(Failure::new("not_found", format!("no team {name}")));
         }
-        Draft {
-            team: name.into(),
-            ..Draft::default()
-        }
-        .remove(call)?;
+        Draft::remove(call, name)?;
         let text = format!("The setup of {name} is gone. A file you made of it still works.");
         return Ok((json!({"removed": name, "teams": draft::teams(call)}), text));
     }

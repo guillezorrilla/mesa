@@ -327,6 +327,12 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
         .collect()
 }
 
+/// Whether this Mac has the profile `name`, beside the one at `root`.
+pub(crate) fn beside(root: &Path, name: &str) -> bool {
+    let all = root.parent();
+    all.is_some_and(|all| all.join(name).join("config.yaml").exists())
+}
+
 /// Every profile and the vault its config names; one whose config does not read has none here.
 pub(crate) fn vaults(call: &Call) -> Vec<(String, std::path::PathBuf)> {
     let home = crate::profile::context::home();

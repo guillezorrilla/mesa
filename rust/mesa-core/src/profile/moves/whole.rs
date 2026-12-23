@@ -5,10 +5,10 @@ use std::collections::BTreeSet;
 
 use serde_json::json;
 
+use super::index;
 use super::item::{Shelf, Unit};
 use super::lists::List;
 use super::sort::{Look, Sorted, Verdict};
-use super::{index, notes};
 use crate::cli::output::Failure;
 
 /// Those every vault has its own of.
@@ -19,7 +19,7 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
     let clashing = sorted.clashes.iter().map(|(unit, _)| unit);
     let items = sorted.goes.iter().chain(clashing).flat_map(|u| &u.items);
     let known: BTreeSet<Shelf> = items.map(|item| item.shelf.clone()).collect();
-    for item in notes::inventory(look.from)? {
+    for item in look.items {
         let text = |key: &str| item.get(key).and_then(|v| v.as_str());
         let path = text("path").unwrap_or_default();
         let shelf = Shelf::Vault(path.to_owned());

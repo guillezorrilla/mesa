@@ -1,6 +1,5 @@
 //! `mesa audit`: export, status and key.
 
-use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -76,12 +75,7 @@ fn included(call: &Call, held: usize) -> Result<(), Failure> {
 
 /// The token, typed at a hidden prompt or piped in. A refusal never repeats it.
 pub(super) fn given() -> Result<String, Failure> {
-    let given = if std::io::stdin().is_terminal() {
-        crate::cli::ask_secret::ask("Token: ").unwrap_or_default()
-    } else {
-        let piped = crate::cli::piped::read_stdin().unwrap_or_default();
-        String::from_utf8_lossy(&piped).into_owned()
-    };
+    let given = crate::cli::ask_secret::given(&["Token: "]).unwrap_or_default();
     let token = given.trim();
     let fits =
         !token.is_empty() && token.len() <= 4096 && token.bytes().all(|b| b.is_ascii_graphic());

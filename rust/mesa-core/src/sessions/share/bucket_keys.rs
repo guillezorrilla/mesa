@@ -2,16 +2,14 @@
 //! that is set, and of each bucket before it while a share of this Mac is still in it. A key goes to
 //! the bucket it was given for and no other.
 
-use std::path::Path;
-
 use serde_json::{Map, Value, json};
 
 use super::bucket::Bucket;
-use super::kept::{self, service};
+use super::kept::{self, alone, service};
 use super::sigv4::Keys;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::profile::context::{current, path_of};
+use crate::profile::context::current;
 use crate::shared::keychain::{self, asked};
 
 /// Its item: `{access, secret, of}`, `of` being the bucket's place, and `before`, by place the
@@ -94,9 +92,4 @@ fn write(call: &Call, mut item: Value, mut before: Map<String, Value>) -> Result
     item["before"] = Value::Object(before);
     let service = service(&current(call));
     asked(keychain::set(&service, ACCOUNT, &item.to_string())).map(drop)
-}
-
-fn alone<T>(call: &Call, f: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
-    let root = path_of(call, "root");
-    crate::shared::locked::with_file_lock(&Path::new(&root).join("shares"), f)?
 }

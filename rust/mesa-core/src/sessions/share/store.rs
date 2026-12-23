@@ -127,8 +127,7 @@ fn refusal(store: &str, answer: &Binary, to: To) -> Failure {
 
 /// Whether a failure is the store saying it has no such share.
 pub(super) fn gone(failure: &Failure) -> bool {
-    let reason = failure.details.as_ref().map(|d| &d["reason"]);
-    reason.is_some_and(|r| r == "unknown_share")
+    failure.reason() == Some("unknown_share")
 }
 
 /// `2026-01-01T00:00:00.000Z`, as the store writes every time.

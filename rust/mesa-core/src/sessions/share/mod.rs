@@ -2,6 +2,7 @@
 
 mod audience;
 pub(crate) mod bucket;
+mod bucket_answer;
 pub(crate) mod bucket_keys;
 mod bundle;
 pub(crate) mod check;

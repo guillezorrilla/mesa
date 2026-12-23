@@ -33,9 +33,8 @@ pub(super) enum Mac {
 pub(super) fn record(call: &Call, managed: &Managed, mac: Mac) -> Option<Record> {
     let profiles = sink::profiles(managed)?;
     let root = crate::profile::context::path_of(call, "root");
-    let all = Path::new(&root).parent()?.to_path_buf();
     let there = |name: &&String| match mac {
-        Mac::This => all.join(name).join("config.yaml").exists(),
+        Mac::This => crate::profile::profiles::beside(Path::new(&root), name),
         Mac::New => *name == FIRST,
     };
     Some(Record {
@@ -60,8 +59,7 @@ pub(super) fn profiles(names: &[&str]) -> String {
 }
 
 pub(super) fn told(managed: &Managed, record: Option<&Record>) -> Value {
-    let name = managed.only("org.name").as_str();
-    let company = name.unwrap_or("Your company");
+    let company = managed.company();
     json!({
         "company": company,
         "sets": sets(managed, company),

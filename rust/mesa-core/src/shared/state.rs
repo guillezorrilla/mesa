@@ -12,6 +12,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
 
+/// `uuid` for a command that cannot go on without one.
+pub fn new_uuid() -> Result<String, Failure> {
+    uuid().ok_or_else(|| Failure::internal("no random bytes to read"))
+}
+
 /// A random version 4 UUID, as `crypto.randomUUID` makes them.
 pub fn uuid() -> Option<String> {
     let mut b = [0u8; 16];

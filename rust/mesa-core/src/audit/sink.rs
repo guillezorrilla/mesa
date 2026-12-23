@@ -10,12 +10,14 @@ use serde_json::{Value, json};
 use crate::audit::chain::{Batch, Chain};
 use crate::audit::deliver::{Missed, missed};
 use crate::audit::event::{self, Event};
-use crate::audit::line::{Writer, sha256};
+use crate::audit::line::Writer;
 use crate::audit::place::{self, Place};
 use crate::audit::records::{self, Scope};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::managed::{self, Managed};
+use crate::profile::profiles::beside;
+use crate::shared::hash::sha256;
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
@@ -87,13 +89,8 @@ impl Sink {
     /// Whether some profile on this Mac is one it is for.
     pub(super) fn has_profile(&self, call: &Call) -> bool {
         let root = crate::profile::context::path_of(call, "root");
-        let all = Path::new(&root)
-            .parent()
-            .unwrap_or(Path::new("/"))
-            .to_path_buf();
-        self.profiles
-            .iter()
-            .any(|name| all.join(name).join("config.yaml").exists())
+        let there = |name: &String| beside(Path::new(&root), name);
+        self.profiles.iter().any(there)
     }
 }
 
@@ -156,18 +153,10 @@ fn run(call: &Call, sink: &Sink, chain: &mut Chain, dir: &Path) -> Result<bool, 
         fresh: true,
     };
     let mut entries = records::entries(call, &config, &scope);
-    let sent = chain
-        .state
-        .last_sent
-        .as_deref()
-        .and_then(crate::shared::schema::iso_ms);
+    let sent = chain.state.sent_ms();
     let silent = sent.is_some_and(|at| crate::shared::state::now_ms() - at >= DAY);
     if entries.is_empty() && silent {
-        entries.extend(
-            event::own("log.alive", None, json!({}))
-                .as_ref()
-                .and_then(event::entry),
-        );
+        entries.extend(event::own_entry("log.alive", None));
     }
     while let Some(mut batch) = chain.batch(&writer, &mut entries) {
         if started.elapsed().as_secs() >= TICK_S {
@@ -256,8 +245,7 @@ pub(crate) fn trial(call: &Call, managed: &Managed) -> Result<(), Failure> {
     let none = || Failure::internal("no test line could be made");
     let place = place::of(managed).ok_or_else(none)?;
     let config = crate::profile::config::opened(call)?;
-    let event = event::own("log.test", None, json!({}));
-    let entry = event.as_ref().and_then(event::entry).ok_or_else(none)?;
+    let entry = event::own_entry("log.test", None).ok_or_else(none)?;
     let log = crate::shared::state::uuid().ok_or_else(none)?;
     let line = Writer::new(call, &config).line(&entry, &log, 1, "") + "\n";
     let dir = dir(call);

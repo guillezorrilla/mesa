@@ -12,7 +12,7 @@ use super::bundle::Parts;
 use super::company;
 use super::kept::{self, Shares};
 use super::link::Link;
-use super::manage::{HOLDS, forget, known, link_of, text};
+use super::manage::{HOLDS, forget, known, link_of};
 use super::place::Place;
 use super::seal::Key;
 use super::sealing::{Sealed, parts, receipt, sealed, switched_on, tell};
@@ -22,6 +22,7 @@ use crate::cli::output::{Failure, say_data};
 use crate::impact::report::counted;
 use crate::profile::context::{path_of, person_only};
 use crate::receipts::write::{record_or_warn, recorded};
+use crate::shared::js_json::str_of;
 use crate::shared::state::now_iso;
 
 /// How long a share lasts, and the longest it may (apps/broker/src/shares-limits.ts).
@@ -205,7 +206,7 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
     let given = parts(call).map_err(refuse)?;
     let days = expires(call).map_err(refuse)?;
     let (id, was) = known(call, session).map_err(refuse)?;
-    let session = text(&was, "session");
+    let session = str_of(&was, "session");
     company::may_keep(&was).map_err(|failure| {
         let message = format!(
             "{}: mesa share remove {id}, then make a new one",

@@ -2,16 +2,13 @@
 //! object, signed for a while. The body is not signed, so an upload and a browser's read sign alike.
 
 use ring::hmac;
-use sha2::{Digest, Sha256};
+
+use crate::shared::hash::{hex, sha256};
 
 /// A bucket's access key. No `Debug`: it is never printed.
 pub(super) struct Keys {
     pub access: String,
     pub secret: String,
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn hmac(key: &[u8], text: &str) -> hmac::Tag {
@@ -48,7 +45,7 @@ pub(super) fn signed(
         "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential={who}&X-Amz-Date={at}&X-Amz-Expires={seconds}&X-Amz-SignedHeaders=host{more}"
     );
     let request = format!("{method}\n{path}\n{query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD");
-    let request = hex(&Sha256::digest(request.as_bytes()));
+    let request = sha256(request.as_bytes());
     let text = format!("AWS4-HMAC-SHA256\n{at}\n{scope}\n{request}");
     let key = signing_key(&keys.secret, [day, region, "s3"]);
     let signature = hex(hmac(key.as_ref(), &text).as_ref());

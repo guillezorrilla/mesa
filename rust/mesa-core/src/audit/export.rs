@@ -4,11 +4,12 @@
 use serde_json::{Value, json};
 
 use crate::audit::chain::Chain;
-use crate::audit::line::{Writer, sha256};
+use crate::audit::line::Writer;
 use crate::audit::records::{self, Scope};
 use crate::audit::{deliver, event};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::shared::hash::sha256;
 
 pub fn run(call: &Call, config: &Value, to: &str) -> Result<Value, Failure> {
     let refused = |e: std::io::Error| Failure::usage(format!("{to}: {e}"));

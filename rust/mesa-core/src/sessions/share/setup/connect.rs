@@ -1,7 +1,6 @@
 //! `mesa share store connect`: the paste read, the bucket tried, and only one that is safe to use saved
 //! and chosen. A bucket that worked before stays until then.
 
-use std::io::IsTerminal;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -14,7 +13,7 @@ use super::refused::refused;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::config_set::put;
-use crate::profile::context::{path_of, person_only};
+use crate::profile::context::person_only;
 use crate::sessions::share::bucket::Bucket;
 use crate::sessions::share::bucket_keys;
 use crate::sessions::share::check::{Check, checks, report};
@@ -49,10 +48,7 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         Failure::usage("what was pasted does not name a bucket Mesa can use")
             .with(json!({"reason": "paste"}))
     })?;
-    let root = path_of(call, "root");
-    let tried = patiently(fresh, || {
-        checks(&bucket, &keys, std::path::Path::new(&root))
-    })?;
+    let tried = patiently(fresh, || checks(call, &bucket, &keys))?;
     // A link then opens in Mesa and not in a browser, which is said and is not a refusal.
     let wrong = tried
         .iter()
@@ -86,10 +82,6 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
 
 /// The paste: typed at hidden prompts, or piped in. It is never an argument.
 fn given(provider: Provider) -> Result<String, Failure> {
-    if !std::io::stdin().is_terminal() {
-        let piped = crate::cli::piped::read_stdin().unwrap_or_default();
-        return Ok(String::from_utf8_lossy(&piped).into_owned());
-    }
     let asks: &[&str] = match provider {
         Provider::Aws | Provider::Gcs => &["The line that starts with mesa-bucket: "],
         Provider::R2 => &[
@@ -99,12 +91,7 @@ fn given(provider: Provider) -> Result<String, Failure> {
         ],
         Provider::B2 => &["keyID: ", "applicationKey: "],
     };
-    let answers: Option<Vec<String>> = asks
-        .iter()
-        .map(|ask| crate::cli::ask_secret::ask(ask))
-        .collect();
-    answers
-        .map(|a| a.join("\n"))
+    crate::cli::ask_secret::given(asks)
         .ok_or_else(|| Failure::internal("the paste could not be read"))
 }
 
@@ -265,9 +252,8 @@ fn patiently(
     let started = Instant::now();
     loop {
         let done = tries()?;
-        let reason = |f: &Failure| f.details.as_ref().map(|d| d["reason"].clone());
         let waits = ["credentials", "permission", "cors"];
-        let new = |f: &Failure| reason(f).is_some_and(|r| waits.iter().any(|w| r == *w));
+        let new = |f: &Failure| f.reason().is_some_and(|r| waits.contains(&r));
         let mut wrong = done.iter().filter_map(|(_, d)| d.as_ref().err()).peekable();
         if !fresh
             || mocked()

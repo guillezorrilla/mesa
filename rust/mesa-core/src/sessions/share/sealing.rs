@@ -167,8 +167,9 @@ pub(super) fn sealed(
 }
 
 /// Session `id`'s project, none for a General one.
-pub(super) fn project(sessions: &Path, id: &str) -> Option<String> {
-    let record = crate::sessions::record::store::get(sessions, id)?;
+pub(super) fn project(call: &Call, id: &str) -> Option<String> {
+    let sessions = crate::profile::context::path_of(call, "sessions");
+    let record = crate::sessions::record::store::get(Path::new(&sessions), id)?;
     let project = record.get("project")?.as_str()?;
     (project != crate::sessions::record::store::GENERAL_PROJECT).then(|| project.to_owned())
 }
@@ -176,7 +177,6 @@ pub(super) fn project(sessions: &Path, id: &str) -> Option<String> {
 /// The Audit log's event of what was done to a share of `session`: its kind and counts, never its id,
 /// link or key.
 pub(super) fn tell(call: &Call, action: &'static str, session: &str, own: bool, share: &Value) {
-    let sessions = crate::profile::context::path_of(call, "sessions");
     let mut data = json!({"store": if own { "own" } else { "mesa" },
         "audience": audience::name_of(share)});
     for key in ["turns", "files", "bytes", "expiresAt"] {
@@ -184,7 +184,7 @@ pub(super) fn tell(call: &Call, action: &'static str, session: &str, own: bool, 
             data[key] = share[key].clone();
         }
     }
-    let project = project(Path::new(&sessions), session);
+    let project = project(call, session);
     let event = crate::audit::event::Event {
         action,
         target: Some(session),
@@ -203,12 +203,11 @@ pub(super) fn receipt(
     sealed: &Sealed,
     to: Value,
 ) -> Action {
-    let sessions = crate::profile::context::path_of(call, "sessions");
     Action {
         kind_type: "action",
         kind: "share",
         summary,
-        project: project(Path::new(&sessions), id),
+        project: project(call, id),
         session: Some(id.to_owned()),
         inputs: json!({"diff": !sealed.made.bundle["diff"].is_null(), "older": sealed.made.bundle["older"]}),
         outputs: json!({"to": to, "turns": sealed.turns(), "files": sealed.files(),

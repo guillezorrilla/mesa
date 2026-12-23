@@ -64,8 +64,7 @@ fn folder(side: &Side) -> PathBuf {
 
 impl Journal {
     pub fn new(to: &str, at: &str, projects: Vec<String>) -> Result<Journal, Failure> {
-        let id = crate::shared::state::uuid();
-        let id = id.ok_or_else(|| Failure::internal("no random bytes to read"))?;
+        let id = crate::shared::state::new_uuid()?;
         Ok(Journal {
             id: id[..8].to_owned(),
             to: to.to_owned(),
@@ -80,15 +79,7 @@ impl Journal {
 
     pub fn save(&self, side: &Side) -> Result<(), Failure> {
         let folder = folder(side);
-        let made = std::os::unix::fs::DirBuilderExt::mode(
-            std::fs::DirBuilder::new().recursive(true),
-            0o700,
-        )
-        .create(&folder);
-        made.map_err(|e| {
-            let shown = folder.display().to_string();
-            Failure::internal(crate::shared::state::node_error(&e, "mkdir", &shown))
-        })?;
+        super::files::make_folder(&folder, 0o700)?;
         let text = serde_json::to_vec_pretty(self).unwrap_or_default();
         crate::shared::state::written(&folder.join(format!("{}.json", self.id)), &text, 0o600)
     }

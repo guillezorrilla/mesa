@@ -11,6 +11,7 @@ use super::{copy, ends};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context::person_only;
+use crate::shared::js_json::str_of;
 
 pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     person_only("Moving projects to another profile")?;
@@ -114,17 +115,13 @@ fn list<'a>(data: &'a Value, key: &str) -> &'a [Value] {
     data[key].as_array().map(Vec::as_slice).unwrap_or_default()
 }
 
-fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or_default()
-}
-
 fn ended(data: &Value, done: &str) -> String {
     let mut lines = vec![format!("{} {done}", data["removed"])];
     for unit in list(data, "stays") {
         lines.push(format!(
             "  stays: {}: {}",
-            text_of(unit, "key"),
-            text_of(unit, "why")
+            str_of(unit, "key"),
+            str_of(unit, "why")
         ));
     }
     lines.join("\n")
@@ -132,24 +129,24 @@ fn ended(data: &Value, done: &str) -> String {
 
 /// The plan in words: what the person has to know before they say yes.
 fn described(data: &Value) -> String {
-    let (from, to) = (text_of(data, "from"), text_of(&data["to"], "profile"));
+    let (from, to) = (str_of(data, "from"), str_of(&data["to"], "profile"));
     let mut lines = Vec::new();
     if data["to"]["new"] == true {
-        let vault = text_of(&data["to"], "vault");
+        let vault = str_of(&data["to"], "vault");
         lines.push(format!("Makes the profile {to} with the vault {vault}."));
     }
-    let vault = text_of(&data["to"], "vault");
+    let vault = str_of(&data["to"], "vault");
     match data["to"]["vaultFor"].as_str() {
         Some("missing") => lines.push(format!("Makes a vault for {to}: {vault}.")),
         Some("shared") => lines.push(format!(
             "{to} uses the vault of {} now, and each profile has a vault of its own. It gets a new one, {vault}. What {to} wrote in the old one stays there, unless the whole vault goes along.",
-            text_of(&data["to"], "sharesWith")
+            str_of(&data["to"], "sharesWith")
         )),
         _ => {}
     }
     let mut counts: Vec<(&str, usize)> = Vec::new();
     for unit in list(data, "goes") {
-        let kind = text_of(unit, "kind");
+        let kind = str_of(unit, "kind");
         match counts.iter_mut().find(|(k, _)| *k == kind) {
             Some((_, n)) => *n += 1,
             None => counts.push((kind, 1)),
@@ -170,13 +167,13 @@ fn described(data: &Value) -> String {
                 .as_str()
                 .map(|why| format!(": {why}"))
                 .unwrap_or_default();
-            let title = text_of(unit, "title");
-            let title = if title == text_of(unit, "id") {
+            let title = str_of(unit, "title");
+            let title = if title == str_of(unit, "id") {
                 ""
             } else {
                 title
             };
-            lines.push(format!("  {}  {title}{why}", text_of(unit, "key")));
+            lines.push(format!("  {}  {title}{why}", str_of(unit, "key")));
         }
     };
     section(
@@ -196,8 +193,8 @@ fn described(data: &Value) -> String {
     for unit in list(company, "refused") {
         lines.push(format!(
             "! {}: {}",
-            text_of(unit, "key"),
-            text_of(unit, "why")
+            str_of(unit, "key"),
+            str_of(unit, "why")
         ));
     }
     for project in list(company, "locked") {
@@ -207,7 +204,7 @@ fn described(data: &Value) -> String {
             .collect();
         lines.push(format!(
             "! {}: your company sets {} in place of the project's own",
-            text_of(project, "project"),
+            str_of(project, "project"),
             keys.join(", ")
         ));
     }

@@ -11,7 +11,8 @@ use super::secrets;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::context::{current, path_of};
-use crate::profile::managed::{Managed, mobileconfig, put};
+use crate::profile::managed::{self, Managed, put};
+use crate::shared::state::new_uuid;
 
 /// The setup of everyone who is in no team.
 pub(super) const EVERYONE: &str = "everyone";
@@ -125,7 +126,7 @@ impl Draft {
         }
         Ok(Draft {
             team: EVERYONE.into(),
-            id: new_id()?,
+            id: new_uuid()?,
             ..Draft::default()
         })
     }
@@ -146,14 +147,13 @@ impl Draft {
         }
         Ok(Draft {
             team: team.into(),
-            id: new_id()?,
+            id: new_uuid()?,
             ..self.clone()
         })
     }
 
-    pub fn remove(&self, call: &Call) -> Result<(), Failure> {
-        std::fs::remove_file(Draft::file(call, &self.team))
-            .map_err(|e| Failure::internal(e.to_string()))
+    pub fn remove(call: &Call, team: &str) -> Result<(), Failure> {
+        std::fs::remove_file(Draft::file(call, team)).map_err(|e| Failure::internal(e.to_string()))
     }
 
     pub fn has(&self, part: Part) -> bool {
@@ -244,7 +244,7 @@ impl Draft {
         parts: &[Part],
         with: Secrets,
     ) -> Result<Managed, Failure> {
-        mobileconfig::as_managed(self.tree(call, parts, with)?).map_err(|why| {
+        managed::sorted(self.tree(call, parts, with)?).map_err(|why| {
             let field = why.split([':', ' ']).next().unwrap_or_default();
             let part = Part::ALL.iter().find(|part| part.keys().contains(&field));
             Failure::usage(format!("This does not work: {why}."))
@@ -258,10 +258,6 @@ fn any_key_made(call: &Call) -> bool {
     let all = teams(call).into_iter().chain([EVERYONE.to_owned()]);
     all.filter_map(|team| Draft::of_team(call, team).ok().flatten())
         .any(|draft| draft.key_made)
-}
-
-pub(super) fn new_id() -> Result<String, Failure> {
-    crate::shared::state::uuid().ok_or_else(|| Failure::internal("no random bytes to read"))
 }
 
 /// The company's name as an id in its records.

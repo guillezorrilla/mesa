@@ -94,8 +94,7 @@ fn named(kind: &str, bytes: &[u8]) -> String {
     let mut hash = Context::new(&SHA1_FOR_LEGACY_USE_ONLY);
     hash.update(format!("{kind} {}\0", bytes.len()).as_bytes());
     hash.update(bytes);
-    let hash = hash.finish();
-    hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+    crate::shared::hash::hex(hash.finish().as_ref())
 }
 
 impl Repo {

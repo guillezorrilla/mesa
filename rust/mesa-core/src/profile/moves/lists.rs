@@ -7,6 +7,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::files::changed;
+use super::item::Shelf;
 use super::side::Side;
 use super::{index, tickets, usage};
 use crate::cli::output::Failure;
@@ -87,7 +89,7 @@ pub(super) fn print(list: List, entry: &Value) -> String {
         List::Usage => usage::rows(entry),
         _ => sorted(entry),
     };
-    crate::audit::sha256(what.to_string().as_bytes())
+    crate::shared::hash::sha256(what.to_string().as_bytes())
 }
 
 /// Every entry of `list` by its key; the usage ledger is too large for that (usage.rs).
@@ -134,11 +136,6 @@ fn with_gates(tasks: Vec<Value>, gates: &[Value]) -> impl Iterator<Item = (Strin
     })
 }
 
-fn taken(list: List, key: &str) -> Failure {
-    let message = format!("{} {key} changed meanwhile: run it again", list.name());
-    Failure::new("conflict", message)
-}
-
 /// `new` put among the named entries `all`; refused when another entry has a name by now.
 fn put_named(list: List, all: &mut Vec<Value>, new: Vec<Entry>) -> Result<(), Failure> {
     for (name, mut entry, over) in new {
@@ -156,7 +153,7 @@ fn put_named(list: List, all: &mut Vec<Value>, new: Vec<Entry>) -> Result<(), Fa
                 }
                 all[at] = entry;
             }
-            Some(_) => return Err(taken(list, &name)),
+            Some(_) => return Err(changed(&Shelf::List(list, name))),
         }
     }
     Ok(())
@@ -172,7 +169,7 @@ pub(super) fn put(side: &Side, list: List, new: Vec<Entry>) -> Result<(), Failur
             for (id, entry, over) in new {
                 match all.get(&id) {
                     Some(there) if over.as_ref() != Some(&print(list, there)) => {
-                        return Err(taken(list, &id));
+                        return Err(changed(&Shelf::List(list, id)));
                     }
                     _ => _ = all.insert(id, entry),
                 }

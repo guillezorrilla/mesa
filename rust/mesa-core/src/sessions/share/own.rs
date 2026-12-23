@@ -1,7 +1,6 @@
 //! `mesa share store`: which store new shares go to, and the person's own bucket. Where the bucket is
 //! stands in the profile's config; its access key is in the Keychain alone (ADR-0041).
 
-use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -112,18 +111,8 @@ pub(super) fn said(
 
 /// The access key and its secret, typed at hidden prompts or piped in; none when nothing was piped.
 fn given_keys() -> Result<Option<Keys>, Failure> {
-    let unread = || Failure::internal("the access key could not be read");
-    let given = if std::io::stdin().is_terminal() {
-        let ask = crate::cli::ask_secret::ask;
-        let access = ask("Access key ID: ").ok_or_else(unread)?;
-        format!(
-            "{access}\n{}",
-            ask("Secret access key: ").ok_or_else(unread)?
-        )
-    } else {
-        let piped = crate::cli::piped::read_stdin().unwrap_or_default();
-        String::from_utf8_lossy(&piped).into_owned()
-    };
+    let given = crate::cli::ask_secret::given(&["Access key ID: ", "Secret access key: "]);
+    let given = given.ok_or_else(|| Failure::internal("the access key could not be read"))?;
     let words: Vec<&str> = given.split_whitespace().collect();
     // The refusals never repeat what was given.
     let access = |t: &str| {

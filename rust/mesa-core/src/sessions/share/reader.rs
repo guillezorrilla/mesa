@@ -32,19 +32,14 @@ pub(super) fn theirs(call: &Call, bundle: &Value) -> Result<Theirs, Failure> {
         let path = entry["path"].as_str().filter(|p| Path::new(p).is_dir())?;
         Some((entry["name"].as_str()?, path))
     });
-    let mut matches: Vec<String> = match repository {
-        Some(address) => here
-            .filter(|(_, path)| {
-                crate::git::remote::address(path)
-                    .is_some_and(|own| own.eq_ignore_ascii_case(address))
-            })
-            .map(|(name, _)| name.to_owned())
-            .collect(),
-        None => here
-            .filter(|(name, _)| *name == project)
-            .map(|(name, _)| name.to_owned())
-            .collect(),
+    let ours = |(name, path): &(&str, &str)| match repository {
+        Some(address) => {
+            crate::git::remote::address(path).is_some_and(|own| own.eq_ignore_ascii_case(address))
+        }
+        None => *name == project,
     };
+    let matches = here.filter(ours).map(|(name, _)| name.to_owned());
+    let mut matches: Vec<String> = matches.collect();
     // Of two checkouts of one repository, the one with the share's name first.
     matches.sort_by_key(|name| name != project);
     let general = project == project_label(GENERAL_PROJECT);

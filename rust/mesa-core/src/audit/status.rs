@@ -109,12 +109,7 @@ pub fn warnings(call: &Call, managed: &Managed) -> Vec<String> {
         return said;
     };
     let waiting = Waiting::of(call, &config, &sink);
-    let sent = waiting
-        .state
-        .last_sent
-        .as_deref()
-        .and_then(crate::shared::schema::iso_ms);
-    let since = waiting.oldest.max(sent);
+    let since = waiting.oldest.max(waiting.state.sent_ms());
     if since.is_some_and(|at| crate::shared::state::now_ms() - at > DAY) && waiting.pending > 0 {
         let why = waiting
             .state

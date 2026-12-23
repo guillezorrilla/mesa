@@ -4,7 +4,6 @@
 
 use serde_json::{Value, json};
 
-use crate::audit::line::sha256;
 use crate::automations::rules;
 use crate::bots::{home, note, note_text, store};
 use crate::cli::dispatch::Call;
@@ -14,6 +13,7 @@ use crate::library::bots::parts::{self, Parts};
 use crate::library::bots::shelf::{self, Shelved};
 use crate::library::bots::{apply, goals, words};
 use crate::library::place::{Place, State};
+use crate::shared::hash::sha256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {

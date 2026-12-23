@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 
 use super::item::Unit;
 use super::names::Names;
+use super::notes::Listed;
+use super::sessions::Record;
 use super::side::Side;
 use crate::cli::output::Failure;
 
@@ -20,6 +22,10 @@ pub(super) struct Project {
 pub(super) struct Look<'a> {
     pub from: &'a Side,
     pub to: &'a Side,
+    /// The sessions of `from`, and how many do not read.
+    pub records: &'a (Vec<Record>, usize),
+    /// Everything in its vault.
+    pub items: &'a [Listed],
     pub projects: &'a [Project],
     pub names: &'a Names,
     /// What the person said goes along, by `Unit::key`.
@@ -143,6 +149,8 @@ pub(super) fn others(
     from: &Side,
     registry: &[Value],
     projects: &[Project],
+    records: &[Record],
+    items: &[Listed],
 ) -> Result<Vec<(String, String)>, Failure> {
     let ours: BTreeSet<&str> = projects.iter().map(|p| p.name.as_str()).collect();
     let mut found: BTreeMap<String, String> = BTreeMap::new();
@@ -163,12 +171,12 @@ pub(super) fn others(
                 .or_insert_with(|| name.to_owned());
         }
     };
-    for record in super::sessions::records(from)?.0 {
-        for project in crate::receipts::record_scope::session_projects(&record) {
+    for record in records {
+        for project in crate::receipts::record_scope::session_projects(record) {
             also(Some(&project));
         }
     }
-    for item in super::notes::inventory(from)? {
+    for item in items {
         also(item.get("project").and_then(Value::as_str));
     }
     for rule in crate::automations::rules::rules(&from.path("automations"))? {

@@ -224,7 +224,7 @@ pub(crate) fn known(dotted: &str) -> bool {
 }
 
 /// The settings of `tree`, each known and well formed, or what is wrong with the first that is not.
-pub(super) fn sorted(tree: Map<String, Value>) -> Result<Managed, String> {
+pub(crate) fn sorted(tree: Map<String, Value>) -> Result<Managed, String> {
     let shapes = only();
     let mut managed = Managed {
         profile: Vec::new(),
@@ -270,8 +270,8 @@ pub(super) fn sorted(tree: Map<String, Value>) -> Result<Managed, String> {
         .iter()
         .filter(|n| PROFILE.contains(&n.as_str()))
     {
-        let value = key.split('.').fold(&config, |node, key| &node[key]);
-        managed.profile.push((key.clone(), value.clone()));
+        let value = super::at(&config, key).clone();
+        managed.profile.push((key.clone(), value));
     }
     together(&managed)?;
     Ok(managed)

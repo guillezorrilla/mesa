@@ -50,7 +50,7 @@ impl Candidate {
 
 /// What a note says now, for a change since it was listed to show.
 pub(crate) fn hash(bytes: &[u8]) -> String {
-    crate::audit::line::sha256(bytes)[..12].to_owned()
+    crate::shared::hash::sha256(bytes)[..12].to_owned()
 }
 
 /// A note that may repeat another.

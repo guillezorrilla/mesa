@@ -5,7 +5,8 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::bucket::{Bucket, asked, asked_from};
+use super::bucket::Bucket;
+use super::bucket_answer::{asked, asked_from};
 use super::link::SITES;
 use super::place::{To, with_file};
 use super::setup::Provider;
@@ -24,11 +25,9 @@ fn bad(reason: &str, message: String) -> Failure {
     Failure::usage(message).with(json!({"reason": reason}))
 }
 
-pub(super) fn checks(
-    bucket: &Bucket,
-    keys: &Keys,
-    root: &std::path::Path,
-) -> Result<Vec<Check>, Failure> {
+pub(super) fn checks(call: &Call, bucket: &Bucket, keys: &Keys) -> Result<Vec<Check>, Failure> {
+    let root = crate::profile::context::path_of(call, "root");
+    let root = std::path::Path::new(&root);
     let id = super::seal::new_id()?;
     let sent = with_file(root, TIDES, |file| {
         bucket.call(keys, To::Send, &id, Some(file))
@@ -125,8 +124,7 @@ pub(crate) fn trial(call: &Call, managed: &Managed) -> Result<(), Failure> {
         );
         bad("no_key", why)
     })?;
-    let root = crate::profile::context::path_of(call, "root");
-    let checks = checks(&bucket, &keys, std::path::Path::new(&root))?;
+    let checks = checks(call, &bucket, &keys)?;
     let mut wrong = checks.into_iter().filter(|(check, _)| *check != "cors");
     wrong.find_map(|(_, done)| done.err()).map_or(Ok(()), Err)
 }
@@ -135,8 +133,7 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("mesa share store test")?;
     crate::profile::managed::rules::on("sharing.enabled")?;
     let (bucket, keys) = super::own::opened(call)?;
-    let root = crate::profile::context::path_of(call, "root");
-    let mut checks = checks(&bucket, &keys, std::path::Path::new(&root))?;
+    let mut checks = checks(call, &bucket, &keys)?;
     // A key made by hand, before Mesa had steps for one, works as it did.
     if crate::profile::config::opened(call)?["sharing"]["bucket"]["made"].is_null() {
         checks.retain(|(check, _)| *check != "rights");
@@ -171,7 +168,7 @@ pub(super) fn report(bucket: &Bucket, checks: &[Check]) -> Value {
         .map(|(check, done)| match done {
             Ok(()) => json!({"check": check, "ok": true}),
             Err(why) => json!({"check": check, "ok": false, "message": why.message,
-                "reason": why.details.as_ref().map(|d| &d["reason"])}),
+                "reason": why.reason()}),
         })
         .collect();
     json!({"passed": passed, "bucket": bucket.shown(), "checks": rows, "corsRule": bucket.cors_rule()})

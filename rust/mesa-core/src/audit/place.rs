@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 use crate::audit::chain::{Batch, Chain};
 use crate::audit::deliver::{self, Missed, missed};
 use crate::audit::forms::Form;
-use crate::audit::line::sha256;
 use crate::cli::output::Failure;
 use crate::profile::managed::Managed;
 use crate::sessions::share::{bucket, own};
+use crate::shared::hash::sha256;
 use crate::shared::keychain::{answered, asked, get, set};
 
 /// The Keychain service of the sink's token or key.
@@ -175,8 +175,8 @@ fn put(
     let sent = bucket::put(bucket, key, &name, &file);
     let _ = std::fs::remove_file(&file);
     sent.map_err(|failure| {
-        let reason = failure.details.as_ref().and_then(|d| d["reason"].as_str());
-        missed(reason.unwrap_or("store_failed"), failure.message.clone())
+        let reason = failure.reason().unwrap_or("store_failed");
+        missed(reason, failure.message.clone())
     })
 }
 

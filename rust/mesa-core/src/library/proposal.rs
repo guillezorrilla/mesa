@@ -3,7 +3,6 @@
 //! <signature>`. It names the difference and not the commit, as a host makes a new commit of it when it
 //! merges, and it counts once: what was taken back does not come again by an old signature.
 
-use ring::digest::{SHA256, digest};
 use serde_json::json;
 
 use crate::cli::output::Failure;
@@ -67,8 +66,7 @@ impl Proposal {
 
     /// What it is known by once it was approved.
     pub fn id(&self) -> String {
-        let hash = digest(&SHA256, self.text.as_bytes());
-        hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+        crate::shared::hash::sha256(self.text.as_bytes())
     }
 }
 

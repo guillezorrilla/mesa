@@ -25,7 +25,7 @@ fn fingerprint(managed: &Managed) -> String {
         managed.only("signIn.required"),
         managed.only("broker.url"),
     ]);
-    crate::audit::sha256(what.to_string().as_bytes())
+    crate::shared::hash::sha256(what.to_string().as_bytes())
 }
 
 /// As a person's first screen shows `managed`. `will` is what Continue does, and `sends` what is on.

@@ -13,6 +13,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context::{path_of, person_only};
 use crate::receipts::write::{Action, record_or_warn, recorded};
+use crate::shared::js_json::str_of;
 
 /// The share `named` is, by its id or its session's.
 pub(super) fn known(call: &Call, named: &str) -> Result<(String, Value), Failure> {
@@ -25,10 +26,6 @@ pub(super) fn known(call: &Call, named: &str) -> Result<(String, Value), Failure
 
 /// What a share holds, as `mesa share list` says it.
 pub(super) const HOLDS: [&str; 6] = ["bytes", "turns", "allTurns", "files", "added", "removed"];
-
-pub(super) fn text<'a>(share: &'a Value, key: &str) -> &'a str {
-    share[key].as_str().unwrap_or_default()
-}
 
 /// Share `id` of `session` dropped here, and the session's mark when it is of this share.
 pub(super) fn forget(call: &Call, id: &str, session: &str) -> Result<(), Failure> {
@@ -55,7 +52,7 @@ pub(super) fn forget(call: &Call, id: &str, session: &str) -> Result<(), Failure
 pub(super) fn link_of(id: &str, share: &Value) -> Option<Link> {
     Some(Link {
         at: super::place::at(id, share)?,
-        key: Key::parse(text(share, "key"))?,
+        key: Key::parse(str_of(share, "key"))?,
     })
 }
 
@@ -64,7 +61,7 @@ pub(super) fn remove(call: &Call) -> Result<ExitCode, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
     person_only("mesa share remove").map_err(refuse)?;
     let (id, was) = known(call, call.arg("share")).map_err(refuse)?;
-    let (session, store) = (text(&was, "session"), text(&was, "store"));
+    let (session, store) = (str_of(&was, "session"), str_of(&was, "store"));
     let gone = Place::of(call, &was).and_then(|place| place.remove(&id, was["owner"].as_str()));
     // A bucket no longer set, or gone, would keep an ended share in the list for good.
     let left = gone.is_err() && kept::is_own(&was) && kept::ended(&was);
@@ -79,12 +76,11 @@ pub(super) fn remove(call: &Call) -> Result<ExitCode, ExitCode> {
         kept::is_own(&was),
         &json!({"audience": was["audience"]}),
     );
-    let sessions = path_of(call, "sessions");
     let action = Action {
         kind_type: "action",
         kind: "share",
         summary: format!("Removed the share of session {session} from {store}"),
-        project: super::sealing::project(Path::new(&sessions), session),
+        project: super::sealing::project(call, session),
         session: Some(session.to_owned()),
         inputs: json!({}),
         outputs: json!({"removed": id, "to": {"store": store, "id": id}}),
@@ -131,7 +127,7 @@ pub(super) fn list(call: &Call) -> Result<ExitCode, ExitCode> {
         row.insert("own".to_owned(), json!(kept::is_own(share)));
         row.insert("audience".to_owned(), json!(audience::name_of(share)));
         row.insert("ended".to_owned(), json!(kept::ended(share)));
-        let session = Value::Object(get(sessions, text(share, "session")).unwrap_or_default());
+        let session = Value::Object(get(sessions, str_of(share, "session")).unwrap_or_default());
         let project = session["project"].as_str().map(project_label);
         let title = project.map(|project| title(&session, project));
         row.insert("title".to_owned(), json!(title));
@@ -139,14 +135,18 @@ pub(super) fn list(call: &Call) -> Result<ExitCode, ExitCode> {
         Value::Object(row)
     };
     let mut rows: Vec<Value> = kept.iter().map(row).collect();
-    rows.sort_by(|a, b| text(b, "at").cmp(text(a, "at")));
+    rows.sort_by(|a, b| str_of(b, "at").cmp(str_of(a, "at")));
     let line = |r: &Value| {
-        let (session, id, at) = (text(r, "session"), text(r, "id"), text(r, "expiresAt"));
+        let (session, id, at) = (
+            str_of(r, "session"),
+            str_of(r, "id"),
+            str_of(r, "expiresAt"),
+        );
         let until = if r["ended"] == true { "ended" } else { "until" };
         format!(
             "{session}  {id}  {until} {at}  {} bytes  {}",
             r["bytes"],
-            text(r, "store")
+            str_of(r, "store")
         )
     };
     let lines: Vec<String> = rows.iter().map(line).collect();

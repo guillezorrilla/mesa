@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use super::item::{Item, Shelf};
 use super::side::Side;
 use crate::cli::output::Failure;
+use crate::shared::hash::{hex, sha256};
 
 fn io(e: &Error, what: &str, path: &Path) -> Failure {
     let shown = path.display().to_string();
@@ -18,6 +19,12 @@ fn io(e: &Error, what: &str, path: &Path) -> Failure {
 pub(super) fn changed(shelf: &Shelf) -> Failure {
     let message = format!("{} changed meanwhile: run it again", shelf.shown());
     Failure::new("conflict", message)
+}
+
+pub(super) fn make_folder(dir: &Path, mode: u32) -> Result<(), Failure> {
+    let mut builder = std::fs::DirBuilder::new();
+    let made = builder.recursive(true).mode(mode).create(dir);
+    made.map_err(|e| io(&e, "mkdir", dir))
 }
 
 /// Where a file's shelf is in `side`; refused when it would lead out of its folder, as one in a
@@ -64,8 +71,7 @@ pub(super) fn print_at(side: &Side, shelf: &Shelf) -> Result<Option<String>, Fai
             n => hash.update(&part[..n]),
         }
     }
-    let hex = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    Ok(Some(hex))
+    Ok(Some(hex(&hash.finalize())))
 }
 
 /// Puts the file of `item` in `to`; over the one there only with `over`.
@@ -75,7 +81,7 @@ pub(super) fn place(from: &Side, to: &Side, item: &Item, over: bool) -> Result<(
         Some(next) => next.clone(),
         None => std::fs::read(&source).map_err(|e| io(&e, "open", &source))?,
     };
-    if crate::audit::sha256(&bytes) != item.becomes {
+    if sha256(&bytes) != item.becomes {
         return Err(changed(&item.shelf));
     }
     let dir = target.parent().unwrap_or(&to.root);
@@ -83,11 +89,7 @@ pub(super) fn place(from: &Side, to: &Side, item: &Item, over: bool) -> Result<(
         Shelf::Profile(_) => 0o700,
         _ => 0o755,
     };
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(mode)
-        .create(dir)
-        .map_err(|e| io(&e, "mkdir", dir))?;
+    make_folder(dir, mode)?;
     let meta = std::fs::metadata(&source).map_err(|e| io(&e, "stat", &source))?;
     let mode = meta.permissions().mode() & 0o777;
     if over {

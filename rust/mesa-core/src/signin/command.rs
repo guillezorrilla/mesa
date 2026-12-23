@@ -64,8 +64,7 @@ fn sign_in(call: &Call) -> Result<(Value, String), Failure> {
     };
     let by = json!({"provider": provider.id()});
     let kept = connect::sign_in(&managed, &provider, browser(call)).inspect_err(|failed| {
-        let reason = failed.details.as_ref().map(|details| &details["reason"]);
-        if let Some(reason) = reason.and_then(Value::as_str) {
+        if let Some(reason) = failed.reason() {
             let event = Event {
                 action: "signin.refused",
                 result: "refused",

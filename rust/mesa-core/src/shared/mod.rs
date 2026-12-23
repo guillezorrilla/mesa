@@ -5,6 +5,7 @@ pub mod base64url;
 pub mod capitalize;
 pub mod cli_state;
 pub mod collate;
+pub mod hash;
 pub mod http;
 pub(crate) mod interrupt;
 pub mod js_json;

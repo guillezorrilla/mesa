@@ -92,9 +92,7 @@ impl<'a> Sorted<'a> {
         }
         Ok(())
     }
-}
 
-impl Sorted<'_> {
     /// Says in the Audit log of `side` which projects left it.
     fn say(&self, side: &Side) {
         for name in self
@@ -113,6 +111,20 @@ impl Sorted<'_> {
             );
         }
     }
+}
+
+/// What an end did; its move is `state` once nothing of it stays.
+fn ended(
+    (removed, stays): (usize, Vec<Value>),
+    mut journal: Journal,
+    from: &Side,
+    state: State,
+) -> Result<Value, Failure> {
+    if stays.is_empty() {
+        journal.state = state;
+        journal.save(from)?;
+    }
+    Ok(json!({"move": journal.id, "removed": removed, "stays": stays}))
 }
 
 /// Why the project `name` cannot leave `side` yet: a session is on it.
@@ -137,7 +149,7 @@ fn on_it(side: &Side) -> Result<impl Fn(&str) -> Option<String>, Failure> {
 pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
     let from = Side::here(call)?;
     super::journal::alone(&from, || {
-        let mut journal = Journal::find(&from, id)?;
+        let journal = Journal::find(&from, id)?;
         match journal.state {
             State::Copied => {}
             State::Copying => {
@@ -149,14 +161,7 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
         }
         let to = Side::there(call, &journal.to)?;
         side::apart(&from, &to)?;
-        let unsent = crate::audit::status::unsent(&from.call, &from.config)?;
-        if unsent > 0 {
-            let message = format!(
-                "{unsent} records of {} are still to be sent to your company's audit log: they go within the hour (mesa audit status), then finish",
-                from.name
-            );
-            return Err(Failure::usage(message));
-        }
+        side::all_sent(&from, "finish")?;
         // A vault that was copied whole stays whole, also when it was with another move.
         let whole = Journal::any_whole(&from)?;
         let goes = |kept: &Kept| !(whole && kept.shelf.of_vault());
@@ -190,19 +195,13 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
                     "more of it is new since it was copied: run the move again to copy that too";
                 return Ok(Some(why.into()));
             }
-            Ok(unit
-                .strip_prefix("bot:")
-                .and_then(|name| working(&from, name)))
+            Ok(working(&from, unit))
         };
         let sorted = Sorted::of(units(&journal, goes), why, on_it(&from)?)?;
         sorted.remove(&from, |kept| kept.was.clone())?;
         sorted.say(&from);
-        let said = json!({"move": id, "removed": sorted.units, "stays": sorted.stays});
-        if sorted.stays.is_empty() {
-            journal.state = State::Finished;
-            journal.save(&from)?;
-        }
-        Ok(said)
+        let done = (sorted.units, sorted.stays);
+        ended(done, journal, &from, State::Finished)
     })
 }
 
@@ -216,8 +215,9 @@ fn shelves(side: &Side, unit: &str) -> Result<Vec<Shelf>, Failure> {
     }
 }
 
-/// Why the bot `name` is not to be removed: a session of it runs.
-fn working(side: &Side, name: &str) -> Option<String> {
+/// Why `unit` is not to be removed when it is a bot: a session of it runs.
+fn working(side: &Side, unit: &str) -> Option<String> {
+    let name = unit.strip_prefix("bot:")?;
     let (records, _) = super::sessions::records(side).ok()?;
     let own = |r: &&serde_json::Map<String, Value>| {
         r.get("bot").is_some_and(|bot| bot == name) && !r.contains_key("endedAt")
@@ -232,7 +232,7 @@ fn working(side: &Side, name: &str) -> Option<String> {
 pub(super) fn undo(call: &Call, id: &str) -> Result<Value, Failure> {
     let from = Side::here(call)?;
     super::journal::alone(&from, || {
-        let mut journal = Journal::find(&from, id)?;
+        let journal = Journal::find(&from, id)?;
         match journal.state {
             State::Copied | State::Copying => {}
             State::Undone => return Err(Failure::usage("this move was taken back already")),
@@ -259,21 +259,15 @@ pub(super) fn undo(call: &Call, id: &str) -> Result<Value, Failure> {
                     return Ok(Some(format!("it changed in {} since", to.name)));
                 }
             }
-            Ok(unit
-                .strip_prefix("bot:")
-                .and_then(|name| working(&to, name)))
+            Ok(working(&to, unit))
         };
         let sorted = Sorted::of(units(&journal, |k| k.ours), why, on_it(&to)?)?;
         sorted.remove(&to, |kept| kept.becomes.clone())?;
         moved::forget(&to.call, &records(&to, &sorted.goes)?)?;
         // The log has said that they came, and nothing is taken out of a log.
         sorted.say(&to);
-        let said = json!({"move": id, "removed": sorted.units, "stays": sorted.stays});
-        if sorted.stays.is_empty() {
-            journal.state = State::Undone;
-            journal.save(&from)?;
-        }
-        Ok(said)
+        let done = (sorted.units, sorted.stays);
+        ended(done, journal, &from, State::Undone)
     })
 }
 

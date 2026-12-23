@@ -87,7 +87,7 @@ impl Unit {
     ) -> Result<(), Failure> {
         let was = files::print_at(from, &shelf)?.ok_or_else(|| files::changed(&shelf))?;
         let becomes = match &next {
-            Some(next) => crate::audit::sha256(next),
+            Some(next) => crate::shared::hash::sha256(next),
             None => was.clone(),
         };
         self.items.push(Item {

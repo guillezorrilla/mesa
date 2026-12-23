@@ -11,6 +11,7 @@ use super::provider::Provider;
 use super::{places, script};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::shared::js_json::str_of;
 
 const PAYS: &str = "The provider bills you, not Mesa, and may ask for a card. A small team usually pays less than a dollar a month.";
 
@@ -51,8 +52,8 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 text.push_str(&format!(
                     "{}. {}: {}\n",
                     n + 1,
-                    word(step, "title"),
-                    word(step, "url")
+                    str_of(step, "title"),
+                    str_of(step, "url")
                 ));
                 for line in step["lines"].as_array().into_iter().flatten() {
                     text.push_str(&format!(
@@ -63,8 +64,8 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 for copy in step["copy"].as_array().into_iter().flatten() {
                     text.push_str(&format!(
                         "   {}: {}\n",
-                        word(copy, "label"),
-                        word(copy, "value")
+                        str_of(copy, "label"),
+                        str_of(copy, "value")
                     ));
                 }
             }
@@ -81,10 +82,6 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         undo(&choice),
     );
     Ok(say_data(call.json, &data, &text))
-}
-
-fn word<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or_default()
 }
 
 /// The flags that say this choice again.

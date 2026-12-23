@@ -30,7 +30,7 @@ const FOLDERS: [&str; 10] = [
     "handoffs",
 ];
 
-type Record = Map<String, Value>;
+pub(super) type Record = Map<String, Value>;
 
 /// Every record that reads, and how many do not.
 pub(super) fn records(side: &Side) -> Result<(Vec<Record>, usize), Failure> {
@@ -139,10 +139,10 @@ fn verdict(look: &Look, sorted: &Sorted, record: &Record, text: &str) -> Option<
 }
 
 pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
-    let (records, spoiled) = records(look.from)?;
+    let (records, spoiled) = look.records;
     let files = files(look.from);
     let mut going: Vec<(Unit, Verdict)> = Vec::new();
-    for record in &records {
+    for record in records {
         let text = |key: &str| record.get(key).and_then(Value::as_str);
         let id = text("id").unwrap_or_default();
         let title = store::title(&Value::Object(record.clone()), &store::label(record));
@@ -182,7 +182,7 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
         }
         sorted.put(look, unit, verdict);
     }
-    if spoiled > 0 {
+    if *spoiled > 0 {
         let message = format!(
             "{spoiled} session records do not read, so whose they are is not known: they stay"
         );

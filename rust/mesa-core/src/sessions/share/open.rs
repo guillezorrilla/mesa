@@ -58,7 +58,7 @@ pub(super) fn fetched(call: &Call, link: &Link) -> Result<Value, Failure> {
         At::Mesa(id) => super::store::fetch(&crate::sources::fetch::broker(), id)?,
         At::Bucket(address) => {
             host_agreed(call, address)?;
-            super::bucket::fetch(address)?
+            super::bucket_answer::fetch(address)?
         }
     };
     received::read(&company_seal::open(&link.key, &sealed)?)

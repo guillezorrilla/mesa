@@ -3,7 +3,6 @@
 
 use serde_json::{Value, json};
 
-use crate::audit::line::sha256;
 use crate::bots::crew::{self, Crew};
 use crate::bots::{store, transfer};
 use crate::cli::dispatch::Call;
@@ -14,6 +13,7 @@ use crate::library::bots::link::{self, Link};
 use crate::library::bots::parts;
 use crate::library::bots::shelf::Shelved;
 use crate::library::staff::Said;
+use crate::shared::hash::sha256;
 
 /// The bot `call` names with its file, and the name it would have here.
 fn asked<'a>(

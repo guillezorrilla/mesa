@@ -6,8 +6,8 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::audit::line::sha256;
 use crate::cli::output::Failure;
+use crate::shared::hash::sha256;
 
 /// A line and where it is.
 struct Found {

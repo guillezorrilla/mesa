@@ -9,7 +9,8 @@ use super::right;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// In the order of `ALL`, which a setup keeps them in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(super) enum Part {
     Rules,

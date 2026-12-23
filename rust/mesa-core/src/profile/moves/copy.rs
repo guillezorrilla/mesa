@@ -96,14 +96,7 @@ fn create(plan: &Plan) -> Result<(), Failure> {
 /// Makes the vault of a profile that is there, and has its config name it.
 fn give_vault(to: &Side) -> Result<(), Failure> {
     // Its Receipts are in the old one.
-    let unsent = crate::audit::status::unsent(&to.call, &to.config)?;
-    if unsent > 0 {
-        let message = format!(
-            "{unsent} records of {} are still to be sent to your company's audit log: they go within the hour (mesa audit status), then move",
-            to.name
-        );
-        return Err(Failure::usage(message));
-    }
+    super::side::all_sent(to, "move")?;
     crate::vault::layout::initialised(&to.vault, false)?;
     let vault = json!(to.vault);
     crate::profile::config_set::put(&to.call, "vault", Some(vault)).map(drop)

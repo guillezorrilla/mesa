@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::audit::line::{Entry, sha256};
+use crate::audit::line::Entry;
 use crate::audit::{event, moved, reduce};
 use crate::cli::dispatch::Call;
 use crate::sessions::record::store::{self, GENERAL_PROJECT};
+use crate::shared::hash::sha256;
 use crate::usage::ledger::Row;
 
 /// Which records, and which of them are known already.
@@ -64,9 +65,7 @@ fn short(bytes: &[u8]) -> String {
 
 /// A record that could not be read, said once for each state it is in.
 fn unreadable(id: String, target: &str) -> Entry {
-    let mut entry = event::own("log.unreadable", Some("unreadable"), json!({}))
-        .as_ref()
-        .and_then(event::entry)
+    let mut entry = event::own_entry("log.unreadable", Some("unreadable"))
         // INFALLIBLE: a ULID only needs /dev/urandom.
         .expect("a ULID");
     entry.id = id;

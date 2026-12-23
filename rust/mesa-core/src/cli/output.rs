@@ -269,6 +269,11 @@ impl Failure {
         self
     }
 
+    /// The code in `details.reason`, which says more than `code`.
+    pub fn reason(&self) -> Option<&str> {
+        self.details.as_ref()?["reason"].as_str()
+    }
+
     /// The command's answer: `runCli`'s failure output.
     pub fn answer(&self, json: bool) -> ExitCode {
         fail_with(json, self.code, &self.message, self.details.clone())

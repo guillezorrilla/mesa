@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::lists::Entry;
 use super::side::Side;
 use crate::cli::output::Failure;
-use crate::vault::links::{Resolution, index, resolve_links};
+use crate::vault::links::{Index, Resolution, resolve_links};
 
 const FILE: &str = "index.md";
 
@@ -29,13 +29,13 @@ pub(super) fn paths(side: &Side) -> Result<Vec<String>, Failure> {
 }
 
 /// The lines that begin with a link to each note.
-pub(super) fn by_note(side: &Side) -> Result<BTreeMap<String, Vec<String>>, Failure> {
-    let paths = paths(side)?;
-    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
-    let known = index(&paths);
+pub(super) fn by_note(
+    side: &Side,
+    known: &Index,
+) -> Result<BTreeMap<String, Vec<String>>, Failure> {
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for line in text(side)?.lines().filter(|l| l.contains('[')) {
-        let links = resolve_links(&known, FILE, line).unwrap_or_default();
+        let links = resolve_links(known, FILE, line).unwrap_or_default();
         if let Some(Resolution::Resolved(path)) = links.first().map(|l| &l.resolution) {
             found.entry(path.clone()).or_default().push(line.to_owned());
         }

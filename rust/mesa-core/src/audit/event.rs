@@ -242,3 +242,8 @@ pub(super) fn own(action: &'static str, reason: Option<&str>, data: Value) -> Op
         "action": action, "result": "ok", "reason": reason, "data": data}),
     )
 }
+
+/// `own` with nothing more to say, as an entry.
+pub(super) fn own_entry(action: &'static str, reason: Option<&str>) -> Option<Entry> {
+    entry(&own(action, reason, json!({}))?)
+}

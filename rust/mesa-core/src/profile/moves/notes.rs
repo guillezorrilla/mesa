@@ -13,7 +13,7 @@ use super::sort::{Look, Sorted, Verdict};
 use crate::cli::output::Failure;
 use crate::vault::links::{Index, Resolution, index, resolve_links};
 
-type Listed = Map<String, Value>;
+pub(super) type Listed = Map<String, Value>;
 
 /// Everything in the vault of `side`; nothing when there is none yet.
 pub(super) fn inventory(side: &Side) -> Result<Vec<Listed>, Failure> {
@@ -88,12 +88,11 @@ fn links(known: &Index, path: &str, text: &str) -> Vec<(String, crate::vault::li
 }
 
 pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
-    let items = inventory(look.from)?;
-    let paths: Vec<&str> = items.iter().map(|i| str_of(i, "path")).collect();
+    let paths: Vec<&str> = look.items.iter().map(|i| str_of(i, "path")).collect();
     let known = index(&paths);
     let (mut notes, mut rest) = (Vec::new(), BTreeMap::new());
     let mut days = 0;
-    for item in &items {
+    for item in look.items {
         let (path, category) = (str_of(item, "path"), str_of(item, "category"));
         // Receipts are receipts.rs's, a bot's notes bots.rs's.
         if ["receipts", "index", "log", "agents"].contains(&category) || path.starts_with("bots/") {
@@ -145,7 +144,7 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
             format!("{days} daily notes name them and stay: each is one day of everything");
         sorted.notes.push(message);
     }
-    linked(look, &items, &known, &mut notes, rest);
+    linked(look, &known, &mut notes, rest);
     // With the whole vault every note a link leads to goes along.
     let all: Vec<&str> = if look.whole { paths } else { Vec::new() };
     place(look, sorted, &known, notes, &all)
@@ -155,7 +154,6 @@ pub(super) fn sort(look: &Look, sorted: &mut Sorted) -> Result<(), Failure> {
 /// other thing is the person's to decide.
 fn linked(
     look: &Look,
-    items: &[Listed],
     known: &Index,
     notes: &mut Vec<Note>,
     mut rest: BTreeMap<String, Vec<String>>,
@@ -171,7 +169,7 @@ fn linked(
             }
         }
     }
-    let everyone = items.iter().map(|i| str_of(i, "path"));
+    let everyone = look.items.iter().map(|i| str_of(i, "path"));
     let everyone: Vec<&str> = everyone
         .filter(|p| [".md", ".canvas"].iter().any(|end| p.ends_with(end)))
         .collect();
@@ -236,7 +234,7 @@ fn place(
     let lines = match look.whole {
         // Then index.md goes in one piece, in its own order.
         true => BTreeMap::new(),
-        false => index_lines::by_note(look.from)?,
+        false => index_lines::by_note(look.from, known)?,
     };
     let going = notes.iter().filter(|n| n.goes(look));
     let going = going.map(|n| n.path.clone());
