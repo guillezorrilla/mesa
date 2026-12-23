@@ -1,5 +1,6 @@
 //! The Obsidian vault: read, list, search, save, health, layout, links, its MCP server and the daily note.
 
+pub mod archive;
 pub mod bases;
 pub mod binding;
 pub mod capture;
@@ -20,4 +21,5 @@ pub mod search;
 pub mod session_goals;
 pub mod summary;
 pub(crate) mod supersede;
+pub(crate) mod tidy;
 pub mod tools;

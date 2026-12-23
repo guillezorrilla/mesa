@@ -3957,6 +3957,26 @@ Find the vault's current knowledge with every word in it, or half the content wo
 
 Example: `mesa vault search harbour lights --project tide`
 
+### `mesa vault tidy [--project <string>]`
+
+List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing
+
+- `--project <string>`: Only the notes of this project
+
+Example: `mesa vault tidy --project tide`
+
+### `mesa vault archive <note> [more...]`
+
+Move notes mesa vault tidy lists to archive/, with one receipt; refused for a note changed since. Only a person does it, never a session
+
+Example: `mesa vault archive wiki/notes/tide-tables.md@3f9a1c5e7b20`
+
+### `mesa vault restore <note> [more...]`
+
+Move archived notes back to where they were, with their index lines. Only a person does it, never a session
+
+Example: `mesa vault restore archive/wiki/notes/tide-tables.md`
+
 ### `mesa vault status`
 
 Check that the profile vault has its layout

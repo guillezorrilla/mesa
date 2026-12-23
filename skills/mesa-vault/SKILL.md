@@ -54,6 +54,8 @@ Routine events are never saved: a session opened, resumed, or stopped, a prompt 
 
 When asked to audit vault health, or when broken navigation or missing project knowledge obstructs the task, run `mesa vault health --json`. It reports file-level broken and ambiguous links, stale index links, unlinked notes, invalid frontmatter, missing wiki project associations, and unavailable items. Inspect the named paths and lines; an unlinked or shared note may be intentional. The check is read-only and does not assess heading/block fragments, semantic contradictions, or factual freshness. Report findings before making repairs; apply only repairs within the user's authorized scope, then recheck.
 
+When the vault holds replaced or repeated notes, `mesa vault tidy --json` lists them, each with why and the note that stays. You may list them; only the person archives (`mesa vault archive`, or Tidy up in the app's Vault screen), so show them the list and move nothing yourself.
+
 ## Conventions
 
 The vault's own `AGENTS.md` is its full schema; these are the parts reads and saves rely on.

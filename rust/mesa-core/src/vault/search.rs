@@ -172,10 +172,7 @@ fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
 fn is_history(item: &Map<String, Value>) -> bool {
     let path = item["path"].as_str().unwrap_or_default();
     ["receipts", "log", "index"].contains(&item["category"].as_str().unwrap_or_default())
-        || path
-            .strip_prefix(PREFIX)
-            .unwrap_or(path)
-            .starts_with("archive/")
+        || crate::vault::tidy::archived(path.strip_prefix(PREFIX).unwrap_or(path))
 }
 
 /// The current knowledge `text` finds, 2 content words of a longer one enough: a whole goal is
