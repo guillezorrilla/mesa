@@ -116,7 +116,7 @@ export function SignInStep({ guide, part }: { guide: CompanyGuide; part: Company
       )}
       {provider === 'google' && (
         <div className="grid gap-2">
-          <p className="font-medium text-sm">Which app asks them?</p>
+          <p className="font-medium text-sm">Which sign-in app do you want to use?</p>
           <ChoiceCards label="Sign-in app" value={app} choices={APPS} onChange={setApp} />
         </div>
       )}
