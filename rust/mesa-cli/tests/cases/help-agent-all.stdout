@@ -2282,7 +2282,7 @@ Example: `mesa report done "Counted 12 tide tables; none missing" --files docs/t
 
 List child sessions' reports waiting for their parent; --deliver types them into idle parents
 
-- `--deliver`: Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), and news a parent cannot act on rides with its next report
+- `--deliver`: Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report
 
 Example: `mesa reports --deliver`
 

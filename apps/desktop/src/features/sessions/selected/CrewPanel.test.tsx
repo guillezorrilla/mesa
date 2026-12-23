@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { TreeRow } from '@mesa/core';
+import { act } from 'react';
 import { expect, test } from 'vitest';
 import { click, envelope, fakeBridge, managedRow, renderWithMesa } from '@/lib/testing';
 import { type CrewActions, CrewPanel } from './CrewPanel';
@@ -141,6 +142,22 @@ test('the choice comes first, then one card per task in plan order with its work
   // Branches and setup sit folded at the bottom.
   expect(all('crew-setups')[0]?.hasAttribute('open')).toBe(false);
   expect(all('crew-setups')[0]?.textContent).toContain('session/bbbbbbbb, no setup');
+});
+
+test('a done report held for the other workers says so on its card until its hold ends', async () => {
+  let reports: object[] = [
+    { kind: 'done', child: 'cccccccc', heldUntil: new Date(Date.now() + 100).toISOString() },
+    // A quiet turn's hold is no wait of this kind.
+    { kind: 'finished', child: 'dddddddd', heldUntil: new Date(Date.now() + 9e5).toISOString() },
+  ];
+  await crew(harbor({ reports: () => envelope({ enabled: true, reports, questions: [] }) }).bridge);
+  expect(text('crew-card-held')).toEqual([
+    'Its report waits for the other workers, 2 minutes at most',
+  ]);
+  expect(all('crew-card')[1]?.querySelector('[data-testid="crew-card-held"]')).not.toBeNull();
+  reports = [];
+  await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+  expect(text('crew-card-held')).toEqual([]);
 });
 
 test("a card's title opens its worker, Message sends to it, and Stop asks first", async () => {

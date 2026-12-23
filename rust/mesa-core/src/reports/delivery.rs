@@ -17,6 +17,10 @@ const QUIET_HOLD_SECONDS: f64 = 900.0;
 /// The most characters of a hook's `additionalContext` Claude Code gives its agent whole; past it
 /// the agent gets a file's path and a preview.
 const CONTEXT_CHARS: usize = 10_000;
+/// The longest a `done` report waits for its siblings, from when it was made.
+const DONE_HOLD_SECONDS: f64 = 120.0;
+/// How much of a parent's hook log, from its end, tells how its last turn went.
+const LOG_TAIL: u64 = 256 << 10;
 /// How long a parent's news waits for the person to answer its question.
 const QUESTION_HOLD_SECONDS: f64 = 900.0;
 /// Ends a prompt typed after a question the person has not answered.
@@ -62,6 +66,43 @@ fn held_until(
     Some((until > now).then(|| crate::shared::state::iso(until.trunc() as i64)))
 }
 
+/// When a `done` report may go out alone, if it is held at `now`: while another child of its
+/// parent works, unless a child of the parent waits on a person (`prompted`) or the parent's turn
+/// ended since. The state is the record's own, so a stale one holds it no longer than the limit.
+fn done_held_until(
+    report: &Value,
+    records: &[Value],
+    prompted: &[Value],
+    events: &Path,
+    hold: f64,
+    now: f64,
+) -> Option<Option<String>> {
+    let parent = &report["parent"];
+    let sibling_works = records.iter().any(|r| {
+        r["parent"] == *parent
+            && r["id"] != report["child"]
+            && ledger::reports_to_parent(r)
+            && !crate::shared::js_json::truthy(&r["endedAt"])
+            && r["lastState"]["state"] == "working"
+    });
+    let at = parsed(report["at"].as_str())?;
+    let until = at + hold.min(DONE_HOLD_SECONDS) * 1000.0;
+    let held = until > now
+        && sibling_works
+        && !prompted.contains(parent)
+        && turn_ended(events, parent.as_str()?).is_none_or(|ended| (ended as f64) < at);
+    Some(held.then(|| crate::shared::state::iso(until.trunc() as i64)))
+}
+
+/// When `parent`'s main agent last ended a turn, from its hook log.
+fn turn_ended(events: &Path, parent: &str) -> Option<i64> {
+    let log = crate::hooks::events::read_tail(events, parent, Some(LOG_TAIL))?;
+    let stop = log
+        .iter()
+        .rfind(|e| e["event"] == "Stop" && crate::hooks::events::parent(e))?;
+    crate::shared::schema::iso_ms(stop["at"].as_str()?)
+}
+
 /// Whether an `ended` report says nothing its parent needs: its child already reported done or
 /// failed, or the parent stopped it (`stoppedBy`). It never wakes the parent alone (#1445).
 fn ended_quietly(report: &Value, state: &Value, records: &[Value]) -> bool {
@@ -75,12 +116,13 @@ fn ended_quietly(report: &Value, state: &Value, records: &[Value]) -> bool {
 }
 
 /// `collectAll`'s holds over what `collect` gave: each held report with `heldUntil`, and
-/// `rides` when it is a quiet one that goes beside its parent's next news; a quiet `ended` one
-/// rides with no `heldUntil`, as it never goes alone.
+/// `rides` when it is a quiet or `done` one that goes beside its parent's next news; a quiet
+/// `ended` one rides with no `heldUntil`, as it never goes alone.
 fn with_holds(
     pending: Vec<Value>,
     state: &Value,
     records: &[Value],
+    events: &Path,
     hold: f64,
     now: &str,
 ) -> Option<Vec<Value>> {
@@ -100,9 +142,28 @@ fn with_holds(
             .iter()
             .any(|r| r["id"] == child && crate::shared::js_json::truthy(&r["brief"]))
     };
+    // The parents of children on a prompt now; a `waiting` report outlives its prompt's answer.
+    let prompted: Vec<Value> = pending
+        .iter()
+        .filter(|r| r["kind"] == "waiting")
+        .filter(|r| {
+            records
+                .iter()
+                .any(|c| c["id"] == r["child"] && crate::sessions::input::send::waiting(c))
+        })
+        .map(|r| r["parent"].clone())
+        .collect();
     pending
         .into_iter()
         .map(|mut report| {
+            if report["kind"] == "done" {
+                let until = done_held_until(&report, records, &prompted, events, hold, now_ms)?;
+                if let Some(until) = until {
+                    report["heldUntil"] = json!(until);
+                    report["rides"] = json!(true);
+                }
+                return Some(report);
+            }
             let child = report["child"].as_str().unwrap_or_default().to_owned();
             let last = state["active"].get(&child).and_then(Value::as_str);
             let quiet =
@@ -138,7 +199,8 @@ pub fn collect_all(
         Ok(found) => found,
         Err(message) => return Some(Err(message)),
     };
-    Some(Ok((with_holds(pending, &next, records, hold, &now)?, next)))
+    let held = with_holds(pending, &next, records, events, hold, &now)?;
+    Some(Ok((held, next)))
 }
 
 /// `dueNow`: each report not held, and each held or riding one that rides with its parent's due
@@ -166,7 +228,6 @@ pub struct Asked {
 /// The question `parent` waits on the person for, from its hook log: its last turn ended on one
 /// (`asksPerson`) and nothing has started a turn since.
 pub fn asked(events: &Path, parent: &str) -> Option<Asked> {
-    const LOG_TAIL: u64 = 256 << 10;
     let log = crate::hooks::events::read_tail(events, parent, Some(LOG_TAIL))?;
     let last = log.iter().rfind(|e| {
         let agent = e.get("agent").and_then(Value::as_str).unwrap_or_default();
@@ -439,7 +500,7 @@ pub fn due_dry(
     };
     let now = crate::shared::state::now_iso();
     let (next, pending) = ledger::collect(&state, records, &now, events)?;
-    let mine: Vec<Value> = with_holds(pending, &next, records, hold, &now)?
+    let mine: Vec<Value> = with_holds(pending, &next, records, events, hold, &now)?
         .into_iter()
         .filter(|r| parent.is_none_or(|p| r["parent"] == p))
         .collect();
@@ -582,6 +643,94 @@ mod tests {
         );
         assert_eq!(read[5]["text"], "Ended (stopped)");
         assert!(read_prompt("Split the berth planner rework.").is_none());
+    }
+
+    const NOON: &str = "2026-09-28T12:00:00.000Z";
+
+    fn child(id: &str, state: &str) -> Value {
+        json!({"id": id, "parent": "p1a2b3c4", "kind": "interactive", "agent": "claude",
+            "brief": true, "lastState": {"state": state}})
+    }
+
+    fn news(child: &str, kind: &str) -> Value {
+        json!({"id": format!("{child}:{kind}"), "parent": "p1a2b3c4", "child": child,
+            "kind": kind, "at": NOON})
+    }
+
+    /// The pending reports with their holds, `seconds` after noon.
+    fn held(pending: &[Value], records: &[Value], hold: f64, seconds: i64) -> Vec<Value> {
+        let now = crate::shared::schema::iso_ms(NOON).unwrap() + seconds * 1000;
+        let (now, nowhere) = (crate::shared::state::iso(now), Path::new("/nonexistent"));
+        with_holds(pending.to_vec(), &json!({}), records, nowhere, hold, &now).unwrap()
+    }
+
+    #[test]
+    fn a_done_report_waits_two_minutes_at_most_while_a_sibling_works() {
+        let crew = [child("a1a1a1a1", "working"), child("b2b2b2b2", "working")];
+        let done = [news("a1a1a1a1", "done")];
+        let waits = held(&done, &crew, 300.0, 119);
+        assert_eq!(waits[0]["heldUntil"], "2026-09-28T12:02:00.000Z");
+        assert!(due_now(&waits).is_empty());
+        assert_eq!(due_now(&held(&done, &crew, 300.0, 120)).len(), 1);
+        assert_eq!(due_now(&held(&done, &crew, 60.0, 60)).len(), 1);
+        assert_eq!(due_now(&held(&done, &crew, 0.0, 0)).len(), 1);
+    }
+
+    #[test]
+    fn a_done_report_goes_at_once_with_no_other_child_working() {
+        let mut ended = child("b2b2b2b2", "working");
+        ended["endedAt"] = json!(NOON);
+        let mut anothers = child("b2b2b2b2", "working");
+        anothers["parent"] = json!("q1a2b3c4");
+        let mut headless = child("b2b2b2b2", "working");
+        headless["kind"] = json!("headless");
+        for other in [child("b2b2b2b2", "idle"), ended, anothers, headless] {
+            let crew = [child("a1a1a1a1", "working"), other];
+            let sent = held(&[news("a1a1a1a1", "done")], &crew, 120.0, 0);
+            assert!(sent[0].get("heldUntil").is_none(), "{crew:?}");
+        }
+    }
+
+    #[test]
+    fn news_the_parent_must_act_on_takes_the_held_done_reports_along() {
+        let crew = [
+            child("a1a1a1a1", "idle"),
+            child("b2b2b2b2", "idle"),
+            child("c3c3c3c3", "working"),
+        ];
+        for kind in ["question", "failed", "blocked", "gate"] {
+            let pending = [news("a1a1a1a1", "done"), news("b2b2b2b2", kind)];
+            let sent = held(&pending, &crew, 120.0, 0);
+            assert!(sent[1].get("heldUntil").is_none(), "{kind}");
+            assert_eq!(due_now(&sent).len(), 2, "{kind}");
+        }
+        let pending = [news("a1a1a1a1", "done"), news("b2b2b2b2", "waiting")];
+        assert!(due_now(&held(&pending, &crew, 120.0, 0)).is_empty());
+        let mut asks = crew.clone();
+        asks[1] = child("b2b2b2b2", "waiting-permission");
+        assert_eq!(due_now(&held(&pending, &asks, 120.0, 0)).len(), 2);
+        // Another parent's news takes nothing along.
+        let mut others = news("d4d4d4d4", "failed");
+        others["parent"] = json!("q1a2b3c4");
+        let sent = held(&[news("a1a1a1a1", "done"), others], &crew, 120.0, 0);
+        assert_eq!(due_now(&sent).len(), 1);
+    }
+
+    #[test]
+    fn a_done_report_goes_once_its_parents_turn_ended_after_it() {
+        let dir = std::env::temp_dir().join(format!("mesa-done-hold-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let crew = [child("a1a1a1a1", "idle"), child("b2b2b2b2", "working")];
+        let due_after = |stop: &str| {
+            let line = format!("{{\"event\":\"Stop\",\"at\":\"{stop}\"}}\n");
+            std::fs::write(dir.join("p1a2b3c4.jsonl"), line).unwrap();
+            let done = vec![news("a1a1a1a1", "done")];
+            let now = "2026-09-28T12:00:10.000Z";
+            due_now(&with_holds(done, &json!({}), &crew, &dir, 120.0, now).unwrap()).len()
+        };
+        assert_eq!(due_after("2026-09-28T11:59:59.000Z"), 0);
+        assert_eq!(due_after("2026-09-28T12:00:05.000Z"), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
