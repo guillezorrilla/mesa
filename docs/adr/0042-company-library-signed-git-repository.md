@@ -93,7 +93,7 @@ The default way works at Bitbucket Cloud too, through `twg` (`library/host_bitbu
 ### Who gets in at GitHub (2026-12-22)
 
 - `mesa library access`, `find-people`, `give-access` and `end-access` read and set the host's own rights (`library/access.rs`); Mesa keeps no list of its own. In a signed library the rights follow the roles, so these are refused.
-- An invitation by email joins someone to the organization, which can use a paid seat. Mesa says so and sends only after `--yes`. GitHub gives such a person the organization's base permission and no right of their own to the library.
+- An invitation by email joins someone to the organization, which can use a paid seat. Mesa says so and sends only after `--yes`. Such a person gets the organization's base permission and no right of their own to the library, so where that permission is none Mesa refuses, and says to add them by name once they are in.
 - Bitbucket has no such call in `twg`, so the guide opens its page.
 
 ### Skills, bots and notes: two people, two locks, with signed approvals

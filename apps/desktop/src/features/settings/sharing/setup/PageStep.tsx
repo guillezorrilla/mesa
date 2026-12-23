@@ -3,9 +3,9 @@ import { ExternalLink as LinkIcon } from 'lucide-react';
 import { CopyField } from '@/components/CopyField';
 import { ExternalLink } from '@/components/ExternalLink';
 import { Muted } from '@/components/Muted';
-import { StepFoot } from '@/components/StepFoot';
 import { buttonVariants } from '@/components/ui/button';
 import { MakesList } from './MakesList';
+import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
 import { WrongNote } from './WrongNote';
 

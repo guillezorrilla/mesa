@@ -361,6 +361,7 @@ fn whoever_starts_it_reads_that_no_approval_is_asked_for_until_one_is() {
     let state = status(&company);
     assert_eq!(state["asksApproval"], json!(false));
     assert_eq!(state["rulesPage"], page("rules"));
+    assert_eq!(state["repository"], "lantern-cove/library");
     let rule =
         r#"[{"type": "pull_request", "parameters": {"required_approving_review_count": 1}}]"#;
     company.answers(&format!("GET {REPO}/rules/branches/main"), rule);

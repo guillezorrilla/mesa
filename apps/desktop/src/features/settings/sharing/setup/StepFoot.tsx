@@ -22,7 +22,7 @@ export function StepFoot(props: {
       <Button
         type={props.onNext ? 'button' : 'submit'}
         variant={props.quiet ? 'outline' : 'default'}
-        data-testid="step-next"
+        data-testid="bucket-next"
         disabled={props.disabled || props.busy}
         onClick={props.onNext}
       >

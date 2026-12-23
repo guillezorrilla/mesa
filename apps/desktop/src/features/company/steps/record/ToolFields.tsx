@@ -86,7 +86,9 @@ export function ToolFields(props: {
           {secret(0, tool === 'datadog' ? 'API key' : 'Token')}
         </>
       )}
-      <Caution>The key is only for this test. Each person adds one on their own Mac, once.</Caution>
+      <Caution>
+        What you type here is only for this test. Each person adds a key on their own Mac, once.
+      </Caution>
     </>
   );
 }

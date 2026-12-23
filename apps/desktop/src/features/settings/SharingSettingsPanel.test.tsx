@@ -159,7 +159,7 @@ const SETUP = {
 } as const;
 const LINE = 'mesa-bucket:aws:tide-pool:lantern-secret:end';
 const wait = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
-const next = (byTestId: (id: string) => HTMLElement[]) => click(byTestId('step-next')[0]);
+const next = (byTestId: (id: string) => HTMLElement[]) => click(byTestId('bucket-next')[0]);
 const pick = (id: string) =>
   click(document.querySelector<HTMLElement>(`[data-testid="choice-${id}"]`) ?? undefined);
 
@@ -188,14 +188,14 @@ test('a new bucket is one command and one paste, whose secret goes on stdin alon
   // Its own name is taken once the command ran, which does not stop anyone who goes back.
   await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
   await wait(450);
-  expect((byTestId('step-next')[0] as HTMLButtonElement).disabled).toBe(false);
+  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(false);
   await next(byTestId);
   await next(byTestId);
-  expect((byTestId('step-next')[0] as HTMLButtonElement).disabled).toBe(true);
+  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
   await fill('bucket-paste', 'mesa-bucket:open');
   await next(byTestId);
   expect(byTestId('bucket-wrong')[0]?.textContent).toContain('Everyone can open this bucket');
-  expect(byTestId('step-next')[0]?.textContent).toBe('Check again');
+  expect(byTestId('bucket-next')[0]?.textContent).toBe('Check again');
   await fill('bucket-paste', LINE);
   await next(byTestId);
   expect(stdin).toEqual(['mesa-bucket:open', LINE]);
@@ -234,11 +234,11 @@ test('a refused option opens More options and says why, and another store has th
   await fill('bucket-name', 'lantern');
   await wait(450);
   expect(byTestId('bucket-steps')[0]?.textContent).toContain('Try tide-2');
-  expect((byTestId('step-next')[0] as HTMLButtonElement).disabled).toBe(true);
+  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
   await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
   await pick('have');
   await next(byTestId);
-  expect((byTestId('step-next')[0] as HTMLButtonElement).disabled).toBe(true);
+  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
   await fill('bucket-name', 'bad');
   await next(byTestId);
   expect(shareCalls().at(-1)).toContain('--have');

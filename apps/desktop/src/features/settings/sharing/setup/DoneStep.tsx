@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck } from 'lucide-react';
 import { CopyField } from '@/components/CopyField';
 import { ExternalLink } from '@/components/ExternalLink';
 import { Muted } from '@/components/Muted';
-import { StepFoot } from '@/components/StepFoot';
+import { StepFoot } from './StepFoot';
 
 /** What the try of the bucket found, and what is left to add by hand in one with rules of its own. */
 export function DoneStep(props: {

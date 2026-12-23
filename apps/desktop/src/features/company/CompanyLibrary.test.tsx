@@ -182,7 +182,7 @@ test('at GitHub a name is found as it is typed, and an email says what it costs 
     'library give-access': (args) => {
       const who = args.at(-1) ?? '';
       if (who.includes('@') && !args.includes('--yes'))
-        return envelope({ given: false, email: who, means: 'It can use a paid seat.' });
+        return envelope({ given: false, email: who, means: 'GitHub may charge.' });
       if (who.includes('@'))
         return refusal('Only an owner of lark on GitHub can invite.', { field: 'who' });
       people.push({ who, kind: 'team', name: 'Tides', detail: '', can: 'use', invited: false });
@@ -196,7 +196,7 @@ test('at GitHub a name is found as it is typed, and an email says what it costs 
   expect(document.querySelector('[aria-label="What Tides may do"]')).not.toBeNull();
   await fill('company-who', 'maya@lark.example');
   await click(by('access-add'));
-  expect(text()).toContain('It can use a paid seat.');
+  expect(text()).toContain('GitHub may charge.');
   expect(cli.ran('library', 'give-access').some((args) => args.includes('--yes'))).toBe(false);
   await click(by('access-invite'));
   expect(document.getElementById('company-who-said')?.textContent).toContain(

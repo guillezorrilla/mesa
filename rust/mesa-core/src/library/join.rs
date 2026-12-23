@@ -89,8 +89,10 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
         let means = if signed { MEANS } else { MERGES };
         let repository = format!("{}/{}", at.host.site(), at.repository());
         let skills = crate::library::content::skills(&good.files);
+        // What is at a new place may call itself anything: a person reads the name they know.
+        let known = moved.map_or(&name, |state| &state.name);
         let mut data = json!({
-            "joined": by != By::Looking, "name": name, "url": invitation.url, "repository": repository,
+            "joined": by != By::Looking, "name": known, "url": invitation.url, "repository": repository,
             "profile": crate::profile::context::current(call), "version": good.number,
             "owner": signed.then_some(&owner), "admins": admins, "approvers": approvers, "skills": skills, "means": means, "way": way,
             "from": invitation.from,
@@ -128,10 +130,10 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
         } else {
             "Changes are pull requests there, approved by that repository's own rules.".into()
         };
-        let moving = from_place.as_ref().map(|old| moving(&name, old, &repository));
+        let moving = from_place.as_ref().map(|old| moving(known, old, &repository));
         let warning = warning.or(moving);
         let about = format!(
-            "{}{name}, at {repository}\n{from}\n{people}\nSkills: {}\n{means}",
+            "{}{known}, at {repository}\n{from}\n{people}\nSkills: {}\n{means}",
             warning.unwrap_or_default(),
             skills.join(", "),
         );

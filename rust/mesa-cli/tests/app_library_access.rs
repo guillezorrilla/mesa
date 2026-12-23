@@ -102,7 +102,7 @@ fn an_email_is_sent_only_once_the_seat_was_read() {
     assert_eq!(look["given"], false);
     let means = look["means"].as_str().unwrap();
     assert!(
-        means.contains("paid seat") && means.contains("only an owner"),
+        means.contains("may charge") && means.contains("only an owner"),
         "{means}"
     );
     assert_eq!(changes(&company), Vec::<String>::new());

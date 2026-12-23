@@ -21,7 +21,7 @@ export function LibraryReady(props: {
   const { guide, setup, part, library } = props;
   const at = setup.library ?? {
     host: library?.host ?? 'GitHub',
-    repository: library?.url.replace(/^https:\/\/[^/]+\/|\.git$/g, '') ?? '',
+    repository: library?.repository ?? '',
   };
   const skills = library?.skills.length ?? 0;
   const go = async () => {
@@ -76,9 +76,13 @@ export function LibraryReady(props: {
       )}
       {library?.way !== 'signed' && at.host === 'GitHub' && (
         <Muted size="xs">
-          For the strictest way, see <ExternalLink href={SIGNED}>signed approvals</ExternalLink>.
+          For the strictest way, with roles and two signatures, see{' '}
+          <ExternalLink href={SIGNED}>signed approvals</ExternalLink>.
         </Muted>
       )}
+      <Muted size="xs">
+        The library never changes your rules, sign-in or record. Only the file on your Macs does.
+      </Muted>
     </Question>
   );
 }

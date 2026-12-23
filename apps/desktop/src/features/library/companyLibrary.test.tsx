@@ -12,6 +12,7 @@ const library: JoinedLibrary = {
   name: 'Lantern Cove',
   url: 'https://github.com/lantern-cove/library',
   host: 'GitHub',
+  repository: 'lantern-cove/library',
   start: 'a'.repeat(40),
   way: 'pull-requests',
   started: false,
@@ -322,6 +323,7 @@ test('a library that moved shows the old and the new place, and is taken by the 
   );
   expect(text()).toContain("Did Lantern Cove's library move?");
   expect(text()).toContain(moves.from);
+  expect(text()).toContain('could copy it');
   expect(last(calls, 'join')).not.toContain(`--new-place=${moves.to}`);
   await click(button('Use the new place'));
   expect(last(calls, 'join')).toContain(`--new-place=${moves.to}`);

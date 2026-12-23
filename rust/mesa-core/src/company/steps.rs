@@ -23,7 +23,10 @@ fn word(done: bool, open: bool) -> &'static str {
 
 /// All the answers, to tell whether one changed.
 fn answers(call: &Call, draft: &Draft) -> Value {
-    let tree = draft.tree(call, &draft.parts, Secrets::Told).ok();
+    let mut tree = draft.tree(call, &draft.parts, Secrets::Told).ok();
+    // What device management fills in follows the product, which is picked after the look.
+    let org = tree.as_mut().and_then(|tree| tree["org"].as_object_mut());
+    org.map(|org| org.shift_remove("person"));
     json!({"settings": tree, "later": draft.later})
 }
 

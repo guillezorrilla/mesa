@@ -99,8 +99,9 @@ export function JoinLibraryDialog(props: {
     >
       {moves && (
         <p className="text-sm">
-          The new place holds the same library. What you turned off and your own copies stay. If you
-          did not expect this, ask someone you know there first.
+          The new place has the version you have. That does not show who made it: anyone who could
+          open the old place could copy it. If you did not expect this, ask someone you know there
+          first.
         </p>
       )}
       {!replaces && !moves && (

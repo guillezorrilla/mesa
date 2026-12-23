@@ -279,6 +279,9 @@ fn set(call: &Call) -> Result<(Value, String), Failure> {
             Some(secret) => {
                 secrets::keep_google(&current(call), secret)?;
                 draft.passed.shift_remove(part.id());
+                // It is in the file and in no answer that is kept, so the file on the Macs is an old one.
+                draft.checked = Value::Null;
+                draft.sent.clear();
             }
             None => drop(secrets::google(&current(call))?),
         }

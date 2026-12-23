@@ -814,6 +814,36 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
 }
 
 #[test]
+fn the_product_undoes_no_look_and_a_new_secret_does() {
+    let live = live();
+    let json = |args: &[&str]| json_of(&live, &[args, &["--json"]].concat());
+    json(&["company", "parts", "--name", "Larkfield"]);
+    for part in ["library", "sharing", "sign-in"] {
+        json(&["company", "later", part]);
+    }
+    set(&live, "rules", json!({"ask": true}));
+    let to = live.root.join("shared");
+    set(&live, "record", json!({"audit.sink": {"dir": to}}));
+    json(&["company", "checked"]);
+    // With a record and no sign-in, the product fills in who uses the Mac.
+    let file = json(&["company", "file", "--for", "jamf"]);
+    assert_eq!(file["namesPeople"], true);
+    json(&["company", "message", "macs"]);
+    let sent = json(&["company", "sent", "macs"]);
+    assert_eq!(sent["steps"][7]["state"], "done");
+
+    let mut own = json!({"signIn.provider": "google", "signIn.companies": ["larkfield.com"],
+        "signIn.clientId": "lark.apps.googleusercontent.com", "signIn.clientSecret": SECRET});
+    set(&live, "sign-in", own.clone());
+    json(&["company", "checked"]);
+    json(&["company", "sent", "macs"]);
+    own["signIn.clientSecret"] = json!("GOCSPX-another-invented-one");
+    let changed = set(&live, "sign-in", own);
+    assert_eq!(changed["steps"][6]["state"], "to-do");
+    assert_eq!(changed["steps"][7]["state"], "locked");
+}
+
+#[test]
 fn leaving_sharing_open_needs_no_file() {
     let live = live();
     let json = |args: &[&str]| json_of(&live, &[args, &["--json"]].concat());

@@ -134,7 +134,7 @@ function FileForMacs({ guide, setup, onTeam }: Props) {
         </Caution>
       )}
       <Muted size="xs" data-testid="company-untested">
-        Not tried for real yet: {setup.untested.join(', ')}. Try it on one Mac first.
+        Nobody has tried this for real yet: {setup.untested.join(', ')}. Try it on one Mac first.
       </Muted>
       <TeamFiles setup={setup} team={team} onTeam={onTeam} onRemoved={guide.refresh} />
     </Question>

@@ -240,11 +240,9 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
     data["drafts"] = json!(drafts);
     data["host"] = json!(Host::of(&state.url).name());
     data["approvalRule"] = json!(crate::library::start::approval_rule(Host::of(&state.url)));
-    data["rulesPage"] = json!(
-        crate::library::host::place(&state.url)
-            .ok()
-            .map(|at| at.rules_page())
-    );
+    let at = crate::library::host::place(&state.url).ok();
+    data["repository"] = json!(at.as_ref().map(|at| at.repository()));
+    data["rulesPage"] = json!(at.map(|at| at.rules_page()));
     let v = &state.version;
     let mut lines = vec![format!("{}: version {}, {}", state.name, v.number, v.title)];
     lines.extend(skills.iter().map(|s| {

@@ -190,7 +190,7 @@ fn invite(call: &Call, at: &At, email: &str, may: May) -> Result<(Value, String)
         )));
     }
     let means = format!(
-        "GitHub sends {email} an invitation to join {org}. It can use a paid seat, and only an owner of {org} can send it."
+        "GitHub sends {email} an invitation to join {org}. GitHub may charge for one more person, and only an owner of {org} can send it."
     );
     if !call.values.given("yes") {
         let data = json!({"given": false, "email": email, "means": means});

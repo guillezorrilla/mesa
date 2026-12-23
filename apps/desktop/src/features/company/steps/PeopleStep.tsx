@@ -26,7 +26,8 @@ export function PeopleStep({ guide, setup }: { guide: CompanyGuide; setup: Compa
     library?.host === 'GitHub' &&
     status?.joined === true &&
     status.way !== 'signed' &&
-    status.url.includes(`/${library.repository}`);
+    status.host === 'GitHub' &&
+    status.repository === library.repository;
   const gave = !library || here || added;
   const sent = setup.steps.some(({ id, state }) => id === 'people' && state === 'done');
   const ready = (sent || copied) && (gave || sent);

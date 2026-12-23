@@ -157,6 +157,7 @@ export const joinedAt = (host: 'GitHub' | 'Bitbucket' = 'GitHub', more: object =
     name: 'Larkfield',
     host,
     url: `https://${host === 'GitHub' ? 'github.com' : 'bitbucket.org'}/lark/mesa-library`,
+    repository: 'lark/mesa-library',
     way: 'pull-requests',
     asksApproval: null,
     rulesPage: null,

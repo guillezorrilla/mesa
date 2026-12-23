@@ -1,6 +1,6 @@
 import { ChoiceCards } from '@/components/ChoiceCards';
 import { Muted } from '@/components/Muted';
-import { StepFoot } from '@/components/StepFoot';
+import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
 
 const PROVIDERS = [

@@ -1,8 +1,9 @@
 import type { Result } from '@mesa/core';
 import { useEffect, useEffectEvent, useState } from 'react';
+import type { WouldMake } from '@/lib/client/library';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 
-type Would = { account: string; repository: string };
+type Would = Pick<WouldMake, 'account' | 'repository'>;
 type Said = { would?: Would; error?: string };
 
 /**

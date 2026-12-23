@@ -49,6 +49,8 @@ export type CompanyLibrary =
       name: string;
       url: string;
       host: LibraryHost;
+      /** The repository's name with its owner, as the host shows it. */
+      repository: string | null;
       /** The first version's commit id, which this Mac was given. */
       start: string;
       /** Who approves its changes: the host's own rules, or people who sign. */
