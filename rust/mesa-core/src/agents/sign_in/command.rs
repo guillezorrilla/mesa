@@ -52,6 +52,7 @@ pub fn sign_in(call: &Call) -> ExitCode {
     let done = super::run::sign_in(way, &talk);
     if done.is_ok() {
         hooks();
+        crate::usage::polling::signed_in(call, way.agent);
     }
     talk.say(&Said::End(done));
     ExitCode::from(u8::from(done.is_err()))

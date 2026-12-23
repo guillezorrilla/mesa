@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
 import { envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
 import { useUsagePolling } from './useUsagePolling';
 
@@ -35,8 +36,19 @@ async function polling() {
     useUsagePolling(onPolled);
     return null;
   }
-  await renderWithMesa(<Polls />, bridge);
+  let changed = () => {};
+  function Shown() {
+    const [reads, setReads] = useState(0);
+    changed = () => setReads(reads + 1);
+    return (
+      <PlaceContext value={{ ...THIS_MAC, reads }}>
+        <Polls />
+      </PlaceContext>
+    );
+  }
+  await renderWithMesa(<Shown />, bridge);
   return {
+    changed: () => act(async () => changed()),
     asked: () => calls.filter((args) => args.join(' ').includes('usage limits --poll')).length,
     read: () => read,
   };
@@ -76,4 +88,12 @@ test('started behind another window, it first asks once in front', async () => {
   expect(polls.asked()).toBe(0);
   await inFront(true);
   expect(polls.asked()).toBe(1);
+});
+
+test('a machine that was set up further is asked at once', async () => {
+  const polls = await polling();
+  await pass(1);
+  await polls.changed();
+  expect(polls.asked()).toBe(2);
+  expect(polls.read()).toBe(2);
 });

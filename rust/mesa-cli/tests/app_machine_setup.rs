@@ -204,6 +204,10 @@ fn a_sign_in_opens_the_agents_page_and_keeps_no_code() {
     let two = Two::new();
     claude(&two, "https://claude.ai/oauth/authorize?a=1");
     two.mac.tool("open", "echo \"$1\" >> \"$HOME/opened\"\n");
+    // Plan limits asked for before it signed in wait for a refresh; the sign-in ends that.
+    let held = json!({"claude": {"status": "not-signed-in", "held": true}});
+    let polled = ".mesa/default/usage-polled.json";
+    two.there.write(polled, &held.to_string());
     let mut sign_in = SignIn::start(&two, "claude");
     let page =
         json!({"type": "page", "url": "https://claude.ai/oauth/authorize?a=1", "code": null});
@@ -229,6 +233,7 @@ fn a_sign_in_opens_the_agents_page_and_keeps_no_code() {
         assert_eq!(holding(home, "good#code"), Vec::<PathBuf>::new());
     }
     assert_eq!(state(&two.mac.json(&SETUP, &[]), "claude"), "done");
+    assert!(!two.there.read(polled).contains("held"));
 }
 
 #[test]

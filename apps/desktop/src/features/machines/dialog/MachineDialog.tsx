@@ -16,7 +16,13 @@ export function MachineDialog(props: PageProps & { view: MachineView; onClose: (
   const { view, onView, onClose } = props;
   return (
     <PlaceContext
-      value={{ ...THIS_MAC, mac: place.mac, known: place.known, refreshKnown: place.refreshKnown }}
+      value={{
+        ...THIS_MAC,
+        mac: place.mac,
+        known: place.known,
+        refreshKnown: place.refreshKnown,
+        changed: place.changed,
+      }}
     >
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent

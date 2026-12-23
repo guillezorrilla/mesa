@@ -10,13 +10,17 @@ export type Place = {
   status?: MachineStatus;
   /** Whether it is connected and its sessions were read since; always, on this Mac. */
   live: boolean;
-  /** Raised each time the connection is back, so what was read before is read again. */
+  /** Raised each time the connection is back. */
   back: number;
+  /** Raised with `back`, and when a step of its setup was done, so what was read before is read again. */
+  reads: number;
   /** When the last answer came, while it is not live. */
   readAt?: number;
   /** The machines this Mac knows. */
   known?: MachineList;
   refreshKnown: () => Promise<void>;
+  /** A step of a machine's setup was done: what the window read of it is read again. */
+  changed: (name: string) => void;
   /** This Mac's own Mesa, whatever the window shows. None in a screen rendered on its own. */
   mac?: Client;
   /** Shows a machine, or this Mac with none; then opens `target` there. */
@@ -36,7 +40,9 @@ export type Place = {
 export const THIS_MAC: Place = {
   live: true,
   back: 0,
+  reads: 0,
   refreshKnown: async () => {},
+  changed: () => {},
   show: () => {},
   takeTarget: () => undefined,
   guard: { current: undefined },

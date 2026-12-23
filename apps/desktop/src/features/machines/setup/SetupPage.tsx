@@ -18,7 +18,7 @@ export function SetupPage(props: {
   onClose: () => void;
 }) {
   const { name, onOpen, onClose } = props;
-  const { known } = usePlace();
+  const { known, changed } = usePlace();
   const { setup, error, looking, look } = useSetup(name);
   /** The step a person opened; none is the next one to do. */
   const [picked, setPicked] = useState<SetupStepId>();
@@ -81,6 +81,7 @@ export function SetupPage(props: {
             onShow={() => setPicked(step.id)}
             onLook={(change) => {
               setPicked(change?.unskip);
+              if (!change) changed(name);
               return look(change);
             }}
           />

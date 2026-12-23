@@ -254,19 +254,19 @@ function useRead<K extends CommandName>(
     [cached, key],
   );
 
-  // A machine that is back may have changed meanwhile, however fresh the reply was.
-  const { back } = usePlace();
-  const readBack = useRef(back);
+  // A machine that is back or was set up further may have changed, however fresh the reply was.
+  const { reads } = usePlace();
+  const lastReads = useRef(reads);
   useEffect(() => {
     const at = repliedAtOf(client).get(key);
-    const same = readBack.current === back;
-    readBack.current = back;
+    const same = lastReads.current === reads;
+    lastReads.current = reads;
     const fresh = same && freshFor > 0 && at !== undefined && Date.now() - at < freshFor;
     if (!fresh) void refresh();
     return () => {
       request.current++;
     };
-  }, [refresh, client, key, freshFor, back]);
+  }, [refresh, client, key, freshFor, reads]);
 
   return {
     data: state.key === key ? state.data : (cached.get(key) as DataOf<K> | undefined),
