@@ -318,6 +318,7 @@ export type { ProjectContext } from './vault/mount/project-context.js';
 export type { Opened, UnknownVault, VaultChoices } from './vault/obsidian.js';
 export type { VaultPreview, VaultRead } from './vault/reader.js';
 export type { VaultSearch } from './vault/search.js';
+export type { VaultMoved, VaultTidy } from './vault/tidy.js';
 export type { VaultStatus } from './vault/vault.js';
 export type { WorktreeDetails } from './worktrees/details.js';
 export type { WorktreeAction } from './worktrees/facts.js';

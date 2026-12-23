@@ -12,11 +12,13 @@ import { useVaultLook } from './useVaultLook';
 import { VaultBrowser } from './VaultBrowser';
 import { VaultHealthPanel } from './VaultHealthPanel';
 import { VaultEmpty, VaultNotLaidOut, VaultUnlisted } from './VaultState';
+import { VaultTidyPanel } from './VaultTidyPanel';
 
 /** The listed vault's browser and Bases action share the existing remount boundary. */
 function VaultContent(props: {
   inventory: VaultInventory;
   looks: number;
+  refresh: () => Promise<void>;
   status?: VaultStatus;
   query: string;
   path?: string;
@@ -64,6 +66,7 @@ function VaultContent(props: {
         </Muted>
       )}
       <VaultHealthPanel onSelect={setSelected} />
+      <VaultTidyPanel onSelect={setSelected} onMoved={props.refresh} />
       {inventory.total === 0 ? (
         <VaultEmpty
           vault={inventory.vault}
@@ -144,6 +147,7 @@ export function VaultScreen({
             key={JSON.stringify([look.list.data.vault, query, path])}
             inventory={look.list.data}
             looks={look.count}
+            refresh={look.refresh}
             status={look.status}
             query={query}
             path={path}

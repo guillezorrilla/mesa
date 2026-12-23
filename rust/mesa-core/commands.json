@@ -7330,6 +7330,35 @@
       "example": "mesa vault search harbour lights --project tide"
     },
     {
+      "name": "vault tidy",
+      "summary": "List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing",
+      "flags": {
+        "project": {
+          "type": "string",
+          "description": "Only the notes of this project"
+        }
+      },
+      "example": "mesa vault tidy --project tide"
+    },
+    {
+      "name": "vault archive",
+      "summary": "Move notes mesa vault tidy lists to archive/, with one receipt; refused for a note changed since. Only a person does it, never a session",
+      "args": [
+        "note",
+        "more..."
+      ],
+      "example": "mesa vault archive wiki/notes/tide-tables.md@3f9a1c5e7b20"
+    },
+    {
+      "name": "vault restore",
+      "summary": "Move archived notes back to where they were, with their index lines. Only a person does it, never a session",
+      "args": [
+        "note",
+        "more..."
+      ],
+      "example": "mesa vault restore archive/wiki/notes/tide-tables.md"
+    },
+    {
       "name": "vault status",
       "summary": "Check that the profile vault has its layout",
       "example": "mesa vault status"
