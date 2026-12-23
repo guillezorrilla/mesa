@@ -143,6 +143,60 @@ a.btn {
   margin-bottom: 12px;
   color: var(--text);
 }
+.join {
+  display: grid;
+  gap: 18px;
+  max-width: 560px;
+  margin: 6vh auto 0;
+}
+.join > p {
+  max-width: 54ch;
+}
+.join dl {
+  display: grid;
+  margin: 6px 0;
+  border-block: 1px solid var(--line-2);
+}
+.join dl div {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: baseline;
+  padding: 12px 0;
+}
+.join dl div + div {
+  border-top: 1px solid var(--line);
+}
+.join dt {
+  font-size: 14px;
+  color: var(--quiet);
+}
+.join dd {
+  margin: 0;
+  font: 500 15px / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.join section {
+  display: grid;
+  gap: 14px;
+  margin-top: 26px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+.join ol {
+  padding-left: 22px;
+}
+.join .btn {
+  height: 44px;
+  padding: 0 20px;
+  font-size: 15px;
+}
+.join .copy {
+  height: 44px;
+  border: 1px solid var(--line-2);
+  padding: 0 16px;
+  color: var(--text);
+}
 h1 {
   font: 600 32px / 1.15 var(--sans);
   letter-spacing: -0.03em;
@@ -564,6 +618,9 @@ dialog .row {
   }
   h1 {
     font-size: 27px;
+  }
+  .join dl div {
+    grid-template-columns: minmax(0, 1fr);
   }
   .talk {
     grid-template-columns: minmax(0, 1fr);

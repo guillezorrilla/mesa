@@ -284,6 +284,66 @@ test('a turn is what the person said with all that follows it', async () => {
   ]);
 });
 
+test('an invitation is read whole or not at all', async () => {
+  const { invitationAt } = await load('invitation.js');
+  const said = {
+    v: 1,
+    url: 'https://github.com/lantern-cove/library',
+    start: 'a'.repeat(40),
+    name: 'Lantern Cove é',
+    from: 'cy',
+  };
+  const at = (body: unknown) =>
+    `#${Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64url')}`;
+  expect(invitationAt(at(said))).toEqual({
+    app: `mesa://library${at(said)}`,
+    name: 'Lantern Cove é',
+    from: 'cy',
+    place: 'github.com/lantern-cove/library',
+  });
+  for (const url of ['git@bitbucket.org:lark/kit.git', 'ssh://git@bitbucket.org/lark/kit'])
+    expect(invitationAt(at({ ...said, url }))).toMatchObject({ place: 'bitbucket.org/lark/kit' });
+  const long = { ...said, name: `\u{202e}${'x\n'.repeat(99)}`, from: null };
+  expect(invitationAt(at(long))).toMatchObject({ name: 'x '.repeat(30), from: '' });
+  expect(invitationAt(at({ ...said, name: '\u{200b}' }))).toMatchObject({ name: '' });
+  expect(invitationAt(at({ v: 2 }))).toEqual({ newer: true, app: `mesa://library${at({ v: 2 })}` });
+  for (const none of ['', '#']) expect(invitationAt(none)).toBeUndefined();
+  for (const bad of [
+    at(said).slice(0, -9),
+    `${at(said)}.`,
+    `#${'A'.repeat(4097)}`,
+    '#!!',
+    at('null'),
+    at('[]'),
+    at({ ...said, v: '1' }),
+    at({ ...said, start: 'main' }),
+    at({ ...said, url: 'https://evil.example/a/b' }),
+    at({ ...said, url: 'https://github.com.evil.example/a/b' }),
+    at({ ...said, url: 'https://github.com/only-owner' }),
+    at({ ...said, url: 'https://github.com/a/..' }),
+    at({ ...said, url: 'https://github.com/a/.git' }),
+    at({ ...said, url: 'https://github.com@evil.example/a/b' }),
+    at({ ...said, url: 'javascript:alert(1)' }),
+  ])
+    expect(invitationAt(bad), bad).toEqual({ broken: true });
+});
+
+test("a share Mesa's store does not have may be at a company's own server", async () => {
+  const { fetched } = await load('open.js');
+  const none = () => Promise.resolve(Response.json({ error: 'unknown_share' }, { status: 404 }));
+  // Only the person knows, so the page offers Mesa and does not open it by itself.
+  await expect(fetched({ fetch: 'x' }, none)).rejects.toMatchObject({
+    app: 'asked',
+    detail: expect.stringContaining(
+      "If this session was shared through a company's own server, open the link in Mesa: this page reads only Mesa's own store.",
+    ),
+  });
+  await expect(fetched({ fetch: 'x', host: 'tides.example.com' }, none)).rejects.toMatchObject({
+    app: false,
+    detail: expect.not.stringContaining('company'),
+  });
+});
+
 test('the privacy policy runs no script, the visit counter included', () => {
   const headers = readFileSync(join(SITE, '_headers'), 'utf8');
   const policy = headers.match(/^\/privacy\n {2}Content-Security-Policy: (.+)$/m)?.[1] ?? '';
@@ -299,6 +359,7 @@ test("the pages run and fetch only what is Mesa's, by header and by tag", () => 
     ['s.html', '/s/*'],
     ['s.html', '/s'],
     ['b.html', '/b'],
+    ['join.html', '/join'],
   ] as const) {
     const page = readFileSync(join(SITE, file), 'utf8');
     const policy = page.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? '';

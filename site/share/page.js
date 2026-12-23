@@ -188,7 +188,7 @@ async function start() {
         'Reload the page, or open the link in Mesa.',
       );
     shut(why.message, why.detail, why.app ? share.app : undefined, there?.url);
-    if (why.app) offer();
+    if (why.app === true) offer();
   }
 }
 

@@ -3,6 +3,15 @@
 /** Characters that reorder or hide the text around them. */
 const TRICKS = /[\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu;
 
+/** Characters that show as nothing, so that a name of them alone is none. */
+const HIDDEN = /[\p{Cc}\p{Cf}]/gu;
+
+/** The first `max` characters of `text` on one line, for a name someone else wrote; none when it is no text. */
+export const oneLine = (text, max) =>
+  typeof text === 'string'
+    ? [...text.replace(/\s+/g, ' ').replace(HIDDEN, '').trim()].slice(0, max).join('')
+    : '';
+
 /** An element: `props` are its attributes (`on` its listeners), then its children, a string as text. */
 export function el(name, props = {}, ...children) {
   const node = document.createElement(name);

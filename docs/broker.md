@@ -136,7 +136,7 @@ So `SHARE_MAX_KB` over 500 and `SHARE_HELD_MB` over 400 need the paid plan; the 
 ### What is different
 
 - **Phone notifications do not arrive.** Apple takes them only with a key that never leaves Mesa's Broker. The phone itself pairs and works, and shows what happened when it is opened. A way to bring them is proposed in [ADR-0014](adr/0014-oauth-broker-and-keychain-tokens.md) and not built.
-- **Shared sessions open in Mesa, not in a browser.** The page at mesaai.dev reads only Mesa's own store, and says that the share is gone. Mesa says so beside the link, so tell whoever you send it to.
+- **Shared sessions open in Mesa, not in a browser.** The page at mesaai.dev reads only Mesa's own store. It says that the share is gone, and to open the link in Mesa if it was shared through a company's own server. Mesa says so beside the link, so tell whoever you send it to.
 - **Feedback and the anonymous install count** do not reach Mesa. To get feedback yourself, set `FEEDBACK_GITHUB_TOKEN` as a secret and `FEEDBACK_REPO` under `[vars]`, a private repository of yours.
 
 ### What has to be done again
