@@ -8,9 +8,11 @@ import type {
   VaultChoices,
   VaultHealth,
   VaultInventory,
+  VaultMoved,
   VaultRead,
   VaultSearch,
   VaultStatus,
+  VaultTidy,
 } from '@mesa/core';
 import { command, commandWith, type Recorded } from './spec';
 
@@ -48,6 +50,20 @@ export const vaultCommands = {
   ]),
   'vault.list': command<VaultInventory>('vault', 'list'),
   'vault.health': command<VaultHealth>('vault', 'health'),
+  'vault.tidy': command<VaultTidy>('vault', 'tidy'),
+  /** Each note as `<path>@<hash>`, from `vault.tidy`. */
+  'vault.archive': commandWith<{ notes: string[] }, Recorded<VaultMoved>>(({ notes }) => [
+    'vault',
+    'archive',
+    '--',
+    ...notes,
+  ]),
+  'vault.restore': commandWith<{ notes: string[] }, Recorded<VaultMoved>>(({ notes }) => [
+    'vault',
+    'restore',
+    '--',
+    ...notes,
+  ]),
   'vault.bases': command<BasesWritten>('vault', 'bases'),
   'vault.open': command<Recorded<Opened>>('vault', 'open'),
   'vault.openNote': commandWith<{ note: string }, Opened>(({ note }) => [

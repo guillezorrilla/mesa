@@ -650,6 +650,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault status" | "vault init" => crate::vault::layout::answer(call),
         "vault list" => crate::vault::list::answer(call),
         "vault health" => crate::vault::health::answer(call),
+        "vault tidy" => crate::vault::tidy::answer(call),
+        "vault archive" | "vault restore" => crate::vault::archive::answer(call),
         "impact" => crate::impact::report::report(call),
         "map" => crate::vault::map::answer(call),
         "impact mark" => crate::sessions::record::lookups::answer(call)

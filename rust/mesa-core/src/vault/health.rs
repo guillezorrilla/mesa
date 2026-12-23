@@ -12,7 +12,7 @@ use crate::cli::output::{Failure, say_data};
 use crate::vault::links::{Resolution, resolve_links};
 
 const LIMITATIONS: [&str; 3] = [
-    "Checks Markdown knowledge notes and index.md; raw inputs, receipts, daily notes and layout instructions are excluded.",
+    "Checks Markdown knowledge notes and index.md; raw inputs, receipts, daily notes, archived notes and layout instructions are excluded.",
     "Link targets are checked at file level; heading and block fragments, Canvas and Bases contents are not checked.",
     "Semantic contradictions, evidence quality and factual freshness are not checked. Findings are advisory; no files are changed.",
 ];
@@ -88,7 +88,8 @@ fn health(call: &Call) -> Result<ExitCode, ExitCode> {
         );
         let project = text_of(item, "project");
         let knowledge = item["kind"] == "markdown"
-            && ["wiki", "projects", "user", "index"].contains(&category.as_str());
+            && ["wiki", "projects", "user", "index"].contains(&category.as_str())
+            && !crate::vault::tidy::archived(&path);
         if !knowledge {
             continue;
         }

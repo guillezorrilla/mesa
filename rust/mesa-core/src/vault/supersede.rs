@@ -24,8 +24,8 @@ fn link(path: &str) -> Value {
     json!(format!("[[{}]]", path.strip_suffix(".md").unwrap_or(path)))
 }
 
-/// The path of the decision that replaced the one with `fields`; none once that note is gone, as
-/// nothing says what it said.
+/// The path of the decision that replaced the one with `fields`, in `archive/` when it was put away
+/// since; none once that note is gone, as nothing says what it said.
 pub(crate) fn replaced_by(vault: &str, fields: &Value) -> Option<String> {
     if fields.get("type") != Some(&json!("decision")) {
         return None;
@@ -33,7 +33,9 @@ pub(crate) fn replaced_by(vault: &str, fields: &Value) -> Option<String> {
     let link = fields.get(SUPERSEDED_BY)?.as_str()?;
     let target = link.strip_prefix("[[")?.strip_suffix("]]")?;
     let path = note_path(target.split(['|', '#']).next()?);
-    (scope(vault, &path) == Some(Ok(true))).then_some(path)
+    [path.clone(), format!("archive/{path}")]
+        .into_iter()
+        .find(|path| scope(vault, path) == Some(Ok(true)))
 }
 
 /// An earlier decision whose note does not say yet that it was replaced.

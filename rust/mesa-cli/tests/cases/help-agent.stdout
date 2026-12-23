@@ -107,7 +107,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - unread
 - update: check, channel, install, revoked
 - usage: limits, reset
-- vault: health, bases, capture, init, list, mcp, open, read, save decision, save note, save summary, search, status, context, goals
+- vault: health, bases, capture, init, list, mcp, open, read, save decision, save note, save summary, search, tidy, archive, restore, status, context, goals
 - view
 - wake
 - whats-new

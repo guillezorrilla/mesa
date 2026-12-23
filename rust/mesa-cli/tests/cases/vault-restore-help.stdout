@@ -1,0 +1,12 @@
+Usage: mesa vault restore <note> [more...] [flags]
+
+Move archived notes back to where they were, with their index lines. Only a person does it, never a session
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

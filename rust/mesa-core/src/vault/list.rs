@@ -101,7 +101,7 @@ pub(crate) fn listed(
 
 /// Why `inventory_all` gave nothing: readdirSync's error on the vault in Node's words, else an
 /// entry under it that does not read.
-fn unlisted(vault: &str) -> String {
+pub(crate) fn unlisted(vault: &str) -> String {
     match fs::read_dir(vault) {
         Err(e) => crate::shared::state::node_error(&e, "scandir", vault),
         Ok(_) => format!("{vault}: an item in the vault does not read"),

@@ -86,7 +86,7 @@ fn headings_of(body: &str) -> Option<Vec<(usize, String, String)>> {
 }
 
 /// `titleOf`: its frontmatter's `title`, else its first `# ` heading, else its file name.
-fn title_of(path: &str, fields: &Value, body: &str) -> Option<String> {
+pub(crate) fn title_of(path: &str, fields: &Value, body: &str) -> Option<String> {
     let title = fields
         .get("title")
         .and_then(Value::as_str)
@@ -255,7 +255,8 @@ pub fn project_context(
         )?;
         let leads = |l: &crate::vault::links::Link| match &l.resolution {
             crate::vault::links::Resolution::Resolved(p) => by_path.get(p).is_some_and(|i| {
-                !i.contains_key("supersededBy")
+                !crate::vault::tidy::archived(p)
+                    && !i.contains_key("supersededBy")
                     && (general || field(i, "project").as_deref() == Some(project))
             }),
             _ => general,
@@ -283,6 +284,7 @@ pub fn project_context(
         .filter(|i| {
             i["kind"] == "markdown"
                 && !i.contains_key("supersededBy")
+                && !field(i, "path").is_some_and(|p| crate::vault::tidy::archived(&p))
                 && !not_notes.contains(&i["category"].as_str().unwrap_or_default())
         })
         .filter(|i| {
