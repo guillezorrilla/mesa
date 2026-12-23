@@ -70,7 +70,7 @@ pub(super) fn untested(managed: &Managed) -> Vec<String> {
     if library.is_some_and(|i| {
         crate::library::host::Host::of(&i.url) == crate::library::host::Host::Bitbucket
     }) {
-        said.push("A library at Bitbucket".into());
+        said.push("At Bitbucket, an approval by a second person and rules for a branch".into());
     }
     said.push("Uploading this file to device management".into());
     said

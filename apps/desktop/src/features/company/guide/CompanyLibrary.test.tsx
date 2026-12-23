@@ -248,6 +248,17 @@ test('on a personal account the right to change is said, and given only once it 
   expect(may?.textContent).toBe('Can change itRemove');
 });
 
+test('what Bitbucket needs is said before anything is looked at or made', async () => {
+  const cli = fakeSetup();
+  await open(cli);
+  await click(by('step-library'));
+  expect(text()).not.toContain('Atlassian');
+  await click(by('choice-Bitbucket'));
+  expect(text()).toContain('twg setup bitbucket');
+  expect(text()).toContain('one that has Bitbucket alone cannot sign in');
+  expect(text()).not.toContain('nobody has tried it');
+});
+
 test('at Bitbucket the admin says that they added people before it is finished', async () => {
   const cli = fakeSetup({ 'library status': () => joinedAt('Bitbucket') }, 'Bitbucket');
   await atPeople(cli);

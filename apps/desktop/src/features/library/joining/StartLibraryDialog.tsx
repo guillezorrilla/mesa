@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
+import { BITBUCKET_NEEDS } from '../libraryWords';
 import { InviteText } from './InviteText';
 
 const HOSTS = [
@@ -66,7 +67,7 @@ export function StartLibraryDialog(props: { onClose: () => void }) {
       note={
         host === 'GitHub'
           ? 'Mesa asks GitHub to require one approval.'
-          : 'Mesa cannot set the approval on Bitbucket. It says what to set there.'
+          : `${BITBUCKET_NEEDS} Mesa cannot set the approval on Bitbucket. It says what to set there.`
       }
       submit={{
         label: acting ? 'Starting...' : 'Start the library',

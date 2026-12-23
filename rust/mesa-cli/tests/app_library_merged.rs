@@ -86,7 +86,7 @@ fn what_is_merged_reaches_this_mac() {
         (&Value::Null, &Value::Null)
     );
     let all = company.mesa(&["notifications"]).to_string();
-    let words = "Mesa: GitHub names no approver for it\\n\\\"Fine, approved by cy";
+    let words = "Mesa: no approval that Mesa could confirm\\n\\\"Fine, approved by cy";
     assert!(all.contains(words), "{all}");
     says(&company, &third, &["cy"], ("OPEN", ""));
     let version = &company.takes(3)["version"];

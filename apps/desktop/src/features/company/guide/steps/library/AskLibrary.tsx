@@ -1,6 +1,7 @@
 import type { CompanySetup, LibraryHost, LibraryLook } from '@mesa/core';
 import { useState } from 'react';
 import { ChoiceCards } from '@/components/controls/ChoiceCards';
+import { BITBUCKET_NEEDS } from '@/features/library/libraryWords';
 import { useCall } from '@/lib/calls/useCommand';
 import { GuideField } from '../../GuideField';
 import { Question } from '../../Question';
@@ -10,7 +11,7 @@ import { useWouldMake } from './useWouldMake';
 
 const HOSTS = [
   ['GitHub', 'GitHub'],
-  ['Bitbucket', 'Bitbucket (nobody has tried it yet)'],
+  ['Bitbucket', 'Bitbucket'],
 ] as const;
 const FROM = [
   ['have', 'Yes, we have some', 'Mesa looks at them and uses what is there.'],
@@ -74,6 +75,7 @@ export function AskLibrary(props: {
       <div className="grid gap-2">
         <p className="font-medium text-sm">Where does your company keep its code?</p>
         <ChoiceCards label="Host" value={host} choices={HOSTS} onChange={setHost} />
+        {host === 'Bitbucket' && <p className="text-muted-foreground text-sm">{BITBUCKET_NEEDS}</p>}
       </div>
       <div className="grid gap-2">
         <p className="font-medium text-sm">Do you have skills there already?</p>

@@ -78,6 +78,11 @@ impl Place {
         self.tell("PATCH", &path, Some(&body))
     }
 
+    /// The branch of the pull request `number`, where the host leaves it to Mesa once that is closed.
+    pub fn own_branch(&self, number: u64) -> Option<String> {
+        (self.host == Host::Bitbucket).then(|| self.branch_at_bitbucket(number))?
+    }
+
     pub fn send_back(&self, pull: &Pull, why: &str) -> Result<(), Refusal> {
         self.review(pull, "REQUEST_CHANGES", why)?;
         self.close(pull.number)

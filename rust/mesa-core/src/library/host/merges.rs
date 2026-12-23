@@ -66,9 +66,10 @@ fn approvals(pull: &Value) -> impl Iterator<Item = &Value> {
     })
 }
 
-/// Who approved, for a person to read. No one is said to have, where the host does not say so.
-pub fn approval(host: Host, approver: Option<&str>) -> String {
-    approver.map_or(format!("{} names no approver for it", host.name()), |by| {
+/// Who approved, for a person to read. Where nobody is named somebody may have approved all the same, so
+/// this says no more than what Mesa found.
+pub fn approval(approver: Option<&str>) -> String {
+    approver.map_or("no approval that Mesa could confirm".to_owned(), |by| {
         format!("approved by {by}")
     })
 }

@@ -1,5 +1,6 @@
 import type { CompanySetup, JoinedLibrary } from '@mesa/core';
 import { useState } from 'react';
+import { BITBUCKET_NEEDS } from '@/features/library/libraryWords';
 import { useCall } from '@/lib/calls/useCommand';
 import { GuideRow } from '../../GuideRow';
 import { Question } from '../../Question';
@@ -42,6 +43,7 @@ export function MoveLibrary(props: {
       onNext={() => void move()}
       other={{ label: 'Back', onClick: props.onBack }}
     >
+      {to === 'Bitbucket' && <p className="text-muted-foreground text-sm">{BITBUCKET_NEEDS}</p>}
       <OwnerField host={to} value={company} onValue={setCompany} said={said} />
       <div>
         <p className="font-medium text-sm">What you do after</p>

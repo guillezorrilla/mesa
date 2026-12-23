@@ -4,11 +4,19 @@
 
 use serde_json::Value;
 
+use crate::library::host::bitbucket_approvals::{EVENTS, approvers, uuid};
 use crate::library::host::merges::{Merge, Stands};
 use crate::library::host::{Account, Host, Place, Refusal, clean};
-use crate::prs::bitbucket::{BATCH, open_ids, user};
+use crate::prs::bitbucket::{BATCH, open_ids};
 
 fn twg(args: &[&str]) -> Result<Value, Refusal> {
+    let refused = |said: String| Err(Host::Bitbucket.refusal(said));
+    if !crate::shared::programs::which::on_path("twg") {
+        let (_, _, install, sign_in) = crate::prs::service::cli_of("bitbucket");
+        return refused(format!(
+            "Mesa goes there through twg, Atlassian's own tool, which is not on this Mac. Install it with: {install}. Then run: {sign_in}, and after it: {TOKEN}"
+        ));
+    }
     let said = match crate::prs::bitbucket::twg(args) {
         Some(Ok(mut answer)) => {
             let inner = answer.as_object_mut().and_then(|all| all.remove("data"));
@@ -18,7 +26,36 @@ fn twg(args: &[&str]) -> Result<Value, Refusal> {
         None => None,
     };
     let said = said.unwrap_or_else(|| "Bitbucket's twg tool did not answer".into());
-    Err(Host::Bitbucket.refusal(crate::shared::text::untrusted::cut(&said, 300)))
+    refused(match lacks(&said, args) {
+        Some(lacks) => lacks,
+        None => crate::shared::text::untrusted::cut_at_word(&said, 300),
+    })
+}
+
+/// The command that gives twg its token for Bitbucket, which it needs beside the sign-in.
+const TOKEN: &str = "twg setup bitbucket";
+
+/// What twg lacks to answer, when it says so in `said`: the sign-in, or the token for Bitbucket. Without
+/// the sign-in it asks for the token too, so it is asked who is signed in.
+fn lacks(said: &str, args: &[&str]) -> Option<String> {
+    let (_, whoami, _, sign_in) = crate::prs::service::cli_of("bitbucket");
+    let unsigned = |said: &str| said.contains(sign_in);
+    // One that it took and that may not do this is another matter, which twg explains.
+    let no_token = said.contains(TOKEN) && !said.contains("denied this request");
+    let signed_out = || match crate::prs::bitbucket::twg(whoami) {
+        Some(Err((_, Some(said)))) => unsigned(&said),
+        _ => false,
+    };
+    if unsigned(said) || no_token && args != whoami && signed_out() {
+        return Some(format!(
+            "twg is not signed in to Atlassian on this Mac. Run: {sign_in}, and after it: {TOKEN}. The account needs a Jira or Confluence site: one that has Bitbucket alone cannot sign in"
+        ));
+    }
+    no_token.then(|| {
+        format!(
+            "twg has no token for Bitbucket that works, which it needs beside its sign-in. Run: {TOKEN}"
+        )
+    })
 }
 
 fn unread() -> Refusal {
@@ -29,6 +66,8 @@ fn unread() -> Refusal {
 fn each(answer: Value) -> Vec<Value> {
     match answer {
         Value::Array(all) => all.into_iter().flat_map(each).collect(),
+        // One that twg could not read says nothing of the others.
+        Value::Object(one) if one.get("ok") == Some(&Value::Bool(false)) => Vec::new(),
         Value::Object(mut one) => match one.remove("items").or_else(|| one.remove("data")) {
             Some(inner) => each(inner),
             None => vec![Value::Object(one)],
@@ -51,57 +90,6 @@ pub fn me() -> Result<Account, Refusal> {
         id: id.into(),
         login: login.ok_or_else(unread)?.into(),
     })
-}
-
-/// A moment of Bitbucket's own clock, to the second; none for one written in another way.
-fn moment(at: &Value) -> Option<&str> {
-    let at = at.as_str()?;
-    (at.ends_with("+00:00") || at.ends_with('Z')).then(|| at.get(..19))?
-}
-
-/// Since when the newest commit of `pull` is the one that was merged, and who brought it.
-fn settled<'a>(pull: &Value, events: &[&'a Value]) -> Option<(&'a str, String)> {
-    let head = pull["source"]["commit"]["hash"].as_str()?;
-    let update = |e: &&'a Value| {
-        let update = e.get("update")?;
-        let hash = update["source"]["commit"]["hash"].as_str();
-        Some((moment(&update["date"])?, hash?, user(&update["author"])))
-    };
-    let mut updates: Vec<(&str, &str, Option<String>)> = events.iter().filter_map(update).collect();
-    updates.sort();
-    let last = updates
-        .iter()
-        .rev()
-        .take_while(|(_, hash, _)| *hash == head);
-    last.last().and_then(|(at, _, by)| Some((*at, by.clone()?)))
-}
-
-/// Who approved exactly what was merged, before it was: Bitbucket may keep an approval of an older text.
-fn approvers(pull: &Value, events: &[&Value]) -> Vec<String> {
-    // Not all that happened is known then.
-    let since = Some(events.len()).filter(|n| *n < EVENTS);
-    let since = since.and_then(|_| settled(pull, events));
-    let (Some((since, pusher)), Some(until)) = (since, moment(&pull["closed_on"])) else {
-        return Vec::new();
-    };
-    // Nor by who wrote it, or pushed the text that was merged.
-    let own = [user(&pull["author"]), Some(pusher)];
-    let still = |who: &String| {
-        let mut all = pull["participants"].as_array().into_iter().flatten();
-        all.any(|p| p["approved"] == true && user(&p["user"]).as_ref() == Some(who))
-    };
-    let mut found = Vec::new();
-    for approval in events.iter().filter_map(|e| e.get("approval")) {
-        let (Some(at), Some(who)) = (moment(&approval["date"]), user(&approval["user"])) else {
-            continue;
-        };
-        let name = clean(&approval["user"]["display_name"]);
-        let counts = at > since && at <= until && !own.contains(&Some(who.clone())) && still(&who);
-        if counts && !name.is_empty() && !found.contains(&name) {
-            found.push(name);
-        }
-    }
-    found
 }
 
 /// Whether `pattern`, a branch name with `*`, is one for the main branch.
@@ -147,16 +135,17 @@ fn asks(rules: &[Value]) -> bool {
         && !main("enforce_merge_checks").is_empty()
 }
 
-/// The most events of one pull request that are read.
-const EVENTS: usize = 50;
-
 fn merge(pull: &Value, events: &[Value], page: impl Fn(u64) -> String) -> Option<Merge> {
     let id = pull["id"].as_u64()?;
     let commit = pull["merge_commit"]["hash"].as_str()?;
     let plain = commit.len() >= 12 && commit.bytes().all(|b| b.is_ascii_hexdigit());
     let main = pull["destination"]["branch"]["name"] == "main";
     (plain && main && pull["state"] == "MERGED").then_some(())?;
-    let its = events.iter().filter(|e| e["pull_request"]["id"] == id);
+    // One of no pull request may be a commit of this one.
+    let told = events.iter().all(|e| e["pull_request"]["id"].is_u64());
+    let its = events
+        .iter()
+        .filter(|e| told && e["pull_request"]["id"] == id);
     Some(Merge {
         commit: commit.into(),
         title: clean(&pull["title"]),
@@ -184,10 +173,15 @@ impl Place {
             "--private",
         ];
         twg(&[&repo[..], &create].concat()).map_err(|r| {
-            format!(
-                "Bitbucket did not make the repository: {}. If there is one with this name, give another with --repository",
+            let why = format!(
+                "Bitbucket did not make the repository: {}",
                 r.said.trim_end_matches('.')
-            )
+            );
+            // What twg lacks is not mended by another name.
+            if why.contains(TOKEN) {
+                return why;
+            }
+            format!("{why}. If there is one with this name, give another with --repository")
         })?;
         if !self.is_private_at_bitbucket().map_err(|r| r.said)? {
             return Err(format!(
@@ -234,12 +228,19 @@ impl Place {
         self.pulls_at_bitbucket(&["decline", &number]).map(|_| ())
     }
 
+    /// The branch the pull request `number` is made from.
+    pub(super) fn branch_at_bitbucket(&self, number: u64) -> Option<String> {
+        let pull = self.pulls_at_bitbucket(&["get", &number.to_string()]);
+        let pull = each(pull.ok()?).into_iter().next()?;
+        Some(pull["source"]["branch"]["name"].as_str()?.to_owned())
+    }
+
     pub(super) fn stands_at_bitbucket(&self, number: u64) -> Result<Stands, Refusal> {
         let pull = self.pulls_at_bitbucket(&["get", &number.to_string()])?;
         let pull = each(pull).into_iter().next().ok_or_else(unread)?;
-        let author = user(&pull["author"]);
+        let author = uuid(&pull["author"]);
         let others = pull["participants"].as_array().into_iter().flatten();
-        let others: Vec<&Value> = others.filter(|p| user(&p["user"]) != author).collect();
+        let others: Vec<&Value> = others.filter(|p| uuid(&p["user"]) != author).collect();
         Ok(match pull["state"].as_str() {
             Some("MERGED") => Stands::Merged,
             Some("DECLINED" | "SUPERSEDED") => Stands::Closed,

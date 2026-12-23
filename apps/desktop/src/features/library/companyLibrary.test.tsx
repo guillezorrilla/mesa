@@ -169,7 +169,7 @@ test('settings keep saying what this Mac refused and that no approval is asked f
   expect(text()).toContain('tide-check runs a command as it loads');
   expect(text()).toContain('GitHub shows it as merged. This Mac keeps version 3');
   expect(text()).toContain('GitHub does not ask for an approval');
-  expect(text()).toContain('GitHub names no approver');
+  expect(text()).toContain('no approval that Mesa could confirm');
 });
 
 test('whoever only joined reads that no approval is asked for, without a page they cannot open', async () => {
@@ -201,6 +201,7 @@ test('a library is started at Bitbucket, which says what a person has to set the
   await click(button('Start...'));
   await click(button('Bitbucket'));
   expect(text()).toContain('Mesa cannot set the approval on Bitbucket');
+  expect(text()).toContain('one that has Bitbucket alone cannot sign in');
   await fill(document.getElementById('library-company') as HTMLInputElement, 'lantern-cove');
   await fill(document.getElementById('library-name') as HTMLInputElement, 'Lantern Cove');
   await click(button('Start the library'));
