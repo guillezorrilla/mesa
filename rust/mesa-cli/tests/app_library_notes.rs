@@ -5,11 +5,9 @@
 mod common;
 
 use common::bots::refused;
-use common::company::{Company, SKILL, skill};
+use common::company::{Company, LINK, SKILL, skill};
 use serde_json::{Value, json};
 
-const REPO: &str = "repos/lantern-cove/library";
-const LINK: &str = "https://github.com/lantern-cove/library/pull/12";
 const LIMIT: &str = "vault/wiki/neap-limit.md";
 const LIMIT_TEXT: &str =
     "# Neap limit\n\nNo neap berth over 2 m. See [[neap-gauge]] and [[gone]].\n";
@@ -35,10 +33,7 @@ fn company() -> Company {
         ],
     );
     company.sits(8, "bo", &company.bo);
-    company.answers(
-        &format!("POST {REPO}/pulls"),
-        &json!({"number": 12, "html_url": LINK}).to_string(),
-    );
+    company.takes_pulls();
     company
 }
 
@@ -457,16 +452,11 @@ fn a_person_proposes_a_note_and_sees_all_that_leaves() {
     let sent = company.mesa(&[&base[..], &send].concat());
     assert_eq!(sent["url"], LINK);
     let commit = sent["commit"].as_str().unwrap();
-    let host = company.live.root.join("host.git");
-    let host = format!("--git-dir={}", host.display());
     let show = format!("{commit}:vault/wiki/Slack water.md");
-    assert!(
-        company
-            .git(&[&host, "show", &show])
-            .contains("Wait for slack water.")
-    );
+    let text = company.at_host(&["show", &show]);
+    assert!(text.contains("Wait for slack water."));
     let range = format!("{}..{commit}", company.start);
-    let changed = company.git(&[&host, "diff", "--name-only", &range]);
+    let changed = company.at_host(&["diff", "--name-only", &range]);
     assert_eq!(changed, "vault/wiki/Slack water.md");
     assert_eq!(all_of(&company), before);
 

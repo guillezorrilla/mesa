@@ -5,22 +5,10 @@
 mod common;
 
 use common::Live;
-use common::audit::{actions, holds_nothing_private, lines, profile, receipt, records, text_in};
+use common::audit::{
+    actions, export, holds_nothing_private, lines, profile, receipt, records, text_in,
+};
 use serde_json::{Value, json};
-
-fn export(live: &Live, profile: &str) -> Value {
-    let to = live.root.join("out");
-    let args = [
-        "--profile",
-        profile,
-        "audit",
-        "export",
-        "--to",
-        to.to_str().unwrap(),
-        "--json",
-    ];
-    live.json(&args, &[])["data"].clone()
-}
 
 fn exported(live: &Live) -> String {
     text_in(&live.root.join("out"))

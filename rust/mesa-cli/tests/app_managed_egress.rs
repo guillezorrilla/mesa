@@ -9,8 +9,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 use common::bots::{self, CLAUDE};
-use common::slack::{Slack, until};
-use common::{Live, http};
+use common::slack::Slack;
+use common::{Live, http, until};
 use serde_json::{Value, json};
 
 const PHONE: &str = "keychain/mesa.default.phone.pairing";
@@ -399,9 +399,7 @@ fn with_everything_off_a_full_run_sends_nothing() {
     live.managed(all_off());
     let env = [RELEASE];
     let open = ["open", "lantern-cove", "--goal", "Read the tide.", "--json"];
-    let opened = live.json(&open, &env)["data"].clone();
-    let id = opened["id"].as_str().or(opened["session"]["id"].as_str());
-    let id = id.unwrap().to_owned();
+    let id = bots::opened(&live.json(&open, &env)["data"]);
     bots::started(&live, &id);
     bots::hook(&live, &id, "UserPromptSubmit");
     bots::hook(&live, &id, "Stop");

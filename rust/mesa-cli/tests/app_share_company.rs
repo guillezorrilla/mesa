@@ -32,9 +32,7 @@ fn forced() -> Value {
 
 /// A sharer's Mac with the company keys `letters`, and its store.
 fn sharer(letters: &[&str], sharing: Value) -> (Live, Store) {
-    let live = Live::new();
-    conversation(&live);
-    let store = Store::new(&live);
+    let (live, store) = Store::with_conversation();
     company(&live, letters, sharing);
     (live, store)
 }
@@ -198,9 +196,7 @@ fn a_change_of_key_cuts_nobody_off() {
 
 #[test]
 fn what_cannot_be_sealed_for_the_company_is_not_shared_at_all() {
-    let live = Live::new();
-    conversation(&live);
-    let store = Store::new(&live);
+    let (live, store) = Store::with_conversation();
     let asked = |audience: &str| {
         let args = ["share", ID, "--yes", "--audience", audience, "--json"];
         live.said(&args, "", &store.env())

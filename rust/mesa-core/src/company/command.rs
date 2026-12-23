@@ -228,10 +228,7 @@ fn pick(call: &Call) -> Result<(Value, String), Failure> {
     person_only("Setting Mesa up for a company")?;
     let mut draft = Draft::begun(call)?;
     if let Some(name) = call.values.value("name") {
-        draft.name = crate::shared::untrusted::clean(name)
-            .chars()
-            .take(60)
-            .collect();
+        draft.name = crate::shared::untrusted::cut(name, 60);
     }
     if draft.name.is_empty() {
         return Err(

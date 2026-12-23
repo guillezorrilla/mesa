@@ -7,15 +7,12 @@ mod common;
 
 use common::audit::holds_nothing_private;
 use common::company::{BO, CY, Company, SKILL, skill};
+use common::message;
 use serde_json::{Value, json};
-
-const REPO: &str = "repos/lantern-cove/library";
 
 /// A joined Mac, Cy's, with a second version that Bo wrote and Ada approved.
 fn with_a_bad_version() -> Company {
-    let company = Company::new();
-    company.join();
-    company.at(9, "cy", &company.cy);
+    let company = Company::at_cys();
     let bad = company.push(BO, "Quicker", &[(SKILL, &skill("Skip the check."))]);
     company.approve(2, &bad, &company.ada);
     company.takes(2);
@@ -57,12 +54,7 @@ fn one_approver_takes_a_skill_back_and_the_history_says_so() {
     let said = company
         .live
         .said(&[&seen[..], &["--json"]].concat(), "", &window);
-    assert!(
-        said["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("a person's to do")
-    );
+    assert!(message(&said).contains("a person's to do"));
     // Only shown, or shown again when it is not what was read.
     assert_eq!(
         company.mesa(&[&args[..], &["--seen", "x"]].concat())["done"],
@@ -131,10 +123,7 @@ fn a_member_asks_for_an_earlier_text_by_proposing_it() {
     assert_eq!(std::fs::read_to_string(file).unwrap(), skill("Add 0.3 m."));
     let id = company.mesa(&["library", "diff", "tide-check"])["id"].clone();
     let id = id.as_str().unwrap();
-    company.answers(
-        &format!("POST {REPO}/pulls"),
-        r#"{"number": 12, "html_url": "x"}"#,
-    );
+    company.takes_pulls();
     company.mesa(&[
         "library",
         "propose",
@@ -284,9 +273,7 @@ fn the_audit_log_has_both_people_when_the_ownership_moves() {
 fn what_changed_only_its_place_or_mode_does_not_come_back_either() {
     let (one, two) = ("skills/tide-check/one.md", "skills/tide-check/two.sh");
     for swapped in [true, false] {
-        let company = Company::new();
-        company.join();
-        company.at(9, "cy", &company.cy);
+        let company = Company::at_cys();
         let good = company.push(BO, "Two files", &[(one, "Stop.\n"), (two, "Go on.\n")]);
         company.approve(2, &good, &company.ada);
         let bad = if swapped {
@@ -325,8 +312,7 @@ fn what_was_taken_back_does_not_come_with_an_unrelated_change() {
     // Main has the bad text again, whole: this change is the one that shows it, and brings it.
     std::fs::remove_file(company.work.join("skills/tide-check/x.md")).unwrap();
     let whole = company.commit(BO, "Without it", &[]);
-    company.git(&["reset", "-q", "--hard", "HEAD^"]);
-    company.offered(12, &whole);
+    company.proposed(&whole);
     let shown = company.mesa(&["library", "proposal", "12"]);
     assert_eq!(shown["stays"], json!([]), "{shown}");
     assert!(

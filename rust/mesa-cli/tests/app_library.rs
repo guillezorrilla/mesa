@@ -141,10 +141,7 @@ fn another_first_version_or_a_changed_host_is_refused() {
 /// The library's row in doctor when it is not well.
 fn doctor(company: &Company) -> Option<String> {
     // Not healthy as a whole: the fixture home has no agent.
-    let report = company.live.said(&["doctor", "--json"], "", &[])["data"].clone();
-    let checks = report["checks"].as_array().unwrap().clone();
-    let row = checks.into_iter().find(|c| c["name"] == "company library");
-    let row = row.unwrap();
+    let row = company.live.check(&[], "company library").unwrap();
     (row["ok"] == false).then(|| row["hint"].as_str().unwrap().to_owned())
 }
 
@@ -432,11 +429,9 @@ fn a_session_that_starts_brings_what_is_new() {
     let better = company.push(BO, "Better", &[(SKILL, &skill("Margin."))]);
     company.approve(2, &better, &company.ada);
     company.mesa(&["open", "lantern-cove"]);
-    let since = std::time::Instant::now();
-    while company.says() != skill("Margin.") {
-        assert!(since.elapsed().as_secs() < 20, "the start took nothing");
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    common::until("new text at the start", || {
+        company.says() == skill("Margin.")
+    });
     let linked = "code/lantern-cove/.claude/skills/tide-check/SKILL.md";
     assert_eq!(company.live.read(linked), skill("Margin."));
 }

@@ -4,18 +4,12 @@
 #[allow(dead_code)]
 mod common;
 
-use common::Live;
 use common::bucket::{ACCESS, HOST, S3, SECRET};
 use common::share::{ID, Store, conversation, no_key_in, nowhere_but_the_keychain};
-use serde_json::{Value, json};
+use common::{Live, message};
+use serde_json::json;
 
 const BUCKET_KEYS: &str = "keychain/mesa.default.shares.bucket";
-
-fn message(said: &Value) -> &str {
-    said["error"]["message"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{said}"))
-}
 
 /// A case whose own bucket is set and chosen.
 fn chosen() -> (Live, S3) {

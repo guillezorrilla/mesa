@@ -4,10 +4,10 @@
 #[allow(dead_code)]
 mod common;
 
-use common::Live;
 use common::share::{
     EXPIRES, ID, KEYS, Store, conversation, no_key_in, nowhere_but_the_keychain, owner_of, refused,
 };
+use common::{Live, message};
 use serde_json::{Value, json};
 
 /// ID sealed into `name` in the case's folder with `flags`: what the command answered.
@@ -181,9 +181,7 @@ fn what_has_no_conversation_or_is_too_big_is_refused() {
 
 #[test]
 fn a_session_is_shared_by_link_updated_and_removed() {
-    let live = Live::new();
-    conversation(&live);
-    let store = Store::new(&live);
+    let (live, store) = Store::with_conversation();
     let made = store.shared(&live, &["--no-diff", "--expires", "3"]);
     let (id, url) = (made["id"].as_str().unwrap(), made["url"].as_str().unwrap());
     let key = url
@@ -217,13 +215,7 @@ fn a_session_is_shared_by_link_updated_and_removed() {
     }
 
     let again = live.said(&["share", ID, "--yes", "--json"], "", &store.env());
-    assert!(
-        again["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("mesa share update"),
-        "{again}"
-    );
+    assert!(message(&again).contains("mesa share update"), "{again}");
 
     // The same link, new bytes; the diff the person left out stays out.
     let before = store.state.lock().unwrap().shares[id].clone();
@@ -278,9 +270,7 @@ fn a_session_is_shared_by_link_updated_and_removed() {
 
 #[test]
 fn nothing_is_sent_without_a_persons_yes() {
-    let live = Live::new();
-    conversation(&live);
-    let store = Store::new(&live);
+    let (live, store) = Store::with_conversation();
     let asked = live.said(&["share", ID, "--json"], "", &store.env());
     let details = &asked["error"]["details"];
     assert_eq!(
@@ -296,13 +286,7 @@ fn nothing_is_sent_without_a_persons_yes() {
         &["share", "remove", ID, "--json"],
     ] {
         let refused = live.said(args, "", &window);
-        assert!(
-            refused["error"]["message"]
-                .as_str()
-                .unwrap()
-                .contains("a person's to do"),
-            "{refused}"
-        );
+        assert!(message(&refused).contains("a person's to do"), "{refused}");
     }
 
     live.write(
@@ -310,13 +294,7 @@ fn nothing_is_sent_without_a_persons_yes() {
         "name: lantern-cove\nsharing: false\n",
     );
     let refused = live.said(&["share", ID, "--yes", "--json"], "", &store.env());
-    assert!(
-        refused["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("sharing: false"),
-        "{refused}"
-    );
+    assert!(message(&refused).contains("sharing: false"), "{refused}");
     live.write("code/lantern-cove/mesa.yaml", "name: lantern-cove\n");
     live.json(
         &["config", "set", "sharing.enabled", "false", "--json"],
@@ -324,10 +302,7 @@ fn nothing_is_sent_without_a_persons_yes() {
     );
     let refused = live.said(&["share", ID, "--yes", "--json"], "", &store.env());
     assert!(
-        refused["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("off in this profile"),
+        message(&refused).contains("off in this profile"),
         "{refused}"
     );
     assert!(store.state.lock().unwrap().heard.is_empty());
@@ -345,9 +320,7 @@ fn refused_days(live: &Live, store: &Store) {
 
 #[test]
 fn a_store_that_refuses_leaves_nothing_shared() {
-    let live = Live::new();
-    conversation(&live);
-    let store = Store::new(&live);
+    let (live, store) = Store::with_conversation();
     let at = "2026-01-02T00:00:00.000Z";
     for (status, error, says) in [
         (413, json!({"error": "too_large"}), "--no-diff"),
@@ -369,13 +342,7 @@ fn a_store_that_refuses_leaves_nothing_shared() {
     }
     let nowhere = [("MESA_BROKER_URL", "http://127.0.0.1:9")];
     let said = live.said(&["share", ID, "--yes", "--json"], "", &nowhere);
-    assert!(
-        said["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("cannot reach"),
-        "{said}"
-    );
+    assert!(message(&said).contains("cannot reach"), "{said}");
     let list = live.json(&["share", "list", "--json"], &store.env());
     assert_eq!(list["data"], json!([]));
     assert!(
@@ -393,21 +360,13 @@ fn a_store_that_refuses_leaves_nothing_shared() {
         "case \"$5\" in get) echo -25300 ;; *) echo -61 ;; esac\n",
     );
     let said = live.said(&["share", ID, "--yes", "--json"], "", &store.env());
-    assert!(
-        said["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("taken back"),
-        "{said}"
-    );
+    assert!(message(&said).contains("taken back"), "{said}");
     assert!(store.state.lock().unwrap().shares.is_empty());
 }
 
 #[test]
 fn a_shares_id_that_starts_with_a_dash_is_no_option() {
-    let live = Live::new();
-    conversation(&live);
-    let store = Store::new(&live);
+    let (live, store) = Store::with_conversation();
     let shares = "keychain/mesa.default.shares.shares";
     let made = store.shared(&live, &[]);
     let id = made["id"].as_str().unwrap();
@@ -433,9 +392,7 @@ fn a_shares_id_that_starts_with_a_dash_is_no_option() {
 
 #[test]
 fn a_company_s_own_store_takes_a_larger_share_when_it_says_so() {
-    let live = Live::new();
-    conversation(&live);
-    let store = Store::new(&live);
+    let (live, store) = Store::with_conversation();
     // Digits that no compression makes small.
     let mut n: u64 = 7;
     let mut digits = |_| {

@@ -8,7 +8,7 @@ mod common;
 use common::Live;
 use common::audit::{actions, lines, text_in};
 use common::bots::refused;
-use common::moves::{MOVE, four_projects, moved, tree};
+use common::moves::{MOVE, four_projects, moved, moves, tree};
 use serde_json::{Value, json};
 
 const SENT: &str = ".mesa/work/audit/sink/state.json";
@@ -154,8 +154,7 @@ fn a_second_move_holds_only_what_is_new() {
     moved(&live, &["--yes"]);
     work(&live, &["audit", "include", "--yes"]);
     moved(&live, &["--yes", "--take", "session:c3c3c3c3"]);
-    let moves = live.json(&["profile", "moves", "--json"], &[])["data"].clone();
-    assert_eq!(moves[0]["take"], json!(["session:c3c3c3c3"]));
+    assert_eq!(moves(&live)[0]["take"], json!(["session:c3c3c3c3"]));
     assert_eq!(work(&live, &["audit", "status"])["held"], 1);
     tick(&live, "work");
     let text = json!(got(&live)).to_string();

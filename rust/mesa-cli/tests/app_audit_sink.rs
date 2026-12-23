@@ -9,7 +9,9 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-use common::audit::{actions, holds_nothing_private, lines, profile, receipt, records, text_in};
+use common::audit::{
+    actions, export, holds_nothing_private, lines, profile, receipt, records, text_in,
+};
 use common::{Live, http};
 use serde_json::{Value, json};
 
@@ -71,15 +73,6 @@ fn tick(live: &Live, env: &[(&str, &str)]) {
 
 fn status(live: &Live, profile: &str) -> Value {
     live.json(&["--profile", profile, "audit", "status", "--json"], &[])["data"].clone()
-}
-
-fn managed_check(live: &Live, profile: &str) -> Value {
-    let said = live.said(&["--profile", profile, "doctor", "--json"], "", &[]);
-    let checks = said["data"]["checks"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{said}"))
-        .clone();
-    checks.into_iter().find(|c| c["name"] == "managed").unwrap()
 }
 
 /// None of the personal profile's records, nor a word that no line may hold.
@@ -171,20 +164,8 @@ fn a_folder_gets_the_listed_profiles_records_and_never_a_personal_one() {
 fn an_export_by_hand_makes_the_sink_skip_nothing() {
     let live = two_profiles();
     collected(&live, folder(&live), json!({}));
-    let out = live.root.join("out");
-    live.json(
-        &[
-            "--profile",
-            "work",
-            "audit",
-            "export",
-            "--to",
-            out.to_str().unwrap(),
-            "--json",
-        ],
-        &[],
-    );
-    let by_hand = lines(&text_in(&out)).len();
+    export(&live, "work");
+    let by_hand = lines(&text_in(&live.root.join("out"))).len();
     tick(&live, &[]);
     only_work(&got(&live));
     // And that the rules came, which the scheduler saw first.
@@ -335,7 +316,7 @@ fn a_mac_without_a_listed_profile_sends_nothing_and_says_so() {
     tick(&live, &[]);
     assert_eq!(got(&live), "");
     assert_eq!(status(&live, "work")["profileHere"], false);
-    let hint = managed_check(&live, "work")["hint"]
+    let hint = live.check(&["--profile", "work"], "managed").unwrap()["hint"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -352,7 +333,7 @@ fn a_folder_that_is_not_there_is_not_made() {
     collected(&live, json!({"dir": away}), json!({}));
     tick(&live, &[]);
     assert!(!away.exists());
-    let hint = managed_check(&live, "work")["hint"]
+    let hint = live.check(&["--profile", "work"], "managed").unwrap()["hint"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -384,7 +365,7 @@ fn the_scheduler_of_a_listed_profile_stays() {
         ".mesa/work/automation-state.yaml",
         "{installed: false, observations: {}, runs: []}",
     );
-    let hint = managed_check(&live, "work")["hint"]
+    let hint = live.check(&["--profile", "work"], "managed").unwrap()["hint"]
         .as_str()
         .unwrap()
         .to_owned();

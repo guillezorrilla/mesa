@@ -9,20 +9,9 @@ use serde_json::{Value, json};
 
 /// A company whose library's host merges, and this Mac as Bo's, not joined.
 fn company() -> Company {
-    let mut company = Company::empty();
-    company.start = merge(&company, "Start the library", "Add 0.3 m.");
+    let company = Company::merged();
     company.sits(8, "bo", &company.bo);
     company
-}
-
-/// The Skill saying `body` in the host's main branch.
-fn merge(company: &Company, title: &str, body: &str) -> String {
-    company.write(&[
-        ("library.yaml", "version: 1\nname: Lantern Cove\n"),
-        (SKILL, &skill(body)),
-    ]);
-    company.git(&["commit", "-q", "-m", title]);
-    company.pushed()
 }
 
 /// The company's file names the library that starts at `start` for `profile`.
@@ -33,16 +22,14 @@ fn names(company: &Company, link: &str, profile: &str) {
 
 /// The managed key that refuses `args`.
 fn refused(company: &Company, args: &[&str]) -> Value {
-    let said = company.live.said(&[args, &["--json"]].concat(), "", &[]);
-    assert_eq!(said["error"]["code"], "managed_blocked", "{args:?}: {said}");
-    said["error"]["details"]["key"].clone()
+    let error = company.error(args);
+    assert_eq!(error["code"], "managed_blocked", "{args:?}: {error}");
+    error["details"]["key"].clone()
 }
 
 /// What doctor says of the library, empty when it is well.
 fn doctor(company: &Company) -> String {
-    let said = company.live.said(&["doctor", "--json"], "", &[]);
-    let checks = said["data"]["checks"].as_array().unwrap();
-    let row = checks.iter().find(|c| c["name"] == "company library");
+    let row = company.live.check(&[], "company library");
     row.map_or(String::new(), |r| r["hint"].as_str().unwrap().to_owned())
 }
 
@@ -77,7 +64,7 @@ fn a_profile_the_company_lists_joins_by_itself_and_stays() {
     ] {
         assert_eq!(refused(&company, args), "library.invitation", "{args:?}");
     }
-    merge(&company, "Add more", "Add 0.4 m.");
+    company.merge("Add more", &[(SKILL, &skill("Add 0.4 m."))]);
     company.takes(2);
 
     // Without the company's file it is the person's to leave again.
@@ -106,7 +93,7 @@ fn a_new_start_replaces_the_one_before_and_so_does_a_new_repository() {
     company.join();
     // As after someone took the library over: its line was cut, and starts again elsewhere.
     company.git(&["update-ref", "-d", "refs/heads/main"]);
-    let again = merge(&company, "Start again", "Add 0.5 m.");
+    let again = company.merge("Start again", &[(SKILL, &skill("Add 0.5 m."))]);
     assert_eq!(company.takes(1)["refused"].as_array().unwrap().len(), 1);
     names(&company, &company.invitation(&again), "default");
     let state = company.takes(1);
@@ -131,7 +118,7 @@ fn a_new_start_replaces_the_one_before_and_so_does_a_new_repository() {
 fn one_that_cannot_be_joined_says_why_and_takes_nothing_from_the_old_one() {
     let company = company();
     company.join();
-    merge(&company, "Add more", "Add 0.4 m.");
+    company.merge("Add more", &[(SKILL, &skill("Add 0.4 m."))]);
     names(&company, &company.invitation(&"a".repeat(40)), "default");
     let state = company.takes(1);
     let why = state["waiting"].as_str().unwrap();
@@ -180,7 +167,7 @@ fn a_first_join_that_fails_says_why() {
 fn turned_off_nothing_of_it_is_used_and_nothing_is_asked() {
     let company = company();
     company.join();
-    merge(&company, "Add more", "Add 0.4 m.");
+    company.merge("Add more", &[(SKILL, &skill("Add 0.4 m."))]);
     let rows = || {
         let said = company.mesa(&["skills", "list", "lantern-cove"]);
         said.to_string().matches("tide-check").count()
@@ -252,14 +239,7 @@ fn a_session_that_starts_takes_the_skills_away_once_it_is_turned_off() {
     assert!(links.exists());
     company.live.managed(json!({"library": {"enabled": false}}));
     company.mesa(&["open", "lantern-cove"]);
-    let since = std::time::Instant::now();
-    while links.exists() {
-        assert!(
-            since.elapsed().as_secs() < 20,
-            "the start took nothing away"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    common::until("end of the skills at the start", || !links.exists());
 }
 
 #[test]

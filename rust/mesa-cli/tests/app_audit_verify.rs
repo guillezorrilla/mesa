@@ -7,18 +7,14 @@ mod common;
 use std::path::PathBuf;
 
 use common::Live;
-use common::audit::{lines, receipt, records, text_in};
+use common::audit::{export, lines, receipt, records, text_in};
 use serde_json::{Value, json};
 
 /// A folder with an export of six lines and more, and its only file.
 fn exported(live: &Live) -> PathBuf {
     records(live, "default", 'p');
-    let out = live.root.join("out");
-    live.json(
-        &["audit", "export", "--to", out.to_str().unwrap(), "--json"],
-        &[],
-    );
-    let mut files = std::fs::read_dir(out).unwrap().flatten();
+    export(live, "default");
+    let mut files = std::fs::read_dir(live.root.join("out")).unwrap().flatten();
     files.next().unwrap().path()
 }
 
@@ -103,11 +99,7 @@ fn a_log_that_starts_over_vouches_for_the_end_of_the_one_before() {
         "default",
         "kind: share\ncommand: mesa share\n",
     );
-    let out = live.root.join("out");
-    live.json(
-        &["audit", "export", "--to", out.to_str().unwrap(), "--json"],
-        &[],
-    );
+    export(&live, "default");
     let said = verified(&live);
     assert_eq!(said["intact"], true, "{said}");
     assert_eq!(said["logs"][1]["started"], "record_lost");

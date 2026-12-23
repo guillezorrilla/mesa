@@ -236,7 +236,7 @@ fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
             delete_secrets(name)
                 .map_err(|message| crate::shared::keychain::failed(json, &message))?;
             // A company library's versions are read-only folders, which the next line cannot empty.
-            let _ = crate::library::place::remove(&Path::new(&root).join("library"));
+            let _ = crate::library::folder::remove(&Path::new(&root).join("library"));
             let _ = std::fs::remove_dir_all(root);
             let deleted = vault
                 .as_str()

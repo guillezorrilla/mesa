@@ -6,7 +6,7 @@
 mod common;
 
 use common::Live;
-use common::bots::{CLAUDE, refused, with_claude};
+use common::bots::{CLAUDE, opened, refused, with_claude};
 use serde_json::{Value, json};
 
 const CONFIG: &str = ".mesa/default/config.yaml";
@@ -21,14 +21,6 @@ fn broken() -> Live {
     let live = Live::new();
     live.managed(json!({"instals": false}));
     live
-}
-
-/// Doctor's `managed` check.
-fn check(live: &Live, args: &[&str]) -> Value {
-    let said = live.said(&[args, &["doctor", "--json"]].concat(), "", &[]);
-    let checks = said["data"]["checks"].as_array().unwrap();
-    let row = checks.iter().find(|c| c["name"] == "managed");
-    row.unwrap().clone()
 }
 
 #[test]
@@ -174,7 +166,7 @@ fn a_projects_override_of_a_managed_key_does_not_apply_and_doctor_names_it() {
     assert_eq!(agent(&live), "codex");
     live.managed(json!({"defaultAgent": "claude"}));
     assert_eq!(agent(&live), "claude");
-    let row = check(&live, &[]);
+    let row = live.check(&[], "managed").unwrap();
     assert_eq!((&row["state"], &row["keys"]), (&json!("active"), &json!(1)));
     let over = json!([{"project": "lantern-cove", "key": "agent"}]);
     assert_eq!(row["overrides"], over);
@@ -183,13 +175,13 @@ fn a_projects_override_of_a_managed_key_does_not_apply_and_doctor_names_it() {
 #[test]
 fn doctor_says_what_is_wrong_with_it() {
     let live = Live::new();
-    assert_eq!(check(&live, &[])["state"], "absent");
+    assert_eq!(live.check(&[], "managed").unwrap()["state"], "absent");
     // Delivered to one user, which Mesa does not read.
     let file = live.managed_file();
     let user = file.parent().unwrap().join("someone");
     std::fs::create_dir_all(&user).unwrap();
     std::fs::write(user.join(file.file_name().unwrap()), "").unwrap();
-    let row = check(&live, &[]);
+    let row = live.check(&[], "managed").unwrap();
     assert_eq!(
         (&row["state"], &row["status"]),
         (&json!("absent"), &json!("fail"))
@@ -198,7 +190,7 @@ fn doctor_says_what_is_wrong_with_it() {
     assert_eq!(row["hint"], hint);
 
     live.managed(json!({"org": {"id": "tide", "person": "$EMAIL"}}));
-    let row = check(&live, &[]);
+    let row = live.check(&[], "managed").unwrap();
     assert_eq!(
         (&row["state"], &row["status"]),
         (&json!("active"), &json!("warn"))
@@ -206,7 +198,7 @@ fn doctor_says_what_is_wrong_with_it() {
     assert!(row["hint"].as_str().unwrap().contains("org.person"));
 
     live.managed(json!({"vault": "/tmp/elsewhere"}));
-    let row = check(&live, &[]);
+    let row = live.check(&[], "managed").unwrap();
     assert_eq!(
         (&row["state"], &row["status"]),
         (&json!("invalid"), &json!("fail"))
@@ -328,12 +320,7 @@ fn sessions_that_run_go_on_and_hooks_record_while_it_is_broken() {
     let live = Live::new();
     live.tool("claude", CLAUDE);
     let open = ["open", "lantern-cove", "--goal", "Read the tide.", "--json"];
-    let opened = live.json(&open, &[])["data"].clone();
-    let id = opened["id"]
-        .as_str()
-        .or(opened["session"]["id"].as_str())
-        .unwrap()
-        .to_owned();
+    let id = opened(&live.json(&open, &[])["data"]);
     common::bots::started(&live, &id);
     live.session("cld00001", json!({"parent": id}));
     for set in [["childReports", "true"], ["reportHoldSeconds", "0"]] {

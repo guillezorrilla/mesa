@@ -5,22 +5,10 @@
 #[allow(dead_code)]
 mod common;
 
-use common::company::{Company, URL};
+use common::company::{Company, REPO, URL};
 use common::touch::Touch;
 use serde_json::{Value, json};
 
-const REPO: &str = "repos/lantern-cove/library";
-
-/// A company whose library this Mac is in as Cy, an admin, with Cy's key.
-fn at_cys() -> Company {
-    let company = Company::new();
-    company.join();
-    company.sits(9, "cy", &company.cy);
-    company.has_key(&company.cy);
-    company
-}
-
-/// The Mac of another of its people, who has `touch` for a key.
 fn row(company: &Company, login: &str) -> Value {
     let all = company.mesa(&["library", "people"]);
     let all = all["people"].as_array().unwrap().clone();
@@ -41,10 +29,9 @@ fn sent(company: &Company, id: u64, touch: &Touch) {
 
 #[test]
 fn an_admin_invites_and_someone_else_says_yes() {
-    let company = at_cys();
+    let company = Company::at_cys();
     let eve = Touch::new();
-    company.sits(5, "eve", &eve);
-    company.has_key(&eve);
+    company.at(5, "eve", &eve);
     let eves = code(&company);
     company.at(9, "cy", &company.cy);
     company.asked();
@@ -128,7 +115,7 @@ fn an_admin_invites_and_someone_else_says_yes() {
 
 #[test]
 fn a_role_is_changed_by_who_may() {
-    let company = at_cys();
+    let company = Company::at_cys();
     company.asked();
     let said = company.mesa(&["library", "role", "bo", "admin"]);
     let why = "cy made bo an admin, who approves nothing until someone else confirms it";
@@ -176,7 +163,7 @@ fn a_role_is_changed_by_who_may() {
 
 #[test]
 fn someone_removed_is_kept_out_at_the_host_too() {
-    let company = at_cys();
+    let company = Company::at_cys();
     let invitation = json!({"id": 8, "login": "bo", "invitation": 31, "expired": false});
     company.answers(
         &format!("GET {REPO}/invitations?per_page=100"),
@@ -240,7 +227,7 @@ fn someone_removed_is_kept_out_at_the_host_too() {
 /// The host knows an account by its id: a name may be another's by now, and a team may let it in still.
 #[test]
 fn the_host_is_asked_for_the_account_and_not_for_its_name() {
-    let company = at_cys();
+    let company = Company::at_cys();
     company.sits(8, "bo", &company.bo);
     company.sits(9, "cy", &company.cy);
     company.answers("GET user/8", r#"{"id": 8, "login": "bo-renamed"}"#);
@@ -270,7 +257,7 @@ fn the_host_is_asked_for_the_account_and_not_for_its_name() {
 
 #[test]
 fn the_ownership_is_offered_and_answered() {
-    let company = at_cys();
+    let company = Company::at_cys();
     let owner = |more: &str| company.mesa(&["library", "owner", more]);
     company.refuses(&["library", "owner", "cy"]);
     company.refuses(&["library", "owner", "--accept"]);
@@ -294,13 +281,12 @@ fn the_ownership_is_offered_and_answered() {
 
 #[test]
 fn nothing_changes_without_the_key_and_a_touch() {
-    let company = at_cys();
+    let company = Company::at_cys();
     std::fs::write(company.fakes().join("no-touch"), "").unwrap();
     let why = company.refuses(&["library", "remove", "bo"]);
     assert!(why.contains("needs your touch"), "{why}");
     let other = Touch::new();
-    company.sits(9, "cy", &other);
-    company.has_key(&other);
+    company.at(9, "cy", &other);
     let why = company.refuses(&["library", "remove", "bo"]);
     assert!(why.contains("not the one the library has for you"), "{why}");
     // One that an agent put there, which asks for no finger or is another's.

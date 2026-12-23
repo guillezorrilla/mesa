@@ -6,7 +6,9 @@
 mod common;
 
 use common::bots::refused;
-use common::moves::{MOVE, four_projects, holds_nothing_else, keys, moved, note, profile};
+use common::moves::{
+    MOVE, four_projects, go, holds_nothing_else, keys, moved, moves, note, profile, target,
+};
 use serde_json::{Value, json};
 
 #[test]
@@ -190,9 +192,7 @@ fn a_folder_that_takes_no_file_stops_the_move_with_the_original_whole() {
     use std::os::unix::fs::PermissionsExt;
     let live = four_projects();
     let before = profile(&live, "default", "vault");
-    let vault = live.home.join("work-vault").display().to_string();
-    let made = ["profile", "create", "work", "--vault", &vault, "--json"];
-    live.json(&made, &[]);
+    target(&live);
     let wiki = live.home.join("work-vault/wiki");
     let mode =
         |mode| std::fs::set_permissions(&wiki, std::fs::Permissions::from_mode(mode)).unwrap();
@@ -201,8 +201,7 @@ fn a_folder_that_takes_no_file_stops_the_move_with_the_original_whole() {
     mode(0o700);
     assert_eq!(profile(&live, "default", "vault"), before);
     assert_eq!(moves(&live)[0]["state"], "copying");
-    let said = live.json(&[&MOVE[..], &["--yes", "--json"]].concat(), &[]);
-    assert_eq!(said["data"]["copied"], true);
+    assert_eq!(go(&live, &["--yes"])["copied"], true);
     assert_eq!(moves(&live).as_array().unwrap().len(), 1);
     holds_nothing_else(&live);
 }
@@ -210,9 +209,7 @@ fn a_folder_that_takes_no_file_stops_the_move_with_the_original_whole() {
 #[test]
 fn what_the_target_has_already_is_listed_and_left() {
     let live = four_projects();
-    let vault = live.home.join("work-vault").display().to_string();
-    let made = ["profile", "create", "work", "--vault", &vault, "--json"];
-    live.json(&made, &[]);
+    target(&live);
     live.write("work-vault/wiki/Lamp oil.md", "Another lamp oil\n");
     let save = [
         "--profile",
@@ -230,7 +227,7 @@ fn what_the_target_has_already_is_listed_and_left() {
         other.display()
     );
     live.write(".mesa/work/registry.yaml", &entry);
-    let said = live.json(&[&MOVE[..], &["--yes", "--json"]].concat(), &[])["data"].clone();
+    let said = go(&live, &["--yes"]);
     // The other tide-mill keeps its name, so ours stays, and so does its note.
     assert_eq!(
         keys(&said, "clashes"),
@@ -345,11 +342,7 @@ fn a_bots_items_get_numbers_of_their_own_and_tickets_go_with_their_project() {
         "follows": {"lantern-cove": ["Lamps"], "quiet-harbor": ["Boats"]},
     });
     live.write(".mesa/default/tickets.yaml", &tickets.to_string());
-    let vault = live.home.join("work-vault").display().to_string();
-    live.json(
-        &["profile", "create", "work", "--vault", &vault, "--json"],
-        &[],
-    );
+    target(&live);
     live.json(
         &[
             "--profile",
@@ -401,9 +394,7 @@ fn a_bots_items_get_numbers_of_their_own_and_tickets_go_with_their_project() {
 #[test]
 fn a_copy_is_taken_back() {
     let live = four_projects();
-    let vault = live.home.join("work-vault").display().to_string();
-    let made = ["profile", "create", "work", "--vault", &vault, "--json"];
-    live.json(&made, &[]);
+    target(&live);
     let before = profile(&live, "default", "vault");
     let target = profile(&live, "work", "work-vault");
     let said = moved(&live, &["--yes"]);
@@ -453,8 +444,4 @@ fn only_a_person_moves_projects() {
         &[],
     );
     assert_eq!(code, "usage");
-}
-
-fn moves(live: &common::Live) -> Value {
-    live.json(&["profile", "moves", "--json"], &[])["data"].clone()
 }

@@ -4,20 +4,14 @@
 #[allow(dead_code)]
 mod common;
 
-use common::company::{Company, SKILL, URL, skill};
+use common::company::{Company, REPO, SKILL, URL, skill};
 use serde_json::{Value, json};
 
-const REPO: &str = "repos/lantern-cove/library";
 const LINK: &str = "https://github.com/lantern-cove/library/pull/4";
 
 /// A company whose library has no people of its own, and this Mac as Bo's, not joined.
 fn company() -> Company {
-    let mut company = Company::empty();
-    let start = [
-        ("library.yaml", "version: 1\nname: Lantern Cove\n"),
-        (SKILL, &skill("Add 0.3 m.")),
-    ];
-    company.start = company.merge("Start the library", &start);
+    let company = Company::merged();
     company.sits(8, "bo", &company.bo);
     company
 }
@@ -245,13 +239,8 @@ fn a_change_is_a_pull_request_and_mesa_shows_how_it_stands() {
         "{asked}"
     );
     let commit = sent["commit"].as_str().unwrap();
-    let host = company.live.root.join("host.git");
-    let dir = format!("--git-dir={}", host.display());
-    assert!(
-        !company
-            .git(&[&dir, "log", "-1", "--format=%B", commit])
-            .contains("Mesa-Proposal")
-    );
+    let message = company.at_host(&["log", "-1", "--format=%B", commit]);
+    assert!(!message.contains("Mesa-Proposal"));
 
     let stands = |state: &str, decision: &str| {
         says(&company, &company.start, &[], (state, decision));

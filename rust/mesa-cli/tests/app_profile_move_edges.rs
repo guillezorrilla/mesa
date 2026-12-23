@@ -6,21 +6,8 @@
 mod common;
 
 use common::Live;
-use common::moves::{MOVE, four_projects, holds_nothing_else, keys, moved, note, tree};
+use common::moves::{four_projects, go, holds_nothing_else, keys, moved, note, target, tree};
 use serde_json::{Value, json};
-
-/// The profile work with a vault and nothing in it.
-fn target(live: &Live) {
-    let vault = live.home.join("work-vault").display().to_string();
-    live.json(
-        &["profile", "create", "work", "--vault", &vault, "--json"],
-        &[],
-    );
-}
-
-fn go(live: &Live) -> Value {
-    live.json(&[&MOVE[..], &["--yes", "--json"]].concat(), &[])["data"].clone()
-}
 
 fn why<'a>(said: &'a Value, list: &str, key: &str) -> &'a str {
     let mut all = said[list].as_array().unwrap().iter();
@@ -69,7 +56,7 @@ fn the_path_of_a_note_that_stays_is_not_written() {
         "After [[plan]].",
     );
     live.write("work-vault/wiki/plan.md", "Another plan\n");
-    go(&live);
+    go(&live, &["--yes"]);
     assert!(
         live.read("work-vault/wiki/Lamp list.md")
             .contains("After [[plan]].")
@@ -82,7 +69,7 @@ fn a_link_that_would_lead_to_another_note_gets_its_whole_path() {
     let live = four_projects();
     target(&live);
     live.write("work-vault/raw/Lamp oil.md", "Another lamp oil\n");
-    go(&live);
+    go(&live, &["--yes"]);
     let text = live.read("work-vault/wiki/decisions/Tide tables.md");
     assert!(text.contains("See [[wiki/Lamp oil]]"), "{text}");
 }
@@ -106,7 +93,7 @@ fn a_bot_the_target_has_by_that_name_keeps_its_sessions_here() {
         serde_json::from_str(&live.read(".mesa/default/sessions/a1a1a1a1.json")).unwrap();
     record["bot"] = json!("scout");
     live.write(".mesa/default/sessions/a1a1a1a1.json", &record.to_string());
-    let said = go(&live);
+    let said = go(&live, &["--yes"]);
     assert!(
         keys(&said, "clashes").contains(&"bot:scout".to_owned()),
         "{said:#}"
@@ -134,7 +121,7 @@ fn a_project_the_target_has_with_other_settings_is_a_clash() {
         path.display()
     );
     live.write(".mesa/work/registry.yaml", &there);
-    let said = go(&live);
+    let said = go(&live, &["--yes"]);
     assert!(why(&said, "clashes", "project:lantern-cove").contains("already"));
     let id = said["move"].as_str().unwrap();
     live.json(&["profile", "moves", "finish", id, "--yes", "--json"], &[]);
@@ -158,7 +145,7 @@ fn a_view_the_target_had_stays_when_the_copy_goes() {
         json!({"lantern-cove": ["Lamps"], "tide-mill": ["Lamps"], "quiet-harbor": ["Lamps"]});
     let ours = json!({"views": [view], "follows": follows});
     live.write(".mesa/default/tickets.yaml", &ours.to_string());
-    let said = go(&live);
+    let said = go(&live, &["--yes"]);
     assert!(live.read(".mesa/work/tickets.yaml").contains("tide-mill"));
     let id = said["move"].as_str().unwrap();
     live.json(&["profile", "moves", "undo", id, "--yes", "--json"], &[]);
@@ -168,7 +155,7 @@ fn a_view_the_target_had_stays_when_the_copy_goes() {
         "{left}"
     );
     // And a view that another project here follows stays when the original goes.
-    let id = go(&live)["move"].as_str().unwrap().to_owned();
+    let id = go(&live, &["--yes"])["move"].as_str().unwrap().to_owned();
     live.json(&["profile", "moves", "finish", &id, "--yes", "--json"], &[]);
     let left = live.read(".mesa/default/tickets.yaml");
     assert!(
@@ -196,7 +183,7 @@ fn taking_a_second_move_back_lets_no_record_of_the_first_out() {
     };
     let first = held(&live);
     live.write(".mesa/default/handoffs/a1a1a1a1.md", "Written since\n");
-    let second = go(&live)["move"].as_str().unwrap().to_owned();
+    let second = go(&live, &["--yes"])["move"].as_str().unwrap().to_owned();
     assert!(tree(&live, ".mesa/work").contains_key("handoffs/a1a1a1a1.md"));
     live.json(
         &["profile", "moves", "undo", &second, "--yes", "--json"],
@@ -216,7 +203,7 @@ fn a_second_run_follows_what_changed_and_keeps_what_the_target_set() {
         |prompts: Value| json!({"follows": {"lantern-cove": []}, "prompts": prompts}).to_string();
     let file = ".mesa/default/tickets.yaml";
     live.write(file, &tickets(json!({"lantern-cove": "trim"})));
-    go(&live);
+    go(&live, &["--yes"]);
     assert!(live.read(".mesa/work/tickets.yaml").contains("trim"));
     live.write(file, &tickets(json!({})));
     let label = |profile: &str, more: &str| {
@@ -229,7 +216,7 @@ fn a_second_run_follows_what_changed_and_keeps_what_the_target_set() {
     };
     label("work", "visits: 7");
     label("default", "label: The Cove");
-    let said = go(&live);
+    let said = go(&live, &["--yes"]);
     assert!(!live.read(".mesa/work/tickets.yaml").contains("trim"));
     let registry = live.read(".mesa/work/registry.yaml");
     assert!(
