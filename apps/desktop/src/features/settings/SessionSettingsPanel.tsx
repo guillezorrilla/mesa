@@ -190,7 +190,7 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
         <SettingRow
           icon={Hourglass}
           title="Hold child reports"
-          description="A worker's finished turn reaches its parent only once the worker has stayed idle this long, so a worker mid-way through many turns wakes its parent once, with its siblings' reports. Questions, waits, explicit reports and endings go out at once."
+          description="A worker's finished turn reaches its parent only once the worker has stayed idle this long, so a worker mid-way through many turns wakes its parent once, with its siblings' reports. A done report waits only while another worker works, 2 minutes at most. Questions, failed and blocked reports go out at once."
           htmlFor="sessions-report-hold"
           keywords="child report worker parent wake batch hold delay"
           control={

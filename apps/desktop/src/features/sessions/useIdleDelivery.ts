@@ -1,5 +1,6 @@
 import type { TreeRow } from '@mesa/core';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useAt } from '@/lib/useAt';
 import { useCall } from '@/lib/useCommand';
 
 /** How often the app types Mesa's news into idle sessions while nothing else asks it to. */
@@ -15,9 +16,9 @@ export type IdleDeliveryCommand =
   | 'sessions.continueLimited';
 
 /**
- * Runs each of `commands` (those the profile turned on) on an interval and whenever a session
- * goes idle, one pass at a time. Core decides which sessions take what; a failed pass is quiet,
- * and the next one tries again.
+ * Runs each of `commands` (those the profile turned on) on an interval, whenever a session goes
+ * idle, and as the next held child report's hold ends, one pass at a time. Core decides which
+ * sessions take what; a failed pass is quiet, and the next one tries again.
  */
 export function useIdleDelivery(
   commands: readonly IdleDeliveryCommand[],
@@ -25,11 +26,16 @@ export function useIdleDelivery(
 ) {
   const call = useCall();
   const busy = useRef(false);
+  const [holdEnds, setHoldEnds] = useState<string>();
   const deliver = useEffectEvent(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
-      for (const command of commands) await call(command).catch(() => undefined);
+      for (const command of commands) {
+        const result = await call(command).catch(() => undefined);
+        if (result?.ok && 'held' in result.data)
+          setHoldEnds(result.data.held.flatMap((report) => report.heldUntil ?? []).sort()[0]);
+      }
     } finally {
       busy.current = false;
     }
@@ -41,6 +47,7 @@ export function useIdleDelivery(
     const timer = window.setInterval(() => void deliver(), IDLE_DELIVERY_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [enabled]);
+  useAt(enabled ? holdEnds : undefined, deliver);
   const idle = sessions
     .filter((row) => row.lastState.state === 'idle')
     .map((row) => row.id)

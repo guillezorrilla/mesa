@@ -37,6 +37,8 @@ export type CrewCard = {
   asking: boolean;
   /** Its task has an open decision gate, shown in Your choice. */
   gated: boolean;
+  /** Its worker's `done` report is held for the parent's other working children. */
+  held: boolean;
 };
 
 /** The header's order and words for each phase's count: "1 working, 1 done, 1 needs you". */
@@ -83,13 +85,15 @@ export type CardOutcome = { text: string; failed: boolean; merged?: boolean };
 /**
  * The Crew's cards in plan order: each task (oldest first, as `mesa tasks` lists them) with its
  * worker folded in, then each worker with no task, oldest first. Setup sessions are no cards.
- * `gated` holds the tasks with an open decision gate, `asking` the workers with an open question.
+ * `gated` holds the tasks with an open decision gate, `asking` the workers with an open question,
+ * `held` those whose `done` report is held.
  */
 export function crewCards(
   tasks: readonly Task[],
   rows: readonly CrewRow[],
   gated: ReadonlySet<string>,
   asking: ReadonlySet<string>,
+  held: ReadonlySet<string>,
 ): CrewCard[] {
   const workers = rows.filter((row) => !isInternalSession(row));
   const byId = new Map(workers.map((row) => [row.id, row]));
@@ -104,6 +108,7 @@ export function crewCards(
       phase: taskPhase(task, worker, gated.has(task.id), asks),
       asking: asks,
       gated: gated.has(task.id),
+      held: Boolean(worker && held.has(worker.id)),
       task,
       ...(worker ? { worker } : {}),
       waitsFor: task.deps
@@ -123,6 +128,7 @@ export function crewCards(
         waitsFor: [],
         asking: asking.has(row.id),
         gated: false,
+        held: held.has(row.id),
       }),
     );
   return [...planned, ...free];

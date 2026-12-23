@@ -704,7 +704,10 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     assert!(live.home.join(".mesa/work/config.yaml").exists());
     assert!(live.home.join(plist).exists());
     assert!(
-        done["sends"].as_str().unwrap().contains("on for the work profile"),
+        done["sends"]
+            .as_str()
+            .unwrap()
+            .contains("on for the work profile"),
         "{done}"
     );
     assert_eq!(done["will"], json!([]));
@@ -717,7 +720,9 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
     let again = json_of(&live, &["company", "welcome", "--json"]);
     assert_eq!(again["seen"], false);
     assert!(
-        again["will"].to_string().contains("goes on for default"),
+        again["will"]
+            .to_string()
+            .contains("goes on for the default profile"),
         "{again}"
     );
 }

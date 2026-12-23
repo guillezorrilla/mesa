@@ -27,7 +27,7 @@ test('a waiting worker says where it waits: Your choice when it asked its parent
     row('quest001', 'waiting-question'),
     row('asks0001', 'idle'),
   ];
-  const cards = crewCards([], rows, new Set(), new Set(['asks0001']));
+  const cards = crewCards([], rows, new Set(), new Set(['asks0001']), new Set());
   expect(cards.map((card) => phaseWords(card, NOW))).toEqual([
     'Waits for your permission in its terminal',
     'Waits for your answer in its terminal',
@@ -47,6 +47,7 @@ test('a pending task waits for its unfinished deps by title; a failed one says w
       task('t-fifth00', { state: 'blocked' }),
     ],
     [],
+    new Set(),
     new Set(),
     new Set(),
   );

@@ -4118,7 +4118,7 @@
       "flags": {
         "deliver": {
           "type": "boolean",
-          "description": "Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), and news a parent cannot act on rides with its next report"
+          "description": "Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report"
         }
       },
       "example": "mesa reports --deliver"

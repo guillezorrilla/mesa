@@ -177,7 +177,7 @@ pub fn reporting_records(dir: &Path) -> Option<Vec<Value>> {
 }
 
 /// `reportsToParent`: an agent session started from another.
-fn reports_to_parent(r: &Value) -> bool {
+pub(super) fn reports_to_parent(r: &Value) -> bool {
     r.get("parent").is_some() && r["kind"] == "interactive" && r["agent"] != "terminal"
 }
 
