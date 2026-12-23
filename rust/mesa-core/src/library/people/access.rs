@@ -161,7 +161,7 @@ fn give(call: &Call, at: &At) -> Result<(Value, String), Failure> {
     noted(call, at, "library.access_given", json!({"can": now.can}));
     let does = match now.can.as_str() {
         "use" => "use the library",
-        "change" => "use the library and suggest changes",
+        "change" => "use and change the library",
         _ => "manage the library",
     };
     let mut text = match now.invited {

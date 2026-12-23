@@ -270,7 +270,7 @@ fn on_a_personal_account_the_right_to_change_is_asked_for_before_it_is_given() {
     company.answers(&open, &row("write"));
     let give = ["library", "give-access", "maya", "--can", "change"];
     let (_, said, _) = company.live.run(&give, "", &[]);
-    let words = "maya was invited. They can use the library and suggest changes once they accept";
+    let words = "maya was invited. They can use and change the library once they accept";
     assert!(said.contains(words) && !said.contains('!'), "{said}");
     let put = format!(r#"PUT {REPO}/collaborators/maya {{"permission":"push"}}"#);
     assert_eq!(changes(&company), [put]);

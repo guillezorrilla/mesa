@@ -245,7 +245,7 @@ test('on a personal account the right to change is said, and given only once it 
   expect(text()).toContain('Invited. Can use it after accepting at GitHub.');
   expect(text()).not.toContain('Gets the right to change.');
   const may = document.querySelector('[aria-label="What maya may do"]');
-  expect(may?.textContent).toBe('Can suggest changesRemove');
+  expect(may?.textContent).toBe('Can change itRemove');
 });
 
 test('at Bitbucket the admin says that they added people before it is finished', async () => {

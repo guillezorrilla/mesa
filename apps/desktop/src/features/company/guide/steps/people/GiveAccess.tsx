@@ -98,7 +98,7 @@ export function GiveAccess() {
               {can === 'manage' ? (
                 <Muted size="xs">Manages it</Muted>
               ) : (
-                <div className="w-40 shrink-0">
+                <div className="w-44 shrink-0">
                   <NativeSelect
                     size="sm"
                     aria-label={`What ${name} may do`}
@@ -114,7 +114,9 @@ export function GiveAccess() {
                       <NativeSelectOption value="use">Can use</NativeSelectOption>
                     )}
                     {(!invited || can === 'change') && (
-                      <NativeSelectOption value="change">Can suggest changes</NativeSelectOption>
+                      <NativeSelectOption value="change">
+                        {organization ? 'Can suggest changes' : 'Can change it'}
+                      </NativeSelectOption>
                     )}
                     <NativeSelectOption value="end">Remove</NativeSelectOption>
                   </NativeSelect>
