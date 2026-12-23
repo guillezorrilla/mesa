@@ -25,9 +25,9 @@ To undo step 3, revert the change; the old address still answers. To undo step 1
 
 ## The callback at each vendor
 
-A vendor sends a person back only to an address registered with it. The Broker decides which, for every app old and new: `<SOURCE>_CALLBACK` in `wrangler.toml`. All five name the old address. So an app can use either address with no change at a vendor, and there is no hurry with this list. A Broker without the variable uses the address it was asked at.
+A vendor sends a person back only to an address registered with it. The Broker decides which, for every app old and new: `<SOURCE>_CALLBACK` in `wrangler.toml`. All five name the new address since 2026-12-23, so an app can use either address with no change at a vendor. The old callbacks stay registered, so one can be set back. A Broker without the variable uses the address it was asked at.
 
-For the owner, one at a time. Add, never replace, and keep the old one first:
+How it was done, one at a time. Add, never replace, and keep the old one first:
 
 | Order | Where | Add | More than one? |
 | --- | --- | --- | --- |
@@ -35,13 +35,17 @@ For the owner, one at a time. Add, never replace, and keep the old one first:
 | 2 | Linear: Settings > API > OAuth applications, Mesa, Callback URLs | `https://broker.mesaai.dev/callback/linear` | Yes, by its documents |
 | 3 | Notion: the developer portal, the connection Mesa, Redirect URIs | `https://broker.mesaai.dev/callback/notion` | Yes, by its documents |
 | 4 | Atlassian: the developer console, Mesa, Authorization, Callback URL | `https://broker.mesaai.dev/callback/atlassian` | Its documents do not say |
-| 5 | ClickUp: Settings > ClickUp API, the app Mesa, Redirect URL | `https://broker.mesaai.dev/callback/clickup` | Its documents do not say |
+| 5 | ClickUp: Settings > ClickUp API, the app Mesa, Redirect URL(s) | `broker.mesaai.dev`, the host alone, on a line of its own | Yes |
 
 Then, for each vendor that has both:
 
 1. Change its `<SOURCE>_CALLBACK` to the new address, and deploy.
 2. Connect that source once on a throwaway profile.
 3. If the vendor refuses, set it back and deploy. Existing connections are not touched: renewing a token names no callback.
+
+A page that asks to allow Mesa does not prove the callback: ClickUp shows it, and refuses an unknown address only after a workspace is chosen. Finish the sign-in.
+
+Tried on 2026-12-23 with real accounts, after the deploy. An app at the old address: GitHub, Linear, Notion and ClickUp connected. An app at the new one: GitHub connected. GitHub and Linear renewed at both. **Atlassian (not finished)**: it showed its page for the new callback, and nobody completed the sign-in.
 
 Someone who is between the sign-in page and Mesa at that moment may have to sign in again. Where a vendor takes only one, leave it at the old address: nothing is lost.
 
