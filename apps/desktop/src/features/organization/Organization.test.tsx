@@ -144,7 +144,7 @@ test("the company's bucket asks for a key alone", async () => {
   expect(words()).toContain("Larkfield's storage");
   expect(document.querySelector('[data-testid="share-store"]')).toBeNull();
   await click(byTestId('company-key')[0] as HTMLElement);
-  await click(byTestId('step-next')[0] as HTMLElement);
+  await click(byTestId('bucket-next')[0] as HTMLElement);
   await act(async () => {});
   const guide = calls.find((args) => args[3] === 'guide');
   expect(guide).toEqual(expect.arrayContaining(['--only=key', '--bucket=larkfield-shares']));

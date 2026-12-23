@@ -837,7 +837,7 @@ fn the_product_undoes_no_look_and_a_new_secret_does() {
     set(&live, "sign-in", own.clone());
     json(&["company", "checked"]);
     json(&["company", "sent", "macs"]);
-    own["signIn.clientSecret"] = json!("GOCSPX-another-invented-one");
+    own["signIn.clientSecret"] = json!("another-invented-secret");
     let changed = set(&live, "sign-in", own);
     assert_eq!(changed["steps"][6]["state"], "to-do");
     assert_eq!(changed["steps"][7]["state"], "locked");
