@@ -78,7 +78,7 @@ export function GiveAccess() {
               disabled={acting}
               onClick={of.invite}
             >
-              {asks.can === 'change' ? 'Invite with the right to change' : 'Send the invitation'}
+              {asks.who.includes('@') ? 'Send the invitation' : 'Invite with the right to change'}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={of.cancel}>
               Do not invite
@@ -88,17 +88,23 @@ export function GiveAccess() {
       )}
       {access.data ? (
         <ul aria-label="Who gets the shared skills">
-          {access.data.people.map(({ who, name, detail, can, invited }) => (
+          {access.data.people.map(({ who, name, detail, can, invited, expired }) => (
             <GuideRow
               key={who}
               wraps
               title={name}
-              line={invited ? 'Invited. Can use it after accepting at GitHub.' : detail}
+              line={
+                expired
+                  ? 'The invitation expired. Remove it and invite again.'
+                  : invited
+                    ? 'Invited. Can use it after accepting at GitHub.'
+                    : detail
+              }
             >
               {can === 'manage' ? (
                 <Muted size="xs">Manages it</Muted>
               ) : (
-                <div className="w-44 shrink-0">
+                <div className="w-40 shrink-0">
                   <NativeSelect
                     size="sm"
                     aria-label={`What ${name} may do`}
@@ -114,9 +120,7 @@ export function GiveAccess() {
                       <NativeSelectOption value="use">Can use</NativeSelectOption>
                     )}
                     {(!invited || can === 'change') && (
-                      <NativeSelectOption value="change">
-                        {organization ? 'Can suggest changes' : 'Can change it'}
-                      </NativeSelectOption>
+                      <NativeSelectOption value="change">Can change it</NativeSelectOption>
                     )}
                     <NativeSelectOption value="end">Remove</NativeSelectOption>
                   </NativeSelect>

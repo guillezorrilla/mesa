@@ -88,6 +88,16 @@ fn can(v: &Value) -> &'static str {
     }
 }
 
+/// What GitHub's word for a right lets someone do.
+fn named(may: &str) -> Option<&'static str> {
+    match may {
+        "none" => None,
+        "read" | "triage" => Some("use"),
+        "admin" => Some("manage"),
+        _ => Some("change"),
+    }
+}
+
 impl Place {
     pub(super) fn org(&self, rest: &str) -> String {
         format!("orgs/{}{rest}", self.owner)
@@ -121,26 +131,23 @@ impl Place {
         Ok(people.chain(teams).collect())
     }
 
-    /// The people who were given it by name or invited to it, each with what they may do.
-    pub fn people_given(&self) -> Result<Vec<Value>, Refusal> {
+    /// Everyone who was given it by name, by team or by an invitation; not who has it by the
+    /// organisation's own settings.
+    pub fn given(&self) -> Result<Vec<Value>, Refusal> {
         let people = "{login, admin: .permissions.admin, push: .permissions.push}";
         let mut all: Vec<Value> = Vec::new();
         for p in self.rows("collaborators?affiliation=direct", people)? {
             let login = p["login"].as_str().unwrap_or_default();
             all.push(row(person(login, &Value::Null), can(&p), false));
         }
-        for p in self.rows("invitations", "{login: .invitee.login, may: .permissions}")? {
+        let invitation = "{login: .invitee.login, may: .permissions, expired}";
+        for p in self.rows("invitations", invitation)? {
             let login = p["login"].as_str().unwrap_or_default();
-            let can = if p["may"] == "read" { "use" } else { "change" };
-            all.push(row(person(login, &Value::Null), can, true));
+            let can = p["may"].as_str().and_then(named).unwrap_or("change");
+            let mut row = row(person(login, &Value::Null), can, true);
+            row["expired"] = json!(p["expired"] == true);
+            all.push(row);
         }
-        Ok(all)
-    }
-
-    /// Everyone who was given it, teams and invitations by email too; not who has it by the
-    /// organisation's own settings.
-    pub fn given(&self) -> Result<Vec<Value>, Refusal> {
-        let mut all = self.people_given()?;
         if !self.is_organisation()? {
             return Ok(all);
         }
@@ -152,6 +159,7 @@ impl Place {
         // Only an owner may see them.
         let path = self.org("/invitations?per_page=100");
         let invited = self.asked(&[&path], None).unwrap_or_default();
+        let mut can = None;
         for i in invited.as_array().into_iter().flatten() {
             let (Some(id), Some(_)) = (i["id"].as_u64(), i["email"].as_str()) else {
                 continue;
@@ -162,7 +170,8 @@ impl Place {
                 name: clean(&i["email"]),
                 detail: "Invited to your organization".into(),
             };
-            all.push(row(who, "use", true));
+            let can = *can.get_or_insert_with(|| self.members_may().ok().flatten());
+            all.push(row(who, can.unwrap_or("use"), true));
         }
         Ok(all)
     }
@@ -226,10 +235,12 @@ impl Place {
         Ok(all_named.then_some(false))
     }
 
-    /// Whether everyone in the organisation may open its repositories, as far as it says so.
-    pub fn members_may_read(&self) -> Result<bool, Refusal> {
+    /// What everyone in the organisation may do in its repositories; none when they may not open them.
+    /// Where it does not say, only reading is taken for granted.
+    pub fn members_may(&self) -> Result<Option<&'static str>, Refusal> {
         let about = self.asked(&[&self.org("")], None)?;
-        Ok(about["default_repository_permission"] != "none")
+        let may = about["default_repository_permission"].as_str();
+        Ok(may.map_or(Some("use"), named))
     }
 
     /// GitHub asked to invite `email` to the organisation.

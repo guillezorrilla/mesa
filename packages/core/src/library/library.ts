@@ -181,7 +181,12 @@ export type LibraryPerson = {
 export type LibraryAccess = {
   host: LibraryHost;
   page: string;
-  people: (LibraryPerson & { can: 'use' | 'change' | 'manage'; invited: boolean })[];
+  people: (LibraryPerson & {
+    can: 'use' | 'change' | 'manage';
+    invited: boolean;
+    /** Whether that invitation ran out. */
+    expired?: boolean;
+  })[];
   /** None when the repository is a person's own. */
   organization?: string | null;
 };
@@ -191,4 +196,4 @@ export type LibraryAccess = {
  */
 export type GivenAccess =
   | { given: true; warning?: string | null }
-  | { given: false; who: string; can: 'use' | 'change'; means: string };
+  | { given: false; who: string; can: 'use' | 'change' | 'manage'; means: string };

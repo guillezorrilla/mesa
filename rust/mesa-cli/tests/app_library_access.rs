@@ -287,16 +287,56 @@ fn what_github_gave_is_said_when_it_is_not_what_was_asked() {
     company.answers(&format!("GET {REPO}/invitations?per_page=100"), "");
     let row = json!({"login": "maya", "admin": false, "push": true}).to_string();
     company.answers(&direct, &format!("{row}\n"));
+    company.answers(&format!("GET {REPO}/teams?per_page=100"), "");
     let given = company.mesa(&["library", "give-access", "maya"]);
     assert_eq!(given["can"], "change");
     let warning = given["warning"].as_str().unwrap();
-    assert!(warning.contains("has the right to change"), "{warning}");
+    assert!(warning.contains("they can use and change"), "{warning}");
     company.answers(&direct, "!gh: Bad gateway (HTTP 502)");
-    let given = company.mesa(&["library", "give-access", "maya"]);
+    let (_, said, _) = company
+        .live
+        .run(&["library", "give-access", "maya"], "", &[]);
     assert!(
-        given["warning"]
-            .as_str()
-            .unwrap()
-            .contains("could not read")
+        said.contains("could not read") && !said.contains("maya can use"),
+        "{said}"
+    );
+    let given = company.mesa(&["library", "give-access", "maya"]);
+    assert_eq!(given["invited"], Value::Null);
+}
+
+#[test]
+fn what_the_organization_gives_everyone_is_said_too() {
+    let company = company();
+    company.answers(
+        "GET orgs/lantern-cove",
+        r#"{"default_repository_permission": "write"}"#,
+    );
+    let look = company.mesa(&["library", "give-access", "lee@lanterncove.example"]);
+    assert_eq!(look["can"], "change");
+    let means = look["means"].as_str().unwrap();
+    assert!(
+        means.contains("can use and change the library, so they can too"),
+        "{means}"
+    );
+
+    let direct = format!("GET {REPO}/collaborators?affiliation=direct&per_page=100");
+    company.answers(&direct, "");
+    let old = json!({"login": "bo", "may": "admin", "expired": true});
+    company.answers(
+        &format!("GET {REPO}/invitations?per_page=100"),
+        &format!("{old}\n"),
+    );
+    let team = json!({"slug": "harbour", "name": "Harbour", "admin": false, "push": false});
+    company.answers(
+        &format!("GET {REPO}/teams?per_page=100"),
+        &format!("{team}\n"),
+    );
+    let given = company.mesa(&["library", "give-access", "team:harbour"]);
+    assert_eq!(given["can"], "change");
+    assert!(given["warning"].is_string());
+    let bo = &company.mesa(&["library", "access"])["people"][0];
+    assert_eq!(
+        (&bo["can"], &bo["expired"]),
+        (&json!("manage"), &json!(true))
     );
 }

@@ -51,15 +51,15 @@ pub fn take(call: &Call) -> Result<State, Failure> {
         }
         was = state.refused.clone();
         state.problem = reached.err();
-        if state.problem.is_none() {
-            state.checked_at = crate::shared::state::now_iso();
-        }
         state.asks_approval = heard.asks_approval.unwrap_or(state.asks_approval);
         let news = match state.way {
             _ if state.problem.is_some() => News::default(),
             Way::Signed => newer(&place, &repo, &mut state)?,
             Way::PullRequests => merged(&place, &repo, &mut state, heard.merges)?,
         };
+        if state.problem.is_none() {
+            state.checked_at = crate::shared::state::now_iso();
+        }
         place.save(&state)?;
         Ok::<_, Failure>((state, news))
     })??;

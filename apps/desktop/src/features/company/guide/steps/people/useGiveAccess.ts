@@ -12,7 +12,7 @@ export function useGiveAccess() {
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string>();
   /** An invitation that was not sent yet, with what it means. */
-  const [asks, setAsks] = useState<{ who: string; can: 'use' | 'change'; means: string }>();
+  const [asks, setAsks] = useState<{ who: string; means: string }>();
   const text = typed.trim();
   const settled = useDebouncedValue(text, 250);
   // An address is nobody's name, so nobody is looked for.
@@ -67,7 +67,7 @@ export function useGiveAccess() {
     give,
     invite: () =>
       asks &&
-      void (asks.can === 'change' ? give(asks.who, 'change') : give(asks.who, undefined, true)),
+      void (asks.who.includes('@') ? give(asks.who, undefined, true) : give(asks.who, 'change')),
     cancel: () => setAsks(undefined),
     end: (who: string) =>
       change(async () => {

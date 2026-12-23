@@ -719,8 +719,10 @@ fn nothing_is_taken_while_a_change_of_roles_does_not_arrive() {
     company.tag("roles-1", "roles-1", &broken, "x\n", |_| String::new());
     let better = company.push(BO, "Better", &[(SKILL, &skill("Margin."))]);
     company.approve(2, &better, &company.ada);
+    let before = company.mesa(&["library", "status"])["checkedAt"].clone();
     let state = company.takes(1);
     assert!(state["problem"].to_string().contains("roles-"), "{state}");
+    assert_eq!(state["checkedAt"], before);
 }
 
 #[test]
