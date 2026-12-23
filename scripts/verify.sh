@@ -1,6 +1,7 @@
 #!/bin/sh
 # The merge gate. `pnpm verify` runs every stage; .github/workflows/ci.yml runs each stage as its
 # own job in parallel (`pnpm verify <stage> [vitest args]`), and its `verify` job needs them all.
+# `rust-mac` is a part of rust-test, for its `native` job alone.
 set -eu
 cd "$(dirname "$0")/.."
 stage=${1:-all}
@@ -41,13 +42,14 @@ if run rust-test; then
 fi
 # The part of rust-test a pull request runs on a Mac: mesa-core's unit tests and the app cases of what
 # depends on macOS. The one list of them, by the parts in ci.yml's MAC_PATHS; to add one, name its file
-# in rust/mesa-cli/tests. Cargo fails on a name that is no test. Not in `all`, whose rust-test has them.
+# in rust/mesa-cli/tests. Cargo fails on a name that is no test. A case that only passes through one of
+# those parts stays out: Linux runs it, and main runs it on a Mac.
 if [ "$stage" = rust-mac ]; then
-  set -- app_keys app_slack \
-    app_automations app_awake app_phone \
+  set -- app_keys app_audit_sink app_share_own app_slack \
+    app_automations app_awake app_phone app_slack_listen \
     app_doctor app_interrupt app_run app_stop app_usage \
     app_sign_in app_sign_in_lock \
-    app_managed app_managed_agents app_managed_egress app_managed_share \
+    app_managed app_managed_agents app_managed_egress app_managed_share app_library_managed app_profile_move_managed \
     app_about app_installs app_update app_whats_new \
     app_open app_panel app_ports app_resize app_send app_sessions app_type app_view app_windows
   echo "rust-mac: mesa-core and $*"

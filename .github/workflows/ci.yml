@@ -108,28 +108,29 @@ jobs:
             ^rust/mesa-core/src/(profile/managed|signin)/
             ^rust/mesa-core/src/shared/(keychain|launch_agent|process|text_file)\.rs
             ^rust/mesa-core/src/sessions/window/(ports|tmux)\.rs
-            ^(\.github/workflows/ci\.yml|scripts/verify\.sh)$
+            ^(\.github/workflows/ci\.yml|\.github/actions/setup/action\.yml|scripts/verify\.sh)$
         run: |
           api="repos/$GITHUB_REPOSITORY"
           # Both names of a moved file.
           names='.filename, .previous_filename // empty'
-          scope=all max=0
+          # `matched`: the scope when one of the list, shorter than `max`, is in MAC_PATHS.
+          scope=all matched='' max=''
           case "$GITHUB_EVENT_NAME $GITHUB_REF" in
             "pull_request "*)
-              files=$(gh api --paginate "$api/pulls/$PR/files" -q ".[] | $names") && touched=mac max=3000
+              files=$(gh api --paginate "$api/pulls/$PR/files" -q ".[] | $names") && matched=mac max=3000
               ;;
             "push refs/heads/main")
               # Since the last green run on main, not the last push: a run that was replaced, failed
               # or got no Mac leaves its changes to this one.
               green=$(gh api "$api/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" -q '.workflow_runs[0].head_sha') &&
-                files=$(gh api "$api/compare/$green...$GITHUB_SHA" -q ".files[] | $names") && touched=all max=300
+                files=$(gh api "$api/compare/$green...$GITHUB_SHA" -q ".files[] | $names") && matched=all max=300
               MAC_PATHS+=$'\n^rust/'
               ;;
           esac
           # A list that cannot be read, or is as long as GitHub lists at most, leaves it at `all`.
-          if [ "$max" != 0 ] && [ "$(wc -l <<<"$files")" -lt "$max" ]; then
+          if [ -n "$matched" ] && [ "$(wc -l <<<"$files")" -lt "$max" ]; then
             if grep -Eq "$MAC_PATHS" <<<"$files"; then
-              scope=$touched
+              scope=$matched
             else
               # 1 is no match; anything else is a broken pattern and fails the job.
               [ $? = 1 ]
