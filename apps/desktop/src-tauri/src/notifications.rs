@@ -27,7 +27,15 @@ pub enum Target {
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static PROFILE: OnceLock<String> = OnceLock::new();
-static OPENED: Mutex<Option<Target>> = Mutex::new(None);
+static OPENED: Mutex<Option<Opened>> = Mutex::new(None);
+
+/// What a clicked notification opens, and on which machine; none is this Mac.
+#[derive(Clone, Serialize)]
+pub struct Opened {
+    #[serde(flatten)]
+    target: Target,
+    machine: Option<String>,
+}
 
 define_class!(
     #[unsafe(super(NSObject))]
@@ -178,6 +186,7 @@ pub fn background(args: &[String]) -> Option<Result<(), String>> {
                     notice.body,
                     notice.sound,
                     notice.target,
+                    None,
                 )
                 .await
             }
@@ -186,16 +195,24 @@ pub fn background(args: &[String]) -> Option<Result<(), String>> {
     }))
 }
 
-fn notification_id(profile: &str, id: &str, target: &Target) -> String {
-    format!(
-        "mesa:{}",
-        serde_json::to_string(&(profile, id, target)).expect("string target")
-    )
+fn notification_id(profile: &str, id: &str, target: &Target, machine: Option<&str>) -> String {
+    let id = match machine {
+        Some(machine) => serde_json::to_string(&(profile, id, target, machine)),
+        None => serde_json::to_string(&(profile, id, target)),
+    };
+    format!("mesa:{}", id.expect("string target"))
 }
 
-fn target_from_id(id: &str) -> Option<(String, Target)> {
-    let (profile, notice, target): (String, String, Target) =
-        serde_json::from_str(id.strip_prefix("mesa:")?).ok()?;
+fn target_from_id(id: &str) -> Option<(String, Opened)> {
+    let id = id.strip_prefix("mesa:")?;
+    let (profile, notice, target, machine): (String, String, Target, Option<String>) =
+        match serde_json::from_str::<(String, String, Target, String)>(id) {
+            Ok((profile, notice, target, machine)) => (profile, notice, target, Some(machine)),
+            Err(_) => {
+                let (profile, notice, target) = serde_json::from_str(id).ok()?;
+                (profile, notice, target, None)
+            }
+        };
     if profile.is_empty() || profile.len() > 100 || notice.is_empty() || notice.len() > 100 {
         return None;
     }
@@ -204,7 +221,7 @@ fn target_from_id(id: &str) -> Option<(String, Target)> {
             return None;
         }
     }
-    Some((profile, target))
+    Some((profile, Opened { target, machine }))
 }
 
 fn valid_session_id(id: &str) -> bool {
@@ -215,7 +232,7 @@ fn valid_session_id(id: &str) -> bool {
 }
 
 #[tauri::command]
-pub fn notification_take_opened() -> Option<Target> {
+pub fn notification_take_opened() -> Option<Opened> {
     OPENED
         .lock()
         .expect("notification target lock poisoned")
@@ -269,6 +286,7 @@ pub async fn notification_send(
     body: String,
     sound: bool,
     target: Target,
+    machine: Option<String>,
 ) -> Result<(), String> {
     if id.is_empty() || id.len() > 100 || title.chars().count() > 150 || body.chars().count() > 300
     {
@@ -287,7 +305,7 @@ pub async fn notification_send(
         return Err("notification permission is not granted".into());
     }
     let profile = PROFILE.get().ok_or("notification profile is unavailable")?;
-    let native_id = notification_id(profile, &id, &target);
+    let native_id = notification_id(profile, &id, &target, machine.as_deref());
     let mut notification = Notification::new()
         .id(&native_id)
         .title(title)
@@ -301,7 +319,7 @@ pub async fn notification_send(
 
 #[cfg(test)]
 mod tests {
-    use super::{notification_id, target_from_id, Target};
+    use super::{notification_id, target_from_id, Opened, Target};
 
     #[test]
     fn unbundled_status_and_permission_refuse_before_native_notification_calls() {
@@ -318,19 +336,24 @@ mod tests {
         let target = Target::Session {
             id: "4x16xscr".into(),
         };
-        let id = notification_id("work", "2026-09-29T01:00:00Z:abc", &target);
-        assert!(
-            matches!(target_from_id(&id), Some((profile, Target::Session { id })) if profile == "work" && id == "4x16xscr")
-        );
+        for machine in [None, Some("tide")] {
+            let id = notification_id("work", "2026-09-29T01:00:00Z:abc", &target, machine);
+            let (profile, opened) = target_from_id(&id).unwrap();
+            assert_eq!(
+                (profile.as_str(), opened.machine.as_deref()),
+                ("work", machine)
+            );
+            assert!(matches!(opened.target, Target::Session { id } if id == "4x16xscr"));
+        }
         assert!(target_from_id(
             "mesa:[\"work\",\"notice\",{\"kind\":\"session\",\"id\":\"../bad\"}]"
         )
         .is_none());
         assert!(
-            matches!(target_from_id(&notification_id("work", "failure", &Target::Automations)), Some((profile, Target::Automations)) if profile == "work")
+            matches!(target_from_id(&notification_id("work", "failure", &Target::Automations, None)), Some((profile, Opened { target: Target::Automations, .. })) if profile == "work")
         );
         assert!(
-            matches!(target_from_id(&notification_id("work.1", "failure", &Target::Automations)), Some((profile, Target::Automations)) if profile == "work.1")
+            matches!(target_from_id(&notification_id("work.1", "failure", &Target::Automations, None)), Some((profile, Opened { target: Target::Automations, .. })) if profile == "work.1")
         );
     }
 

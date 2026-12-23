@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::bridge;
 use crate::gate::Gate;
+use crate::machines::{self, Machines};
 
 /// What the renderer asks of a pty: applied in order by its one writer thread.
 enum Op {
@@ -122,10 +123,14 @@ impl Terms {
     }
 }
 
-/// The attach argv for a session, from core: `mesa attach --print --json -- <id>`.
-fn attach_argv(session_id: &str) -> Result<Vec<String>, String> {
+/// The attach argv for a session, from core: `mesa attach --print --json -- <id>`. A machine's own is
+/// run there in a terminal over SSH.
+fn attach_argv(machines: &Machines, machine: Option<&str>, session_id: &str) -> Result<Vec<String>, String> {
     let args = ["--json", "attach", "--print", "--", session_id].map(String::from);
-    argv_of(&bridge::run(&args, None)?)
+    match machine {
+        Some(machine) => machines::terminal(machine, argv_of(&machines.run(machine, &args, None)?)?),
+        None => argv_of(&bridge::run(&args, None)?),
+    }
 }
 
 /// The `argv` of a `mesa attach --print --json` envelope, or its error message.
@@ -152,8 +157,11 @@ pub async fn term_open(
     session_id: String,
     cols: u16,
     rows: u16,
+    machine: Option<String>,
 ) -> Result<String, String> {
-    let argv = tauri::async_runtime::spawn_blocking(move || attach_argv(&session_id))
+    let asks = app.clone();
+    let argv = move || attach_argv(&asks.state::<Machines>(), machine.as_deref(), &session_id);
+    let argv = tauri::async_runtime::spawn_blocking(argv)
         .await
         .map_err(|e| e.to_string())??;
     let id = format!("t{}", terms.next.fetch_add(1, Ordering::Relaxed) + 1);

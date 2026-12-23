@@ -18,7 +18,8 @@
         "width": 1300,
         "height": 750,
         "minWidth": 900,
-        "minHeight": 600
+        "minHeight": 600,
+        "backgroundThrottling": "throttle"
       }
     ],
     "security": {
