@@ -48,6 +48,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             crate::profile::context::person_only("Giving the audit log's token")?;
             let name = sink::keep_key(call, given)?;
             let text = format!("{name} is in the Keychain; the next hourly sending uses it");
+            let text = crate::shared::keychain::said(&text);
             (json!({"kept": name}), text)
         }
         _ => {

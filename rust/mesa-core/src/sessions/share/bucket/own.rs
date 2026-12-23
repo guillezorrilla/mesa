@@ -54,7 +54,11 @@ pub(in crate::sessions::share) fn opened(call: &Call) -> Result<(Bucket, Keys), 
     let bucket = bucket(&crate::profile::config::opened(call)?);
     let bucket = bucket.ok_or_else(|| none("no bucket of your own is set"))?;
     let keys = keys::of(call, &bucket)?;
-    let keys = keys.ok_or_else(|| none("your bucket's access key is not in the Keychain"))?;
+    let keys = keys.ok_or_else(|| {
+        none(&crate::shared::keychain::said(
+            "your bucket's access key is not in the Keychain",
+        ))
+    })?;
     Ok((bucket, keys))
 }
 
@@ -84,7 +88,10 @@ pub(super) fn said(
     });
     match &bucket {
         Some(bucket) => {
-            let key = if key { "in the Keychain" } else { "missing" };
+            let key = match key {
+                true => crate::shared::keychain::said("in the Keychain"),
+                false => "missing".to_owned(),
+            };
             lines.push(format!(
                 "Your bucket: {} (access key {key})",
                 bucket.shown()

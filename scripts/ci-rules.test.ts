@@ -84,7 +84,7 @@ describe('mac-changed', () => {
     ['docs only', ['docs/release.md', 'README.md'], 'none', 'none'],
     ['TypeScript only', ['apps/desktop/src/main.tsx'], 'none', 'none'],
     ['plain Rust', ['rust/mesa-core/src/vault/daily.rs'], 'none', 'all'],
-    ['the Keychain', ['README.md', 'rust/mesa-core/src/shared/keychain.rs'], 'mac', 'all'],
+    ['the Keychain', ['README.md', 'rust/mesa-core/src/shared/keychain/mac.rs'], 'mac', 'all'],
     ['the Tauri crate', ['apps/desktop/src-tauri/src/updater.rs'], 'mac', 'all'],
     ['CI itself', ['.github/workflows/ci.yml'], 'mac', 'all'],
   ])('%s', (_, names, onPull, onMain) => {

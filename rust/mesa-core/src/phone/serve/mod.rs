@@ -151,7 +151,11 @@ struct Paths {
 /// `keepTaken`'s chain: each seq kept in order, over the pairing kept now.
 fn keep_taken(profile: &str, pairing_id: &str, seq: u64) -> Result<(), String> {
     let kept = match crate::profile::keyed::pairing(profile) {
-        None => return Err("the Keychain could not be read".into()),
+        None => {
+            return Err(crate::shared::keychain::said(
+                "the Keychain could not be read",
+            ));
+        }
         Some(read) => read?,
     };
     let Some(kept) = kept else { return Ok(()) };
@@ -163,7 +167,9 @@ fn keep_taken(profile: &str, pairing_id: &str, seq: u64) -> Result<(), String> {
     next.insert("takenSeq".into(), json!(seq));
     let text = crate::shared::formats::js_json::compact(&Value::Object(next));
     match crate::shared::keychain::set(&format!("mesa.{profile}.phone"), "pairing", &text) {
-        None => Err("the Keychain could not be written".into()),
+        None => Err(crate::shared::keychain::said(
+            "the Keychain could not be written",
+        )),
         Some(done) => done,
     }
 }

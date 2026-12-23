@@ -239,7 +239,11 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
         diff: given.diff && was["diff"] != false,
         last: given.last.or(was["last"].as_u64().map(|n| n as usize)),
     };
-    let unread = || Failure::internal("the share's key in the Keychain does not read");
+    let unread = || {
+        Failure::internal(crate::shared::keychain::said(
+            "the share's key in the Keychain does not read",
+        ))
+    };
     let link = link_of(&id, &was).ok_or_else(|| refuse(unread()))?;
     let sealed = sealed(call, session, (&link.key, &audience), &parts, Some(&place))?;
     if !agreed(call, session, (&sealed, &audience), &place, days).map_err(refuse)? {

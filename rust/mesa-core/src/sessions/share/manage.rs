@@ -105,7 +105,11 @@ pub(super) fn link(call: &Call) -> Result<ExitCode, ExitCode> {
     let made = || {
         person_only("mesa share link")?;
         let (id, was) = known(call, call.arg("share"))?;
-        let unread = || Failure::internal("the share in the Keychain does not read");
+        let unread = || {
+            Failure::internal(crate::shared::keychain::said(
+                "the share in the Keychain does not read",
+            ))
+        };
         Ok(link_of(&id, &was).ok_or_else(unread)?.url())
     };
     let url = made().map_err(|failure: Failure| failure.answer(call.json))?;

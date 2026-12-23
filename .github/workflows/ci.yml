@@ -106,7 +106,7 @@ jobs:
             ^packages/core/src/(update/feeds\.ts|phone/protocol/vectors\.json)$
             ^rust/mesa-core/src/(release/|cli/ask_secret\.rs|usage/claude_poll\.rs)
             ^rust/mesa-core/src/(profile/managed|signin)/
-            ^rust/mesa-core/src/shared/(keychain|launch_agent|process|text_file)\.rs
+            ^rust/mesa-core/src/shared/(keychain/|launch_agent/|(system|process|text_file)\.rs)
             ^rust/mesa-core/src/sessions/window/(ports|tmux)\.rs
             ^(\.github/workflows/ci\.yml|\.github/actions/setup/action\.yml|scripts/verify\.sh)$
         run: |

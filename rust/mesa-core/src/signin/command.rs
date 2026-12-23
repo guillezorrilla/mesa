@@ -115,7 +115,10 @@ fn sign_out(call: &Call) -> Result<(Value, String), Failure> {
         true => "signed out; the sign-in is gone from this Mac's Keychain",
         false => "nobody was signed in",
     };
-    Ok((json!({"signedOut": removed}), text.to_owned()))
+    Ok((
+        json!({"signedOut": removed}),
+        crate::shared::keychain::said(text),
+    ))
 }
 
 /// How the sign-in stands. Never a token.

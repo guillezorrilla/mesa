@@ -39,7 +39,9 @@ pub(super) fn read(call: &Call) -> Result<Shares, Failure> {
     };
     let kept: Option<Shares> = serde_json::from_str(&text).ok();
     let mut kept = kept.ok_or_else(|| {
-        Failure::internal("the Keychain item with this profile's shares does not read")
+        Failure::internal(keychain::said(
+            "the Keychain item with this profile's shares does not read",
+        ))
     })?;
     kept.retain(|_, share| is_own(share) || !ended(share));
     Ok(kept)

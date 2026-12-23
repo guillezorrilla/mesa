@@ -434,6 +434,9 @@ fn rename_in(call: &Call) -> Result<ExitCode, ExitCode> {
     named(json, to)?;
     let next = paths(&home, to);
     let (old_root, next_root) = (at(&old, "root"), at(&next, "root"));
+    if crate::shared::keychain::is_the_folder(Path::new(next_root)) {
+        return Err(usage_error(json, crate::profile::init::SECRETS));
+    }
     if Path::new(next_root).exists() {
         return Err(usage_error(json, &format!("profile {to} already exists")));
     }

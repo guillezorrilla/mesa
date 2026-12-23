@@ -189,6 +189,8 @@ pub struct Live {
     pub cwd: PathBuf,
     pub bin: PathBuf,
     pub tmux: PathBuf,
+    /// Which one the binary acts on, whichever runs the case.
+    pub system: &'static str,
 }
 
 #[allow(dead_code)]
@@ -200,6 +202,7 @@ impl Live {
             cwd: root.join("cwd"),
             bin: root.join("bin"),
             tmux: root.join("tmux"),
+            system: "macos",
             root,
         };
         for dir in [&live.cwd, &live.bin, &live.tmux] {
@@ -208,6 +211,13 @@ impl Live {
         copy_tree(template(), &live.home);
         lay_out_home(&live.home);
         fake_tools(&live.bin, &live.root);
+        live
+    }
+
+    /// The same on Linux, with no user manager yet.
+    pub fn linux() -> Live {
+        let mut live = Live::new();
+        live.system = "linux";
         live
     }
 
@@ -221,6 +231,7 @@ impl Live {
             ("TMUX_TMPDIR", self.tmux.clone().into()),
             // The case's own, never this Mac's: no file until `managed` writes one.
             ("MESA_TEST_MANAGED_CONFIG", self.managed_file().into()),
+            ("MESA_TEST_SYSTEM", self.system.into()),
             ("NO_COLOR", "1".into()),
             ("TZ", "UTC".into()),
         ]

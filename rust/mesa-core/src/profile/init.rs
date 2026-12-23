@@ -12,6 +12,10 @@ use crate::cli::output::{Failure, say_data, usage_error};
 
 pub(crate) const HEADER: &str = "Mesa profile config. Edit with `mesa config set <path> <value>`.";
 
+/// Why no profile is called secrets on Linux.
+pub(crate) const SECRETS: &str =
+    "a profile cannot be named secrets: ~/.mesa/secrets is where Mesa keeps its secrets";
+
 /// `createProfile`: `(created, vaultCreated)`, or the failure core throws.
 pub(crate) fn create(
     paths: &Value,
@@ -23,6 +27,9 @@ pub(crate) fn create(
     let path = |key: &str| paths[key].as_str().unwrap_or_default().to_owned();
     let file = path("config");
     let config_file = Path::new(&file);
+    if crate::shared::keychain::is_the_folder(Path::new(&path("root"))) {
+        return Err(Failure::usage(SECRETS));
+    }
     let vault_path = Path::new(vault);
     let unwritten = |e: std::io::Error, syscall: &str, at: &str| {
         Failure::internal(crate::shared::state::node_error(&e, syscall, at))
