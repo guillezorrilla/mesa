@@ -9,7 +9,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, say_data};
+use crate::cli::output::{Failure, add_warning, say_data};
+use crate::shared::launch_agent::unattended;
 use crate::slack::asks::{check, deliver, hand, unanswered};
 use crate::slack::listener::links::{self, End, Took};
 use crate::slack::listener::{agent, mark};
@@ -33,9 +34,10 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let tokens = tokens::of(call)?.ok_or_else(settings::not_connected)?;
     if install_it {
         agent::install(call, false)?;
-        let data = json!({"installed": true});
-        let text = "the Slack listener is installed";
-        return Ok(say_data(call.json, &data, text));
+        let mut data = json!({"installed": true});
+        let mut text = "the Slack listener is installed".to_owned();
+        add_warning(&mut data, &mut text, unattended());
+        return Ok(say_data(call.json, &data, &text));
     }
     listen(call, &tokens.app)
 }

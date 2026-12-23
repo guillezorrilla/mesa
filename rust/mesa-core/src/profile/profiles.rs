@@ -275,10 +275,7 @@ fn running(home: &str, name: &str, doing: &str) -> Option<String> {
         ("slack", "Slack listener", "slack serve --uninstall"),
     ]
     .iter()
-    .find(|(agent, ..)| {
-        let plist = format!("{home}/Library/LaunchAgents/com.mesa.{agent}.{name}.plist");
-        Path::new(&plist).exists()
-    })
+    .find(|(agent, ..)| crate::shared::launch_agent::installed(home, agent, name))
     .map(|(_, what, command)| {
         format!(
             "cannot {doing} profile {name}: its {what} is installed; run mesa --profile {name} {command} first"

@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, say_data};
+use crate::cli::output::{Failure, add_warning, say_data};
 use crate::shared::formats::schema::*;
 use crate::shared::launch_agent::{Agent, Threw};
 
@@ -528,7 +528,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 "Scheduler uninstalled."
             };
-            say_data(json, &data, text)
+            let (mut data, mut text) = (data, text.to_owned());
+            if install {
+                add_warning(
+                    &mut data,
+                    &mut text,
+                    crate::shared::launch_agent::unattended(),
+                );
+            }
+            say_data(json, &data, &text)
         }
     })
 }

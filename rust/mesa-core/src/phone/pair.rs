@@ -10,6 +10,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, say_data};
 use crate::profile::managed::rules;
 use crate::shared::launch_agent::Agent;
+use crate::shared::system::System;
 
 /// `PairingError`, or another error a route's caller rethrows as it is.
 pub(crate) enum Broke {
@@ -338,7 +339,11 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
     if let Err(message) = crate::shared::keychain::set(&service(&profile), "pairing", &kept)? {
         return Some(fail(json, "internal", &message));
     }
-    let computer = crate::shared::process::run("/usr/sbin/scutil", &["--get", "ComputerName"], 3)
+    let (program, args) = match crate::shared::system::here() {
+        System::Mac => ("/usr/sbin/scutil", &["--get", "ComputerName"][..]),
+        System::Linux => ("/usr/bin/uname", &["-n"][..]),
+    };
+    let computer = crate::shared::process::run(program, args, 3)
         .filter(|ran| ran.ok)
         .map(|ran| ran.stdout.trim().to_owned())
         .filter(|name| !name.is_empty());
@@ -357,6 +362,8 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
         ..Default::default()
     };
     let recorded = crate::receipts::write::record(call_, action)?;
+    let unattended = crate::shared::launch_agent::unattended();
+    let recorded = crate::receipts::write::also(recorded, unattended);
     let mut data = Map::new();
     if let Some(id) = id {
         data.insert("pairingId".into(), id);

@@ -522,6 +522,18 @@ pub fn nested_agent_vars() -> Vec<String> {
         .collect()
 }
 
+/// Whether `words` started the server in a unit of its own, where the system has one to give and no
+/// server runs: the sessions then outlive the service or the sign-in that opened the first.
+fn started_apart(socket: &str, words: &[&str]) -> bool {
+    if !crate::shared::system::linux()
+        || matches!(call(socket, &["list-sessions"]), Called::Ran(ran) if ran.ok)
+    {
+        return false;
+    }
+    let args = [&["-u", "-L", socket, "-f", "/dev/null"][..], words].concat();
+    crate::shared::launch_agent::run_apart("tmux", &args).is_some()
+}
+
 /// `ensureServer`: starts the profile's server, or updates it, with Mesa's options and hook.
 fn ensure_server(socket: &str, me: &[String], profile: &str) -> Result<(), (&'static str, String)> {
     let mut args: Vec<String> = vec!["start-server".into()];
@@ -537,6 +549,9 @@ fn ensure_server(socket: &str, me: &[String], profile: &str) -> Result<(), (&'st
         pane_died_hook(me, profile),
     ]);
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if started_apart(socket, &words) {
+        return Ok(());
+    }
     match call(socket, &words) {
         Called::Unavailable(m) => Err(("tmux_unavailable", m.to_owned())),
         Called::Ran(ran) if ran.ok => Ok(()),

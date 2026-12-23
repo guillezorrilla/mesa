@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::config_set;
-use crate::receipts::write::{Action, record_or_warn, recorded};
+use crate::receipts::write::{Action, also, record_or_warn, recorded};
 use crate::shared::state;
 use crate::shared::text::untrusted::short;
 use crate::slack::listener::{agent, mark};
@@ -118,6 +118,7 @@ pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
         row["listenerError"] = json!(why);
     }
     text.push_str(&format!("\n{DELAYED_EVENTS}"));
+    let kept = also(kept, crate::shared::launch_agent::unattended());
     Ok(recorded(call.json, row, &text, kept))
 }
 

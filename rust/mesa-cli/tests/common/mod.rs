@@ -31,6 +31,8 @@ pub mod share;
 #[allow(dead_code)]
 pub mod slack;
 #[allow(dead_code)]
+pub mod systemd;
+#[allow(dead_code)]
 pub mod touch;
 
 use std::collections::BTreeMap;
@@ -97,11 +99,12 @@ const SCRIPTED: [(&str, &str); 3] = [
     ),
 ];
 // Absolute paths the binary runs through MESA_TEST_BIN that only read, so they run for real.
-const READERS: [&str; 7] = [
+const READERS: [&str; 8] = [
     "/bin/sh",
     "/bin/zsh",
     "/usr/bin/env",
     "/usr/bin/id",
+    "/usr/bin/uname",
     "/usr/sbin/ioreg",
     "/usr/sbin/scutil",
     "/usr/libexec/PlistBuddy",
