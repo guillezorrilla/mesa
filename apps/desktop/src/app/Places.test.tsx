@@ -16,6 +16,7 @@ import {
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
+import { HEALTHY } from '@/lib/testing/healthy';
 import { App } from './App';
 import { Places } from './Places';
 
@@ -68,11 +69,18 @@ const sessions = () =>
   );
 
 test('the profile menu switches the window to a machine, and never shows both', async () => {
-  const { byTestId, machines, mac, box, say } = await open();
+  const look = { theme: 'dark', font: 'system', fontSize: 14, density: 'comfortable' };
+  const config = (HEALTHY.config?.([]) as { data: object } | undefined)?.data;
+  const { byTestId, machines, mac, box, say } = await open(
+    {},
+    {},
+    { config: () => envelope({ ...config, appearance: { ...look, colorVision: 'default' } }) },
+  );
   expect(sessions()).toEqual(['aaaaaaaa']);
   await click(choice('tide-box'));
   expect(machines.calls).toEqual(['show tide-box']);
   expect(byTestId('machine-door')[0]?.textContent).toContain('Connecting');
+  expect(document.documentElement.dataset.theme).toBe('dark');
   expect(box.calls).toEqual([]);
   const asked = mac.calls.length;
 

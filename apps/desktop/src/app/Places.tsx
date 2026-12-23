@@ -9,6 +9,7 @@ import type { MachineStatus, NotificationTarget, Platform } from '@/lib/bridge/p
 import { type Bridge, createClient } from '@/lib/client';
 import { machineBridge, notReached } from '@/lib/place/machineBridge';
 import { type Place, PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
+import { useAppearance } from './useAppearance';
 
 /** The bridge and the platform to a machine, or to this Mac with none. */
 export type Hosts = {
@@ -142,7 +143,7 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
   return (
     <PlaceContext value={place}>
       <MesaRoot key={machine ?? ''} {...root}>
-        {machine && !back ? <MachineDoor /> : children}
+        {machine && !back ? <Door /> : children}
         {adding && <AddMachineDialog onClose={() => setAdding(false)} />}
         {asked && <PathDialog asked={asked} onDone={() => setAsked(undefined)} />}
       </MesaRoot>
@@ -155,6 +156,12 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
       )}
     </PlaceContext>
   );
+}
+
+/** Before a machine has answered it has no appearance of its own, so the last one stays. */
+function Door() {
+  useAppearance(undefined);
+  return <MachineDoor />;
 }
 
 /** What the OS does for a machine's screens: what is only of the Mac is left out or asked for. */
