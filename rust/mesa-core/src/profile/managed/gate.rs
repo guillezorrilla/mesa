@@ -88,6 +88,13 @@ pub(super) const SWITCHED: &[(&str, &[&str])] = &[
         &[
             "library join",
             "library start",
+            "library look",
+            "library adopt",
+            "library move",
+            "library access",
+            "library find-people",
+            "library give-access",
+            "library end-access",
             "library skill",
             "library change",
             "library diff",

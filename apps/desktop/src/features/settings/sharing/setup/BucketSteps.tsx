@@ -77,7 +77,12 @@ export function BucketSteps(props: { setup: BucketSetupState; onDone: () => void
         ))}
       {step === 'paste' && guide && <PasteStep setup={setup} guide={guide} />}
       {step === 'done' && guide && connected && (
-        <DoneStep connected={connected} guide={guide} onDone={props.onDone} />
+        <DoneStep
+          connected={connected}
+          guide={guide}
+          company={setup.company}
+          onDone={props.onDone}
+        />
       )}
     </section>
   );

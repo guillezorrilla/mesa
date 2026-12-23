@@ -18,6 +18,7 @@ export type WorkspaceView =
         | 'backup'
         | 'automations'
         | 'onboarding'
+        | 'company'
         | 'map'
         | 'office'
         | 'usage'

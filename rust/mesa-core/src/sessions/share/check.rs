@@ -12,6 +12,7 @@ use super::setup::Provider;
 use super::sigv4::Keys;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::profile::managed::Managed;
 use crate::shared::http::Binary;
 
 const TIDES: &[u8] = b"A test of Mesa's share store. It is safe to delete.";
@@ -110,6 +111,24 @@ fn private(bucket: &Bucket, keys: &Keys, id: &str, root: &std::path::Path) -> Re
         can.join(" and ")
     );
     Err(bad("public", message))
+}
+
+/// The bucket `managed` names tried with the key this Mac has for it: why it cannot be the company's, or
+/// nothing. That a browser cannot read it is no fault there, as a company's shares open in Mesa alone.
+pub(crate) fn trial(call: &Call, managed: &Managed) -> Result<(), Failure> {
+    let bucket = managed.profile("sharing.bucket").and_then(Bucket::of);
+    let bucket = bucket.ok_or_else(|| Failure::usage("no bucket is named"))?;
+    let keys = super::bucket_keys::of(call, &bucket)?.ok_or_else(|| {
+        let why = format!(
+            "This Mac has no key for {}. Set your storage up again.",
+            bucket.shown()
+        );
+        bad("no_key", why)
+    })?;
+    let root = crate::profile::context::path_of(call, "root");
+    let checks = checks(&bucket, &keys, std::path::Path::new(&root))?;
+    let mut wrong = checks.into_iter().filter(|(check, _)| *check != "cors");
+    wrong.find_map(|(_, done)| done.err()).map_or(Ok(()), Err)
 }
 
 pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {

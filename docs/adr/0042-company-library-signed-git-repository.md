@@ -74,6 +74,28 @@ The default way works at Bitbucket Cloud too, through `twg` (`library/host_bitbu
 
 **Not proven:** all of it ran against a fake `twg` made from Atlassian's documents, and not against Bitbucket. So these are open too: whether the author's own approval counts there, whether an administrator gets round the rules, whether twg lists the newest merged ones first, and whether every answer has the form the documents give it. One that does not read names nobody and claims no rule.
 
+### A repository that has Skills already (2026-12-22)
+
+- `mesa library look` reads its main branch in a copy of its own and changes nothing (`library/found.rs`). It runs the content rules every Mac runs, so what it calls ready is what a Mac takes.
+- **Where it is** (`library/adopt.rs`): a pull request adds `library.yaml`, and the merge commit of the company's own team is what makes it a library. Mesa never writes to the branch itself. Only a private repository whose branch is `main`, with its Skills in `skills/` and never a file `people`, can be one in place.
+- **A Skill that may not be shared is named under `leaves-out` in `library.yaml`**, and each Mac then passes over that folder. So the team's own use of it goes on, and its fault does not refuse the whole version. Nothing in such a folder is linked, shown or run.
+- **By a copy** (`start --from`): the ready Skills go to a new private repository, without the old history. `.claude/skills` can only be copied, as a second place to read Skills from would be a second rule for what a Mac takes.
+- Whoever gets the library can read the whole repository, so the guide names the copy for one that holds other code.
+
+### Moving to another host (2026-12-22)
+
+- The main branch is copied with its history to a new private repository (`library/relocate.rs`). The commit ids stay, the first version's too, so it is the same library. The old one is left as it is.
+- **An invitation may name another address only for the library the Mac is in**: the same first version, and a main branch that holds the version this Mac has (`library/join.rs`). A repository without that version is refused, and so is a signed library.
+- That proves the same history, and not who made the copy: whoever can read a library can copy it and add to it. So Mesa shows the old and the new address, says that it cannot check who sent it, and changes over only after the person agreed (`--new-place`). An invitation without that yes changes nothing.
+- With a managed config the new file is the yes, as before.
+- A Mac follows one address only. The old repository can be deleted once every Mac changed over; Mesa does not delete it.
+
+### Who gets in at GitHub (2026-12-22)
+
+- `mesa library access`, `find-people`, `give-access` and `end-access` read and set the host's own rights (`library/access.rs`); Mesa keeps no list of its own. In a signed library the rights follow the roles, so these are refused.
+- An invitation by email joins someone to the organization, which can use a paid seat. Mesa says so and sends only after `--yes`. Such a person gets the organization's base permission and no right of their own to the library, so where that permission is none Mesa refuses, and says to add them by name once they are in.
+- Bitbucket has no such call in `twg`, so the guide opens its page.
+
 ### Skills, bots and notes: two people, two locks, with signed approvals
 
 - **The host** lets nothing into the main branch that a second person did not approve, administrators included, and a library is not started where it cannot.

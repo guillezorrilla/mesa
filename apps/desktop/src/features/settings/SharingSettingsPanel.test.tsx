@@ -160,7 +160,8 @@ const SETUP = {
 const LINE = 'mesa-bucket:aws:tide-pool:lantern-secret:end';
 const wait = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
 const next = (byTestId: (id: string) => HTMLElement[]) => click(byTestId('bucket-next')[0]);
-const pick = (id: string) => click(document.getElementById(id) ?? undefined);
+const pick = (id: string) =>
+  click(document.querySelector<HTMLElement>(`[data-testid="choice-${id}"]`) ?? undefined);
 
 test('a new bucket is one command and one paste, whose secret goes on stdin alone', async () => {
   const { byTestId, calls, stdin, shareCalls } = await render();
@@ -210,7 +211,7 @@ test('a new bucket is one command and one paste, whose secret goes on stdin alon
 test('a provider without a terminal is one page at a time, and a wrong key leads back to its page', async () => {
   const { byTestId } = await render();
   await click(radio('store-own'));
-  await pick('bucket-r2');
+  await pick('r2');
   await next(byTestId);
   await next(byTestId);
   await next(byTestId);
@@ -235,7 +236,7 @@ test('a refused option opens More options and says why, and another store has th
   expect(byTestId('bucket-steps')[0]?.textContent).toContain('Try tide-2');
   expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
   await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
-  await pick('bucket-have');
+  await pick('have');
   await next(byTestId);
   expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
   await fill('bucket-name', 'bad');
@@ -245,7 +246,7 @@ test('a refused option opens More options and says why, and another store has th
   expect(byTestId('bucket-steps')[0]?.textContent).toContain('A number of days from 8 to 365');
   await click(document.querySelector<HTMLElement>('[aria-label="Back to Sharing"]') ?? undefined);
   await click(radio('store-own'));
-  await pick('bucket-other');
+  await pick('other');
   await next(byTestId);
   await fill('bucket-name', 'tides');
   await fill('bucket-endpoint', BUCKET.endpoint);

@@ -118,6 +118,14 @@ impl Place {
         }
     }
 
+    /// Whether nobody without an invitation can read it.
+    pub fn is_private(&self) -> Result<bool, Refusal> {
+        if self.host == Host::Bitbucket {
+            return self.is_private_at_bitbucket();
+        }
+        Ok(self.asked(&[&self.path("")], None)?["private"] == true)
+    }
+
     /// The host asked to ask for an approval; whether it does then, and what it said when it did not.
     pub fn ask_approval(&self) -> (bool, String) {
         // A person sets it there: twg cannot.

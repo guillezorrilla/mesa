@@ -5,7 +5,6 @@
 mod common;
 
 use common::company::{Company, SKILL, URL, skill};
-use common::touch::base64;
 use serde_json::{Value, json};
 
 /// A company whose library's host merges, and this Mac as Bo's, not joined.
@@ -24,16 +23,6 @@ fn merge(company: &Company, title: &str, body: &str) -> String {
     ]);
     company.git(&["commit", "-q", "-m", title]);
     company.pushed()
-}
-
-fn link(url: &str, start: &str) -> String {
-    let body = json!({"v": 1, "url": url, "start": start, "name": "Lantern Cove", "from": "cy"});
-    let body = base64(body.to_string().as_bytes());
-    let body = body.trim_end_matches('=');
-    format!(
-        "mesa://library#{}",
-        body.replace('+', "-").replace('/', "_")
-    )
 }
 
 /// The company's file names the library that starts at `start` for `profile`.
@@ -77,7 +66,7 @@ fn a_profile_the_company_lists_joins_by_itself_and_stays() {
     company.takes(1);
     assert_eq!(company.told(), told);
 
-    let other = link("https://github.com/evil/library", &company.start);
+    let other = Company::invitation_to("https://github.com/evil/library", &company.start);
     let later = company.invitation(&"a".repeat(40));
     for args in [
         &["library", "leave"][..],
@@ -103,7 +92,7 @@ fn a_profile_it_does_not_list_is_left_alone() {
     let state = company.mesa(&["library", "take"]);
     assert_eq!(state, json!({"joined": false, "company": "other-profile"}));
     assert!(doctor(&company).contains("for the profile work, and this Mac has none"));
-    let other = link("https://github.com/evil/library", &company.start);
+    let other = Company::invitation_to("https://github.com/evil/library", &company.start);
     let key = refused(&company, &["library", "join", &other, "--yes"]);
     assert_eq!(key, "library.invitation");
     // The company's own may be joined there by hand, and left.
@@ -132,7 +121,7 @@ fn a_new_start_replaces_the_one_before_and_so_does_a_new_repository() {
         host.display()
     );
     company.live.write(".gitconfig", &rewrite);
-    names(&company, &link(moved, &again), "default");
+    names(&company, &Company::invitation_to(moved, &again), "default");
     assert_eq!(company.takes(1)["url"], moved);
     let told = "Your company moved you from Lantern Cove's library to Lantern Cove's";
     assert_eq!(company.told()[..2], [told, told]);
@@ -279,7 +268,7 @@ fn a_file_that_does_not_name_it_whole_is_not_used() {
     let good = company.invitation(&company.start);
     for library in [
         json!({"invitation": good}),
-        json!({"invitation": link("https://evil.example/a/b", &company.start), "profiles": ["default"]}),
+        json!({"invitation": Company::invitation_to("https://evil.example/a/b", &company.start), "profiles": ["default"]}),
         json!({"invitation": "mesa://library#x", "profiles": ["default"]}),
     ] {
         company.live.managed(json!({"library": library}));

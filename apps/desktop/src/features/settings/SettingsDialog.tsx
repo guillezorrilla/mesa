@@ -29,7 +29,13 @@ import { SettingsContext } from './useSettings';
 import { WorktreeSettingsPanel } from './WorktreeSettingsPanel';
 
 /** Screens the settings window hands off to; it closes first. */
-export type SettingsDestination = 'doctor' | 'prompts' | 'shortcuts' | 'backup' | 'usage';
+export type SettingsDestination =
+  | 'doctor'
+  | 'prompts'
+  | 'shortcuts'
+  | 'backup'
+  | 'usage'
+  | 'company';
 
 /** The Settings window: the profile, a searchable category tree, and each category's rows. */
 export function SettingsDialog(props: {
@@ -110,7 +116,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
           }}
         />
       ),
-      organization: <OrganizationPanel />,
+      organization: <OrganizationPanel onGuide={() => go('company')} />,
       sessions: <SessionSettingsPanel onSavedPrompts={() => go('prompts')} />,
       terminal: <TerminalEditorSettingsPanel onShortcuts={() => go('shortcuts')} />,
       git: <WorktreeSettingsPanel />,
@@ -131,16 +137,16 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
     })[id];
   const known = companyOf(config.data);
   const company = known && { ...known, show: () => show('organization') };
-  const categories = CATEGORIES.filter(({ id }) => company || id !== 'organization').map(
-    (entry) => ({
-      ...entry,
-      // The company's own store has no section of its own.
-      sections:
-        entry.id === 'sharing' && (known?.sets('sharing.store') || known?.sets('sharing.bucket'))
-          ? entry.sections.filter(([id]) => id !== 'store')
-          : entry.sections,
-    }),
-  );
+  const missing = [
+    // Without a company there is only the guide for setting one up.
+    ...(company ? [] : ['company', 'set']),
+    // The company's own store has no section of its own.
+    ...(known?.sets('sharing.store') || known?.sets('sharing.bucket') ? ['store'] : []),
+  ];
+  const categories = CATEGORIES.map((entry) => ({
+    ...entry,
+    sections: entry.sections.filter(([id]) => !missing.includes(id)),
+  }));
   const current = categories.find((entry) => entry.id === category) ?? categories[0];
   return (
     <>

@@ -17,6 +17,7 @@ mod words;
 pub use lock::{LOCKED, allows, may_work, tell};
 pub use renew::{before_work, keep};
 
+use crate::cli::output::Failure;
 use crate::profile::managed::Managed;
 
 /// The verified person a new record is stamped with: the issuer and their id there, never an email
@@ -32,6 +33,25 @@ pub fn person(managed: &Managed) -> Option<String> {
 pub fn address(managed: &Managed) -> Option<String> {
     let issuer = provider::of(managed)?.issuer;
     Some(issuer.trim_end_matches("/{tenantid}/v2.0").to_owned())
+}
+
+/// A sign-in as `managed` asks for it, tried by whoever sets it up: who it was, and the company as the
+/// provider names it. Nothing of it is kept or
+/// noted, and the sign-in this Mac has stays as it is.
+pub(crate) fn trial(
+    managed: &Managed,
+    show: impl Fn(&str) -> Result<(), Failure>,
+) -> Result<(Option<String>, String), Failure> {
+    let none = || Failure::usage("no sign-in is set up");
+    let provider = provider::of(managed).ok_or_else(none)?;
+    let person = connect::tried(managed, &provider, show)?.person;
+    Ok((person.email.or(person.name), person.company))
+}
+
+/// Whether `managed` names a provider nobody signed in at for real, and its name.
+pub(crate) fn untested(managed: &Managed) -> Option<&'static str> {
+    let provider = provider::of(managed)?;
+    (!provider.tested()).then(|| provider.name())
 }
 
 /// What an administrator should know of the sign-in the managed config asks for.

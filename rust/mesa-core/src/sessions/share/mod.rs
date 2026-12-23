@@ -4,7 +4,7 @@ mod audience;
 pub(crate) mod bucket;
 pub(crate) mod bucket_keys;
 mod bundle;
-mod check;
+pub(crate) mod check;
 pub(crate) mod clean;
 pub mod command;
 pub(crate) mod company;

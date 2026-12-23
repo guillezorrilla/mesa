@@ -70,6 +70,7 @@ test('the window lists the setting categories and saves the default coding agent
     ),
   ).toEqual([
     'General',
+    'Organization',
     'Sessions',
     'Terminal & Editor',
     'Git & Worktrees',

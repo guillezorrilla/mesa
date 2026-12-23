@@ -3140,14 +3140,124 @@ Check collected audit log files by each line's number and hash: names the first 
 
 Example: `mesa audit verify ~/audit --json`
 
+## company
+
+### `mesa company [--team <string>]`
+
+Show the setup of Mesa for a company: its parts, what is filled in, and what comes next; for whoever looks after Mesa there
+
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company --json`
+
+### `mesa company parts [parts...] [--name <string>] [--team <string>]`
+
+Pick what to set up for the company: rules, sharing, sign-in, record, library; with none named, list them
+
+- `--name <string>`: The company's name, as its people read it
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company parts rules library --name "Lantern Cove"`
+
+### `mesa company set <part> [--team <string>]`
+
+Fill in one part: its answers as JSON on stdin, by their managed key; "ask": true makes agents ask before they act
+
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company set sign-in`
+
+### `mesa company check <part> [--team <string>] [--no-open]`
+
+Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record or the library; nothing here changes
+
+- `--team <string>`: The setup of this team, not everyone's
+- `--no-open`: Print the link of a sign-in and open no browser
+
+Example: `mesa company check library`
+
+### `mesa company preview [--team <string>]`
+
+Show what the company's people will see on their Mac; no rule of it is in force
+
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company preview`
+
+### `mesa company file [--to <string>] [--for <string>] [--team <string>]`
+
+Save the configuration profile that device management takes, read back and checked, readable by you alone
+
+- `--to <string>`: Where to save it (default Downloads)
+- `--for <string>`: The product it is for, so that a record names the person: jamf, intune, iru, fleet, jumpcloud, other or unknown
+- `--team <string>`: The setup of this team, not everyone's
+
+Example: `mesa company file --for jamf`
+
+### `mesa company later <part> [--team <string>]`
+
+Answer "not now" for one part, which leaves it out; what was filled in is kept
+
+- `--team <string>`: The setup of this team
+
+Example: `mesa company later record`
+
+### `mesa company checked [--team <string>]`
+
+Say that you looked over what your people will read; a later change has to be looked over again
+
+- `--team <string>`: The setup of this team
+
+Example: `mesa company checked`
+
+### `mesa company message <to> [--for <string>] [--team <string>]`
+
+Print the message to send: to whoever looks after your Macs, with the file, or to your people, with the link
+
+- `--for <string>`: The product whose steps it has, as for mesa company file
+- `--team <string>`: The setup of this team
+
+Example: `mesa company message macs`
+
+### `mesa company sent <to> [--team <string>]`
+
+Mark the message to macs or people as sent; Mesa sends nothing itself
+
+- `--team <string>`: The setup of this team
+
+Example: `mesa company sent people`
+
+### `mesa company team <team> [--remove]`
+
+Make a setup of its own for a team, which starts as everyone's and opens the same shares
+
+- `--remove`: Remove the team's setup
+
+Example: `mesa company team design`
+
+### `mesa company key`
+
+Put the key of the company's shares back in the Keychain, piped in, when this Mac no longer has it
+
+Example: `mesa company key`
+
+### `mesa company welcome [--continue]`
+
+Show what your company set on this Mac, what it can see and what it cannot
+
+- `--continue`: You read it: make the work profile and turn on the scheduler, where the company collects a record
+
+Example: `mesa company welcome`
+
 ## library
 
-### `mesa library join <invitation> [--yes] [--new-owner <string>]`
+### `mesa library join <invitation> [--yes] [--new-owner <string>] [--new-place <string>]`
 
 Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile
 
 - `--yes`: Join; without it, only say what joining means
 - `--new-owner <string>`: The new owner's name, to agree to an invitation that replaces the owner of the library you are in
+- `--new-place <string>`: The new place as the invitation shows it, to agree that the library you are in moved there
 
 Example: `mesa library join 'mesa://library#eyJ2Ijox...' --yes`
 
@@ -3321,7 +3431,7 @@ With signed approvals, take a Skill back to an earlier version alone, with one t
 
 Example: `mesa library take-back tide-check --to 3`
 
-### `mesa library start <company> --name <string> [--repository <string>] [--host <string>] [--signed]`
+### `mesa library start <company> --name <string> [--repository <string>] [--host <string>] [--signed] [--look] [--from <string>]`
 
 Start a company library: a private repository on GitHub or Bitbucket, where each change is a pull request and what is merged reaches every Mac; Mesa says so when no approval is required there, and asks GitHub to require one
 
@@ -3329,8 +3439,61 @@ Start a company library: a private repository on GitHub or Bitbucket, where each
 - `--repository <string>`: The repository's name (default mesa-library)
 - `--host <string>`: github (default) or bitbucket, through twg
 - `--signed`: Two people sign each change with a touch, and each Mac checks who; refused where GitHub cannot enforce a second person
+- `--look`: Say which account makes which repository, and make nothing
+- `--from <string>`: Copy the skills that are ready to share from this repository, which stays as it is
 
 Example: `mesa library start lantern-cove --name "Lantern Cove"`
+
+### `mesa library look <repository>`
+
+Look which skills a repository of your company holds, which are ready to share and which need a change first; nothing is changed there
+
+Example: `mesa library look github.com/lantern-cove/agent-skills --json`
+
+### `mesa library adopt <repository> [--name <string>] [--merged]`
+
+Make a repository that has skills already your company's library where it is: opens a pull request that adds library.yaml, and with --merged uses it once your team merged that
+
+- `--name <string>`: The company's name, as people will read it
+- `--merged`: The pull request is merged: use the library
+
+Example: `mesa library adopt github.com/lantern-cove/agent-skills --name "Lantern Cove"`
+
+### `mesa library move <company> [--repository <string>] [--look]`
+
+Copy your library from GitHub to Bitbucket or back, with its history, to a new private repository; the old one stays as it is
+
+- `--repository <string>`: The new repository's name (default the same)
+- `--look`: Say which account makes which repository, and copy nothing
+
+Example: `mesa library move lantern-cove`
+
+### `mesa library access`
+
+Show who was given your library's repository, and what each may do
+
+Example: `mesa library access --json`
+
+### `mesa library find-people <text>`
+
+Find people and teams of your organization on GitHub by name
+
+Example: `mesa library find-people maya --json`
+
+### `mesa library give-access <who> [--can <string>] [--yes]`
+
+Let a person or a team of your organization use your library, or have GitHub invite someone by work email
+
+- `--can <string>`: use (default) or change, which lets them suggest changes too
+- `--yes`: Send the invitation by email, which can use a paid seat; without it, only say what it means
+
+Example: `mesa library give-access team:design --can change`
+
+### `mesa library end-access <who>`
+
+Take a person, a team or an invitation off your library's repository
+
+Example: `mesa library end-access team:design`
 
 ### `mesa library people`
 

@@ -78,6 +78,56 @@ impl Place {
         Ok(name)
     }
 
+    /// Whether it was tried against the real service.
+    pub fn tested(&self) -> bool {
+        matches!(self, Place::Folder(_))
+    }
+
+    /// The name of the token or key each Mac needs for it, and whether this one has it.
+    pub fn key(&self) -> Result<Option<(String, bool)>, Failure> {
+        let name = match self {
+            Place::Folder(_) => return Ok(None),
+            Place::Https { token_key, .. } => token_key.clone(),
+            Place::Bucket(value) => bucket_key(value),
+        };
+        let there = asked(get(SERVICE, &name))?.is_some_and(|text| !text.trim().is_empty());
+        Ok(Some((name, there)))
+    }
+
+    /// Puts `line`, the only one of `log`, there, for whoever sets the place up: `token` asks for what it
+    /// needs, which is not kept. In a folder nothing stays.
+    pub fn tried(
+        &self,
+        (log, line): (&str, &str),
+        token: impl Fn() -> Result<String, Failure>,
+        kept: &Path,
+    ) -> Result<(), Failure> {
+        let sent = match self {
+            Place::Folder(to) => {
+                if !to.is_dir() {
+                    let why = format!("The folder {} is not there.", to.display());
+                    return Err(Failure::usage(why));
+                }
+                let file = to.join(format!("mesa-test-{log}"));
+                let made = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&file);
+                made.and_then(|_| std::fs::remove_file(&file))
+                    .map_err(|e| missed("not_written", format!("{}: {e}", to.display())))
+            }
+            Place::Https { form, url, .. } => {
+                let token = token()?;
+                deliver::post((*form, url, &token), line, (log, log), kept)
+            }
+            Place::Bucket(value) => {
+                let key = own::given_key()?;
+                put((value, key), (log, 1), line, kept)
+            }
+        };
+        sent.map_err(|missed| Failure::usage(missed.why).with(json!({"reason": missed.code})))
+    }
+
     /// `batch` there; `kept` is the log's folder on this Mac.
     pub fn deliver(&self, chain: &Chain, batch: &mut Batch, kept: &Path) -> Result<(), Missed> {
         match self {
@@ -104,20 +154,30 @@ impl Place {
                 let key = secret(&bucket_key(value))?;
                 let key = key.split_once(':').unwrap_or((&key, ""));
                 let key = (key.0.to_owned(), key.1.to_owned());
-                // The same lines again get the same name, so a batch sent twice is there once.
-                let name = format!("{}/{:010}.jsonl", log_name(&batch.log), batch.first);
                 chain.keep(batch)?;
-                let file = kept.join("body");
-                crate::shared::state::written(&file, batch.text.as_bytes(), 0o600)?;
-                let sent = bucket::put(value, key, &name, &file);
-                let _ = std::fs::remove_file(&file);
-                sent.map_err(|failure| {
-                    let reason = failure.details.as_ref().and_then(|d| d["reason"].as_str());
-                    missed(reason.unwrap_or("store_failed"), failure.message.clone())
-                })
+                put((value, key), (&batch.log, batch.first), &batch.text, kept)
             }
         }
     }
+}
+
+/// Puts `text`, lines of `log` from number `first`, in `bucket`. The same lines again get the same name, so
+/// a batch sent twice is there once.
+fn put(
+    (bucket, key): (&Value, (String, String)),
+    (log, first): (&str, u64),
+    text: &str,
+    kept: &Path,
+) -> Result<(), Missed> {
+    let name = format!("{}/{first:010}.jsonl", log_name(log));
+    let file = kept.join("body");
+    crate::shared::state::written(&file, text.as_bytes(), 0o600)?;
+    let sent = bucket::put(bucket, key, &name, &file);
+    let _ = std::fs::remove_file(&file);
+    sent.map_err(|failure| {
+        let reason = failure.details.as_ref().and_then(|d| d["reason"].as_str());
+        missed(reason.unwrap_or("store_failed"), failure.message.clone())
+    })
 }
 
 fn secret(name: &str) -> Result<String, Missed> {

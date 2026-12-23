@@ -58,6 +58,12 @@ pub(crate) fn collects(call: &Call) -> Result<Option<String>, Failure> {
     Ok(ours.and_then(|sink| sink.seen()["to"].as_str().map(str::to_owned)))
 }
 
+/// The profiles whose records the company collects; none when it collects no record.
+pub(crate) fn profiles(managed: &Managed) -> Option<Vec<String>> {
+    place::of(managed)?;
+    names(managed.only("audit.profiles"))
+}
+
 /// Where the company's records go, for `mesa doctor`.
 pub fn address(managed: &Managed) -> Option<String> {
     place::of(managed)?.seen()["to"].as_str().map(str::to_owned)
@@ -223,6 +229,40 @@ fn settle(call: &Call, chain: &mut Chain, sent: Result<bool, Missed>) {
             }
         }
     }
+}
+
+/// Whether `managed` sends its records to a kind of place nobody tried for real.
+pub(crate) fn untested(managed: &Managed) -> bool {
+    place::of(managed).is_some_and(|place| !place.tested())
+}
+
+/// Whether the company's place needs a token or key that this Mac does not have.
+pub(crate) fn wants_key(managed: &Managed) -> Result<bool, Failure> {
+    let key = place::of(managed).map(|place| place.key()).transpose()?;
+    Ok(key.flatten().is_some_and(|(_, there)| !there))
+}
+
+/// What a person is asked for there: `one` token, or the `pair` of a bucket.
+pub(crate) fn key_kind(managed: &Managed) -> Option<&'static str> {
+    match place::of(managed)? {
+        Place::Folder(_) => None,
+        Place::Https { .. } => Some("one"),
+        Place::Bucket(_) => Some("pair"),
+    }
+}
+
+/// Tries the place `managed` names with one line, the first of a log of its own.
+pub(crate) fn trial(call: &Call, managed: &Managed) -> Result<(), Failure> {
+    let none = || Failure::internal("no test line could be made");
+    let place = place::of(managed).ok_or_else(none)?;
+    let config = crate::profile::config::opened(call)?;
+    let event = event::own("log.test", None, json!({}));
+    let entry = event.as_ref().and_then(event::entry).ok_or_else(none)?;
+    let log = crate::shared::state::uuid().ok_or_else(none)?;
+    let line = Writer::new(call, &config).line(&entry, &log, 1, "") + "\n";
+    let dir = dir(call);
+    event::private_folder(&dir).ok_or_else(none)?;
+    place.tried((&log, &line), crate::audit::command::given, &dir)
 }
 
 /// Asks the person for the token or key the sink needs and keeps it; its name in the Keychain.

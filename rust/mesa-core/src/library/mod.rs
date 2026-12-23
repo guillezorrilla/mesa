@@ -1,6 +1,8 @@
 //! The Company library: the Skills a company shares in a private git repository it owns, received by a
 //! joined profile and used only when a version passes every check (docs/spikes/org-repo.md).
 
+pub(crate) mod access;
+pub(crate) mod adopt;
 pub(crate) mod approve;
 pub(crate) mod audit;
 pub(crate) mod bots;
@@ -13,8 +15,10 @@ pub(crate) mod desk;
 pub(crate) mod draft;
 pub(crate) mod draft_command;
 pub(crate) mod folder;
+pub(crate) mod found;
 pub(crate) mod history;
 pub(crate) mod host;
+pub(crate) mod host_access;
 pub(crate) mod host_bitbucket;
 pub(crate) mod host_merges;
 pub(crate) mod host_people;
@@ -35,6 +39,7 @@ pub(crate) mod place;
 pub(crate) mod proposal;
 pub(crate) mod proposal_news;
 pub(crate) mod propose;
+pub(crate) mod relocate;
 pub(crate) mod repo;
 pub(crate) mod repo_host;
 pub(crate) mod repo_write;

@@ -40,6 +40,8 @@ export function ActionDialog(props: {
   };
   onSubmit: (form: HTMLFormElement) => void;
   onCancel: () => void;
+  /** What its Cancel is called. */
+  cancel?: string;
   /** Nothing is left to do or undo, so its one button closes it. */
   finished?: boolean;
   returnFocus?: HTMLElement | null;
@@ -102,7 +104,7 @@ export function ActionDialog(props: {
             )}
             {!props.finished && (
               <Button type="button" variant="outline" onClick={props.onCancel}>
-                Cancel
+                {props.cancel ?? 'Cancel'}
               </Button>
             )}
             <Button

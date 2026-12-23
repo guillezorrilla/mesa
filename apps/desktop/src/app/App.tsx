@@ -7,6 +7,7 @@ import { BotsTourDialog } from '@/features/bots/tour/BotsTourDialog';
 import { TourReturn } from '@/features/bots/tour/TourReturn';
 import { BotsTourContext, useBotsTour } from '@/features/bots/tour/useBotsTour';
 import { BotsContext, useBots } from '@/features/bots/useBots';
+import { CompanyWelcome } from '@/features/company/CompanyWelcome';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
 import { JoinLibraryDialog } from '@/features/library/JoinLibraryDialog';
 import { useLibraryTaking } from '@/features/library/useLibraryTaking';
@@ -112,7 +113,9 @@ function AppShell() {
   const config = useCommand('config.get');
   useEvery(config.refresh, CONFIG_EVERY_MS);
   const company = companyOf(config.data);
-  const signIn = useSignIn(!!company?.sets('signIn.provider'), sessions);
+  // With no profile yet nothing else says whether a company manages this Mac.
+  const needsProfileSetup = config.error?.code === 'not_found';
+  const signIn = useSignIn(needsProfileSetup || !!company?.sets('signIn.provider'), sessions);
   const prompts = useCommand('prompts.list');
   const projects = useCommand('projects.list');
   useNewProjects(projects.data, sessions, projects.refresh);
@@ -130,7 +133,6 @@ function AppShell() {
     view.kind === 'project' ? view.name : undefined,
     config.data?.projects?.sort,
   );
-  const needsProfileSetup = config.error?.code === 'not_found';
   const { ready, onboarding, onSessionsLoaded } = useInitialView({
     config: config.data,
     needsProfileSetup,
@@ -444,7 +446,13 @@ function AppShell() {
                 offerPhoneBeta={settled && !tour.busy}
                 openSettings={workspace.openSettings}
               />
-              <BotsTourDialog />
+              {ready && (company || needsProfileSetup) ? (
+                <CompanyWelcome onChanged={profileInitialised}>
+                  <BotsTourDialog />
+                </CompanyWelcome>
+              ) : (
+                <BotsTourDialog />
+              )}
               <TourReturn />
               <BotDialogs projects={projects.data} project={project?.name} />
               {cloneLink && (

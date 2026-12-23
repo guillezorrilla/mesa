@@ -8,16 +8,6 @@ use common::company::{CY, Company, SKILL, skill};
 use serde_json::{Value, json};
 
 const REPO: &str = "lantern-cove/mesa-library";
-/// Each call is a line in `log`; its answer is the file of its first words, and one without is refused.
-const TWG: &str = r#"#!/bin/sh
-D='[dir]'
-echo "$*" >> "$D/log"
-case "$1 $2" in 'bitbucket repo'|'bitbucket pull-requests') name="$2-$3" ;; *) name=$1 ;; esac
-[ "$3" = branch-restriction ] && name=rules
-[ -f "$D/$name" ] || { echo "$name: not found" >&2; exit 1; }
-cat "$D/$name"
-"#;
-
 struct Bitbucket(Company);
 
 impl Bitbucket {
@@ -30,25 +20,12 @@ impl Bitbucket {
         );
         let config = company.live.read(".gitconfig") + &rewrite;
         company.live.write(".gitconfig", &config);
-        let dir = company.fakes();
-        std::fs::create_dir_all(&dir).unwrap();
-        company
-            .live
-            .tool("twg", &TWG.replace("[dir]", dir.to_str().unwrap()));
-        let bitbucket = Bitbucket(company);
-        bitbucket.says(
-            "whoami",
-            json!({"data": {"accountId": "557058:ada", "name": "Ada <Pebble>"}}),
-        );
-        bitbucket.says("repo-create", json!({}));
-        bitbucket.says("repo-get", json!({"is_private": true}));
-        bitbucket.says("rules", json!([]));
-        bitbucket.says("pull-requests-query", json!([]));
-        bitbucket
+        company.has_twg();
+        Bitbucket(company)
     }
 
     fn says(&self, call: &str, answer: Value) {
-        std::fs::write(self.0.fakes().join(call), answer.to_string()).unwrap();
+        self.0.twg_says(call, answer);
     }
 
     fn start(&self) -> Value {
@@ -65,7 +42,7 @@ impl Bitbucket {
     }
 
     fn log(&self) -> String {
-        std::fs::read_to_string(self.0.fakes().join("log")).unwrap_or_default()
+        self.0.twg_asked()
     }
 }
 

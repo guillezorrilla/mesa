@@ -8,6 +8,7 @@ pub mod agents;
 mod file;
 pub mod gate;
 mod keys;
+pub(crate) mod mobileconfig;
 pub mod overrides;
 pub mod receipt;
 pub mod rules;
@@ -17,6 +18,8 @@ use serde_json::{Map, Value, json};
 use crate::cli::output::Failure;
 
 pub use file::{Source, user_channel};
+#[cfg(test)]
+pub(crate) use keys::known;
 pub(crate) use keys::{WEB, company_key};
 
 /// A Managed config that holds: what it sets over the profile, and the keys only it has. It has no
@@ -150,12 +153,24 @@ pub fn shown(config: &mut Value) -> Result<(), Failure> {
     let Some(managed) = for_reader()? else {
         return Ok(());
     };
-    config["managed"] = json!(managed.names);
-    config["managedOnly"] = managed.seen();
+    managed.told(config);
     Ok(())
 }
 
 impl Managed {
+    /// Its keys beside the values `config` has of it.
+    fn told(&self, config: &mut Value) {
+        config["managed"] = json!(self.names);
+        config["managedOnly"] = self.seen();
+    }
+
+    /// The settings alone, as `shown` says them of a profile's.
+    pub(crate) fn listed(&self) -> Value {
+        let mut config = self.stated(json!({}));
+        self.told(&mut config);
+        config
+    }
+
     /// The keys only the managed file has as they may be shown: of a secret only that it is there.
     fn seen(&self) -> Value {
         let mut only = self.only.clone();
@@ -234,7 +249,7 @@ impl Managed {
 }
 
 /// `value` at `dotted` in `tree`, the maps on the way made.
-fn put(tree: &mut Value, dotted: &str, value: Value) {
+pub(crate) fn put(tree: &mut Value, dotted: &str, value: Value) {
     let mut node = tree;
     for key in dotted.split('.') {
         if !node.is_object() {

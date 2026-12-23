@@ -70,6 +70,24 @@ impl Repo {
         Ok(())
     }
 
+    /// The branch `url` opens with, whatever its name, brought here in the place of the main branch: its
+    /// name.
+    pub fn look_at(&self, url: &str) -> Result<String, String> {
+        let ran = self.reach(&["ls-remote", "--symref", url, "HEAD"]);
+        let ran = ran.ok_or("git took too long")?;
+        said(&ran)?;
+        let branch = ran.stdout.lines().find_map(|line| {
+            let name = line.strip_prefix("ref: refs/heads/")?;
+            name.strip_suffix("\tHEAD")
+        });
+        let branch = branch.ok_or("it has no files yet")?;
+        let spec = format!("+refs/heads/{branch}:{MAIN}");
+        let flags = ["fetch", "-q", "--no-tags", "--no-write-fetch-head"];
+        let ran = self.reach(&[&flags[..], &[url, &spec]].concat());
+        said(&ran.ok_or("git took too long")?)?;
+        Ok(branch.to_owned())
+    }
+
     /// Without what is no mark, as `approved-7/x`, which would keep `approved-7` from arriving.
     fn tidy(&self, kind: &str) {
         let refs = self.text(&["for-each-ref", "--format=%(refname)", MARKS]);

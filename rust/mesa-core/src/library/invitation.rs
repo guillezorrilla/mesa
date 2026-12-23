@@ -3,6 +3,9 @@
 //! It holds no secret and gives no access, and a stranger can make one too.
 
 const LINK: &str = "mesa://library#";
+/// The page on Mesa's site that opens Mesa with the same words. They stand after the `#`, which a browser
+/// sends to nobody.
+pub const PAGE: &str = "https://mesaai.dev/join";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invitation {
@@ -14,6 +17,11 @@ pub struct Invitation {
 }
 
 impl Invitation {
+    /// The same for someone who may not have Mesa yet.
+    pub fn page(&self) -> String {
+        self.link().replacen(LINK, &format!("{PAGE}#"), 1)
+    }
+
     pub fn link(&self) -> String {
         let body = serde_json::json!({"v": 1, "url": self.url, "start": self.start, "name": self.name, "from": self.from});
         let body = crate::shared::base64url::encode(body.to_string().as_bytes());
@@ -22,7 +30,9 @@ impl Invitation {
 
     pub fn read(link: &str) -> Result<Invitation, String> {
         let bad = "this is not an invitation to a company library";
-        let body = link.trim().strip_prefix(LINK).ok_or(bad)?;
+        let link = link.trim();
+        let page = || link.strip_prefix(PAGE)?.strip_prefix('#');
+        let body = link.strip_prefix(LINK).or_else(page).ok_or(bad)?;
         let bytes = crate::shared::base64url::decode(body).ok_or(bad)?;
         let read: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| bad)?;
         if read["v"] != 1 {
@@ -64,6 +74,8 @@ mod tests {
             from: Some("cy".into()),
         };
         assert_eq!(Invitation::read(&invitation.link()), Ok(invitation.clone()));
+        assert!(invitation.page().starts_with("https://mesaai.dev/join#ey"));
+        assert_eq!(Invitation::read(&invitation.page()), Ok(invitation.clone()));
         for bad in [
             Invitation {
                 url: "https://evil.example/a/b".into(),
@@ -81,6 +93,8 @@ mod tests {
             "mesa://library#",
             "mesa://library#!!",
             "https://x.example",
+            "https://mesaai.dev/join",
+            "https://mesaai.dev/joined#eyJ2IjoxfQ",
         ] {
             assert!(Invitation::read(text).is_err());
         }

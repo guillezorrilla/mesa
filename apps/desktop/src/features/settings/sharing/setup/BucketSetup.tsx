@@ -1,20 +1,26 @@
 import type { ShareStore } from '@mesa/core';
 import { ArrowLeft } from 'lucide-react';
+import { useContext, useRef } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { useCommand, useRun } from '@/lib/useCommand';
-import { useSettings } from '../../useSettings';
+import { SettingsContext } from '../../useSettings';
 import { BucketForm } from '../BucketForm';
 import { BucketBar, BucketSteps } from './BucketSteps';
 import { type Start, useBucketSetup } from './useBucketSetup';
 
 /** Your own bucket, set up in the place of the Sharing page until it works or the person leaves. */
 export function BucketSetup(props: { start: Start; onClose: () => void }) {
-  const { reload } = useSettings();
+  const reload = useContext(SettingsContext)?.reload;
   const store = useCommand('share.store');
   const run = useRun();
   const setup = useBucketSetup(props.start);
+  const before = useRef(store.data?.store);
+  before.current ??= store.data?.store;
   const finish = async () => {
-    await Promise.all([store.refreshEverywhere(), reload()]);
+    // A company's storage is only tried here: this person's own shares go where they went.
+    if (props.start.company && before.current === 'mesa')
+      await run('share.store.use', { store: 'mesa' });
+    await Promise.all([store.refreshEverywhere(), reload?.()]);
     props.onClose();
   };
   const { theirs } = props.start;
@@ -23,12 +29,14 @@ export function BucketSetup(props: { start: Start; onClose: () => void }) {
     <div data-setting-row className="space-y-4" data-testid="bucket-setup">
       <div className="flex items-center gap-1">
         <IconButton
-          label="Back to Sharing"
+          label={props.start.company ? 'Back' : 'Back to Sharing'}
           icon={ArrowLeft}
           className="-ml-2"
           onClick={() => (setup.step === 'done' ? void finish() : props.onClose())}
         />
-        <h2 className="text-lg font-medium">{theirs ? 'Your key' : 'Your own bucket'}</h2>
+        <h2 className="text-lg font-medium">
+          {theirs ? 'Your key' : props.start.company ? "Your company's bucket" : 'Your own bucket'}
+        </h2>
       </div>
       {other ? (
         <OtherStore

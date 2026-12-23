@@ -5654,6 +5654,184 @@
       "example": "mesa audit verify ~/audit --json"
     },
     {
+      "name": "company",
+      "summary": "Show the setup of Mesa for a company: its parts, what is filled in, and what comes next; for whoever looks after Mesa there",
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company --json"
+    },
+    {
+      "name": "company parts",
+      "summary": "Pick what to set up for the company: rules, sharing, sign-in, record, library; with none named, list them",
+      "args": [
+        "parts..."
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "The company's name, as its people read it"
+        },
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company parts rules library --name \"Lantern Cove\""
+    },
+    {
+      "name": "company set",
+      "summary": "Fill in one part: its answers as JSON on stdin, by their managed key; \"ask\": true makes agents ask before they act",
+      "args": [
+        "part"
+      ],
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company set sign-in"
+    },
+    {
+      "name": "company check",
+      "summary": "Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record or the library; nothing here changes",
+      "args": [
+        "part"
+      ],
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        },
+        "no-open": {
+          "type": "boolean",
+          "description": "Print the link of a sign-in and open no browser"
+        }
+      },
+      "example": "mesa company check library"
+    },
+    {
+      "name": "company preview",
+      "summary": "Show what the company's people will see on their Mac; no rule of it is in force",
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company preview"
+    },
+    {
+      "name": "company file",
+      "summary": "Save the configuration profile that device management takes, read back and checked, readable by you alone",
+      "flags": {
+        "to": {
+          "type": "string",
+          "description": "Where to save it (default Downloads)"
+        },
+        "for": {
+          "type": "string",
+          "description": "The product it is for, so that a record names the person: jamf, intune, iru, fleet, jumpcloud, other or unknown"
+        },
+        "team": {
+          "type": "string",
+          "description": "The setup of this team, not everyone's"
+        }
+      },
+      "example": "mesa company file --for jamf"
+    },
+    {
+      "name": "company later",
+      "summary": "Answer \"not now\" for one part, which leaves it out; what was filled in is kept",
+      "args": [
+        "part"
+      ],
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team"
+        }
+      },
+      "example": "mesa company later record"
+    },
+    {
+      "name": "company checked",
+      "summary": "Say that you looked over what your people will read; a later change has to be looked over again",
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team"
+        }
+      },
+      "example": "mesa company checked"
+    },
+    {
+      "name": "company message",
+      "summary": "Print the message to send: to whoever looks after your Macs, with the file, or to your people, with the link",
+      "args": [
+        "to"
+      ],
+      "flags": {
+        "for": {
+          "type": "string",
+          "description": "The product whose steps it has, as for mesa company file"
+        },
+        "team": {
+          "type": "string",
+          "description": "The setup of this team"
+        }
+      },
+      "example": "mesa company message macs"
+    },
+    {
+      "name": "company sent",
+      "summary": "Mark the message to macs or people as sent; Mesa sends nothing itself",
+      "args": [
+        "to"
+      ],
+      "flags": {
+        "team": {
+          "type": "string",
+          "description": "The setup of this team"
+        }
+      },
+      "example": "mesa company sent people"
+    },
+    {
+      "name": "company team",
+      "summary": "Make a setup of its own for a team, which starts as everyone's and opens the same shares",
+      "args": [
+        "team"
+      ],
+      "flags": {
+        "remove": {
+          "type": "boolean",
+          "description": "Remove the team's setup"
+        }
+      },
+      "example": "mesa company team design"
+    },
+    {
+      "name": "company key",
+      "summary": "Put the key of the company's shares back in the Keychain, piped in, when this Mac no longer has it",
+      "example": "mesa company key"
+    },
+    {
+      "name": "company welcome",
+      "summary": "Show what your company set on this Mac, what it can see and what it cannot",
+      "flags": {
+        "continue": {
+          "type": "boolean",
+          "description": "You read it: make the work profile and turn on the scheduler, where the company collects a record"
+        }
+      },
+      "example": "mesa company welcome"
+    },
+    {
       "name": "library join",
       "summary": "Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile",
       "args": [
@@ -5667,6 +5845,10 @@
         "new-owner": {
           "type": "string",
           "description": "The new owner's name, to agree to an invitation that replaces the owner of the library you are in"
+        },
+        "new-place": {
+          "type": "string",
+          "description": "The new place as the invitation shows it, to agree that the library you are in moved there"
         }
       },
       "example": "mesa library join 'mesa://library#eyJ2Ijox...' --yes"
@@ -6024,9 +6206,105 @@
         "signed": {
           "type": "boolean",
           "description": "Two people sign each change with a touch, and each Mac checks who; refused where GitHub cannot enforce a second person"
+        },
+        "look": {
+          "type": "boolean",
+          "description": "Say which account makes which repository, and make nothing"
+        },
+        "from": {
+          "type": "string",
+          "description": "Copy the skills that are ready to share from this repository, which stays as it is"
         }
       },
       "example": "mesa library start lantern-cove --name \"Lantern Cove\""
+    },
+    {
+      "name": "library look",
+      "summary": "Look which skills a repository of your company holds, which are ready to share and which need a change first; nothing is changed there",
+      "args": [
+        "repository"
+      ],
+      "flags": {},
+      "example": "mesa library look github.com/lantern-cove/agent-skills --json"
+    },
+    {
+      "name": "library adopt",
+      "summary": "Make a repository that has skills already your company's library where it is: opens a pull request that adds library.yaml, and with --merged uses it once your team merged that",
+      "args": [
+        "repository"
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "The company's name, as people will read it"
+        },
+        "merged": {
+          "type": "boolean",
+          "description": "The pull request is merged: use the library"
+        }
+      },
+      "example": "mesa library adopt github.com/lantern-cove/agent-skills --name \"Lantern Cove\""
+    },
+    {
+      "name": "library move",
+      "summary": "Copy your library from GitHub to Bitbucket or back, with its history, to a new private repository; the old one stays as it is",
+      "args": [
+        "company"
+      ],
+      "flags": {
+        "repository": {
+          "type": "string",
+          "description": "The new repository's name (default the same)"
+        },
+        "look": {
+          "type": "boolean",
+          "description": "Say which account makes which repository, and copy nothing"
+        }
+      },
+      "example": "mesa library move lantern-cove"
+    },
+    {
+      "name": "library access",
+      "summary": "Show who was given your library's repository, and what each may do",
+      "args": [],
+      "flags": {},
+      "example": "mesa library access --json"
+    },
+    {
+      "name": "library find-people",
+      "summary": "Find people and teams of your organization on GitHub by name",
+      "args": [
+        "text"
+      ],
+      "flags": {},
+      "example": "mesa library find-people maya --json"
+    },
+    {
+      "name": "library give-access",
+      "summary": "Let a person or a team of your organization use your library, or have GitHub invite someone by work email",
+      "args": [
+        "who"
+      ],
+      "flags": {
+        "can": {
+          "type": "string",
+          "description": "use (default) or change, which lets them suggest changes too"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send the invitation by email, which can use a paid seat; without it, only say what it means"
+        }
+      },
+      "example": "mesa library give-access team:design --can change"
+    },
+    {
+      "name": "library end-access",
+      "summary": "Take a person, a team or an invitation off your library's repository",
+      "args": [
+        "who"
+      ],
+      "flags": {},
+      "example": "mesa library end-access team:design"
     },
     {
       "name": "library people",

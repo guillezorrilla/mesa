@@ -1,5 +1,5 @@
+import { ChoiceCards } from '@/components/ChoiceCards';
 import { Muted } from '@/components/Muted';
-import { ChoiceCards } from './ChoiceCards';
 import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
 

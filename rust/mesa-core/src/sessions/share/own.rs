@@ -39,6 +39,11 @@ pub(super) fn bucket(config: &Value) -> Option<Bucket> {
     Bucket::of(&config["sharing"]["bucket"])
 }
 
+/// Whether the bucket that is set still waits for this person's key.
+pub(crate) fn wants_key(call: &Call) -> bool {
+    opened(call).is_err()
+}
+
 /// The person's bucket and its key, or what to do to have one.
 pub(super) fn opened(call: &Call) -> Result<(Bucket, Keys), Failure> {
     let none = |message: &str| {

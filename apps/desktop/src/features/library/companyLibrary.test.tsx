@@ -12,6 +12,7 @@ const library: JoinedLibrary = {
   name: 'Lantern Cove',
   url: 'https://github.com/lantern-cove/library',
   host: 'GitHub',
+  repository: 'lantern-cove/library',
   start: 'a'.repeat(40),
   way: 'pull-requests',
   started: false,
@@ -268,7 +269,7 @@ test('an invitation joins nothing before the person says so', async () => {
   );
   expect(last(calls, 'join')).not.toContain('--yes');
   expect(text()).toContain(about.means);
-  expect(text()).toContain('cy, says the invitation');
+  expect(text()).toContain('The invitation says it is from cy. Mesa cannot check who sent it.');
   await click(button('Join'));
   expect(last(calls, 'join')).toContain('--yes');
   expect(joined).toBe(true);
@@ -295,4 +296,35 @@ test('an invitation that replaces an owner is not taken here', async () => {
   );
   expect(text()).toContain('This replaces the owner of Lantern Cove');
   expect((button('Join') as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('a library that moved shows the old and the new place, and is taken by the new one', async () => {
+  const moves = {
+    from: 'github.com/lantern-cove/library',
+    to: 'bitbucket.org/lantern-cove/library',
+  };
+  const { bridge, calls } = fakeBridge({
+    'library join': () =>
+      envelope({
+        joined: false,
+        name: 'Lantern Cove',
+        repository: moves.to,
+        way: 'pull-requests',
+        owner: null,
+        skills: ['tide-check'],
+        means: 'Whoever may merge there sends instructions.',
+        from: null,
+        moves,
+      }),
+  });
+  await renderWithMesa(
+    <JoinLibraryDialog invitation="mesa://library#abc" onCancel={() => {}} onJoined={() => {}} />,
+    bridge,
+  );
+  expect(text()).toContain("Did Lantern Cove's library move?");
+  expect(text()).toContain(moves.from);
+  expect(text()).toContain('could copy it');
+  expect(last(calls, 'join')).not.toContain(`--new-place=${moves.to}`);
+  await click(button('Use the new place'));
+  expect(last(calls, 'join')).toContain(`--new-place=${moves.to}`);
 });

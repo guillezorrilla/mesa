@@ -536,6 +536,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let done = crate::audit::command::answer(call);
             Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
         }
+        name if name == "company" || name.starts_with("company ") => {
+            let done = crate::company::command::answer(call);
+            Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
+        }
         name if name.starts_with("library ") => {
             let done = crate::library::command::answer(call);
             Some(done.unwrap_or_else(|failure| failure.answer(call.json)))

@@ -4,6 +4,7 @@ import { Muted } from '@/components/Muted';
 import { AboutScreen } from '@/features/about/AboutScreen';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
 import { BackupScreen } from '@/features/backup/BackupScreen';
+import { CompanyGuideScreen } from '@/features/company/CompanyGuideScreen';
 import { DailyScreen } from '@/features/daily/DailyScreen';
 import { DoctorScreen } from '@/features/doctor/DoctorScreen';
 import { HelpScreen } from '@/features/help/HelpScreen';
@@ -215,6 +216,9 @@ export function WorkspaceMain(props: {
       )}
       {view.kind === 'automations' && <AutomationsScreen />}
       {view.kind === 'backup' && <BackupScreen />}
+      {view.kind === 'company' && (
+        <CompanyGuideScreen onClose={() => navigate({ kind: 'sessions' })} />
+      )}
       {view.kind === 'onboarding' && (
         <OnboardingScreen
           doctor={props.doctor}

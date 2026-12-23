@@ -1,22 +1,39 @@
 import type { AuditStatus } from '@mesa/core';
 import { counted, relativeAgo } from '@mesa/core/browser';
-import { CircleAlert, CircleCheck } from 'lucide-react';
+import { CircleAlert, CircleCheck, Eye } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { WelcomeDialog } from '@/features/company/WelcomeDialog';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { useMatches } from '@/features/settings/useMatches';
 import { useSettings } from '@/features/settings/useSettings';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand, useOptional } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import type { Company } from './company';
 import { HeldRecords } from './HeldRecords';
-import { listedKeys, managedName, managedValue } from './managedWords';
+import { ManagedList } from './ManagedList';
+import { listedKeys, managedName } from './managedWords';
 import { PersonRow } from './PersonRow';
 import { SignInRow } from './SignInRow';
 import { useSignInContext } from './useSignIn';
 
-/** Settings > Organization: the company, whom it knows here, its Audit log, and all it decides. */
-export function OrganizationPanel() {
-  const { config, company } = useSettings();
+/**
+ * Settings > Organization: the company, whom it knows here, its Audit log, and all it decides; then the
+ * guide for whoever sets Mesa up for one.
+ */
+export function OrganizationPanel({ onGuide }: { onGuide: () => void }) {
+  const { company } = useSettings();
+  return (
+    <>
+      {company && <CompanySections company={company} />}
+      <GuideSection onGuide={onGuide} />
+    </>
+  );
+}
+
+function CompanySections({ company }: { company: Company }) {
+  const { config } = useSettings();
   const audit = useCommand('audit.status');
   const status = audit.data;
   const signIn = useSignInContext();
@@ -24,7 +41,6 @@ export function OrganizationPanel() {
   const matches = useMatches(
     `organization company managed set by ${keys.map(managedName).join(' ')}`,
   );
-  if (!company) return null;
   return (
     <>
       <SettingSection
@@ -33,6 +49,7 @@ export function OrganizationPanel() {
         description={`${company.title} decides some settings on this Mac.`}
       >
         {signIn && <SignInRow company={company} signIn={signIn} />}
+        <ToldRow company={company} />
         {status?.person && !signIn?.status?.person && (
           <PersonRow
             avatar={status.person.split('@')[0]}
@@ -51,24 +68,69 @@ export function OrganizationPanel() {
           title={`Set by ${company.name}`}
           description={`${counted(keys.length, 'setting')}. To change one, ask your IT team. Every other setting is yours.`}
         >
-          <dl
-            data-setting-row
-            hidden={!matches}
-            data-testid="managed-list"
-            className="divide-y rounded-lg border bg-card/60"
-          >
-            {keys.map((key) => (
-              <div key={key} className="flex items-center justify-between gap-4 px-4 py-2 text-sm">
-                <dt className="shrink-0">{managedName(key)}</dt>
-                <dd className="min-w-0 break-words text-right text-muted-foreground">
-                  {managedValue(company, key)}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <div data-setting-row hidden={!matches}>
+            <ManagedList company={company} keys={keys} />
+          </div>
         </SettingSection>
       )}
     </>
+  );
+}
+
+function GuideSection({ onGuide }: { onGuide: () => void }) {
+  return (
+    <SettingSection
+      id="guide"
+      title="For a company"
+      description="Optional. Mesa works the same without it."
+    >
+      <SettingRow
+        title="Set up Mesa for a company"
+        description="For whoever looks after Mesa at a company: choose rules, sharing and sign-in for everyone there."
+        keywords="organization admin device management managed guide"
+        control={
+          <Button size="sm" variant="outline" data-testid="company-guide-open" onClick={onGuide}>
+            Open the guide
+          </Button>
+        }
+      />
+    </SettingSection>
+  );
+}
+
+/** The page the person saw once, to read again. */
+function ToldRow({ company }: { company: Company }) {
+  const [open, setOpen] = useState(false);
+  const told = useOptional('company.welcome');
+  if (!told.data?.managed) return null;
+  return (
+    <SettingRow
+      icon={Eye}
+      title={`What ${company.name} can see`}
+      description="And what it cannot, and what it set."
+      keywords="organization company privacy"
+      control={
+        <Button
+          size="sm"
+          variant="outline"
+          data-testid="company-told"
+          onClick={() => setOpen(true)}
+        >
+          Read it
+        </Button>
+      }
+    >
+      {open && (
+        <WelcomeDialog
+          told={told.data}
+          onRead={() => {
+            setOpen(false);
+            void told.refreshEverywhere();
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </SettingRow>
   );
 }
 
@@ -98,7 +160,12 @@ function recordWords(company: Company, status: AuditStatus) {
       line: `The last try did not work. You do not have to do anything: Mesa keeps the record and tries again every hour. ${waiting}`,
       why: status.lastError,
     };
-  return { well: true, state: last ? `Sent ${last}` : 'Not sent yet', line: `${what} ${waiting}` };
+  const how = status.scheduler ? 'Mesa sends it once an hour, also when its window is closed.' : '';
+  return {
+    well: true,
+    state: last ? `Sent ${last}` : 'Not sent yet',
+    line: `${what} ${how} ${waiting}`,
+  };
 }
 
 function RecordRow({ company, status }: { company: Company; status: AuditStatus }) {

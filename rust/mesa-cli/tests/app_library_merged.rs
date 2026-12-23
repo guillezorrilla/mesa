@@ -342,6 +342,11 @@ fn whoever_starts_it_reads_that_no_approval_is_asked_for_until_one_is() {
         "--repository",
         "library",
     ];
+    let look = company.mesa(&[&start[..], &["--look"]].concat());
+    let made = (&look["started"], &look["account"], &look["repository"]);
+    let repository = json!("lantern-cove/library");
+    assert_eq!(made, (&json!(false), &json!("ada"), &repository), "{look}");
+    assert_eq!(company.git(&["ls-remote", URL]), "");
     let said = company.mesa(&start);
     assert_eq!(
         (&said["way"], &said["state"]["asksApproval"]),
@@ -356,6 +361,7 @@ fn whoever_starts_it_reads_that_no_approval_is_asked_for_until_one_is() {
     let state = status(&company);
     assert_eq!(state["asksApproval"], json!(false));
     assert_eq!(state["rulesPage"], page("rules"));
+    assert_eq!(state["repository"], "lantern-cove/library");
     let rule =
         r#"[{"type": "pull_request", "parameters": {"required_approving_review_count": 1}}]"#;
     company.answers(&format!("GET {REPO}/rules/branches/main"), rule);

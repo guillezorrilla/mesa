@@ -4,7 +4,6 @@
 
 use serde_json::{Value, json};
 
-use crate::audit::chain::Batch;
 use crate::shared::js_json::compact;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -69,11 +68,12 @@ impl Form {
         }
     }
 
-    pub fn body(self, batch: &Batch) -> String {
+    /// `text`, one line after another, as this kind takes them.
+    pub fn body(self, text: &str) -> String {
         if self == Form::Lines {
-            return batch.text.clone();
+            return text.to_owned();
         }
-        let lines = batch.text.lines().map(|line| self.wrapped(line));
+        let lines = text.lines().map(|line| self.wrapped(line));
         match self {
             // One JSON object after another, which every version takes.
             Form::Splunk => lines.collect::<Vec<_>>().join("\n"),

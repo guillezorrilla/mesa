@@ -359,6 +359,19 @@ Commands:
   audit include                              Let the records that came with a move from another profile into this profile's audit log; until then they are held back
   audit key                                  Keep the token of your company's audit log server, or the access key and secret of its bucket, in the Keychain; asked for, or piped in
   audit verify <folder>                      Check collected audit log files by each line's number and hash: names the first line that was changed, removed or put in, and exits 1 when there is one
+  company                                    Show the setup of Mesa for a company: its parts, what is filled in, and what comes next; for whoever looks after Mesa there
+  company parts [parts...]                   Pick what to set up for the company: rules, sharing, sign-in, record, library; with none named, list them
+  company set <part>                         Fill in one part: its answers as JSON on stdin, by their managed key; "ask": true makes agents ask before they act
+  company check <part>                       Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record or the library; nothing here changes
+  company preview                            Show what the company's people will see on their Mac; no rule of it is in force
+  company file                               Save the configuration profile that device management takes, read back and checked, readable by you alone
+  company later <part>                       Answer "not now" for one part, which leaves it out; what was filled in is kept
+  company checked                            Say that you looked over what your people will read; a later change has to be looked over again
+  company message <to>                       Print the message to send: to whoever looks after your Macs, with the file, or to your people, with the link
+  company sent <to>                          Mark the message to macs or people as sent; Mesa sends nothing itself
+  company team <team>                        Make a setup of its own for a team, which starts as everyone's and opens the same shares
+  company key                                Put the key of the company's shares back in the Keychain, piped in, when this Mac no longer has it
+  company welcome                            Show what your company set on this Mac, what it can see and what it cannot
   library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile
   library status                             Show this profile's company library: the version in use, its Skills, and the versions this Mac refused and why
   library take                               Look for a newer version now, and use it when it passes every check; the app does this every few minutes
@@ -382,6 +395,13 @@ Commands:
   library history [skill]                    List every version of the library, or of one Skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
   library take-back <skill>                  With signed approvals, take a Skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
   library start <company>                    Start a company library: a private repository on GitHub or Bitbucket, where each change is a pull request and what is merged reaches every Mac; Mesa says so when no approval is required there, and asks GitHub to require one
+  library look <repository>                  Look which skills a repository of your company holds, which are ready to share and which need a change first; nothing is changed there
+  library adopt <repository>                 Make a repository that has skills already your company's library where it is: opens a pull request that adds library.yaml, and with --merged uses it once your team merged that
+  library move <company>                     Copy your library from GitHub to Bitbucket or back, with its history, to a new private repository; the old one stays as it is
+  library access                             Show who was given your library's repository, and what each may do
+  library find-people <text>                 Find people and teams of your organization on GitHub by name
+  library give-access <who>                  Let a person or a team of your organization use your library, or have GitHub invite someone by work email
+  library end-access <who>                   Take a person, a team or an invitation off your library's repository
   library people                             With signed approvals: show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
   library invite [login]                     The link others join with; with signed approvals, add a GitHub account to the library first and make the link for it
   library role <login> <role>                With signed approvals: change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything
