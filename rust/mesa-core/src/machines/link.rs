@@ -27,7 +27,8 @@ pub struct Reply {
 /// An open connection, whose `mesa serve` has answered.
 pub struct Link {
     child: Child,
-    stdin: ChildStdin,
+    /// Until a follow ends.
+    stdin: Option<ChildStdin>,
     lines: std::io::Split<BufReader<std::process::ChildStdout>>,
     machine: Machine,
     /// The Mesa there.
@@ -75,7 +76,7 @@ impl Link {
         };
         Ok(Link {
             child,
-            stdin,
+            stdin: Some(stdin),
             lines,
             machine: machine.clone(),
             version,
@@ -129,7 +130,10 @@ impl Link {
         {
             return;
         }
-        let (lines, stdin, child) = (&mut self.lines, &mut self.stdin, &mut self.child);
+        let (lines, child) = (&mut self.lines, &mut self.child);
+        let Some(mut stdin) = self.stdin.take() else {
+            return;
+        };
         std::thread::scope(|scope| {
             let (give, given) = channel();
             scope.spawn(move || {
@@ -160,14 +164,16 @@ impl Link {
                     }
                 }
             }
-            // The thread reads until the connection ends.
+            // The thread reads until the connection ends, for what ssh started too: that ends with its stdin.
+            drop(stdin);
             let _ = child.kill();
         });
     }
 
     fn write(&mut self, line: &Value) -> std::io::Result<()> {
-        writeln!(self.stdin, "{line}")?;
-        self.stdin.flush()
+        let stdin = self.stdin.as_mut().ok_or(std::io::ErrorKind::BrokenPipe)?;
+        writeln!(stdin, "{line}")?;
+        stdin.flush()
     }
 }
 

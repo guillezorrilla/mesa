@@ -1,7 +1,9 @@
 Usage: mesa agents [flags]
 
 Subcommands:
-  agents models  List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
+  agents models           List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
+  agents accounts         Say which agents are on this computer and signed in, as each says itself; no sign-in is read
+  agents sign-in <agent>  Sign an agent in on this Linux machine, installing it when it is not there: it prints the page to open, and reads the code the page gives from stdin (mesa machines sign-in runs it from a Mac)
 
 Show qualified native agent operations and unsupported capabilities
 
