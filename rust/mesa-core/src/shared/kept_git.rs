@@ -118,6 +118,9 @@ impl KeptGit {
     /// What is in `folder` now as a commit, when it differs from the last; the newest commit. Files
     /// the vault keeps for itself (Obsidian's settings with its plugins, the bin) are left out, and
     /// one the person's .gitignore names is not.
+    ///
+    /// shortcut: a git repository inside the folder is kept as its commit alone, without its files;
+    /// upgrade when people keep repositories in a vault.
     pub fn keep(&self) -> Result<Option<String>, Failure> {
         self.unlock();
         let left_out: Vec<String> = crate::vault::scope::INTERNALS

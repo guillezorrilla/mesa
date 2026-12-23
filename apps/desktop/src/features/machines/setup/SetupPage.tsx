@@ -46,7 +46,7 @@ export function SetupPage(props: {
             {onOpen && left ? 'Later' : 'Close'}
           </Button>
           {onOpen && (
-            <Button disabled={!setup} onClick={onOpen}>
+            <Button disabled={steps[0]?.state !== 'done'} onClick={onOpen}>
               Open {name}
             </Button>
           )}

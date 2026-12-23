@@ -131,6 +131,8 @@ fn each_step_is_read_off_the_machine() {
 
     two.mac
         .json(&["machines", "vault", "new", "tide", "--json"], &[]);
+    let config = two.there.read(".mesa/default/config.yaml");
+    assert!(config.contains("status: complete"), "{config}");
     claude(&two, "https://claude.ai/oauth");
     two.there.write("in", "");
     let said = two.mac.json(&SETUP, &[]);
@@ -144,6 +146,22 @@ fn each_step_is_read_off_the_machine() {
     }
     let again = ["machines", "vault", "new", "tide", "--json"];
     assert_eq!(two.mac.said(&again, "", &[])["error"]["code"], "usage");
+}
+
+#[test]
+fn an_alias_is_tried_before_it_is_added() {
+    let two = Two::new();
+    let tried = |alias: &str| {
+        two.mac
+            .json(&["machines", "test", "--new", alias, "--json"], &[])
+    };
+    two.mode("no-mesa");
+    assert_eq!(tried("tide-pool")["data"]["step"], "mesa");
+    two.mode("refuse");
+    let step = &tried("tide-pool")["data"]["step"];
+    assert!(step == "ssh" || step == "host", "{step}");
+    let bad = ["machines", "test", "--new", "-oProxyCommand=x", "--json"];
+    assert_eq!(two.mac.said(&bad, "", &[])["error"]["code"], "usage");
 }
 
 #[test]

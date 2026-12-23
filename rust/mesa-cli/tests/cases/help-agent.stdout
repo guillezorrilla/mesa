@@ -118,3 +118,4 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - worktrees: create, list, stale, pin, unpin, visit, sweep, progress, rerun, preview, apply
 
 Run `mesa help --agent <command>` for one command or family (its usage, flags and example), or `mesa help --agent --all` for every command.
+

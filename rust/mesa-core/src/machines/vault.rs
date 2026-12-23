@@ -66,12 +66,14 @@ fn new(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     let there = There::ask(machine)?;
     there.no_vault(machine)?;
     link::data(machine, &["init", "--vault", &there.place])?;
-    Ok(made(call, machine, &there.place))
+    made(call, machine, &there.place)
 }
 
-fn made(call: &Call, machine: &Machine, vault: &str) -> ExitCode {
+fn made(call: &Call, machine: &Machine, vault: &str) -> Result<ExitCode, Failure> {
+    // Its first steps are those of `machines setup`, so the machine opens on its sessions.
+    link::data(machine, &["config", "set", "onboarding.status", "complete"])?;
     let text = format!("{} has its vault at {vault} now", machine.name);
-    say_data(call.json, &json!({"vault": vault}), &text)
+    Ok(say_data(call.json, &json!({"vault": vault}), &text))
 }
 
 fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
@@ -120,7 +122,7 @@ fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     })?;
     let taken = link::data(machine, &["vault", "history", "--take"])?;
     let place = taken["vault"].as_str().unwrap_or(&there.place);
-    Ok(made(call, machine, place))
+    made(call, machine, place)
 }
 
 fn sync(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
