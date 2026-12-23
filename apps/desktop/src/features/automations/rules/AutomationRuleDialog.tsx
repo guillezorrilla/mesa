@@ -21,6 +21,7 @@ import { modelAgents } from '@/features/models/modelAgents';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useOptional, useRun } from '@/lib/calls/useCommand';
+import { PlaceText } from '@/lib/place/PlaceText';
 import { InstallFailure } from '../scheduler/SchedulerStep';
 import { useScheduler } from '../scheduler/useScheduler';
 import { AutomationWhenField } from './AutomationWhenField';
@@ -150,8 +151,10 @@ export function AutomationRuleDialog(props: {
         <>
           <Info aria-hidden className="size-3.5 shrink-0" />
           <span>
-            {installs &&
-              "It runs on Mesa's scheduler, one small background job this installs on your Mac. "}
+            <PlaceText>
+              {installs &&
+                "It runs on Mesa's scheduler, one small background job this installs on your Mac. "}
+            </PlaceText>
             {was
               ? 'An event rule you change takes a first look again, which queues nothing.'
               : 'Event rules start after a first look that queues nothing.'}

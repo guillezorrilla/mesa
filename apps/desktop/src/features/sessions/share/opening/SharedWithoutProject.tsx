@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { PlaceText } from '@/lib/place/PlaceText';
 import { ProjectField } from '../../fields/ProjectField';
 
 /** Get the shared project, go on in General, or go on in a project of the person's own. */
@@ -28,7 +29,9 @@ export function SharedWithoutProject(props: {
   return (
     <section data-testid="shared-no-project" className="grid gap-3">
       <div className="grid gap-1">
-        <h3 className="break-words text-sm font-semibold">{name} is not on this Mac</h3>
+        <h3 className="break-words text-sm font-semibold">
+          <PlaceText>{name} is not on this Mac</PlaceText>
+        </h3>
         <Muted>You can still continue, but the agent cannot open, run or change {what}.</Muted>
       </div>
       <RadioGroup
@@ -87,7 +90,9 @@ function Way(props: {
       <RadioGroupItem id={id} data-testid={id} value={props.value} className="mt-0.5" />
       <span className="grid min-w-0 gap-1">
         <span className="leading-snug">{props.title}</span>
-        <span className="text-xs leading-snug text-muted-foreground">{props.detail}</span>
+        <span className="text-xs leading-snug text-muted-foreground">
+          <PlaceText>{props.detail}</PlaceText>
+        </span>
         {props.children}
       </span>
     </Label>

@@ -8,6 +8,9 @@ import { LibraryChange } from '@/features/library/proposal/LibraryChange';
 import { ProposalDialog } from '@/features/library/proposal/ProposalDialog';
 import { useProposalLook } from '@/features/library/proposal/useProposalLook';
 import { useCall } from '@/lib/calls/useCommand';
+import { PlaceText } from '@/lib/place/PlaceText';
+import { usePlace } from '@/lib/place/usePlace';
+import { wordsOn } from '@/lib/place/words';
 import { isCompanyPath, noteName, plainPath } from './companyPath';
 
 /**
@@ -16,6 +19,7 @@ import { isCompanyPath, noteName, plainPath } from './companyPath';
  */
 export function ProposeNoteDialog({ note, onClose }: { note: string; onClose: () => void }) {
   const call = useCall();
+  const { machine } = usePlace();
   const change = isCompanyPath(note);
   const [text, setText] = useState<string>();
   const [to, setTo] = useState<string>();
@@ -76,8 +80,10 @@ export function ProposeNoteDialog({ note, onClose }: { note: string; onClose: ()
               )}
             </div>
           )}
-          <section aria-label="What leaves this Mac" className="space-y-2">
-            <h3 className="font-medium text-sm">What leaves this Mac</h3>
+          <section aria-label={wordsOn('What leaves this Mac', machine)} className="space-y-2">
+            <h3 className="font-medium text-sm">
+              <PlaceText>What leaves this Mac</PlaceText>
+            </h3>
             {change && look.files.length === 0 ? (
               <Muted>Nothing yet. Change the text above.</Muted>
             ) : (

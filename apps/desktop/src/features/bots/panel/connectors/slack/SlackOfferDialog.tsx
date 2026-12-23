@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { SOURCE_MARKS } from '@/features/sources/sourceMarks';
+import { PlaceText } from '@/lib/place/PlaceText';
 import { BotAvatar } from '../../../avatar/BotAvatar';
 
 const PERKS = [
@@ -59,7 +60,9 @@ export function SlackOfferDialog(props: {
                 <li key={title} className="flex gap-3">
                   <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
                   <div>
-                    <p className="font-medium text-sm">{title}</p>
+                    <p className="font-medium text-sm">
+                      <PlaceText>{title}</PlaceText>
+                    </p>
                     <p className="text-muted-foreground text-sm">{line}</p>
                   </div>
                 </li>

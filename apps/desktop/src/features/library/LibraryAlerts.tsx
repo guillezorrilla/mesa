@@ -3,12 +3,15 @@ import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { PlaceText } from '@/lib/place/PlaceText';
 
 function Warning(props: { testId: string; title: string; children: ReactNode }) {
   return (
     <Alert className="[&>svg]:text-state-waiting" data-testid={props.testId}>
       <TriangleAlert aria-hidden />
-      <AlertTitle>{props.title}</AlertTitle>
+      <AlertTitle>
+        <PlaceText>{props.title}</PlaceText>
+      </AlertTitle>
       <AlertDescription>{props.children}</AlertDescription>
     </Alert>
   );
@@ -61,7 +64,9 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
       {problem && (
         <Warning testId="library-problem" title="The library could not be read">
           <p className="break-words">{problem}</p>
-          <p>This Mac goes on with version {version.number}.</p>
+          <p>
+            <PlaceText>This Mac goes on with version {version.number}.</PlaceText>
+          </p>
         </Warning>
       )}
     </>
