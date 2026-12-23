@@ -1,6 +1,6 @@
 import { upperFirst } from '@mesa/core/browser';
-import { CappedList } from '@/components/CappedList';
-import { FoldGroup } from '@/components/FoldGroup';
+import { CappedList } from '@/components/lists/CappedList';
+import { FoldGroup } from '@/components/lists/FoldGroup';
 import { kindIcon } from './moveWords';
 
 export type Listed = { key: string; title: string; why?: string };

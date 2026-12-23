@@ -1,5 +1,5 @@
 import { AGENT_LABELS, type Agent } from '@mesa/core/browser';
-import { listed } from '@/lib/listed';
+import { listed } from '@/lib/text/listed';
 import type { Company } from './company';
 
 /** The rows a person is most likely to look for, in the words of their setting. */

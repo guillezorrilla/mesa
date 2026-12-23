@@ -1,5 +1,5 @@
 import { SIDEBAR_TAB_STYLES, type SidebarTabStyle, showsLabel } from '@mesa/core/browser';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { cn } from '@/lib/utils';
 import { SIDEBAR_TAB_ICONS } from './sidebarTabIcons';
 import type { SidebarTabsSettings } from './useSidebarTabs';

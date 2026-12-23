@@ -1,16 +1,16 @@
 import { DollarSign, RefreshCw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { Muted } from '@/components/text/Muted';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { useCommand } from '@/lib/useCommand';
-import { CostAlerts } from './CostAlerts';
-import { PlanLimitsSection } from './PlanLimitsSection';
-import { UsageByAgent } from './UsageByAgent';
-import { UsageByDay } from './UsageByDay';
-import { type ChartDays, type ChartMode, UsageChart } from './UsageChart';
+import { useCommand } from '@/lib/calls/useCommand';
+import { PlanLimitsSection } from './limits/PlanLimitsSection';
+import { CostAlerts } from './spend/CostAlerts';
+import { UsageByAgent } from './spend/UsageByAgent';
+import { UsageByDay } from './spend/UsageByDay';
+import { type ChartDays, type ChartMode, UsageChart } from './spend/UsageChart';
+import { UsageStatCards } from './spend/UsageStatCards';
 import { UsageScope } from './UsageScope';
-import { UsageStatCards } from './UsageStatCards';
 import { WeeklyRewind } from './WeeklyRewind';
 
 /** The Usage & Estimated Costs window, over the same `mesa usage` report as the CLI. */

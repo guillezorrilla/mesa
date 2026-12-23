@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Muted } from '@/components/Muted';
-import { PersonAvatar } from '@/components/PersonAvatar';
+import { PersonAvatar } from '@/components/figures/PersonAvatar';
+import { Muted } from '@/components/text/Muted';
 import { useMatches } from '@/features/settings/useMatches';
 
 /** Whom the company knows on this Mac, or that it knows nobody yet; `children` are its buttons. */

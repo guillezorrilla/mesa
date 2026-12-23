@@ -6,8 +6,8 @@ import {
   UPDATE_LINK,
 } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useCall } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCall } from '@/lib/calls/useCommand';
 
 /** The existing native dispatcher: startup links wait for this bridge's active profile. */
 export function useMesaLinks(actions: {

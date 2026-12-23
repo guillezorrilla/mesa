@@ -1,7 +1,7 @@
 import type { WorkspaceFile } from '@mesa/core';
 import { useRef, useState } from 'react';
-import { type Message, said, warningOf } from '@/components/Toast';
-import { useRun } from '@/lib/useCommand';
+import { type Message, said, warningOf } from '@/components/status/Toast';
+import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * The Files tab's open file and its unsaved draft, over the same checked file commands as the CLI:

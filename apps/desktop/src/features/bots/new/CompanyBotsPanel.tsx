@@ -1,6 +1,6 @@
 import type { CompanyBot } from '@mesa/core';
 import { BookOpen, Zap } from 'lucide-react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { botLabel } from '../botName';

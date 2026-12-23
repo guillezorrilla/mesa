@@ -1,9 +1,9 @@
 import type { ChatFollowLine, PendingPrompt, SessionChat } from '@mesa/core';
 import { useEffect, useRef, useState } from 'react';
-import { followRoute } from '@/lib/followRoutes';
-import { useFollowRoutes, usePlatform } from '@/lib/MesaRoot';
-import { useSessionEvents } from '@/lib/useSessionEvents';
-import type { SentPrompt } from '../selected/useSessionPrompt';
+import { followRoute } from '@/lib/bridge/followRoutes';
+import { useFollowRoutes, usePlatform } from '@/lib/bridge/MesaRoot';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
 import { CHAT_PAGE, type ChatRead, transcriptHolds } from './useChat';
 
 /**

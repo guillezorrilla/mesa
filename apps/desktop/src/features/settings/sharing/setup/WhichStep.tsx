@@ -1,6 +1,6 @@
-import { ChoiceCards } from '@/components/ChoiceCards';
-import { ErrorLine } from '@/components/ErrorLine';
-import { Muted } from '@/components/Muted';
+import { ChoiceCards } from '@/components/controls/ChoiceCards';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
 

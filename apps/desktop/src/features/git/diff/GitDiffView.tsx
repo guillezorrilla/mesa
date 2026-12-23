@@ -1,8 +1,8 @@
 import type { HunkPick } from '@mesa/core';
-import { Muted } from '@/components/Muted';
-import { warningOf } from '@/components/Toast';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { warningOf } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { DiffLayout } from './GitDiffRows';
 import { GitDiffRows } from './GitDiffRows';
 

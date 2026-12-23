@@ -1,10 +1,10 @@
 import type { CloudView } from '@mesa/core';
 import { Bookmark, ChevronRight, X } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
-import type { CloudFilters } from '@/lib/client/logs';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 import { cn } from '@/lib/utils';
 
 const ROW =

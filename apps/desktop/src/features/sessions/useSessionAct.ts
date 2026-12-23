@@ -1,5 +1,5 @@
-import type { Message } from '@/components/Toast';
-import { useAct } from '@/lib/useAct';
+import type { Message } from '@/components/status/Toast';
+import { useAct } from '@/lib/calls/useAct';
 
 /** An action Sessions runs: it returns the message to toast, if any. */
 export type SessionAct = (action: () => Promise<Message | undefined>) => Promise<void>;

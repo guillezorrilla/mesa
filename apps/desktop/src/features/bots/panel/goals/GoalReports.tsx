@@ -1,8 +1,8 @@
 import type { BotReport } from '@mesa/core';
-import { AgoTime } from '@/components/AgoTime';
-import { CappedList } from '@/components/CappedList';
-import { SectionLabel } from '@/components/SectionLabel';
-import { useNavigate } from '@/lib/useNavigate';
+import { AgoTime } from '@/components/figures/AgoTime';
+import { SectionLabel } from '@/components/layout/SectionLabel';
+import { CappedList } from '@/components/lists/CappedList';
+import { useNavigate } from '@/lib/window/useNavigate';
 
 /** The bot's latest reports, each opening its note in the vault. */
 export function GoalReports({ reports }: { reports: readonly BotReport[] }) {

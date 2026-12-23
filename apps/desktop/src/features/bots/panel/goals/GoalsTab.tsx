@@ -1,11 +1,11 @@
 import type { BotGoal } from '@mesa/core';
 import { useState } from 'react';
-import { FoldGroup } from '@/components/FoldGroup';
-import { Muted } from '@/components/Muted';
+import { FoldGroup } from '@/components/lists/FoldGroup';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import type { GoalMove } from '@/lib/client/botWork';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
+import type { GoalMove } from '@/lib/client/bots/botWork';
 import type { BotWork } from '../useBotWork';
 import { AddGoal } from './AddGoal';
 import { GoalCard } from './GoalCard';

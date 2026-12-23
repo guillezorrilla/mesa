@@ -2,9 +2,9 @@ import type { ManagedRow } from '@mesa/core';
 import { NO_OUTPUT_LOG, sessionLabel } from '@mesa/core/browser';
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Muted } from '@/components/Muted';
-import { useCommand } from '@/lib/useCommand';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { Muted } from '@/components/text/Muted';
+import { useCommand } from '@/lib/calls/useCommand';
 
 /** How many of its last lines the dialog shows: as many as the session's receipt keeps. */
 const LINES = 200;

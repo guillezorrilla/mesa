@@ -1,6 +1,6 @@
 import { File } from 'lucide-react';
 import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
-import { ComposerMenu } from '../chat/ComposerMenu';
+import { ComposerMenu } from '../chat/composer/ComposerMenu';
 import type { Mention } from './useMentionMenu';
 
 /** The `@` menu above the composer: the bots, and the project's files. */

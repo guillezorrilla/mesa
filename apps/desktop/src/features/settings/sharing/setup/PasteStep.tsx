@@ -1,6 +1,6 @@
 import type { ShareGuide } from '@mesa/core';
 import { LockKeyhole } from 'lucide-react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Textarea } from '@/components/ui/textarea';
 import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';

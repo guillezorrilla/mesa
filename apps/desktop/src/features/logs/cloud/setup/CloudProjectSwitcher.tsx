@@ -12,8 +12,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { useOptional } from '@/lib/useCommand';
-import { projectsLabel } from '../cloudLines';
+import { useOptional } from '@/lib/calls/useCommand';
+import { projectsLabel } from '../entries/cloudLines';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { CloudProjectPicker } from './CloudProjectPicker';
 

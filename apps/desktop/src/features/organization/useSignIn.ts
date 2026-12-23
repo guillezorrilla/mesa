@@ -1,8 +1,8 @@
 import type { SignInStatus, TreeRow } from '@mesa/core';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { useToast } from '@/components/Toast';
-import { useCall, useRun } from '@/lib/useCommand';
-import { useEvery } from '@/lib/useEvery';
+import { useToast } from '@/components/status/Toast';
+import { useCall, useRun } from '@/lib/calls/useCommand';
+import { useEvery } from '@/lib/time/useEvery';
 
 /** How often the sign-in is looked at, which also has Mesa check it when that is due. */
 const LOOK_MS = 60_000;

@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
-import { useCommand } from '@/lib/useCommand';
-import { useNavigate } from '@/lib/useNavigate';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useNavigate } from '@/lib/window/useNavigate';
 
 /** The newest Moments session details show. */
 const NEWEST = 3;

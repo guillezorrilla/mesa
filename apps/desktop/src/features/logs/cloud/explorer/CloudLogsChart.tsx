@@ -1,8 +1,8 @@
 import type { CloudDeploy, CloudLogEntry } from '@mesa/core';
 import { History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { BUCKET_MS, type CloudBucket, spanBuckets } from '../cloudLines';
-import { DeployMarkers } from '../DeployMarkers';
+import { DeployMarkers } from '../deploys/DeployMarkers';
+import { BUCKET_MS, type CloudBucket, spanBuckets } from '../entries/cloudLines';
 
 /** A time on the chart's axis: with seconds when its bars are under a minute. */
 const clock = (ms: number, seconds: boolean) =>

@@ -20,7 +20,7 @@ Commands and app paths that run a look, and whether the adapter can hold them:
 
 | Path | File:line | Adapter on? | Effect when a row is unsure |
 | --- | --- | --- | --- |
-| App Board quick look, every 2 s | `apps/desktop/src/features/sessions/useSessions.ts:14-17,31-34`, command `sessions --tree --no-adapter` (`apps/desktop/src/lib/client/sessions.ts:40`) | No | Never waits; shows the adapter's last saved answer while the rules stay unsure (`state.ts:189`) |
+| App Board quick look, every 2 s | `apps/desktop/src/features/sessions/useSessions.ts:14-17,31-34`, command `sessions --tree --no-adapter` (`apps/desktop/src/lib/client/sessions/sessions.ts:40`) | No | Never waits; shows the adapter's last saved answer while the rules stay unsure (`state.ts:189`) |
 | App adapter look, every 2 s, one at a time | `useSessions.ts:22-26,33`, command `sessions --tree` (`client/sessions.ts:41`) | Yes | A second `mesa` process every 2 s; it waits for the adapter and saves the answer for the next quick look |
 | `mesa sessions [--json]` (CLI default) | `packages/cli/src/commands/sessions.ts:33` | Yes, unless `--no-adapter` | The command waits for the adapter |
 | Agents inside sessions: the shipped `mesa` skill runs `mesa sessions --json`, `mesa sessions --tree` and `mesa show` (`skills/mesa/SKILL.md:36,58,59`), and `mesa-handoff` runs `mesa show` (`skills/mesa-handoff/SKILL.md:15`) | | Yes | The agent's tool call waits, so the session itself is slower |

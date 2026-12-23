@@ -1,6 +1,6 @@
 import type { TicketStart } from '@mesa/core/browser';
 import { SlidersHorizontal } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { StartButtons } from './StartButtons';
 import { assignLabel, describeOptions, type StartOptions, type StartTicket } from './startOptions';

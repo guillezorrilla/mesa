@@ -15,7 +15,7 @@ ADR-0019 "Delivery into sessions" and the #459 native delivery probe (`docs/spik
 
 A turn's hook spends at most the per-turn deadline (`PER_TURN_MS`: 1,500 ms when this matrix ran; 3,000 ms since the ADR-0019 2026-10-08 amendment, from the hook's start to its exit): the vault read, the ready answer and any live ask together, the ask getting only what is left, well under the native 5 s timeout. A miss, abstention, failure or late answer sends nothing. With no key nothing of `mesa-decisions` is mounted for any provider: Claude Code and Codex launch without it, and `mesa hooks install` writes no Antigravity entry (and removes Mesa's own).
 
-Fixture coverage already in the branch (not a substitute for this run): `packages/core/src/agents/{claude,codex,antigravity}/decision-assistance.test.ts`, `packages/core/src/sessions/native/instructions.test.ts`, `packages/cli/src/commands/hooks.test.ts`, `packages/cli/src/commands/decisions/mcp.test.ts`, `apps/desktop/src/app/App.sessions.test.tsx`.
+Fixture coverage already in the branch (not a substitute for this run): `packages/core/src/agents/{claude,codex,antigravity}/decision-assistance.test.ts`, `packages/core/src/sessions/native/instructions.test.ts`, `packages/cli/src/commands/hooks.test.ts`, `packages/cli/src/commands/decisions/mcp.test.ts`, `apps/desktop/src/app/journeys/sessions.test.tsx`.
 
 ## Setup (once)
 

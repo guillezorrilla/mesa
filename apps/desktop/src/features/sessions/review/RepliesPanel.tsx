@@ -2,7 +2,7 @@ import type { NativeResponse } from '@mesa/core';
 import { RefreshCw } from 'lucide-react';
 import { memo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { PanelBody } from '../pane/PanelBody';
 import { ChangeReviewPanel } from './ChangeReviewPanel';
 import { RepliesTab } from './RepliesTab';

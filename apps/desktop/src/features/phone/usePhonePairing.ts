@@ -1,8 +1,8 @@
 import type { PairStart } from '@mesa/core';
 import { useEffect, useState } from 'react';
-import { warningOf } from '@/components/Toast';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { warningOf } from '@/components/status/Toast';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 
 /** How often a shown code asks whether the phone scanned it. */
 export const PAIRING_POLL_MS = 2_000;

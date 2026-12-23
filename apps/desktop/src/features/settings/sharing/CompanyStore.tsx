@@ -1,7 +1,7 @@
 import { Archive, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { companyOnly, readers } from '@/features/sessions/share/shareWords';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { SetBy } from '../SetBy';
 import { SettingRow } from '../SettingRow';
 import { useSettings } from '../useSettings';

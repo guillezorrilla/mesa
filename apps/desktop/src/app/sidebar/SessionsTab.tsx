@@ -1,9 +1,9 @@
 import { Folders, Plus } from 'lucide-react';
 import type { ComponentProps } from 'react';
-import { CountPill } from '@/components/CountPill';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
+import { CountPill } from '@/components/figures/CountPill';
 import { BotsGroup } from '@/features/bots/sidebar/BotsGroup';
-import { AddProjectMenu, type ProjectAddRequest } from '@/features/projects/AddProjectMenu';
+import { AddProjectMenu, type ProjectAddRequest } from '@/features/projects/add/AddProjectMenu';
 import { SessionsSection } from '@/features/sessions/sidebar/SessionsSection';
 import { SidebarGroup } from '@/features/sidebar/SidebarGroup';
 

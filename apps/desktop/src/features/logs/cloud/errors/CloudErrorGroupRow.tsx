@@ -1,7 +1,7 @@
 import type { CloudDeploy, CloudErrorGroup } from '@mesa/core';
 import { groupKey, plainTitle, startedAfter } from '@mesa/core/browser';
 import { Rocket } from 'lucide-react';
-import { Sparkline } from '@/components/Sparkline';
+import { Sparkline } from '@/components/figures/Sparkline';
 import { cn } from '@/lib/utils';
 import { dayTime } from '../../shared/logLines';
 import { ServiceDot } from '../../shared/ServiceDot';

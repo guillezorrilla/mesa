@@ -1,7 +1,7 @@
 import type { SweepPreview } from '@mesa/core';
 import { useEffect, useState } from 'react';
-import { useToast } from '@/components/Toast';
-import { useCall } from '@/lib/useCommand';
+import { useToast } from '@/components/status/Toast';
+import { useCall } from '@/lib/calls/useCommand';
 
 /**
  * What a sweep would remove now were cleanup on after `days` (mesa worktrees sweep --preview), or

@@ -13,8 +13,8 @@ import {
   testBot,
   testBotDetail,
 } from '@/lib/testing';
-import { NavigateContext } from '@/lib/useNavigate';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import { NavigateContext } from '@/lib/window/useNavigate';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BotDialogs } from '../BotDialogs';
 import { BotsContext, useBots } from '../useBots';
 

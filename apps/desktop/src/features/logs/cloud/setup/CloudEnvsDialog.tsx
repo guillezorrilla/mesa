@@ -1,5 +1,5 @@
 import type { GcpLogs } from '@mesa/core';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { CloudEnvPicker } from './CloudEnvPicker';
 import { useEnvRows } from './useEnvRows';

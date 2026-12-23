@@ -1,7 +1,7 @@
 import type { BotItem } from '@mesa/core';
-import { AgoTime } from '@/components/AgoTime';
+import { AgoTime } from '@/components/figures/AgoTime';
 import { useOpenItem } from '../../activity/openItem';
-import { itemMark } from '../itemState';
+import { itemMark } from '../item/itemState';
 import { HomeRow } from './HomeRow';
 
 /** An item in one line, which opens it: its state, its number and title, whether it has news, its age. */

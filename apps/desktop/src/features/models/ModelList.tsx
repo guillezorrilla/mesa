@@ -9,7 +9,7 @@ import {
 } from '@mesa/core/browser';
 import { Check } from 'lucide-react';
 import type { Ref } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
 

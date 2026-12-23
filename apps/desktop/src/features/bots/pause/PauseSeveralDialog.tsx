@@ -1,10 +1,10 @@
 import type { Bot } from '@mesa/core';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Checkbox } from '@/components/ui/checkbox';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';

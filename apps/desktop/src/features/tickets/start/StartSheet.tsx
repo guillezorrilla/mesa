@@ -1,6 +1,6 @@
 import { type TicketStart, ticketBranch } from '@mesa/core/browser';
 import { type ReactNode, useState } from 'react';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';

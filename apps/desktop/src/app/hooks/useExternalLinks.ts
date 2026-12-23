@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useRun } from '@/lib/useCommand';
+import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * Opens a clicked web link to another site in the default browser: the app's web view drops a

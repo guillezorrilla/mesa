@@ -1,7 +1,7 @@
 import type { GuardrailCheck } from '@mesa/core';
 import { percent, upperFirst } from '@mesa/core/browser';
 import { Play, Send } from 'lucide-react';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** What the guardrail answered when it stopped a command (`guardrail_blocked`); else undefined. */
 export const guardrailOf = (error: { code: string; details?: unknown }) =>

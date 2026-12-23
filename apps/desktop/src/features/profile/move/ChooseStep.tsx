@@ -1,7 +1,7 @@
 import type { MovePlan, ProfileRow, ProjectRow } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';

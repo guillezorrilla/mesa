@@ -2,14 +2,14 @@ import type { Shortcuts } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, FIXED_SHORTCUTS, shortcutFromKeys } from '@mesa/core/browser';
 import { Keyboard, Pencil, X } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { Kbd } from '@/components/Kbd';
-import { Muted } from '@/components/Muted';
-import { SectionLabel } from '@/components/SectionLabel';
-import { warningOf } from '@/components/Toast';
+import { IconButton } from '@/components/controls/IconButton';
+import { SectionLabel } from '@/components/layout/SectionLabel';
+import { warningOf } from '@/components/status/Toast';
+import { Kbd } from '@/components/text/Kbd';
+import { Muted } from '@/components/text/Muted';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 import { SIDE_PANELS } from '../sessions/pane/sidePanels';
 
 /** The profile's shortcuts, each customizable, global ones in this order: one label per key. */

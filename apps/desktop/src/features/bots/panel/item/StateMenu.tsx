@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { itemMark, MARKS } from '../itemState';
+import { itemMark, MARKS } from './itemState';
 
 /** The states a person moves an item to; `pending` is planned again. */
 const TO = [

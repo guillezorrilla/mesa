@@ -2,16 +2,16 @@ import type { TreeRow } from '@mesa/core';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { avatarParts } from '@/features/bots/avatar/avatarId';
 import { useBotsContext } from '@/features/bots/useBots';
-import { fittedPlan } from './buildingPlan';
-import { look } from './characterArt';
-import { drawRoom } from './drawRoom';
+import { look } from './art/characterArt';
+import { drawRoom } from './art/drawRoom';
+import { paintRoom } from './art/paintRoom';
+import { sheet } from './art/pixels';
 import { OfficeMarker, place } from './OfficeMarker';
-import type { Room } from './officeLayout';
-import { layoutKey, officeMembers } from './officeMembers';
-import { TILE } from './officePlan';
-import { type Actor, placeActors, settleActors, stepActors, syncActors } from './officeSim';
-import { paintRoom } from './paintRoom';
-import { sheet } from './pixels';
+import { layoutKey, officeMembers } from './people/officeMembers';
+import { type Actor, placeActors, settleActors, stepActors, syncActors } from './people/officeSim';
+import { fittedPlan } from './plan/buildingPlan';
+import type { Room } from './plan/officeLayout';
+import { TILE } from './plan/officePlan';
 
 /** The cast is kept between visits to the screen, so coming back finds everyone where they were. */
 const cast = new Map<string, Actor>();

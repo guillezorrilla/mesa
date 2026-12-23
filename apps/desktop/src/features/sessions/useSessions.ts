@@ -1,10 +1,10 @@
 import type { TreeRow } from '@mesa/core';
 import { wantsName } from '@mesa/core/browser';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { answerWithin } from '@/lib/answerWithin';
-import { oneAtATime } from '@/lib/oneAtATime';
-import { useCall, useNewFailureAlert } from '@/lib/useCommand';
-import { useSessionEvents } from '@/lib/useSessionEvents';
+import { answerWithin } from '@/lib/calls/answerWithin';
+import { oneAtATime } from '@/lib/calls/oneAtATime';
+import { useCall, useNewFailureAlert } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 
 /**
  * How long a look may go unanswered before it is given up, so one call that never answers (a

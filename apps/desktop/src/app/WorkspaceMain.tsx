@@ -1,10 +1,10 @@
 import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
 import { useCallback, useRef } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { AboutScreen } from '@/features/about/AboutScreen';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
 import { BackupScreen } from '@/features/backup/BackupScreen';
-import { CompanyGuideScreen } from '@/features/company/CompanyGuideScreen';
+import { CompanyGuideScreen } from '@/features/company/guide/CompanyGuideScreen';
 import { DailyScreen } from '@/features/daily/DailyScreen';
 import { DoctorScreen } from '@/features/doctor/DoctorScreen';
 import { HelpScreen } from '@/features/help/HelpScreen';
@@ -15,19 +15,19 @@ import { MapScreen } from '@/features/map/MapScreen';
 import { OfficeScreen } from '@/features/office/OfficeScreen';
 import { OnboardingScreen } from '@/features/onboarding/OnboardingScreen';
 import { namesSessions } from '@/features/organization/company';
-import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
+import type { ProjectAddRequest } from '@/features/projects/add/AddProjectMenu';
 import { ProjectScreen, type ProjectTab } from '@/features/projects/ProjectScreen';
 import { SavedPromptsScreen } from '@/features/prompts/SavedPromptsScreen';
-import { PrScreen } from '@/features/prs/PrScreen';
-import { PrSetupScreen } from '@/features/prs/PrSetupScreen';
 import { prKey } from '@/features/prs/prKey';
+import { PrScreen } from '@/features/prs/pullRequest/PrScreen';
+import { PrSetupScreen } from '@/features/prs/setup/PrSetupScreen';
 import { SessionsScreen } from '@/features/sessions/SessionsScreen';
 import type { SessionPreset } from '@/features/sessions/start/useStartSession';
 import { SmarterDecisionsTip } from '@/features/settings/decisions/SmarterDecisionsTip';
 import { VaultScreen } from '@/features/vault/VaultScreen';
-import { type CommandState, useRun } from '@/lib/useCommand';
+import { type CommandState, useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /** A sidebar request the Sessions screen acts on once per new `count`. */
 export type SessionRequest = { count: number; ids: string[] };

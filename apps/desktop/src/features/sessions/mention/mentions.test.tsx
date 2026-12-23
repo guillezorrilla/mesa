@@ -3,7 +3,7 @@ import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 import { type Bots, BotsContext } from '@/features/bots/useBots';
 import { envelope, failure, fakeBridge, managedRow, renderWithMesa, testBot } from '@/lib/testing';
-import { ChatComposer } from '../chat/ChatComposer';
+import { ChatComposer } from '../chat/composer/ChatComposer';
 import { complete, mentioned, mentionQuery } from './mentions';
 import { useAskMentioned } from './useAskMentioned';
 

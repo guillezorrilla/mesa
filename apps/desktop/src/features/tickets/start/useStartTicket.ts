@@ -1,7 +1,7 @@
 import type { TicketStart } from '@mesa/core/browser';
 import { useState } from 'react';
-import { runSteps, type StartStep } from '@/lib/runSteps';
-import { useRun } from '@/lib/useCommand';
+import { runSteps, type StartStep } from '@/lib/calls/runSteps';
+import { useRun } from '@/lib/calls/useCommand';
 import { placeOf, type StartOptions, type StartTicket } from './startOptions';
 import { STARTS } from './starts';
 

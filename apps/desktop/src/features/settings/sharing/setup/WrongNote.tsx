@@ -1,5 +1,5 @@
 import { CircleAlert } from 'lucide-react';
-import { ExternalLink } from '@/components/ExternalLink';
+import { ExternalLink } from '@/components/controls/ExternalLink';
 import { Button, buttonVariants } from '@/components/ui/button';
 import type { Wrong } from './useBucketSetup';
 

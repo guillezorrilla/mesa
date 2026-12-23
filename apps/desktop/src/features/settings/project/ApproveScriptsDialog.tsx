@@ -1,4 +1,4 @@
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 const SCRIPT_LABELS: Record<string, string> = {
   setup: 'Bootstrap',

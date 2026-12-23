@@ -1,9 +1,9 @@
 import { Check, Clock, Zap } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { AutomationRuleDialog } from '@/features/automations/AutomationRuleDialog';
-import { useCommand } from '@/lib/useCommand';
+import { AutomationRuleDialog } from '@/features/automations/rules/AutomationRuleDialog';
+import { useCommand } from '@/lib/calls/useCommand';
 import { botLabel } from '../botName';
 import { AskLine } from '../panel/connectors/AskLine';
 import { SlackSetupDialog } from '../panel/connectors/slack/SlackSetupDialog';

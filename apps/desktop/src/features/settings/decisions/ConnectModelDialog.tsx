@@ -1,13 +1,13 @@
 import { CODEX_REVIEW_TITLE, type SystemOneProvider } from '@mesa/core/browser';
 import { type ReactNode, useId, useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Muted } from '@/components/Muted';
-import { warningOf } from '@/components/Toast';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { warningOf } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUpdateHooks } from '@/features/hooks/useUpdateHooks';
-import { useAct } from '@/lib/useAct';
-import { useCall } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall } from '@/lib/calls/useCommand';
 import { useCompany } from '../useSettings';
 import { MODELS } from './models';
 

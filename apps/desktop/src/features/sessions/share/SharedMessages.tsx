@@ -1,9 +1,9 @@
 import type { Config, SharedMessage } from '@mesa/core';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { ChatRow } from '../chat/ChatRow';
-import { CommandOutput } from '../chat/CommandCardFrame';
-import { EditedFiles } from '../chat/EditedFiles';
+import { CommandOutput } from '../chat/commands/CommandCardFrame';
+import { ChatRow } from '../chat/messages/ChatRow';
+import { EditedFiles } from '../chat/messages/EditedFiles';
 
 /** How many of the newest messages show before the person asks for the rest. */
 const SHOWN = 40;

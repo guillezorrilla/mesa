@@ -1,6 +1,6 @@
 import { useRef } from 'react';
-import { useCall } from '@/lib/useCommand';
-import { useSessionEvents } from '@/lib/useSessionEvents';
+import { useCall } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 
 /**
  * Asks core to push new session notices to the paired phone whenever a hook lands and on the

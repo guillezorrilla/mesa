@@ -2,7 +2,7 @@ import type { DoctorReport, ProjectRow } from '@mesa/core';
 import type { SidebarTabId } from '@mesa/core/browser';
 import { Coffee, DollarSign, Search } from 'lucide-react';
 import type { RefObject } from 'react';
-import { Kbd } from '@/components/Kbd';
+import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
 import { HelpMenu } from '@/features/help/HelpMenu';
 import { type HiddenCount, NotificationsMenu } from '@/features/notifications/NotificationsMenu';
@@ -12,7 +12,7 @@ import { PortsMenu } from '@/features/sessions/PortsMenu';
 import { NewSessionMenu } from '@/features/sessions/start/NewSessionMenu';
 import type { SessionPreset } from '@/features/sessions/start/useStartSession';
 import type { SettingsCategory } from '@/features/settings/categories';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import mesaLogo from '../../src-tauri/icons/128x128.png';
 import type { Overlay } from './navigation';
 

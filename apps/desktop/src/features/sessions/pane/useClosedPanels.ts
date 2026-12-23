@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { usePlatform } from '@/lib/MesaRoot';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
 import type { SidePanel } from './sidePanels';
 
 /** A panel kept mounted for a session, shown or hidden. */

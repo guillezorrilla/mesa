@@ -1,12 +1,12 @@
 import { AGENT_LABELS, type Agent, defaultName, offeredName } from '@mesa/core/browser';
 import { Bot, ChevronDownIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { AgentMark } from '@/features/usage/AgentLabel';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { ModelList } from './ModelList';
 import { modelAgents } from './modelAgents';

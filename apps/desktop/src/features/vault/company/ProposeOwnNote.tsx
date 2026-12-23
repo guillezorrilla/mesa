@@ -1,7 +1,7 @@
 import { GitPullRequestArrow } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
 import { ProposeNoteDialog } from './ProposeNoteDialog';
 
 /** Offers one of the person's own notes to their company, where the profile is in a library. */

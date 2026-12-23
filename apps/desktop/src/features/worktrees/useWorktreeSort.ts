@@ -1,6 +1,6 @@
 import { worktreeName } from '@mesa/core/browser';
+import { useCommand } from '@/lib/calls/useCommand';
 import { useKept } from '@/lib/keptValue';
-import { useCommand } from '@/lib/useCommand';
 import type { Card } from './WorktreeCard';
 
 export const WORKTREE_SORTS = ['name', 'size', 'created'] as const;

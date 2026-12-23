@@ -1,4 +1,4 @@
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** Asks before Mesa quits: agent sessions keep running after it closes. */
 export function QuitDialog(props: { closing: boolean; onQuit: () => void; onCancel: () => void }) {

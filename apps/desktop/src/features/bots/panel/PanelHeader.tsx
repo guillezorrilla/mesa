@@ -9,7 +9,7 @@ import {
   RotateCcw,
   Settings,
 } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -17,8 +17,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAct } from '@/lib/useAct';
-import { useOptional } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useOptional } from '@/lib/calls/useCommand';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { botActivity, needsYou } from '../botActivity';
 import { botLabel } from '../botName';

@@ -1,14 +1,14 @@
 import type { DoctorReport } from '@mesa/core';
 import { AGENT_EXECUTABLES } from '@mesa/core/browser';
 import { Check, Plug, RefreshCw } from 'lucide-react';
-import { Muted } from '@/components/Muted';
-import { warningOf } from '@/components/Toast';
+import { warningOf } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { DoctorChecksPanel } from '@/features/doctor/DoctorChecksPanel';
 import { hooksReady } from '@/features/settings/notifications/hookAgents';
-import { useAct } from '@/lib/useAct';
-import { type CommandState, useCommand, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { type CommandState, useCommand, useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 
 /** The doctor rows a session needs: tmux and the agents, each named by its executable. */

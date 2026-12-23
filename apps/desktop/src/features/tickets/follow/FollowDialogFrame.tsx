@@ -1,8 +1,8 @@
 import type { ProviderId, ViewQuery } from '@mesa/core';
 import type { ComponentProps, ReactNode } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Muted } from '@/components/Muted';
-import { TrackerIcon } from '../TrackerIcon';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { Muted } from '@/components/text/Muted';
+import { TrackerIcon } from '../tracker/TrackerIcon';
 import { FollowToggles } from './FollowToggles';
 import { type CountWords, ViewCount } from './ViewCount';
 

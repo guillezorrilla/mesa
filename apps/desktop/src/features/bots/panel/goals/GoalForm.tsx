@@ -1,13 +1,13 @@
 import type { BotGoal } from '@mesa/core';
 import { Plus, Undo2 } from 'lucide-react';
 import { useId } from 'react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import type { GoalMove } from '@/lib/client/botWork';
-import { useAct } from '@/lib/useAct';
+import { useAct } from '@/lib/calls/useAct';
+import type { GoalMove } from '@/lib/client/bots/botWork';
 import { MoveMenu } from './MoveMenu';
 import { type DraftRow, useGoalDraft } from './useGoalDraft';
 

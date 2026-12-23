@@ -1,7 +1,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MesaRoot } from '../bridge/MesaRoot';
 import type { Bridge } from '../client';
-import { MesaRoot } from '../MesaRoot';
 import { fakePlatform } from './fakePlatform';
 
 // React needs this flag to run act() outside a test renderer.

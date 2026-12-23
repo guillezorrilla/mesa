@@ -1,4 +1,4 @@
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { GiveAccessLink } from './GiveAccessLink';
 
 /**

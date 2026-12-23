@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { MoveChoice } from '@/lib/client/moves';
+import type { MoveChoice } from '@/lib/client/profile/moves';
 import { newProfileName } from '../profileNaming';
 
 /** No profile yet; no profile can have this name. */

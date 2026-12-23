@@ -1,13 +1,13 @@
 import { about } from './about.js';
-import { feedback } from './feedback.js';
-import { type InstallsDeps, installsRoute } from './installs.js';
+import { feedback } from './feedback/feedback.js';
+import { type InstallsDeps, installsRoute } from './installs/installs.js';
 import { callerKey, type Limit, unlimited } from './limit.js';
-import { TERMS } from './pages.js';
-import { type PairingsDeps, pairingsRoute } from './pairings.js';
-import { PROVIDERS, type Provider } from './providers.js';
+import { TERMS } from './oauth/pages.js';
+import { PROVIDERS, type Provider } from './oauth/providers.js';
+import { type PairingsDeps, pairingsRoute } from './pairing/pairings.js';
 import { json } from './respond.js';
-import { letViewerRead, type SharesDeps, SITE, sharesRoute } from './shares.js';
-import { shareLimits } from './shares-limits.js';
+import { shareLimits } from './shares/limits.js';
+import { letViewerRead, type SharesDeps, SITE, sharesRoute } from './shares/shares.js';
 
 /** The Worker's secrets and variables. */
 export type Env = Record<string, string | undefined>;

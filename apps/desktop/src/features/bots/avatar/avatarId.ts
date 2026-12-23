@@ -1,4 +1,4 @@
-import { nameHash } from '@/lib/nameColor';
+import { nameHash } from '@/lib/text/nameColor';
 import { ANIMALS, type Animal, isAnimal } from './animalArt';
 
 /** The tile colours of `mesa bots avatars`, each one of the theme's chart series (style.css). */

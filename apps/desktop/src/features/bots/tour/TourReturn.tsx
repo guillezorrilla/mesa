@@ -1,4 +1,4 @@
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { TourNote } from './TourNote';
 import { useBotsTourContext } from './useBotsTour';

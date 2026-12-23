@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useCall } from '@/lib/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 
 const EVERY_MS = 5 * 60_000;
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { SegmentedControl } from '@/components/SegmentedControl';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { ImpactSessionCard } from './ImpactSessionCard';
 
 const PERIODS = [

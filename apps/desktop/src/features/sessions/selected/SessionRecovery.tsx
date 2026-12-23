@@ -1,7 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { recoverable, resumable } from '@mesa/core/browser';
 import { Moon, RotateCcw } from 'lucide-react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 

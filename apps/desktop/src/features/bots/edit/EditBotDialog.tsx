@@ -1,14 +1,14 @@
 import type { BotDetail, ProjectRow } from '@mesa/core';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { said } from '@/components/Toast';
+import { said } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useAct } from '@/lib/useAct';
-import { useCall, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall, useRun } from '@/lib/calls/useCommand';
 import { advisorsOf } from '../advisor/advisors';
 import { AvatarButton } from '../avatar/AvatarPicker';
 import { BotDialogFrame } from '../BotDialogFrame';

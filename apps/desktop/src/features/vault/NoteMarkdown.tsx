@@ -1,7 +1,7 @@
 import type { VaultLink } from '@mesa/core';
 import { CircleHelp, Link2Off, Paperclip } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { MarkdownView } from '@/components/MarkdownView';
+import { MarkdownView } from '@/components/text/MarkdownView';
 
 type Select = (path: string) => void;
 

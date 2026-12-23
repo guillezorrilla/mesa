@@ -1,5 +1,5 @@
 import type { SidebarTabStyle } from '@mesa/core/browser';
-import { SectionLabel } from '@/components/SectionLabel';
+import { SectionLabel } from '@/components/layout/SectionLabel';
 import { SidebarTabsField } from './SidebarTabsField';
 import { TabStyleField } from './TabStyleField';
 import type { SidebarTabsSettings } from './useSidebarTabs';

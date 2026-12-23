@@ -2,14 +2,14 @@ import type { Agent, ProjectRow } from '@mesa/core';
 import { DEFAULT_AGENT, supportsAgentCapability } from '@mesa/core/browser';
 import { FolderPlus, Send } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { unusable } from '@/features/organization/company';
 import { useSignInContext } from '@/features/organization/useSignIn';
-import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
-import type { CommandError } from '@/lib/useCommand';
+import type { ProjectAddRequest } from '@/features/projects/add/AddProjectMenu';
+import type { CommandError } from '@/lib/calls/useCommand';
 import { AdditionalProjectsField } from './fields/AdditionalProjectsField';
 import { ProjectField } from './fields/ProjectField';
 

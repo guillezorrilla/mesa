@@ -1,7 +1,7 @@
 import type { SharedSummary } from '@mesa/core';
 import { isShareLink } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
-import { type CommandError, useCall } from '@/lib/useCommand';
+import { type CommandError, useCall } from '@/lib/calls/useCommand';
 
 type Read = {
   link: string;

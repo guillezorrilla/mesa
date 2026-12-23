@@ -1,8 +1,8 @@
 import type { ChatItem, PendingPrompt, SessionChat } from '@mesa/core';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { type CommandError, useCommand } from '@/lib/useCommand';
-import { useSessionEvents } from '@/lib/useSessionEvents';
-import type { SentPrompt } from '../selected/useSessionPrompt';
+import { type CommandError, useCommand } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
 
 /** How many more replies each look further back reads. */
 export const CHAT_PAGE = 20;

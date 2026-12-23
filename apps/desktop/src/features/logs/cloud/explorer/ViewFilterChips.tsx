@@ -1,5 +1,5 @@
-import { FilterChip } from '@/components/FilterChip';
-import type { CloudFilters } from '@/lib/client/logs';
+import { FilterChip } from '@/components/controls/FilterChip';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 import { paneClauses, withoutClause } from './explorerQuery';
 
 /**

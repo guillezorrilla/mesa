@@ -2,7 +2,7 @@ import type { TreeRow } from '@mesa/core';
 import { reportedState, WAITING_STATES } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
 import { ownSession, useNewSessions } from '@/features/sessions/useNewSessions';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { useBotsContext } from '../../../useBots';
 import { SlackOfferDialog } from './SlackOfferDialog';
 import { SlackSetupDialog } from './SlackSetupDialog';

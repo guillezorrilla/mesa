@@ -1,10 +1,11 @@
 // The Worker entrypoint: the only place that picks the real fetch and rate limiter (ADR-0008).
-import { apnsPusher } from './apns.js';
+
 import { type Env, handle } from './broker.js';
-import { type D1, d1Installs } from './installs-d1.js';
+import { type D1, d1Installs } from './installs/d1.js';
 import { unlimited } from './limit.js';
-import { Pairing as PairingObject, type PairingObjectState } from './pairing.js';
-import { d1Shares } from './shares-d1.js';
+import { apnsPusher } from './pairing/apns.js';
+import { Pairing as PairingObject, type PairingObjectState } from './pairing/pairing.js';
+import { d1Shares } from './shares/d1.js';
 
 /** Cloudflare's rate-limit binding: the ratelimits of wrangler.toml. */
 type RateLimiter = { limit: (options: { key: string }) => Promise<{ success: boolean }> };

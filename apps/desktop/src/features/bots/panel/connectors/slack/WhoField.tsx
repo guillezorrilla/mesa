@@ -11,7 +11,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
-import { substringFilter } from '@/lib/substringFilter';
+import { substringFilter } from '@/lib/text/substringFilter';
 import { cn } from '@/lib/utils';
 import { SetupClicks } from './SetupClicks';
 

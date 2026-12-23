@@ -1,8 +1,8 @@
 import type { ShareStore } from '@mesa/core';
 import { ArrowLeft } from 'lucide-react';
 import { useContext } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { IconButton } from '@/components/controls/IconButton';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { SettingsContext } from '../../useSettings';
 import { BucketForm } from '../BucketForm';
 import { BucketBar, BucketSteps } from './BucketSteps';

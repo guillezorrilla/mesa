@@ -1,8 +1,8 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import { cn } from '@/lib/utils';
-import { glyph } from '../gitChanges';
+import { glyph } from '../changes/gitChanges';
 
 /** The open change's status letter and path, `children` (its actions), its place in the list, and previous/next. */
 export function GitDiffHeader(props: {

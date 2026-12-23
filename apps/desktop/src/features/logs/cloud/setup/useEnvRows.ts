@@ -1,6 +1,6 @@
 import { ENV_WORDS, joinEnvs } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
 import type { EnvRow } from '../types';
 
 /**

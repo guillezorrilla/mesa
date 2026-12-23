@@ -1,6 +1,6 @@
 import type { ShareBucketName } from '@mesa/core';
 import { useEffect, useState } from 'react';
-import { useCall } from '@/lib/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 import type { BucketSetupState } from './useBucketSetup';
 
 const PAUSE_MS = 400;

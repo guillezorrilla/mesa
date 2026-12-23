@@ -1,6 +1,6 @@
 # Mesa's share store
 
-Sealed shares (ADR-0041) live in the D1 database `mesa-shares`, reached only through the broker (`apps/broker`). The broker cannot read them. The numbers are in `apps/broker/src/shares-limits.ts`.
+Sealed shares (ADR-0041) live in the D1 database `mesa-shares`, reached only through the broker (`apps/broker`). The broker cannot read them. The numbers are in `apps/broker/src/shares/limits.ts`.
 
 ## Go live
 

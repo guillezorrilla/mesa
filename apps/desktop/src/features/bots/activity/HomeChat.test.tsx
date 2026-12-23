@@ -3,7 +3,7 @@ import type { ChatActivity, SessionChat } from '@mesa/core';
 import { expect, test, vi } from 'vitest';
 import { ChatPanel } from '@/features/sessions/chat/ChatPanel';
 import { click, envelope, fakeBridge, managedRow, renderWithMesa } from '@/lib/testing';
-import { NavigateContext } from '@/lib/useNavigate';
+import { NavigateContext } from '@/lib/window/useNavigate';
 import { OpenItemContext } from './openItem';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 15, 9, minute)).toISOString();

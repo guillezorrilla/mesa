@@ -4,22 +4,22 @@ import { Folder } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { AutomationsTab } from '@/features/automations/AutomationsTab';
 import { FilesTab } from '@/features/files/FilesTab';
+import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
 import { GitTab } from '@/features/git/GitTab';
-import { useGitChangeCount } from '@/features/git/useGitChangeCount';
 import { ImpactTab } from '@/features/impact/ImpactTab';
 import { InstructionsTab } from '@/features/instructions/InstructionsTab';
-import { PutOnGitHub } from '@/features/prs/PutOnGitHub';
-import { ReviewsTab } from '@/features/prs/ReviewsTab';
+import { ReviewsTab } from '@/features/prs/list/ReviewsTab';
+import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
 import { useSharedPrs } from '@/features/prs/usePrs';
 import { SkillsTab } from '@/features/skills/SkillsTab';
 import { TicketsTab } from '@/features/tickets/TicketsTab';
 import { VaultTab } from '@/features/vault/VaultTab';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { ProjectActionsMenu } from './actions/ProjectActionsMenu';
 import { ImportTab } from './import/ImportTab';
 import { OverviewTab } from './overview/OverviewTab';
 import { useOverviewState } from './overview/useOverviewState';
-import { ProjectActionsMenu } from './ProjectActionsMenu';
 import { ProjectTabBar } from './ProjectTabBar';
 
 /** A project page's tabs. */

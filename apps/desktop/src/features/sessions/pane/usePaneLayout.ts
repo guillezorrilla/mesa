@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { readKept, useKept } from '@/lib/keptValue';
-import { clampWidth } from '@/lib/useKeptWidth';
+import { clampWidth } from '@/lib/window/useKeptWidth';
 
 /** The pane's width bounds beside the session, which always keeps SESSION_MIN pixels. */
 export const PANE_WIDTH = { min: 360, max: 1600, initial: 560, step: 32 };

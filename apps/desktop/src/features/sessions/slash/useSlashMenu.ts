@@ -1,7 +1,7 @@
 import type { SlashCommand } from '@mesa/core';
 import { useEffect, useMemo, useState } from 'react';
-import { useCall } from '@/lib/useCommand';
-import { useMenuKeys } from '../chat/useMenuKeys';
+import { useCall } from '@/lib/calls/useCommand';
+import { useMenuKeys } from '../chat/composer/useMenuKeys';
 import { completion, slashGroups, slashQuery } from './slashMatches';
 
 /**

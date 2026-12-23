@@ -1,7 +1,7 @@
 import type { BotGoalState, BotMilestone } from '@mesa/core';
 import { Circle, CircleCheck, CirclePause, type LucideIcon } from 'lucide-react';
-import { Muted } from '@/components/Muted';
-import { Sparkline } from '@/components/Sparkline';
+import { Sparkline } from '@/components/figures/Sparkline';
+import { Muted } from '@/components/text/Muted';
 import { Progress } from '@/components/ui/progress';
 import { progress } from './progress';
 

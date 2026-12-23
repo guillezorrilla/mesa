@@ -17,9 +17,9 @@ People using Mesa had no way to leave feedback without finding the GitHub repo a
 
 ## Evidence
 
-- `apps/broker/src/feedback.test.ts`: an issue is opened in the default or configured repo with the token, title and body; bad bodies, a missing token, a GitHub failure and a rate-limited IP each answer their status and reach no one.
+- `apps/broker/src/feedback/feedback.test.ts`: an issue is opened in the default or configured repo with the token, title and body; bad bodies, a missing token, a GitHub failure and a rate-limited IP each answer their status and reach no one.
 - `packages/core/src/feedback/send.test.ts`: the message, version, build and `from` reach the broker; an empty or too long message sends nothing; a failure, a rate limit and no network each say it was not sent.
-- `packages/cli/src/commands/feedback.test.ts` and `apps/desktop/src/app/App.help.test.tsx`: the command and the dialog send, thank, and on failure keep the text.
+- `packages/cli/src/commands/feedback.test.ts` and `apps/desktop/src/app/journeys/help.test.tsx`: the command and the dialog send, thank, and on failure keep the text.
 
 ## Consequences
 

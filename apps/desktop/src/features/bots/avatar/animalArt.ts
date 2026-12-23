@@ -1,4 +1,4 @@
-import type { PixelMap } from '@/components/PixelSprite';
+import type { PixelMap } from '@/components/figures/PixelSprite';
 
 // The bots' animals, drawn for Mesa in the Office's pixel style: the one place they are drawn,
 // for the avatars (BotAvatar) and for a bot's head in the Office (characterArt.ts). Each is the

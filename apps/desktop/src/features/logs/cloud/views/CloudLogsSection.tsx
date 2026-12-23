@@ -8,9 +8,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
-import { SectionLabel } from '@/components/SectionLabel';
+import { IconButton } from '@/components/controls/IconButton';
+import { SectionLabel } from '@/components/layout/SectionLabel';
+import { Muted } from '@/components/text/Muted';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,9 +19,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useSidebarTabs } from '@/features/sidebar/useSidebarTabs';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { CloudEnvsDialog } from '../setup/CloudEnvsDialog';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { CloudViewsPanel } from './CloudViewsPanel';

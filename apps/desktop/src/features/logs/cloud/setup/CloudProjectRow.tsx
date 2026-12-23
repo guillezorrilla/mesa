@@ -1,7 +1,7 @@
 import type { ProjectRow } from '@mesa/core/browser';
 import { NO_ORGANIZATION } from '@mesa/core/browser';
 import { Building2, Folder, FolderOpen, Star } from 'lucide-react';
-import { TreeFolderRow } from '@/components/TreeFolderRow';
+import { TreeFolderRow } from '@/components/lists/TreeFolderRow';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 

@@ -1,7 +1,7 @@
 import type { Shortcuts } from '@mesa/core';
 import { FIXED_SHORTCUTS, shortcutFromKeys } from '@mesa/core/browser';
 import { useEffect, useEffectEvent } from 'react';
-import { pressed } from '@/lib/shortcutKeys';
+import { pressed } from '@/lib/keyboard/shortcutKeys';
 
 /**
  * The window-wide keys: the profile's search, switch session, Board, new session, and mark unread

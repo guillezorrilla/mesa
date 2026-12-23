@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { usePlatform } from '@/lib/MesaRoot';
-import type { UpdateStatus } from '@/lib/platform';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import type { UpdateStatus } from '@/lib/bridge/platform';
 
 /** The updater's status as Rust reports it, kept current, and its actions. */
 export function useUpdate() {

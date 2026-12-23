@@ -1,5 +1,5 @@
 import { sessionLabel } from '@mesa/core/browser';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 
 /** All sessions, one live session, or a past session whose usage is still retained. */
 export function UsageScope(props: {

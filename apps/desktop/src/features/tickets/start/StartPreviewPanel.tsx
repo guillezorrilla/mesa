@@ -1,7 +1,7 @@
 import { type TicketStart, ticketStartPreview } from '@mesa/core/browser';
 import { useEffect } from 'react';
-import { SegmentedControl } from '@/components/SegmentedControl';
-import { useCommand } from '@/lib/useCommand';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { useCommand } from '@/lib/calls/useCommand';
 import type { StartTicket } from './startOptions';
 import { START_LIST } from './starts';
 

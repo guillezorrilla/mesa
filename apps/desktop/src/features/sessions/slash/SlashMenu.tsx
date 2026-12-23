@@ -1,6 +1,6 @@
 import type { SlashCommand } from '@mesa/core';
 import { invocation } from '@mesa/core/browser';
-import { ComposerMenu } from '../chat/ComposerMenu';
+import { ComposerMenu } from '../chat/composer/ComposerMenu';
 import type { SlashGroup } from './slashMatches';
 
 /** The slash menu above the composer. */

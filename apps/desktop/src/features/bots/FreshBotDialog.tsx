@@ -1,10 +1,10 @@
 import type { Bot } from '@mesa/core';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { said } from '@/components/Toast';
-import { useAct } from '@/lib/useAct';
-import { useCall } from '@/lib/useCommand';
-import { useNavigate } from '@/lib/useNavigate';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { said } from '@/components/status/Toast';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall } from '@/lib/calls/useCommand';
+import { useNavigate } from '@/lib/window/useNavigate';
 import { botLabel } from './botName';
 import type { Bots } from './useBots';
 

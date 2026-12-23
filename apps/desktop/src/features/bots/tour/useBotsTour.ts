@@ -1,6 +1,6 @@
 import type { Config } from '@mesa/core';
 import { createContext, useContext, useState } from 'react';
-import { useCall, useRun } from '@/lib/useCommand';
+import { useCall, useRun } from '@/lib/calls/useCommand';
 import type { Bots } from '../useBots';
 
 /** The steps after the welcome, in order: the first in New bot, the rest in the bot's panel. */

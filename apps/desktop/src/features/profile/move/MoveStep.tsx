@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react';
-import { StepBar } from '@/components/StepBar';
+import { StepBar } from '@/components/steps/StepBar';
 
 /**
  * One of the three steps of a move, no shorter than the others so that the dialog does not jump. A

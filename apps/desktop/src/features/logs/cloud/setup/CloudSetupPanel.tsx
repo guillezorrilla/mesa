@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { NumberedStep } from '@/components/NumberedStep';
+import { NumberedStep } from '@/components/steps/NumberedStep';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { CloudEnvPicker } from './CloudEnvPicker';
 import { CloudProjectPicker } from './CloudProjectPicker';

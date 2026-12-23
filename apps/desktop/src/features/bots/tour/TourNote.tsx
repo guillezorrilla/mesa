@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { StepBar } from '@/components/StepBar';
+import { IconButton } from '@/components/controls/IconButton';
+import { StepBar } from '@/components/steps/StepBar';
 import { cn } from '@/lib/utils';
 import { TOUR_STEPS, type TourStep } from './useBotsTour';
 

@@ -7,7 +7,7 @@ import {
   terminalPalette,
 } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { useInterfaceDark } from '@/lib/useInterfaceDark';
+import { useInterfaceDark } from '@/lib/window/useInterfaceDark';
 import { useSettings } from '../useSettings';
 
 const sameColors = (a: Partial<TerminalColors> | undefined, b: TerminalColors) =>

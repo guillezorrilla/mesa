@@ -1,8 +1,8 @@
 import { RELEASE_GROUPS, type ReleaseNotes } from '@mesa/core/browser';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 

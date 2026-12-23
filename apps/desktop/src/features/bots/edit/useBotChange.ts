@@ -1,8 +1,8 @@
 import type { BotCheck, BotDetail } from '@mesa/core';
 import { useEffect, useMemo, useState } from 'react';
-import type { BotChange } from '@/lib/client/bots';
-import { useCall } from '@/lib/useCommand';
-import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { useCall } from '@/lib/calls/useCommand';
+import type { BotChange } from '@/lib/client/bots/bots';
+import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 import { checksWord } from '../advisor/advisors';
 import { botName } from '../botName';
 

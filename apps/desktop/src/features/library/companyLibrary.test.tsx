@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import type { JoinedLibrary, OwnCopy, OwnCopyDiff, SkillInventoryRow } from '@mesa/core';
 import { expect, test } from 'vitest';
-import { LibrarySettingsPanel } from '@/features/settings/LibrarySettingsPanel';
+import { LibrarySettingsPanel } from '@/features/settings/library/LibrarySettingsPanel';
 import { SkillsTab } from '@/features/skills/SkillsTab';
 import { button, click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
-import { JoinLibraryDialog } from './JoinLibraryDialog';
+import { JoinLibraryDialog } from './joining/JoinLibraryDialog';
 
 const PULL = 'https://github.com/lantern-cove/library/pull/12';
 const library: JoinedLibrary = {

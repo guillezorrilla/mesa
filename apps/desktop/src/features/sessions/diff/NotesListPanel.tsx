@@ -1,7 +1,7 @@
 import type { ListedNote } from '@mesa/core';
 import { Copy, Eraser } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { Muted } from '@/components/text/Muted';
 import { cn } from '@/lib/utils';
 import { noteLabel } from './noteLabel';
 import { NOTE_STATES, noteState, stateLabel } from './noteState';

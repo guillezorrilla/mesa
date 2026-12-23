@@ -2,11 +2,11 @@ import type { Bot } from '@mesa/core';
 import { money, relativeAgo, usd } from '@mesa/core/browser';
 import { CircleDollarSign } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { SegmentedControl } from '@/components/SegmentedControl';
-import { ToneProgress } from '@/components/ToneProgress';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { ToneProgress } from '@/components/figures/ToneProgress';
+import { Muted } from '@/components/text/Muted';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { HomeRow, RowValue } from './HomeRow';
 
 type Days = 1 | 7 | 30;

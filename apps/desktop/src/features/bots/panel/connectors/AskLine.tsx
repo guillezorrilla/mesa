@@ -1,7 +1,7 @@
 import { Copy } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
-import { useToast } from '@/components/Toast';
-import { usePlatform } from '@/lib/MesaRoot';
+import { IconButton } from '@/components/controls/IconButton';
+import { useToast } from '@/components/status/Toast';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
 
 /** One way to ask: `words` with Copy, between what to do and what follows them. */
 export function AskLine(props: { before?: string; words: string; after?: string }) {

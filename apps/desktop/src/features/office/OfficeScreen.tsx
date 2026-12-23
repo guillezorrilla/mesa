@@ -8,13 +8,13 @@ import {
   WAITING_STATES,
 } from '@mesa/core/browser';
 import { useMemo, useRef, useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { PageHeader } from '@/components/PageHeader';
-import { StateBadge } from '@/features/sessions/StateBadge';
-import { useElementSize } from '@/lib/useElementSize';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Muted } from '@/components/text/Muted';
+import { StateBadge } from '@/features/sessions/state/StateBadge';
+import { useElementSize } from '@/lib/window/useElementSize';
 import { OfficeCanvas } from './OfficeCanvas';
-import { officeRooms } from './officeLayout';
-import { officePose } from './officePose';
+import { officePose } from './people/officePose';
+import { officeRooms } from './plan/officeLayout';
 import './office.css';
 
 /**

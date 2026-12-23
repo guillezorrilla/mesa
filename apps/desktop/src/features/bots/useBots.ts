@@ -2,10 +2,10 @@ import type { Bot, TreeRow } from '@mesa/core';
 import { exited } from '@mesa/core/browser';
 import { Play } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
-import { useToast, warningOf } from '@/components/Toast';
-import { useOptional, useRun } from '@/lib/useCommand';
-import { useSessionEvents } from '@/lib/useSessionEvents';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import { useToast, warningOf } from '@/components/status/Toast';
+import { useOptional, useRun } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { botLabel } from './botName';
 
 /** The bot dialog that is open: a new bot, on a template when one was picked, an imported one, several paused, or what one bot, by its name, is asked. */

@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { keyCaps } from '@/lib/shortcutKeys';
+import { keyCaps } from '@/lib/keyboard/shortcutKeys';
 import { cn } from '@/lib/utils';
 import type { ListedPanel, SidePanelId } from './sidePanels';
 

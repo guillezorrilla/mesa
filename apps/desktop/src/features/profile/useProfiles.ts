@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 
 /** Every profile, and switching the app to one: `mesa profile use`, then a relaunch on it; false when it could not. */
 export function useProfiles() {

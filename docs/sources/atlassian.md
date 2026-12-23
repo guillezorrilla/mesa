@@ -4,7 +4,7 @@ Mesa connects to Atlassian (Jira and Confluence Cloud) with OAuth 2.0 (3LO) thro
 
 ## Scopes
 
-Classic and granular scopes, space-separated, exactly as the broker asks for them (`apps/broker/src/providers.ts`) and as the app registers them:
+Classic and granular scopes, space-separated, exactly as the broker asks for them (`apps/broker/src/oauth/providers.ts`) and as the app registers them:
 
 | Scope | For |
 | --- | --- |

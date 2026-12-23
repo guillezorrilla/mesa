@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 
 /** A titled group of rows; it hides itself while a search matches none of them. */
 export function SettingSection(props: {

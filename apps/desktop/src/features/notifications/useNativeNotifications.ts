@@ -1,10 +1,10 @@
 import { FINISHED_HOLD_MS } from '@mesa/core/browser';
 import { useCallback, useEffect, useRef } from 'react';
-import { usePlatform } from '@/lib/MesaRoot';
-import type { NativeNotice } from '@/lib/platform';
-import { useCall, useNewFailureAlert } from '@/lib/useCommand';
-import { useSessionEvents } from '@/lib/useSessionEvents';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import type { NativeNotice } from '@/lib/bridge/platform';
+import { useCall, useNewFailureAlert } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /**
  * Sends the pending native notifications while the system allows them, now, when a hook event

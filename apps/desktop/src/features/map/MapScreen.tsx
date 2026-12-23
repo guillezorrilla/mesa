@@ -1,12 +1,12 @@
 import { MAP_PATH } from '@mesa/core/browser';
 import { useEffect, useRef, useState } from 'react';
-import { PageHeader } from '@/components/PageHeader';
-import { useToast } from '@/components/Toast';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { useToast } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
-import { useOpenInObsidian } from '@/features/vault/useOpenInObsidian';
+import { useOpenInObsidian } from '@/features/vault/obsidian/useOpenInObsidian';
 import { useVaultLook, useVaultRefresh, type VaultLook } from '@/features/vault/useVaultLook';
 import { VaultUnlisted } from '@/features/vault/VaultState';
-import { useCall, useOptional } from '@/lib/useCommand';
+import { useCall, useOptional } from '@/lib/calls/useCommand';
 import { CanvasView } from './CanvasView';
 
 function SavedMap(props: {

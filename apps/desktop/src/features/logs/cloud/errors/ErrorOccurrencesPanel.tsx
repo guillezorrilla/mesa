@@ -2,15 +2,15 @@ import type { CloudErrorGroup, CloudLogEntry } from '@mesa/core';
 import { groupQuery, occurrenceRuns, type ServiceConfig } from '@mesa/core/browser';
 import { ScanSearch } from 'lucide-react';
 import { useMemo } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import type { CloudFilters } from '@/lib/client/logs';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 import { clockTime, dayTime } from '../../shared/logLines';
-import { MessagePanel } from '../MessagePanel';
-import { RepeatRun } from '../RepeatRun';
+import { MessagePanel } from '../entries/MessagePanel';
+import { RepeatRun } from '../entries/RepeatRun';
+import { useOlderEntries } from '../entries/useOlderEntries';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
-import { useOlderEntries } from '../useOlderEntries';
 
 /** How many occurrences each read brings. */
 const PAGE = 50;

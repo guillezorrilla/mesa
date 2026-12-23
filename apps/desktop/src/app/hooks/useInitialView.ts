@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /**
  * Opens the first view once, while the Board is still showing: onboarding with no profile or

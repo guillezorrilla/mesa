@@ -1,7 +1,7 @@
 import type { CompanyBotLook } from '@mesa/core';
 import { useEffect, useState } from 'react';
-import { useCall, useOptional } from '@/lib/useCommand';
-import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { useCall, useOptional } from '@/lib/calls/useCommand';
+import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 
 /**
  * The company's bots New bot can start from, and the whole of `item`, the one that is open, as it

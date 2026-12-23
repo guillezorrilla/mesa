@@ -1,6 +1,6 @@
 import type { Advice } from '@mesa/core';
 import { crewTitle } from '@mesa/core/browser';
-import { ExternalLink } from '@/components/ExternalLink';
+import { ExternalLink } from '@/components/controls/ExternalLink';
 import { botLabel } from '../botName';
 import type { BotSession } from '../useBots';
 

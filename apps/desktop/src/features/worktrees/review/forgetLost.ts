@@ -1,4 +1,4 @@
-import type { Call } from '@/lib/useCommand';
+import type { Call } from '@/lib/calls/useCommand';
 
 /** Forgets the project's registrations whose folder is gone; why not, when it is refused. */
 export async function forgetLost(call: Call, project: string) {

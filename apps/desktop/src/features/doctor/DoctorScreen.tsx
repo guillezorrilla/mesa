@@ -7,14 +7,14 @@ import {
 } from '@mesa/core/browser';
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { PageHeader } from '@/components/PageHeader';
-import { warningOf } from '@/components/Toast';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { warningOf } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { useAct } from '@/lib/useAct';
-import { type CommandState, useCommand, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { type CommandState, useCommand, useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { DoctorChecksPanel } from './DoctorChecksPanel';
 

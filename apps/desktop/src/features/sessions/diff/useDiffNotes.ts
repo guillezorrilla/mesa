@@ -1,9 +1,9 @@
 import type { GuardrailCheck, ListedNote } from '@mesa/core';
 import { counted, inNextSend, notesRecipients, sessionLabel } from '@mesa/core/browser';
 import { useCallback, useMemo, useState } from 'react';
-import { type Message, said } from '@/components/Toast';
-import { useAct } from '@/lib/useAct';
-import { useCall, useCommand } from '@/lib/useCommand';
+import { type Message, said } from '@/components/status/Toast';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { guardrailOf } from '../dialogs/GuardrailDialog';
 import { reviewOutcome } from '../review/reviewOutcome';
 

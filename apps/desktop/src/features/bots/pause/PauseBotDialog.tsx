@@ -1,9 +1,9 @@
 import type { Bot } from '@mesa/core';
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Checkbox } from '@/components/ui/checkbox';
-import { useAct } from '@/lib/useAct';
+import { useAct } from '@/lib/calls/useAct';
 import { botActivity, runningWorkers } from '../botActivity';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';

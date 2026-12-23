@@ -1,9 +1,9 @@
 import { odds } from '@mesa/core/browser';
 import { ExternalLink, RefreshCw } from 'lucide-react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useCommand } from '@/lib/useCommand';
-import { useOpenInObsidian } from './useOpenInObsidian';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useOpenInObsidian } from './obsidian/useOpenInObsidian';
 
 /**
  * A saved decision's probabilities and confidence (its receipt's inputs), compactly:

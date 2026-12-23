@@ -1,9 +1,9 @@
 import type { ProjectRow } from '@mesa/core';
 import { FileDiff, Folder } from 'lucide-react';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Input } from '@/components/ui/input';
-import { CloneProjectDialog } from '@/features/projects/CloneProjectDialog';
+import { CloneProjectDialog } from '@/features/projects/add/CloneProjectDialog';
 import { SHARED_NOTE, SharedContents } from './SharedContents';
 import { SharedNotice } from './SharedNotice';
 import { useSharedSummary } from './useSharedSummary';

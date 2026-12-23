@@ -1,6 +1,6 @@
 import { timeAgo } from '@mesa/core/browser';
 import { LoaderCircle, RefreshCw } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import type { Review } from './reviewStore';
 
 /** How far the scan is, or when it ended, with Scan again. */

@@ -1,12 +1,12 @@
 import type { ShareStore, ShareStoreTest } from '@mesa/core';
 import { LockKeyhole } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { ErrorLine } from '@/components/ErrorLine';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useCall } from '@/lib/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 import { BucketChecks } from './BucketChecks';
 import { PROVIDERS, type Provider, providerOf } from './providers';
 

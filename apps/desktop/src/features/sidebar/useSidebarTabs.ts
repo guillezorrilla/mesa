@@ -6,7 +6,7 @@ import {
   withTabOrder,
   withTabShown,
 } from '@mesa/core/browser';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 
 export type SidebarTabsSettings = ReturnType<typeof useSidebarTabs>;
 

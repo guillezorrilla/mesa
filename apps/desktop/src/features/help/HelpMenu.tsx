@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { keyCaps } from '@/lib/shortcutKeys';
+import { keyCaps } from '@/lib/keyboard/shortcutKeys';
 
 /** The header's help menu: keyboard shortcuts, Mesa's command reference, feedback, and About Mesa. */
 export function HelpMenu(props: {

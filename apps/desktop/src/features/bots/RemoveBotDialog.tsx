@@ -1,10 +1,10 @@
 import type { Bot } from '@mesa/core';
 import { activeSession } from '@mesa/core/browser';
 import { Archive, Square, Trash2 } from 'lucide-react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { said } from '@/components/Toast';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { said } from '@/components/status/Toast';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 import { botLabel } from './botName';
 import type { Bots } from './useBots';
 

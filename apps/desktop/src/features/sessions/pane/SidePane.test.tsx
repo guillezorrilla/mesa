@@ -2,7 +2,7 @@
 import type { ManagedRow } from '@mesa/core';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { BrowserHost } from '@/lib/platform';
+import type { BrowserHost } from '@/lib/bridge/platform';
 import {
   click,
   envelope,

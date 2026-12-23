@@ -1,7 +1,7 @@
 import type { Config, ProjectRow, SessionRow, ShareAudience } from '@mesa/core';
 import { counted, formatBytes } from '@mesa/core/browser';
 import { type Company, companyOf, type Decided } from '@/features/organization/company';
-import type { CommandError } from '@/lib/useCommand';
+import type { CommandError } from '@/lib/calls/useCommand';
 
 export type SharingRules = Pick<Config, 'sharing'> & Decided;
 

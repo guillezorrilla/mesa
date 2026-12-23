@@ -1,5 +1,5 @@
 import type { BotAsks, BotPlace, BotPlaceGap } from '@mesa/core';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Switch } from '@/components/ui/switch';
 import { AskersField } from './AskersField';
 import { ConnectorRow, UnconnectedRow } from './ConnectorRow';

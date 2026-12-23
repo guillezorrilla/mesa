@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useMemo, useState } from 'react';
 import { useKept } from '@/lib/keptValue';
 import type { DiffFile } from './diffFiles';
-import { diffTree, treeOrder } from './diffTree';
+import { diffTree, treeOrder } from './fileList/diffTree';
 import type { DiffLayout } from './GitDiffRows';
 
 /** How the file list shows the files: in their folders, or flat with each folder under its name. */

@@ -1,5 +1,5 @@
 import type { ManagedRow } from '@mesa/core';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import {
   Dialog,
   DialogContent,
@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { Company } from '@/features/organization/company';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { NewShareDialog } from './NewShareDialog';
 import { SharedDialog } from './SharedDialog';
 import { companyOnly } from './shareWords';

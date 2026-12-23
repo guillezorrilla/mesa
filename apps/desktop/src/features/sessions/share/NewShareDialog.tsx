@@ -9,16 +9,16 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Stat } from '@/components/Stat';
+import { Stat } from '@/components/figures/Stat';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import type { Company } from '@/features/organization/company';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
-import type { ShareChoice } from '@/lib/client/share';
-import { type CommandError, useCall, useCommand } from '@/lib/useCommand';
+import { type CommandError, useCall, useCommand } from '@/lib/calls/useCommand';
+import type { ShareChoice } from '@/lib/client/sessions/share';
 import { AudienceFact } from './AudienceFact';
 import { ShareFact } from './ShareFact';
 import { ShareTooBig } from './ShareTooBig';

@@ -1,7 +1,7 @@
 import type { ShareConnected, ShareGuide, ShareProvider } from '@mesa/core';
 import { useState } from 'react';
-import type { BucketChoice } from '@/lib/client/share';
-import { type CommandError, useCall } from '@/lib/useCommand';
+import { type CommandError, useCall } from '@/lib/calls/useCommand';
+import type { BucketChoice } from '@/lib/client/sessions/share';
 
 export type Step = 'provider' | 'which' | 'name' | 'make' | 'paste' | 'done';
 

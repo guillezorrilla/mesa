@@ -1,5 +1,5 @@
 import type { SearchHit } from '@mesa/core/browser';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /** What opens over the current view: Usage, Settings, Keyboard shortcuts and Feedback as dialogs, Notifications as a menu. */
 export type Overlay = 'usage' | 'inbox' | 'settings' | 'shortcuts' | 'feedback';

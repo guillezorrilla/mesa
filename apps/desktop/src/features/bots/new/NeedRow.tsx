@@ -1,7 +1,7 @@
 import type { BotNeed } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { FolderGit2, type LucideIcon, MessageSquare, Ticket } from 'lucide-react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import type { Bots } from '../useBots';

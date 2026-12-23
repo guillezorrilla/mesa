@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { ErrorLine } from '@/components/ErrorLine';
-import { Muted } from '@/components/Muted';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { LibraryChange } from '@/features/library/LibraryChange';
-import { ProposalDialog } from '@/features/library/ProposalDialog';
-import { useProposalLook } from '@/features/library/useProposalLook';
-import { useCall } from '@/lib/useCommand';
+import { LibraryChange } from '@/features/library/proposal/LibraryChange';
+import { ProposalDialog } from '@/features/library/proposal/ProposalDialog';
+import { useProposalLook } from '@/features/library/proposal/useProposalLook';
+import { useCall } from '@/lib/calls/useCommand';
 import { isCompanyPath, noteName, plainPath } from './companyPath';
 
 /**

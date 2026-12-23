@@ -1,8 +1,8 @@
 import type { JoinedLibrary } from '@mesa/core';
 import { FilePen } from 'lucide-react';
-import { OwnCopyActions } from '@/features/library/OwnCopyActions';
-import { OwnCopyNote } from '@/features/library/OwnCopyNote';
-import { useCompanySkill } from '@/features/library/useCompanySkill';
+import { OwnCopyActions } from '@/features/library/ownCopy/OwnCopyActions';
+import { OwnCopyNote } from '@/features/library/ownCopy/OwnCopyNote';
+import { useCompanySkill } from '@/features/library/skill/useCompanySkill';
 import { SettingRow } from '../SettingRow';
 
 /** One own copy of a company Skill: how it stands, and what can be done with it. */

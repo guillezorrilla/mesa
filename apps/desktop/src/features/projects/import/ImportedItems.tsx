@@ -1,7 +1,7 @@
 import type { ImportListRow } from '@mesa/core';
 import { ExternalLink, Play, RefreshCw } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 
 /**

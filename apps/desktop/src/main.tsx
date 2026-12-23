@@ -2,8 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '@/app/App';
 import { UpdateDialog } from '@/features/update/UpdateDialog';
-import { MesaRoot } from '@/lib/MesaRoot';
-import { tauriBridge, tauriPlatform } from '@/lib/tauri';
+import { MesaRoot } from '@/lib/bridge/MesaRoot';
+import { tauriBridge, tauriPlatform } from '@/lib/bridge/tauri';
 import '@/style.css';
 
 const root = document.getElementById('root');

@@ -1,8 +1,8 @@
 import type { ShareGuide } from '@mesa/core';
 import { ExternalLink as LinkIcon } from 'lucide-react';
-import { CopyField } from '@/components/CopyField';
-import { ExternalLink } from '@/components/ExternalLink';
-import { Muted } from '@/components/Muted';
+import { CopyField } from '@/components/controls/CopyField';
+import { ExternalLink } from '@/components/controls/ExternalLink';
+import { Muted } from '@/components/text/Muted';
 import { buttonVariants } from '@/components/ui/button';
 import { MakesList } from './MakesList';
 import { StepFoot } from './StepFoot';

@@ -1,11 +1,11 @@
 import { CODEX_REVIEW_TITLE, HOOKS_UPDATE_DETAIL } from '@mesa/core/browser';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { warningOf } from '@/components/Toast';
+import { WorkspaceCard } from '@/components/layout/WorkspaceCard';
+import { warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
-import { WorkspaceCard } from '@/components/WorkspaceCard';
-import { useAct } from '@/lib/useAct';
-import { useCommand } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand } from '@/lib/calls/useCommand';
 import { useUpdateHooks } from './useUpdateHooks';
 
 /**

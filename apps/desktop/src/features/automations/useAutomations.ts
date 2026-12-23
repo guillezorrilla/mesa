@@ -1,5 +1,5 @@
-import { useCommand } from '@/lib/useCommand';
-import { useScheduler } from './useScheduler';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useScheduler } from './scheduler/useScheduler';
 
 /** The profile's rules and its scheduler, refreshed together after a change. */
 export function useAutomations() {

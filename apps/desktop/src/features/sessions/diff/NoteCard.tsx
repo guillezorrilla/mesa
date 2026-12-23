@@ -1,7 +1,7 @@
 import type { ListedNote } from '@mesa/core';
 import { Check, CheckCheck, Pencil, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import { cn } from '@/lib/utils';
 import { NoteField } from './NoteField';
 import { noteLabel } from './noteLabel';

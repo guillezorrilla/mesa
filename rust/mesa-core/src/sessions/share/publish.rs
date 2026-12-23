@@ -25,7 +25,7 @@ use crate::receipts::write::{record_or_warn, recorded};
 use crate::shared::js_json::str_of;
 use crate::shared::state::now_iso;
 
-/// How long a share lasts, and the longest it may (apps/broker/src/shares-limits.ts).
+/// How long a share lasts, and the longest it may (apps/broker/src/shares/limits.ts).
 const DAYS: u64 = 7;
 const MAX_DAYS: u64 = 30;
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { CountPill } from '@/components/CountPill';
+import { CountPill } from '@/components/figures/CountPill';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import type { ProjectTab } from './ProjectScreen';
 
 /**

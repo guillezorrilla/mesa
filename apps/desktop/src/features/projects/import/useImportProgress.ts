@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 
 /** How often a running import's progress is read again. */
 const POLL_MS = 1_000;

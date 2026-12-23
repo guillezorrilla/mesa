@@ -1,6 +1,6 @@
-import { Muted } from '@/components/Muted';
-import { SchedulerStep } from '@/features/automations/SchedulerStep';
-import { useScheduler } from '@/features/automations/useScheduler';
+import { Muted } from '@/components/text/Muted';
+import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
+import { useScheduler } from '@/features/automations/scheduler/useScheduler';
 import type { BotWork } from '../useBotWork';
 import { AutomationRows } from './AutomationRows';
 import { ProactiveRows } from './ProactiveRows';

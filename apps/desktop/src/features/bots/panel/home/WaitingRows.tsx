@@ -1,7 +1,7 @@
 import type { BotDetail } from '@mesa/core';
 import { plainLine } from '@mesa/core/browser';
 import { Clock, MessageSquare } from 'lucide-react';
-import { AgoTime } from '@/components/AgoTime';
+import { AgoTime } from '@/components/figures/AgoTime';
 import { HomeRow } from './HomeRow';
 
 /** What the pause holds back, in the order Resume gives it. */

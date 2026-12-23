@@ -1,4 +1,4 @@
-//! The client of Mesa's share store, the Broker's `/shares` (apps/broker/src/shares.ts). It says each
+//! The client of Mesa's share store, the Broker's `/shares` (apps/broker/src/shares/shares.ts). It says each
 //! refusal in words of what to do, and repeats nothing the store sent but a time.
 
 use std::path::Path;

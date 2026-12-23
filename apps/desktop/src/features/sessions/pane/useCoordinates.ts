@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useRun } from '@/lib/useCommand';
+import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * Whether session `id` coordinates tasks: read again as its `state` changes, so tasks it made this

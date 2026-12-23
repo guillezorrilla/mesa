@@ -1,14 +1,14 @@
 import type { Bot } from '@mesa/core';
 import { useId, useState } from 'react';
-import { ErrorLine } from '@/components/ErrorLine';
-import { FactList } from '@/components/FactList';
-import { Muted } from '@/components/Muted';
+import { FactList } from '@/components/lists/FactList';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
-import { LibraryChange } from '@/features/library/LibraryChange';
-import { ProposalDialog } from '@/features/library/ProposalDialog';
-import { useProposalLook } from '@/features/library/useProposalLook';
-import { useCall, useCommand } from '@/lib/useCommand';
+import { LibraryChange } from '@/features/library/proposal/LibraryChange';
+import { ProposalDialog } from '@/features/library/proposal/ProposalDialog';
+import { useProposalLook } from '@/features/library/proposal/useProposalLook';
+import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';
 

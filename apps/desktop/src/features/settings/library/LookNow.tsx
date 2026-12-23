@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
-import type { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import type { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 
 /** Looks for a newer version of the library at once, as one of its caller's actions. */
 export function LookNow(props: ReturnType<typeof useAct> & { onChanged: () => void }) {

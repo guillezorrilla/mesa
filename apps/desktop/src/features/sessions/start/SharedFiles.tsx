@@ -1,9 +1,9 @@
 import type { SharedSummary } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { FileDiff } from 'lucide-react';
-import { CappedList } from '@/components/CappedList';
-import { CutStartText } from '@/components/CutStartText';
-import { Stat } from '@/components/Stat';
+import { Stat } from '@/components/figures/Stat';
+import { CappedList } from '@/components/lists/CappedList';
+import { CutStartText } from '@/components/text/CutStartText';
 import { cn } from '@/lib/utils';
 import { ShareFact } from '../share/ShareFact';
 

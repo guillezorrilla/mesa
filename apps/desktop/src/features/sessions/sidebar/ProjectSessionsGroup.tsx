@@ -1,8 +1,8 @@
 import type { ProjectRow } from '@mesa/core';
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { CountPill } from '@/components/CountPill';
-import { nameColor } from '@/lib/nameColor';
+import { CountPill } from '@/components/figures/CountPill';
+import { nameColor } from '@/lib/text/nameColor';
 import { cn } from '@/lib/utils';
 import { ProjectNewSessionMenu } from '../start/ProjectNewSessionMenu';
 import { StartingSessions } from '../start/StartingSessions';

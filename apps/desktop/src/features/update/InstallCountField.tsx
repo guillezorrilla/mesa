@@ -1,8 +1,8 @@
 import { Switch } from '@/components/ui/switch';
 import { Held } from '@/features/settings/Held';
 import { SettingRow } from '@/features/settings/SettingRow';
-import { useAct } from '@/lib/useAct';
-import { useCall, useCommand } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall, useCommand } from '@/lib/calls/useCommand';
 
 /**
  * Settings > General's switch for the anonymous install count (ADR-0026): on sends the install

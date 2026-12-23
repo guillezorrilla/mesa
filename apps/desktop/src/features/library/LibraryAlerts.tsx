@@ -1,7 +1,7 @@
 import type { JoinedLibrary } from '@mesa/core';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ExternalLink } from '@/components/ExternalLink';
+import { ExternalLink } from '@/components/controls/ExternalLink';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 function Warning(props: { testId: string; title: string; children: ReactNode }) {

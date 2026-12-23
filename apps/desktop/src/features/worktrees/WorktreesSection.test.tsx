@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
+import { useCommand } from '@/lib/calls/useCommand';
 import { deferred, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
-import { useCommand } from '@/lib/useCommand';
 import { WorktreesSection } from './WorktreesSection';
 
 const ROWS = [

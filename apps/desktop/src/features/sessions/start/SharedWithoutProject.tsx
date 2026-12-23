@@ -1,7 +1,7 @@
 import type { ProjectRow } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ProjectField } from '../fields/ProjectField';

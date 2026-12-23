@@ -1,11 +1,11 @@
 import type { ManagedRow, TreeRow } from '@mesa/core';
 import { exited, queued, sessionLabel } from '@mesa/core/browser';
-import { Muted } from '@/components/Muted';
-import { SectionLabel } from '@/components/SectionLabel';
+import { SectionLabel } from '@/components/layout/SectionLabel';
+import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { NativeHistory } from '../NativeHistory';
 import { FromProjectBadge } from './FromProjectBadge';
+import { NativeHistory } from './NativeHistory';
 import type { OverviewState } from './useOverviewState';
 
 /** The project's ended sessions, newest first, and its native history on request. */

@@ -1,7 +1,7 @@
 import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 import { SettingRow } from '../SettingRow';
 
 /** Sends the paired phone a sealed test push now, whatever the idle time (`mesa phone push-test`). */

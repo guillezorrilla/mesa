@@ -1,7 +1,7 @@
 import type { NativeResponse } from '@mesa/core';
 import { Copy } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import { cn } from '@/lib/utils';
 
 /**

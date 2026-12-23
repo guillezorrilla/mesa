@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SettingsCategory } from '@/features/settings/categories';
-import type { PrRef } from '@/lib/client/prs';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { PrRef } from '@/lib/client/projects/prs';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import type { Overlay } from '../navigation';
 
 /**

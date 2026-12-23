@@ -1,8 +1,8 @@
 import { Plus } from 'lucide-react';
-import { SchedulerStep } from '@/features/automations/SchedulerStep';
-import { useScheduler } from '@/features/automations/useScheduler';
+import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
+import { useScheduler } from '@/features/automations/scheduler/useScheduler';
+import { useOptional } from '@/lib/calls/useCommand';
 import { useKept } from '@/lib/keptValue';
-import { useOptional } from '@/lib/useCommand';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
 import type { Bots } from '../useBots';

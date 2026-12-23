@@ -1,7 +1,7 @@
 import type { BotSuggestion, BotTemplate, ProjectRow } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { useState } from 'react';
-import { useCommand, useOptional, useRun } from '@/lib/useCommand';
+import { useCommand, useOptional, useRun } from '@/lib/calls/useCommand';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { botLabel, botName, freeTitle, nameFromGoal } from '../botName';
 import type { Bots } from '../useBots';

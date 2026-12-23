@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { NamedSteps } from '@/components/NamedSteps';
+import { NamedSteps } from '@/components/steps/NamedSteps';
 import { CommandStep } from './CommandStep';
 import { DoneStep } from './DoneStep';
 import { NameStep } from './NameStep';

@@ -1,12 +1,12 @@
 import type { MovePlan } from '@mesa/core';
 import { FolderOpen } from 'lucide-react';
 import { useState } from 'react';
-import { ErrorLine } from '@/components/ErrorLine';
-import { Muted } from '@/components/Muted';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { usePlatform } from '@/lib/MesaRoot';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { ProfileName } from './ProfileName';
 import type { MoveDraft } from './useMoveDraft';
 

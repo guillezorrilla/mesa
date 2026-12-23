@@ -1,8 +1,8 @@
 import type { Config } from '@mesa/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useToast } from '@/components/Toast';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useRun } from '@/lib/useCommand';
+import { useToast } from '@/components/status/Toast';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * Guards closing the window once the config has loaded: asks first when the profile warns before

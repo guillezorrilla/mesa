@@ -1,5 +1,5 @@
-import { ExternalLink } from '@/components/ExternalLink';
-import { useNavigate } from '@/lib/useNavigate';
+import { ExternalLink } from '@/components/controls/ExternalLink';
+import { useNavigate } from '@/lib/window/useNavigate';
 import {
   entryWords,
   type ItemEntry,

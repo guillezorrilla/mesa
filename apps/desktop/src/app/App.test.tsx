@@ -8,7 +8,7 @@ import {
 } from '@mesa/core/browser';
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { CONFIRMATION_MS } from '@/components/Toast';
+import { CONFIRMATION_MS } from '@/components/status/Toast';
 import {
   asking,
   busy,
