@@ -1,14 +1,14 @@
 // An invitation to a company's library, as rust/mesa-core/src/library/setup/invitation.rs reads it. Anyone
 // can make one: what it says is shown as text, and Mesa checks it again before anything is joined.
-import { firstWords } from './dom.js';
-import { plain } from './link.js';
+import { oneLine } from './dom.js';
+import { fromBase64url } from './link.js';
 
 /** A repository at GitHub or Bitbucket: who owns it, and its name. */
 const PLACE =
-  /^(?:(?:https:\/\/|ssh:\/\/git@)(github\.com|bitbucket\.org)\/|git@(github\.com|bitbucket\.org):)([a-z\d](?:[a-z\d-]*[a-z\d])?\/[\w.-]+?)(?:\.git)?\/?$/i;
+  /^(?:(?:https:\/\/|ssh:\/\/git@)(github\.com|bitbucket\.org)\/|git@(github\.com|bitbucket\.org):)([A-Za-z\d](?:[A-Za-z\d-]*[A-Za-z\d])?\/(?!\.{0,2}(?:\.git)?\/?$)[\w.-]+?)(?:\.git)?\/?$/;
 
 function read(text) {
-  const bytes = Uint8Array.from(plain(text), (c) => c.charCodeAt(0));
+  const bytes = Uint8Array.from(fromBase64url(text), (c) => c.charCodeAt(0));
   try {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
@@ -31,8 +31,8 @@ export function invitationAt(hash) {
   const [, https, ssh, path] = place;
   return {
     app,
-    name: firstWords(said.name, 60),
-    from: firstWords(said.from, 60),
+    name: oneLine(said.name, 60),
+    from: oneLine(said.from, 60),
     place: `${https ?? ssh}/${path}`,
   };
 }

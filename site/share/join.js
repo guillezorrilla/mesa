@@ -12,7 +12,9 @@ const NEEDS = 'It is free, and needs macOS 14 or later.';
 
 function draw(title, ...content) {
   const page = document.getElementById('page');
-  page.replaceChildren(el('main', { class: 'join' }, el('h1', {}, title), ...content));
+  page.replaceChildren(
+    el('main', { class: 'join' }, el('h1', {}, el('span', { role: 'alert' }, title)), ...content),
+  );
 }
 
 /** For someone who has no Mesa, or one that is too old. */
@@ -43,13 +45,14 @@ const onlyMac = () => [
 function invited({ app, newer, name, from, place }) {
   const mac = onMac();
   const open = { type: 'button', class: 'btn accent', on: { click: () => hand(app) } };
-  const opens = mac ? el('div', { class: 'row' }, el('button', open, 'Open in Mesa')) : onlyMac();
+  const opens = mac
+    ? [el('div', { class: 'row' }, el('button', open, 'Open in Mesa')), without()]
+    : onlyMac();
   if (newer)
     draw(
       'This invitation is from a newer Mesa',
       el('p', {}, 'This page cannot read it. Update Mesa, then open it there.'),
       opens,
-      mac ? without() : [],
     );
   else
     draw(
@@ -66,8 +69,12 @@ function invited({ app, newer, name, from, place }) {
         { class: 'quiet' },
         'Anyone can make an invitation, and nobody has checked this one. Look at the address before you join.',
       ),
+      el(
+        'p',
+        { class: 'quiet' },
+        'Your company has to let you into the library first. If Mesa cannot open it, look for an email from GitHub or Bitbucket, or ask whoever sent you this link.',
+      ),
       opens,
-      mac ? without() : [],
     );
   if (mac && !backAgain()) hand(app);
 }

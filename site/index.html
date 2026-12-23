@@ -283,7 +283,7 @@
         <h3>One shared library, in your own repository.</h3>
         <p>It is a private repository of your company at GitHub or Bitbucket. An agent can draft a change. A person sends it, and your team decides what goes in.</p>
         <ul class="ticks">
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Skills arrive by themselves.</b> Once your team merges one, every Mac gets it, in every project.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Skills arrive by themselves.</b> Once your team accepts one, everyone in the library has it, in every project.</span></li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Bots wait for a yes.</b> Each person installs the ones they want, and each starts with its schedule off.</span></li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Notes are found together.</b> People and agents search the company's notes beside their own.</span></li>
         </ul>
@@ -294,8 +294,8 @@
       <div class="rv"><b>Rules for agents</b><p>Choose which agents people can start, and whether they ask before they act. Turn on stricter checks for risky commands.</p></div>
       <div class="rv" style="--d:1"><b>Shared sessions</b><p>Let only your own people open a session someone shares. Or turn sharing off.</p></div>
       <div class="rv" style="--d:2"><b>Work sign-in</b><p>People sign in with their work account before they start an agent in Mesa.</p></div>
-      <div class="rv"><b>A record of the work</b><p>Who ran which sessions, on which Mac, and what they cost. It goes to a folder or a tool of yours. It never holds what people ask or what agents answer.</p></div>
-      <div class="rv" style="--d:1"><b>Your own server</b><p>Mesa's server costs nothing. You can run it in your own Cloudflare account instead. Phone notifications do not arrive with it yet.</p></div>
+      <div class="rv"><b>A record of the work</b><p>Which sessions ran, in which project, on which Mac, and what they cost. With the work sign-in it also says who. It goes to a place you choose, and never holds what people ask or what agents answer.</p></div>
+      <div class="rv" style="--d:1"><b>Your own server</b><p>Mesa's server costs nothing. You can run it in your own Cloudflare account instead, which Cloudflare may bill you for. Phone notifications do not arrive with it yet.</p></div>
       <div class="rv" style="--d:2"><b>Or none of it</b><p>Share skills alone, and there are no rules on anyone's Mac. Come back for the rest on any day.</p></div>
     </div>
     <div class="split flip">
@@ -308,9 +308,9 @@
     <div class="head rv start"><h3>How to start</h3></div>
     <div class="flow">
       <div class="rv"><b>Answer</b><p>In Mesa, open Settings &gt; Organization. A guide asks one question at a time, and changes no setting on your own Mac.</p></div>
-      <div class="rv" style="--d:1"><b>Look it over</b><p>Read the page your people will read. Nothing is on yet.</p></div>
-      <div class="rv" style="--d:2"><b>Try one Mac</b><p>Mesa makes one file. Add it to the app that manages your Macs, for one Mac first.</p></div>
-      <div class="rv" style="--d:3"><b>Invite</b><p>Send one link. It opens Mesa, or offers the download.</p></div>
+      <div class="rv" style="--d:1"><b>Look it over</b><p>Read the page your people will read. No rule is on yet.</p></div>
+      <div class="rv" style="--d:2"><b>Try one Mac</b><p>Rules, the sign-in and the record need an app that manages your Macs. Mesa makes one file for it. Keep that file private, as it can hold a password. Sharing skills alone needs no file.</p></div>
+      <div class="rv" style="--d:3"><b>Invite</b><p>Let your people into the library at GitHub or Bitbucket. Then send one link. It opens Mesa, or offers the download.</p></div>
     </div>
     <div class="limits rv">
       <h3>What it does not do</h3>
@@ -318,17 +318,17 @@
     </div>
     <div class="limits untried rv">
       <h3>What nobody has tried yet</h3>
-      <p>These parts are built, and tested only against stand-ins. Try them on one Mac first.</p>
+      <p>These parts are built, but nobody has used them for real. Try them on one Mac first.</p>
       <ul>
         <li>A Mac managed by a real device management app, such as Jamf or Intune</li>
         <li>Sign-in with Microsoft, Okta or others</li>
         <li>Google sign-in for accounts on a second domain. One domain was tried, on a test build</li>
-        <li>The record in Splunk, Datadog, a storage bucket or at a web address</li>
+        <li>The record in Splunk, Datadog, cloud storage or at a web address</li>
         <li>A server of your own at Cloudflare</li>
         <li>Letting people of a GitHub organization in from Mesa</li>
-        <li>At Bitbucket, a colleague's approval, branch rules, and moving a library there or back</li>
+        <li>At Bitbucket: a colleague's approval, rules on who may change the library, what a person sees when their access ends, and moving a library there or back</li>
       </ul>
-      <p>A library at Bitbucket also needs Atlassian's own tool, twg, and an account with Jira or Confluence. Questions? Write to <a href="mailto:support@mesaai.dev">support@mesaai.dev</a>.</p>
+      <p>To start or change a library at Bitbucket you also need Atlassian's own tool, twg, and an account with Jira or Confluence. Questions? Write to <a href="mailto:support@mesaai.dev">support@mesaai.dev</a>.</p>
     </div>
   </section>
 

@@ -90,14 +90,14 @@ Teach one agent, and the whole team has it. Every part is optional, and Mesa is 
   <img src="site/img/11-company-guide.webp" alt="The company guide: a list of steps, from rules for agents to inviting your people, beside the question Do you want to share skills and bots?">
 </p>
 
-- **Shared skills, bots and notes.** They live in a private repository of yours at GitHub or Bitbucket. What your team merges there reaches every Mac, and a person sends each change. `mesa library`
+- **Shared skills, bots and notes.** They live in a private repository of yours at GitHub or Bitbucket. A skill your team merges there reaches everyone in the library, and each person picks the bots they want. `mesa library`
 - **Rules for agents.** Choose which agents people can start, whether they ask before they act, and what Mesa may use.
 - **Shared sessions** that only your own people can open, or none.
 - **Work sign-in** before anyone starts an agent in Mesa ([how it works](docs/company-sign-in.md)).
 - **A record of the work,** without what people ask or what agents answer ([what is in it](docs/audit-log.md)).
 - **Your own server** in your Cloudflare account, if you do not want to use Mesa's ([how to set it up](docs/broker.md#a-broker-of-your-own)).
 
-**To start,** open **Settings > Organization > Set up Mesa for a company**, and try it on one Mac first. [The guide for whoever sets it up](docs/company-setup.md) has every step, and [what people see](docs/company-people.md) is a page of its own.
+**To start,** open **Settings > Organization > Set up Mesa for a company**, and try it on one Mac first. Rules, the sign-in and the record need an app that manages your Macs; sharing skills alone does not. [The guide for whoever sets it up](docs/company-setup.md) has every step, and [what people see](docs/company-people.md) is a page of its own.
 
 **What it does not do:** it does not stop a person who controls their Mac. **Not tried for real yet:** a Mac managed by a real device management product, sign-in with Microsoft, Okta or others, a Google Workspace with accounts on a second domain, and [what the guide lists](docs/company-setup.md#not-tried-for-real).
 

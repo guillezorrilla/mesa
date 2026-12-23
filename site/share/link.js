@@ -9,7 +9,7 @@ const SIGNED =
   /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(:[1-9]\d{0,4})?\/(?:[\w-][\w.-]*\/)+([\w-]{22})\?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=[\w%.-]+&X-Amz-Date=(\d{8}T\d{6}Z)&X-Amz-Expires=([1-9]\d{0,5})&X-Amz-SignedHeaders=host&X-Amz-Signature=[0-9a-f]{64}$/;
 
 /** The bytes a base64url spells, one a character; none when it spells nothing. */
-export const plain = (base64url) => {
+export const fromBase64url = (base64url) => {
   try {
     return atob(base64url.replaceAll('-', '+').replaceAll('_', '/'));
   } catch {
@@ -52,7 +52,7 @@ export function shareAt({ pathname, search, hash }) {
   }
   const own = pathname === '/b' && /^#([\w-]{43})\.([\w-]+)$/.exec(hash);
   if (!own) return undefined;
-  const address = plain(own[2]);
+  const address = fromBase64url(own[2]);
   const at = signed(address);
   if (!at || spelled(address) !== own[2]) return undefined;
   return {

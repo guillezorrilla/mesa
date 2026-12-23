@@ -305,6 +305,7 @@ test('an invitation is read whole or not at all', async () => {
     expect(invitationAt(at({ ...said, url }))).toMatchObject({ place: 'bitbucket.org/lark/kit' });
   const long = { ...said, name: `\u{202e}${'x\n'.repeat(99)}`, from: null };
   expect(invitationAt(at(long))).toMatchObject({ name: 'x '.repeat(30), from: '' });
+  expect(invitationAt(at({ ...said, name: '\u{200b}' }))).toMatchObject({ name: '' });
   expect(invitationAt(at({ v: 2 }))).toEqual({ newer: true, app: `mesa://library${at({ v: 2 })}` });
   for (const none of ['', '#']) expect(invitationAt(none)).toBeUndefined();
   for (const bad of [
@@ -319,6 +320,8 @@ test('an invitation is read whole or not at all', async () => {
     at({ ...said, url: 'https://evil.example/a/b' }),
     at({ ...said, url: 'https://github.com.evil.example/a/b' }),
     at({ ...said, url: 'https://github.com/only-owner' }),
+    at({ ...said, url: 'https://github.com/a/..' }),
+    at({ ...said, url: 'https://github.com/a/.git' }),
     at({ ...said, url: 'https://github.com@evil.example/a/b' }),
     at({ ...said, url: 'javascript:alert(1)' }),
   ])

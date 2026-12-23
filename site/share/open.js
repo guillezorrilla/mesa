@@ -1,5 +1,5 @@
 // A share fetched and opened in the browser: Web Crypto and the browser's gunzip, no code of ours.
-import { firstWords } from './dom.js';
+import { oneLine } from './dom.js';
 
 /** core's SEALED_MAX and UNPACKED_MAX (rust/mesa-core/src/sessions/share/seal/mod.rs). */
 const SEALED_MAX = 500_000;
@@ -48,7 +48,7 @@ const UNREAD = () =>
 
 /** The maker of the share wrote `name`: only its first words, as text. */
 const forCompany = (name) => {
-  const who = firstWords(name, 80);
+  const who = oneLine(name, 80);
   return new Shut(
     who ? `This session is for people at ${who}` : 'This session is for people in one company',
     'Open it in Mesa on your work Mac. If you do not work there, ask the person who sent it to you.',
