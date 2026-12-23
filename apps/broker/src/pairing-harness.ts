@@ -74,9 +74,7 @@ export function broker(options: { env?: Env; push?: Pusher } = {}) {
       new Request(`${BROKER}${path}`, { ...rest, headers }),
       {},
       async () => new Response(null, { status: 500 }),
-      undefined,
-      undefined,
-      { stub: (id) => objectOf(id).pairing, limit: async () => true },
+      { pairings: { stub: (id) => objectOf(id).pairing, limit: async () => true } },
     );
     return {
       status: answer.status,

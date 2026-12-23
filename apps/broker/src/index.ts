@@ -30,27 +30,24 @@ export default {
       };
     };
     const pairings = bindings.PAIRINGS;
-    return handle(
-      request,
-      env,
-      (url, init) => fetch(url, init),
-      limitOf(bindings.FEEDBACK_LIMIT),
-      bindings.DB && {
+    return handle(request, env, (url, init) => fetch(url, init), {
+      limit: limitOf(bindings.FEEDBACK_LIMIT),
+      installs: bindings.DB && {
         store: d1Installs(bindings.DB),
         limit: limitOf(bindings.INSTALLS_LIMIT),
         now: () => new Date(),
       },
-      pairings && {
+      pairings: pairings && {
         stub: (pairingId) => pairings.get(pairings.idFromName(pairingId)),
         limit: limitOf(bindings.PAIRING_LIMIT),
       },
-      bindings.SHARES && {
+      shares: bindings.SHARES && {
         store: d1Shares(bindings.SHARES),
         uploads: limitOf(bindings.SHARE_UPLOAD_LIMIT),
         views: limitOf(bindings.SHARE_VIEW_LIMIT),
         now: () => new Date(),
       },
-    );
+    });
   },
   /** The daily cron: expired shares and past days' upload counts go. */
   scheduled: async (_event: unknown, env: Env) => {

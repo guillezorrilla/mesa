@@ -45,10 +45,12 @@ export async function handle(
   request: Request,
   env: Env,
   upstream: Upstream,
-  limit: Limit = unlimited,
-  installs?: InstallsDeps,
-  pairings?: PairingsDeps,
-  shares?: SharesDeps,
+  {
+    limit = unlimited,
+    installs,
+    pairings,
+    shares,
+  }: { limit?: Limit; installs?: InstallsDeps; pairings?: PairingsDeps; shares?: SharesDeps } = {},
 ): Promise<Response> {
   const url = new URL(request.url);
   const limits = shareLimits(env);
