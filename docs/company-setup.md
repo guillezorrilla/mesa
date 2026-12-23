@@ -8,31 +8,44 @@ What the people in your company see is in [company-people.md](company-people.md)
 
 ## The steps
 
+One question at a time, beside a list of every step. The shared skills, the work sign-in and the record can wait: press **Not now**, and set them up on any later day from the same list.
+
 | Step | What you choose | Good to know |
 | --- | --- | --- |
+| Your company | Its name | Your people read it in Mesa |
 | Rules for agents | Which agents people can start, whether agents ask before they act, stricter checks on risky commands, and what else people may use | It holds for what is started in Mesa. An agent started in a plain terminal follows its own settings, [below](#the-agents-own-settings) |
-| Sharing | Only your people can open a shared session, your own storage too, or no sharing | The first costs nothing, and people do nothing for it. For your own storage your provider may charge, and each person adds a key once |
-| Sign-in | Which work accounts people have | You sign in once to try it, and Mesa keeps nothing of that. More in [company-sign-in.md](company-sign-in.md) |
-| Activity record | Where the record goes, and which work is in it | More in [audit-log.md](audit-log.md) |
-| Shared skills and bots | A new library, or the one you have | The only part that also works without device management: you send people an invitation |
+| Shared skills and bots | A new private repository, or the skills you have already | [Below](#shared-skills) |
+| Shared sessions | Who can open a session someone shares: only your people, anyone with the link, or nobody | Only your people costs nothing, and they do nothing for it. To keep shares in your own storage, use the terminal: your provider may charge for it, and each person adds a key once |
+| Work sign-in | Which work accounts people have, with every ending of your company's emails | You sign in once to try it, and Mesa keeps nothing of that. If the provider says your account belongs to another domain, the guide offers to add it. More in [company-sign-in.md](company-sign-in.md) |
+| Record of the work | A folder you share, or a tool you have | More in [audit-log.md](audit-log.md) |
+| Look it over | Nothing: you read what your people will read, and see what you left out | It turns nothing on. After a change you look again |
+| Turn it on for your Macs | Which app manages your Macs | Save the file, and send it with the message Mesa wrote to whoever looks after that app |
+| Invite your people | Who gets the shared skills | Send them the message with one link |
 
-The last step, **Give it to your Macs**, has four parts:
-
-1. **See it first.** The preview shows what your people will see. It turns nothing on.
-2. **Save the file.** Pick your device management, then save. If a part was not tested, this step says so.
-3. **Upload it** with the steps of your product, [below](#where-to-upload-it). Try it on one Mac first.
-4. **Give your people access to the library**, if you share skills. Its repository is at GitHub or Bitbucket, and you add them there: reading is enough to get the skills.
-
-With shared skills alone there is no file. The last step is then **Invite your people**: give them access, and send them the invitation.
+With shared skills alone, or with sharing left open to anyone, there is no file, and that step says so.
 
 Only whoever runs your device management can change the rules, the sign-in, the sharing and the record on a Mac.
 
-Two choices in the activity record deserve a second look:
+**A shared folder for the record.** Whoever can open the folder can read, change or delete the record, so give access to the right people only. A change shows when you check the record (`mesa audit verify`); it is not stopped. The guide collects a profile called `work`, so nothing personal is sent. Collecting people's first profile is possible in a terminal, and also sends what they did there before the file came, personal work included.
 
-- **A shared folder.** Whoever can open the folder can read, change or delete the record, so give access to the right people only. A change shows when you check the record (`mesa audit verify`); it is not stopped.
-- **Which work.** The guide starts with a profile called `work`, so nothing personal is sent. Everything in people's first profile also sends what they did there before the file came, personal work included.
+## Shared skills
+
+**You have skills in a repository.** Mesa looks at it first and changes nothing. It says which skills are ready to share and which need a change, and why. Then you choose:
+
+- **Where they are now.** Mesa opens a pull request that adds one small file, `library.yaml`. A skill that may not be shared is named in it and left out, and your team keeps using it as before. Nobody gets the skills until your team merges it. This works for a private repository whose main branch is `main` and whose skills are in `skills/`.
+- **In a new private repository.** Mesa copies the skills that are ready. The old repository stays as it is. Skills in `.claude/skills` can only be copied. Pick this too when the repository holds code that not everyone may see: whoever gets the library can read its whole repository.
 
 **Who may change a shared skill** is decided at the repository, not in Mesa. Without a rule there, anyone who can write to it changes a skill on every Mac, so ask for a second person's approval; on the free GitHub plan a private repository cannot. The strictest way is a library with signed approvals (`mesa library start --signed`), where an owner, admins, approvers and members each have their own rights ([ADR-0042](adr/0042-company-library-signed-git-repository.md)). The shared skills arrive in the profile the record is about, or in people's first one when there is no record.
+
+**Letting people in.** On GitHub you add them in the guide, by name, team or work email. For an email Mesa first says what it means: GitHub sends an invitation to your organization, which can use a paid seat and which only an owner of the organization can send. Nothing is sent before you press. Someone invited by email reads the library only if your organization lets its members read its repositories; else add them by name once they joined. On Bitbucket you add people on its own page, which the guide opens.
+
+**Moving from GitHub to Bitbucket, or back.** Mesa copies the main branch with its history to a new private repository, and the old one stays until you delete it. Other branches, pull requests and Git LFS files are not copied. After it:
+
+1. Let your people into the new repository.
+2. Send the new file for your Macs, and they change over by themselves. Without device management, send the new invitation: each person reads the old and the new place and agrees once.
+3. Delete the old repository when everyone changed over.
+
+A library with signed approvals cannot move, as Bitbucket has no rules for them.
 
 ## The file
 
@@ -70,10 +83,17 @@ The guide and the commands work on the same setup.
 
 ```sh
 mesa company parts rules library --name "Lantern Cove"
+mesa library look lantern-cove/agent-skills   # changes nothing
+mesa library adopt lantern-cove/agent-skills  # opens the pull request; --merged after it
 mesa company set rules < rules.json      # answers by their managed key; {} takes the defaults
 mesa company check library               # tries it for real
+mesa company later sign-in               # not now
 mesa company preview                     # what your people will see
+mesa company checked                     # you looked it over
 mesa company file --for jamf
+mesa company message macs --for jamf     # what to send with it
+mesa library give-access maya-tides      # an email needs --yes
+mesa company message people
 ```
 
 `mesa company set` reads the answers from standard input, so a secret is not in the terminal's history. The setup itself is in `~/.mesa/<profile>/company/`, with no secret in it. Mesa never reads it as rules: only the file that device management delivers counts. An agent session can look at the setup and cannot change it.
@@ -86,7 +106,8 @@ These were built from the vendors' documents and tested against fakes:
 
 - every device management product, and a file that one delivered to a managed Mac
 - sign-in with Microsoft, Okta and any other provider but Google
-- a library at Bitbucket
+- a library at Bitbucket, and moving one there or back
+- making a library of a repository that has skills, and adding people to one from Mesa
 - the activity record to Splunk, Datadog, a bucket or another address
 
 Mesa also does not stop a person who has admin rights on their Mac.
