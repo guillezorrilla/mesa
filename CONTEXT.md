@@ -169,6 +169,11 @@ The one long-lived `mesa serve` the desktop app starts on its first call and sen
 
 The unix socket the Command server also answers on while it serves, `~/.mesa/<profile>/run/serve.sock`, in a folder only its user can enter (ADR-0032). A `mesa` start with no terminal on its stdin (an agent's call, a hook) sends its argv, folder, environment, version and build there before loading core, and prints the reply as if it had run the call itself; it runs the call itself when no server answers or takes it within 2 s, the server is another version or build, or the command runs as its own process (one that serves, or waits with no short bound: `wait`, `run`, `check`, a sign-in). Not: the host socket (a Structured session's, ADR-0029), the phone's direct socket.
 
+## Machine
+
+A Linux computer that runs all of Mesa, with its own profile, vault, tmux server and agent sign-ins, and that the Mac app drives over SSH (ADR-0048). It is named by an alias in the person's SSH config, and Mesa holds neither its address nor a key. Commands go to its `mesa serve`, and a terminal through `ssh -tt`. A Managed config on the Mac does not apply on it. Decided and not built yet: `docs/spikes/mesa-on-a-vm.md` has what was measured. In other entries "this machine" is the computer Mesa itself runs on.
+Not: the Mac the app runs on, a worktree, a Phone, a Share.
+
 ## Command card
 
 A slash command in a session's Chat, shown as a card rather than a message: one the transcript records (Claude Code's `<command-name>` entry and its `<local-command-stdout>` or `<local-command-stderr>`, a `from: "command"` row in `mesa chat`), or one sent from Chat (orca's marker: the command, when, and its last frame, the newest 8 kept). While the last one sent is live it shows what `mesa panel <id> <command>` reads from the pane about every second, with colours and without the agent's screen chrome (the filter the Phone's terminal shares), and has keys (`mesa keys`) and Open in terminal; it shows the transcript's output once there is one (Claude Code writes it for `/model` and `/context`), else the panel's last frame (`/usage`, `/cost`, Codex's commands).
