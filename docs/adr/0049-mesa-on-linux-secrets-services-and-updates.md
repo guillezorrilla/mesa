@@ -37,4 +37,12 @@ One rule holds for all: a module has one interface and an implementation a syste
 
 ## Evidence
 
-EVIDENCE
+On 2026-12-23, a release build made by `linux.sh` in Ubuntu 22.04 on arm64 (33.9 MB, 12.5 MB packed, newest glibc symbol 2.34) ran in a container with systemd as its init, a throwaway profile, an invented agent and a broker of the test's own:
+
+- `install.sh` put it in place, its download being served by a stand-in for `curl`. `mesa doctor` named the missing agents, lingering and the hooks in Linux's words.
+- With lingering on, `automations install` and `phone pair` left running units, and `phone status` said `listening: true`. `stat` printed 700 for the secrets folder and 600 for its file.
+- A tick opened two sessions. tmux was in a scope of its own, outside the scheduler's unit, and both sessions lived on when the units were stopped and restarted.
+- After a restart of the container with nobody signed in, both sessions were open again, and the scheduler and the phone listener ran.
+- The first try found what no fake had: Ubuntu's container has no `/etc/localtime`, and the scheduler refused to run a rule. Such a machine is now read as UTC, as every other program on it does.
+
+The update is tested on files signed by Tauri's own signer with a throwaway key: a wrong key, a changed file, no signature, a signature of the older kind, and an older release offered as a newer one all leave the binary as it was. Not tried: a real release's download from GitHub, as none has Linux files yet, and a machine with another architecture's file.
