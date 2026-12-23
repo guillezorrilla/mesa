@@ -114,7 +114,9 @@ export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: ()
               if (!left) return undefined;
               setLeaving(false);
               props.onChanged();
-              return undefined;
+              return left.links.length
+                ? { text: `Could not remove ${left.links.join(', ')}`, tone: 'alert' }
+                : undefined;
             })
           }
           onCancel={() => setLeaving(false)}

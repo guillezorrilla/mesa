@@ -170,30 +170,31 @@ impl Place {
         })
     }
 
-    /// Whether the host asks for an approval before anything is merged into the main branch.
-    pub fn asks_approval(&self) -> Result<bool, Refusal> {
+    /// Whether the host asks for an approval before anything is merged into the main branch; none where
+    /// it has a rule that this person may not read.
+    pub fn asks_approval(&self) -> Result<Option<bool>, Refusal> {
         if self.host == Host::Bitbucket {
-            return self.asks_approval_at_bitbucket();
+            return self.asks_approval_at_bitbucket().map(Some);
         }
         let count = |p: &Value| p["required_approving_review_count"].as_u64() >= Some(1);
         let rules = match self.asked(&[&self.path("/rules/branches/main")], None) {
             Ok(rules) => rules,
             // The plan has no rules for a private repository.
-            Err(refusal) if refusal.said.contains("Upgrade") => return Ok(false),
+            Err(refusal) if refusal.said.contains("Upgrade") => return Ok(Some(false)),
             Err(refusal) => return Err(refusal),
         };
         let mut rules = rules.as_array().into_iter().flatten();
         if rules.any(|r| r["type"] == "pull_request" && count(&r["parameters"])) {
-            return Ok(true);
+            return Ok(Some(true));
         }
         // The older kind, which only an administrator may read.
         match self.asked(&[&self.path("/branches/main/protection")], None) {
-            Ok(old) => Ok(count(&old["required_pull_request_reviews"])),
-            Err(refusal) if refusal.said.contains("Branch not protected") => Ok(false),
+            Ok(old) => Ok(Some(count(&old["required_pull_request_reviews"]))),
+            Err(refusal) if refusal.said.contains("Branch not protected") => Ok(Some(false)),
             // Whether there is one, everyone who reads the repository may see.
             Err(refusal) => match self.asked(&[&self.path("/branches/main")], None) {
-                Ok(branch) if branch["protected"] == false => Ok(false),
-                _ => Err(refusal),
+                Ok(branch) => Ok((branch["protected"] == false).then_some(false)),
+                Err(_) => Err(refusal),
             },
         }
     }

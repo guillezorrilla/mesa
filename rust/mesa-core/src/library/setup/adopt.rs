@@ -172,7 +172,7 @@ fn begin(call: &Call, found: &Found) -> Result<(Value, String), Failure> {
         name: found.library.clone().unwrap_or_default(),
         from: found.at.host.me().ok().map(|me| me.login),
     };
-    let asks = found.at.asks_approval().ok();
+    let asks = found.at.asks_approval().ok().flatten();
     let mut data = crate::library::setup::start::begun(call, &invitation, asks)?;
     let _ = std::fs::remove_file(file(call));
     data["adopted"] = json!(true);

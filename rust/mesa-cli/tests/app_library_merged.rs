@@ -131,10 +131,12 @@ fn everyone_reads_that_no_approval_is_asked_for() {
     let said = || company.live.run(&["library", "status"], "", &[]).1;
     assert!(said().contains("one person alone can change a skill"));
     assert!(said().contains("Whoever set up the library can change that on GitHub."));
-    // One there that this person may not read says nothing either way.
+    // A host that does not answer changes nothing; a rule this person may not read ends the warning.
+    company.answers(&branch, "!gh: down (HTTP 502)");
+    company.mesa(&["library", "take"]);
+    assert_eq!(status(&company)["asksApproval"], json!(false));
     company.answers(&branch, r#"{"protected": true}"#);
-    company.mesa(&["library", "leave"]);
-    company.join();
+    company.mesa(&["library", "take"]);
     assert_eq!(status(&company)["asksApproval"], Value::Null);
 }
 

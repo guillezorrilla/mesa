@@ -91,8 +91,10 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             company::may_leave(call)?;
             let place = Place::here(call);
             let state = place.require()?;
-            place.leave()?;
+            // First, as nothing is left to find them by after; a session's start brings them back
+            // where leaving fails.
             let kept = crate::skills::service::unlink(call, &place.skills());
+            place.leave()?;
             if let Ok(at) = crate::library::host::place(&state.url) {
                 let data = json!({"start": state.start});
                 crate::library::audit::done(call, "library.left", &at.repository(), data);
@@ -101,7 +103,10 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             for link in &kept {
                 text.push_str(&format!("\n! the link {link} could not be removed"));
             }
-            (json!({"left": true, "name": state.name}), text)
+            (
+                json!({"left": true, "name": state.name, "links": kept}),
+                text,
+            )
         }
         "library skill" => {
             person_only("Switching a company skill")?;

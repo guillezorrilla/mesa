@@ -54,7 +54,7 @@ export const libraryCommands = {
     '--',
     invitation,
   ]),
-  'library.leave': command<{ left: boolean; name: string }>('library', 'leave'),
+  'library.leave': command<{ left: boolean; name: string; links: string[] }>('library', 'leave'),
   /** `from` is a repository whose ready Skills are copied into it. */
   'library.start': commandWith<NewLibrary & { from?: string }, StartedLibrary>(
     ({ from, ...args }) => started(args, from ? [`--from=${from}`] : []),

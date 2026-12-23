@@ -168,10 +168,10 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
             asks_approval: (way == Way::PullRequests)
                 .then(|| at.asks_approval().ok())
                 .flatten()
-                .or(before
-                    .as_ref()
-                    .filter(|_| moved.is_none())
-                    .and_then(|s| s.asks_approval)),
+                .unwrap_or_else(|| {
+                    let same = before.as_ref().filter(|_| moved.is_none());
+                    same.and_then(|s| s.asks_approval)
+                }),
             joined_at: before.as_ref().map_or(now.clone(), |s| s.joined_at.clone()),
             version: (&good).into(),
             ledger,

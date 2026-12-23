@@ -90,7 +90,7 @@ fn library(call: &Call, link: &Value) -> Result<(Value, String), Failure> {
         return Err(Failure::usage(why).with(json!({"reason": "public"})));
     }
     // Who may not see the rules is told so, and goes on.
-    let asks = at.asks_approval().ok();
+    let asks = at.asks_approval().ok().flatten();
     let approval = match asks {
         Some(true) => "A second person approves each change.",
         Some(false) => "Nobody has to approve a change there yet.",

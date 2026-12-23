@@ -94,7 +94,20 @@ fn a_profile_joins_takes_what_is_approved_and_leaves() {
     let theirs = ["gone", "tide-check-2"].map(|n| project.join(".claude/skills").join(n));
     link("/nowhere/gone".as_ref(), theirs[0].display().to_string());
     link(&ours.join("tide-check"), theirs[1].display().to_string());
-    company.mesa(&["library", "leave"]);
+    // One in a folder nobody may change is said.
+    let locked = company.live.home.join("code/tree/.claude/skills");
+    link(
+        &ours.join("tide-check"),
+        format!("{}/tide-check", locked.display()),
+    );
+    let lock = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&locked, mode).unwrap();
+    };
+    lock(0o500);
+    let left = company.mesa(&["library", "leave"]);
+    lock(0o700);
+    assert_eq!(left["links"].as_array().unwrap().len(), 1, "{left}");
     let there = |path: &std::path::Path| std::fs::symlink_metadata(path).is_ok();
     assert!(!there(file.parent().unwrap()) && !there(in_tree.as_ref()));
     assert!(theirs.iter().all(|path| there(path)));
