@@ -1,5 +1,6 @@
 //! `mesa library access`: who may open the library's repository at GitHub, found by name, and someone new
 //! invited by a work email, which is said to cost a seat before it is sent.
+#![cfg(debug_assertions)]
 
 #[allow(dead_code)]
 mod common;
@@ -164,4 +165,51 @@ fn the_list_says_who_was_given_it_and_who_did_not_answer_yet() {
         changes(&company),
         ["DELETE orgs/lantern-cove/invitations/31"]
     );
+}
+
+/// The rows of the open invitations at the host, `after` once `ended` was asked for.
+fn invitations(company: &Company, before: &str, ended: &str, after: &str) {
+    let log = company.fakes().join("log");
+    let script = format!(
+        "#!/bin/sh\nif grep -q '{ended}' '{}'; then {after}; else echo '{before}'; fi\n",
+        log.display()
+    );
+    company.answers(&format!("GET {REPO}/invitations?per_page=100"), &script);
+}
+
+#[test]
+fn an_open_invitation_ends_with_the_access_however_the_name_is_typed() {
+    let company = company();
+    let maya = r#"{"id": 31, "login": "Maya", "expired": false}"#;
+    let uninvite = format!("DELETE {REPO}/invitations/31");
+    invitations(&company, maya, &uninvite, "true");
+    let said = company.mesa(&["library", "end-access", "mAYA"]);
+    assert_eq!(said["ended"], true);
+    let ended = [uninvite, format!("DELETE {REPO}/collaborators/mAYA")];
+    assert_eq!(changes(&company), ended);
+}
+
+#[test]
+fn nobody_is_said_to_be_off_while_an_invitation_may_be_open() {
+    let company = company();
+    let refuses = |before: &str, after: &str| {
+        invitations(&company, before, "DELETE", after);
+        company.asked();
+        company.refuses(&["library", "end-access", "maya"])
+    };
+    let maya = r#"{"id": 31, "login": "maya", "expired": false}"#;
+    let said = refuses(maya, &format!("echo '{maya}'"));
+    assert!(said.contains("invitation is still open"), "{said}");
+    let log = company.live.read(".mesa/default/audit/events.jsonl");
+    assert!(log.contains(r#""sure":false"#), "{log}");
+    // One by email, whose account GitHub does not say.
+    let nameless = r#"{"id": 32, "login": null, "expired": false}"#;
+    let said = refuses(nameless, &format!("echo '{nameless}'"));
+    assert!(said.contains("does not say whose"), "{said}");
+    let said = refuses(maya, "echo 'gh: Bad gateway (HTTP 502)' >&2; exit 1");
+    assert!(said.contains("could not read"), "{said}");
+    // One that ran out lets nobody in.
+    let old = r#"{"id": 33, "login": null, "expired": true}"#;
+    invitations(&company, old, "DELETE", &format!("echo '{old}'"));
+    company.mesa(&["library", "end-access", "maya"]);
 }

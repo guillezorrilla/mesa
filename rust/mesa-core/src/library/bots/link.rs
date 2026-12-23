@@ -97,6 +97,26 @@ pub fn save(call: &Call, link: &Link) -> Result<(), Failure> {
     })
 }
 
+/// `change` made to `link` as it is now, as its person may have answered since it was read; it goes when
+/// `change` says no. False when it went, or its bot was sent again.
+pub fn stood(
+    call: &Call,
+    link: &Link,
+    change: impl FnOnce(&mut Link) -> bool,
+) -> Result<bool, Failure> {
+    let mut there = false;
+    update(call, |links| {
+        let same = |l: &Link| (&l.bot, &l.start, l.sent) == (&link.bot, &link.start, link.sent);
+        if let Some(at) = links.iter().position(same) {
+            there = true;
+            if !change(&mut links[at]) {
+                links.remove(at);
+            }
+        }
+    })?;
+    Ok(there)
+}
+
 pub fn drop(call: &Call, link: &Link) -> Result<(), Failure> {
     update(call, |links| {
         links.retain(|l| (&l.bot, &l.start) != (&link.bot, &link.start));

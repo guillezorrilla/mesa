@@ -29,14 +29,8 @@ pub fn look(call: &Call, state: &State) {
             continue;
         }
         let said = at.sent_back(number);
-        let name = draft.name.clone();
-        let mut back = draft;
-        back.sent = None;
-        if place
-            .alone(|| drafts.save(&back))
-            .is_ok_and(|saved| saved.is_ok())
-        {
-            news::sent_back(call, state, (&name, number), said);
+        if kept(&place, &drafts, &draft, |now| now.sent = None) {
+            news::sent_back(call, state, (&draft.name, number), said);
         }
     }
     bots(call, state, &at);
@@ -46,12 +40,25 @@ pub fn look(call: &Call, state: &State) {
     }
 }
 
+/// `change` made to `draft` as it is now, as its person may have answered while the host was asked. One
+/// that went, or was sent again, is left alone.
+fn kept(place: &Place, drafts: &Drafts, draft: &Draft, change: impl FnOnce(&mut Draft)) -> bool {
+    let saved = place.alone(|| {
+        let now = drafts.find(&draft.name).filter(|d| d.sent == draft.sent);
+        now.is_some_and(|mut now| {
+            change(&mut now);
+            drafts.save(&now).is_ok()
+        })
+    });
+    saved.is_ok_and(|saved| saved)
+}
+
 /// How the pull request `number` of `draft` stands, kept with it, and told when it is news. One that is
 /// done with is no longer its.
 fn stands(
     call: &Call,
     at: &crate::library::host::Place,
-    (drafts, mut draft): (&Drafts, Draft),
+    (drafts, draft): (&Drafts, Draft),
     number: u64,
 ) {
     let Ok(now) = at.stands(number) else { return };
@@ -59,23 +66,18 @@ fn stands(
         return;
     }
     let done = matches!(now, Stands::Merged | Stands::Closed);
-    draft.stands = (!done).then_some(now);
-    draft.sent = (!done).then_some(number);
-    let saved = Place::here(call).alone(|| {
-        // It may have gone with the text it brought.
-        let same = drafts
-            .find(&draft.name)
-            .is_some_and(|d| d.sent == Some(number));
-        same && drafts.save(&draft).is_ok()
-    });
-    if saved.is_ok_and(|saved| saved) {
+    let change = |draft: &mut Draft| {
+        draft.stands = (!done).then_some(now);
+        draft.sent = (!done).then_some(number);
+    };
+    if kept(&Place::here(call), drafts, &draft, change) {
         news::stands(call, (&draft.name, &at.pull_page(number)), now);
     }
 }
 
 /// How the proposals of this person's bots stand, as `stands` does for their Skills.
 fn bots(call: &Call, state: &State, at: &crate::library::host::Place) {
-    for mut link in link::all(call, &state.start).unwrap_or_default() {
+    for link in link::all(call, &state.start).unwrap_or_default() {
         let Some(number) = link.sent else { continue };
         let now = match state.way {
             Way::PullRequests => at.stands(number).ok(),
@@ -89,15 +91,13 @@ fn bots(call: &Call, state: &State, at: &crate::library::host::Place) {
             continue;
         };
         let done = matches!(now, Stands::Merged | Stands::Closed);
-        link.stands = (!done).then_some(now);
-        link.sent = (!done).then_some(number);
-        // One of the person's own that never got in came from no library.
-        let saved = if link.proposed && now == Stands::Closed {
-            link::drop(call, &link)
-        } else {
-            link::save(call, &link)
-        };
-        if saved.is_ok() {
+        let saved = link::stood(call, &link, |link| {
+            link.stands = (!done).then_some(now);
+            link.sent = (!done).then_some(number);
+            // One of the person's own that never got in came from no library.
+            !(link.proposed && now == Stands::Closed)
+        });
+        if saved.is_ok_and(|saved| saved) {
             news::stands(call, (&link.item, &at.pull_page(number)), now);
         }
     }

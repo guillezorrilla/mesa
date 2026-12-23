@@ -1,5 +1,6 @@
 //! The company's notes: found by `mesa vault search`, `read` and `context` beside the person's own, never
 //! written, and proposed with `mesa library propose-note`.
+#![cfg(debug_assertions)]
 
 #[allow(dead_code)]
 mod common;
@@ -377,7 +378,6 @@ fn only_a_joined_profile_finds_them_and_only_while_it_is() {
 }
 
 /// Moving a project (ADR-0047) copies the person's vault, and nothing of the company's.
-#[cfg(debug_assertions)]
 #[test]
 fn a_move_to_another_profile_carries_no_company_note() {
     let company = joined();

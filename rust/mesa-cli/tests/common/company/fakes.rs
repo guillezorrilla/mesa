@@ -196,6 +196,19 @@ impl Company {
         std::fs::write(self.answer(call), text).unwrap();
     }
 
+    /// While the host is asked `call`, in words that have `about`, the person's own command makes `from`
+    /// `to` in `file` of the profile.
+    pub fn answered_during(&self, call: &str, about: &str, file: &str, (from, to): (&str, &str)) {
+        let answer = std::fs::read_to_string(self.answer(call)).unwrap();
+        let file = self.live.home.join(".mesa/default").join(file);
+        let (file, log) = (file.display(), self.fakes().join("log"));
+        let script = format!(
+            "#!/bin/sh\nif tail -1 '{}' | grep -q '{about}'; then sed 's/{from}/{to}/' '{file}' > '{file}.new' && mv '{file}.new' '{file}'; fi\ncat <<'END'\n{answer}\nEND\n",
+            log.display()
+        );
+        self.answers(call, &script);
+    }
+
     /// `commit` is the open proposal `number` at the host, which rebases it onto main when it is merged.
     pub fn offered(&self, number: u32, commit: &str) {
         let to = format!("{commit}:refs/pull/{number}/head");

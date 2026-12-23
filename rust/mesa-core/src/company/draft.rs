@@ -138,7 +138,8 @@ impl Draft {
         crate::shared::state::written(&Draft::file(call, &self.team), &text, 0o600)
     }
 
-    /// This setup again for `team`, with the same secrets, so its shares open for the others too.
+    /// This setup again for `team`, with the same secrets, so its shares open for the others too. Nobody
+    /// has looked that one over or sent it.
     pub fn copied(&self, call: &Call, team: &str) -> Result<Draft, Failure> {
         valid(team)?;
         if Draft::file(call, team).exists() {
@@ -148,6 +149,8 @@ impl Draft {
         Ok(Draft {
             team: team.into(),
             id: new_uuid()?,
+            checked: Value::Null,
+            sent: Map::new(),
             ..self.clone()
         })
     }

@@ -94,6 +94,7 @@ The default way works at Bitbucket Cloud too, through `twg` (`library/host/bitbu
 
 - `mesa library access`, `find-people`, `give-access` and `end-access` read and set the host's own rights (`library/people/access.rs`); Mesa keeps no list of its own. In a signed library the rights follow the roles, so these are refused.
 - An invitation by email joins someone to the organization, which can use a paid seat. Mesa says so and sends only after `--yes`. Such a person gets the organization's base permission and no right of their own to the library, so where that permission is none Mesa refuses, and says to add them by name once they are in.
+- `end-access` ends the person's open invitations too and then reads them again. When one is still open, names nobody or cannot be read, it fails and says so, though their own right is gone: Mesa calls nobody off the list on a guess.
 - Bitbucket has no such call in `twg`, so the guide opens its page.
 
 ### Skills, bots and notes: two people, two locks, with signed approvals

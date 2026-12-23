@@ -2,7 +2,7 @@
 //! removes the original, `undo` the copy. Each removes only what is still as the copy left it, whole
 //! units, and says what it kept.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
@@ -29,18 +29,33 @@ fn units(journal: &Journal, wanted: impl Fn(&Kept) -> bool) -> Units<'_> {
     units
 }
 
+/// The ones of `units` that `shelves` have something of: an earlier end may have removed the others.
+fn present<'a>(shelves: &mut Shelves, units: &Units<'a>) -> Result<BTreeSet<&'a str>, Failure> {
+    let mut found = BTreeSet::new();
+    for (unit, all) in units {
+        for kept in all {
+            if shelves.print(&kept.shelf)?.is_some() {
+                found.insert(*unit);
+                break;
+            }
+        }
+    }
+    Ok(found)
+}
+
 /// What of `units` goes, and what stays with why.
 #[derive(Default)]
 struct Sorted<'a> {
     goes: Vec<&'a Kept>,
-    units: usize,
+    /// The units that go now, without what was gone before.
+    removed: Vec<&'a str>,
     stays: Vec<Value>,
 }
 
 impl<'a> Sorted<'a> {
     /// Asks `why` of each unit; the projects come last, and stay when `tied` says why.
     fn of(
-        units: Units<'a>,
+        (units, there): (Units<'a>, BTreeSet<&str>),
         mut why: impl FnMut(&str, &[&Kept]) -> Result<Option<String>, Failure>,
         tied: impl Fn(&str) -> Option<String>,
     ) -> Result<Sorted<'a>, Failure> {
@@ -58,7 +73,9 @@ impl<'a> Sorted<'a> {
             }
             match stays {
                 None => {
-                    sorted.units += 1;
+                    if there.contains(unit) {
+                        sorted.removed.push(unit);
+                    }
                     sorted.goes.extend(kept);
                 }
                 Some(why) => {
@@ -95,11 +112,8 @@ impl<'a> Sorted<'a> {
 
     /// Says in the Audit log of `side` which projects left it.
     fn say(&self, side: &Side) {
-        for name in self
-            .goes
-            .iter()
-            .filter_map(|k| k.unit.strip_prefix("project:"))
-        {
+        let projects = self.removed.iter();
+        for name in projects.filter_map(|unit| unit.strip_prefix("project:")) {
             event::note(
                 &side.call,
                 Event {
@@ -197,10 +211,12 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
             }
             Ok(working(&from, unit))
         };
-        let sorted = Sorted::of(units(&journal, goes), why, on_it(&from)?)?;
+        let units = units(&journal, goes);
+        let now = present(&mut Shelves::of(&from), &units)?;
+        let sorted = Sorted::of((units, now), why, on_it(&from)?)?;
         sorted.remove(&from, |kept| kept.was.clone())?;
         sorted.say(&from);
-        let done = (sorted.units, sorted.stays);
+        let done = (sorted.removed.len(), sorted.stays);
         ended(done, journal, &from, State::Finished)
     })
 }
@@ -261,12 +277,14 @@ pub(super) fn undo(call: &Call, id: &str) -> Result<Value, Failure> {
             }
             Ok(working(&to, unit))
         };
-        let sorted = Sorted::of(units(&journal, |k| k.ours), why, on_it(&to)?)?;
+        let units = units(&journal, |k| k.ours);
+        let now = present(&mut Shelves::of(&to), &units)?;
+        let sorted = Sorted::of((units, now), why, on_it(&to)?)?;
         sorted.remove(&to, |kept| kept.becomes.clone())?;
         moved::forget(&to.call, &records(&to, &sorted.goes)?)?;
         // The log has said that they came, and nothing is taken out of a log.
         sorted.say(&to);
-        let done = (sorted.units, sorted.stays);
+        let done = (sorted.removed.len(), sorted.stays);
         ended(done, journal, &from, State::Undone)
     })
 }

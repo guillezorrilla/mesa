@@ -440,9 +440,23 @@ fn base() -> &'static Path {
             }
         }
         let dir = temp.join(format!("mesa-app-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        emptied(&dir);
         dir.canonicalize().unwrap()
     })
+}
+
+/// `dir` made with nothing in it: macOS gives a process number again, and an earlier run may have left
+/// its folder, with a library's read-only ones inside.
+#[allow(dead_code)]
+pub fn emptied(dir: &Path) {
+    if dir.exists() {
+        let _ = Command::new("/bin/chmod")
+            .args(["-R", "u+w"])
+            .arg(dir)
+            .status();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    std::fs::create_dir_all(dir).unwrap();
 }
 
 /// What the recorder's fixture built once per job: `mesa init --vault` (the

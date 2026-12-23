@@ -1,5 +1,6 @@
 //! A Company library at Bitbucket, whose fake twg answers from files: started, changed by a pull request
 //! and taken, with what Bitbucket does not enforce said.
+#![cfg(debug_assertions)]
 
 #[allow(dead_code)]
 mod common;

@@ -32,3 +32,17 @@ fn goal_profile_json() {
         3,
     );
 }
+
+/// Of a process that had this one's number before.
+#[test]
+fn a_folder_left_by_an_earlier_run_is_emptied() {
+    use std::os::unix::fs::PermissionsExt;
+    let live = common::Live::new();
+    let left = live.root.join("left");
+    let version = left.join("template/version");
+    std::fs::create_dir_all(&version).unwrap();
+    std::fs::write(version.join("SKILL.md"), "old").unwrap();
+    std::fs::set_permissions(&version, PermissionsExt::from_mode(0o555)).unwrap();
+    common::emptied(&left);
+    assert_eq!(std::fs::read_dir(&left).unwrap().count(), 0);
+}

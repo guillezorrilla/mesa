@@ -1,5 +1,6 @@
 //! `mesa library` on a Mac whose company names its library in the Managed config (ADR-0043): the profiles
 //! it lists join by themselves, their person cannot leave or join another, and it can be turned off.
+#![cfg(debug_assertions)]
 
 #[allow(dead_code)]
 mod common;
@@ -161,6 +162,12 @@ fn a_first_join_that_fails_says_why() {
     assert!(doctor(&company).contains(why));
     names(&company, &company.invitation(&company.start), "default");
     assert!(company.takes(1)["waiting"].is_null());
+    // The company names another one, which no look has tried yet: the old reason is not its.
+    names(&company, &company.invitation(&"b".repeat(40)), "default");
+    let waiting = company.mesa(&["library", "status"])["waiting"].clone();
+    let waiting = waiting.as_str().unwrap();
+    assert!(waiting.contains("within five minutes"), "{waiting}");
+    assert!(doctor(&company).contains("within five minutes"));
 }
 
 #[test]

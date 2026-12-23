@@ -852,3 +852,27 @@ fn nothing_else_is_taken_back() {
         c.take_back(3, last, (check, 1), &di);
     });
 }
+
+/// A name that is not UTF-8 is read as well as it can be, and no signature is the better for it.
+#[test]
+fn an_old_name_that_is_not_utf_8_stops_no_join_and_signs_nothing() {
+    let mut company = Company::empty();
+    let people = company.people(&company.bo_line());
+    company.merge("Before the library", &[("README.md", "Ours\n")]);
+    company.in_latin1();
+    let start = [
+        ("library.yaml", "version: 1\nname: Lantern Cove\n"),
+        ("people", people.as_str()),
+        (SKILL, &skill("Add 0.3 m.")),
+    ];
+    company.git(&["rm", "-q", "README.md"]);
+    company.start = company.push(CY, "Start the library", &start);
+    company.join();
+    company.commit(BO, "Add more", &[(SKILL, &skill("Add 0.5 m."))]);
+    company.in_latin1();
+    let odd = company.pushed();
+    company.approve(2, &odd, &company.ada);
+    let state = company.takes(1);
+    assert_eq!(state["refused"].as_array().unwrap().len(), 1, "{state}");
+    assert!(company.says().contains("0.3 m"));
+}

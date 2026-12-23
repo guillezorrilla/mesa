@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::host::access::{May, person};
+use crate::library::host::access::{May, NAMELESS, person};
 use crate::library::host::{Host, Place as At, Refusal};
 use crate::library::place::Place;
 use crate::library::way::Way;
@@ -204,10 +204,11 @@ fn invite(call: &Call, at: &At, email: &str, may: May) -> Result<(Value, String)
 
 fn end(call: &Call, at: &At) -> Result<(Value, String), Failure> {
     let word = call.arg("who");
-    match Who::read(word)? {
+    let who = Who::read(word)?;
+    match &who {
         Who::Team(slug) => at.keep_team_out(slug),
         Who::Person(login) => at.keep_login_out(login),
-        Who::Invited(id) => at.uninvite_email(id),
+        Who::Invited(id) => at.uninvite_email(*id),
         Who::Email(_) => {
             return Err(wrong(
                 "Take back an invitation by its id: mesa library access shows it.",
@@ -215,11 +216,38 @@ fn end(call: &Call, at: &At) -> Result<(Value, String), Failure> {
         }
     }
     .map_err(refused)?;
-    noted(call, at, "library.access_ended", json!({}));
+    let sure = match who {
+        Who::Person(login) => uninvited(at, login),
+        _ => Ok(()),
+    };
+    let data = match &sure {
+        Ok(()) => json!({}),
+        Err(_) => json!({"sure": false}),
+    };
+    noted(call, at, "library.access_ended", data);
+    sure?;
     let text = format!(
-        "{word} was taken off the list. Someone may still get in by a team or by the organization's own settings."
+        "{word} was taken off the list. Someone may still get in by a team, by the organization's own settings, or by an invitation to the organization."
     );
     Ok((json!({"ended": true, "who": word}), text))
+}
+
+/// Refuses to call `login` off the list while an invitation of theirs is open, or may be.
+fn uninvited(at: &At, login: &str) -> Result<(), Failure> {
+    let why = match at.is_invited(login) {
+        Ok(Some(false)) => return Ok(()),
+        Ok(Some(true)) => "their invitation is still open".to_owned(),
+        Ok(None) => NAMELESS.into(),
+        Err(refusal) => format!(
+            "Mesa could not read whether an invitation of theirs is open: {}",
+            refusal.said
+        ),
+    };
+    let page = at.access_page();
+    let message = format!(
+        "GitHub was asked to end {login}'s access, but {why}. They may still get in: look at {page}"
+    );
+    Err(Failure::new("host_refused", message))
 }
 
 /// No name and no address goes into the Audit log.
