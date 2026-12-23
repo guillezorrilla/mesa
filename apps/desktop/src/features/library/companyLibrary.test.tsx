@@ -268,7 +268,7 @@ test('an invitation joins nothing before the person says so', async () => {
   );
   expect(last(calls, 'join')).not.toContain('--yes');
   expect(text()).toContain(about.means);
-  expect(text()).toContain('cy, says the invitation');
+  expect(text()).toContain('The invitation says it is from cy. Mesa cannot check who sent it.');
   await click(button('Join'));
   expect(last(calls, 'join')).toContain('--yes');
   expect(joined).toBe(true);

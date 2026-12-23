@@ -53,7 +53,6 @@ export const CATEGORIES: {
       ['doctor', 'Doctor'],
     ],
   },
-  // Only with a Managed config (SettingsDialog).
   {
     id: 'organization',
     label: 'Organization',
@@ -61,6 +60,7 @@ export const CATEGORIES: {
     sections: [
       ['company', 'Company'],
       ['set', 'What it sets'],
+      ['guide', 'For a company'],
     ],
   },
   {

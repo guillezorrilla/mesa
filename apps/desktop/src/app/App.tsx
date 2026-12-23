@@ -7,6 +7,7 @@ import { BotsTourDialog } from '@/features/bots/tour/BotsTourDialog';
 import { TourReturn } from '@/features/bots/tour/TourReturn';
 import { BotsTourContext, useBotsTour } from '@/features/bots/tour/useBotsTour';
 import { BotsContext, useBots } from '@/features/bots/useBots';
+import { CompanyWelcome } from '@/features/company/CompanyWelcome';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
 import { JoinLibraryDialog } from '@/features/library/JoinLibraryDialog';
 import { useLibraryTaking } from '@/features/library/useLibraryTaking';
@@ -470,6 +471,7 @@ function AppShell() {
                   }}
                 />
               )}
+              {ready && !onboarding && company && <CompanyWelcome onChanged={profileInitialised} />}
               {invitation !== undefined && (
                 <JoinLibraryDialog
                   invitation={invitation}

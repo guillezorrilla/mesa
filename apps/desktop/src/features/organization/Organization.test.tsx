@@ -144,7 +144,7 @@ test("the company's bucket asks for a key alone", async () => {
   expect(words()).toContain("Larkfield's storage");
   expect(document.querySelector('[data-testid="share-store"]')).toBeNull();
   await click(byTestId('company-key')[0] as HTMLElement);
-  await click(byTestId('bucket-next')[0] as HTMLElement);
+  await click(byTestId('step-next')[0] as HTMLElement);
   await act(async () => {});
   const guide = calls.find((args) => args[3] === 'guide');
   expect(guide).toEqual(expect.arrayContaining(['--only=key', '--bucket=larkfield-shares']));
@@ -167,11 +167,12 @@ test('an agent the company does not allow cannot be started, and says which can'
   expect(allowed('agent-refused')).toEqual([]);
 });
 
-test('without a company nothing is locked and there is no Organization', async () => {
-  const { byTestId, calls } = await settings('agents', own());
+test('without a company nothing is locked, and Organization has only the guide', async () => {
+  const { byTestId, calls } = await settings('organization', own());
   expect(byTestId('set-by')).toEqual([]);
-  expect(words()).not.toContain('Organization');
-  expect(calls.filter((args) => args[1] === 'audit')).toEqual([]);
+  expect(words()).toContain('Set up Mesa for a company');
+  expect(byTestId('managed-list')).toEqual([]);
+  expect(calls.filter((args) => ['audit', 'company'].includes(args[1] ?? ''))).toEqual([]);
 });
 
 test('the bar says why, checks again, and shows for no other failure', async () => {
