@@ -1,154 +1,106 @@
 import type { CompanyPart } from '@mesa/core';
 import { useState } from 'react';
-import { ChoiceCards } from '@/components/ChoiceCards';
-import { ExternalLink } from '@/components/ExternalLink';
-import { Muted } from '@/components/Muted';
-import { Caution } from '../Caution';
-import { GuideField } from '../GuideField';
-import { GuideStep } from '../GuideStep';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Question } from '../Question';
 import type { CompanyGuide } from '../useCompanyGuide';
+import { EmailEndings } from './signin/EmailEndings';
+import { ProviderFields } from './signin/ProviderFields';
+import { type Provider, useSignInAnswers } from './signin/useSignInAnswers';
 
 const PROVIDERS = [
-  ['google', 'Google Workspace', 'Tried with real accounts.'],
-  ['microsoft', 'Microsoft Entra ID (untested)', 'Nobody has tried it with a real account yet.'],
-  ['oidc', 'Okta or another (untested)', 'Nobody has tried it with a real account yet.'],
+  ['google', 'Google'],
+  ['microsoft', 'Microsoft (nobody has tried it yet)'],
+  ['oidc', 'Okta or another (nobody has tried it yet)'],
 ] as const;
-const APPS = [
-  ['mesa', "Mesa's sign-in app", 'The easy way. There is nothing to make.'],
-  ['own', 'Our own, the strictest', 'Google then lets nobody outside your company in.'],
-] as const;
+const NAMES = { google: 'Google', microsoft: 'Microsoft', oidc: 'your own provider' };
+const either = new Intl.ListFormat('en', { type: 'disjunction' });
 
-type Provider = (typeof PROVIDERS)[number][0];
-
-/** Which accounts people sign in with, tried once with the admin's own. */
+/** Whether people sign in with their work account, tried once with the admin's own. */
 export function SignInStep({ guide, part }: { guide: CompanyGuide; part: CompanyPart }) {
-  const { answers } = part;
-  const text = (key: string) => (typeof answers[key] === 'string' ? answers[key] : '');
-  const known = (answers['signIn.companies'] as string[] | undefined)?.join(', ') ?? '';
-  const [provider, setProvider] = useState((text('signIn.provider') || 'google') as Provider);
-  const [app, setApp] = useState<'mesa' | 'own'>(text('signIn.clientId') ? 'own' : 'mesa');
-  const [companies, setCompanies] = useState(known);
-  const [issuer, setIssuer] = useState(text('signIn.issuer'));
-  const [client, setClient] = useState(text('signIn.clientId'));
-  const [secret, setSecret] = useState('');
   const { wrong } = guide;
-  const own = provider === 'google' && app === 'own';
-  // A provider may compare the whole redirect address, so its port is a fixed one.
-  const port = answers['signIn.port'] ?? 47_821;
-  const answered = {
-    'signIn.provider': provider,
-    ...(provider === 'oidc'
-      ? { 'signIn.issuer': issuer, 'signIn.port': port }
-      : { 'signIn.companies': companies.split(',') }),
-    ...((own || (provider !== 'google' && client.trim())) && { 'signIn.clientId': client }),
-    ...(own && secret && { 'signIn.clientSecret': secret }),
+  const of = useSignInAnswers(part);
+  /** What the provider said of the admin's account, in this visit. */
+  const [reported, setReported] = useState<string>();
+  const { provider } = of;
+  if (part.picked && part.passed) {
+    const kept = part.answers['signIn.companies'] as string[] | undefined;
+    return (
+      <Question
+        guide={guide}
+        title="Work sign-in works"
+        why={`You signed in with ${NAMES[provider]}. Your people do the same once, when they first open Mesa.`}
+        next="Continue"
+        onNext={() => guide.next()}
+        other={{ label: 'Turn it off', onClick: () => void guide.later('sign-in') }}
+      >
+        {provider === 'google' && kept && (
+          <p className="text-sm">
+            {reported && `Google says your account belongs to ${reported}. `}
+            Accounts ending in {either.format(kept)} can sign in.
+          </p>
+        )}
+      </Question>
+    );
+  }
+  const attempt = async () => {
+    if (!(await guide.set('sign-in', of.answered))) return;
+    const tried = await guide.attempt('sign-in');
+    if (tried) setReported(tried.company ?? undefined);
   };
-  const clientField = (label: string, hint?: string) => (
-    <GuideField
-      field="signIn.clientId"
-      label={label}
-      hint={hint}
-      value={client}
-      onValue={setClient}
-      wrong={wrong}
-    />
-  );
+  const missing = provider === 'google' ? wrong?.company : undefined;
   return (
-    <GuideStep
+    <Question
       guide={guide}
-      title="Which accounts do people have?"
-      given={answered}
+      title="Must people sign in with their work account?"
+      why="Only needed if your company asks for it. Mesa then works for your people only."
+      given={of.answered}
       fields={['signIn.companies', 'signIn.issuer', 'signIn.clientId', 'signIn.clientSecret']}
-      trying="Sign in with your own account in the browser..."
-      onSubmit={() => void guide.answer('sign-in', answered, {})}
+      next="Try it with my account"
+      working="Waiting for your browser..."
+      disabled={of.empty}
+      onNext={() => void attempt()}
+      other={{
+        label: 'Not now',
+        always: true,
+        onClick: () => void guide.later('sign-in').then((next) => next && guide.next(next)),
+      }}
     >
-      <ChoiceCards
-        label="Provider"
-        value={provider}
-        choices={PROVIDERS}
-        onChange={(next) => {
-          setProvider(next);
-          setCompanies(next === text('signIn.provider') ? known : '');
-          setClient(next === text('signIn.provider') ? text('signIn.clientId') : '');
-        }}
-      />
+      <div className="grid gap-2">
+        <Label htmlFor="company-provider">They sign in with</Label>
+        <NativeSelect
+          id="company-provider"
+          value={provider}
+          onChange={(event) => of.pick(event.target.value as Provider)}
+        >
+          {PROVIDERS.map(([id, label]) => (
+            <NativeSelectOption key={id} value={id}>
+              {label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
       {provider === 'google' && (
-        <GuideField
-          field="signIn.companies"
-          label="Your domain"
-          placeholder="larkfield.com"
-          value={companies}
-          onValue={setCompanies}
-          wrong={wrong}
-        />
+        <EmailEndings endings={of.companies} onChange={of.setCompanies} wrong={wrong} />
       )}
-      {provider === 'microsoft' && (
-        <>
-          <GuideField
-            field="signIn.companies"
-            label="Your tenant ID"
-            hint="Entra shows it as Directory (tenant) ID."
-            value={companies}
-            onValue={setCompanies}
-            wrong={wrong}
-          />
-          {clientField(
-            'Client ID of your own app',
-            'Single tenant, for mobile and desktop, with the redirect address http://localhost/callback.',
-          )}
-        </>
-      )}
-      {provider === 'oidc' && (
-        <>
-          <GuideField
-            field="signIn.issuer"
-            label="Your provider's address"
-            placeholder="https://larkfield.okta.com"
-            value={issuer}
-            onValue={setIssuer}
-            wrong={wrong}
-          />
-          {clientField(
-            'Client ID of the app you made there',
-            `A native app without a secret, with the redirect address http://127.0.0.1:${port}/callback.`,
-          )}
-        </>
-      )}
-      {provider === 'google' && (
-        <div className="grid gap-2">
-          <p className="font-medium text-sm">Which sign-in app do you want to use?</p>
-          <ChoiceCards label="Sign-in app" value={app} choices={APPS} onChange={setApp} />
+      {missing && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
+          <p className="min-w-0 break-words">Google says your account belongs to {missing}.</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="ending-reported"
+            onClick={() =>
+              of.setCompanies([...of.companies.filter((company) => company.trim()), missing])
+            }
+          >
+            Add {missing}
+          </Button>
         </div>
       )}
-      {own && (
-        <>
-          <Muted>
-            In a{' '}
-            <ExternalLink href="https://console.cloud.google.com/auth/clients">
-              Google Cloud project
-            </ExternalLink>{' '}
-            of your company, set the audience to Internal, then make a client of the type Desktop
-            app.
-          </Muted>
-          <div className="grid grid-cols-2 gap-4">
-            {clientField('Client ID')}
-            <GuideField
-              field="signIn.clientSecret"
-              label="Client secret"
-              type="password"
-              placeholder={text('signIn.clientId') ? 'Kept in the Keychain' : undefined}
-              value={secret}
-              onValue={setSecret}
-              wrong={wrong}
-            />
-          </div>
-          <Caution>Everyone with this file can read the secret.</Caution>
-        </>
-      )}
-      <Muted size="xs">
-        Continue opens your browser, so you can try it with your own account. Mesa keeps nothing of
-        it.
-      </Muted>
-    </GuideStep>
+      <ProviderFields of={of} wrong={wrong} />
+    </Question>
   );
 }

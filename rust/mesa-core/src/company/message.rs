@@ -10,8 +10,9 @@ use super::products;
 use crate::library::invitation::{Invitation, PAGE};
 use crate::profile::managed::Managed;
 
-fn macs(draft: &Draft, managed: &Managed) -> String {
-    let (product, steps) = products::steps(draft.product.as_deref());
+/// The message for whoever looks after the Macs, with the steps of `product`.
+pub(super) fn macs(draft: &Draft, managed: &Managed, product: Option<&str>) -> String {
+    let (product, steps) = products::steps(product);
     let to = match product {
         Some(product) => format!("to our Macs with {product}"),
         None => "to the app that manages our Macs".into(),
@@ -49,15 +50,23 @@ fn people(draft: &Draft, managed: &Managed) -> String {
     )
 }
 
-/// Whether the setup is more than a library, which needs no file.
+/// Whether the setup decides something on a Mac, which needs the file: a library does not, nor does
+/// leaving sharing as it is.
 pub(super) fn locks(draft: &Draft) -> bool {
-    draft.parts.iter().any(|part| *part != Part::Library)
+    draft.parts.iter().any(|part| match part {
+        Part::Library => false,
+        Part::Sharing => {
+            let answers = draft.of(*part);
+            answers.len() != 1 || answers.get("sharing.enabled") != Some(&json!(true))
+        }
+        _ => true,
+    })
 }
 
 /// Both, as the setup is now; the first only where the Macs need something.
 pub(super) fn all(draft: &Draft, managed: &Managed) -> Value {
     json!({
-        "macs": locks(draft).then(|| macs(draft, managed)),
+        "macs": locks(draft).then(|| macs(draft, managed, draft.product.as_deref())),
         "people": people(draft, managed),
         "link": link(managed),
     })

@@ -1,283 +1,135 @@
 // @vitest-environment happy-dom
-import type { CompanyPart, CompanyPartId, CompanySetup } from '@mesa/core';
-import { act } from 'react';
 import { expect, test } from 'vitest';
-import {
-  choose,
-  click,
-  envelope,
-  failure,
-  fakeBridge,
-  fakePlatform,
-  fill,
-  renderWithMesa,
-} from '@/lib/testing';
-import { CompanyGuideScreen } from './CompanyGuideScreen';
+import { choose, click, failure, fill } from '@/lib/testing';
+import { by, fakeSetup, leaveOut, next, open, refusal, step, text } from './guideFixture';
 
-const TITLES: Record<CompanyPartId, string> = {
-  rules: 'Rules for agents',
-  sharing: 'Sharing',
-  'sign-in': 'Sign-in',
-  record: 'Activity record',
-  library: 'Shared skills and bots',
-};
-const LINK = 'mesa://library#invented';
+const state = (id: string) => by(`step-${id}`)?.dataset.state;
+const said = (id: string) => document.getElementById(`company-${id}-said`)?.textContent;
 
-const refusal = (message: string, field?: string) => ({
-  ok: false,
-  error: { code: 'usage', message, details: { field } },
-});
-
-/** The CLI's setup in memory: what is picked and answered, as `mesa company` says it. */
-function fakeSetup(answers: Parameters<typeof fakeBridge>[0] = {}) {
-  let name = '';
-  let picked: string[] = [];
-  const given: Record<string, Record<string, unknown>> = {};
-  const passed = new Set<string>();
-  const stdin: string[] = [];
-  const setup = (): CompanySetup => ({
-    begun: picked.length > 0,
-    name,
-    team: 'everyone',
-    teams: [],
-    parts: (Object.keys(TITLES) as CompanyPartId[]).map(
-      (id): CompanyPart => ({
-        id,
-        title: TITLES[id],
-        about: '',
-        picked: picked.includes(id),
-        done: id in given,
-        passed: passed.has(id),
-        answers: given[id] ?? {},
-        notes: [],
-      }),
-    ),
-    ask: given.rules?.ask !== false,
-    ready: picked.every((id) => id in given),
-    locks: picked.some((id) => id !== 'library'),
-    product: null,
-    products: [
-      { id: 'jamf', name: 'Jamf Pro', steps: ['Click Upload.'], guide: null, namesPeople: true },
-      { id: 'jumpcloud', name: 'JumpCloud', steps: ['Add it.'], guide: null, namesPeople: false },
-    ],
-    secret: null,
-    untested: ['Every device management product'],
-  });
-  const { bridge, calls } = fakeBridge({
-    company: () => envelope(setup()),
-    'company parts': (args) => {
-      name = args.find((arg) => arg.startsWith('--name='))?.slice(7) ?? '';
-      if (!name) return refusal('Type your company name.', 'name');
-      picked = args.slice(args.indexOf('--') + 1);
-      if (picked.includes('rules')) given.rules = { guardrail: 'strict' };
-      return envelope(setup());
-    },
-    'company set': (args, text = '') => {
-      stdin.push(text);
-      given[args.at(-1) ?? ''] = JSON.parse(text);
-      return envelope(setup());
-    },
-    'company check': (args, text = '') => {
-      stdin.push(text);
-      const part = args.at(-1) ?? '';
-      passed.add(part);
-      return envelope({ part, passed: true, message: 'It works.', asksApproval: true });
-    },
-    ...answers,
-  });
-  const ran = (...words: string[]) =>
-    calls.filter((args) => words.every((word, at) => args[at + 1] === word));
-  return { bridge, calls, ran, stdin };
-}
-
-const text = () => document.body.textContent ?? '';
-const step = () => document.querySelector('[data-step]')?.getAttribute('data-step');
-const by = (id: string) =>
-  document.querySelector<HTMLElement>(`[data-testid="${id}"]`) ?? undefined;
-const next = () => click(by('step-next'));
-const settled = () => act(async () => new Promise((done) => setTimeout(done, 1000)));
-
-async function open(cli: ReturnType<typeof fakeSetup>, folder: string | null = null) {
-  await renderWithMesa(
-    <CompanyGuideScreen onClose={() => {}} />,
-    cli.bridge,
-    fakePlatform({ folder }),
-  );
-}
-async function pick(...parts: CompanyPartId[]) {
-  await fill('company-name', 'Larkfield');
-  for (const part of parts) await click(by(`check-${part}`));
-  await next();
-}
-
-test('rules and a new library: defaults are enough, and the repository is named before it is made', async () => {
-  let joined = false;
-  const cli = fakeSetup({
-    'library status': () =>
-      envelope(
-        joined
-          ? {
-              joined,
-              name: 'Larkfield',
-              host: 'GitHub',
-              url: 'https://github.com/lark/mesa-library',
-            }
-          : { joined },
-      ),
-    'library start': (args) => {
-      if (args.includes('--look'))
-        return envelope({ host: 'GitHub', account: 'ines', repository: 'lark/mesa-library' });
-      joined = true;
-      return envelope({ invitation: LINK });
-    },
-  });
+test('every question is answered, looked over, then sent, and a change starts that again', async () => {
+  const cli = fakeSetup();
   await open(cli);
-  expect((by('step-next') as HTMLButtonElement).disabled).toBe(true);
-  await pick('rules', 'library');
   expect(step()).toBe('rules');
+  expect(state('check')).toBe('locked');
   await next();
   expect(JSON.parse(cli.stdin[0] ?? '')).toEqual({ ask: true, guardrail: 'strict' });
-  expect(step()).toBe('library');
-  await fill('company-library.company', 'lark');
+  await leaveOut('library', 'sign-in', 'record');
+  expect(step()).toBe('sharing');
+  // Nothing is picked for the admin here.
+  expect((by('step-next') as HTMLButtonElement).disabled).toBe(true);
+  await click(by('choice-company'));
   await next();
-  expect(text()).toContain('lark/mesa-library with the account ines');
-  expect(cli.ran('library', 'start').every((args) => args.includes('--look'))).toBe(true);
-  expect(by('step-next')?.textContent).toBe('Make it on GitHub');
+  expect(step()).toBe('check');
+  expect(text()).toContain('Larkfield manages Mesa on this Mac');
+  expect(text()).toContain('You left these out');
+  expect(state('macs')).toBe('locked');
   await next();
-  expect(cli.ran('library', 'start')).toHaveLength(2);
-  expect(by('step-works')).toBeDefined();
-  await settled();
-  expect(step()).toBe('finish');
-  expect((by('company-save') as HTMLButtonElement).disabled).toBe(true);
+  expect(step()).toBe('macs');
+  expect((by('company-copy') as HTMLButtonElement).disabled).toBe(true);
+  await choose(document.getElementById('company-product') ?? undefined, 'jamf');
+  expect(by('company-message')?.textContent).toContain('--for=jamf');
+  await click(by('company-save'));
+  expect((by('step-next') as HTMLButtonElement).disabled).toBe(true);
+  await click(by('company-copy'));
+  await next();
+  expect(step()).toBe('people');
+  await click(by('company-copy'));
+  await next();
+  expect(step()).toBe('end');
+  await click(by('step-sharing'));
+  await click(by('choice-off'));
+  await next();
+  expect(step()).toBe('check');
+  expect(state('people')).toBe('locked');
+  expect(cli.ran('company', 'welcome')).toEqual([]);
+});
+
+test('no rule at all is "Not now", and only skills need nothing on a Mac', async () => {
+  const cli = fakeSetup();
+  await open(cli);
+  await click(by('check-ask'));
+  await click(by('check-strict'));
+  await next();
+  expect(cli.ran('company', 'later')).toHaveLength(1);
+  expect(cli.ran('company', 'set')).toEqual([]);
+  expect(state('rules')).toBe('not-now');
 });
 
 test('a mistake is said under its field, and the step stays', async () => {
   const cli = fakeSetup({
-    'company set': () => refusal('Type the domain alone.', 'signIn.companies'),
+    'company set': () => refusal('Type the domain alone.', { field: 'signIn.companies' }),
   });
   await open(cli);
-  await click(by('check-sign-in'));
+  await click(by('step-sign-in'));
+  await fill('company-ending-0', 'https://larkfield.example');
   await next();
-  expect(document.getElementById('company-name-said')?.textContent).toBe('Type your company name.');
-  await fill('company-name', 'Larkfield');
-  await next();
-  await fill('company-signIn.companies', 'https://larkfield.example');
-  await next();
-  expect(document.getElementById('company-signIn.companies-said')?.textContent).toBe(
-    'Type the domain alone.',
-  );
+  expect(document.getElementById('endings-said')?.textContent).toBe('Type the domain alone.');
   expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
   expect(step()).toBe('sign-in');
 });
 
-test('a try that fails says why and can be passed by; one that worked is not done again', async () => {
-  let works = false;
+test('an account of another ending says which, and adds it', async () => {
+  let ends: string[] = [];
   const cli = fakeSetup();
-  const check = cli.bridge;
-  const bridge: typeof check = async (args, stdin) =>
-    args[2] === 'check' && !works ? failure('The folder is not there.') : check(args, stdin);
-  await open({ ...cli, bridge }, '/Volumes/records/mesa');
-  await pick('record');
-  expect(text()).toContain('can read, change or delete the record');
-  expect(text()).not.toContain('personal work');
-  await click(by('record-folder'));
-  expect(text()).toContain('mesa');
-  expect(text()).not.toContain('/Volumes/records');
+  const works = cli.bridge;
+  const bridge: typeof works = async (args, stdin) => {
+    if (args[2] === 'set') ends = JSON.parse(stdin ?? '{}')['signIn.companies'];
+    return args[2] === 'check' && !ends.includes('gull.example')
+      ? refusal('Your account is not in the list.', { reason: 'company', company: 'gull.example' })
+      : works(args, stdin);
+  };
+  await open({ ...cli, bridge });
+  await click(by('step-sign-in'));
+  await fill('company-ending-0', 'larkfield.example');
   await next();
-  expect(text()).toContain('The folder is not there.');
-  const anyway = [...document.querySelectorAll('button')].find(
-    (button) => button.textContent === 'Go on without the test',
-  );
-  await click(anyway);
-  expect(step()).toBe('finish');
-  expect(text()).toContain('Not tested: ');
-  works = true;
-  const back = () =>
-    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Back');
-  await click(back());
+  expect(text()).toContain('Google says your account belongs to gull.example.');
+  await click(by('ending-reported'));
+  expect(text()).not.toContain('not in the list');
   await next();
-  await settled();
-  expect(step()).toBe('finish');
-  expect(text()).not.toContain('Not tested: ');
-  await click(back());
-  await next();
-  expect(step()).toBe('finish');
-  expect(cli.ran('company', 'check')).toHaveLength(1);
+  expect(ends).toEqual(['larkfield.example', 'gull.example']);
+  expect(text()).toContain('Work sign-in works');
+  expect(text()).toContain('larkfield.example or gull.example can sign in');
 });
 
-test('everything of the first profile is picked by hand, with a warning, and JumpCloud names nobody', async () => {
+test('a folder that cannot be used says why and can be passed by, then the file says so', async () => {
   const cli = fakeSetup();
-  await open(cli, '/Volumes/records/mesa');
-  await pick('record');
-  await click(by('record-folder'));
-  await click(by('choice-default'));
-  expect(text()).toContain("people's personal work");
+  const works = cli.bridge;
+  const bridge: typeof works = async (args, stdin) =>
+    args[2] === 'check' ? failure('The folder is not there.') : works(args, stdin);
+  await open({ ...cli, bridge }, '/Volumes/records/mesa');
   await next();
-  expect(JSON.parse(cli.stdin[0] ?? '')).toEqual({
+  await leaveOut('library', 'sign-in');
+  await click(by('step-sharing'));
+  await click(by('choice-off'));
+  await next();
+  await click(by('step-record'));
+  await next();
+  expect(JSON.parse(cli.stdin[1] ?? '')).toEqual({
     'audit.sink': { dir: '/Volumes/records/mesa' },
-    'audit.profiles': ['default'],
+    'audit.profiles': ['work'],
   });
-  await settled();
-  const product = document.querySelector<HTMLElement>('[aria-label="Your device management"]');
-  await choose(product ?? undefined, 'jumpcloud');
-  expect(text()).toContain('will not say who did what');
-  await choose(product ?? undefined, 'jamf');
-  expect(text()).not.toContain('will not say who did what');
+  expect(text()).toContain('The folder is not there.');
+  await click(
+    [...document.querySelectorAll('button')].find(
+      (each) => each.textContent === 'Go on without the test',
+    ),
+  );
+  await next();
+  expect(step()).toBe('macs');
+  expect(text()).toContain('Not tested: Record of the work.');
 });
 
 test("a record's token goes on stdin alone, and goes nowhere but the try", async () => {
   const cli = fakeSetup();
   await open(cli);
-  await pick('record');
-  await choose(document.getElementById('company-record-kind') ?? undefined, 'splunk');
+  await click(by('step-record'));
+  await click(by('choice-tool'));
   await fill('company-audit.sink.url', 'https://splunk.larkfield.example');
   await fill('company-record-key-0', 'invented-token');
   await next();
-  expect(cli.stdin.map((said) => said.includes('invented-token'))).toEqual([false, true]);
+  expect(cli.stdin.map((given) => given.includes('invented-token'))).toEqual([false, true]);
   expect(JSON.stringify(cli.calls)).not.toContain('invented-token');
-  await settled();
-});
-
-test('a library alone ends with its invitation, and says that nothing is locked', async () => {
-  const cli = fakeSetup();
-  await open(cli);
-  await pick('library');
-  await click(by('choice-have'));
-  await fill('company-library.invitation', LINK);
-  await next();
-  await settled();
-  expect(text()).toContain('Nothing is locked.');
-  expect(by('company-invitation')?.textContent).toContain('invented');
-  expect(by('company-save')).toBeUndefined();
-});
-
-test('the preview says it is one, and turns nothing on', async () => {
-  const cli = fakeSetup({
-    'company preview': () =>
-      envelope({
-        screen: {
-          company: 'Larkfield',
-          sets: ['Agents ask before they act'],
-          sees: [],
-          hides: ['What you ask an agent'],
-          record: false,
-          signIn: false,
-          will: [],
-          sends: null,
-          needs: { recordKey: null, shareKey: false },
-        },
-        settings: {
-          managed: ['org.name', 'guardrail'],
-          managedOnly: { org: { name: 'Larkfield' } },
-        },
-      }),
-  });
-  await open(cli);
-  await pick('rules');
-  await next();
-  await click(by('company-preview-open'));
-  expect(text()).toContain('Preview. Nothing changed on this Mac.');
-  expect(text()).toContain('Agents ask before they act');
-  await click(by('company-preview-close'));
-  expect(cli.ran('company', 'welcome')).toEqual([]);
+  expect(text()).toContain('The record is on');
+  expect(text()).toContain('Whoever can open the folder can change the record.');
+  expect(said('audit.sink.url')).toBeUndefined();
 });

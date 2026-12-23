@@ -34,6 +34,27 @@ export const companyCommands = {
     ({ part, ...args }) => ['company', 'set', ...of(args), '--', part],
     ({ answers }) => JSON.stringify(answers),
   ),
+  /** "Not now": the part is left out, and what was filled in is kept. */
+  'company.later': commandWith<Of & { part: CompanyPartId }, CompanySetup>(({ part, ...args }) => [
+    'company',
+    'later',
+    ...of(args),
+    '--',
+    part,
+  ]),
+  /** The admin looked over what people will read. */
+  'company.checked': commandWith<Of, CompanySetup>((args) => ['company', 'checked', ...of(args)]),
+  'company.sent': commandWith<Of & { to: 'macs' | 'people' }, CompanySetup>(({ to, ...args }) => [
+    'company',
+    'sent',
+    ...of(args),
+    '--',
+    to,
+  ]),
+  /** The message for whoever looks after the Macs, with the steps of `product`. */
+  'company.message': commandWith<Of & { product: string }, { message: string }>(
+    ({ product, ...args }) => ['company', 'message', `--for=${product}`, ...of(args), '--', 'macs'],
+  ),
   /** Tries a part for real; `key` is for the record's place alone, and is not kept. */
   'company.check': commandWithStdin<Of & { part: CompanyPartId; key?: string }, CompanyCheck>(
     ({ part, ...args }) => ['company', 'check', ...of(args), '--', part],

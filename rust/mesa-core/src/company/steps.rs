@@ -42,23 +42,81 @@ pub(super) fn is_checked(call: &Call, draft: &Draft) -> bool {
     all_answered(call, draft) && draft.checked == answers(call, draft)
 }
 
-/// Each step in its order, with how it stands.
+/// The answer of a part in a few words.
+fn said(draft: &Draft, part: Part) -> Option<String> {
+    let answers = draft.of(part);
+    let text = |key: &str| answers.get(key).and_then(Value::as_str);
+    Some(match part {
+        Part::Rules => {
+            let agents = match answers.get("agents.allowed").and_then(Value::as_array) {
+                None => "All agents".to_owned(),
+                Some(agents) => {
+                    let agents = agents.iter().filter_map(Value::as_str);
+                    let names: Vec<&str> = agents.map(crate::agents::command::label).collect();
+                    super::told::listed(&names)
+                }
+            };
+            let asks = match super::parts::asks(|key| draft.settings.get(key)) {
+                true => "they ask first",
+                false => "they may act alone",
+            };
+            format!("{agents}, {asks}")
+        }
+        Part::Library => library(draft)?.repository(),
+        Part::Sharing => match (answers.get("sharing.enabled"), text("sharing.audience")) {
+            (Some(Value::Bool(false)), _) => "Off".into(),
+            (_, Some(_)) => "Only your people".into(),
+            _ => "Anyone with the link".into(),
+        },
+        Part::SignIn => match text("signIn.provider")? {
+            "google" => "Google".into(),
+            "microsoft" => "Microsoft".into(),
+            _ => "Your own provider".into(),
+        },
+        Part::Record => "On".into(),
+    })
+}
+
+/// Where the library of the setup is.
+pub(super) fn library(draft: &Draft) -> Option<crate::library::host::Place> {
+    let link = draft.settings.get("library.invitation")?.as_str()?;
+    let invitation = crate::library::invitation::Invitation::read(link).ok()?;
+    crate::library::host::place(&invitation.url).ok()
+}
+
+/// Each step in its order, with how it stands and what was answered.
 pub(super) fn all(call: &Call, draft: &Draft) -> Value {
     let named = !draft.name.is_empty();
-    let mut steps = vec![json!({"id": "company", "state": word(named, true)})];
+    let step = |id: &str, title: &str, state: &str, answer: Option<String>| {
+        let answer = answer.filter(|_| state == "done");
+        json!({"id": id, "title": title, "state": state, "answer": answer})
+    };
+    let name = Some(draft.name.clone());
+    let mut steps = vec![step("company", "Your company", word(named, true), name)];
     for part in Part::GUIDE {
         let state = match draft.later.contains(&part) {
             true => "not-now",
             false => word(answered(call, draft, part), named),
         };
-        steps.push(json!({"id": part.id(), "state": state}));
+        steps.push(step(part.id(), part.title(), state, said(draft, part)));
     }
     let (ready, checked) = (all_answered(call, draft), is_checked(call, draft));
-    steps.push(json!({"id": "check", "state": word(checked, ready)}));
+    let looked = Some("Checked".to_owned());
+    steps.push(step("check", "Look it over", word(checked, ready), looked));
     let now = answers(call, draft);
-    for to in SENT {
+    let titles = ["Turn it on for your Macs", "Invite your people"];
+    for (to, title) in SENT.into_iter().zip(titles) {
         let done = draft.sent.get(to) == Some(&now);
-        steps.push(json!({"id": to, "state": word(checked && done, checked)}));
+        let sent = match to == "macs" && !super::message::locks(draft) {
+            true => "Not needed",
+            false => "Message copied",
+        };
+        steps.push(step(
+            to,
+            title,
+            word(checked && done, checked),
+            Some(sent.into()),
+        ));
     }
     Value::Array(steps)
 }

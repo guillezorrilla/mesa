@@ -40,7 +40,12 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             if !steps::is_checked(call, &draft) {
                 return Err(steps::unchecked());
             }
-            let all = message::all(&draft, &hand_over::whole(call, &draft)?);
+            let whole = hand_over::whole(call, &draft)?;
+            let mut all = message::all(&draft, &whole);
+            if let Some(product) = call.values.value("for").filter(|_| !all["macs"].is_null()) {
+                let product = products::named(product).map_err(Failure::usage)?;
+                all["macs"] = json!(message::macs(&draft, &whole, Some(product)));
+            }
             let text = all[to]
                 .as_str()
                 .map(str::to_owned)
@@ -123,6 +128,8 @@ fn shown(call: &Call, draft: Option<&Draft>) -> (Value, String) {
         "begun": begun, "name": draft.name, "team": draft.team, "teams": draft::teams(call),
         "parts": rows, "ask": parts::asks(|key| draft.settings.get(key)),
         "ready": whole.is_some(), "locks": message::locks(draft), "steps": steps::all(call, draft),
+        "library": steps::library(draft).map(|at| json!({"host": at.host.name(),
+            "repository": at.repository(), "access": at.access_page()})),
         "messages": whole.as_ref().map(|managed| message::all(draft, managed)),
         "product": draft.product, "products": products::all(),
         "secret": whole.as_ref().and_then(hand_over::secrets),

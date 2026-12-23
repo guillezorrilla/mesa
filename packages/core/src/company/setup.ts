@@ -1,5 +1,19 @@
+import type { LibraryHost } from '../library/library.js';
+
 /** The parts of a Company setup (CONTEXT.md). */
 export type CompanyPartId = 'rules' | 'sharing' | 'sign-in' | 'record' | 'library';
+
+/** A step of the guide: the name, a part, the look over, and each message sent. */
+export type CompanyStepId = 'company' | CompanyPartId | 'check' | 'macs' | 'people';
+
+export type CompanyStep = {
+  id: CompanyStepId;
+  title: string;
+  /** `locked` until what comes before it is done. */
+  state: 'done' | 'to-do' | 'not-now' | 'locked';
+  /** What was answered, in a few words, once it is done. */
+  answer: string | null;
+};
 
 export type CompanyPart = {
   id: CompanyPartId;
@@ -34,6 +48,12 @@ export type CompanySetup = {
   team: string;
   teams: string[];
   parts: CompanyPart[];
+  /** In the order they are asked. */
+  steps: CompanyStep[];
+  /** Where the library of the setup is, and the page that lets people in there. */
+  library: { host: LibraryHost; repository: string; access: string } | null;
+  /** What an admin sends: to whoever looks after the Macs, none when those need nothing, and to all. */
+  messages: { macs: string | null; people: string; link: string } | null;
   /** Agents ask before they act. */
   ask: boolean;
   /** Every picked part is filled in. */
@@ -53,6 +73,8 @@ export type CompanyCheck = {
   part: CompanyPartId;
   passed: true;
   message: string;
+  /** What the provider said of who signed in: the domain or tenant their account belongs to. */
+  company?: string | null;
   /** Only whether a library's changes need a second person; none when Mesa could not see it. */
   asksApproval?: boolean | null;
   rulesPage?: string | null;

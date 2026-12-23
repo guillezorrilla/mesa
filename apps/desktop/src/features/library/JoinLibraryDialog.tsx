@@ -50,22 +50,32 @@ export function JoinLibraryDialog(props: {
         )}
       </ActionDialog>
     );
+  const { replaces, moves } = about;
   const join = () =>
     act(async () => {
       setError(undefined);
-      const result = await call('library.join', { invitation, yes: true });
+      const result = await call('library.join', { invitation, yes: true, place: moves?.to });
       if (!result.ok) {
         setError(result.error);
         return undefined;
       }
       props.onJoined();
-      return said(`Joined ${result.data.name}. Its skills are in every project now.`);
+      return said(
+        moves
+          ? `${result.data.name}'s library is at ${moves.to} now.`
+          : `Joined ${result.data.name}. Its skills are in every project now.`,
+      );
     });
-  const { replaces } = about;
   return (
     <ActionDialog
       testId="library-join"
-      title={replaces ? `This replaces the owner of ${replaces.name}` : `Join ${about.name}?`}
+      title={
+        replaces
+          ? `This replaces the owner of ${replaces.name}`
+          : moves
+            ? `Did ${about.name}'s library move?`
+            : `Join ${about.name}?`
+      }
       description={
         about.from
           ? `The invitation says it is from ${about.from}. Mesa cannot check who sent it.`
@@ -74,14 +84,26 @@ export function JoinLibraryDialog(props: {
       size="wide"
       cancel="Not now"
       submit={{
-        label: acting ? 'Joining...' : 'Join',
+        label: moves
+          ? acting
+            ? 'Changing over...'
+            : 'Use the new place'
+          : acting
+            ? 'Joining...'
+            : 'Join',
         testId: 'library-join-yes',
         disabled: acting || replaces !== undefined,
       }}
       onSubmit={() => void join()}
       onCancel={props.onCancel}
     >
-      {!replaces && (
+      {moves && (
+        <p className="text-sm">
+          The new place holds the same library. What you turned off and your own copies stay. If you
+          did not expect this, ask someone you know there first.
+        </p>
+      )}
+      {!replaces && !moves && (
         <ul className="grid gap-3 text-sm">
           {[
             [Library, 'You get the skills and bots your colleagues share.'] as const,
@@ -102,7 +124,8 @@ export function JoinLibraryDialog(props: {
         <FactList
           wide
           facts={[
-            ['It is at', about.repository],
+            ['It was at', moves?.from],
+            [moves ? 'It is now at' : 'It is at', about.repository],
             ['Changes', about.way === 'signed' && `Signed by two people. Owner: ${about.owner}`],
             ['Skills', about.skills.join(', ') || 'None yet'],
           ]}

@@ -70,6 +70,8 @@ export type {
   CompanyProduct,
   CompanyScreen,
   CompanySetup,
+  CompanyStep,
+  CompanyStepId,
   CompanyWelcome,
 } from './company/setup.js';
 export type { DailyResult } from './daily/service.js';
@@ -115,13 +117,19 @@ export type {
   CompanyBots,
 } from './library/bots.js';
 export type {
+  AskedAdoption,
   CompanyLibrary,
+  GivenAccess,
   JoinedLibrary,
+  LibraryAccess,
   LibraryDecided,
   LibraryFileChange,
   LibraryHost,
   LibraryInvitation,
+  LibraryLook,
+  LibraryPerson,
   LibraryVersion,
+  MovedLibrary,
   OwnCopy,
   OwnCopyDiff,
   ProposalStands,

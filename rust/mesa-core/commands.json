@@ -5735,7 +5735,7 @@
         },
         "for": {
           "type": "string",
-          "description": "The product it is for, so that a record names the person: jamf, intune, iru, fleet, jumpcloud or other"
+          "description": "The product it is for, so that a record names the person: jamf, intune, iru, fleet, jumpcloud, other or unknown"
         },
         "team": {
           "type": "string",
@@ -5776,6 +5776,10 @@
         "to"
       ],
       "flags": {
+        "for": {
+          "type": "string",
+          "description": "The product whose steps it has, as for mesa company file"
+        },
         "team": {
           "type": "string",
           "description": "The setup of this team"

@@ -1,29 +1,27 @@
 import type { CompanySetup } from '@mesa/core';
 import { useState } from 'react';
 import { Muted } from '@/components/Muted';
-import { NamedSteps } from '@/components/NamedSteps';
-import { PageHeader } from '@/components/PageHeader';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { FinishStep } from './steps/FinishStep';
-import { InviteStep } from './steps/InviteStep';
+import { GuideRail } from './GuideRail';
+import { CheckStep } from './steps/CheckStep';
+import { CompanyStep } from './steps/CompanyStep';
+import { EndStep } from './steps/EndStep';
 import { LibraryStep } from './steps/LibraryStep';
-import { PartsStep } from './steps/PartsStep';
+import { MacsStep } from './steps/MacsStep';
+import { PeopleStep } from './steps/PeopleStep';
 import { RecordStep } from './steps/RecordStep';
 import { RulesStep } from './steps/RulesStep';
 import { SharingStep } from './steps/SharingStep';
 import { SignInStep } from './steps/SignInStep';
-import { type CompanyGuide, type StepId, useCompanyGuide } from './useCompanyGuide';
+import { type CompanyGuide, useCompanyGuide } from './useCompanyGuide';
 
-const NAMES: Record<StepId, string> = {
-  parts: 'Parts',
-  rules: 'Rules',
-  sharing: 'Sharing',
-  'sign-in': 'Sign-in',
-  record: 'Record',
-  library: 'Skills',
-  finish: 'Finish',
-};
+/**
+ * Setting Mesa up for a company (CONTEXT.md, Company setup): every step in a list, and one question at a
+ * time beside it.
+ */
+export function CompanyGuideScreen({ onClose }: { onClose: () => void }) {
+  const [team, setTeam] = useState<string>();
+  return <Guide key={team ?? ''} team={team} onTeam={setTeam} onClose={onClose} />;
+}
 
 type Props = {
   team?: string;
@@ -31,71 +29,62 @@ type Props = {
   onClose: () => void;
 };
 
-/**
- * Setting Mesa up for a company (CONTEXT.md, Company setup): its parts, a step for each picked one, and
- * the file or the invitation at the end. Every step is saved as it is left.
- */
-export function CompanyGuideScreen({ onClose }: { onClose: () => void }) {
-  const [team, setTeam] = useState<string>();
-  return <Guide key={team ?? ''} team={team} onTeam={setTeam} onClose={onClose} />;
-}
-
 function Guide(props: Props) {
-  const { team } = props;
+  const { team, onClose } = props;
   const guide = useCompanyGuide(team);
-  const { setup, steps, step } = guide;
+  const { setup, step } = guide;
+  if (!setup) return <Muted>{guide.error?.message ?? 'Opening the guide...'}</Muted>;
   return (
-    <section data-testid="company-guide" data-step={step} className="mx-auto max-w-2xl space-y-4">
-      <PageHeader
-        title="Set up Mesa for a company"
-        description={
-          team
-            ? `For the team ${team} alone. You can stop at any time and go on later.`
-            : 'Pick what you need. You can stop at any time and go on later.'
-        }
-      >
-        <Button variant="ghost" data-testid="company-close" onClick={props.onClose}>
-          Save and close
-        </Button>
-      </PageHeader>
-      {setup ? (
-        <>
-          <NamedSteps
-            steps={steps.map((id) =>
-              id === 'finish' && !setup.locks && setup.ready ? 'Invite' : NAMES[id],
-            )}
-            current={steps.indexOf(step)}
-          />
-          <Card>
-            <CardContent>
-              <Step key={step} {...props} guide={guide} setup={setup} />
-            </CardContent>
-          </Card>
-        </>
-      ) : (
-        <Muted>{guide.error?.message ?? 'Opening the guide...'}</Muted>
-      )}
+    // It fills the window, past the padding other screens keep.
+    <section
+      data-testid="company-guide"
+      data-step={step}
+      className="@container -mx-6 -my-5 min-h-[calc(100%+2.5rem)] [display:flow-root]"
+    >
+      <div className="grid min-h-[inherit] content-start @4xl:grid-cols-[17rem_minmax(0,1fr)] @4xl:content-stretch">
+        <GuideRail
+          setup={setup}
+          step={step}
+          team={team}
+          onStep={guide.go}
+          onEveryone={() => props.onTeam(undefined)}
+          onClose={onClose}
+        />
+        <div className="px-6 py-6 @4xl:py-10">
+          <Step key={step} guide={guide} setup={setup} onTeam={props.onTeam} onClose={onClose} />
+        </div>
+      </div>
     </section>
   );
 }
 
-function Step(props: Props & { guide: CompanyGuide; setup: CompanySetup }) {
+function Step(props: Omit<Props, 'team'> & { guide: CompanyGuide; setup: CompanySetup }) {
   const { guide, setup } = props;
   const { step } = guide;
-  if (step === 'parts') return <PartsStep guide={guide} setup={setup} />;
-  if (step === 'finish') return setup.locks ? <FinishStep {...props} /> : <InviteStep {...props} />;
+  switch (step) {
+    case 'company':
+      return <CompanyStep guide={guide} setup={setup} />;
+    case 'check':
+      return <CheckStep guide={guide} setup={setup} />;
+    case 'macs':
+      return <MacsStep guide={guide} setup={setup} onTeam={props.onTeam} />;
+    case 'people':
+      return <PeopleStep guide={guide} setup={setup} />;
+    case 'end':
+      return <EndStep guide={guide} setup={setup} onClose={props.onClose} />;
+  }
   const part = setup.parts.find(({ id }) => id === step);
   if (!part) return null;
   switch (step) {
     case 'rules':
       return <RulesStep guide={guide} setup={setup} part={part} />;
+    case 'library':
+      return <LibraryStep guide={guide} setup={setup} part={part} />;
     case 'sharing':
       return <SharingStep guide={guide} setup={setup} part={part} />;
     case 'sign-in':
       return <SignInStep guide={guide} part={part} />;
     case 'record':
       return <RecordStep guide={guide} part={part} />;
-    case 'library':
-      return <LibraryStep guide={guide} setup={setup} part={part} />;
   }
 }

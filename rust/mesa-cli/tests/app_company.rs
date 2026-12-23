@@ -782,6 +782,8 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
     assert_eq!(refused(&["company", "message", "macs"]), "unchecked");
     assert_eq!(refused(&["company", "sent", "macs"]), "unchecked");
     json(&["company", "checked"]);
+    let said = json(&["company", "message", "macs", "--for", "fleet"])["message"].clone();
+    assert!(said.as_str().unwrap().contains("with Fleet?"), "{said}");
     json(&["company", "file", "--for", "jamf"]);
     let said = json(&["company", "message", "macs"])["message"].clone();
     let said = said.as_str().unwrap();
@@ -797,6 +799,8 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
         "done", "done", "not-now", "not-now", "not-now", "not-now", "done", "done", "done",
     ];
     assert_eq!(steps(&sent), all);
+    assert_eq!(sent["steps"][1]["answer"], "All agents, they ask first");
+    assert_eq!(sent["steps"][2]["answer"], json!(null));
     assert_eq!(sent["messages"]["link"], "https://mesaai.dev/join");
 
     // An answer changed later is looked over and sent again, and put back it is as it was sent.
@@ -807,4 +811,20 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
     let back = json(&["company", "later", "sharing"]);
     assert_eq!(back["parts"][1]["answers"]["sharing.audience"], "company");
     assert_eq!(steps(&back), all);
+}
+
+#[test]
+fn leaving_sharing_open_needs_no_file() {
+    let live = live();
+    let json = |args: &[&str]| json_of(&live, &[args, &["--json"]].concat());
+    json(&["company", "parts", "--name", "Larkfield"]);
+    for part in ["rules", "library", "sign-in", "record"] {
+        json(&["company", "later", part]);
+    }
+    let open = set(&live, "sharing", json!({"sharing.enabled": true}));
+    assert_eq!(open["steps"][3]["answer"], "Anyone with the link");
+    assert_eq!(open["messages"]["macs"], json!(null));
+    json(&["company", "checked"]);
+    let sent = json(&["company", "sent", "macs"]);
+    assert_eq!(sent["steps"][7]["answer"], "Not needed");
 }

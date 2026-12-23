@@ -2,204 +2,116 @@ import type { CompanyPart } from '@mesa/core';
 import { useState } from 'react';
 import { ChoiceCards } from '@/components/ChoiceCards';
 import { Muted } from '@/components/Muted';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { usePlatform } from '@/lib/MesaRoot';
 import { Caution } from '../Caution';
-import { GuideField } from '../GuideField';
-import { GuideStep } from '../GuideStep';
-import type { CompanyGuide, Wrong } from '../useCompanyGuide';
+import { Question } from '../Question';
+import type { CompanyGuide } from '../useCompanyGuide';
+import { type Sink, type Tool, ToolFields } from './record/ToolFields';
 
 const PLACES = [
-  ['folder', 'A shared folder'],
-  ['splunk', 'Splunk (untested)'],
-  ['datadog', 'Datadog (untested)'],
-  ['s3', 'Our own storage (untested)'],
-  ['https', 'Another address (untested)'],
+  ['folder', 'Keep it in a folder you share', 'The simplest way.'],
+  [
+    'tool',
+    'Send it to a tool you have',
+    'Splunk, Datadog or your own storage. Nobody has tried these yet.',
+  ],
 ] as const;
-type Kind = (typeof PLACES)[number][0];
-const ADDRESS: Partial<Record<Kind, string>> = {
-  splunk: 'https://splunk.larkfield.com:8088',
-  datadog: 'https://http-intake.logs.datadoghq.com',
-  https: 'https://records.larkfield.com/mesa',
-};
-const WORK = [
-  ['work', 'A profile called work', 'Nothing personal is sent. Mesa makes it on each Mac.'],
-  ['default', "Everything in people's first profile", 'Also what they did there before today.'],
-] as const;
+const HOLDS = 'It holds which sessions ran and what they cost, never what was said.';
 
-type Sink = { kind?: string; dir?: string; url?: string } & Partial<
-  Record<'endpoint' | 'bucket' | 'region' | 'prefix', string>
->;
-
-const kindOf = (sink: Sink | undefined): Kind =>
-  !sink || sink.dir ? 'folder' : ((sink.kind ?? 'https') as Kind);
-
-/** Where the record of people's work goes, and which work is in it. */
+/** Whether the company keeps a record of the work, and where. */
 export function RecordStep({ guide, part }: { guide: CompanyGuide; part: CompanyPart }) {
-  const sink = part.answers['audit.sink'] as Sink | undefined;
-  const profiles = part.answers['audit.profiles'] as string[] | undefined;
-  const [kind, setKind] = useState(kindOf(sink));
-  const [to, setTo] = useState<Sink>(sink ?? {});
-  const [key, setKey] = useState(['', '']);
-  const [work, setWork] = useState<'work' | 'default'>(
-    profiles?.includes('default') ? 'default' : 'work',
-  );
-  const { wrong } = guide;
-  const answered: Sink =
-    kind === 'folder'
-      ? { dir: to.dir ?? '' }
-      : kind === 's3'
-        ? {
-            kind,
-            endpoint: to.endpoint?.trim() ?? '',
-            bucket: to.bucket?.trim() ?? '',
-            region: to.region?.trim() ?? '',
-            prefix: to.prefix ?? 'mesa-record/',
-          }
-        : { kind, url: to.url?.trim() ?? '' };
-  const text = (
-    name: 'url' | 'endpoint' | 'bucket' | 'region',
-    label: string,
-    placeholder?: string,
-  ) => (
-    <GuideField
-      field={`audit.sink.${name}`}
-      label={label}
-      placeholder={placeholder}
-      value={to[name] ?? ''}
-      onValue={(value) => setTo({ ...to, [name]: value })}
-      wrong={wrong}
-    />
-  );
-  const secret = (at: 0 | 1, label: string) => (
-    <GuideField
-      field={`record-key-${at}`}
-      label={label}
-      type="password"
-      value={key[at]}
-      onValue={(value) => setKey(at === 0 ? [value, key[1] ?? ''] : [key[0] ?? '', value])}
-      wrong={wrong}
-    />
-  );
-  return (
-    <GuideStep
-      guide={guide}
-      title="Where should the record go?"
-      given={[answered, work, key]}
-      fields={(kind === 'folder'
-        ? ['dir']
-        : kind === 's3'
-          ? ['bucket', 'region', 'endpoint']
-          : ['url']
-      ).map((name) => `audit.sink.${name}`)}
-      trying="Sending one test line..."
-      disabled={kind === 's3' && !(answered.endpoint && answered.bucket && answered.region)}
-      onSubmit={() =>
-        void guide.answer(
-          'record',
-          { 'audit.sink': answered, 'audit.profiles': [work] },
-          { key: kind === 's3' ? key.join('\n') : key[0] },
-        )
-      }
-    >
-      <div className="grid gap-2">
-        <Label htmlFor="company-record-kind">Place</Label>
-        <NativeSelect
-          id="company-record-kind"
-          value={kind}
-          onChange={(event) => {
-            setKind(event.target.value as Kind);
-            setKey(['', '']);
-          }}
-        >
-          {PLACES.map(([id, label]) => (
-            <NativeSelectOption key={id} value={id}>
-              {label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
-      {kind === 'folder' ? (
-        <FolderRow dir={to.dir} wrong={wrong} onDir={(dir) => setTo({ ...to, dir })} />
-      ) : (
-        <>
-          {kind === 's3' ? (
-            <div className="grid grid-cols-2 gap-4">
-              {text('bucket', 'Bucket', 'larkfield-record')}
-              {text('region', 'Region', 'eu-west-1')}
-              {text('endpoint', 'Endpoint', 'https://s3.eu-west-1.amazonaws.com')}
-              <span />
-              {secret(0, 'Access key')}
-              {secret(1, 'Secret key')}
-            </div>
-          ) : (
-            <>
-              {text('url', 'Address', ADDRESS[kind])}
-              {secret(0, kind === 'datadog' ? 'API key' : 'Token')}
-            </>
-          )}
-          <Caution>
-            {kind === 'splunk' || kind === 'https' ? 'The token' : 'The key'} is only for this test.
-            Each person adds one on their own Mac, once.
-          </Caution>
-        </>
-      )}
-      <div className="grid gap-2">
-        <p className="font-medium text-sm">Which work is recorded?</p>
-        <ChoiceCards label="Work" value={work} choices={WORK} onChange={setWork} />
-      </div>
-      {work === 'default' && (
-        <Caution>
-          The first profile also has people's personal work. All of it is sent, from before today
-          too, and Mesa tells each person so.
-        </Caution>
-      )}
-      <Muted size="xs">
-        Mesa sends it once an hour, also when its window is closed. It never holds what people and
-        agents say to each other.
-      </Muted>
-    </GuideStep>
-  );
-}
-
-/** The folder by its name, and what giving access to it means. */
-function FolderRow(props: {
-  dir?: string;
-  wrong: Wrong | undefined;
-  onDir: (dir: string) => void;
-}) {
   const { pickFolder } = usePlatform();
-  const { dir, wrong } = props;
-  const mine = wrong?.field === 'audit.sink.dir' ? wrong.message : undefined;
+  const sink = part.answers['audit.sink'] as Sink | undefined;
+  const profiles = (part.answers['audit.profiles'] as string[] | undefined) ?? ['work'];
+  const [place, setPlace] = useState<'folder' | 'tool'>(sink && !sink.dir ? 'tool' : 'folder');
+  const [tool, setTool] = useState<Tool>(
+    sink && !sink.dir ? ((sink.kind ?? 'https') as Tool) : 'splunk',
+  );
+  const [to, setTo] = useState<Sink>(sink ?? {});
+  const [keys, setKeys] = useState<[string, string]>(['', '']);
+  if (part.picked && part.passed)
+    return (
+      <Question
+        guide={guide}
+        title="The record is on"
+        why={
+          profiles.includes('default')
+            ? HOLDS
+            : 'It holds which sessions ran and what they cost, in the work profile only. Never what was said.'
+        }
+        next="Continue"
+        onNext={() => guide.next()}
+        other={{ label: 'Turn it off', onClick: () => void guide.later('record') }}
+      >
+        {part.notes.map((note) => (
+          <Caution key={note}>{note}</Caution>
+        ))}
+        <Muted>
+          Mesa makes the work profile on each Mac, and sends the record once an hour, also when its
+          window is closed.
+        </Muted>
+      </Question>
+    );
+  const connect = async (answered: Sink, key?: string) => {
+    const answers = { 'audit.sink': answered, 'audit.profiles': profiles };
+    if (await guide.set('record', answers)) await guide.attempt('record', key);
+  };
+  const folder = async () => {
+    const dir = await pickFolder();
+    if (dir) await connect({ dir });
+  };
+  const typed = (name: 'url' | 'endpoint' | 'bucket' | 'region') => to[name]?.trim() ?? '';
+  const isBucket = tool === 's3';
+  const answered: Sink = isBucket
+    ? {
+        kind: tool,
+        endpoint: typed('endpoint'),
+        bucket: typed('bucket'),
+        region: typed('region'),
+        prefix: to.prefix ?? 'mesa-record/',
+      }
+    : { kind: tool, url: typed('url') };
+  const filled = isBucket ? typed('endpoint') && typed('bucket') && typed('region') : typed('url');
   return (
-    <>
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
-          <span title={dir} className="truncate">
-            {dir ? dir.split('/').filter(Boolean).at(-1) : 'No folder yet.'}
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            data-testid="record-folder"
-            onClick={() => void pickFolder().then((picked) => picked && props.onDir(picked))}
-          >
-            Choose...
-          </Button>
-        </div>
-        {mine && (
-          <p role="alert" className="text-destructive text-xs">
-            {mine}
-          </p>
-        )}
-      </div>
-      <Caution>
-        Whoever can open the folder can read, change or delete the record, so give access to the
-        right people only.
-      </Caution>
-    </>
+    <Question
+      guide={guide}
+      title="Do you need a record of the work?"
+      why={`Only needed if your company asks for it. ${HOLDS}`}
+      given={[place, tool, to, keys]}
+      fields={
+        place === 'folder'
+          ? []
+          : ['audit.sink.url', 'audit.sink.bucket', 'audit.sink.region', 'audit.sink.endpoint']
+      }
+      next={place === 'folder' ? 'Choose the folder' : 'Connect it'}
+      working={place === 'folder' ? 'Trying it...' : 'Sending one test line...'}
+      disabled={place === 'tool' && !filled}
+      onNext={() =>
+        void (place === 'folder'
+          ? folder()
+          : connect(answered, isBucket ? keys.join('\n') : keys[0]))
+      }
+      other={{
+        label: 'Not now',
+        always: true,
+        onClick: () => void guide.later('record').then((next) => next && guide.next(next)),
+      }}
+    >
+      <ChoiceCards label="Place" value={place} choices={PLACES} onChange={setPlace} />
+      {place === 'tool' && (
+        <ToolFields
+          tool={tool}
+          onTool={(next) => {
+            setTool(next);
+            setKeys(['', '']);
+          }}
+          to={to}
+          onTo={setTo}
+          keys={keys}
+          onKeys={setKeys}
+          wrong={guide.wrong}
+        />
+      )}
+    </Question>
   );
 }

@@ -30,9 +30,20 @@ export type LibraryDecided = {
   waiting?: string;
 };
 
+/** A pull request that makes a repository the library, which its team has to merge first. */
+export type AskedAdoption = {
+  url: string;
+  repository: string;
+  host: LibraryHost;
+  number: number;
+  page: string;
+  /** The Skills it leaves out, with why. */
+  leavesOut: { name: string; why: string }[];
+};
+
 /** The Company library of the profile (CONTEXT.md), as `mesa library status` answers. */
 export type CompanyLibrary =
-  | ({ joined: false } & LibraryDecided)
+  | ({ joined: false; asked?: AskedAdoption } & LibraryDecided)
   | (LibraryDecided & {
       joined: true;
       name: string;
@@ -113,6 +124,8 @@ export type LibraryInvitation = {
   means: string;
   /** Who the invitation says it is from, which nobody checked. */
   from: string | null;
+  /** The library this Mac is in, when the invitation says where it moved: its old and its new place. */
+  moves?: { from: string; to: string } | null;
   /** The library this one would take the place of. */
   replaces?: { name: string; owner: string | null };
 };
@@ -126,6 +139,49 @@ export type StartedLibrary = {
   access: string;
   approvalRule: string;
   /** What the host answered when it was asked for the rule; empty when it said nothing. */
-  said: string;
+  said?: string;
   state: { asksApproval: boolean | null };
 };
+
+/** What Mesa found in a repository that has Skills already; nothing was changed there. */
+export type LibraryLook = {
+  repository: string;
+  url: string;
+  host: LibraryHost;
+  /** The company whose library it is already. */
+  library: string | null;
+  /** `setup` ones are the team's own setup of an agent, which can only be copied. */
+  ready: { name: string; setup: boolean }[];
+  change: { name: string; setup: boolean; why: string }[];
+  /** It can be the library where it is. */
+  inPlace: boolean;
+  whyNot: string | null;
+};
+
+/** A library copied to the other host. */
+export type MovedLibrary = {
+  from: string;
+  to: string;
+  host: LibraryHost;
+  invitation: string;
+  /** This Mac uses the new place; not where the company's file still names the old one. */
+  joined: boolean;
+};
+
+/** Someone, or a team, who can open the library's repository. */
+export type LibraryPerson = {
+  /** The word a command takes for them. */
+  who: string;
+  kind: string;
+  name: string;
+  detail: string;
+};
+export type LibraryAccess = {
+  host: LibraryHost;
+  page: string;
+  people: (LibraryPerson & { can: 'use' | 'change' | 'manage'; invited: boolean })[];
+  /** None when the repository is a person's own. */
+  organization?: string | null;
+};
+/** Given, or what an invitation by email would mean before one is sent. */
+export type GivenAccess = { given: true } | { given: false; email: string; means: string };

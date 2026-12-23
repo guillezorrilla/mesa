@@ -1,29 +1,32 @@
-import type { CompanyCheck, CompanyPartId, CompanySetup } from '@mesa/core';
+import type { CompanyPartId, CompanySetup, CompanyStepId } from '@mesa/core';
 import { useEffect, useRef, useState } from 'react';
+import type { CallArgs, CommandName } from '@/lib/client';
 import { type CommandError, useCall, useCommand } from '@/lib/useCommand';
 
-export type StepId = 'parts' | CompanyPartId | 'finish';
-/** What was refused: under its `field`, or `tried` for real without success. */
-export type Wrong = { message: string; field?: string; tried?: boolean };
-
-/** How long "It works" stays before the next step opens. */
-const WORKS_MS = 900;
-
-const wrongOf = (error: CommandError): Wrong => {
-  const field = (error.details as { field?: unknown } | undefined)?.field;
-  return { message: error.message, field: typeof field === 'string' ? field : undefined };
+/** A step, or the end of the guide. */
+export type StepId = CompanyStepId | 'end';
+export type Wrong = {
+  message: string;
+  /** The field it is said under. */
+  field?: string;
+  /** What the provider said an account belongs to, when the company's list has it not. */
+  company?: string;
+  /** The answers are kept, and only the try of them failed. */
+  tried?: boolean;
 };
 
-const stepsOf = (setup: CompanySetup | undefined): StepId[] => [
-  'parts',
-  ...(setup?.parts.filter(({ picked }) => picked).map(({ id }) => id) ?? []),
-  'finish',
-];
+const wrongOf = ({ message, details }: CommandError): Wrong => {
+  const told = (details ?? {}) as Record<string, unknown>;
+  const text = (key: string) => (typeof told[key] === 'string' ? told[key] : undefined);
+  return { message, field: text('field'), company: text('company') };
+};
+
+const firstLeft = (setup: CompanySetup): StepId =>
+  setup.steps.find(({ state }) => state === 'to-do')?.id ?? 'end';
 
 /**
- * The guide's place in a setup (CONTEXT.md, Company setup) and the one way on: a step's answers are
- * saved, tried for real where that can be, and the next step opens. It starts where something is left
- * to fill in.
+ * The guide's place in a setup (CONTEXT.md, Company setup). It opens where something is left to do, and
+ * every answer is saved as it is given, so it can be closed at any time.
  */
 export function useCompanyGuide(team: string | undefined) {
   const call = useCall();
@@ -31,9 +34,8 @@ export function useCompanyGuide(team: string | undefined) {
   const setup = read.data;
   const [at, setAt] = useState<StepId>();
   const [wrong, setWrong] = useState<Wrong>();
-  const [busy, setBusy] = useState<'saving' | 'trying'>();
-  const [works, setWorks] = useState<CompanyCheck>();
-  /** A step left behind takes no answer of a try that is still going on. */
+  const [busy, setBusy] = useState(false);
+  /** A step left behind takes no answer of what is still going on. */
   const turn = useRef(0);
   useEffect(
     () => () => {
@@ -41,70 +43,58 @@ export function useCompanyGuide(team: string | undefined) {
     },
     [],
   );
-  const left = setup?.parts.find(({ picked, done }) => picked && !done)?.id;
-  const step = at ?? left ?? 'parts';
-  const go = (to: StepId | undefined) => {
+  const step = at ?? (setup ? firstLeft(setup) : 'company');
+  const go = (to: StepId) => {
     turn.current++;
     setWrong(undefined);
-    setWorks(undefined);
-    setBusy(undefined);
-    if (to) setAt(to);
+    setBusy(false);
+    setAt(to);
   };
-  const beside = (by: number, of = setup) => stepsOf(of)[stepsOf(of).indexOf(step) + by];
-  /** Saves with `ask`; the setup it answered, or none when it was refused. */
-  const saved = async (ask: () => ReturnType<typeof call<'company.set'>>) => {
+  /** Runs a command for this step; none when it was refused, which the step then says. */
+  const run = async <K extends CommandName>(name: K, ...args: CallArgs<K>) => {
     go(step);
-    setBusy('saving');
+    setBusy(true);
     const mine = turn.current;
-    const answer = await ask();
-    if (mine !== turn.current) return undefined;
-    setBusy(undefined);
-    if (!answer.ok) {
-      setWrong(wrongOf(answer.error));
+    const answer = await call(name, ...args);
+    if (mine !== turn.current) {
+      void read.refresh();
       return undefined;
     }
-    read.mutate(() => answer.data);
-    return answer.data;
+    setBusy(false);
+    if (answer.ok) return answer.data;
+    setWrong(wrongOf(answer.error));
+    return undefined;
+  };
+  const kept = (next: CompanySetup | undefined) => {
+    if (next) read.mutate(() => next);
+    return next;
   };
   return {
+    team,
     setup,
     error: read.error,
     refresh: read.refresh,
-    steps: stepsOf(setup),
     step,
     wrong,
     busy,
-    works,
-    back: step === 'parts' ? undefined : () => go(beside(-1)),
-    next: () => go(beside(1)),
-    /** An answer changed, so what was said of the last one goes. */
-    changed: () => go(step),
-    /** Opens step `to`. */
-    go: (to: StepId) => go(to),
-    pick: async (name: string, parts: CompanyPartId[]) => {
-      const next = await saved(() => call('company.parts', { team, name, parts }));
-      if (next) go(beside(1, next));
-    },
-    /** Saves `answers` for `part` and goes on; with `tries`, once a try of them worked. */
-    answer: async (
-      part: CompanyPartId,
-      answers: Record<string, unknown>,
-      tries?: { key?: string },
-    ) => {
-      const next = await saved(() => call('company.set', { team, part, answers }));
-      if (!next) return;
-      if (!tries || next.parts.find(({ id }) => id === part)?.passed) return go(beside(1, next));
-      setBusy('trying');
-      const mine = turn.current;
-      const tried = await call('company.check', { team, part, ...tries });
-      if (mine !== turn.current) return;
-      setBusy(undefined);
-      if (!tried.ok) return setWrong({ ...wrongOf(tried.error), tried: true });
-      setWorks(tried.data);
-      void read.refresh();
-      // Nobody has to approve a change there: that is read before going on.
-      if (part === 'library' && tried.data.asksApproval !== true) return;
-      setTimeout(() => mine === turn.current && go(beside(1, next)), WORKS_MS);
+    run,
+    go,
+    /** What was said of the last answer goes. */
+    clear: () => go(step),
+    /** Opens the first step that `next` leaves to do. */
+    next: (next = setup) => next && go(firstLeft(next)),
+    name: async (name: string) => kept(await run('company.parts', { team, name, parts: [] })),
+    set: async (part: CompanyPartId, answers: Record<string, unknown>) =>
+      kept(await run('company.set', { team, part, answers })),
+    later: async (part: CompanyPartId) => kept(await run('company.later', { team, part })),
+    checked: async () => kept(await run('company.checked', { team })),
+    sent: async (to: 'macs' | 'people') => kept(await run('company.sent', { team, to })),
+    /** Tries what was answered for real; `key` goes nowhere else. */
+    attempt: async (part: CompanyPartId, key?: string) => {
+      const tried = await run('company.check', { team, part, key });
+      if (tried) await read.refresh();
+      else setWrong((said) => said && { ...said, tried: true });
+      return tried;
     },
   };
 }
