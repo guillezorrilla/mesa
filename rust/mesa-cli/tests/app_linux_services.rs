@@ -131,6 +131,11 @@ fn broker(live: &Live) -> String {
 fn the_phones_listener_is_a_unit_while_a_phone_is_paired() {
     let live = linux();
     live.write("linger", "no\n");
+    let host = "tide-pool-".repeat(8);
+    live.tool(
+        "uname",
+        &format!("[ \"$*\" = -n ] && echo {host} && exit 0\n"),
+    );
     let base = broker(&live);
     let env = [("MESA_BROKER_URL", base.as_str())];
     let pair = live.json(&["phone", "pair", "--json"], &env);
@@ -138,14 +143,9 @@ fn the_phones_listener_is_a_unit_while_a_phone_is_paired() {
         pair["data"]["warning"].as_str().unwrap().contains(OFF),
         "{pair}"
     );
-    // A name for the phone to show: this machine's.
-    let host = std::process::Command::new("uname")
-        .arg("-n")
-        .output()
-        .unwrap();
-    let host = String::from_utf8(host.stdout).unwrap();
+    // A name for the phone to show: this machine's, cut to the 64 characters a pairing link holds.
     let link = pair["data"]["qr"].as_str().unwrap();
-    assert!(link.ends_with(&format!("&n={}", host.trim())), "{link}");
+    assert!(link.ends_with(&format!("&n={}", &host[..64])), "{link}");
 
     // The phone joined.
     let item = ".mesa/secrets/mesa.default.phone@pairing";
