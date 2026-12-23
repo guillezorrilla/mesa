@@ -24,7 +24,7 @@ custom_domain = true
 [vars]
 ATLASSIAN_CALLBACK = "https://broker.mesaai.dev/callback/atlassian"
 NOTION_CALLBACK = "https://broker.mesaai.dev/callback/notion"
-CLICKUP_CALLBACK = "https://mesa-broker.guillecoto94.workers.dev/callback/clickup"
+CLICKUP_CALLBACK = "https://broker.mesaai.dev/callback/clickup"
 LINEAR_CALLBACK = "https://broker.mesaai.dev/callback/linear"
 GITHUB_CALLBACK = "https://broker.mesaai.dev/callback/github"
 
