@@ -42,6 +42,9 @@ impl Who {
     }
 }
 
+/// Why nobody can say that someone is out.
+pub(in crate::library) const NAMELESS: &str =
+    "an open invitation there does not say whose it is, and may be theirs";
 const FIND: &str = "query($org: String!, $text: String!) { organization(login: $org) { membersWithRole(first: 6, query: $text) { nodes { login name } } teams(first: 4, query: $text) { nodes { slug name members { totalCount } } } } }";
 
 pub(in crate::library) fn person(login: &str, name: &Value) -> Who {

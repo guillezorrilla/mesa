@@ -65,7 +65,7 @@ A Receipt that is changed after its line was written gives another line with the
 | `library.joined`, `library.left` | A profile joined a Company library or left it, its repository as `target` |
 | `library.adoption_proposed` | Someone asked their team to make a repository the Company library, with the pull request's `number` |
 | `library.moved` | Someone copied the library to another host, its new repository as `target` and the old one as `from` |
-| `library.access_given`, `library.access_ended`, `library.person_invited` | Someone changed who may open the library's repository, the `target`; nobody's name or address |
+| `library.access_given`, `library.access_ended`, `library.person_invited` | Someone changed who may open the library's repository, the `target`; nobody's name or address. `data.sure` is false when an invitation of someone taken off is still open, or may be |
 | `library.role_given`, `library.role_confirmed`, `library.role_taken`, `library.owner_changed`, `library.key_accepted` | What the person at this Mac made of the library's people. `target` is the login at the host; `data` has its lasting `id`, and `role` and `parts`, or the `code` of the key |
 | `library.proposed`, `library.sent_back` | The person at this Mac sent a change, or sent one back. `target` is `proposal-<n>`; `data.items` has the path of each Skill, bot or note |
 | `library.version_approved`, `library.version_taken_back` | The person at this Mac signed the version `approved-<n>`. `data` has the `proposal` and `items`, or the `item` and the version it goes back `to` |

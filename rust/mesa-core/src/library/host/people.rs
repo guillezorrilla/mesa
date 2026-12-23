@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::library::host::access::NAMELESS;
 use crate::library::host::{Account, Place, Refusal};
 use crate::library::people::Person;
 use crate::library::people::roles::Right;
@@ -115,13 +116,18 @@ impl Place {
             .access()?
             .into_iter()
             .find(|a| a.account.id == person.id);
-        left.map_or(Ok(()), |a| {
+        if let Some(a) = left {
             let said = format!(
                 "{login} still has the right to {} there, by a team or by the organisation's own settings",
                 a.can.word()
             );
-            Err(self.host.refusal(said))
-        })
+            return Err(self.host.refusal(said));
+        }
+        match self.is_invited(&login)? {
+            Some(false) => Ok(()),
+            Some(true) => Err(self.host.refusal("their invitation is still open")),
+            None => Err(self.host.refusal(NAMELESS)),
+        }
     }
 
     fn uninvite(&self, id: &str, which: impl Fn(Can) -> bool) -> Result<(), Refusal> {

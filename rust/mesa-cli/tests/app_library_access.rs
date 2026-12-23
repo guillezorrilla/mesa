@@ -200,6 +200,8 @@ fn nobody_is_said_to_be_off_while_an_invitation_may_be_open() {
     let maya = r#"{"id": 31, "login": "maya", "expired": false}"#;
     let said = refuses(maya, &format!("echo '{maya}'"));
     assert!(said.contains("invitation is still open"), "{said}");
+    let log = company.live.read(".mesa/default/audit/events.jsonl");
+    assert!(log.contains(r#""sure":false"#), "{log}");
     // One by email, whose account GitHub does not say.
     let nameless = r#"{"id": 32, "login": null, "expired": false}"#;
     let said = refuses(nameless, &format!("echo '{nameless}'"));

@@ -181,6 +181,7 @@ fn someone_removed_is_kept_out_at_the_host_too() {
         asked.contains(&format!("DELETE {REPO}/collaborators/bo")),
         "{asked}"
     );
+    assert_eq!(said["host"]["set"], false, "the invitation is still listed");
     company.refuses(&["library", "remove", "ada"]);
     company.refuses(&["library", "invite", "nobody-there"]);
     company.refuses(&["library", "invite", "../../orgs/x"]);
@@ -485,4 +486,17 @@ fn an_account_its_company_manages_can_be_invited() {
         let asked = company.asked();
         assert!(!asked.contains("GET users/"), "{odd}: {asked}");
     }
+}
+
+/// GitHub lists an invitation by email with no account.
+#[test]
+fn nobody_is_said_to_be_out_while_an_invitation_names_nobody() {
+    let company = Company::at_cys();
+    let nameless = json!({"id": null, "login": null, "invitation": 32, "expired": false});
+    let path = format!("GET {REPO}/invitations?per_page=100");
+    company.answers(&path, &format!("{nameless}\n"));
+    let said = company.mesa(&["library", "remove", "bo"]);
+    assert_eq!(said["host"]["set"], false);
+    let why = said["host"]["why"].as_str().unwrap();
+    assert!(why.contains("does not say whose"), "{why}");
 }

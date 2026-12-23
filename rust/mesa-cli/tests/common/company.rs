@@ -307,9 +307,7 @@ impl Company {
         self.live
             .read(".mesa/default/library/skills/tide-check/SKILL.md")
     }
-}
 
-impl Company {
     /// The newest commit here made again with a letter in its author's name that is Latin-1: its id.
     pub fn in_latin1(&self) -> String {
         let again = "alias.again=!git cat-file commit HEAD | LC_ALL=C sed \"s/^author [A-Z]/author $(printf '\\351')/\" | git hash-object -t commit -w --stdin";
