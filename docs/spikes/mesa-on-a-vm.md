@@ -444,6 +444,14 @@ Host <alias>
 
 **With Mesa as it is, this gives sessions, the Board and the terminal, but no phone, no Slack and no scheduler.** Those need the first issue below. The spike used parts made by hand for them (see Secrets and Listeners), which are not for a person to copy.
 
+**Taking it down again**, in this order:
+
+1. Unpair on the phone, then on the VM stop the phone listener and run `mesa phone unpair`.
+2. On the VM, sign out of each agent: `claude auth logout`, `agy logout`. Deleting the disk does not end a sign-in.
+3. Copy off what is to stay.
+4. Delete the VM with its disk: `gcloud compute instances delete <vm> --project=<project> --zone=<zone> --delete-disks=all`
+5. List what could still cost, and see that nothing is left: `gcloud compute instances list --project=<project>`, and the same for `disks`, `addresses`, `snapshots` and `images` (`images list --no-standard-images`).
+
 **What it costs**, by Google's price pages on 2026-12-23, before tax: about 0.034 USD an hour for the VM, 0.005 USD an hour for its address and 3.00 USD a month for the disk, so about 31 USD for a full month. Traffic out is about 0.12 USD a GiB after the first.
 
 ## Not tried
