@@ -62,6 +62,9 @@ pub(super) fn untested(managed: &Managed) -> Vec<String> {
     if crate::audit::sink::untested(managed) {
         said.push("Sending the record to a server or a bucket".into());
     }
+    if managed.sets("broker.url") {
+        said.push("A server of your own at Cloudflare".into());
+    }
     let link = managed.only("library.invitation").as_str();
     let library = link.and_then(|link| crate::library::invitation::Invitation::read(link).ok());
     if library.is_some_and(|i| {

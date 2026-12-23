@@ -24,7 +24,12 @@ const rows = (server: CompanyServer): [title: string, line: string][] => [
 ];
 
 /** The company's own server answered: which of its parts are set up now, and what people do again. */
-export function ServerWorks(props: { guide: CompanyGuide; part: CompanyPart; url: string }) {
+export function ServerWorks(props: {
+  guide: CompanyGuide;
+  part: CompanyPart;
+  url: string;
+  onMesas: () => void;
+}) {
   const { guide, part } = props;
   const { data, error, refresh } = useOptional('company.check', {
     team: guide.team,
@@ -38,7 +43,7 @@ export function ServerWorks(props: { guide: CompanyGuide; part: CompanyPart; url
       why={props.url.replace('https://', '')}
       next="Continue"
       onNext={() => guide.next()}
-      other={{ label: "Use Mesa's", onClick: () => void guide.later('server') }}
+      other={{ label: "Use Mesa's", onClick: props.onMesas }}
     >
       {server && (
         <ul data-testid="company-server">

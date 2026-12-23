@@ -13,4 +13,6 @@ export type PhoneStatus = {
   listenerVersion?: string;
   /** Paired: the listener still runs another version than this Mesa's after a restart. */
   listenerOutdated?: true;
+  /** Paired, but the company lets nothing reach it: why, and what to do. */
+  refused?: string;
 };

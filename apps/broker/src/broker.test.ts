@@ -1191,14 +1191,14 @@ test.each([
   ['SHARE_EVERYONE_DAY_MB', '1.5', 9000],
 ])('a broker with %s = "%s" does nothing but say so', async (name, value, most) => {
   const { send, db } = await sharesBroker({ [name]: value });
-  const message = `${name} must be a whole number from 1 to ${most}`;
+  const reason = `${name} must be a whole number from 1 to ${most}`;
   for (const [method, path] of [
     ['GET', '/about'],
     ['POST', '/shares'],
     ['GET', '/authorize/github?state=n1.49152'],
   ] as const) {
     const answer = await send(method, path);
-    expect([answer.status, await answer.json()]).toEqual([500, { error: 'bad_limits', message }]);
+    expect([answer.status, await answer.json()]).toEqual([500, { error: 'bad_limits', reason }]);
   }
   expect(db.prepare('SELECT COUNT(*) AS n FROM shares').get().n).toBe(0);
 });
@@ -1210,8 +1210,6 @@ test('a broker says which of its parts are set up, and no value of a secret', as
     sources: [],
     shareMaxBytes: null,
     phone: false,
-    notifications: false,
-    feedback: false,
   });
   const { send } = await sharesBroker({
     SHARE_MAX_KB: '700',

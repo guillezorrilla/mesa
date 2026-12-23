@@ -18,8 +18,4 @@ export const about = (
   shareMaxBytes:
     has.shares && env.SHARES_ADDRESS_KEY && env.SHARING !== 'off' ? limits.maxBytes : null,
   phone: has.pairings,
-  notifications: Boolean(
-    has.pairings && env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC,
-  ),
-  feedback: Boolean(env.FEEDBACK_GITHUB_TOKEN),
 });

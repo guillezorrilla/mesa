@@ -67,7 +67,9 @@ pub(crate) fn allowed(broker: &str) -> Result<(), Failure> {
     rules::on("phone.pairing")?;
     rules::broker(broker).map_err(|failure| match failure.code == rules::BLOCKED {
         true => Failure {
-            message: "Your company uses another Mesa server now: pair your phone again".into(),
+            message:
+                "Your company uses another Mesa server now: unpair, then pair your phone again"
+                    .into(),
             ..failure
         },
         false => failure,

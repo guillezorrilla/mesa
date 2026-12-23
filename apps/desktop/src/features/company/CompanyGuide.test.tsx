@@ -161,8 +161,6 @@ test('a server of its own is asked before it is kept, then says what it has', as
             sources: [{ id: 'linear', label: 'Linear' }],
             shareMaxBytes: 1_000_000,
             phone: true,
-            notifications: false,
-            feedback: false,
           },
         })
       : works(args, stdin);
@@ -187,4 +185,8 @@ test('a server of its own is asked before it is kept, then says what it has', as
   expect(text()).toContain('Pair the phone again.');
   await notNow();
   expect(text()).toContain('Whose server should Mesa use?');
+  // Mesa's is picked again, so Continue does not put the address back.
+  const sets = cli.ran('company', 'set').length;
+  await next();
+  expect(cli.ran('company', 'set')).toHaveLength(sets);
 });

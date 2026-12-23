@@ -107,7 +107,7 @@ fn sets(managed: &Managed, company: &str) -> Vec<String> {
         let (notices, pair) = match phone {
             true => (
                 ", so phone notifications do not arrive yet",
-                "pair your phone and ",
+                "unpair and pair your phone, and ",
             ),
             false => ("", ""),
         };

@@ -21,7 +21,17 @@ export function ServerStep({ guide, part }: { guide: CompanyGuide; part: Company
   const [whose, setWhose] = useState<'mesa' | 'own'>('mesa');
   const [url, setUrl] = useState(kept ?? '');
   if (part.picked && part.passed && kept)
-    return <ServerWorks guide={guide} part={part} url={kept} />;
+    return (
+      <ServerWorks
+        guide={guide}
+        part={part}
+        url={kept}
+        onMesas={() => {
+          setWhose('mesa');
+          void guide.later('server');
+        }}
+      />
+    );
   const own = whose === 'own';
   return (
     <Question

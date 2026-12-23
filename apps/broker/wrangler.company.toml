@@ -6,12 +6,13 @@ main = "src/index.ts"
 compatibility_date = "2026-09-01"
 # Its address is https://mesa-broker.<your account>.workers.dev.
 workers_dev = true
-# A variable set in the dashboard outlives a deploy, so SHARING=off stays off.
-keep_vars = true
+# This file is all there is: a variable set in the dashboard alone goes at the next deploy.
 
 # Your limits for shared sessions. Without a line, that limit is Mesa's, made for Cloudflare's free plan.
 # MB is a million characters as stored, a third more than the share's own bytes.
 [vars]
+# Turns shared sessions off.
+# SHARING = "off"
 # The largest share, up to 1400. Over 500 needs the paid plan: the free one stops a request at 10 ms.
 # SHARE_MAX_KB = 500
 # What one network address may send in a day. An office is often one address.

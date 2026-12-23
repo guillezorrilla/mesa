@@ -17,7 +17,7 @@ If your company collects a record, Continue also does two things, and the page s
 
 Sometimes there is a key to add, for your company's own storage or its log server. The page then has a field for it. Your company gives you the key, and it stays in your Mac's Keychain.
 
-**When your company has a server of its own**, the page says so. If you used Mesa before, pair your phone again in Settings > Phone, and connect your ticket tools again in Settings > Connections. Phone notifications do not arrive with such a server yet: open the app on your phone to see what waits.
+**When your company has a server of its own**, the page says so. If you used Mesa before, unpair your phone and pair it again in Settings > Phone, and connect your ticket tools again in Settings > Connections. Phone notifications do not arrive with such a server yet: open the app on your phone to see what waits.
 
 ## When you get an invitation
 

@@ -210,7 +210,7 @@ fn notes(draft: &Draft, part: Part) -> Vec<&'static str> {
             said.push("Your provider may charge for the storage. Each person adds a key once.");
         }
         Part::Server if !answers.is_empty() => {
-            said.push("A Mac that used Mesa's server before has to pair its phone and connect its ticket tools again.");
+            said.push("A Mac that used Mesa's server before has to unpair and pair its phone, and connect its ticket tools again.");
             said.push("Phone notifications do not arrive with a server of your own yet.");
             said.push("Shared sessions open in Mesa, not in a browser.");
         }

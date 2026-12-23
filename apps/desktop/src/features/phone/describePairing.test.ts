@@ -44,3 +44,10 @@ test('a code on show asks for the scan; otherwise it says what pairing gives', (
   );
   expect(describePairing(undefined, false, NOW)).toMatch(/^Get pinged on your phone/);
 });
+
+test('a phone that the company refuses says so, and why', () => {
+  const refused = 'Your company uses another Mesa server now';
+  expect(describePairing({ paired: true, refused }, false, NOW)).toBe(
+    `Paired, but nothing reaches it. ${refused}`,
+  );
+});

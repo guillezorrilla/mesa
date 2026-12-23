@@ -104,7 +104,7 @@ The callback is the address Mesa asks at. If a tool has another one registered, 
 
 ### Limits and plans
 
-Without a line in `[vars]` each limit is the one Mesa's Broker has. Each is a whole number. One that does not read, or is over the most, stops the server: every address then answers with what is wrong, and Mesa shows it.
+Without a line in `[vars]` each limit is the one Mesa's Broker has. Take a line out and deploy, and that limit is Mesa's again. Each is a whole number. One that does not read, or is over the most, stops the server: every address then answers with what is wrong, and Mesa shows it.
 
 | Variable | What it limits | Without it | The most |
 | --- | --- | --- | --- |
@@ -139,7 +139,7 @@ So `SHARE_MAX_KB` over 500 and `SHARE_HELD_MB` over 400 need the paid plan; the 
 
 On a Mac that used another Broker before, Mesa's or an older one of yours:
 
-- **The phone:** pair it again, in Settings > Phone.
+- **The phone:** unpair it, then pair it again, in Settings > Phone. Until then that page says that nothing reaches it.
 - **Ticket tools:** connect each again. What was imported stays.
 - **Shared sessions:** a link made before opens no more in Mesa on a Mac with the new server. Share the session again.
 

@@ -924,10 +924,10 @@ fn a_server_of_ones_own_is_asked_before_its_address_is_kept() {
         assert_eq!(refused["error"]["details"]["reason"], "not_a_broker");
     }
     let limit = "SHARE_HELD_MB must be a whole number from 1 to 9000";
-    *said.lock().unwrap() = (500, json!({"error": "bad_limits", "message": limit}));
+    *said.lock().unwrap() = (500, json!({"error": "bad_limits", "reason": limit}));
     assert_eq!(
         error(&set(own)),
-        format!("Your server does not start: {limit}.")
+        format!("The server at https://broker.larkfield.example does not start: {limit}.")
     );
     let answers = json!({"broker.url": own}).to_string();
     let none = [("MESA_TEST_BASE_URL", "http://127.0.0.1:1")];
@@ -937,7 +937,7 @@ fn a_server_of_ones_own_is_asked_before_its_address_is_kept() {
 
     // One without ticket tools works, and says what it has.
     let mut about = json!({"broker": "mesa", "sources": [], "shareMaxBytes": 1_000_000,
-        "phone": true, "notifications": false, "feedback": false});
+        "phone": true});
     *said.lock().unwrap() = (200, about.clone());
     let kept = set(own)["data"].clone();
     assert_eq!(
@@ -971,7 +971,7 @@ fn a_server_of_ones_own_is_asked_before_its_address_is_kept() {
         told["sets"],
         json!([
             "Mesa uses Larkfield's own server, so phone notifications do not arrive yet",
-            "If you used Mesa before, pair your phone and connect your ticket tools again"
+            "If you used Mesa before, unpair and pair your phone, and connect your ticket tools again"
         ])
     );
 }

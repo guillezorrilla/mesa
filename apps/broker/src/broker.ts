@@ -52,7 +52,7 @@ export async function handle(
 ): Promise<Response> {
   const url = new URL(request.url);
   const limits = shareLimits(env);
-  if (typeof limits === 'string') return json(500, { error: 'bad_limits', message: limits });
+  if (typeof limits === 'string') return json(500, { error: 'bad_limits', reason: limits });
   if (url.pathname === '/about' && request.method === 'GET')
     return json(200, about(env, { shares: !!shares, pairings: !!pairings }, limits));
   if (url.pathname === '/pairings' || url.pathname.startsWith('/pairings/'))

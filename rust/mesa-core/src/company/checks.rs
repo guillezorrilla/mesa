@@ -60,10 +60,9 @@ fn server(about: &Value) -> String {
         Some(most) => format!("up to {} KB each", most / 1000),
         None => "not set up".into(),
     };
-    let phone = match (about["phone"] == true, about["notifications"] == true) {
-        (false, _) => "not set up",
-        (_, true) => "works",
-        _ => "works, but its notifications do not arrive",
+    let phone = match about["phone"] == true {
+        true => "works, but its notifications do not arrive",
+        false => "not set up",
     };
     format!(
         "It works. This is a Mesa server.\n  Shared sessions: {shares}\n  Ticket tools: {tools}\n  The phone: {phone}"

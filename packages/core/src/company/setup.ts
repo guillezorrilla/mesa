@@ -76,8 +76,6 @@ export type CompanyServer = {
   /** The largest share it takes; none without shared sessions. */
   shareMaxBytes: number | null;
   phone: boolean;
-  notifications: boolean;
-  feedback: boolean;
 };
 
 /** What a try of one part found. */
