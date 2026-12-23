@@ -14,7 +14,7 @@ ADR-0048 has the whole of Mesa on a Linux machine, the vault and the agents' sig
 - **The vault lives on the machine**, new or copied once from the Mac after a yes. The copy never changes the Mac's vault.
 - **The Mac keeps a copy for reading**, in `~/Mesa vaults/<name> (copy for reading)`. Its history is a git repository beside the vault, `~/.mesa/<profile>/vault-history.git`, not in it. While a caller waits for news, `mesa serve` commits what changed every 3 s and says `{"event":"vault"}`; the app then fetches.
 - **Git is the second thing that crosses SSH.** ADR-0048 said only `mesa serve` does. Git runs over the same alias and options, with no shell text of the person's, and with the person's git settings, hooks and filters left out. There is no remote at another service.
-- **The machine is not trusted with the Mac.** The copy takes notes and attachments alone (the kinds Obsidian opens, and plain text), under names without a leading dot, and never as files that can be run. So no plugin, git repository, shell or editor setting arrives with the notes. Links are left out.
+- **The machine is not trusted with the Mac.** The copy takes notes and attachments alone (the kinds Obsidian opens, and plain text), under names without a leading dot, and never as files that can be run. So no plugin, git repository, shell or editor setting arrives with the notes. Links are left out, and so are the files that instruct an agent (`AGENTS.md` and the like), as one started in the copy would obey the machine.
 - **One way, and nothing is written over.** A file changed in the copy stops the sync, which names it and leaves both versions. Edits do not go back to the machine.
 
 ## Why git

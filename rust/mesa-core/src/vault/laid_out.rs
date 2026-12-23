@@ -17,6 +17,15 @@ const KINDS: [&str; 30] = [
 /// A file of the other computer: what git calls its content, and its path.
 type Files = Vec<(String, String)>;
 
+/// `name` as the Mac's disk compares it.
+fn on_disk(name: &str) -> String {
+    let plain = icu_normalizer::DecomposingNormalizerBorrowed::new_nfd().normalize(name);
+    plain.to_uppercase().to_lowercase()
+}
+
+/// Files that instruct an agent started in the folder: the machine's are not for one on this Mac.
+const FOR_AGENTS: [&str; 3] = ["agents.md", "claude.md", "gemini.md"];
+
 /// Whether `path` is a note or an attachment under a name that hides nothing.
 fn plain(path: &str) -> bool {
     // Characters a name shows nothing of, some of which a disk leaves out.
@@ -30,14 +39,36 @@ fn plain(path: &str) -> bool {
         .map(|(_, kind)| kind.to_ascii_lowercase());
     kind.is_some_and(|kind| KINDS.contains(&kind.as_str()))
         && !path.contains(hidden)
+        && !FOR_AGENTS.contains(&on_disk(path).rsplit('/').next().unwrap_or_default())
         && path
             .split('/')
             .all(|part| !part.is_empty() && !part.starts_with('.'))
 }
 
+/// The names taken, each as the Mac's disk compares it: how it was written, and whether it is a folder.
+#[derive(Default)]
+struct Names(HashMap<String, (String, bool)>);
+
+impl Names {
+    /// Takes the file `path` and its folders, or says that the disk has one of them under another name.
+    fn take(&mut self, path: &str) -> bool {
+        let folders = path.match_indices('/').map(|(end, _)| (&path[..end], true));
+        folders.chain([(path, false)]).all(|(name, folder)| {
+            let key = on_disk(name);
+            match self.0.get(&key) {
+                Some((had, was_folder)) => folder && *was_folder && had == name,
+                None => {
+                    self.0.insert(key, (name.to_owned(), folder));
+                    true
+                }
+            }
+        })
+    }
+}
+
 /// The files of `tree`, as `git ls-tree -r -z` says them, that are laid out; or why none is.
 fn files(tree: &str) -> Result<Files, String> {
-    let mut seen = HashSet::new();
+    let mut seen = Names::default();
     let mut all = Vec::new();
     for entry in tree.split('\0') {
         let Some((what, path)) = entry.split_once('\t') else {
@@ -51,9 +82,9 @@ fn files(tree: &str) -> Result<Files, String> {
         if !mode.starts_with("100") || !plain(path) {
             continue;
         }
-        if !seen.insert(path.to_lowercase()) {
+        if !seen.take(path) {
             return Err(format!(
-                "Two notes on the machine differ only by capitals, which a Mac cannot keep: {path}. Rename one there."
+                "Two names on the machine are one to a Mac, as they differ only by capitals or accents: {path}. Rename one there."
             ));
         }
         all.push((content.to_owned(), path.to_owned()));
@@ -86,7 +117,14 @@ fn touched(git: &KeptGit) -> Result<(Vec<String>, Vec<String>), Failure> {
     }
     // Asked without the ignore files, so none is passed over.
     let made = git.run(&["ls-files", "-z", "--others"])?;
-    let own = |path: &&str| !path.is_empty() && !path.split('/').any(|part| part.starts_with('.'));
+    let own = |path: &&str| {
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let hidden = |part: &str| part.starts_with('.');
+        // Git obeys an ignore file when it writes, and would write over what one names.
+        !name.is_empty()
+            && !folder.split('/').any(hidden)
+            && (!hidden(name) || name.eq_ignore_ascii_case(".gitignore"))
+    };
     changed.extend(made.split('\0').filter(own).map(str::to_owned));
     Ok((changed, gone))
 }
@@ -130,7 +168,9 @@ fn in_step(git: &KeptGit, sent: &Files) -> Result<Vec<String>, Failure> {
         .collect();
     if !maybe.is_empty() {
         let hash = ["hash-object", "--no-filters", "--stdin-paths"];
-        let here = git.run_with(&hash, format!("{}\n", maybe.join("\n")).as_bytes())?;
+        // So that none starts with a quote, which git takes as the start of a quoted name.
+        let listed: String = maybe.iter().map(|path| format!("./{path}\n")).collect();
+        let here = git.run_with(&hash, listed.as_bytes())?;
         let same: Vec<(&str, &str)> = here
             .lines()
             .zip(maybe)
@@ -149,9 +189,22 @@ fn in_step(git: &KeptGit, sent: &Files) -> Result<Vec<String>, Failure> {
         words.extend(some.iter().map(String::as_str));
         git.run(&words)?;
     }
+    // First without the files the machine no longer has, as one of a new name may be the same file to the disk.
+    let had = git.run(&["ls-files", "-s", "-z"])?;
+    let still: String = had
+        .split_inclusive('\0')
+        .filter(|entry| {
+            let path = entry.trim_end_matches('\0').split_once('\t');
+            path.is_some_and(|(_, path)| sent.contains_key(path))
+        })
+        .collect();
+    let _ = std::fs::remove_file(&next.index);
+    next.run_with(&TAKE, still.as_bytes())?;
     let old = git.run(&["write-tree"])?;
-    // Refuses by itself a file that was changed or made since, one an ignore file names too.
-    git.run(&["read-tree", "-m", "-u", old.trim(), new.trim()])?;
+    let less = next.run(&["write-tree"])?;
+    // Each refuses by itself a file that was changed or made since.
+    git.run(&["read-tree", "-m", "-u", old.trim(), less.trim()])?;
+    git.run(&["read-tree", "-m", "-u", less.trim(), new.trim()])?;
     Ok(Vec::new())
 }
 
@@ -165,6 +218,7 @@ mod tests {
             "log.md",
             "wiki/Harbor lights.md",
             "raw/a.b.PNG",
+            "travel-agents.md",
             "Olá/mar é.md",
         ] {
             assert!(plain(good), "{good}");
@@ -182,6 +236,9 @@ mod tests {
             "a\nb.md",
             "a//b.md",
             "page.html",
+            "AGENTS.md",
+            "wiki/Claude.md",
+            "agent\u{17f}.md",
         ] {
             assert!(!plain(bad), "{bad}");
         }
@@ -192,6 +249,17 @@ mod tests {
         let tree =
             "120000 blob a1\tlink.md\x00160000 commit b2\tkit.md\x00100755 blob c3\tlog.md\0";
         assert_eq!(files(tree), Ok(vec![("c3".into(), "log.md".into())]));
-        assert!(files("100644 blob a\tTides.md\x00100644 blob b\ttides.md\0").is_err());
+        for (one, other) in [
+            ("Tides.md", "tides.md"),
+            ("\u{e9}.md", "e\u{301}.md"),
+            ("\u{17f}.md", "s.md"),
+            ("ß.md", "ss.md"),
+            ("\u{e9}/a.md", "e\u{301}/b.md"),
+            ("A.md", "a.md/b.md"),
+        ] {
+            let tree = format!("100644 blob a\t{one}\x00100644 blob b\t{other}\0");
+            assert!(files(&tree).is_err(), "{one} {other}");
+        }
+        assert!(files("100644 blob a\tw/a.md\x00100644 blob b\tw/b.md\0").is_ok());
     }
 }

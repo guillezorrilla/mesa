@@ -31,7 +31,7 @@ impl HiddenTerminal {
                 &mut theirs,
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
-                &mut size,
+                &raw mut size,
             )
         };
         if made != 0 {

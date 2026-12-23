@@ -12,8 +12,9 @@ pub const BRANCH: &str = "refs/heads/vault";
 /// How long a run may take, a big first copy over a slow network included.
 const SECONDS: u64 = 30 * 60;
 
-const SETTINGS: [&str; 8] = [
+const SETTINGS: [&str; 9] = [
     "core.hooksPath=/dev/null",
+    "core.excludesFile=/dev/null",
     "core.autocrlf=false",
     "core.fileMode=false",
     // A link in a note folder would have a reader follow it on the other computer.
@@ -53,6 +54,13 @@ impl KeptGit {
                 .map_err(|e| Failure::internal(format!("cannot make {}: {e}", dir.display())))?;
             git.run(&["init", "-q", "--bare", "--initial-branch=vault"])?;
         }
+        // Before the person's own attributes and a vault's: each file stays byte for byte.
+        std::fs::create_dir_all(dir.join("info"))
+            .and_then(|()| {
+                let plain = "* -text -eol -ident -filter -working-tree-encoding\n";
+                std::fs::write(dir.join("info/attributes"), plain)
+            })
+            .map_err(|e| Failure::internal(format!("cannot write in {}: {e}", dir.display())))?;
         Ok(git)
     }
 

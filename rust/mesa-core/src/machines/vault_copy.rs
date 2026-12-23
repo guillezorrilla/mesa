@@ -133,8 +133,8 @@ const LAID: &str = "refs/laid";
 /// `ours` is a folder Mesa made before.
 fn follow(machine: &Machine, there: &There, copy: &mut Copy, ours: bool) -> Result<(), Failure> {
     let repository = folder_of(&machine.name).join("copy.git");
-    let gone = !copy.folder.exists();
-    if !ours && !gone && !empty(&copy.folder) {
+    let gone = !copy.folder.exists() || empty(&copy.folder);
+    if !ours && !gone {
         let message = format!(
             "{} is there already, and is not Mesa's",
             copy.folder.display()

@@ -383,6 +383,45 @@ fn nothing_that_runs_comes_with_the_notes() {
     }
 }
 
+/// What the disk, git or the person's own git settings read in another way than the machine.
+#[test]
+fn an_odd_name_or_setting_does_not_stop_the_copy() {
+    let read = |path: &std::path::Path| std::fs::read_to_string(path).unwrap();
+    let two = Two::new();
+    let there = vault(&two);
+    std::fs::create_dir_all(two.mac.home.join(".config/git")).unwrap();
+    std::fs::write(
+        two.mac.home.join(".config/git/attributes"),
+        "*.md ident text\n",
+    )
+    .unwrap();
+    std::fs::write(there.join("e\u{301}bb.md"), "$Id$\r\n").unwrap();
+    std::fs::write(there.join("\"Tides\" at six.md"), "low\n").unwrap();
+    two.mac.json(&SYNC, &[]);
+    let here = copy(&two);
+    assert_eq!(read(&here.join("e\u{301}bb.md")), "$Id$\r\n");
+    // The same name, in the other of its two spellings.
+    let names = [there.join("e\u{301}bb.md"), there.join("\u{e9}bb.md")];
+    let text = std::fs::read(&names[0]).unwrap();
+    std::fs::remove_file(&names[0]).unwrap();
+    // Kept between the two, as this Mac's own disk stands in for the machine's.
+    two.there.json(&["vault", "history", "--json"], &[]);
+    std::fs::write(&names[1], text).unwrap();
+    let quoted = here.join("\"Tides\" at six.md");
+    std::fs::write(&quoted, "mine\n").unwrap();
+    let said = two.mac.json(&SYNC, &[])["data"].clone();
+    assert_eq!(said["files"], json!(["\"Tides\" at six.md"]), "{said}");
+    std::fs::remove_file(&quoted).unwrap();
+    let said = two.mac.json(&SYNC, &[])["data"].clone();
+    assert_eq!((&said["files"], &said["why"]), (&json!([]), &Value::Null));
+    assert_eq!(read(&here.join("\u{e9}bb.md")), "$Id$\r\n");
+    assert_eq!(read(&quoted), "low\n");
+    // An ignore file would let git write over what it names.
+    std::fs::write(here.join(".gitignore"), "new.md\n").unwrap();
+    let said = two.mac.json(&SYNC, &[])["data"].clone();
+    assert_eq!(said["files"], json!([".gitignore"]));
+}
+
 /// A run that was killed is gone on with, and its files are not taken for the person's.
 #[test]
 fn a_copy_that_was_cut_off_is_finished() {
