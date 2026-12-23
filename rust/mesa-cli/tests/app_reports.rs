@@ -349,3 +349,144 @@ mod parent_news {
         assert!(pane(&live, &window).contains("asking it again"));
     }
 }
+
+// #1571: a `done` report waits for the parent's other working children, so one wake brings several.
+mod done_hold {
+    use super::common::Live;
+    use serde_json::{Value, json};
+
+    const PARENT: &str = "p1a2b3c4";
+    const NATIVE: &str = "4b1c0de0-0000-4000-8000-000000000001";
+    const FIRST: &str = "a1a1a1a1";
+    const SECOND: &str = "b2b2b2b2";
+
+    fn child(live: &Live, id: &str, state: &str) {
+        live.session(
+            id,
+            json!({"parent": PARENT, "lastState":
+                {"state": state, "confidence": 1, "at": "2026-01-01T11:00:00.000Z", "source": "hook"}}),
+        );
+    }
+
+    /// An idle parent in a live window, a child that reported done, and one still working.
+    fn crew() -> Live {
+        let live = Live::new();
+        live.tool("claude", "echo '[]'");
+        let window = live.window("cat");
+        live.session(
+            PARENT,
+            json!({"agentSessionId": NATIVE,
+                "tmux": {"socket": "mesa", "session": "mesa", "window": window}}),
+        );
+        child(&live, FIRST, "idle");
+        child(&live, SECOND, "working");
+        report(&live, FIRST, "done", "Parsed the tide tables.");
+        live
+    }
+
+    fn report(live: &Live, id: &str, kind: &str, text: &str) {
+        let (code, out, err) = live.run(&["report", kind, text], "", &[("MESA_SESSION_ID", id)]);
+        assert_eq!(code, Some(0), "{out}{err}");
+    }
+
+    fn hook(live: &Live, event: &str) -> String {
+        let payload = json!({"session_id": NATIVE, "hook_event_name": event,
+            "stop_hook_active": false, "last_assistant_message": "Sorted."});
+        let (status, out, err) = live.run(
+            &["hook", "claude", "--continues"],
+            &payload.to_string(),
+            &[("MESA_SESSION_ID", PARENT)],
+        );
+        assert_eq!(status, Some(0), "{out}{err}");
+        out
+    }
+
+    fn deliver(live: &Live) -> Value {
+        live.json(&["reports", "--deliver", "--json"], &[])["data"].clone()
+    }
+
+    fn listed(live: &Live) -> Value {
+        live.json(&["reports", "--json"], &[])["data"]["reports"].clone()
+    }
+
+    #[test]
+    fn one_done_waits_while_the_other_works() {
+        let live = crew();
+        let waits = listed(&live);
+        assert!(
+            waits[0]["heldUntil"].as_str() > waits[0]["at"].as_str(),
+            "{waits}"
+        );
+        let sent = deliver(&live);
+        assert_eq!(sent["deliveries"], json!([]), "{sent}");
+        assert_eq!(sent["held"][0]["child"], FIRST);
+        assert_eq!(listed(&live).as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_last_one_done_brings_both_once() {
+        let live = crew();
+        child(&live, SECOND, "idle");
+        report(&live, SECOND, "done", "Drew the tide chart.");
+        let sent = deliver(&live);
+        assert_eq!(sent["deliveries"][0]["status"], "delivered", "{sent}");
+        assert_eq!(
+            sent["deliveries"][0]["reports"].as_array().unwrap().len(),
+            2
+        );
+        assert_eq!(listed(&live), json!([]));
+        assert_eq!(deliver(&live)["deliveries"], json!([]));
+    }
+
+    #[test]
+    fn a_question_takes_the_held_one_with_it() {
+        let live = crew();
+        report(&live, SECOND, "question", "Metres or feet?");
+        let sent = deliver(&live);
+        assert_eq!(sent["deliveries"][0]["status"], "delivered", "{sent}");
+        assert_eq!(
+            sent["deliveries"][0]["reports"].as_array().unwrap().len(),
+            2
+        );
+    }
+
+    #[test]
+    fn the_parents_own_turn_end_brings_it() {
+        let live = crew();
+        hook(&live, "UserPromptSubmit");
+        assert!(hook(&live, "Stop").contains("a1a1a1a1 ("));
+        assert_eq!(listed(&live), json!([]));
+    }
+
+    #[test]
+    fn its_task_settles_and_readies_the_next_meanwhile() {
+        let live = crew();
+        let task = |id: &str, more: Value| {
+            let mut task = json!({"id": id, "spec": "Parse the tides", "graph": "tides", "deps": [],
+                "state": "pending", "coordinator": PARENT, "createdAt": "2026-01-01T10:00:00.000Z"});
+            for (k, v) in more.as_object().unwrap() {
+                task[k] = v.clone();
+            }
+            task
+        };
+        let first = json!({"state": "running", "worker": FIRST,
+            "startedAt": "2026-01-01T10:00:00.000Z"});
+        let tasks = [
+            task("t-parse000", first),
+            task("t-chart000", json!({"deps": ["t-parse000"]})),
+        ];
+        live.write(
+            ".mesa/default/tasks.json",
+            &json!({"tasks": tasks}).to_string(),
+        );
+        let read = live.json(&["tasks", "--json"], &[]);
+        let states: Vec<&Value> = read["data"]["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| &t["state"])
+            .collect();
+        assert_eq!(states, ["succeeded", "ready"], "{read}");
+        assert!(listed(&live)[0]["heldUntil"].is_string());
+    }
+}

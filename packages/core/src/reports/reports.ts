@@ -55,6 +55,6 @@ export type Question = z.infer<typeof QuestionSchema>;
 
 /**
  * A pending report as `mesa reports` lists it: with `heldUntil` while its hold lasts, and `rides`
- * when a held one goes out sooner beside its parent's next due report (dueNow).
+ * when a held one (a quiet or a `done` one) goes out sooner beside its parent's next due report (dueNow).
  */
 export type PendingReport = ChildReport & { heldUntil?: string; rides?: true };
