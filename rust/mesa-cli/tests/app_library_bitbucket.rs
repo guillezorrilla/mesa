@@ -51,11 +51,29 @@ fn who(id: &str) -> Value {
     json!({"account_id": id, "uuid": id, "display_name": id})
 }
 
-/// Pull request 4 as Bitbucket has it.
+/// Pull request 4 as twg gives it: one that is merged names who merged it, and no moment.
 fn pull(state: &str, commit: &str, participants: Value) -> Value {
-    json!({"id": 4, "title": "Add more", "state": state, "author": who("ada"), "participants": participants,
+    json!({"id": 4, "created_on": "2026-12-22T10:00:00.1+00:00", "updated_on": "2026-12-22T10:30:01.1+00:00", "closed_by": who("ada"), "title": "Add more", "state": state, "author": who("ada"), "participants": participants,
         "source": {"commit": {"hash": "bbb"}}, "destination": {"branch": {"name": "main"}},
-        "merge_commit": {"hash": commit.get(..12)}, "closed_on": "2026-12-22T10:30:00.1+00:00"})
+        "merge_commit": {"hash": commit.get(..12)}})
+}
+
+/// The log of pull request 4: pushed by Ada, approved by Cy and merged by Ada.
+fn log_of_four() -> Value {
+    let update = |at: &str, state: &str| {
+        json!({"pull_request": {"id": 4}, "update": {"date": format!("2026-12-22T10:{at}:00.1+00:00"), "state": state,
+            "author": who("ada"), "source": {"commit": {"hash": "bbb"}}}})
+    };
+    json!([
+        update("30", "MERGED"),
+        {"pull_request": {"id": 4}, "approval": {"date": "2026-12-22T10:10:00.1+00:00", "user": who("cy")}},
+        update("00", "OPEN"),
+    ])
+}
+
+/// What twg answers when it is asked about several at once, or one.
+fn items(data: Value) -> Value {
+    json!({"items": [{"input": "4", "ok": true, "data": data}], "summary": {"requested": 1}, "partial": false})
 }
 
 #[test]
@@ -84,13 +102,8 @@ fn a_library_at_bitbucket_is_started_changed_and_taken() {
     at.says("pull-requests-query", json!([{"id": 4}]));
     let approved = json!([{"user": who("cy"), "approved": true, "state": "approved"}]);
     let merged = pull("MERGED", &commit, approved);
-    at.says(
-        "pull-requests-get",
-        json!({"items": [{"ok": true, "data": merged}]}),
-    );
-    at.says("pull-requests-activity", json!([
-        {"pull_request": {"id": 4}, "update": {"date": "2026-12-22T10:00:00.1+00:00", "author": who("ada"), "source": {"commit": {"hash": "bbb"}}}},
-        {"pull_request": {"id": 4}, "approval": {"date": "2026-12-22T10:10:00.1+00:00", "user": who("cy")}}]));
+    at.says("pull-requests-get", items(merged));
+    at.says("pull-requests-activity", items(log_of_four()));
     let version = company.takes(2)["version"].clone();
     assert_eq!(
         (&version["approver"], &version["author"], &version["url"]),
@@ -159,6 +172,135 @@ fn a_change_is_a_pull_request_there() {
     assert_eq!(stands("DECLINED", json!([])), Value::Null);
     let told = company.told();
     assert!(told[0].contains("closed"), "{told:?}");
+}
+
+/// Bitbucket keeps the branch of a pull request that was declined.
+#[test]
+fn the_branch_of_a_proposal_that_a_newer_one_replaced_is_removed() {
+    let at = Bitbucket::new();
+    let company = &at.0;
+    at.start();
+    company.git(&["fetch", "-q", "origin"]);
+    company.git(&["reset", "-q", "--hard", "origin/main"]);
+    company.push(CY, "Add more", &[(SKILL, &skill("Add 0.5 m."))]);
+    company.takes(2);
+    company.mesa(&["library", "change", "tide-check"]);
+    // The branches there after one more proposal, which twg says is number `number`.
+    let propose = |number: u64, text: &str| {
+        let save = format!("--text={}", skill(text));
+        let change = ["library", "change", "tide-check", "--file", "SKILL.md"];
+        company.mesa(&[&change[..], &[&save]].concat());
+        let seen = company.mesa(&["library", "diff", "tide-check"])["id"].clone();
+        let propose = [
+            "library",
+            "propose",
+            "tide-check",
+            "--why=Low water",
+            "--seen",
+        ];
+        at.says("pull-requests-create", json!({"id": number}));
+        company.mesa(&[&propose[..], &[seen.as_str().unwrap()]].concat());
+        let there = company.git(&["ls-remote", "--heads", "origin", "mesa/*"]);
+        let names = there.lines().filter_map(|l| l.split_once("refs/heads/"));
+        names.map(|(_, name)| name.to_owned()).collect::<Vec<_>>()
+    };
+    at.says("pull-requests-decline", json!({}));
+    let made_from = |branch: &str| {
+        let mut old = pull("DECLINED", "", json!([]));
+        old["source"]["branch"] = json!({"name": branch});
+        at.says("pull-requests-get", items(old));
+    };
+    let first = propose(4, "Add 0.6 m.");
+    assert_eq!(first.len(), 1, "{first:?}");
+    made_from(&first[0]);
+    let second = propose(5, "Add 0.7 m.");
+    assert!(second.len() == 1 && second != first, "{second:?}");
+
+    // Somebody pushed to this one, so it is not Mesa's alone.
+    company.git(&["fetch", "-q", "origin", &second[0]]);
+    company.git(&["checkout", "-q", "FETCH_HEAD"]);
+    company.git(&["commit", "-q", "--allow-empty", "-m", "Mine too"]);
+    let to = format!("HEAD:refs/heads/{}", second[0]);
+    company.git(&["push", "-q", "origin", &to]);
+    made_from(&second[0]);
+    let third = propose(6, "Add 0.8 m.");
+    assert!(third.len() == 2 && third.contains(&second[0]), "{third:?}");
+
+    // Nor is one with another name, or one that is still open.
+    company.git(&["push", "-q", "origin", "HEAD:refs/heads/mesa/mine"]);
+    made_from("mesa/mine");
+    let fourth = propose(7, "Add 0.9 m.");
+    assert!(
+        fourth.len() == 4 && fourth.contains(&"mesa/mine".into()),
+        "{fourth:?}"
+    );
+    let newest = fourth
+        .iter()
+        .find(|b| !third.contains(b) && *b != "mesa/mine");
+    made_from(newest.unwrap());
+    std::fs::remove_file(company.fakes().join("pull-requests-decline")).unwrap();
+    assert_eq!(propose(8, "Add 1.1 m.").len(), 5);
+}
+
+#[test]
+fn what_twg_lacks_is_said_once_with_what_to_do() {
+    let at = Bitbucket::new();
+    let start = |look: &[&str]| {
+        let start = [
+            "library",
+            "start",
+            "lantern-cove",
+            "--name=Lantern Cove",
+            "--host=bitbucket",
+        ];
+        at.0.refuses(&[&start[..], look].concat())
+    };
+    // In twg's own words, which name the token when it is the sign-in that is missing.
+    let token = "Error: Bitbucket authentication failed.\n\nYour Bitbucket token is missing or invalid. Run `twg setup bitbucket` to set one up.\n\n  Bitbucket Cloud commands require a separate Bitbucket API token.\n  Run: twg setup bitbucket\n";
+    let out = "Error: Authentication failed.\n\nYou're not signed in. Run `twg login` to authenticate with your Atlassian account.\n";
+    let fails = |call: &str, said: &str| {
+        std::fs::write(at.0.fakes().join(call), format!("!{said}")).unwrap();
+    };
+    fails("repo-create", token);
+    let said = start(&[]);
+    assert!(said.contains("twg has no token for Bitbucket"), "{said}");
+    assert_eq!(said.matches("twg setup bitbucket").count(), 1, "{said}");
+    assert!(!said.contains("--repository"), "{said}");
+    fails("whoami", out);
+    let said = start(&["--look"]);
+    assert!(
+        said.contains("not signed in") && said.contains("Jira or Confluence"),
+        "{said}"
+    );
+    assert_eq!(said.matches("twg login").count(), 1, "{said}");
+    // A repository is looked at before anybody asks who is signed in.
+    fails("repo-get", token);
+    let look = [
+        "library",
+        "look",
+        "https://bitbucket.org/lantern-cove/mesa-library",
+    ];
+    at.0.push(CY, "Add a skill", &[(SKILL, &skill("Add 0.5 m."))]);
+    let said = at.0.refuses(&look);
+    assert!(said.contains("not signed in to Atlassian"), "{said}");
+    // What it says of anything else is its own, and ends with a whole word.
+    let long = "Bitbucket denied this request. ".to_owned()
+        + &"Then run: twg setup bitbucket. ".repeat(20);
+    fails("repo-get", &long);
+    let said = at.0.refuses(&look);
+    let said = said.trim_end_matches('.');
+    assert!(said.contains("denied this request"), "{said}");
+    let last = said.rsplit(' ').next().unwrap();
+    assert!(
+        ["Then", "run:", "twg", "setup", "bitbucket"].contains(&last),
+        "{said}"
+    );
+    std::fs::remove_file(at.0.live.bin.join("twg")).unwrap();
+    let said = start(&["--look"]);
+    assert!(
+        said.contains("not on this Mac") && said.contains("brew install atlassian/twg/twg"),
+        "{said}"
+    );
 }
 
 #[test]

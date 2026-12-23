@@ -160,12 +160,34 @@ fn kept(
         json!({"items": [own.item]}),
     );
     let open = own.sent.filter(|old| desk.at.close(*old).is_err());
+    if let Some(old) = own.sent.filter(|_| open.is_none()) {
+        cleared(desk, &own.name, old);
+    }
     Ok(open.map_or(String::new(), |old| {
         format!(
             "\n! Your older proposal {old} is still open; close it at {}.",
             desk.at.host.name()
         )
     }))
+}
+
+/// The branch Mesa made for the proposal `old` of `name` gone, as Bitbucket keeps the one of a pull request
+/// that was declined. One that is not Mesa's own, or that somebody pushed to, stays.
+fn cleared(desk: &Desk, name: &str, old: u64) {
+    let branch = desk.at.own_branch(old);
+    let sent = branch
+        .as_deref()
+        .and_then(|b| b.strip_prefix(&*branch_of(name, "")));
+    if let (Some(branch), Some(sent)) = (&branch, sent)
+        && sent.len() == 8
+    {
+        desk.repo.unsend_only(&desk.state.url, branch, sent);
+    }
+}
+
+/// The branch of a proposal of `name`, which ends with the start of its one commit's id.
+fn branch_of(name: &str, commit: &str) -> String {
+    format!("mesa/{name}-{}", commit.get(..8).unwrap_or(commit))
 }
 
 /// What the approver reads: one line, and why.
@@ -303,7 +325,7 @@ fn approvers(desk: &Desk, me: &Person, paths: &[String]) -> Result<Vec<String>, 
 
 /// The change on a branch of its own at the host, and asked to be merged: its number and address.
 fn sent(desk: &Desk, name: &str, commit: &str, message: &str) -> Result<(u64, String), Failure> {
-    let branch = format!("mesa/{name}-{}", commit.get(..8).unwrap_or(commit));
+    let branch = branch_of(name, commit);
     let url = &desk.state.url;
     let unsent = |why: String| Failure::internal(format!("nothing was proposed: {why}"));
     let to = format!("refs/heads/{branch}");

@@ -40,7 +40,13 @@ Only whoever runs your device management can change the rules, the sign-in, the 
 
 **Letting people in.** On GitHub you add them in the guide, by name, team or work email. For an email Mesa first says what it means: GitHub sends an invitation to your organization, which can use a paid seat and which only an owner of the organization can send. Nothing is sent before you press. If new people in your organization can open no repository by themselves, Mesa says so instead: invite them on GitHub, then add them by name. A personal GitHub account has no right that only lets people use the skills: everyone you invite can also change them, so Mesa says it and asks before it invites. For the smaller right the library has to belong to an organization. Whoever was invited has to accept at GitHub before they can join. On Bitbucket you add people on its own page, which the guide opens.
 
-**Email addresses in the history.** When GitHub merges a pull request with a squash, it writes the email address each person chose at GitHub into the library's history, for good, where everyone in the library can read it. Each person can keep theirs private at GitHub, in Settings > Emails, with **Keep my email addresses private**.
+**What Bitbucket needs.** Before you start a library there, look at a repository there or move one there, have these on your Mac. So does everyone who proposes a change from Mesa, and a Mac without them does not say who approved a version. Getting the shared skills needs only a sign-in that git has for Bitbucket.
+
+- `twg`, Atlassian's own tool: `brew install atlassian/twg/twg`.
+- An Atlassian account with a Jira or Confluence site, signed in with `twg login`. An account that has Bitbucket alone cannot sign in to `twg`, so a company that uses only Bitbucket cannot have its library there.
+- A Bitbucket token, which `twg` needs beside the sign-in: `twg setup bitbucket`.
+
+**Email addresses in the history.** When GitHub merges a pull request with a squash, it writes the email address each person chose at GitHub into the library's history, for good, where everyone in the library can read it. Each person can keep theirs private at GitHub, in Settings > Emails, with **Keep my email addresses private**. Bitbucket does the same with a merge commit and with a squash: the one it made held the person's email address. A fast forward did not, as it makes no commit of its own.
 
 **Moving from GitHub to Bitbucket, or back.** Mesa copies the main branch with its history to a new private repository, and the old one stays until you delete it. Other branches, pull requests and Git LFS files are not copied. After it:
 
@@ -110,9 +116,11 @@ These were built from the vendors' documents and tested against fakes:
 
 - every device management product, and a file that one delivered to a managed Mac
 - sign-in with Microsoft, Okta and any other provider but Google
-- a library at Bitbucket, and moving one there or back
+- at Bitbucket: two people, so an approval by a colleague, rules for a branch, and what Mesa says when somebody's access ended; and moving a library there or back
 - adding people, teams and emails of an organization to a library from Mesa
 - a server of your own at Cloudflare, set up from `wrangler.company.toml`
 - the activity record to Splunk, Datadog, a bucket or another address
+
+A library at Bitbucket was tried on 2026-12-23 with one account: a private repository with skills became the library, was joined, changed by a merge commit, a squash and a fast forward, and left.
 
 Mesa also does not stop a person who has admin rights on their Mac.

@@ -21,7 +21,7 @@ fn said(ran: &Ran) -> Result<(), String> {
         return Ok(());
     }
     let said = ran.detail().unwrap_or_default();
-    Err(crate::shared::text::untrusted::cut(said, 300))
+    Err(crate::shared::text::untrusted::cut_at_word(said, 300))
 }
 
 /// Whether the host answered as if the repository were not there, which it also does to an account that
@@ -149,6 +149,22 @@ impl Repo {
         // The commits stay, for as long as someone looks at them.
         let _ = self.text(&["update-ref", "-d", &here]);
         ran.ok.then(|| id.map(|id| id.trim().to_owned()))?
+    }
+
+    /// The branch `name` gone at `url`, when all that was ever sent to it is the one commit whose id
+    /// starts with `sent`. Git asks the host for that in the same step.
+    pub fn unsend_only(&self, url: &str, name: &str, sent: &str) {
+        let name = format!("refs/heads/{name}");
+        let there = self.reach(&["ls-remote", "--refs", url, &name]);
+        let there = there.filter(|ran| ran.ok).map(|ran| ran.stdout);
+        let there = there.unwrap_or_default();
+        let mut refs = there.lines().filter_map(|line| line.split_once('\t'));
+        let Some((id, _)) = refs.find(|(id, at)| *at == name && id.starts_with(sent)) else {
+            return;
+        };
+        let lease = format!("--force-with-lease={name}:{id}");
+        let gone = format!(":{name}");
+        let _ = self.reach(&["push", "-q", "--no-verify", &lease, url, &gone]);
     }
 
     /// The branch `name` gone at `url`.
