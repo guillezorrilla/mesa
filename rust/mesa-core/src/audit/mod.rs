@@ -6,7 +6,7 @@
 pub mod command;
 pub mod event;
 pub(crate) mod line;
-pub mod records;
+pub(crate) mod records;
 pub mod sending;
 mod verify;
 pub mod who;

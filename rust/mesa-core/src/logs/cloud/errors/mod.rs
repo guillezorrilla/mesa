@@ -10,11 +10,11 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
+use crate::logs::cloud::errors::groups::{grouped, labelled, with_reported};
+use crate::logs::cloud::errors::incidents::{Linked, group_stats, incidents_of};
 use crate::logs::cloud::gcloud::Error;
 use crate::logs::cloud::query::Query;
 use crate::logs::cloud::{self, query as q};
-use crate::logs::errors::groups::{grouped, labelled, with_reported};
-use crate::logs::errors::incidents::{Linked, group_stats, incidents_of};
 
 pub const API: &str = "https://clouderrorreporting.googleapis.com/v1beta1/projects";
 
@@ -314,7 +314,7 @@ fn project_errors(
     for mut group in listed {
         let own = match by_key(group["id"].as_str().unwrap_or_default()) {
             Some(own) => own,
-            None => match by_key(&crate::logs::errors::groups::group_key(&group)) {
+            None => match by_key(&crate::logs::cloud::errors::groups::group_key(&group)) {
                 Some(own) => own,
                 None => group
                     .get("samples")

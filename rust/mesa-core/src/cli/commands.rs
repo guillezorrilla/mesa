@@ -483,11 +483,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs request" => crate::logs::local::read::answer(call),
         // Cloud Logs reads logs.gcp first.
         "logs gcp" => crate::logs::cloud::gcp::answer(call),
-        "logs volume" => crate::logs::counts::volume::answer(call),
-        "logs deploys" => crate::logs::deploys::answer(call),
-        "logs counts" => crate::logs::counts::metrics::answer(call),
-        "logs errors samples" => crate::logs::errors::samples(call),
-        "logs errors" => crate::logs::errors::errors(call),
+        "logs volume" => crate::logs::cloud::counts::volume::answer(call),
+        "logs deploys" => crate::logs::cloud::deploys::answer(call),
+        "logs counts" => crate::logs::cloud::counts::metrics::answer(call),
+        "logs errors samples" => crate::logs::cloud::errors::samples(call),
+        "logs errors" => crate::logs::cloud::errors::errors(call),
         "logs query" => crate::logs::cloud::gcp::query(call),
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::projects::files::answer(call),
@@ -549,7 +549,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "worktrees rerun" => crate::worktrees::rerun::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
-            crate::logs::cloud::answer(call)
+            crate::logs::cloud::setup::answer(call)
         }
         "sidebar tabs" => crate::profile::sidebar::answer(call),
         "open" | "worker" => crate::sessions::start::open_command::answer(call),
@@ -644,9 +644,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault save decision" => crate::vault::save::answer(call),
         "vault save summary" => crate::vault::summary::answer(call),
         "logs star" => crate::logs::cloud::star::answer(call),
-        "logs asks" | "logs asking" => crate::logs::asks::answer(call),
-        "logs ask" => crate::logs::ask::ask(call),
-        "logs session" => crate::logs::session::answer(call),
+        "logs asks" | "logs asking" => crate::logs::cloud::ask::kept::answer(call),
+        "logs ask" => crate::logs::cloud::ask::ask(call),
+        "logs session" => crate::logs::cloud::session::answer(call),
         "logs views export" | "logs views import" | "logs views import-metrics" => {
             crate::logs::cloud::views::answer(call)
         }

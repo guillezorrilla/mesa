@@ -12,4 +12,4 @@ pub mod reading;
 pub mod save;
 pub mod scope;
 pub mod summary;
-pub mod tidy;
+pub(crate) mod tidy;

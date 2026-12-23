@@ -117,7 +117,7 @@ pub fn query(call: &Call) -> Option<ExitCode> {
     };
     query.env = Some(env.unwrap_or_else(|| q::ALL_ENVS.into()));
     query.limit = Some(200);
-    crate::logs::ask::from_words(call, config, &gcp, &query)
+    crate::logs::cloud::ask::from_words(call, config, &gcp, &query)
 }
 
 /// `gcpServices`: the services `--env` logged in the last hour in every project, with their kind.

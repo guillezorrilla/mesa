@@ -14,7 +14,7 @@ import type { SessionPreset } from '@/features/sessions/start/useStartSession';
 import type { SettingsCategory } from '@/features/settings/categories';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import mesaLogo from '../../src-tauri/icons/128x128.png';
-import type { Overlay } from './navigation';
+import type { Overlay } from './navigation/navigation';
 
 /** The window's title bar, a drag region: the name, search, new session, the menus, and the profile. */
 export function TitleBar(props: {

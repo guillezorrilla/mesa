@@ -7,10 +7,10 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
+use crate::logs::cloud::counts::monitoring_filter::{Mapped, monitoring_filter};
 use crate::logs::cloud::gcloud::Error;
 use crate::logs::cloud::query as q;
 use crate::logs::cloud::query::{Query, SERVICE_LABELS, severity_rank};
-use crate::logs::counts::monitoring_filter::{Mapped, monitoring_filter};
 
 const METRIC: &str = "logging.googleapis.com/log_entry_count";
 /// Bar widths for the series, in seconds: the first giving at most 60 bars over the range.

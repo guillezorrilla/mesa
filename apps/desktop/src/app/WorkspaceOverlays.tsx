@@ -7,7 +7,7 @@ import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import { UsageDialog } from '@/features/usage/UsageDialog';
 import type { CommandState } from '@/lib/calls/useCommand';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
-import type { Overlay } from './navigation';
+import type { Overlay } from './navigation/navigation';
 
 /**
  * The dialogs that open over the current view: Keyboard shortcuts, Settings, Usage, Feedback, and

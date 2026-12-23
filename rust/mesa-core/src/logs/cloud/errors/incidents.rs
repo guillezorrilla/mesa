@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
+use crate::logs::cloud::errors::groups::split_message;
 use crate::logs::cloud::query as q;
-use crate::logs::errors::groups::split_message;
 use crate::shared::formats::schema::is_js_space;
 
 const LINK_THRESHOLD: f64 = 0.4;

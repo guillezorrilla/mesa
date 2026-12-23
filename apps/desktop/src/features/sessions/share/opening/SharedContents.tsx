@@ -7,8 +7,8 @@ import { useToast, warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useCall } from '@/lib/calls/useCommand';
-import { ProjectField } from '../fields/ProjectField';
-import { ShareFact } from '../share/ShareFact';
+import { ProjectField } from '../../fields/ProjectField';
+import { ShareFact } from '../ShareFact';
 import { SharedFiles } from './SharedFiles';
 import { SharedWithoutProject, type WithoutProject } from './SharedWithoutProject';
 

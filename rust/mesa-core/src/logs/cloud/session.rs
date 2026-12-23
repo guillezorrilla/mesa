@@ -43,10 +43,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let masks = crate::shared::formats::js_json::truthy(&config["logs"]["mask"]);
     let goal = match (conversation, group) {
         (Some(id), _) => {
-            let asks = crate::logs::asks::read_asks(Path::new(&crate::profile::context::path_of(
-                call,
-                "cloudAsks",
-            )));
+            let asks = crate::logs::cloud::ask::kept::read_asks(Path::new(
+                &crate::profile::context::path_of(call, "cloudAsks"),
+            ));
             let Some(ask) = asks.into_iter().find(|a| a["id"] == id) else {
                 return Some(fail(
                     json,
@@ -336,7 +335,7 @@ fn error_fix_goal(group: &Value, masks: bool) -> String {
         "Its message:".into(),
         data_fence("log", &masked(s("message"), masks)),
         "One occurrence, its stack folded to its exceptions, causes and own frames:".into(),
-        data_fence("log", &masked(&crate::logs::errors::groups::folded_message(sample, 2000), masks)),
+        data_fence("log", &masked(&crate::logs::cloud::errors::groups::folded_message(sample, 2000), masks)),
         String::new(),
         VERIFY.into(),
         format!("Read more with: mesa logs {query}"),

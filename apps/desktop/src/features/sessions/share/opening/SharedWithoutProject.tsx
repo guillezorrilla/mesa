@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { ProjectField } from '../fields/ProjectField';
+import { ProjectField } from '../../fields/ProjectField';
 
 /** Get the shared project, go on in General, or go on in a project of the person's own. */
 export type WithoutProject = 'get' | 'none' | 'other';

@@ -12,7 +12,7 @@ pub(in crate::sessions::share) fn read(call: &Call) -> Result<ExitCode, ExitCode
     let bundle = super::open::opened(call).map_err(|failure| failure.answer(call.json))?;
     if call.values.given("summary") {
         let mut said = received::summary(&bundle);
-        let here = super::reader::summary(call, &bundle);
+        let here = super::continues::summary(call, &bundle);
         let here = here.map_err(|failure| failure.answer(call.json))?;
         for (key, value) in here.as_object().into_iter().flatten() {
             said[key] = value.clone();

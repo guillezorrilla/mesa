@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
+use super::continues::{Theirs, theirs};
 use super::files::{FILES, SHOWN, TOLD, folder};
 use super::open::{fetched, given_link};
-use super::reader::{Theirs, theirs};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::record::store::{GENERAL_PROJECT, project_label};
@@ -219,7 +219,8 @@ impl Shared {
 
     /// `message`, why its diff was refused, with the files that are different here and the way on.
     pub(crate) fn unfit(&self, call: &Call, message: &str, left: &str) -> Failure {
-        let misfits = super::reader::misfits(call, &self.project, &self.patch).unwrap_or_default();
+        let misfits =
+            super::continues::misfits(call, &self.project, &self.patch).unwrap_or_default();
         let named = match misfits.is_empty() {
             true => String::new(),
             false => format!(". Different here: {}", misfits.join(", ")),

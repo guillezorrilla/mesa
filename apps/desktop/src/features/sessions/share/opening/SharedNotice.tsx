@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { CommandError } from '@/lib/calls/useCommand';
-import { reasonOf } from '../share/shareWords';
+import { reasonOf } from '../shareWords';
 
 /** Why a share link opened nothing, in words, and the one thing to do about it. */
 export function SharedNotice(props: {

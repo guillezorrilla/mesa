@@ -5,7 +5,7 @@ import { Stat } from '@/components/figures/Stat';
 import { CappedList } from '@/components/lists/CappedList';
 import { CutStartText } from '@/components/text/CutStartText';
 import { cn } from '@/lib/utils';
-import { ShareFact } from '../share/ShareFact';
+import { ShareFact } from '../ShareFact';
 
 /** The files a share changed, another person's words; those of `misfits` are different here. */
 export function SharedFiles(props: { files: SharedSummary['files']; misfits: string[] }) {

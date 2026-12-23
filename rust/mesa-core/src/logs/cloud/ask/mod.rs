@@ -2,6 +2,8 @@
 //! ask-history.ts `keepTurn`, ask-stream.ts `claimStream`): a question about Cloud Logs entries, or a
 //! sentence to turn into a query, answered by a headless `cloud-logs` run in General (sessions/run/skill.rs).
 
+pub mod kept;
+
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -11,9 +13,9 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, fail_held, say_data, usage_error};
 use crate::git::recipes::data_fence;
 use crate::logs::cloud::agent::{mask_entry, mask_text};
+use crate::logs::cloud::errors::groups::folded_message;
 use crate::logs::cloud::query as q;
 use crate::logs::cloud::query::Query;
-use crate::logs::errors::groups::folded_message;
 use crate::shared::formats::js_json::{held_lossy, held_text, text_of};
 use crate::shared::formats::schema::js_trim;
 use crate::vault::map::clip;
@@ -192,7 +194,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     let runs = crate::profile::context::path_of(call, "runs");
     let stream = call.values.value("stream");
     if let Some(token) = stream {
-        if let Err(refused) = crate::logs::asks::token_refusal(call, token) {
+        if let Err(refused) = crate::logs::cloud::ask::kept::token_refusal(call, token) {
             return Some(refused);
         }
         if Path::new(&format!("{runs}/{token}.ask")).exists() {
@@ -207,7 +209,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     }
     let asks_file = crate::profile::context::path_of(call, "cloudAsks");
     let conversation = call.values.value("conversation");
-    let earlier: Vec<Value> = crate::logs::asks::read_asks(Path::new(&asks_file))
+    let earlier: Vec<Value> = crate::logs::cloud::ask::kept::read_asks(Path::new(&asks_file))
         .into_iter()
         .find(|a| conversation.is_some() && a["id"].as_str() == conversation)
         .and_then(|a| a["turns"].as_array().cloned())
@@ -479,7 +481,7 @@ fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
             .ok()?;
     }
     crate::shared::state::locked(file, || {
-        let kept = crate::logs::asks::read_asks(file);
+        let kept = crate::logs::cloud::ask::kept::read_asks(file);
         let mut turns: Vec<Value> = kept
             .iter()
             .find(|a| a["id"] == id)
@@ -490,7 +492,7 @@ fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
         next.extend(kept.into_iter().filter(|a| a["id"] != id));
         next.truncate(KEPT);
         let valid = crate::shared::formats::schema::parse(
-            &crate::logs::asks::asks_schema(),
+            &crate::logs::cloud::ask::kept::asks_schema(),
             Some(&Value::Array(next)),
         )??;
         let text = format!(
@@ -517,11 +519,14 @@ fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
 /// that fails is a note, never the Ask's error.
 fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Value> {
     let failed = |e: crate::logs::cloud::gcloud::Error| json!({"failed": e.1});
-    let errors = match crate::logs::errors::cloud_errors(gcp, query, crate::shared::state::now_ms())
-    {
+    let errors = match crate::logs::cloud::errors::cloud_errors(
+        gcp,
+        query,
+        crate::shared::state::now_ms(),
+    ) {
         Ok(found) => {
             let found = if mask {
-                crate::logs::errors::mask_errors(found)
+                crate::logs::cloud::errors::mask_errors(found)
             } else {
                 found
             };
@@ -529,7 +534,7 @@ fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Val
         }
         Err(e) => failed(e),
     };
-    let volume = crate::logs::counts::volume::volume(gcp, query).unwrap_or_else(failed);
+    let volume = crate::logs::cloud::counts::volume::volume(gcp, query).unwrap_or_else(failed);
     let deploy_query = Query {
         env: query.env.clone(),
         projects: query.projects.clone(),
@@ -538,8 +543,8 @@ fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Val
         ..Query::default()
     };
     let file = crate::profile::context::path_of(call, "cloudDeploys");
-    let deploys = crate::logs::deploys::cached(Path::new(&file), &deploy_query, || {
-        crate::logs::deploys::read(gcp, &deploy_query)
+    let deploys = crate::logs::cloud::deploys::cached(Path::new(&file), &deploy_query, || {
+        crate::logs::cloud::deploys::read(gcp, &deploy_query)
     })
     .unwrap_or_else(failed);
     let since = query.since.clone().unwrap_or_else(|| "1h".into());

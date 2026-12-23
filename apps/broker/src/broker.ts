@@ -17,10 +17,11 @@ export type Upstream = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
  * The broker (ADR-0014): picks which part answers a request, and never logs a
- * request or response body. A vendor's sign-in is oauth/oauth.ts. It also serves the terms, sends to the site's privacy policy, opens
- * an issue from a person's feedback (ADR-0025), `limit` deciding whether a caller may send more,
- * counts anonymous installs (ADR-0026), routes each Pairing's requests to its Durable Object, and
- * keeps sealed shares (ADR-0041). One whose own limits do not read does nothing but say so.
+ * request or response body. A vendor's sign-in is oauth/oauth.ts. It also serves the terms, sends
+ * to the site's privacy policy, opens an issue from a person's feedback (ADR-0025), `limit`
+ * deciding whether a caller may send more, counts anonymous installs (ADR-0026), routes each
+ * Pairing's requests to its Durable Object, and keeps sealed shares (ADR-0041). One whose own
+ * limits do not read does nothing but say so.
  */
 export async function handle(
   request: Request,
