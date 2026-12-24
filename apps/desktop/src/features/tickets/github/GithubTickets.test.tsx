@@ -132,7 +132,7 @@ test('a GitHub view picks a repo, narrows by label and milestone with a live cou
   );
   const dialog = () => byTestId('follow-view-dialog')[0]?.textContent ?? '';
   expect(dialog()).toContain(
-    'New GitHub viewSaved for Tasks, and for any project that follows it.',
+    'New GitHub viewSaved for Tasks. Manage views says which projects follow it',
   );
   expect(byTestId('repo-button')[0]?.textContent).toBe(REPO);
   // The filters start empty: Any label, Any milestone, each picked from a searchable list.

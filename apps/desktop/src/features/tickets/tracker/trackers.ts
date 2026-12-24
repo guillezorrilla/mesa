@@ -45,7 +45,7 @@ type Tracker<K extends ProviderId> = {
   /** Its tickets have an in-progress status a start can move them to (not GitHub's open or closed). */
   progress: boolean;
   /** More under the ticket settings' tracker row. */
-  Settings?: ComponentType<{ project: string }>;
+  Settings?: ComponentType;
   Follow: ComponentType<FollowDialogProps>;
   Fields: ComponentType<TicketFieldsProps<K>>;
 };

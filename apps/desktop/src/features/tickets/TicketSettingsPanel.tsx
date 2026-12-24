@@ -105,7 +105,7 @@ export function TicketSettingsPanel(props: {
           {tracker ? 'Change' : 'Choose'}
         </Button>
       </div>
-      {tracker?.Settings && <tracker.Settings project={props.project} />}
+      {tracker?.Settings && <tracker.Settings />}
     </div>
   );
 }

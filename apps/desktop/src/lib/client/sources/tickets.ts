@@ -200,11 +200,8 @@ export const ticketsCommands = {
     { project: string; tracker?: ProviderId },
     { project: string; tracker: ProviderId | null }
   >(({ project, tracker }) => ['tickets', 'tracker', '--', project, ...(tracker ? [tracker] : [])]),
-  /** The GitHub repos a view can follow, `project`'s remote first, and where to give access to more. */
-  'tickets.repos': commandWith<
-    { project?: string | undefined },
-    { repos: (GithubRepo & { origin: boolean })[]; install: string }
-  >(({ project }) => ['tickets', 'repos', ...(project ? ['--project', project] : [])]),
+  /** The GitHub repos a view can follow, and where to give access to more. */
+  'tickets.repos': command<{ repos: GithubRepo[]; install: string }>('tickets', 'repos'),
   /** A GitHub repo's labels and open milestones. */
   'tickets.repo': commandWith<
     { repo: string },

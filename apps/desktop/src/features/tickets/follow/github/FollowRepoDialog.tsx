@@ -8,9 +8,9 @@ import { RepoFilters } from './RepoFilters';
 import { RepoPicker } from './RepoPicker';
 
 /**
- * GitHub's Follow dialog, "Follow a repo": the repo (the first, or one just
- * given access to), then optional label and milestone filters, with Only issues assigned to me,
- * Hide closed issues, and the live count. The followed repo is a view named after the repo.
+ * GitHub's Follow dialog: the repo (the first, or one just given access to), then optional label
+ * and milestone filters, with Only issues assigned to me, Hide closed issues, and the live count.
+ * The view is named after the repo.
  */
 export function FollowRepoDialog(props: FollowDialogProps) {
   const access = useRepoAccess();

@@ -2,7 +2,7 @@ import type { PhoneTicket } from '@mesa/core/phone';
 import { ALL } from '../../lib/keptChoice';
 
 /**
- * The view chips over a project's tickets, as the Mac app's view switcher: All first, then each
+ * The view chips over a project's tickets: All first, then each
  * followed view with how many tickets it lists; none with fewer than two views, or from a Mac
  * that does not say which views list a ticket.
  */

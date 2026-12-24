@@ -138,7 +138,7 @@ test('a Linear view picks a team, then its cycle, a project or a saved view, wit
   );
   const dialog = () => byTestId('follow-view-dialog')[0]?.textContent ?? '';
   expect(dialog()).toContain(
-    'New Linear viewSaved for Tasks, and for any project that follows it.',
+    'New Linear viewSaved for Tasks. Manage views says which projects follow it',
   );
   // 1 Team: the first is picked; 2 What to follow: its current cycle, with dates.
   expect(byTestId('linear-teams')[0]?.textContent).toBe('HARHarbourPIERPier');

@@ -7,8 +7,8 @@ import { freeName } from './freeName';
 /**
  * What every tracker's Follow dialog does with the view its picker builds (`query`, undefined
  * until complete): Only mine (off at first, so every ticket shows) and Hide done (on at first) on
- * top of it, its name (`typed`, else `base` made free among the profile's views), and Follow,
- * which adds the view, then `onFollowed` with its name. `toggles` are the frame's toggle props.
+ * top of it, its name (`typed`, else `base` made free among the profile's views), and Save view,
+ * which adds it, then `onFollowed` with its name. `toggles` are the frame's toggle props.
  */
 export function useFollowView(
   onFollowed: (view: string) => void,

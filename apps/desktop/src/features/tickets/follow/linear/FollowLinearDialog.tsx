@@ -8,7 +8,7 @@ import { LinearTargets, type LinearWhat, type Picked } from './LinearTargets';
 import { TeamChips } from './TeamChips';
 
 /**
- * Linear's Follow dialog, "Follow Linear issues": the team (its first until another is picked),
+ * Linear's Follow dialog: the team (its first until another is picked),
  * then what to follow in it, its current or next cycle, a project or a saved view, with Only
  * issues assigned to me, Hide completed and canceled, and the live count. A cycle view is named
  * after the team, the others after what they follow.

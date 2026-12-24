@@ -110,6 +110,8 @@ test("a ClickUp task's panel shows its assignees, priority, tags, due date, List
   );
   const panel = byTestId('task-panel')[0];
   expect(words(calls)).toContain('tickets show -- clickup:DOCK-116');
+  // The status icon wears ClickUp's own color.
+  expect(byTestId('ticket-status')[0]?.querySelector('svg')?.style.color).toBe('#87909e');
   // The tracker icon sits by the id; the parent line above the title.
   expect(panel?.querySelector('svg + .font-mono')?.textContent).toBe('DOCK-116');
   expect(panel?.textContent).toContain(
@@ -168,7 +170,7 @@ test('a ClickUp view picks a List from the tree, or a whole Folder, with a live 
   );
   const dialog = () => byTestId('follow-view-dialog')[0]?.textContent ?? '';
   expect(dialog()).toContain(
-    'New ClickUp viewSaved for Tasks, and for any project that follows it.',
+    'New ClickUp viewSaved for Tasks. Manage views says which projects follow it',
   );
   expect(dialog()).toContain('Only tasks assigned to me');
   expect(dialog()).toContain('Hide closed tasks');

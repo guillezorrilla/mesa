@@ -14,7 +14,7 @@ const MODES = [
 ] as const;
 
 /**
- * ClickUp's Follow dialog, "Follow ClickUp tasks": a Location (a List, or every List in a Folder
+ * ClickUp's Follow dialog: a Location (a List, or every List in a Folder
  * or Space, from the Space > Folder > List tree) or a saved view, with Only tasks assigned to me,
  * Hide closed tasks, and the live count, subtasks included. The view is named after what it follows.
  */

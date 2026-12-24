@@ -14,7 +14,7 @@ export type AccessStatus =
  * back to the window, the list reads again and says which repos are new (or that none are).
  */
 export function useRepoAccess() {
-  const repos = useCommand('tickets.repos', {});
+  const repos = useCommand('tickets.repos');
   const [status, setStatus] = useState<AccessStatus>({ step: 'idle' });
   const before = useRef<string[]>([]);
   const checking = useRef(false);

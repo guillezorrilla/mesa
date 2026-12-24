@@ -1,6 +1,6 @@
 # GitHub
 
-Mesa connects to GitHub as a GitHub App, Mesa for Tickets (`mesa-for-tickets`), through its broker (ADR-0014). `mesa sources connect github`, or Connect in Settings > Connections (or in Tasks), opens GitHub's sign-in in the default browser; the token goes in the macOS Keychain. GitHub Issues is a tracker (CONTEXT.md, Tracker): a project's Tickets tab lists, shows, assigns and starts sessions from the issues of the repos it follows. Mesa's three writes to GitHub are adding the signed-in person as an assignee (Assign to me), closing or reopening an issue (`mesa tickets move`), and commenting on one (`mesa tickets comment`), each with a receipt.
+Mesa connects to GitHub as a GitHub App, Mesa for Tickets (`mesa-for-tickets`), through its broker (ADR-0014). `mesa sources connect github`, or Connect in Settings > Connections (or in Tasks), opens GitHub's sign-in in the default browser; the token goes in the macOS Keychain. GitHub Issues is a tracker (CONTEXT.md, Tracker): Tasks lists, shows, assigns and starts sessions from the issues of the repos it follows. Mesa's three writes to GitHub are adding the signed-in person as an assignee (Assign to me), closing or reopening an issue (`mesa tickets move`), and commenting on one (`mesa tickets comment`), each with a receipt.
 
 ## Permissions
 
@@ -29,7 +29,7 @@ A ticket's key is `owner/repo#123`, its id `github:owner/repo#123`; the list and
 
 ## What an import reads
 
-`mesa import <link>` (CONTEXT.md, Import), with GitHub connected, takes an issue, as `https://github.com/<owner>/<repo>/issues/<number>` or its key `owner/repo#123`. Snapshots go to `raw/github/<owner>/<repo>/<number>/`, titled `owner/repo#123: <title>`, with the state, assignees, labels, milestone, author, created and updated times, the body, and every comment. Its revision is `updated_at`, which a new comment moves too. Without GitHub connected, a github.com link imports as a public web page, as before; any other github.com page always does. Start session from a GitHub issue in Tasks imports it this way, and the session's record keeps `from: {source: github, id: owner/repo/123}`, which its Live dot matches.
+`mesa import <link>` (CONTEXT.md, Import), with GitHub connected, takes an issue, as `https://github.com/<owner>/<repo>/issues/<number>` or its key `owner/repo#123`. Snapshots go to `raw/github/<owner>/<repo>/<number>/`, titled `owner/repo#123: <title>`, with the state, assignees, labels, milestone, author, created and updated times, the body, and every comment. Its revision is `updated_at`, which a new comment moves too. Without GitHub connected, a github.com link imports as a public web page, as before; any other github.com page always does. Start session from a GitHub issue in Tasks imports it this way, and the session's record keeps `from: {source: github, id: owner/repo/123}`, which its session chip matches.
 
 ## What a browse reads
 
@@ -37,7 +37,7 @@ A ticket's key is `owner/repo#123`, its id `github:owner/repo#123`; the list and
 
 ## Rate limits
 
-A user token of a GitHub App gets 5,000 REST requests an hour. The tab reads one request per followed repo, the panel two (the issue and its comments), and the Follow dialog's live count one per change.
+A user token of a GitHub App gets 5,000 REST requests an hour. Reading a project's views takes one request per followed repo, the panel two (the issue and its comments), and the Follow dialog's live count one per change.
 
 ## Callback route
 

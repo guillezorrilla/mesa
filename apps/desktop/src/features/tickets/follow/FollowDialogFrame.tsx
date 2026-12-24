@@ -37,7 +37,7 @@ export function FollowDialogFrame(
           New {TRACKERS[props.tracker].short} view
         </span>
       }
-      description="Saved for Tasks, and for any project that follows it."
+      description="Saved for Tasks. Manage views says which projects follow it, for their automations and bots."
       submit={{
         label: 'Save view',
         testId: 'confirm-follow-view',

@@ -6,7 +6,7 @@ import { TicketSettingsDialog } from './TicketSettingsDialog';
 const REPO = 'harbor-co/harbor-api';
 
 /** What lantern-cove, tracking `tracker`, follows and starts with. */
-const listOf = (tracker: string, views: object[]) =>
+const listOf = (tracker: string | null, views: object[]) =>
   envelope({
     project: 'lantern-cove',
     tracker,
@@ -81,4 +81,28 @@ test('Ticket settings change where a project tracks work, and say the old views 
   expect(byTestId('ticket-settings')[0]?.textContent).toContain(
     'Tracks work in GitHub Issues1 followed repoChange',
   );
+});
+
+test('a project with no tracker yet chooses one there', async () => {
+  let tracker: string | null = null;
+  const { bridge } = fakeBridge({
+    tickets: () => listOf(tracker, []),
+    prompts: () => envelope([]),
+    'tickets views': () => envelope([]),
+    'tickets tracker': (args) => {
+      tracker = String(args.at(-1));
+      return envelope({ project: 'lantern-cove', tracker });
+    },
+  });
+  const byTestId = await renderWithMesa(
+    <TicketSettingsDialog projects={PROJECTS.slice(0, 1)} onClose={() => {}} />,
+    bridge,
+  );
+  const settings = () => byTestId('ticket-settings')[0]?.textContent;
+  expect(settings()).toContain('No tracker yet');
+  await click(button('Choose'));
+  // Nothing is left behind, so nothing says what stays.
+  expect(byTestId('switch-note')).toHaveLength(0);
+  await click(button('Use Jira'));
+  expect(settings()).toContain('Tracks work in Jira0 followed views');
 });
