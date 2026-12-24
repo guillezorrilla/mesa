@@ -164,7 +164,7 @@ pub(super) fn read(text: &str) -> (Vec<Piece<'_>>, bool) {
         let piece = match reader.peek() {
             None => return (pieces, true),
             Some('#' | ';') => {
-                reader.skip(|c| c != '\n');
+                while !matches!(reader.next(), None | Some('\n')) {}
                 continue;
             }
             Some('[') => {
@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn it_reads_settings_as_git_does() {
         let text = concat!(
-            "# a comment \\\n[Http]\tExtraHeader\t= one\n[a \"b\\\"]c\"]k=v\r\n",
+            "# a comment \\\n; one of Windows\r\n[Http]\tExtraHeader\t= one\n[a \"b\\\"]c\"]k=v\r\n",
             "bare\n x = 1 # not \\\n y = \"a # b\" c  \n z = a\\\nb\n w = C:\\\\\n v = 2",
         );
         let want = [

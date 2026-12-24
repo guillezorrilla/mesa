@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use super::git_config::{Settings, config, doubtful_address, signed_out};
+use super::git_config::{Settings, config, signed_out, stays};
 use super::taken::{Root, Taken, item};
 use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns;
@@ -43,13 +43,16 @@ fn unneeded(name: &str) -> bool {
     [".lock", ".sample"].iter().any(|end| name.ends_with(end)) || name == "FETCH_HEAD"
 }
 
-/// Where in its git folder the file `rel` of `root` is: that of a submodule, whose name may be any, is in
-/// `modules/`.
+/// Where in its git folder `rel` of `root` is: that of a submodule, whose name may be any, is in `modules/`. A
+/// branch may be called as a part of a git folder too.
 fn inside<'a>(root: &Root, rel: &'a str) -> &'a str {
-    let ends = rel.match_indices('/').map(|(at, _)| at);
-    let mut own =
-        ends.filter(|at| rel.starts_with("modules/") && is_git(&root.path.join(&rel[..*at])));
-    own.next_back().map_or(rel, |at| &rel[at + 1..])
+    let mut own = rel;
+    for (at, _) in rel.match_indices('/') {
+        if own.starts_with("modules/") && is_git(&root.path.join(&rel[..at])) {
+            own = &rel[at + 1..];
+        }
+    }
+    own
 }
 
 /// Whether `folder` is one that git keeps a repository in.
@@ -141,13 +144,11 @@ pub(in crate::profile::moves::machine) fn kept(
                 continue;
             };
             if kind.is_dir() {
-                match rel.as_str() {
-                    "worktrees" | "fsmonitor--daemon" => {}
-                    "objects" | "lfs/objects" => objects.push(format!("{rel}/")),
-                    _ if name == "objects" && is_git(&root.path.join(&folder)) => {
-                        objects.push(format!("{rel}/"));
-                    }
-                    _ => folders.push(format!("{rel}/")),
+                let rel = format!("{rel}/");
+                match inside(root, &rel) {
+                    _ if ["worktrees/", "fsmonitor--daemon/"].contains(&rel.as_str()) => {}
+                    "objects/" | "lfs/objects/" => objects.push(rel),
+                    _ => folders.push(rel),
                 }
             } else if kind.is_symlink() {
                 taken.link(root, &rel)?;
@@ -229,11 +230,11 @@ fn written_as(bytes: &[u8], next: String) -> Vec<u8> {
     out
 }
 
-/// A log of git's without the sign-ins in its addresses. A line whose address is not plain loses its words; a
+/// A log of git's without the sign-ins in its addresses. A line that may still hold one loses its words; a
 /// commit's are in the history as well.
 fn log(text: &str) -> String {
     let line = |line: &str| match line.split_once('\t') {
-        Some((entry, words)) if !words.starts_with("commit") && doubtful_address(words) => {
+        Some((entry, words)) if !words.starts_with("commit") && stays(words).is_some() => {
             format!("{entry}\t\n")
         }
         _ => line.to_owned(),

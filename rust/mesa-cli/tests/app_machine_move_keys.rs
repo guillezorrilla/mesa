@@ -140,7 +140,7 @@ fn a_sign_in_does_not_cross_however_its_line_is_written() {
     assert_eq!(git(&there, &["config", "--get", "tide.pool"]), "1\n");
     // What may be a sign-in is named, without what is in it.
     let stays = data["stays"].to_string();
-    for named in ["remote.slash.url", "remote.query.url", "tide.apikey"] {
+    for named in ["remote.slash.url", "remote.query.url", "and 1 more"] {
         assert!(stays.contains(named), "{named}: {stays}");
     }
     assert!(!data.to_string().contains("invented"), "{data}");
@@ -166,9 +166,42 @@ fn the_settings_of_a_repository_inside_are_cleaned_whatever_it_is_called() {
     std::fs::create_dir_all(lfs.join("objects")).unwrap();
     std::fs::write(lfs.join("logs/a.log"), "header = invented-3\n").unwrap();
     std::fs::write(lfs.join("objects/a"), "large\n").unwrap();
+    // A remote's branch may be called `objects/reef`.
+    let git = odd(&two.mac).join(".git");
+    let line = "0 1 Otter <otter@tide.example> 1 +0000\tpull https://";
+    for (path, text) in [
+        ("modules/info/lfs/objects/b", "large\n".to_owned()),
+        (
+            "modules/info/refs/remotes/origin/HEAD",
+            "ref: refs/remotes/origin/main\n".to_owned(),
+        ),
+        (
+            "modules/info/refs/remotes/origin/objects/reef",
+            format!("{}\n", "1".repeat(40)),
+        ),
+        ("logs/refs/remotes/origin/HEAD", String::new()),
+        (
+            "logs/refs/remotes/origin/objects/reef",
+            format!("{line}otter:invented-4@code.example/x: a\n"),
+        ),
+        (
+            "logs/refs/remotes/origin/pool",
+            format!("{line}code.example/x?private_token=invented-5: a\n"),
+        ),
+    ] {
+        std::fs::create_dir_all(git.join(path).parent().unwrap()).unwrap();
+        std::fs::write(git.join(path), text).unwrap();
+    }
     go(&two, &[]);
     let there = common::machine_moves::odd(&two.there).join(".git");
     assert!(there.join("modules/objects/config").exists());
+    assert!(there.join("modules/info/lfs/objects/b").exists());
+    assert!(
+        there
+            .join("modules/info/refs/remotes/origin/objects/reef")
+            .exists()
+    );
+    assert!(there.join("logs/refs/remotes/origin/objects/reef").exists());
     assert!(there.join("lfs/objects/a").exists());
     for (path, text) in common::moves::tree(&two.there, "code") {
         assert!(!text.contains("invented"), "{path}: {text}");

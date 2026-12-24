@@ -43,8 +43,10 @@ fn host(url: &str) -> Option<&str> {
 /// Whether `text` may still hold a sign-in after `signed_out`: an address that is not as plain as it should be,
 /// or the words that a password follows.
 fn doubtful(text: &str) -> bool {
-    const WORDS: [&str; 6] = [
+    const WORDS: [&str; 8] = [
         "token=",
+        "token:",
+        "pass:",
         "password=",
         "passwd=",
         "secret=",
@@ -63,7 +65,7 @@ fn doubtful(text: &str) -> bool {
 }
 
 /// `doubtful`, for the addresses in `text` alone.
-pub(super) fn doubtful_address(text: &str) -> bool {
+fn doubtful_address(text: &str) -> bool {
     text.match_indices("://").any(|(at, _)| {
         let (before, after) = (&text[..at], &text[at + 3..]);
         if before.ends_with("file") {
@@ -89,7 +91,7 @@ pub(super) fn doubtful_address(text: &str) -> bool {
 }
 
 /// Why `text` does not cross.
-fn stays(text: &str) -> Option<String> {
+pub(super) fn stays(text: &str) -> Option<String> {
     match patterns::secret_in(text.as_bytes()) {
         Some(kind) => Some(format!("{kind} is in it")),
         None => doubtful(text).then(|| "it may hold a sign-in".to_owned()),
@@ -250,7 +252,7 @@ mod tests {
         }
         for stays in [
             "bare = false",
-            "hooksPath = /home/otter/hooks",
+            "hookspath = /home/otter/hooks",
             "url = https://code.example/tide/pool.git",
             "url = git@forge.example:tide/pool.git",
             "+refs/heads/*:refs/remotes/origin/*",
@@ -273,6 +275,8 @@ mod tests {
             "otter:pass@code.example",
             "https://code.example/x?private_token=1",
             "!curl -H 'Authorization: Basic b3R0ZXI' x",
+            "!curl -H 'PRIVATE-TOKEN: b3R0ZXI' x",
+            "openssl enc -pass pass:b3R0ZXI",
         ] {
             assert!(doubtful(&signed_out(text)), "{text}");
         }
