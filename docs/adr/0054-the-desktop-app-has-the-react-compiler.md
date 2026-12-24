@@ -1,4 +1,4 @@
-# ADR-0053: The desktop app has the React Compiler
+# ADR-0054: The desktop app has the React Compiler
 
 Status: accepted
 Date: 2026-12-24
