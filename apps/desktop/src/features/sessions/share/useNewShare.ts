@@ -17,11 +17,12 @@ export function useNewShare(
 ) {
   const call = useCall();
   const store = useCommand('share.store');
-  const [choice, setChoice] = useState<ShareChoice & { days: number }>({
-    session,
+  const [picked, setPicked] = useState<Omit<ShareChoice, 'session'> & { days: number }>({
     diff: true,
     days: 7,
   });
+  // Not in the state: the dialog can stay open while another session is chosen.
+  const choice = { ...picked, session };
   const [sharing, setSharing] = useState(false);
   const [refused, setRefused] = useState<CommandError>();
   const { preview, error, counting } = useSharePreview(choice);
@@ -49,9 +50,9 @@ export function useNewShare(
     setSharing(false);
   };
   /** Another choice: what refused the last one no longer stands. */
-  const pick = (change: Partial<typeof choice>) => {
+  const pick = (change: Partial<typeof picked>) => {
     setRefused(undefined);
-    setChoice((now) => ({ ...now, ...change }));
+    setPicked((now) => ({ ...now, ...change }));
   };
   return {
     choice,
