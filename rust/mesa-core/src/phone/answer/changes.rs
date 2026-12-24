@@ -399,6 +399,9 @@ fn quote(call: &Call, id: &str, asked: &Value) -> Result<Value, String> {
 /// changes.ts `previewFile`: a file's text, or else its image under IMAGE_BYTES.
 fn preview_file(call: &Call, id: &str, path: &str) -> Result<Value, String> {
     let not_text = match git(call, id, &["files", "read"], &[path]) {
+        Ok(file) if file["text"].as_str().is_some_and(|t| t.len() > 64 << 10) => {
+            return Err(format!("{path} is over 64 KB, too large for the phone"));
+        }
         Ok(file) => return Ok(json!({"kind": "text", "text": file["text"]})),
         Err(message) => message,
     };

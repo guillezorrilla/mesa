@@ -68,6 +68,11 @@ fn files_delete_missing_json() {
 }
 
 #[test]
+fn files_editors_help() {
+    case("files-editors-help", &["files", "editors", "--help"], 0);
+}
+
+#[test]
 fn files_link_help() {
     case("files-link-help", &["files", "link", "--help"], 0);
 }
@@ -87,15 +92,6 @@ fn files_open_help() {
 }
 
 #[test]
-fn files_open_json() {
-    case(
-        "files-open-json",
-        &["files", "open", "lantern-cove", "README.md", "--json"],
-        2,
-    );
-}
-
-#[test]
 fn files_open_line_json() {
     case(
         "files-open-line-json",
@@ -108,15 +104,6 @@ fn files_open_line_json() {
             "0",
             "--json",
         ],
-        2,
-    );
-}
-
-#[test]
-fn files_open_text() {
-    case(
-        "files-open-text",
-        &["files", "open", "lantern-cove", "README.md"],
         2,
     );
 }

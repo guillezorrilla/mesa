@@ -163,8 +163,9 @@ Commands:
   installs [state]                           Print the anonymous install count: the ID sent once a day with the version and channel, and whether it is on; on or off turns it (off also erases it)
   files create <project> <path>              Create a file without replacing an existing one
   files delete <project> <path>              Delete exactly one current-revision file
+  files editors                              List the code editors found on this machine, each with the editor.external that opens a file at its line
   files link <session> <target>              Resolve a managed session terminal file link
-  files open <project> <path>                Open a checked file in the configured external editor
+  files open <project> <path>                Open a file where the project opens its files: in Mesa, or in your own editor (editor.openIn)
   files read <project> <path>                Read a UTF-8 file with its revision
   files rename <project> <from> <path>       Rename a file without replacing another
   files search <project> <query>             Search filenames or UTF-8 file contents

@@ -495,8 +495,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs errors samples" => crate::logs::cloud::errors::samples(call),
         "logs errors" => crate::logs::cloud::errors::errors(call),
         "logs query" => crate::logs::cloud::gcp::query(call),
-        "files read" | "files open" | "files tree" | "files search" | "files write"
-        | "files create" | "files rename" | "files delete" => crate::projects::files::answer(call),
+        "files editors" | "files open" => crate::projects::open_file::answer(call),
+        "files read" | "files tree" | "files search" | "files write" | "files create"
+        | "files rename" | "files delete" => crate::projects::files::answer(call),
         "init" => crate::profile::init::init(call),
         "profile create" => crate::profile::init::profile_create(call),
         "projects update" => crate::projects::update::update(call),

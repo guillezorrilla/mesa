@@ -2291,6 +2291,12 @@
       "example": "mesa files delete lantern-cove notes.md --revision <sha256>"
     },
     {
+      "name": "files editors",
+      "summary": "List the code editors found on this machine, each with the editor.external that opens a file at its line",
+      "args": [],
+      "example": "mesa files editors"
+    },
+    {
       "name": "files link",
       "summary": "Resolve a managed session terminal file link",
       "args": [
@@ -2301,7 +2307,7 @@
     },
     {
       "name": "files open",
-      "summary": "Open a checked file in the configured external editor",
+      "summary": "Open a file where the project opens its files: in Mesa, or in your own editor (editor.openIn)",
       "args": [
         "project",
         "path"
@@ -2314,6 +2320,18 @@
         "line": {
           "type": "string",
           "description": "Exact one-based line target"
+        },
+        "in": {
+          "type": "string",
+          "description": "mesa or external, whatever the setting"
+        },
+        "other": {
+          "type": "boolean",
+          "description": "The one the setting does not name"
+        },
+        "decide": {
+          "type": "boolean",
+          "description": "For the app: when the file opens in Mesa, say so and leave it to the caller"
         }
       },
       "example": "mesa files open lantern-cove README.md --line 1"
@@ -2333,6 +2351,14 @@
         "line": {
           "type": "string",
           "description": "Exact one-based line target"
+        },
+        "head": {
+          "type": "boolean",
+          "description": "The text in the last commit instead of the file on disk"
+        },
+        "known": {
+          "type": "string",
+          "description": "A revision you hold: when the file still has it, the answer leaves the text out"
         }
       },
       "example": "mesa files read lantern-cove README.md --line 1"
@@ -2405,8 +2431,7 @@
         },
         "text": {
           "type": "string",
-          "required": true,
-          "description": "New UTF-8 text"
+          "description": "New UTF-8 text; left out, it is read from stdin"
         },
         "revision": {
           "type": "string",
