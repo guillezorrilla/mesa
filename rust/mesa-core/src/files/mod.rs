@@ -1,6 +1,6 @@
 //! A checkout's files as a person goes through them: a folder's entries with their git status, a
-//! file's kind, files copied in, finding one by name or by its text, and what the Mac does with one. Reading and changing one file is
-//! projects/files.rs.
+//! file's kind, files copied in, finding one by name or by its text, a table's rows, and what the Mac does with one. Reading and
+//! changing one file is projects/files.rs.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -18,6 +18,7 @@ mod marks;
 mod preview;
 mod search;
 pub(crate) mod show;
+mod table;
 pub(crate) mod trash;
 
 /// The files opened last in each project, among the `kept` ones.
@@ -92,6 +93,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             );
             Ok(say_data(call.json, &shown, &text))
         }
+        "files table" => table::table(call, &checkout, path),
         "files preview" => {
             let data = match call.values.value("asset") {
                 Some(asset) => preview::asset(&root, path, asset, &call.values.values("allow"))?,

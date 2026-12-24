@@ -1,28 +1,25 @@
 import { Copy } from 'lucide-react';
-import { type ComponentProps, Fragment, useRef } from 'react';
+import type { ComponentProps } from 'react';
 import { IconButton } from '../../controls/IconButton';
-import type { ColouredLine } from './codeColours';
+import { ColouredCode } from './ColouredCode';
 import { type Node, placeOf, textOf, useMarkdownParts } from './markdownParts';
-import { useColouredCode } from './useColouredCode';
 
-/**
- * A code block in the editor's colours, given once it is on the screen: until then, and for a
- * language nobody knows, it is the same text plain, so nothing moves.
- */
+/** A code block in the editor's colours, or what the caller draws for its language (a diagram). */
 export function CodeBlock(props: ComponentProps<'pre'> & { node?: unknown }) {
   const node = props.node as Node;
   const code = textOf(node).replace(/\n$/, '');
   const names = node.children?.[0]?.properties?.className;
   const className = Array.isArray(names) ? names.join(' ') : undefined;
   const language = /language-(\S+)/.exec(className ?? '')?.[1];
-  const { onCopyCode } = useMarkdownParts();
-  const block = useRef<HTMLPreElement>(null);
-  const lines = useColouredCode(block, code, language);
+  const { onCopyCode, block } = useMarkdownParts();
+  const drawn = language && block?.(code, language);
   return (
     <div className="group/code relative">
-      <pre ref={block} {...placeOf(props)}>
-        <code className={className}>{lines ? <Lines lines={lines} /> : code}</code>
-      </pre>
+      {drawn ? (
+        <div {...placeOf(props)}>{drawn}</div>
+      ) : (
+        <ColouredCode {...placeOf(props)} code={code} language={language} codeClass={className} />
+      )}
       {onCopyCode && (
         <IconButton
           label="Copy code"
@@ -34,17 +31,3 @@ export function CodeBlock(props: ComponentProps<'pre'> & { node?: unknown }) {
     </div>
   );
 }
-
-const Lines = ({ lines }: { lines: readonly ColouredLine[] }) =>
-  lines.map((line, index) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one fixed text.
-    <Fragment key={index}>
-      {index > 0 && '\n'}
-      {line.map(({ text, className }, at) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one fixed line.
-        <span key={at} className={className}>
-          {text}
-        </span>
-      ))}
-    </Fragment>
-  ));

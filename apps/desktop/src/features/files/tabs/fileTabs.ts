@@ -1,9 +1,11 @@
 import type { FileChange, Result, WorkspaceFile } from '@mesa/core';
 import { type Message, warningOf } from '@/components/status/Toast';
 import type { Call } from '@/lib/calls/useCommand';
+import { drawnAs } from '../drawnAs';
 import { colourAs } from '../editor/monaco/loadMonaco';
 import { bufferOf, type FileBuffer, type Kept, takeText, textOf } from './buffer';
 import { createFileRead } from './fileRead';
+import { createPlaces } from './places';
 import { type FileTab, type FileTarget, type FileView, idOf } from './tab';
 import { createTabList } from './tabList';
 
@@ -24,6 +26,7 @@ export function createFileTabs(deps: {
 }) {
   const { key, project, call, tell } = deps;
   const buffers = new Map<string, Kept>();
+  const places = createPlaces();
   const list = createTabList(key);
   const { find, patch, state } = list;
   const place = (tab: FileTab) => ({ project, checkout: tab.checkout, path: tab.path });
@@ -40,6 +43,7 @@ export function createFileTabs(deps: {
   };
   const remove = (ids: readonly string[]) => {
     ids.forEach(drop);
+    ids.forEach(places.forget);
     list.remove(ids);
     const { active } = state();
     if (active) void read(active);
@@ -166,9 +170,14 @@ export function createFileTabs(deps: {
       for (const { id, dirty } of inside) if (dirty) void check(id);
       return;
     }
-    for (const { id, path, viewed, readOnly } of inside) {
+    for (const { id, path, viewed, readOnly, view } of inside) {
       const next = to + path.slice(from.length);
-      patch(id, { path: next, viewed: viewed && { ...viewed, path: next } });
+      patch(id, {
+        path: next,
+        viewed: viewed && { ...viewed, path: next },
+        // Its new name may draw as something else, or as nothing.
+        view: view === 'rendered' && drawnAs(next) !== drawnAs(path) ? 'edit' : view,
+      });
       const buffer = buffers.get(id);
       if (buffer && !readOnly) colourAs(buffer.monaco, buffer.model, next);
     }
@@ -179,13 +188,10 @@ export function createFileTabs(deps: {
     let id = open?.id ?? idOf(target);
     const { line, column, length } = target;
     const jump = line || target.focus ? { line, column, length } : undefined;
-    // A line of an SVG is a line of its text.
-    const source = Boolean(line) && /\.svg$/i.test(target.path);
     if (open) {
       if (jump) patch(id, line ? { jump, view: 'edit' } : { jump });
       // Unsaved edits are where they were typed.
       if (!line && open.dirty && open.view === 'rendered') patch(id, { view: 'edit' });
-      if (source && open.viewed) patch(id, { source, viewed: undefined });
       list.show(id);
       void check(id);
     } else {
@@ -202,7 +208,6 @@ export function createFileTabs(deps: {
         dirty: false,
         saving: false,
         jump,
-        source,
       });
     }
     await read(id, true);
@@ -240,15 +245,11 @@ export function createFileTabs(deps: {
     left: (id: string) => {
       if (deps.autosave()) void save(id);
     },
-    /** An image over the size limit, shown all the same. */
+    /** How far the viewer of a file is scrolled, while its tab is open. */
+    place: places.of,
+    /** A file over the size limit, shown all the same. */
     showLarge: async (id: string) => {
       patch(id, { anySize: true });
-      await read(id, true);
-    },
-    /** An SVG as its text, or drawn again. */
-    showSource: async (id: string, source: boolean) => {
-      drop(id);
-      patch(id, { source, viewed: undefined, ready: false, view: 'edit' });
       await read(id, true);
     },
     moved,

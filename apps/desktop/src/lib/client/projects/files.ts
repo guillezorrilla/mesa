@@ -9,8 +9,10 @@ import type {
   FilePreview,
   FileSearch,
   FilesFound,
+  FileTable,
   FoundEditor,
   ShownFile,
+  TableDelimiter,
   WorkspaceFile,
 } from '@mesa/core';
 import { command, commandWith, commandWithStdin, type Recorded } from '../spec';
@@ -24,6 +26,19 @@ export type TextQuery = {
   case: boolean;
   word: boolean;
   within?: string;
+};
+
+/** Which rows of a table to read; `sort` is a column, from 1. */
+export type TableQuery = {
+  project: string;
+  checkout?: string;
+  path: string;
+  delimiter?: TableDelimiter;
+  sort?: number;
+  descending?: boolean;
+  filter?: string;
+  from: number;
+  rows: number;
 };
 
 const at = (checkout?: string) => (checkout ? ['--checkout', checkout] : []);
@@ -64,6 +79,24 @@ export const filesCommands = {
     project,
     path,
   ]),
+  'files.table': commandWith<TableQuery, FileTable>(
+    ({ project, checkout, path, delimiter, sort, descending, filter, from, rows }) => [
+      'files',
+      'table',
+      ...at(checkout),
+      ...(delimiter ? ['--delimiter', delimiter] : []),
+      ...(sort ? ['--sort', String(sort)] : []),
+      ...(descending ? ['--descending'] : []),
+      ...(filter ? [`--filter=${filter}`] : []),
+      '--from',
+      String(from),
+      '--rows',
+      String(rows),
+      '--',
+      project,
+      path,
+    ],
+  ),
   /** What an HTML file shown in the browser may load; Rust asks for the files themselves. */
   'files.preview': commandWith<{ project: string; checkout?: string; path: string }, FilePreview>(
     ({ project, checkout, path }) => ['files', 'preview', ...at(checkout), '--', project, path],

@@ -1,7 +1,7 @@
 import type { Result, WorkspaceFile } from '@mesa/core';
 import type { Call } from '@/lib/calls/useCommand';
+import { drawnAs } from '../drawnAs';
 import { loadMonaco, type Monaco } from '../editor/monaco/loadMonaco';
-import { isMarkdown } from '../isMarkdown';
 import { firstView } from './firstView';
 import type { FileTab } from './tab';
 import type { createTabList } from './tabList';
@@ -23,14 +23,14 @@ export function createFileRead(deps: {
   const reading = new Map<string, Promise<void>>();
   /** How Markdown opens. The setting is asked for: the first file may be read before it is. */
   const howMarkdown = async (path: string) => {
-    const config = isMarkdown(path) ? await call('config.get') : undefined;
+    const config = drawnAs(path) === 'markdown' ? await call('config.get') : undefined;
     return config?.ok ? config.data.editor.markdown : 'rendered';
   };
 
   const readNow = async (id: string, tab: FileTab, asked: boolean): Promise<void> => {
-    // One asked for at a line, or as its source, is read as text.
+    // One asked for at a line is read as text, and so is an SVG, which is drawn from it.
     const viewed =
-      tab.jump?.line || tab.source
+      tab.jump?.line || drawnAs(tab.path) === 'image'
         ? undefined
         : await call('files.show', { ...place(tab), anySize: tab.anySize });
     if (viewed?.ok && viewed.data.kind !== 'text' && find(id)?.path === tab.path) {

@@ -1,16 +1,15 @@
-import type { ComponentProps } from 'react';
-import { fromBase64 } from '@/lib/bridge/bytes';
+import { type ComponentProps, useRef } from 'react';
+import { type Content, useObjectUrl } from './useObjectUrl';
 
-/** An image Mesa read, in base64. An `<img>` runs no script of an SVG and fetches nothing it links to. */
+/** An image Mesa holds. An `<img>` runs no script of an SVG and fetches nothing it links to. */
 export function BytesImage({
   bytes,
+  text,
   type,
   ...props
-}: { bytes: string; type: string } & ComponentProps<'img'>) {
-  const draw = (image: HTMLImageElement) => {
-    image.src = URL.createObjectURL(new Blob([fromBase64(bytes)], { type }));
-    return () => URL.revokeObjectURL(image.src);
-  };
+}: Content & Omit<ComponentProps<'img'>, 'src' | 'ref'>) {
+  const image = useRef<HTMLImageElement>(null);
+  useObjectUrl(image, text === undefined ? { type, bytes } : { type, text });
   // biome-ignore lint/a11y/useAltText: each caller passes its own.
-  return <img ref={draw} {...props} />;
+  return <img ref={image} {...props} />;
 }

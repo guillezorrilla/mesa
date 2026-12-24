@@ -5,6 +5,8 @@ export type MarkdownParts = {
   link?: (href: string, children: ReactNode) => ReactNode;
   code?: (text: string) => ReactNode;
   image?: (src: string, alt: string) => ReactNode;
+  /** A code block of a language that is drawn, not read. */
+  block?: (code: string, language: string) => ReactNode;
   /** Gives each code block a Copy button, which hands it its text. */
   onCopyCode?: (code: string) => void;
 };

@@ -38,6 +38,9 @@ export const FIXED_SHORTCUTS = {
   wrapLines: 'Alt+Z',
   nextView: 'Mod+Shift+V',
   findInText: 'Mod+F',
+  zoomIn: 'Mod+=',
+  zoomOut: 'Mod+-',
+  zoomFit: 'Mod+0',
 } as const;
 
 const RESERVED = new Set(['Mod+Q', 'Mod+W', 'Mod+R', 'Mod+H', 'Mod+M']);
