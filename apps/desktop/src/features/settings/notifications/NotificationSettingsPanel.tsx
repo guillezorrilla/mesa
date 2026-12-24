@@ -58,8 +58,8 @@ export function NotificationSettingsPanel() {
         <SettingRow
           icon={BadgeAlert}
           title="Visual alert"
-          description="Show a Dock badge with the count, and a dot on the Sessions tab, while sessions wait for input."
-          keywords="dock badge sidebar waiting"
+          description="Show a Dock badge with the count while sessions wait for input."
+          keywords="dock badge waiting"
           htmlFor="notifications-visual-alert"
           control={
             <ToggleField

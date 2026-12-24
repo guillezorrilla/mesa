@@ -1,7 +1,8 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import { actionable } from '@mesa/core/browser';
-import { Folder } from 'lucide-react';
+import { Folder, MoreHorizontal } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { AutomationsTab } from '@/features/automations/AutomationsTab';
 import { FilesTab } from '@/features/files/FilesTab';
 import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
@@ -111,7 +112,9 @@ export function ProjectScreen(props: {
           act={act}
           onChanged={props.onChanged}
           onUnregistered={props.onUnregistered}
-        />
+        >
+          <IconButton label="Project actions" icon={MoreHorizontal} data-testid="project-menu" />
+        </ProjectActionsMenu>
       </div>
       <ProjectTabBar
         project={project.name}

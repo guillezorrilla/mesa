@@ -4,7 +4,7 @@ import { useKept } from '@/lib/keptValue';
 import { cn } from '@/lib/utils';
 
 /**
- * A group of the Sessions tab: a name that stays at the top while its rows scroll under it, and
+ * A group of the sidebar: a name that stays at the top while its rows scroll under it, and
  * folds them; whether it is folded is remembered. `folded` is what its header shows then.
  */
 export function SidebarGroup(props: {

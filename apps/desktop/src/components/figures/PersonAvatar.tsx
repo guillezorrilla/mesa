@@ -1,9 +1,9 @@
+import { initials } from '@/lib/text/initials';
 import { nameColor } from '@/lib/text/nameColor';
 import { cn } from '@/lib/utils';
 
 /**
  * A person's initials in a small circle, the same color for the same name; a dashed `?` for no one.
- * A name or a login: "Cedric Chou" is CC, "lee-park" is LP.
  */
 export function PersonAvatar(props: { name?: string | undefined; className?: string }) {
   const { name } = props;
@@ -19,12 +19,6 @@ export function PersonAvatar(props: { name?: string | undefined; className?: str
         ?
       </span>
     );
-  const initials = name
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? '')
-    .join('');
   return (
     <span
       title={name}
@@ -34,7 +28,7 @@ export function PersonAvatar(props: { name?: string | undefined; className?: str
         props.className,
       )}
     >
-      {initials}
+      {initials(name)}
     </span>
   );
 }

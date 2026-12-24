@@ -10,7 +10,9 @@ import {
   fakeBridge,
   fakePlatform,
   fakeTerminals,
+  goToSessions,
   managedRow,
+  openGrid,
   renderWithMesa,
 } from '@/lib/testing';
 import { App } from '../App';
@@ -43,7 +45,7 @@ test('grid project tabs, zoom and saved groups retain exact terminal clients', a
     bridge,
     fakePlatform({ terminal: terminals.host }),
   );
-  await click(byTestId('nav-grid')[0]);
+  await openGrid();
   expect(byTestId('grid-toolbar')).toHaveLength(1);
   await choose(byTestId('grid-session-picker')[0], 'aaaaaaaa');
   await click(
@@ -124,8 +126,8 @@ test('grid project tabs, zoom and saved groups retain exact terminal clients', a
     'bbbbbbbb',
     'bbbbbbbb',
   ]);
-  await click(document.querySelector<HTMLElement>('[role="tab"]') ?? byTestId('nav-sessions')[0]);
-  await click(byTestId('nav-grid')[0]);
+  await goToSessions();
+  await openGrid();
   expect(byTestId('terminal-bbbbbbbb')).toHaveLength(1);
   await click(document.querySelector('[aria-label="Remove Tide"]') as HTMLElement);
   expect(groups).toHaveLength(1);

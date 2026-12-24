@@ -40,7 +40,13 @@ export const BotAvatar = memo(function BotAvatar(props: {
         className="block size-full overflow-hidden bg-[color-mix(in_oklab,var(--tile)_35%,var(--card))] dark:bg-[color-mix(in_oklab,var(--tile)_60%,var(--card))]"
         style={{ '--tile': tileColor(tile), borderRadius: Math.max(3, size / 8) } as CSSProperties}
       >
-        <PixelSprite map={animalHead(animal)} palette={animalPalette(animal)} scale={size / 16} />
+        <PixelSprite
+          map={animalHead(animal)}
+          palette={animalPalette(animal)}
+          scale={size / 16}
+          // A button and a list item give an svg without a size of its own theirs.
+          className="size-full"
+        />
       </span>
       {state !== 'idle' && <StateMark state={state} size={size} />}
     </span>

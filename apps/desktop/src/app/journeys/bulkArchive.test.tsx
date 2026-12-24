@@ -7,6 +7,7 @@ import {
   envelope,
   fakeBridge,
   managedRow,
+  openGrid,
   PROJECTS,
   press,
   renderWithMesa,
@@ -230,9 +231,9 @@ test('the keyboard ranges, toggles and archives a selection', async () => {
 });
 
 test('Shift+ArrowDown from a focused card with no session shown selects both cards', async () => {
-  const { byTestId } = await setup();
+  await setup();
   // The Grid shows no one session.
-  await click(byTestId('nav-grid')[0]);
+  await openGrid();
   expect(document.querySelector('[data-testid="sidebar-session"][aria-current="page"]')).toBeNull();
   card('aaaaaaaa')?.focus();
   await press(card('aaaaaaaa'), 'ArrowDown', { shiftKey: true });

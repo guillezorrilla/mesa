@@ -7,6 +7,7 @@ export type Overlay = 'usage' | 'inbox' | 'settings' | 'shortcuts' | 'feedback';
 /** The command palette's action and setting ids that open the view of the same kind. */
 const PALETTE_DESTINATIONS = [
   'sessions',
+  'reviews',
   'grid',
   'doctor',
   'usage',

@@ -12,7 +12,7 @@ import { CLOUD_RANGES, type CloudRange } from './entries/cloudLines';
 import { CloudProjectSwitcher } from './setup/CloudProjectSwitcher';
 
 /**
- * The Logs tab's bar (CONTEXT.md, Cloud Logs): the projects read, Errors or Explorer, the env (All
+ * The Logs screen's bar (CONTEXT.md, Cloud Logs): the projects read, Errors or Explorer, the env (All
  * envs too), services, range and "Your services only", then `actions` on the right.
  */
 export function CloudFilterBar(props: {

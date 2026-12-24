@@ -369,7 +369,6 @@ Commands:
   panel <session> <command>                  Show what a slash command sent to a session shows in its pane now: the agent's panel, or the output under the command; --json keeps its colours
   sessions [id]                              List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
   sessions view <session> <view>             Switch a session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
-  sidebar tabs                               List the app sidebar's tabs in order, whether each shows, and the style (sidebar.tabStyle); --show, --hide or --order the optional ones
   sessions controls <session>                Show a Structured session's model, effort and permission mode as its agent confirmed them, what each takes, and its last /usage reply
   sessions config <session> [keys...]        Show the current value of each Claude Code /config key named, as the session's folder reads it; a key with no value saved and no known default is left out
   sessions model <session> [model]           Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn

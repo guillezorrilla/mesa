@@ -84,6 +84,12 @@ export const needsYou = (count: number, bot: Bot, working = 0) =>
     .filter(Boolean)
     .join(', ');
 
+/** The bots that need the person first, the rest in their order. */
+export const neediestFirst = <T extends { activity: BotActivity }>(bots: readonly T[]): T[] => {
+  const needs = ({ activity }: T) => activity.state === 'needs-you';
+  return [...bots.filter(needs), ...bots.filter((each) => !needs(each))];
+};
+
 /** How many of its workers a pause would leave running. */
 export const runningWorkers = ({ workers }: BotActivity) => workers.filter(activeSession).length;
 

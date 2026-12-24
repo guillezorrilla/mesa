@@ -205,7 +205,7 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
       </Muted>
       {current === -1 ? (
         <p className="rounded-lg bg-state-idle/10 px-4 py-3 text-sm font-medium">
-          {cli.name} is connected. {props.project}'s PRs are in the Reviews tab.
+          {cli.name} is connected. {props.project}'s PRs are in Reviews.
         </p>
       ) : null}
       <ol className="divide-y rounded-lg border bg-card">

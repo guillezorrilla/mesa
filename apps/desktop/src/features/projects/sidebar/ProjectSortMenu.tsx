@@ -1,6 +1,6 @@
 import type { ProjectSort } from '@mesa/core';
-import { Check, Settings2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ArrowUpDown, Check } from 'lucide-react';
+import { IconButton } from '@/components/controls/IconButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,19 +16,17 @@ const OPTIONS: readonly [ProjectSort, string][] = [
   ['most-visited', 'Most visited'],
 ];
 
+/** The order of the sidebar's projects, under the pinned and busy ones. */
 export function ProjectSortMenu(props: { sort: ProjectSort; onSort: (sort: ProjectSort) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <IconButton
+          label="Sort projects"
+          icon={ArrowUpDown}
+          size="icon-xs"
           data-testid="project-sort"
-          aria-label="Sort projects"
-          title="Sort projects"
-        >
-          <Settings2 aria-hidden />
-        </Button>
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {OPTIONS.map(([value, label]) => (

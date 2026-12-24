@@ -234,7 +234,7 @@ test('Impact is a destination; typed text adds the Impact of each matching proje
   ]);
 });
 
-test('the sidebar tabs that can hide, Reviews and Logs, are destinations', () => {
+test('Reviews and Logs are destinations', () => {
   const navigation = searchWorkspace(projects, [], 'logs').filter(
     (hit) => hit.kind === 'navigation',
   );

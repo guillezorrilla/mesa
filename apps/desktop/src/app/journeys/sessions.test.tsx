@@ -15,19 +15,17 @@ import {
   fakeTerminals,
   fill,
   foreignRow,
+  goToSessions,
   impactReport,
   managedRow,
+  openGrid,
+  openMore,
   PROJECTS,
   pick,
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
 import { App } from '../App';
-
-const tab = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((element) =>
-    element.textContent?.trim().startsWith(name),
-  );
 
 test('empty Sessions starts the selected project with the exact first message and opens its session', async () => {
   let rows: TreeRow[] = [];
@@ -170,7 +168,7 @@ test('Sessions folder clicks collapse and expand its rows without changing the o
     sessions: () => envelope([managedRow('aaaaaaaa'), managedRow('bbbbbbbb', { project: 'tide' })]),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const folder = byTestId('sidebar-project')[0];
+  const folder = byTestId('sidebar-project-fold')[0];
   expect(folder?.getAttribute('aria-expanded')).toBe('true');
   await click(folder);
   expect(folder?.getAttribute('aria-expanded')).toBe('false');
@@ -182,7 +180,6 @@ test('Sessions folder clicks collapse and expand its rows without changing the o
   await click(folder);
   expect(byTestId('sidebar-session')).toHaveLength(2);
   expect(folder?.getAttribute('aria-expanded')).toBe('true');
-  await click(tab('Projects'));
   await click(byTestId('sidebar-project')[1]);
   expect(byTestId('project-workspace')[0]?.textContent).toContain('tide');
 });
@@ -199,7 +196,7 @@ test('a session new to a folded Sessions folder opens the folder', async () => {
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const folder = byTestId('sidebar-project')[0];
+  const folder = byTestId('sidebar-project-fold')[0];
   await click(folder);
   expect(folder?.getAttribute('aria-expanded')).toBe('false');
   await click(
@@ -222,14 +219,14 @@ test('Sessions returns to the simple landing view after visiting Grid, and missi
   await fill(byTestId('session-start-goal')[0] as HTMLTextAreaElement, 'Ship it');
   expect(byTestId('session-start-submit')[0]?.hasAttribute('disabled')).toBe(true);
   expect(calls.some((args) => args[1] === 'open')).toBe(false);
-  await click(byTestId('nav-grid')[0]);
+  await openGrid();
   expect(byTestId('grid-toolbar')).toHaveLength(1);
-  await click(tab('Sessions'));
+  await goToSessions();
   expect(byTestId('session-start')).toHaveLength(1);
   expect(byTestId('sessions-ended')).toHaveLength(0);
 });
 
-test('recently stopped and foreign sessions do not replace the empty landing view, without exposing a Board view', async () => {
+test('recently stopped and foreign sessions do not replace the empty landing view', async () => {
   const stopped = managedRow('stopped1', {
     alive: false,
     endedAt: '2026-09-25T12:00:00.000Z',
@@ -241,15 +238,14 @@ test('recently stopped and foreign sessions do not replace the empty landing vie
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(byTestId('session-start')).toHaveLength(1);
-  expect(byTestId('nav-board')).toHaveLength(0);
   expect(byTestId('session-row')).toHaveLength(0);
-  await click(byTestId('nav-grid')[0]);
-  await click(tab('Sessions'));
+  await openGrid();
+  await goToSessions();
   expect(byTestId('session-start')).toHaveLength(1);
   expect(byTestId('sessions-ended')).toHaveLength(0);
 });
 
-test('Board is absent in both sidebar layouts, and search and the saved shortcut open Sessions', async () => {
+test('in both sidebar layouts search and the saved shortcut open Sessions', async () => {
   const { bridge } = fakeBridge({ projects: () => envelope(PROJECTS) });
   const byTestId = await renderWithMesa(<App />, bridge);
   for (const collapsed of [false, true]) {
@@ -257,19 +253,13 @@ test('Board is absent in both sidebar layouts, and search and the saved shortcut
       await click(
         document.querySelector<HTMLElement>('[aria-label="Collapse sidebar"]') ?? undefined,
       );
-    expect(document.querySelector('[aria-label="Board"]')).toBeNull();
-    expect(byTestId('nav-board')).toHaveLength(0);
     expect(byTestId('board-layout')).toHaveLength(0);
     expect(byTestId('board-controls')).toHaveLength(0);
     expect(byTestId('sessions-ended')).toHaveLength(0);
-    await click(byTestId('nav-doctor')[0]);
-    await act(async () =>
-      window.dispatchEvent(
-        new KeyboardEvent('keydown', { key: '1', metaKey: true, bubbles: true }),
-      ),
-    );
+    await openMore('doctor');
+    await goToSessions();
     expect(byTestId('session-start')[0]?.closest('[hidden]')).toBeNull();
-    await click(byTestId('nav-doctor')[0]);
+    await openMore('doctor');
     await click(byTestId('search-trigger')[0]);
     const query = byTestId('palette-query')[0] as HTMLInputElement;
     await act(async () => {
@@ -285,7 +275,7 @@ test('Board is absent in both sidebar layouts, and search and the saved shortcut
     expect(byTestId('session-start')[0]?.closest('[hidden]')).toBeNull();
     expect(byTestId('command-palette')).toHaveLength(0);
   }
-  await click(byTestId('nav-shortcuts')[0]);
+  await openMore('shortcuts');
   expect(byTestId('shortcut-settings')[0]?.textContent).toContain('Go to Sessions');
   expect(byTestId('shortcut-settings')[0]?.textContent).not.toContain('Go to Board');
 });
@@ -530,7 +520,7 @@ test('a session row shows a badge per additional project', async () => {
   ]);
 });
 
-test('the Projects tab counts a session for its additional project; the Sessions tab shows it once', async () => {
+test('the sidebar shows a session with an additional project once', async () => {
   const row = managedRow('aaaaaaaa', {
     worktree: { path: '/w/lantern-cove/b', branch: 'b' },
     additional: [{ project: 'tide', worktree: { path: '/w/tide/b', branch: 'b' } }],
@@ -541,8 +531,6 @@ test('the Projects tab counts a session for its additional project; the Sessions
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(byTestId('sidebar-session')).toHaveLength(2);
-  await click(tab('Projects'));
-  expect(byTestId('sidebar-project-count').map((count) => count.textContent)).toEqual(['1', '2']);
 });
 
 test('an unsure row is placed beside the look, and the next look shows by whom', async () => {
@@ -638,7 +626,8 @@ test('a click in empty space puts the keyboard back in the open session, and con
   await attached();
   const inTerminal = () =>
     Boolean(document.activeElement?.closest('[data-testid="terminal-aaaaaaaa"]'));
-  const sidebar = document.querySelector<HTMLElement>('nav[aria-label="Workspace"]') ?? undefined;
+  const sidebar =
+    document.querySelector<HTMLElement>('[data-testid="sidebar-scroll"]') ?? undefined;
   // A click on nothing leaves the keyboard on the page body, as the webview does.
   const clickEmpty = async (element: HTMLElement | undefined) => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -662,7 +651,10 @@ test('a click in empty space puts the keyboard back in the open session, and con
   );
   expect(inTerminal()).toBe(false);
   await click(document.querySelector<HTMLElement>('[aria-label="Expand sidebar"]') ?? undefined);
-  await click(tab('Projects'));
-  await clickEmpty(document.querySelector<HTMLElement>('nav[aria-label="Workspace"]') ?? undefined);
+  // On a project's page no session is in view to take it.
+  await click(document.querySelector<HTMLElement>('[data-testid="sidebar-project"]') ?? undefined);
+  await clickEmpty(
+    document.querySelector<HTMLElement>('[data-testid="sidebar-scroll"]') ?? undefined,
+  );
   expect(inTerminal()).toBe(false);
 });

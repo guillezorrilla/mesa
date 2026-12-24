@@ -4868,7 +4868,7 @@
         },
         "session-order": {
           "type": "string",
-          "description": "Session ids, comma-separated, in the Sessions tab's card order; '' resets"
+          "description": "Session ids, comma-separated, in the sidebar's card order; '' resets"
         }
       },
       "example": "mesa projects update lantern-cove --pinned true"
@@ -5812,25 +5812,6 @@
         }
       },
       "example": "mesa sessions view a1b2c3d4 structured"
-    },
-    {
-      "name": "sidebar tabs",
-      "summary": "List the app sidebar's tabs in order, whether each shows, and the style (sidebar.tabStyle); --show, --hide or --order the optional ones",
-      "flags": {
-        "show": {
-          "type": "string",
-          "description": "Show this tab (reviews, logs)"
-        },
-        "hide": {
-          "type": "string",
-          "description": "Hide this tab (reviews, logs)"
-        },
-        "order": {
-          "type": "string",
-          "description": "The optional tabs in this order, comma-separated (logs,reviews)"
-        }
-      },
-      "example": "mesa sidebar tabs --hide reviews"
     },
     {
       "name": "sessions controls",

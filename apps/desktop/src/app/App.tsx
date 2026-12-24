@@ -1,5 +1,5 @@
 import type { TreeRow } from '@mesa/core';
-import { DEFAULT_SHORTCUTS, GENERAL_PROJECT, type SidebarTabId } from '@mesa/core/browser';
+import { DEFAULT_SHORTCUTS, GENERAL_PROJECT } from '@mesa/core/browser';
 import { useCallback, useRef, useState } from 'react';
 import { useToast, warningOf } from '@/components/status/Toast';
 import { BotDialogs } from '@/features/bots/BotDialogs';
@@ -40,7 +40,6 @@ import { useStartSession } from '@/features/sessions/start/useStartSession';
 import { type IdleDeliveryCommand, useIdleDelivery } from '@/features/sessions/useIdleDelivery';
 import { UnreadContext, useUnread } from '@/features/sessions/useUnread';
 import { OpenSettingsContext } from '@/features/settings/useOpenSettings';
-import { useSidebarTabs } from '@/features/sidebar/useSidebarTabs';
 import { usePlanLimits } from '@/features/usage/limits/usePlanLimits';
 import { useCostAlerts } from '@/features/usage/spend/useCostAlerts';
 import { useUsagePolling } from '@/features/usage/useUsagePolling';
@@ -108,8 +107,6 @@ function AppShell() {
   /** The company library a link invites to. */
   const [invitation, setInvitation] = useState<string>();
   const [projectAdd, setProjectAdd] = useState<ProjectAddRequest>();
-  const [openTab, setOpenTab] = useState<{ tab: SidebarTabId; at: number }>();
-  const openSidebarTab = (tab: SidebarTabId) => setOpenTab({ tab, at: Date.now() });
   const profileMenu = useRef<HTMLDetailsElement>(null);
   const { live, machine } = usePlace();
   const run = useRun();
@@ -127,11 +124,6 @@ function AppShell() {
   const projects = useCommand('projects.list');
   useNewProjects(projects.data, sessions, projects.refresh);
   const prs = usePrs();
-  const tabBar = useSidebarTabs();
-  // A hidden tab's count reaches the Inbox instead.
-  const hiddenCounts = tabBar.tabs
-    .filter((tab) => !tab.shown && tab.id === 'reviews' && prs.toAct > 0)
-    .map((tab) => ({ id: tab.id, label: tab.label, count: prs.toAct }));
   const project =
     view.kind === 'project' ? projects.data?.find((p) => p.name === view.name) : undefined;
   const sorted = useSortedProjects(
@@ -204,7 +196,7 @@ function AppShell() {
     setShareSessionRequest((request) => ({ count: (request?.count ?? 0) + 1, ids: [id] }));
   };
   const quit = useCloseGuard(config.data);
-  const waiting = useVisualAlert(config.data, sessions);
+  useVisualAlert(config.data, sessions);
   useAppearance(config.data?.appearance);
   const shortcuts = config.data?.shortcuts ?? DEFAULT_SHORTCUTS;
   const canStart =
@@ -300,8 +292,6 @@ function AppShell() {
                   overlay={overlay}
                   onOverlay={setOverlay}
                   onSettings={workspace.openSettings}
-                  searchShortcut={shortcuts.search}
-                  onSearch={() => search.openSearch()}
                   projects={projects.data}
                   currentProject={project?.name}
                   canStart={canStart}
@@ -311,8 +301,6 @@ function AppShell() {
                   onRecheck={doctor.refresh}
                   profileMenu={profileMenu}
                   awake={awake}
-                  hiddenCounts={hiddenCounts}
-                  onTab={openSidebarTab}
                 />
               </div>
               <MachineBar />
@@ -340,19 +328,16 @@ function AppShell() {
                         sort={sorted.sort}
                         onSort={sorted.setSort}
                         sessions={sessions}
-                        waiting={waiting}
                         collapsed={sidebarCollapsed}
                         onCollapse={() => setSidebarCollapsed((value) => !value)}
+                        searchShortcut={shortcuts.search}
+                        onSearch={() => search.openSearch()}
                         onAddProject={setProjectAdd}
                         onProjectsChanged={() => void projects.refresh()}
                         onReorderSessions={reorderSessions}
                         onProjectUnregistered={projectUnregistered}
                         starting={starting}
-                        lastSession={workspace.lastSession}
-                        lastProject={workspace.lastProject}
                         lastPr={workspace.lastPr}
-                        tabBar={tabBar}
-                        openTab={openTab}
                         onNewSession={(project, location, parent) =>
                           requestNewSession({
                             ...(project === GENERAL_PROJECT ? { general: true } : { project }),
@@ -452,7 +437,6 @@ function AppShell() {
                   else if (hit.id === 'share-session') {
                     if (view.kind === 'session') shareSession(view.id);
                   } else if (hit.id === 'new-bot') bots.openDialog({ kind: 'new' });
-                  else if (hit.id === 'reviews') openSidebarTab('reviews');
                   else if (hit.id === 'smarter-decisions') workspace.openSettings('decisions');
                   else if (hit.id === 'open-vault') {
                     void act(async () => warningOf(await openVault()));

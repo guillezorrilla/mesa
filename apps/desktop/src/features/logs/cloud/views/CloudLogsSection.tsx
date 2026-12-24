@@ -1,12 +1,4 @@
-import {
-  Download,
-  EyeOff,
-  MessageSquareText,
-  MoreHorizontal,
-  Plus,
-  Settings2,
-  Upload,
-} from 'lucide-react';
+import { Download, MessageSquareText, MoreHorizontal, Plus, Settings2, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { SectionLabel } from '@/components/layout/SectionLabel';
@@ -18,7 +10,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useSidebarTabs } from '@/features/sidebar/useSidebarTabs';
 import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
@@ -31,17 +22,15 @@ const ROW =
   'group flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring';
 
 /**
- * The sidebar side of the Logs tab (CONTEXT.md, Cloud Logs): the saved views, which open in
- * the Explorer, with Add view for the filters shown; the newest Ask conversations; and a menu that
- * edits the envs, exports and imports the views as YAML, and hides the tab
- * (sidebar.tabs).
+ * The list side of Logs (CONTEXT.md, Cloud Logs): the saved views, which open in the Explorer,
+ * with Add view for the filters shown; the newest Ask conversations; and a menu that edits the envs,
+ * and exports and imports the views as YAML.
  */
 export function CloudLogsSection(props: {
   view: WorkspaceView;
   onView: (view: WorkspaceView) => void;
 }) {
   const { views, gcp, refresh, removeView, exportViews, importViews } = useCloudLogsConfig();
-  const tabBar = useSidebarTabs();
   const asks = useCommand('logs.asks');
   const [adding, setAdding] = useState(false);
   const [editingEnvs, setEditingEnvs] = useState(false);
@@ -77,13 +66,6 @@ export function CloudLogsSection(props: {
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void importViews()}>
                 <Upload aria-hidden /> Import views from YAML
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                // The sidebar moves to Sessions once the tab hides.
-                onSelect={() => void tabBar.setShown('logs', false)}
-              >
-                <EyeOff aria-hidden /> Hide Logs tab
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

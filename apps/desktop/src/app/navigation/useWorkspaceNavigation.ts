@@ -16,13 +16,9 @@ export function useWorkspaceNavigation() {
   /** Where the person was going when unsaved file edits held them back. */
   const [leave, setLeave] = useState<() => void>();
   const { guard } = usePlace();
-  // The session, project and pull request last shown, so going back to one keeps it.
-  const [lastSession, setLastSession] = useState<string>();
-  const [lastProject, setLastProject] = useState<string>();
+  // The pull request last shown, so going back to Reviews keeps it.
   const [lastPr, setLastPr] = useState<PrRef>();
   useEffect(() => {
-    if (view.kind === 'session') setLastSession(view.id);
-    if (view.kind === 'project') setLastProject(view.name);
     if (view.kind === 'pr') setLastPr({ project: view.project, number: view.number });
   }, [view]);
   // Each pull request's detail tab last picked, by project#number, while the app runs.
@@ -107,8 +103,6 @@ export function useWorkspaceNavigation() {
     discardPending,
     /** Stays on the project, keeping its unsaved file edits. */
     cancelPending: () => setLeave(undefined),
-    lastSession,
-    lastProject,
     lastPr,
     prTabs,
     setPrTab,

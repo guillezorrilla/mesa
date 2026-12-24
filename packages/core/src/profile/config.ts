@@ -34,7 +34,6 @@ import {
   WEB_LINK_TARGETS,
 } from './preferences.js';
 import { DEFAULT_SHORTCUTS, unbindTakenDefaults, validBinding } from './shortcuts.js';
-import { SidebarSettingsSchema } from './sidebar-tabs.js';
 import { TERMINAL_COLOR, TERMINAL_COLOR_KEYS, TERMINAL_THEMES } from './terminal-palettes.js';
 
 /** The terminal apps `mesa attach --app` can open. */
@@ -335,8 +334,13 @@ const ConfigShape = z.strictObject({
         }, 'shortcuts must be unique'),
     )
     .prefault({}),
-  /** The sidebar's tab bar: its optional tabs, their order and its style (sidebar-tabs.ts). */
-  sidebar: SidebarSettingsSchema,
+  /** Retired with the sidebar's tab bar (#1579): accepted and ignored (ADR-0013's deprecation). */
+  sidebar: z
+    .strictObject({
+      tabs: z.array(z.strictObject({ id: z.string(), shown: z.boolean() })).optional(),
+      tabStyle: z.enum(['labels', 'compact', 'icons']).default('compact'),
+    })
+    .prefault({}),
   // The sidebar's project order, and `mesa projects` without --sort.
   projects: z.strictObject({ sort: z.enum(PROJECT_SORTS).default('name') }).prefault({}),
   grid: z
@@ -377,12 +381,9 @@ const ConfigShape = z.strictObject({
     .strictObject({
       /** Whether a session with a project shows the Logs panel's button; a project's mesa.yaml overrides it. */
       panel: z.boolean().default(true),
-      /**
-       * Retired for `sidebar.tabs`: read as the Logs tab's shown only until `sidebar.tabs` names
-       * it (sidebarTabs), and accepted and ignored after (ADR-0013's deprecation).
-       */
+      /** Retired: Logs is always in the sidebar's More menu. Accepted and ignored. */
       cloudTab: z.boolean().default(true),
-      /** Where Cloud Logs reads; unset, the Logs tab shows its setup. */
+      /** Where Cloud Logs reads; unset, Logs shows its setup. */
       gcp: GcpLogsSchema.optional(),
       views: z.array(CloudViewSchema).default([]),
       /** The GCP projects whose prod entries a person let Ask send to the model (logs/ask.ts). */

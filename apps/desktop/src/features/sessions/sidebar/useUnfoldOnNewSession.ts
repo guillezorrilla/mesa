@@ -3,7 +3,7 @@ import { type Dispatch, type SetStateAction, useEffect, useRef } from 'react';
 
 /**
  * A session new among `active` since the last render opens its project's folded group in the
- * Sessions tab, so it shows. The first list seen is the baseline: nothing opens on load.
+ * sidebar, so it shows. The first list seen is the baseline: nothing opens on load.
  */
 export function useUnfoldOnNewSession(
   active: readonly TreeRow[],

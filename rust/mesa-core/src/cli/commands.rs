@@ -557,7 +557,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs::cloud::setup::answer(call)
         }
-        "sidebar tabs" => crate::profile::sidebar::answer(call),
         "open" | "worker" => crate::sessions::start::open_command::answer(call),
         "run" => crate::sessions::run::skill::answer(call),
         "automations approve"
