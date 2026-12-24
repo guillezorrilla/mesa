@@ -63,7 +63,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     if end.is_err() && !call.json {
         eprintln!(
             "Run it there yourself: ssh -t {} '{}'",
-            machine.alias,
+            machine.way.by_hand(),
             way.command_there()
         );
     }

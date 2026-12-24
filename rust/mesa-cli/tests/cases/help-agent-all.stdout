@@ -3141,24 +3141,39 @@ Example: `mesa machines list --json`
 
 ### `mesa machines add <alias> [--name <string>] [--machine-profile <string>]`
 
-Add a machine by its name in your SSH config; Mesa never changes that file and keeps no address and no key
+Add a machine by its name in your SSH config without connecting to it; Mesa never changes that file
 
 - `--name <string>`: What Mesa calls it (default: the alias)
 - `--machine-profile <string>`: The profile on the machine (default: default)
 
 Example: `mesa machines add tide-pool --machine-profile work`
 
-### `mesa machines test <name> [--new]`
+### `mesa machines connect <to> [--name <string>] [--machine-profile <string>] [--trust <string>] [--password]`
+
+Connect an Ubuntu computer you can sign in to: user@address, with a port when it has one, or a name in your SSH config. It asks whether to trust it, for your password once, and before it installs Mesa. With --json it goes as far as it can and says what it needs; run it again with that
+
+- `--name <string>`: What Mesa calls it (default: the start of its address, or the name in your SSH config)
+- `--machine-profile <string>`: The profile on the machine (default: default)
+- `--trust <string>`: The fingerprint you say yes to, as an earlier run showed it
+- `--password`: Read your password there from stdin: used once, and never kept
+
+Example: `mesa machines connect ubuntu@203.0.113.10`
+
+### `mesa machines install <name>`
+
+Install on a machine what Mesa still needs there, in this terminal, where you type your password for sudo yourself
+
+Example: `mesa machines install tide-pool`
+
+### `mesa machines test <name>`
 
 Try a machine and say which step fails: SSH, a host not known yet, Mesa not there, or another version
-
-- `--new`: Try a name in your SSH config that is not added yet
 
 Example: `mesa machines test tide-pool --json`
 
 ### `mesa machines remove <name>`
 
-Take a machine off this Mac's list; what is on it stays there
+Take a machine off this Mac, with the key Mesa made for it; the machine itself and what is on it stay
 
 Example: `mesa machines remove tide-pool`
 

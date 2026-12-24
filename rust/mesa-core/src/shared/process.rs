@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 pub struct Ran {
     pub ok: bool,
+    /// None for one that a signal ended.
+    pub code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
     /// execFile's own message for a failed run: `Command failed: <file> <args>`.
@@ -192,6 +194,12 @@ pub fn run_input_env(
     )
 }
 
+/// A command line as its words, with `input` on its stdin.
+pub fn run_line(words: &[String], seconds: u64, input: &[u8]) -> Option<Ran> {
+    let args: Vec<&str> = words.iter().skip(1).map(String::as_str).collect();
+    run_input(words.first()?, &args, seconds, Some(input))
+}
+
 /// `run` in folder `cwd`, with the variables `unset` left out of its environment.
 pub fn run_in(
     program: &str,
@@ -217,6 +225,7 @@ fn ran(launched: Launched, failed: String) -> Option<Ran> {
     match launched {
         Launched::Done(status, out, err) => Some(Ran {
             ok: status.success(),
+            code: status.code(),
             stdout: String::from_utf8_lossy(&out).into_owned(),
             stderr: String::from_utf8_lossy(&err).into_owned(),
             failed,

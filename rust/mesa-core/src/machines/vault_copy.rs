@@ -140,7 +140,13 @@ fn follow(machine: &Machine, there: &There, copy: &mut Copy, ours: bool) -> Resu
     }
     std::fs::create_dir_all(&copy.folder)
         .map_err(|e| Failure::internal(format!("cannot make {}: {e}", copy.folder.display())))?;
-    let open = || KeptGit::open(&repository, &copy.folder, Some(super::ssh::for_git()));
+    let open = || {
+        KeptGit::open(
+            &repository,
+            &copy.folder,
+            Some(super::ssh::for_git(machine)),
+        )
+    };
     let fetch = |git: &KeptGit| {
         let refs = format!("+{BRANCH}:{THERE}");
         git.run(&["fetch", "-q", "--no-tags", &there.address, &refs])

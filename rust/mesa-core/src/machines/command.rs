@@ -7,7 +7,8 @@ use std::time::Instant;
 use serde_json::{Value, json};
 
 use super::link::Link;
-use super::store::{self, Machine};
+use super::own::{authorized, key};
+use super::store::{self, Machine, Way};
 use super::vault_copy::Copy;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -16,6 +17,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let done = match call.name.as_str() {
         "machines" | "machines list" => list(call),
         "machines add" => add(call),
+        "machines connect" => super::connect::answer(call),
+        "machines install" => super::connect::install(call),
         "machines test" => test(call),
         "machines remove" => remove(call),
         "machines hosts" => Ok(hosts(call)),
@@ -75,11 +78,16 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
                 Some(_) => format!("  {}", super::not_applied(&m.name)),
                 None => String::new(),
             };
-            format!("{}  ssh {}  profile {}{rules}", m.name, m.alias, m.profile)
+            format!(
+                "{}  ssh {}  profile {}{rules}",
+                m.name,
+                m.way.by_hand(),
+                m.profile
+            )
         })
         .collect();
     if text.is_empty() {
-        text.push("no machines: add one with mesa machines add <alias>".to_owned());
+        text.push("no machines: connect one with mesa machines connect <user@address>".to_owned());
     }
     let data = json!({"machines": rows, "version": crate::cli::table::table().version});
     Ok(say_data(
@@ -93,7 +101,7 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
     let alias = call.arg("alias");
     let machine = Machine::checked(
         call.values.value("name").unwrap_or(alias),
-        alias,
+        Way::Alias(alias.to_owned()),
         call.values.value("machine-profile").unwrap_or("default"),
     )?;
     store::add(&machine)?;
@@ -104,9 +112,7 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
         machine.name
     );
     if let Some(company) = &company {
-        text.push_str(&format!(
-            "\nwarning: {company}'s rules do not apply on this machine. They hold on your Mac only. Sessions on the machine run without its allowed agents, its locked settings, its sign-in and its activity record."
-        ));
+        text.push_str(&format!("\n{}", warning(company)));
     }
     Ok(say_data(
         call.json,
@@ -115,18 +121,45 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
     ))
 }
 
+/// What a company's person reads when they add a machine.
+pub(super) fn warning(company: &str) -> String {
+    format!(
+        "warning: {company}'s rules do not apply on this machine. They hold on your Mac only. Sessions on the machine run without its allowed agents, its locked settings, its sign-in and its activity record."
+    )
+}
+
+/// Takes Mesa's key out on the machine; false when it could not.
+fn taken_out(machine: &Machine, address: &super::own::address::Address) -> bool {
+    let Ok(line) = key::line(address) else {
+        return false;
+    };
+    let line = super::ssh::run("-T", machine, &authorized::take_out(&line));
+    crate::shared::process::run_line(&line, 60, b"").is_some_and(|ran| ran.ok)
+}
+
 fn remove(call: &Call) -> Result<ExitCode, Failure> {
-    let machine = store::remove(call.arg("name"))?;
+    let machine = store::find(call.arg("name"))?;
+    let mut left = false;
+    if let Way::Own(address) = &machine.way {
+        left = !taken_out(&machine, address);
+        key::forget(address)?;
+    }
+    store::remove(&machine.name)?;
     note(call, "machine.removed", &machine);
+    let mut data = machine.json();
     let mut text = format!(
-        "removed {}: what is on it stays there, and your SSH config is not changed",
+        "removed {}: the machine itself stays, with all that is on it, and your SSH config is not changed",
         machine.name
     );
+    if left {
+        data["keyLeft"] = json!(true);
+        text.push_str("\nMesa's key could not be taken out there. It opens nothing any more, as this Mac has forgotten it. To tidy up, delete the line that ends with \"mesa\" in ~/.ssh/authorized_keys on the machine.");
+    }
     if let Some(copy) = Copy::read(&machine.name) {
         let folder = copy.folder.display();
         text.push_str(&format!("\nThe copy of its vault stays at {folder}"));
     }
-    Ok(say_data(call.json, &machine.json(), &text))
+    Ok(say_data(call.json, &data, &text))
 }
 
 pub(crate) fn note(call: &Call, action: &'static str, machine: &Machine) {
@@ -142,11 +175,7 @@ pub(crate) fn note(call: &Call, action: &'static str, machine: &Machine) {
 
 /// Which step fails: `ssh`, `host`, `mesa`, `version`, or none.
 fn test(call: &Call) -> Result<ExitCode, Failure> {
-    let name = call.arg("name");
-    let machine = match call.values.given("new") {
-        true => Machine::checked(name, name, "default")?,
-        false => store::find(name)?,
-    };
+    let machine = store::find(call.arg("name"))?;
     let started = Instant::now();
     let here = &crate::cli::table::table().version;
     let mut data = machine.json();
