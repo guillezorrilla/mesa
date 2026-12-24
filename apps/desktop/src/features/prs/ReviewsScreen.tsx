@@ -2,7 +2,7 @@ import type { PrRow, PrSetupRow, TreeRow } from '@mesa/core';
 import type { ReactNode } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
 import { CenteredState } from '@/components/status/CenteredState';
-import { ProjectFilter } from '@/features/projects/filter/ProjectFilter';
+import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
 import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
 import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
 import { ProjectReviews } from './list/ProjectReviews';
@@ -36,7 +36,7 @@ export function ReviewsScreen(props: {
     <div data-testid="reviews-screen" className="flex h-full min-h-0">
       <ListPane label="Reviews">
         <div className="flex h-full flex-col gap-3">
-          <ProjectFilter
+          <ProjectFilterField
             id="reviews-project"
             names={[
               ...(list?.prs ?? []).map((pr) => pr.project),

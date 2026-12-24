@@ -42,9 +42,7 @@ test('a project with no origin is offered GitHub in its reviews, opening its set
     </NavigateContext.Provider>,
     bridge,
   );
-  expect(byTestId('put-on-github')[0]?.textContent).toContain(
-    'Put pos-bridge on GitHub or Bitbucket',
-  );
+  expect(byTestId('put-on-github')[0]?.textContent).toContain('pos-bridge is only on this Mac.');
   await click(button('Put it on GitHub'));
   expect(views).toEqual([{ kind: 'prs-setup', project: 'pos-bridge' }]);
 });

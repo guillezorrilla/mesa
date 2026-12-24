@@ -2,4 +2,4 @@
 type: changed
 ---
 
-A project's page now has five parts: Overview, Context, Git, Files and Settings. Overview lists the worktrees in rows, with Review worktrees and automatic cleanup for that project; Settings holds its skills, instructions and automations; Reviews, Vault and Automations open narrowed to the project from its page or its menu, which also has Add context. The Impact tab is gone from the page, and the Reviews and Logs lists can be resized.
+A project's page has five parts, Overview, Context, Git, Files and Settings: Overview lists its worktrees with Review worktrees and automatic cleanup for that project alone, and Settings holds its skills, instructions and automations. Its Reviews, Vault and Automations open narrowed to it from the page or its menu, the Impact tab is gone, and the lists in Reviews, Logs, Vault and skills can be resized.

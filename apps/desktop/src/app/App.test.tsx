@@ -30,6 +30,7 @@ import {
   nativeResponse,
   openMore,
   PROJECTS,
+  pick,
   press,
   renderWithMesa,
   report,
@@ -2425,8 +2426,7 @@ test('project Overview starts worktree goals and quick empty sessions through me
   await openProject(byTestId);
   const form = byTestId('project-session-form')[0] as HTMLFormElement;
   await act(async () => (byTestId('project-goal')[0] as HTMLTextAreaElement).focus());
-  const agent = [...form.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-  await click(agent[1]);
+  await pick(form.querySelector<HTMLElement>('#project-agent'), 'GPT-9-Gull');
   (byTestId('project-goal')[0] as HTMLTextAreaElement).value = 'Review the API\nThen test it';
   await choose(form.querySelector('#session-location') as HTMLElement, 'worktree');
   (byTestId('project-branch')[0] as HTMLInputElement).value = 'feature/api';
@@ -2437,6 +2437,7 @@ test('project Overview starts worktree goals and quick empty sessions through me
     '--no-parent',
     '--agent',
     'codex',
+    '--model=gpt-9-gull',
     '--goal=Review the API\nThen test it',
     '--branch=feature/api',
     '--',

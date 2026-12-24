@@ -1,7 +1,7 @@
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 /** Narrows a screen of every project to one of `names`; empty is all of them. */
-export function ProjectFilter(props: {
+export function ProjectFilterField(props: {
   id: string;
   /** The projects the screen has something of, in any order, repeats too. */
   names: readonly string[];

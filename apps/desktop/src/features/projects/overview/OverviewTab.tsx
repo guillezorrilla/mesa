@@ -9,7 +9,7 @@ import type { CommandState } from '@/lib/calls/useCommand';
 import { useRun } from '@/lib/calls/useCommand';
 import type { DataOf } from '@/lib/client';
 import { ActiveSessions } from './ActiveSessions';
-import { ProjectCleanup } from './ProjectCleanup';
+import { ProjectCleanupField } from './ProjectCleanupField';
 import { QuickSession } from './QuickSession';
 import { RecentSessions } from './RecentSessions';
 import { SessionComposer, type SessionStartInput } from './SessionComposer';
@@ -85,7 +85,7 @@ export function OverviewTab(props: {
           onNewSession={(checkout) => props.onNewSession(project.name, 'main', checkout)}
           onNewWorktree={() => props.onNewSession(project.name, 'worktree')}
           onChanges={props.onChanges}
-          cleanup={<ProjectCleanup project={project} onChanged={props.onChanged} />}
+          cleanup={<ProjectCleanupField project={project} onChanged={props.onChanged} />}
         />
       )}
       <RecentSessions

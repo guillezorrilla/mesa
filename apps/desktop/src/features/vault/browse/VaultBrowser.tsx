@@ -2,6 +2,7 @@ import type { VaultInventory, VaultItem } from '@mesa/core';
 import { matchesVaultFilter, VAULT_CATEGORIES, VAULT_KINDS } from '@mesa/core/browser';
 import { FileText, Link2Off, Search } from 'lucide-react';
 import { useState } from 'react';
+import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -9,7 +10,7 @@ import {
   NativeSelectOptGroup,
   NativeSelectOption,
 } from '@/components/ui/native-select';
-import { ProjectFilter } from '@/features/projects/filter/ProjectFilter';
+import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
 import { CompanyNoteView } from '../company/CompanyNoteView';
 import { isCompanyPath } from '../company/companyPath';
 import { VaultReader } from './VaultReader';
@@ -84,8 +85,8 @@ function ItemDetails(props: {
 
 /**
  * One vault's inventory as a folder tree, filtered by project and type with core's own rule, and
- * the selected item's details and reader beside it, with the project and the selection owned by the Vault screen. A
- * search (`mesa vault search`, from `query` at first) shows its results in the tree's place.
+ * the selected item's details and reader beside it, with the project and the selection owned by
+ * the Vault screen. A search (`mesa vault search`, from `query` at first) shows its results in the tree's place.
  */
 export function VaultBrowser({
   inventory,
@@ -125,7 +126,7 @@ export function VaultBrowser({
           setQuery(draft.trim());
         }}
       >
-        <label className="flex w-80 items-center gap-2 rounded-lg bg-background px-2.5 py-1.5">
+        <label className="flex min-w-48 max-w-md flex-1 items-center gap-2 rounded-lg bg-background px-2.5 py-1.5">
           <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <input
             id="vault-search"
@@ -143,15 +144,15 @@ export function VaultBrowser({
             placeholder="Search the vault, then Enter"
           />
         </label>
-        <div className="w-44">
-          <ProjectFilter
+        <div className="max-w-full">
+          <ProjectFilterField
             id="vault-project"
             names={items.flatMap((item) => (item.project ? [item.project] : []))}
             value={project}
             onChange={onProject}
           />
         </div>
-        <div className="w-44">
+        <div className="max-w-full">
           <NativeSelect
             id="vault-type"
             aria-label="Type"
@@ -194,7 +195,7 @@ export function VaultBrowser({
         )}
       </form>
       <div className="flex min-h-0 flex-1">
-        <aside className="w-80 shrink-0 overflow-y-auto border-r bg-card">
+        <ListPane label="Vault items" className="bg-card p-0">
           {query ? (
             <VaultSearchResults
               looks={looks}
@@ -208,7 +209,7 @@ export function VaultBrowser({
           ) : (
             <VaultTree items={shown} selected={selected} onSelect={onSelect} />
           )}
-        </aside>
+        </ListPane>
         {selected && isCompanyPath(selected) ? (
           <CompanyNoteView key={selected} path={selected} looks={looks} onSelect={onSelect} />
         ) : (

@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { ProjectFilter } from '@/features/projects/filter/ProjectFilter';
+import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
 import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
@@ -29,7 +29,7 @@ export function AutomationsScreen(props: {
         description="Optional profile rules. They run once the scheduler is installed."
       >
         <div className="max-w-full">
-          <ProjectFilter
+          <ProjectFilterField
             id="automations-project"
             names={(rules.data ?? []).map((rule) => rule.project)}
             value={project}

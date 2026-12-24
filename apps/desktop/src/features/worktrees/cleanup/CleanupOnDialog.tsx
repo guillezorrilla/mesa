@@ -33,7 +33,7 @@ export function CleanupOnDialog(props: {
         found === undefined
           ? 'Looking for what it would remove now.'
           : going.length > 0
-            ? `Mesa removes ${going.length === 1 ? 'this one' : `these ${going.length}`} within the hour, with merged branches and ignored files, and later ones as they finish.`
+            ? `Mesa removes ${going.length === 1 ? 'this one' : `these ${going.length}`} within the hour, with merged branches and ignored files, and later ones as they finish.${props.project ? ' One opened in the last day waits a day.' : ''}`
             : 'Nothing would go now. Mesa removes later ones, with merged branches and ignored files, as they finish.'
       }
       note={going.length > 0 && `Frees ${formatBytes(totalBytes(going))} now`}

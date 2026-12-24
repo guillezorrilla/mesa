@@ -108,18 +108,31 @@ test('Settings opens one part at a time, and folding an unsaved document asks fi
   await fromMenu(pageMenu(), 'Project settings');
   expect(byTestId('project-settings-instructions')[0]?.textContent).toContain('1 project file');
   await click(byTestId('project-settings-instructions')[0]);
-  await click(find('[data-testid="instructions-workspace"] button.rounded-lg'));
-  await act(async () => {
-    const editor = byTestId('file-editor-text')[0] as HTMLTextAreaElement;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(editor, 'x');
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const editInstructions = async () => {
+    await click(find('[data-testid="instructions-workspace"] button.rounded-lg'));
+    await act(async () => {
+      const editor = byTestId('file-editor-text')[0] as HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+        editor,
+        'x',
+      );
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  await editInstructions();
   await click(byTestId('project-settings-skills')[0]);
   expect(byTestId('file-leave-dialog')).toHaveLength(1);
   expect(byTestId('instructions-workspace')).toHaveLength(1);
   await click(byTestId('confirm-file-leave')[0]);
   expect(byTestId('instructions-workspace')).toHaveLength(0);
   expect(byTestId('skills-workspace')).toHaveLength(1);
+
+  // Discarded on the way to the same tab, the edit is gone and not only unguarded.
+  await click(byTestId('project-settings-instructions')[0]);
+  await editInstructions();
+  await fromMenu(pageMenu(), 'Project settings');
+  await click(byTestId('confirm-file-navigation')[0]);
+  expect(byTestId('instructions-workspace')).toHaveLength(0);
 
   await click(byTestId('project-settings-overrides')[0]);
   expect(byTestId('settings')[0]?.textContent).toContain('/src/lantern-cove');

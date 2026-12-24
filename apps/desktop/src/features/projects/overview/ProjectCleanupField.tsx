@@ -12,7 +12,7 @@ const PATH = 'worktrees.cleanupAfterDays';
  * When Mesa removes this project's finished worktrees by itself: its own setting, saved in its
  * mesa.yaml, else the profile's; only shown when the company decides it.
  */
-export function ProjectCleanup(props: { project: ProjectRow; onChanged: () => void }) {
+export function ProjectCleanupField(props: { project: ProjectRow; onChanged: () => void }) {
   const { project } = props;
   const config = useCommand('config.get').data;
   const run = useRun();

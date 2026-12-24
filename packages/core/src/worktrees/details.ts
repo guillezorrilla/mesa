@@ -1,7 +1,7 @@
 import type { GitOperation } from '../git/status.js';
 import type { WorktreeSize } from './sizes.js';
 
-/** What a Worktree card shows beyond Git's inventory. */
+/** What a worktree's row shows beyond Git's inventory. */
 export type WorktreeDetails = {
   /** Uncommitted work: index changes, working-tree changes, and untracked files. */
   changes?: { staged: number; modified: number; untracked: number };

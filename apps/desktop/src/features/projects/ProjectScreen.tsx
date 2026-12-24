@@ -40,9 +40,14 @@ export function ProjectScreen(props: {
 }) {
   const { project, view } = props;
   const [tab, setTab] = useState<ProjectTab>(view?.tab ?? props.lastTab ?? 'overview');
+  // Counts the arrivals on a tab: Settings starts over on each, without an edit just discarded.
+  const [arrivals, setArrivals] = useState(0);
   useEffect(() => {
     if (view?.file) setTab('files');
-    else if (view?.tab) setTab(view.tab);
+    else if (view?.tab) {
+      setTab(view.tab);
+      setArrivals((last) => last + 1);
+    }
   }, [view]);
   const tabChanged = useEffectEvent((next: ProjectTab) => props.onTabChange?.(next));
   useEffect(() => tabChanged(tab), [tab]);
@@ -128,6 +133,7 @@ export function ProjectScreen(props: {
         />
       ) : (
         <SettingsTab
+          key={arrivals}
           project={project.name}
           leave={leave}
           onDirtyChange={props.onFilesDirtyChange}
