@@ -3269,7 +3269,7 @@ test('Open in Obsidian runs mesa vault open; a failure shows in the toast', asyn
       envelope({ opened: true, method: 'uri', target: 'obsidian://open?vault=vault' }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-vault')[0]);
+  await openMore('vault');
   await click(byTestId('open-vault')[0]);
   expect(calls).toContainEqual(['--json', 'vault', 'open']);
   expect(byTestId('toast')).toHaveLength(0);
@@ -3282,7 +3282,7 @@ test('Open in Obsidian runs mesa vault open; a failure shows in the toast', asyn
       ),
   });
   const again = await renderWithMesa(<App />, unknown.bridge);
-  await click(again('nav-vault')[0]);
+  await openMore('vault');
   await click(again('open-vault')[0]);
   expect(again('toast')[0]?.textContent).toContain('Open folder as vault');
 });
@@ -3564,8 +3564,7 @@ test('the sidebar Vault destination opens the vault inventory', async () => {
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(byTestId('vault-panel')).toEqual([]);
-  await click(byTestId('nav-vault')[0]);
-  expect(byTestId('nav-vault')[0]?.getAttribute('aria-current')).toBe('page');
+  await openMore('vault');
   expect(byTestId('vault-panel')[0]?.textContent).toContain('1 item in /h/vault');
   expect(byTestId('vault-file').map((row) => row.dataset.kind)).toEqual(['markdown']);
 });
@@ -3632,7 +3631,7 @@ test('selecting projects under the saved recent sort records visits but never re
   expect(calls).toContainEqual(['--json', 'projects', '--sort', 'name']);
 });
 
-test('the visual alert badges the Dock and dots Board with the waiting count', async () => {
+test('the visual alert badges the Dock with the waiting count', async () => {
   vi.useFakeTimers();
   try {
     const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
@@ -3660,21 +3659,16 @@ test('the visual alert badges the Dock and dots Board with the waiting count', a
     const events = fakeSessionEvents();
     const platform = fakePlatform({ sessions: events.host });
     const byTestId = await renderWithMesa(<App />, bridge, platform);
-    const dot = () =>
-      byTestId('sessions-waiting')[0] && byTestId('nav-board')[0]?.getAttribute('aria-label');
     const poll = () => act(async () => events.push());
     expect(platform.badges.at(-1)).toBe(2);
-    expect(dot()).toBe('Board, 2 waiting for input');
 
     rows = [busy];
     await poll();
     expect(platform.badges.at(-1)).toBe(0);
-    expect(dot()).toBeUndefined();
 
     rows = [asking, busy];
     await poll();
     expect(platform.badges.at(-1)).toBe(1);
-    expect(dot()).toBe('Board, 1 waiting for input');
 
     await click(byTestId('open-settings')[0]);
     await click(
@@ -3694,7 +3688,6 @@ test('the visual alert badges the Dock and dots Board with the waiting count', a
       'false',
     ]);
     expect(platform.badges.at(-1)).toBe(0);
-    expect(dot()).toBeUndefined();
     // Off stays off as sessions keep waiting.
     await poll();
     expect(platform.badges.at(-1)).toBe(0);
@@ -4062,7 +4055,7 @@ test.each(['global', 'project'])(
       bridge,
       fakePlatform({ folder: '/h/changed-vault' }),
     );
-    if (view === 'global') await click(byTestId('nav-vault')[0]);
+    if (view === 'global') await openMore('vault');
     else {
       await openProject(byTestId);
       await openTab('vault');

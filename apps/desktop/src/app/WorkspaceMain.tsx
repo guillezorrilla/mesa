@@ -23,7 +23,7 @@ import { ProjectScreen, type ProjectTab } from '@/features/projects/ProjectScree
 import { SavedPromptsScreen } from '@/features/prompts/SavedPromptsScreen';
 import { prKey } from '@/features/prs/prKey';
 import { PrScreen } from '@/features/prs/pullRequest/PrScreen';
-import { isReviews, ReviewsScreen } from '@/features/prs/ReviewsScreen';
+import { ReviewsScreen } from '@/features/prs/ReviewsScreen';
 import { PrSetupScreen } from '@/features/prs/setup/PrSetupScreen';
 import { SessionsScreen } from '@/features/sessions/SessionsScreen';
 import type { SessionPreset } from '@/features/sessions/start/useStartSession';
@@ -33,7 +33,7 @@ import { VaultScreen } from '@/features/vault/VaultScreen';
 import { type CommandState, useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
-import type { WorkspaceView } from '@/lib/window/workspaceView';
+import { isReviews, type WorkspaceView } from '@/lib/window/workspaceView';
 
 /** A sidebar request the Sessions screen acts on once per new `count`. */
 export type SessionRequest = { count: number; ids: string[] };

@@ -383,7 +383,7 @@ const ConfigShape = z.strictObject({
       panel: z.boolean().default(true),
       /** Retired: Logs is always in the sidebar's More menu. Accepted and ignored. */
       cloudTab: z.boolean().default(true),
-      /** Where Cloud Logs reads; unset, the Logs tab shows its setup. */
+      /** Where Cloud Logs reads; unset, Logs shows its setup. */
       gcp: GcpLogsSchema.optional(),
       views: z.array(CloudViewSchema).default([]),
       /** The GCP projects whose prod entries a person let Ask send to the model (logs/ask.ts). */

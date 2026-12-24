@@ -65,8 +65,6 @@ test('Search and the places stay out of the scroll that holds the bots and the p
   expect(labels([...(top?.querySelectorAll<HTMLElement>('nav button') ?? [])])).toEqual([
     'Tasks',
     'Reviews, 1 waiting',
-    'Board',
-    'Vault',
     'Automations',
   ]);
   expect(top?.contains(byTestId('search-trigger')[0] ?? null)).toBe(true);
@@ -83,14 +81,13 @@ test('each place opens its screen, from the rows, the rail and More', async () =
     await click(byTestId('nav-reviews')[0]);
     expect(byTestId('reviews-screen')[0]?.textContent).toContain('Trim the harbour map tiles');
     expect(byTestId('nav-reviews')[0]?.getAttribute('aria-current')).toBe('page');
-    await click(byTestId('nav-board')[0]);
-    expect(byTestId('grid-toolbar')).toHaveLength(1);
     await openMore('logs');
     expect(document.querySelector('section[aria-label="Logs"]')).not.toBeNull();
     await openMore('doctor');
     expect(byTestId('doctor-panel')).toHaveLength(1);
     await click(byLabel('More'));
     expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
+      'Vault',
       'Map',
       'Daily',
       'Logs',
@@ -157,7 +154,13 @@ test('the rail keeps the bots with their badges, the ones that need the person f
   expect(shown[0]?.getAttribute('aria-label')).toMatch(/^Six: /);
   expect(shown[0]?.querySelector('[role="img"][aria-label="Needs you"]')).not.toBeNull();
   expect(shown[3]?.querySelector('[role="img"][aria-label="Paused"]')).not.toBeNull();
-  expect(byTestId('rail-more-bots')[0]?.textContent).toBe('+1');
+  const [more] = byTestId('rail-more-bots');
+  expect(more?.textContent).toBe('+1');
+  // The filter reads names: every bot's id holds "bot".
+  await click(more);
+  expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
+  await fill(byLabel('Filter bots') as HTMLInputElement, 'bot');
+  expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
   expect(byTestId('rail-more-projects')).toHaveLength(0);
 });
 

@@ -45,3 +45,9 @@ export type WorkspaceView =
   | { kind: 'logs'; mode?: CloudMode; query?: CloudFilters; ask?: string; prompt?: string }
   /** One pull request's detail, beside the Reviews list. */
   | ({ kind: 'pr' } & PrRef);
+
+/** The views Reviews shows: its list alone, one pull request, or a provider's setup. */
+export type ReviewsView = Extract<WorkspaceView, { kind: 'reviews' | 'pr' | 'prs-setup' }>;
+
+export const isReviews = (view: WorkspaceView): view is ReviewsView =>
+  view.kind === 'reviews' || view.kind === 'pr' || view.kind === 'prs-setup';

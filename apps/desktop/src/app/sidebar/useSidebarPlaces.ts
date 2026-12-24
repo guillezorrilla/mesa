@@ -1,11 +1,10 @@
 import type { LucideIcon } from 'lucide-react';
 import { Clock3, Library, ListChecks, Map as MapIcon } from 'lucide-react';
 import { usePendingRuns } from '@/features/automations/runs/usePendingRuns';
-import { isReviews } from '@/features/prs/ReviewsScreen';
 import { useSharedPrs } from '@/features/prs/usePrs';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
 import type { PrRef } from '@/lib/client/projects/prs';
-import type { WorkspaceView } from '@/lib/window/workspaceView';
+import { isReviews, type WorkspaceView } from '@/lib/window/workspaceView';
 
 /** A destination of the sidebar, as a row, a rail icon or a More item. */
 export type SidebarPlace = {
@@ -15,8 +14,6 @@ export type SidebarPlace = {
   current: boolean;
   /** What waits there for the person; none at 0. */
   count?: number;
-  /** Sessions waiting for input, a dot: the visual alert's. */
-  waiting?: number;
   open: () => void;
 };
 
@@ -27,8 +24,6 @@ export type SidebarPlace = {
 export function useSidebarPlaces(props: {
   view: WorkspaceView;
   onView: (view: WorkspaceView) => void;
-  /** The visual alert's count, 0 when it is off. */
-  waiting: number;
   /** The pull request last shown: Reviews goes back to it while it is still listed. */
   lastPr?: PrRef;
 }): { main: SidebarPlace[]; more: SidebarPlace[] } {
@@ -59,16 +54,12 @@ export function useSidebarPlaces(props: {
         open: openReviews,
       },
       {
-        ...place('board', 'Board', COMMAND_ICONS.grid, { kind: 'grid' }),
-        waiting: props.waiting,
-      },
-      place('vault', 'Vault', Library, { kind: 'vault' }),
-      {
         ...place('automations', 'Automations', COMMAND_ICONS.automations, { kind: 'automations' }),
         count: pendingRuns,
       },
     ],
     more: [
+      place('vault', 'Vault', Library, { kind: 'vault' }),
       place('map', 'Map', MapIcon, { kind: 'map' }),
       place('daily', 'Daily', Clock3, { kind: 'daily' }),
       place('logs', 'Logs', COMMAND_ICONS.logs, { kind: 'logs' }),
@@ -79,7 +70,5 @@ export function useSidebarPlaces(props: {
 }
 
 /** A place's name with what waits there, for a screen reader and the rail's tooltip. */
-export const placeLabel = ({ label, count, waiting }: SidebarPlace) =>
-  [label, count && `${count} waiting`, waiting && `${waiting} waiting for input`]
-    .filter(Boolean)
-    .join(', ');
+export const placeLabel = ({ label, count }: SidebarPlace) =>
+  count ? `${label}, ${count} waiting` : label;

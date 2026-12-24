@@ -94,6 +94,16 @@ export async function openMore(place: string) {
   await click(item);
 }
 
+/** Opens the Grid from Search. */
+export async function openGrid() {
+  await click(document.querySelector<HTMLElement>('[data-testid="search-trigger"]') ?? undefined);
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[data-testid="palette-hit"]')].find((hit) =>
+      hit.textContent?.includes('Open Grid View'),
+    ),
+  );
+}
+
 /** Go to Sessions, by its shortcut. */
 export const goToSessions = () =>
   act(async () => {

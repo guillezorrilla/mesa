@@ -17,7 +17,7 @@ test('the company guide is alone in the window, and closing it leads back with t
   await click(byTestId('company-guide-open')[0]);
   expect(seen('company-guide')).toBe(true);
   expect(byTestId('settings')).toEqual([]);
-  for (const beside of ['app-name', 'nav-board', 'open-settings']) expect(seen(beside)).toBe(false);
+  for (const beside of ['app-name', 'nav-tasks', 'open-settings']) expect(seen(beside)).toBe(false);
   await fill('company-name', 'Larkfield');
   await click(byTestId('step-next')[0]);
   await click(byTestId('company-close')[0]);

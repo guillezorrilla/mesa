@@ -15,7 +15,7 @@ const chosenView = (view: LogsView | undefined): CloudLogsView | undefined =>
   view?.mode ? { mode: view.mode, query: view.query ?? {}, ask: view.ask } : undefined;
 
 /**
- * The Logs tab as the person left it (CONTEXT.md, Cloud Logs): mounted from its first visit and
+ * Logs as the person left it (CONTEXT.md, Cloud Logs): mounted from its first visit and
  * kept, hidden, while another tab or screen shows (Activity), so its scroll, selection, open rows,
  * drafts and conversation are as they were; a read younger than FRESH_MS is not made again. Its
  * view (Errors or Explorer, the filters, the conversation) is kept per profile, so the tab opened

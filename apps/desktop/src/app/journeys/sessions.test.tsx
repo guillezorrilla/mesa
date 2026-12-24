@@ -18,6 +18,7 @@ import {
   goToSessions,
   impactReport,
   managedRow,
+  openGrid,
   openMore,
   PROJECTS,
   pick,
@@ -218,7 +219,7 @@ test('Sessions returns to the simple landing view after visiting Grid, and missi
   await fill(byTestId('session-start-goal')[0] as HTMLTextAreaElement, 'Ship it');
   expect(byTestId('session-start-submit')[0]?.hasAttribute('disabled')).toBe(true);
   expect(calls.some((args) => args[1] === 'open')).toBe(false);
-  await click(byTestId('nav-board')[0]);
+  await openGrid();
   expect(byTestId('grid-toolbar')).toHaveLength(1);
   await goToSessions();
   expect(byTestId('session-start')).toHaveLength(1);
@@ -238,7 +239,7 @@ test('recently stopped and foreign sessions do not replace the empty landing vie
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(byTestId('session-start')).toHaveLength(1);
   expect(byTestId('session-row')).toHaveLength(0);
-  await click(byTestId('nav-board')[0]);
+  await openGrid();
   await goToSessions();
   expect(byTestId('session-start')).toHaveLength(1);
   expect(byTestId('sessions-ended')).toHaveLength(0);

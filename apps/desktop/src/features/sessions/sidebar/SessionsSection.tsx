@@ -228,7 +228,7 @@ export function SessionsSection(props: {
       )}
       {active.length + stranded.length === 0 && (
         <Muted size="xs" className="px-2">
-          No active sessions
+          {props.groups.visible.length ? 'No active sessions' : 'No visible projects'}
         </Muted>
       )}
       <ArchivedSection

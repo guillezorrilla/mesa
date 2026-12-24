@@ -2,16 +2,10 @@ import type { TreeRow } from '@mesa/core';
 import type { ReactNode } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
 import { CenteredState } from '@/components/status/CenteredState';
-import type { WorkspaceView } from '@/lib/window/workspaceView';
+import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
 import { ReviewsSection } from './list/ReviewsSection';
 import { liveReviews } from './reviewSessions';
 import { useSharedPrs } from './usePrs';
-
-/** The views Reviews shows: its list alone, one pull request, or a provider's setup. */
-export type ReviewsView = Extract<WorkspaceView, { kind: 'reviews' | 'pr' | 'prs-setup' }>;
-
-export const isReviews = (view: WorkspaceView): view is ReviewsView =>
-  view.kind === 'reviews' || view.kind === 'pr' || view.kind === 'prs-setup';
 
 /** Reviews: every project's pull requests at the left, and the one picked, or a setup, beside them. */
 export function ReviewsScreen(props: {

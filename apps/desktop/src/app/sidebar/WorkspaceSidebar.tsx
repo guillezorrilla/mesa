@@ -38,8 +38,6 @@ export function WorkspaceSidebar(props: {
   onView: (view: WorkspaceView) => void;
   projects: readonly ProjectRow[];
   sessions: readonly TreeRow[];
-  /** The visual alert's count (0 when it is off): Board shows a dot while it is above 0. */
-  waiting: number;
   collapsed: boolean;
   onCollapse: () => void;
   searchShortcut: string;
@@ -179,7 +177,12 @@ export function WorkspaceSidebar(props: {
           <SlidersHorizontal aria-hidden className="text-muted-foreground" /> Settings
         </MenuRow>
         <SidebarMoreMenu places={places.more} side="top">
-          <IconButton label="More" icon={MoreHorizontal} />
+          <IconButton
+            label="More"
+            icon={MoreHorizontal}
+            aria-current={places.more.some((place) => place.current) ? 'page' : undefined}
+            className="aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+          />
         </SidebarMoreMenu>
       </div>
     </aside>

@@ -9,6 +9,7 @@ export {
   goToSessions,
   layoutWidth,
   menuItems,
+  openGrid,
   openMore,
   pick,
   pointer,

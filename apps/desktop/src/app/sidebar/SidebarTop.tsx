@@ -5,7 +5,6 @@ import { CountPill } from '@/components/figures/CountPill';
 import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
 import { placeLabel, type SidebarPlace } from './useSidebarPlaces';
-import { WaitingDot } from './WaitingDot';
 
 /** The sidebar's fixed top block: Search, Collapse, and a row for each main place. */
 export function SidebarTop(props: {
@@ -40,7 +39,7 @@ export function SidebarTop(props: {
 }
 
 function SidebarRow({ place }: { place: SidebarPlace }) {
-  const { icon: Icon, count = 0, waiting = 0 } = place;
+  const { icon: Icon, count = 0 } = place;
   return (
     <Button
       variant="ghost"
@@ -53,10 +52,7 @@ function SidebarRow({ place }: { place: SidebarPlace }) {
     >
       <Icon aria-hidden className="text-muted-foreground" />
       {place.label}
-      <span className="ml-auto flex items-center gap-1.5">
-        {waiting > 0 && <WaitingDot />}
-        {count > 0 && <CountPill count={count} className="tabular-nums" />}
-      </span>
+      {count > 0 && <CountPill count={count} className="ml-auto tabular-nums" />}
     </Button>
   );
 }

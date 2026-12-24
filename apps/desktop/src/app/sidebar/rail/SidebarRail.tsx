@@ -4,7 +4,6 @@ import { CountPill } from '@/components/figures/CountPill';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SidebarMoreMenu } from '../SidebarMoreMenu';
 import { placeLabel, type SidebarPlace } from '../useSidebarPlaces';
-import { WaitingDot } from '../WaitingDot';
 import { RailButton } from './RailButton';
 import { RailCapped, type RailItem } from './RailCapped';
 
@@ -52,7 +51,7 @@ export function SidebarRail(props: {
       </div>
       <div className={STACK}>
         <SidebarMoreMenu places={props.more} side="right">
-          <RailButton label="More">
+          <RailButton label="More" current={props.more.some((place) => place.current)}>
             <MoreHorizontal aria-hidden />
           </RailButton>
         </SidebarMoreMenu>
@@ -65,7 +64,7 @@ export function SidebarRail(props: {
 }
 
 function RailPlace({ place }: { place: SidebarPlace }) {
-  const { icon: Icon, count = 0, waiting = 0 } = place;
+  const { icon: Icon, count = 0 } = place;
   return (
     <RailButton
       data-testid={`nav-${place.id}`}
@@ -74,7 +73,6 @@ function RailPlace({ place }: { place: SidebarPlace }) {
       onClick={place.open}
     >
       <Icon aria-hidden />
-      {waiting > 0 && <WaitingDot className="absolute top-0.5 right-0.5" />}
       {count > 0 && (
         <CountPill
           count={count}

@@ -196,7 +196,7 @@ function AppShell() {
     setShareSessionRequest((request) => ({ count: (request?.count ?? 0) + 1, ids: [id] }));
   };
   const quit = useCloseGuard(config.data);
-  const waiting = useVisualAlert(config.data, sessions);
+  useVisualAlert(config.data, sessions);
   useAppearance(config.data?.appearance);
   const shortcuts = config.data?.shortcuts ?? DEFAULT_SHORTCUTS;
   const canStart =
@@ -328,7 +328,6 @@ function AppShell() {
                         sort={sorted.sort}
                         onSort={sorted.setSort}
                         sessions={sessions}
-                        waiting={waiting}
                         collapsed={sidebarCollapsed}
                         onCollapse={() => setSidebarCollapsed((value) => !value)}
                         searchShortcut={shortcuts.search}
