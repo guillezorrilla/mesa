@@ -1,6 +1,6 @@
-Usage: mesa git compare <project> <base> <head> [flags]
+Usage: mesa git compare <project> <base> <head> [paths...] [flags]
 
-Compare two commit refs with divergence counts and a patch
+Compare two commit refs with divergence counts and a patch; the base 'root' is nothing at all
 
 Flags:
   --checkout <string>  Select a linked worktree path

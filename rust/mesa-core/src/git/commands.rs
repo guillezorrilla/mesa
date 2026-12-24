@@ -93,9 +93,9 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
                 )
             };
             let look = Look {
+                paths: call.rest("paths"),
                 full: call.values.given("full"),
                 ignore_space: call.values.given("ignore-whitespace"),
-                ..Default::default()
             };
             let compared = crate::git::command::compare(checkout, base, head, &look)
                 .ok_or_else(|| in_checkout(&format!("{base}...{head}")))?;
@@ -172,9 +172,14 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
             path: call.values.value("path"),
             skip: crate::git::log::skip(call).map_err(|f| f.answer(json))?,
         };
+        // A review session's checkout stays at its pull request: the app offers no action there.
+        let reviewed =
+            crate::git::act::reviewed(call, checkout["path"].as_str().unwrap_or_default())
+                .map_err(|f| f.answer(json))?;
         let graph =
             crate::git::log::graph(checkout, &of).ok_or_else(|| in_checkout("the commit graph"))?;
-        let graph = graph.map_err(|(code, message)| fail(json, code, &message))?;
+        let mut graph = graph.map_err(|(code, message)| fail(json, code, &message))?;
+        graph["reviewed"] = json!(reviewed);
         let lines: Vec<String> = list(&graph["rows"])
             .iter()
             .map(|r| match r.get("commit") {

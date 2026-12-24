@@ -1,5 +1,6 @@
 import type { ProjectRow } from '@mesa/core';
 import { useEffect, useEffectEvent, useState } from 'react';
+import type { FileTarget } from '@/features/files/tabs/tab';
 import { useFilesHeld, useFileTabs } from '@/features/files/tabs/useFileTabs';
 import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
 import { useAct } from '@/lib/calls/useAct';
@@ -22,10 +23,13 @@ export function useProjectPage(props: {
   );
   // Counts the arrivals on a tab: Settings starts over on each, without an edit just discarded.
   const [arrivals, setArrivals] = useState(0);
+  // A file the Git tab asked for.
+  const [fileAsked, setFileAsked] = useState<FileTarget>();
   // Each new view goes to the tab or the file it names.
   const [arrivedBy, setArrivedBy] = useState(view);
   if (view !== arrivedBy) {
     setArrivedBy(view);
+    setFileAsked(undefined);
     if (view?.file) setTab('files');
     else if (view?.tab) {
       setTab(view.tab);
@@ -79,6 +83,8 @@ export function useProjectPage(props: {
     },
     arrivals,
     files,
+    /** The file the Files tab goes to: the last one asked for here, or by the view. */
+    file: fileAsked ?? view?.file,
     setDocumentDirty,
     leave,
     dialog,
@@ -91,6 +97,11 @@ export function useProjectPage(props: {
     showChanges: (checkout?: string) => {
       setGitCheckout(checkout);
       setTab('git');
+    },
+    /** Opens a file of a checkout in the Files tab, from the Git tab. */
+    openFile: (file: FileTarget) => {
+      setFileAsked(file);
+      setTab('files');
     },
     acting,
     act,

@@ -28,7 +28,7 @@ export function ProjectScreen(props: {
   onNewSession: (project: string, kind: SessionLocation, checkout?: string) => void;
   onAgentSettings: () => void;
 }) {
-  const { project, view } = props;
+  const { project } = props;
   const page = useProjectPage(props);
   const { tab, acting, act } = page;
   return (
@@ -70,6 +70,7 @@ export function ProjectScreen(props: {
             project={project.name}
             initialCheckout={page.gitCheckout}
             onChanged={page.gitChanged}
+            onOpenFile={page.openFile}
           />
         </div>
       ) : tab === 'files' ? (
@@ -78,7 +79,7 @@ export function ProjectScreen(props: {
           project={project.name}
           root={project.path}
           tabs={page.files}
-          target={view?.file}
+          target={page.file}
         />
       ) : (
         <SettingsTab

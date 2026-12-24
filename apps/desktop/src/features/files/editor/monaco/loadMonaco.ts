@@ -43,9 +43,14 @@ export const modelOf = (monaco: Monaco, text: string, path: string, plain = fals
     monaco.Uri.from({ scheme: 'mesa', authority: String(++models), path: `/${path}` }),
   );
 
-/** Colours `model` as a file at `path`, which it is now. */
-export function colourAs(monaco: Monaco, model: TextModel, path: string) {
+/** The language a file at `path` is coloured as. */
+export function languageOf(monaco: Monaco, path: string) {
   const probe = modelOf(monaco, '', path);
-  monaco.editor.setModelLanguage(model, probe.getLanguageId());
+  const language = probe.getLanguageId();
   probe.dispose();
+  return language;
 }
+
+/** Colours `model` as a file at `path`, which it is now. */
+export const colourAs = (monaco: Monaco, model: TextModel, path: string) =>
+  monaco.editor.setModelLanguage(model, languageOf(monaco, path));

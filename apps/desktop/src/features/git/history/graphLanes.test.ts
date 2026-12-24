@@ -53,8 +53,17 @@ test('a merged branch runs in a second lane of its own colour and rejoins the fi
   });
 });
 
-test('a parent past the commit limit draws no line', () => {
-  expect(graphLanes([{ oid: 'b', parents: ['beyond'] }]).edges).toEqual([]);
+test('a line to a parent further down than the list goes runs to the end of it, in its lane', () => {
+  const { edges, columns } = graphLanes([
+    { oid: 'merge', parents: ['beyond', 'side'] },
+    { oid: 'side', parents: ['older'] },
+  ]);
+  expect(columns).toBe(2);
+  expect(edges.map(({ fromRow, toRow, toColumn }) => [fromRow, toRow, toColumn])).toEqual([
+    [0, 2, 0],
+    [0, 1, 1],
+    [1, 2, 1],
+  ]);
 });
 
 test('a line still running to its parent keeps its lane, so no other branch draws over it', () => {

@@ -24,7 +24,8 @@ export function useGitChanges(
   const changeIndex = (action: 'stage' | 'unstage', paths: string[]) =>
     act(async () => {
       let result: Awaited<ReturnType<typeof run<'git.stage'>>>;
-      // ponytail: one call per path; core takes only literal file paths, never the whole tree.
+      // shortcut: one call per path; core takes only literal file paths, never the whole tree;
+      // a list of paths in core when staging many files is slow.
       for (const path of paths) {
         result = await run(action === 'stage' ? 'git.stage' : 'git.unstage', { ...target, path });
         if (!result) break;
@@ -54,6 +55,7 @@ export function useGitChanges(
     status,
     revision,
     acting,
+    act,
     /** Reads the status again, after a change or when asked to. */
     changed,
     changeIndex,

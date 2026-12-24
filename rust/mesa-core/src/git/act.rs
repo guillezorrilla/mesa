@@ -25,7 +25,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 fn act(call: &Call, checkout: Value) -> Result<ExitCode, Failure> {
     let action = call.name.strip_prefix("git ").unwrap_or_default();
     let cwd = checkout["path"].as_str().unwrap_or_default().to_owned();
-    not_reviewed(call, &cwd)?;
+    if reviewed(call, &cwd)? {
+        let why = format!("{cwd} is a review session's checkout, which stays at its pull request");
+        return Err(Failure::usage(why));
+    }
     if action == "checkout" {
         crate::git::write::not_held(call, &checkout, &cwd)?;
     }
@@ -102,18 +105,15 @@ fn act(call: &Call, checkout: Value) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &data, &text))
 }
 
-/// Refuses the checkout a review session has a pull request in.
-fn not_reviewed(call: &Call, cwd: &str) -> Result<(), Failure> {
+/// Whether a review session has a pull request in the checkout at `cwd`.
+pub fn reviewed(call: &Call, cwd: &str) -> Result<bool, Failure> {
     let sessions = crate::profile::context::path_of(call, "sessions");
-    let reviewed = crate::sessions::record::store::listed(Path::new(&sessions))?
-        .into_iter()
-        .map(Value::Object)
-        .filter(|r| r["review"].is_object())
-        .filter_map(|r| r["worktree"]["path"].as_str().map(str::to_owned))
-        .any(|path| crate::sessions::record::holders::real(&path) == cwd);
-    if reviewed {
-        let why = format!("{cwd} is a review session's checkout, which stays at its pull request");
-        return Err(Failure::usage(why));
-    }
-    Ok(())
+    Ok(
+        crate::sessions::record::store::listed(Path::new(&sessions))?
+            .into_iter()
+            .map(Value::Object)
+            .filter(|r| r["review"].is_object())
+            .filter_map(|r| r["worktree"]["path"].as_str().map(str::to_owned))
+            .any(|path| crate::sessions::record::holders::real(&path) == cwd),
+    )
 }

@@ -16,7 +16,30 @@ export type GitGraph = {
   branch?: string;
   rows: GitGraphRow[];
   commits: number;
+  /** Older commits follow; `--skip` asks for them. */
+  more: boolean;
+  /** A review session's checkout, which takes no commit action. */
+  reviewed: boolean;
 };
+/** A commit as `mesa git log` lists it; `path` is the file's name in it, of one file's history. */
+export type GitLogCommit = GitGraphCommit & { path?: string };
+export type GitLog = { checkout: Checkout; commits: GitLogCommit[]; more: boolean };
+/** What `mesa git checkout`, `cherry-pick` and `revert` did with a commit. */
+export type GitCommitAction = {
+  checkout: Checkout;
+  action: 'checkout' | 'cherry-pick' | 'revert';
+  commit: string;
+  head: string;
+  /** It stopped on conflicts, which the checkout's banner shows. */
+  conflicts: boolean;
+};
+/** A run of lines one commit changed last; no commit: not committed yet. */
+export type GitBlameRange = {
+  line: number;
+  end: number;
+  commit: Pick<GitGraphCommit, 'oid' | 'author' | 'authoredAt' | 'subject'> | null;
+};
+export type GitBlame = { checkout: Checkout; path: string; ranges: GitBlameRange[] };
 export type GitComparison = {
   checkout: Checkout;
   base: string;

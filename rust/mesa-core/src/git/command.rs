@@ -443,8 +443,12 @@ pub fn commit_oid(cwd: &str, reference: &str) -> Option<Result<String, String>> 
     })
 }
 
+/// What a commit with no parent is compared with: the hash git gives a tree with nothing in it.
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 /// `compareGitRefs` in git/history.ts: divergence counts and one patch between two commits, or
-/// core's usage message for a ref that names none.
+/// core's usage message for a ref that names none. The base `root` is what is there before a
+/// first commit: nothing.
 pub fn compare(
     checkout: Value,
     base: &str,
@@ -457,12 +461,19 @@ pub fn compare(
     if base.is_empty() || head.is_empty() {
         return Some(Err("commit ref is required".to_owned()));
     }
-    let (base, head) = match (commit_oid(&cwd, base)?, commit_oid(&cwd, head)?) {
+    let from = match base {
+        "root" => Ok(EMPTY_TREE.to_owned()),
+        base => commit_oid(&cwd, base)?,
+    };
+    let (base, head) = match (from, commit_oid(&cwd, head)?) {
         (Ok(b), Ok(h)) => (b, h),
         (Err(b), Err(h)) if b != h => return None,
         (Err(e), _) | (_, Err(e)) => return Some(Err(e)),
     };
-    let range = format!("{base}...{head}");
+    let range = match base.as_str() {
+        EMPTY_TREE => head.clone(),
+        base => format!("{base}...{head}"),
+    };
     let counts = git(&cwd, &["rev-list", "--left-right", "--count", &range])?.ok()?;
     let patch = git_within(&cwd, &look.args(&[&base, &head]), 30)?.ok()?;
     let mut counts = crate::shared::formats::schema::js_trim(&counts).split_whitespace();

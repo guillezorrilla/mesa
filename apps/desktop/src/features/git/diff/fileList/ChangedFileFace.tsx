@@ -1,0 +1,37 @@
+import { CountPill } from '@/components/figures/CountPill';
+import { Stat } from '@/components/figures/Stat';
+import { fileIcon } from '@/features/files/tree/fileIcon';
+import { cn } from '@/lib/utils';
+import { folderOf, glyph, nameOf } from '../../changes/gitChanges';
+import type { DiffFile } from '../diffFiles';
+
+/** What a changed file's row says: its icon, its name in its status's colour, its notes and lines, and its letter. */
+export function ChangedFileFace(props: {
+  file: Pick<DiffFile, 'path' | 'status' | 'added' | 'removed'>;
+  /** Its folder after its name, where nothing else says which it is in. */
+  withFolder?: boolean;
+  notes?: number;
+}) {
+  const { file } = props;
+  const [Icon, iconTone] = fileIcon(file.path);
+  const [, tone] = glyph(file.status);
+  const folder = props.withFolder && folderOf(file.path).slice(0, -1);
+  return (
+    <>
+      <Icon aria-hidden className={cn('size-4 shrink-0', iconTone)} />
+      <span className={cn('truncate', tone, file.status === 'D' && 'line-through')}>
+        {nameOf(file.path)}
+      </span>
+      {folder && (
+        <span className="min-w-0 shrink-[4] truncate text-xs text-muted-foreground">{folder}</span>
+      )}
+      <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
+        {props.notes ? <CountPill count={props.notes} /> : null}
+        <Stat added={file.added} removed={file.removed} />
+        <span className={cn('w-[1ch] text-center font-mono text-xs font-semibold', tone)}>
+          {file.status === '?' ? 'U' : file.status === 'U' ? '!' : file.status}
+        </span>
+      </span>
+    </>
+  );
+}

@@ -31,6 +31,7 @@ import type {
   View,
 } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
+import { lookArgs, type PatchLook } from '../projects/git';
 import { command, commandWith, commandWithStdin, type Recorded } from '../spec';
 
 /** What `mesa read` and `mesa unread` print: one session's mark, or each one's. */
@@ -310,9 +311,16 @@ export const sessionsCommands = {
     id,
   ]),
   // Everything a session changed since its base branch, as rows (mesa diff leaves the patch out).
-  'sessions.diff': commandWith<{ id: string; base?: string }, Omit<GitBranchDiff, 'patch'>>(
-    ({ id, base }) => ['diff', ...(base ? ['--base', base] : []), '--', id],
-  ),
+  'sessions.diff': commandWith<
+    { id: string; base?: string } & PatchLook,
+    Omit<GitBranchDiff, 'patch'>
+  >(({ id, base, ...look }) => [
+    'diff',
+    ...(base ? ['--base', base] : []),
+    ...lookArgs(look),
+    '--',
+    id,
+  ]),
   // A session's children, each with its branch, newest report and diff counts.
   'sessions.crew': commandWith<{ id: string }, CrewRow[]>(({ id }) => [
     'sessions',

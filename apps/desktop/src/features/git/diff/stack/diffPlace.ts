@@ -1,0 +1,27 @@
+import type { DiffFile } from '../diffFiles';
+
+/** Where a person is in a diff of many files: in one, and on one of its changes once stepped to. */
+export type DiffPlace = { key: string; change?: number };
+
+/** Every change next and previous stop at, in order; a file with no lines to show is one stop. */
+export const stopsOf = (files: readonly DiffFile[]): DiffPlace[] =>
+  files.flatMap(({ key, changes }) =>
+    changes ? Array.from({ length: changes }, (_, change) => ({ key, change })) : [{ key }],
+  );
+
+/** The stop a place is on; -1 for a file nothing was stepped to in. */
+export const stopAt = (stops: readonly DiffPlace[], place: DiffPlace | undefined) =>
+  stops.findIndex((stop) => stop.key === place?.key && stop.change === place.change);
+
+/** The stop `step` away from a place: from a file nothing was stepped to in, its first or the one before. */
+export function nextStop(
+  stops: readonly DiffPlace[],
+  place: DiffPlace | undefined,
+  step: -1 | 1,
+): DiffPlace | undefined {
+  const at = stopAt(stops, place);
+  if (at >= 0) return stops[at + step];
+  const first = stops.findIndex((stop) => stop.key === place?.key);
+  if (first < 0) return step === 1 ? stops[0] : undefined;
+  return stops[step === 1 ? first : first - 1];
+}

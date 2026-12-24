@@ -865,6 +865,10 @@ fn a_review_sessions_checkout_takes_no_commit_action() {
         let refused = cove.git(action, &["HEAD", "--checkout", path]);
         assert!(message(&refused).contains("review session"), "{refused}");
     }
+    let graph = cove.git("graph", &["--checkout", path]);
+    assert_eq!(graph["data"]["reviewed"], true);
+    let first = cove.git("compare", &["root", "HEAD"]);
+    assert_eq!(first["data"]["ahead"], 1, "{first}");
 }
 
 #[test]

@@ -2732,11 +2732,12 @@
     },
     {
       "name": "git compare",
-      "summary": "Compare two commit refs with divergence counts and a patch",
+      "summary": "Compare two commit refs with divergence counts and a patch; the base 'root' is nothing at all",
       "args": [
         "project",
         "base",
-        "head"
+        "head",
+        "paths..."
       ],
       "flags": {
         "checkout": {

@@ -1562,9 +1562,9 @@ Commit staged changes in a selected project checkout
 
 Example: `mesa git commit lantern-cove --message "Update README"`
 
-### `mesa git compare <project> <base> <head> [--checkout <string>] [--full] [--ignore-whitespace]`
+### `mesa git compare <project> <base> <head> [paths...] [--checkout <string>] [--full] [--ignore-whitespace]`
 
-Compare two commit refs with divergence counts and a patch
+Compare two commit refs with divergence counts and a patch; the base 'root' is nothing at all
 
 - `--checkout <string>`: Select a linked worktree path
 - `--full`: Include every unchanged line as context

@@ -4,10 +4,11 @@ export const LANE_COLORS = 8;
 export type LaneCommit = { oid: string; parents: string[] };
 /** A commit's place: its column and the index of its lane colour. */
 export type LaneRow = { column: number; color: number };
-/** A line from a commit down to one of its parents, both rows in the list. */
+/** A line from a commit down to one of its parents. */
 export type LaneEdge = {
   fromRow: number;
   fromColumn: number;
+  /** One past the last row for a parent the list does not hold: the line runs to its end. */
   toRow: number;
   toColumn: number;
   color: number;
@@ -31,7 +32,9 @@ export function graphLanes(commits: LaneCommit[]) {
     return open === -1 ? lanes.length : open;
   };
   const rows: LaneRow[] = [];
-  const links: Pick<LaneEdge, 'fromRow' | 'fromColumn' | 'toRow' | 'merge'>[] = [];
+  const links: (Pick<LaneEdge, 'fromRow' | 'fromColumn' | 'toRow' | 'merge'> & {
+    parent: string;
+  })[] = [];
   commits.forEach((commit, row) => {
     // A line that ran down a lane to this commit has arrived; its lane opens again.
     lanes.forEach((lane, at) => {
@@ -53,19 +56,26 @@ export function graphLanes(commits: LaneCommit[]) {
         lanes[index === 0 ? column : free()] = parent;
         if (!colorOf.has(parent)) colorOf.set(parent, index === 0 ? color : newColor());
       }
-      const toRow = rowOf.get(parent);
-      // ponytail: a parent past the commit limit has no row, so its line is not drawn.
-      if (toRow !== undefined && toRow > row)
-        links.push({ fromRow: row, fromColumn: column, toRow, merge: index > 0 });
+      const toRow = rowOf.get(parent) ?? commits.length;
+      if (toRow > row)
+        links.push({ fromRow: row, fromColumn: column, toRow, merge: index > 0, parent });
     });
     rows.push({ column, color });
   });
   // A line ends where its parent finally sits, in the colour of the lane it runs down: a merge
   // line runs down the merged branch, a first-parent line down the commit's own lane.
-  const edges: LaneEdge[] = links.map((link) => {
-    const to = rows[link.toRow] ?? { column: link.fromColumn, color: 0 };
+  const edges: LaneEdge[] = links.map(({ parent, ...link }) => {
+    const to = rows[link.toRow] ?? {
+      // The lane still reserved for a parent further down.
+      column: Math.max(0, lanes.indexOf(parent)),
+      color: colorOf.get(parent) ?? 0,
+    };
     const from = rows[link.fromRow] ?? to;
     return { ...link, toColumn: to.column, color: (link.merge ? to : from).color };
   });
-  return { rows, edges, columns: Math.max(0, ...rows.map((row) => row.column)) + 1 };
+  return {
+    rows,
+    edges,
+    columns: Math.max(rows.length ? 1 : 0, lanes.length, ...rows.map((row) => row.column + 1)),
+  };
 }
