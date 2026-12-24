@@ -246,7 +246,7 @@ fn gateway(text: &str) -> bool {
     (0..s.len()).any(|i| {
         let code = s[i] == '5'
             && s.get(i + 1) == Some(&'0')
-            && s.get(i + 2).is_some_and(|c| matches!(c, '2' | '3' | '4'))
+            && s.get(i + 2).is_some_and(|c| matches!(c, '2'..='4'))
             && crate::logs::normalize::boundary(&s, i)
             && crate::logs::normalize::boundary(&s, i + 3);
         code || [
