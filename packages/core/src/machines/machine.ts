@@ -9,25 +9,34 @@ export type Machine = {
   profile: string;
   /** This Mac's copy of its vault, when it keeps one. */
   copy?: VaultCopy;
-  /** What Mesa made for it at Google, when it did. */
-  google?: GoogleMade;
+  /** What Mesa made for it at a cloud, when it did. */
+  cloud?: CloudMade;
 } & CompanyRules;
 
-export type GooglePart = 'network' | 'create' | 'connect' | 'install';
+/** The clouds Mesa makes a machine at. */
+export type CloudId = 'google' | 'aws' | 'azure';
 
-/** A machine Mesa made at Google; `at` is the part that comes next while it is not finished. */
-export type GoogleMade = { account: string; project: string; zone: string; at?: GooglePart };
+export type CloudPart = 'network' | 'create' | 'connect' | 'install';
+
+/** A machine Mesa made at a cloud; `at` is the part that comes next while it is not finished. */
+export type CloudMade = {
+  id: CloudId;
+  account: string;
+  project: string;
+  zone: string;
+  at?: CloudPart;
+};
 
 type Named = { id: string; name: string };
 
-/** Where `mesa machines create google` stands: what comes next, what it asks, or what stopped it. */
-export type GoogleStand = {
-  at: 'sign-in' | 'billing' | 'choose' | GooglePart | 'done';
+/** Where `mesa machines create` stands: what comes next, what it asks, or what stopped it. */
+export type CloudStand = {
+  at: 'sign-in' | 'billing' | 'choose' | CloudPart | 'done';
   message: string;
   /** What stopped it, by its id, such as `no-billing` or `place-full`. */
   why?: string;
-  /** The page at Google that mends it. */
-  link?: GoogleLink;
+  /** The page at the cloud that mends it. */
+  link?: CloudLink;
   account?: string;
   name?: string;
   places?: { zone: string; name: string }[];
@@ -40,15 +49,15 @@ export type GoogleStand = {
   machine?: 'none' | 'there' | 'unknown';
 } & CompanyRules;
 
-export type GoogleLink = { label: string; url: string };
+export type CloudLink = { label: string; url: string };
 
-/** What `mesa machines delete` said: what is lost before the yes, then whether it is gone at Google. */
-export type GoogleDeleted = {
+/** What `mesa machines delete` said: what is lost before the yes, then whether it is gone at the cloud. */
+export type CloudDeleted = {
   name: string;
   state: 'asks' | 'gone' | 'unsure';
   message: string;
   why?: string;
-  link?: GoogleLink;
+  link?: CloudLink;
 };
 
 /** The copy for reading of a machine's vault, and how it stands (`mesa machines vault sync`). */
@@ -79,9 +88,9 @@ export type MachineConnect = {
 
 /**
  * What was taken off the list; `keyLeft`: the line of Mesa's key could not be taken out there.
- * `link`: where one that goes on costing is at Google.
+ * `link`: where one that goes on costing is at its cloud.
  */
-export type MachineRemoved = Machine & { keyLeft?: true; link?: GoogleLink };
+export type MachineRemoved = Machine & { keyLeft?: true; link?: CloudLink };
 
 export type SetupStepId =
   | 'mesa'

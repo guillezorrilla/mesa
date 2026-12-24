@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::google::made::Made;
+use super::cloud::made::Made;
 use super::own::address::{Address, PORT};
 use crate::cli::output::Failure;
 use crate::shared::state::Change;
@@ -54,15 +54,15 @@ pub struct Machine {
     pub profile: String,
     /// The setup steps the person leaves out, by id (setup/steps.rs).
     pub skipped: Vec<String>,
-    /// What Mesa made for it at Google, when it did (ADR-0058).
-    pub google: Option<Made>,
+    /// What Mesa made for it at a cloud, when it did (ADR-0058).
+    pub made: Option<Made>,
 }
 
 impl Machine {
-    /// The option of `ssh` for one that is reached through Google's gateway.
-    pub fn gateway(&self) -> Option<String> {
-        let made = self.google.as_ref()?;
-        Some(super::google::gateway(&self.name, made))
+    /// The options of `ssh` that lead to one that Mesa made at a cloud.
+    pub fn cloud_way(&self) -> Vec<String> {
+        let made = self.made.as_ref();
+        made.map_or(Vec::new(), |made| made.cloud().way(&self.name, made))
     }
 
     /// What a person puts before a quoted command to run it there in their own terminal. For an address of
@@ -111,7 +111,7 @@ impl Machine {
             way,
             profile: profile.to_owned(),
             skipped: Vec::new(),
-            google: None,
+            made: None,
         })
     }
 
@@ -129,10 +129,11 @@ impl Machine {
         machine.skipped = skipped
             .filter_map(|s| Some(s.as_str()?.to_owned()))
             .collect();
-        if let Some(google) = value.get("google") {
+        // An entry of before the other clouds has Google's name.
+        if let Some(cloud) = value.get("cloud").or(value.get("google")) {
             let made =
-                Made::read(google).ok_or_else(|| unreadable("a machine at Google is not one"))?;
-            machine.google = Some(made);
+                Made::read(cloud).ok_or_else(|| unreadable("a machine at a cloud is not one"))?;
+            machine.made = Some(made);
         }
         Ok(machine)
     }
@@ -146,8 +147,8 @@ impl Machine {
         if !self.skipped.is_empty() {
             data["skipped"] = json!(self.skipped);
         }
-        if let Some(made) = &self.google {
-            data["google"] = made.json();
+        if let Some(made) = &self.made {
+            data["cloud"] = made.json();
         }
         data
     }
@@ -245,12 +246,12 @@ pub fn skip(name: &str, step: &str, out: bool) -> Result<Machine, Failure> {
     })
 }
 
-/// Keeps what is made at Google for the machine `name`.
+/// Keeps what is made at a cloud for the machine `name`.
 pub fn keep_made(name: &str, made: &Made) -> Result<Machine, Failure> {
     change(|all| {
         let machine = all.iter_mut().find(|m| m.name == name);
         let machine = machine.ok_or_else(|| missing(name))?;
-        machine.google = Some(made.clone());
+        machine.made = Some(made.clone());
         Ok(machine.clone())
     })
 }

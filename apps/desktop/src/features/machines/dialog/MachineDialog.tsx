@@ -1,20 +1,17 @@
+import type { CloudId } from '@mesa/core';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { aboutMac, PlaceContext, usePlace } from '@/lib/place/usePlace';
+import { CloudPage } from '../cloud/CloudPage';
 import { CodePage } from '../code/CodePage';
 import { ConnectPage } from '../connect/ConnectPage';
 import { StartPage } from '../connect/StartPage';
-import { GooglePage } from '../google/GooglePage';
-import type { CloudId } from '../guide/clouds';
-import { keepDraft, keptDraft } from '../guide/draft';
-import { GuidePage } from '../guide/GuidePage';
 import { UndoPage } from '../move/undo/UndoPage';
 import { WorkPage } from '../move/WorkPage';
 
 /** What the window shows: how to add one, connecting it, the work that goes to it, or taking that back. */
 export type MachineView =
   | { view: 'start' }
-  | { view: 'google'; name?: string }
-  | { view: 'guide'; cloud: CloudId }
+  | { view: 'cloud'; cloud: CloudId; name?: string }
   | { view: 'connect'; to: string }
   | { view: 'code'; name: string; also?: string | undefined }
   | { view: 'work' | 'undo'; name: string };
@@ -45,17 +42,14 @@ export function MachineDialog(props: PageProps & { view: MachineView; onClose: (
           className="flex max-h-[85vh] flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-2xl"
         >
           {view.view === 'start' && <StartPage onView={onView} />}
-          {view.view === 'google' && <GooglePage name={view.name} onView={onView} />}
-          {view.view === 'guide' && <GuidePage cloud={view.cloud} onView={onView} />}
+          {view.view === 'cloud' && (
+            <CloudPage cloud={view.cloud} name={view.name} onView={onView} />
+          )}
           {view.view === 'connect' && (
             <ConnectPage
               to={view.to}
               onBack={() => onView({ view: 'start' })}
-              onDone={(name) => {
-                // The guide made this one: its place in it is not needed any more.
-                if (keptDraft()?.values.name === view.to) keepDraft(undefined);
-                onView({ view: 'work', name });
-              }}
+              onDone={(name) => onView({ view: 'work', name })}
               onClose={onClose}
             />
           )}

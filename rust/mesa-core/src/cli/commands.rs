@@ -620,6 +620,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "machines install"
         | "machines create"
         | "machines delete"
+        | "machines let-in"
         | "machines test"
         | "machines remove"
         | "machines hosts"

@@ -3,11 +3,11 @@
 //! as git (ADR-0050).
 //! A call meant for a machine never runs here: it goes there or fails.
 
+mod cloud;
 mod code;
 pub mod command;
 mod connect;
 mod elsewhere;
-mod google;
 mod hosts;
 pub(crate) mod link;
 mod own;

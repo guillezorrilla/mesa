@@ -1,6 +1,6 @@
 # ADR-0048: Mesa runs whole on a Linux machine, and the Mac app drives it over SSH
 
-Status: accepted, amends ADR-0030 for a machine. Amended by ADR-0055: a machine is an alias, or an address that Mesa has a key of its own for. Amended by ADR-0058: Mesa can make a machine at Google.
+Status: accepted, amends ADR-0030 for a machine. Amended by ADR-0055: a machine is an alias, or an address that Mesa has a key of its own for. Amended by ADR-0058 and ADR-0060: Mesa can make a machine at Google, Amazon and Microsoft.
 Date: 2026-12-23
 
 ## Context

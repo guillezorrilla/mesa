@@ -340,6 +340,7 @@ From the code on main at 3b7d26b5.
 | Agent runs Mesa starts by itself | the agent's provider | `sessions/native/auto_name.rs`, `sessions/run/skill.rs` | `headless.enabled: false`; `vaultCapture`; `agents.allowed` |
 | Bots and automations, which start agents | the agent's provider | `bots/`, `automations/` | `bots.enabled: false`; `agents.allowed` |
 | The app's browser | the page the person opens | `src-tauri` | none: it is a browser |
+| A machine Mesa makes at a cloud | Google, Amazon or Microsoft, through its own program; `checkip.amazonaws.com` for this Mac's address | `machines/cloud/` | none: only a person's Create, let-in or delete |
 | Audit export | the company's sink | #1384, not built | `audit.sink` |
 
 - An agent's own traffic to its provider, and what an agent runs in its shell (`git push`, `curl`), is not Mesa's and is not covered.

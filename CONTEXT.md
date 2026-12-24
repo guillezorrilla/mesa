@@ -201,17 +201,17 @@ Not: the Mac the app runs on, a worktree, a Phone, a Share.
 
 ## Machine key
 
-The SSH key Mesa makes for one Machine it was given as `user@address`, in `~/.mesa/.machine-keys/<address>/` with the machine's own key; its passphrase is in the Keychain (ADR-0055). It is made after the first sign-in, or before the machine when Mesa makes that too (Google machine), and `mesa machines remove` and `delete` delete it.
+The SSH key Mesa makes for one Machine it was given as `user@address`, in `~/.mesa/.machine-keys/<address>/` with the machine's own key; its passphrase is in the Keychain (ADR-0055). It is made after the first sign-in, or before the machine when Mesa makes that too (Cloud machine), and `mesa machines remove` and `delete` delete it.
 Not: a key in `~/.ssh`, a provider's API key.
 
-## Google machine
+## Cloud machine
 
-A Machine that Mesa makes at Google and deletes again (ADR-0058), over `gcloud` with a sign-in of Mesa's own in `~/.mesa/.google`: `mesa machines create google` and `mesa machines delete <name>`, or Add machine, and Delete in Settings, Machines. It costs money until it is deleted. Its entry on the Mac has the account, project and place, a random mark that is in the name or label of all that was made for it, and, while it is not finished, the part that comes next: close the network, create, connect, install. SSH reaches it only through Google's gateway. Only a person creates, deletes or forgets one.
-Not: a machine made by hand at Google, which Mesa connects by its name in the SSH config and never deletes.
+A Machine that Mesa makes at Google, Amazon or Microsoft and deletes again (ADR-0058, ADR-0060), over the cloud's own `gcloud`, `aws` or `az` with a sign-in of Mesa's own in `~/.mesa/.google`, `.aws` or `.azure`: `mesa machines create google|aws|azure` and `mesa machines delete <name>`, or Add machine, and Delete in Settings, Machines. It costs money until it is deleted. Its entry on the Mac has the cloud, account, project (at Amazon the account's number, at Microsoft the subscription) and place, a random mark that is in the name or label of what was made for it, and, while it is not finished, the part that comes next: close the network, create, connect, install. SSH reaches it only through Google's gateway, or at Amazon and Microsoft only from this Mac's address, which `mesa machines let-in <name>` writes again after a change. Only a person creates, deletes, lets in or forgets one.
+Not: a machine made by hand at a cloud, which Mesa connects by its address or its name in the SSH config and never deletes.
 
 ## Machine setup
 
-What a Machine still needs, as `mesa machines setup <name>` reads it off the machine: Mesa, tmux and git, lingering, the vault, the services that open its sessions again after a restart, each agent installed and signed in, a project, the Vault copy and the phone. A step is done when the machine shows that it is, and one that can be left out is skipped with `--skip`. The app has no page for it: connecting installs, the page after it has the agents' sign-ins and the Machine move, and Settings, Machines has the Vault copy. The guide to make a machine at AWS, Azure or Hetzner is only in the app; one at Google is made by Mesa (Google machine).
+What a Machine still needs, as `mesa machines setup <name>` reads it off the machine: Mesa, tmux and git, lingering, the vault, the services that open its sessions again after a restart, each agent installed and signed in, a project, the Vault copy and the phone. A step is done when the machine shows that it is, and one that can be left out is skipped with `--skip`. The app has no page for it: connecting installs, the page after it has the agents' sign-ins and the Machine move, and Settings, Machines has the Vault copy.
 Not: onboarding (this Mac's first steps, "Set up Mesa").
 
 ## Code sign-in
