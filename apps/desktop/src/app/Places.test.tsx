@@ -109,6 +109,30 @@ test('a session on a machine says so in its header, not in its row', async () =>
   expect(byTestId('session-machine')[0]?.textContent).toBe('tide-box');
 });
 
+test('while a machine is away, Restore all and the bot suggestions are off', async () => {
+  const at = '2026-09-27T12:00:00.000Z';
+  const lastState = { state: 'done', confidence: 1, at, source: 'tmux' } as const;
+  const template = { id: 'ci-failures', name: 'CI failures', pitch: '', avatar: null };
+  const { byTestId, say } = await open(
+    {},
+    {
+      sessions: () => envelope([managedRow('bbbbbbbb', { alive: false, lastState })]),
+      'bots list': () => envelope([]),
+      'bots templates': () => envelope({ templates: [template], broken: [] }),
+      'resume --all': () => envelope({ items: [] }),
+    },
+  );
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  const off = () =>
+    [button('Restore all'), byTestId('starter-bot')[0], button('All templates')].map(
+      (each) => each?.matches(':disabled') || each?.closest('fieldset')?.disabled,
+    );
+  expect(off()).toEqual([false, false, false]);
+  await say('tide-box', 'away');
+  expect(off()).toEqual([true, true, true]);
+});
+
 test('a machine that is away keeps what was read, greyed, with its actions off, until it is back', async () => {
   let away = false;
   const lost = { ok: false, error: { code: 'machine_away', message: 'tide-box is away' } };

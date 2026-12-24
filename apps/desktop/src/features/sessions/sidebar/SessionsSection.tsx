@@ -5,6 +5,7 @@ import { useRef } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { projectUrgency } from '@/features/projects/sidebar/projectUrgency';
+import { LiveActions } from '@/lib/place/LiveActions';
 import { cn } from '@/lib/utils';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import type { SelectionInput } from '../selection/sessionSelection';
@@ -212,15 +213,17 @@ export function SessionsSection(props: {
           <div className="flex items-center justify-between px-2">
             <p className="text-xs font-medium text-state-waiting">Recoverable</p>
             {props.onRestoreAll && (
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={props.restoring}
-                onClick={props.onRestoreAll}
-              >
-                <RotateCcw aria-hidden className={cn(props.restoring && 'animate-spin')} />
-                {props.restoring ? 'Restoring...' : 'Restore all'}
-              </Button>
+              <LiveActions>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={props.restoring}
+                  onClick={props.onRestoreAll}
+                >
+                  <RotateCcw aria-hidden className={cn(props.restoring && 'animate-spin')} />
+                  {props.restoring ? 'Restoring...' : 'Restore all'}
+                </Button>
+              </LiveActions>
             )}
           </div>
           <div className="px-1">{stranded.map((session) => card(session))}</div>

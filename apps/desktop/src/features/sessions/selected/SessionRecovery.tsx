@@ -18,7 +18,7 @@ export function SessionRecovery({
   onDialog,
 }: {
   row?: TreeRow;
-  /** Sessions' rows have arrived, so a missing row is unavailable, not loading. */
+  /** It was looked for since it was opened, so a missing row is unavailable, not loading. */
   loaded: boolean;
   acting: boolean;
   onResume: (id: string) => void;

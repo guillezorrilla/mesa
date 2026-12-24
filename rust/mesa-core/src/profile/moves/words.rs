@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use crate::impact::report::counted;
 use crate::shared::formats::js_json::str_of;
 
 pub(super) fn list<'a>(data: &'a Value, key: &str) -> &'a [Value] {
@@ -18,11 +19,30 @@ pub(super) fn counts(data: &Value) -> String {
             None => counts.push((kind, 1)),
         }
     }
-    let counts: Vec<String> = counts
-        .iter()
-        .map(|(kind, n)| format!("{n} {kind}"))
-        .collect();
+    let count = |&(kind, n): &(&str, usize)| match kind {
+        "automation" => counted(n, "Automation"),
+        "import" => counted(n, "imported note"),
+        "tasks" => counted(n, "task list"),
+        "tickets" => counted(n, "ticket setting"),
+        "vault" if n > 1 => counted(n, "vault file"),
+        _ => counted(n, kind),
+    };
+    let counts: Vec<String> = counts.iter().map(count).collect();
     counts.join(", ")
+}
+
+/// What stays because it has not ended, whether its terminal is there or gone.
+pub(super) const NOT_ENDED: &str = "Sessions that have not ended stay. End each one with mesa stop, also one whose terminal is gone, then run this again:";
+
+/// A unit on a line of its own: its key, its title when that says more, and why.
+pub(super) fn line(unit: &Value) -> String {
+    let (key, title) = (str_of(unit, "key"), str_of(unit, "title"));
+    let name = match key.ends_with(title) {
+        true => key.to_owned(),
+        false => format!("{key}  {title}"),
+    };
+    let why = unit["why"].as_str().map(|why| format!(": {why}"));
+    format!("  {name}{}", why.unwrap_or_default())
 }
 
 /// What an end of a move removed, as `done` says it, and what stays with why.

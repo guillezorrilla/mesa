@@ -31,6 +31,10 @@ const KINDS: Record<string, { icon: LucideIcon; name: string; as?: string }> = {
 export const kindName = (kind: string) => KINDS[kind]?.name ?? kind;
 export const kindIcon = (kind: string) => KINDS[kind]?.icon ?? FileText;
 
+/** Why a session stays, whether its terminal is there or gone. */
+export const NOT_ENDED =
+  'it has not ended. Stop it, or dismiss it if its terminal is gone, then copy again';
+
 /** "a, b and c". */
 export const listed = (words: readonly string[]) =>
   words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;

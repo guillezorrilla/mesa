@@ -105,7 +105,9 @@ test('it copies what was chosen and ticked, after the check said what goes and w
   await click(button('Check what goes'));
   expect(text()).toContain('Ready to copy to tide');
   expect(text()).toContain('A GitHub token is in its chat.');
-  expect(text()).toContain('It still runs. Copy again when it ends.');
+  expect(text()).toContain(
+    'It has not ended. Stop it, or dismiss it if its terminal is gone, then copy again.',
+  );
   expect(text()).toContain('Nothing there is written over.');
   expect(sent('--yes')).toEqual([]);
   await click(document.getElementById(idOf('file:reef/.env')) ?? undefined);

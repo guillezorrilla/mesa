@@ -1,7 +1,7 @@
 import type { SignInStatus, TreeRow } from '@mesa/core';
 import { createContext, use, useCallback, useEffect, useState } from 'react';
-import { useToast } from '@/components/status/Toast';
-import { useCall, useRun } from '@/lib/calls/useCommand';
+import { useSettled, useToast } from '@/components/status/Toast';
+import { SIGN_IN_FIRST, useCall, useRun } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
 
 /** How often the sign-in is looked at, which also has Mesa check it when that is due. */
@@ -34,6 +34,7 @@ export function useSignIn(asked: boolean, sessions: readonly TreeRow[]): SignIn 
   const call = useCall();
   const run = useRun();
   const toast = useToast();
+  const settled = useSettled();
   const [status, setStatus] = useState<SignInStatus>();
   const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,6 +45,9 @@ export function useSignIn(asked: boolean, sessions: readonly TreeRow[]): SignIn 
     if (result.ok) setStatus(result.data);
   }, [asked, call]);
   useEffect(() => void look(), [look]);
+  useEffect(() => {
+    if (status && !status.locked) settled(SIGN_IN_FIRST);
+  }, [status, settled]);
   const waiting = starting || !!status?.waiting;
   useEvery(look, waiting ? WAITING_MS : LOOK_MS);
   const acting = async (act: () => Promise<unknown>) => {

@@ -13,13 +13,22 @@ import { useClient } from '../bridge/MesaRoot';
 import type { CallArgs, Client, CommandName, DataOf } from '../client';
 import { usePlace } from '../place/usePlace';
 
+/**
+ * What the app says when a sign-in is needed: Mesa's own words name a command, and the bar over the
+ * workspace (SignInBar) has the button and the reason.
+ */
+export const SIGN_IN_FIRST =
+  'Your company asks for a sign-in that holds before this can start. See the bar at the top.';
+
 /** The client's `way`, with an internal failure for a bridge that printed no envelope. */
 function useClientWay(way: 'call' | 'look') {
   const client = useClient();
   return useCallback(
     async <K extends CommandName>(name: K, ...args: CallArgs<K>): Promise<Result<DataOf<K>>> => {
       try {
-        return await client[way](name, ...args);
+        const result = await client[way](name, ...args);
+        if (result.ok || result.error.code !== 'sign_in_required') return result;
+        return { ok: false, error: { ...result.error, message: SIGN_IN_FIRST } };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { ok: false, error: { code: 'internal', message } };
