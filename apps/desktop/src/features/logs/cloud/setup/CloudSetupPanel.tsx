@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -27,9 +27,11 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
   const { setup, importMetrics } = useCloudLogsConfig();
   const current = found.data?.current;
   // The first setup starts from gcloud's default project.
-  useEffect(() => {
-    if (current) setPicked((now) => (now.length ? now : [current]));
-  }, [current]);
+  const [offered, setOffered] = useState<string>();
+  if (current && current !== offered) {
+    setOffered(current);
+    if (!picked.length) setPicked([current]);
+  }
   const envCount = Object.keys(envs).length;
   const fix = (found.error?.details as { fix?: string } | undefined)?.fix;
   const save = async () => {

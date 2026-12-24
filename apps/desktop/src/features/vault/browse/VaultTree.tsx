@@ -10,7 +10,7 @@ import {
   Paperclip,
   Table2,
 } from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useState } from 'react';
 import { TreeFolderRow } from '@/components/lists/TreeFolderRow';
 import { Muted } from '@/components/text/Muted';
 import { useToggleSet } from '@/lib/useToggleSet';
@@ -70,13 +70,13 @@ export function VaultTree(props: {
 }) {
   const [open, toggle, setOpen] = useToggleSet();
   // A selection made elsewhere, such as a link in the reader, opens the folders it is in.
-  useEffect(() => {
+  const [shown, setShown] = useState<string>();
+  if (props.selected !== shown) {
+    setShown(props.selected);
     const parts = props.selected?.split('/').slice(0, -1) ?? [];
     const folders = parts.map((_, depth) => parts.slice(0, depth + 1).join('/'));
-    setOpen((last) =>
-      folders.every((folder) => last.has(folder)) ? last : new Set([...last, ...folders]),
-    );
-  }, [props.selected, setOpen]);
+    setOpen((last) => new Set([...last, ...folders]));
+  }
   const indent = (depth: number) => depth * 12 + 8;
   const rows = (folder: FolderNode, depth: number): ReactNode[] => [
     ...folder.folders.flatMap((child) => {

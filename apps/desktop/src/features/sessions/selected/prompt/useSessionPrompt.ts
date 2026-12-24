@@ -1,5 +1,5 @@
 import type { SessionImage } from '@mesa/core';
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useState } from 'react';
 import { type Message, warningOf } from '@/components/status/Toast';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useCall } from '@/lib/calls/useCommand';
@@ -35,9 +35,7 @@ export function useSessionPrompt({
   const [sent, setSent] = useState<SentPrompt>();
   /** Why the last prompt to a session was not sent, which Chat says beside its composer. */
   const [refused, setRefused] = useState<{ id: string; text: string }>();
-  useEffect(() => {
-    setImage((current) => (current?.session === selectedSession ? current : undefined));
-  }, [selectedSession]);
+  if (image && image.session !== selectedSession) setImage(undefined);
   /**
    * Sends a prompt. The guardrail's ask opens its dialog, whose Send anyway sends it again with
    * `yes`; its block is said in the toast and in `refused`, with no way past it here (--force is

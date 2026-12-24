@@ -48,10 +48,13 @@ export function CloudLogsScreen(props: {
     props.onView({ mode, query: restored.filters, ask: props.ask }),
   );
   const stale = restored.notes.join('\n');
+  const [noted, setNoted] = useState('');
+  if (stale !== noted) {
+    setNoted(stale);
+    if (stale) setNotes(restored.notes);
+  }
   useEffect(() => {
-    if (!stale) return;
-    setNotes(stale.split('\n'));
-    rewrite();
+    if (stale) rewrite();
   }, [stale]);
   if (!loaded) return <CenteredState message="Loading" />;
   if (!gcp)
