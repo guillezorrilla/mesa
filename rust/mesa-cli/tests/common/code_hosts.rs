@@ -166,7 +166,7 @@ impl Hosts {
     /// Commits and pushes with plain git in both kinds of shell.
     pub fn pushes(&self, project: &str) {
         for how in ["-c", "-lc"] {
-            let line = "git commit -q --allow-empty -m 'Read the tide' && git push -q origin HEAD:NAME && git pull -q origin NAME";
+            let line = "git -c user.name=Ada -c user.email=ada@example.com commit -q --allow-empty -m 'Read the tide' && git push -q origin HEAD:NAME && git pull -q origin NAME";
             let line = line.replace("NAME", project);
             let ran = self.shell(how, project, &line);
             assert!(ran.status.success(), "{project} {how}: {ran:?}");

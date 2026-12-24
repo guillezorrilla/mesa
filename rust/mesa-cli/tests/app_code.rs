@@ -238,7 +238,21 @@ fn makers(hosts: &Hosts, wrong: bool) {
         };
         Some((200, String::new(), body))
     });
-    there.write("more-env", &format!("export MESA_TEST_BASE_URL={base}\n"));
+    // This computer's programs without a gh or twg of its own, as GitHub's runners have one.
+    let system = there.root.join("system");
+    std::fs::create_dir(&system).unwrap();
+    for folder in ["/usr/bin", "/bin"] {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() != "gh" && entry.file_name() != "twg" {
+                // One in both folders is linked already.
+                let _ = std::os::unix::fs::symlink(entry.path(), system.join(entry.file_name()));
+            }
+        }
+    }
+    let path = format!("{}:{}", there.bin.display(), system.display());
+    let env = format!("export MESA_TEST_BASE_URL={base}\nexport PATH='{path}'\n");
+    there.write("more-env", &env);
 }
 
 #[test]
