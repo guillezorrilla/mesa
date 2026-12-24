@@ -73,6 +73,16 @@ impl Stream {
         }
     }
 
+    /// The step `id` of a run closed before it ended, as a message sent meanwhile closes it.
+    fn finish_closed(&mut self, id: &str, failed: bool) {
+        let runs = self.items.iter_mut().rev();
+        let mut steps = runs.filter_map(|i| i.get_mut("steps")?.as_array_mut());
+        let step = steps.find_map(|s| s.iter_mut().find(|s| s["id"] == id));
+        if let Some(step) = step.filter(|s| s["status"] == "running") {
+            step["status"] = json!(if failed { "failed" } else { "done" });
+        }
+    }
+
     /// endStreamChatTurn: nothing live or running any more.
     fn end_turn(&mut self, at: &str, text: &str, error: bool, turns: Option<f64>) {
         for step in &mut self.run {
@@ -147,6 +157,7 @@ impl Stream {
                         for step in &mut self.run {
                             crate::agents::reading::turns::finish(step, &id, failed, &output)?;
                         }
+                        self.finish_closed(&id, failed);
                     }
                 }
             }
@@ -664,6 +675,17 @@ mod tests {
         let (items, _) = folded(&lines, "/w", "antigravity", history).unwrap();
         let said: Vec<_> = items.iter().map(|i| i["text"].as_str().unwrap()).collect();
         assert_eq!(said, ["typed", "hosted", "typed again"]);
+    }
+
+    #[test]
+    fn a_step_ends_after_a_message_closed_its_run() {
+        let lines = [
+            r#"{"at":"x","event":{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}}"#,
+            r#"{"at":"y","sent":{"type":"user","text":"Leave it"}}"#,
+            r#"{"at":"z","event":{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"denied","is_error":true}]}}}"#,
+        ];
+        let items = journal_items(&lines, "/w", "antigravity").unwrap();
+        assert_eq!(items[0]["steps"][0]["status"], "failed", "{items:?}");
     }
 
     #[test]

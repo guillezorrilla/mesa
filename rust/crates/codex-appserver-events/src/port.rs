@@ -148,7 +148,7 @@ fn response(method: &[u16], d: &Js, line: &str) -> Value {
     let field = |key| result.and_then(|r| r.get(key));
     let method_is = |m: &str| method.iter().copied().eq(m.encode_utf16());
     if error.is_none() {
-        if method_is("thread/start") || method_is("thread/resume") {
+        if method_is("thread/start") || method_is("thread/resume") || method_is("thread/fork") {
             if let Some(event) = thread(result) {
                 return event;
             }

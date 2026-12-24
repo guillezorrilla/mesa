@@ -124,6 +124,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
     let before: Vec<(&str, Option<Value>)> = [
         "agent",
         "agentSessionId",
+        "forkOf",
         "mode",
         "agentMode",
         "tmux",
@@ -140,6 +141,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
             Some(uuid) => r.insert("agentSessionId".into(), json!(uuid)),
             None => r.shift_remove("agentSessionId"),
         };
+        r.shift_remove("forkOf");
         r.shift_remove("mode");
         r.shift_remove("agentMode");
         let mut tmux = r["tmux"].clone();

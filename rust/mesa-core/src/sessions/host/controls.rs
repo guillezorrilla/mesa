@@ -436,7 +436,7 @@ fn codex_event(
     let method = id.split('#').next().unwrap_or_default();
     let result = &e["result"];
     match method {
-        "thread/start" | "thread/resume" => {
+        "thread/start" | "thread/resume" | "thread/fork" => {
             if result["thread"]["id"].as_str().is_none_or(str::is_empty) {
                 return;
             }
