@@ -213,11 +213,12 @@ export function createFileTabs(deps: {
   const open = async (target: FileTarget) => {
     const open = list.at(target);
     let id = open?.id ?? idOf(target);
-    const jump = target.line ? { line: target.line } : undefined;
+    const { line, column, length } = target;
+    const jump = line || target.focus ? { line, column, length } : undefined;
     // A line of an SVG is a line of its text.
-    const source = Boolean(jump) && /\.svg$/i.test(target.path);
+    const source = Boolean(line) && /\.svg$/i.test(target.path);
     if (open) {
-      if (jump) patch(id, { jump, view: 'edit' });
+      if (jump) patch(id, line ? { jump, view: 'edit' } : { jump });
       if (source && open.viewed) patch(id, { source, viewed: undefined });
       list.show(id);
       void check(id);

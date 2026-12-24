@@ -1,9 +1,13 @@
 import type { TreeRow } from '@mesa/core';
 import { FIXED_SHORTCUTS } from '@mesa/core/browser';
 import { useBotsContext } from '@/features/bots/useBots';
+import { selectedText } from '@/features/files/editor/monaco/loadMonaco';
+import { type FileRequest, useQuickOpen } from '@/features/files/quick/useQuickOpen';
+import type { FileAsked } from '@/features/files/search/useFileSearch';
+import type { FileTarget } from '@/features/files/tabs/tab';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
+import { useShortcutKeys } from '@/lib/keyboard/useShortcutKeys';
 import { usePaneFocus } from './keyboard/usePaneFocus';
-import { usePaneKeys } from './keyboard/usePaneKeys';
 import { panelOf, projectOf, SIDE_PANELS, type SidePanelId } from './sidePanels';
 import { useCoordinates } from './useCoordinates';
 import { usePaneLayout } from './usePaneLayout';
@@ -12,8 +16,8 @@ import type { useSidePanel } from './useSidePanel';
 
 /**
  * The selected session's side pane (CONTEXT.md, Side pane): the panels it can show, where the pane
- * sits, the keyboard's way between it and the session, and its keys: one per panel, Mod+P to find a
- * file, Mod+J across, Mod+Shift+M for the full width. `side` holds what is open.
+ * sits, the keyboard's way between it and the session, and its keys: one per panel, Mod+P for Quick
+ * Open, Mod+J across, Mod+Shift+M for the full width. `side` holds what is open.
  */
 export function useSidePane(props: {
   row?: TreeRow;
@@ -21,6 +25,10 @@ export function useSidePane(props: {
   logs?: LogsActions;
   /** The session shows as a chat, which has what was shared with it above its messages. */
   chat?: boolean;
+  /** Opens a file of the session's beside it. */
+  onOpenFile: (target: FileTarget) => void;
+  /** A new one asks for Quick Open, or for a file to open. */
+  fileRequest?: FileRequest;
 }) {
   const { row, side, logs } = props;
   const coordinates = useCoordinates(row?.id, row?.lastState.state);
@@ -33,7 +41,7 @@ export function useSidePane(props: {
   const layout = usePaneLayout(row && projectOf(row), {
     area,
     column: Boolean(column),
-    list: column === 'files',
+    list: column === 'files' || column === 'search',
   });
   // A slim window shows one of the two: what is read, until it is put away.
   const open = layout.slim && area ? undefined : column;
@@ -63,11 +71,16 @@ export function useSidePane(props: {
     pick(panel);
     ask({ to: panelOf(panel).place });
   };
-  const findFile = () => {
-    side.findFile();
+  const search = (asked: FileAsked) => {
+    side.search(asked);
     if (layout.slim && area) side.files.hide();
   };
-  const canFind = available.some(({ id }) => id === 'files');
+  const hasFiles = available.some(({ id }) => id === 'files');
+  const quickOpen = useQuickOpen({
+    has: hasFiles,
+    request: props.fileRequest,
+    onOpen: props.onOpenFile,
+  });
   const toSession = () => {
     if (layout.full) layout.setFull(false);
     if (layout.narrow) side.hide();
@@ -92,10 +105,13 @@ export function useSidePane(props: {
       ask({ to: 'area' });
     } else if (side.current?.kept.length) show(side.current.panel);
   };
-  usePaneKeys([
+  useShortcutKeys([
+    // Before the panel's own, which would leave the selection behind.
+    ...(hasFiles
+      ? [[FIXED_SHORTCUTS.findInFiles, () => search({ query: selectedText() })] as const]
+      : []),
     ...available.map((panel) => [panel.shortcut, () => show(panel.id)] as const),
     [FIXED_SHORTCUTS.focusPane, cross],
-    ...(canFind ? [[FIXED_SHORTCUTS.goToFile, findFile] as const] : []),
     ...(open || area
       ? [[FIXED_SHORTCUTS.fullPane, () => layout.setFull(!layout.full)] as const]
       : []),
@@ -120,8 +136,9 @@ export function useSidePane(props: {
     toSession,
     close,
     closeArea,
-    /** To find a file by its name, none for a session with no files. */
-    findFile: canFind ? findFile : undefined,
+    search,
+    /** Quick Open over the session's files; its `show` is none for a session with no files. */
+    quickOpen,
     /** Back to the column where a slim window has the file area over it. */
     toColumn: layout.slim && area && first ? () => show(first.id) : undefined,
     /** The session bar's button, none with no panel to show. */

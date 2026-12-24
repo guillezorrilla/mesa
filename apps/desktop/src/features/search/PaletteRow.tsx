@@ -1,0 +1,45 @@
+import type { TreeRow } from '@mesa/core';
+import { type SearchHit, sessionDetail } from '@mesa/core/browser';
+import { Kbd } from '@/components/text/Kbd';
+import { CommandItem } from '@/components/ui/command';
+import { StateBadge } from '@/features/sessions/state/StateBadge';
+import { hitIcon } from './hitIcon';
+
+/**
+ * A hit as an icon over two lines: its label, and its detail and key; a session's its
+ * sessionDetail, with its state as a badge.
+ */
+export function PaletteRow(props: { hit: SearchHit; session?: TreeRow; onChoose: () => void }) {
+  const { hit, session } = props;
+  const Icon = hitIcon(hit);
+  return (
+    <CommandItem
+      value={`${hit.kind}:${hit.id}`}
+      disabled={hit.disabled}
+      data-testid="palette-hit"
+      onSelect={props.onChoose}
+      className="group gap-3 rounded-md px-2 py-2"
+    >
+      <Icon
+        aria-hidden
+        className="size-[18px] text-muted-foreground group-data-[selected=true]:text-state-waiting"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-foreground/80 group-data-[selected=true]:text-foreground">
+          {hit.label}
+        </span>
+        <span className="flex min-w-0 items-center gap-1 text-muted-foreground text-xs">
+          <span className="truncate">{session ? sessionDetail(session) : hit.detail}</span>
+          {hit.shortcut && (
+            <span data-testid="palette-shortcut" className="flex shrink-0 items-center gap-1">
+              {' • '}
+              <Kbd shortcut={hit.shortcut} />
+            </span>
+          )}
+        </span>
+      </span>
+      {session && <StateBadge state={session.lastState.state} />}
+      <Kbd className="hidden group-data-[selected=true]:inline-flex">enter</Kbd>
+    </CommandItem>
+  );
+}

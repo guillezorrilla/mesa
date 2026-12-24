@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTabs } from '@/features/files/tabs/fileTabs';
 import { isFile } from '@/features/files/tabs/tab';
 import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
@@ -87,11 +88,11 @@ export function useSidePanel(selectedSession: string | undefined, project?: stri
     file: isFile(tab) ? tab : undefined,
     tool: SIDE_PANELS.find((panel) => panel.id === tab?.id)?.id,
     show,
-    /** Shows the files with the keyboard in the field that finds one. */
-    findFile: () => {
+    /** Shows Search with the keyboard in it, on what is `asked`. */
+    search: (asked: FileAsked) => {
       if (!selectedSession) return;
-      aim(selectedSession, { filesTarget: {} });
-      show('files');
+      aim(selectedSession, { searchTarget: asked });
+      show('search');
     },
     /** Opens item `item` in the bot's panel beside the selected session. */
     showItem: (item: string) => {

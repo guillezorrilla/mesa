@@ -2,8 +2,10 @@
 
 pub mod attach;
 pub mod leftovers;
+pub mod live;
 pub mod panel;
 pub mod ports;
+pub mod scrollback;
 pub mod terminal_text;
 pub mod tmux;
 pub mod view;
