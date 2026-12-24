@@ -15,6 +15,7 @@ import { useSignInContext } from '@/features/organization/useSignIn';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
 import type { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
 import { useNavigate } from '@/lib/window/useNavigate';
 
 export type ProjectAction = {
@@ -65,6 +66,7 @@ export function useProjectActions(props: {
     });
   const navigate = useNavigate();
   const signIn = useSignInContext();
+  const { live } = usePlace();
   const { name } = project;
   const places: ProjectAction[] = navigate
     ? [
@@ -73,7 +75,7 @@ export function useProjectActions(props: {
               {
                 label: 'New terminal session',
                 icon: TerminalSquare,
-                disabled: signIn?.locked,
+                disabled: signIn?.locked || !live,
                 onSelect: props.onTerminal,
               },
             ]

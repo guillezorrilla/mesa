@@ -19,19 +19,31 @@ export function useLastProject(scope: string | undefined) {
   return last;
 }
 
-/** `project`'s saved defaults for a session on a ticket; undefined until read, or with none. */
-export function useTicketDefaults(project: string | undefined): TicketDefaults | undefined {
+/** `project`'s saved defaults for a session on a ticket, undefined until read; and `retry`, once a read failed. */
+export function useTicketDefaults(project: string | undefined) {
   const run = useRun();
-  const [read, setRead] = useState<{ of: string; defaults: TicketDefaults }>();
+  const [read, setRead] = useState<{ of: string; defaults: TicketDefaults | undefined }>();
+  const [tries, setTries] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another try reads again.
   useEffect(() => {
     if (!project) return;
     let current = true;
     void run('tickets.defaults', { project, change: {} }).then((defaults) => {
-      if (current && defaults) setRead({ of: project, defaults });
+      if (current) setRead({ of: project, defaults });
     });
     return () => {
       current = false;
     };
-  }, [run, project]);
-  return read && read.of === project ? read.defaults : undefined;
+  }, [run, project, tries]);
+  const mine = read && read.of === project ? read : undefined;
+  return {
+    defaults: mine?.defaults,
+    retry:
+      mine && !mine.defaults
+        ? () => {
+            setRead(undefined);
+            setTries((n) => n + 1);
+          }
+        : undefined,
+  };
 }

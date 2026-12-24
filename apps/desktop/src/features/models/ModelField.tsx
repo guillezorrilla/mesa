@@ -76,7 +76,8 @@ export function ModelField({
       value={current}
       groups={[
         ...(unset ? [{ items: [{ value: UNSET, ...mesaPicks }] }] : []),
-        ...(follow && agent
+        // An agent that names no default lists this same choice as its Default model.
+        ...(follow && agent && !itemsOf(agent).some((item) => item.value === `${agent}:`)
           ? [
               {
                 items: [

@@ -180,6 +180,18 @@ test('a start that fails keeps the chooser open and remembers no project', async
   expect(button('Start session')?.hasAttribute('disabled')).toBe(false);
 });
 
+test('ticket settings that could not be read say so, and are read again', async () => {
+  let reads = 0;
+  await choose({
+    'tickets defaults': () =>
+      reads++ ? envelope(DEFAULTS) : failure('tickets.yaml is not valid', 'invalid_config'),
+  });
+  expect(button('Start session')?.hasAttribute('disabled')).toBe(true);
+  await click(button('Try again'));
+  expect(button('Try again')).toBeUndefined();
+  expect(button('Start session')?.hasAttribute('disabled')).toBe(false);
+});
+
 test('with nothing remembered a project must be picked, and GitHub has no status to move to', async () => {
   const { row, checks } = await choose(
     { 'tickets last-project': () => envelope({ scope: 'github:tide-co/quay', project: null }) },

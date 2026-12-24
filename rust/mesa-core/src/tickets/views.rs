@@ -801,11 +801,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if start.is_some_and(|s| s != "worktree" && s != "checkout") {
                 return Some(usage_error(json, "--start is worktree or checkout"));
             }
-            let kind = call.values.value("as");
-            if kind.is_some_and(|kind| !TICKET_STARTS.contains(&kind)) {
-                let message = format!("--as must be {}", TICKET_STARTS.join(", "));
-                return Some(usage_error(json, &message));
-            }
+            let kind = match crate::sources::imports::kind_of(call)? {
+                Ok(kind) => kind,
+                Err(code) => return Some(code),
+            };
             let mut change = Map::new();
             for flag in ["notes", "assign", "progress"] {
                 match call.values.value(flag) {

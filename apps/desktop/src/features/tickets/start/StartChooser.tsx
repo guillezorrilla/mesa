@@ -1,6 +1,7 @@
 import type { ProjectRow } from '@mesa/core';
 import { CornerDownLeft, LoaderCircle } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -22,7 +23,7 @@ const HOTKEYS: Record<string, Picker> = { p: 'project', a: 'agent' };
 /**
  * The start chooser (CONTEXT.md): where a session starts and with which agent, on a ticket or on
  * none. A ticket's project is the one its scope last started in, and what the project's ticket
- * settings say is ticked. P and A open the pickers, and Enter starts from anywhere but Cancel.
+ * settings say is ticked. P and A open the pickers, and Enter starts from anywhere but Cancel and Try again.
  */
 export function StartChooser(props: {
   projects: readonly ProjectRow[];
@@ -40,7 +41,7 @@ export function StartChooser(props: {
   const [picked, setPicked] = useState(props.project);
   const known = (name: string | null | undefined) => projects.find((each) => each.name === name);
   const project = known(picked) ?? known(last) ?? (projects.length === 1 ? projects[0] : undefined);
-  const defaults = useTicketDefaults(ticket && project?.name);
+  const { defaults, retry } = useTicketDefaults(ticket && project?.name);
   const defaultAgent = useAgentOf(project);
   const [runsWith, setRunsWith] = useState<RunsWith>({ agent: '', model: '' });
   // What was ticked here; until then the project's settings say.
@@ -75,7 +76,7 @@ export function StartChooser(props: {
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Enter') {
-      if ((event.target as HTMLElement).closest('[data-cancel]')) return;
+      if ((event.target as HTMLElement).closest('[data-own-enter]')) return;
       event.preventDefault();
       // Held since it picked a row, it does not start too.
       if (!event.repeat) void start();
@@ -177,12 +178,24 @@ export function StartChooser(props: {
               )}
             </>
           )}
+          <ErrorLine className="px-2 pt-1 text-xs">
+            {project && !project.exists ? (
+              `The folder of ${project.label} is missing: pick another project.`
+            ) : retry ? (
+              <>
+                Could not read the ticket settings of {project?.label}.{' '}
+                <button type="button" data-own-enter className="underline" onClick={retry}>
+                  Try again
+                </button>
+              </>
+            ) : undefined}
+          </ErrorLine>
         </div>
         <div className="flex justify-end gap-1.5 border-t px-3 py-2.5">
           <Button
             variant="ghost"
             size="sm"
-            data-cancel
+            data-own-enter
             className="text-muted-foreground"
             disabled={starting}
             onClick={props.onClose}

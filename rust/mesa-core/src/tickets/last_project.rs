@@ -11,9 +11,6 @@ use crate::cli::output::{say_data, usage_error};
 use crate::tickets::scope_id::ScopeId;
 use crate::tickets::views;
 
-/// The kinds of scope a ticket is in whatever board, sprint or list it is on.
-const TOP: [&str; 4] = ["project", "repo", "space", "team"];
-
 pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(last(call).unwrap_or_else(|code| code))
 }
@@ -21,9 +18,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 fn last(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
     let given = call.arg("scope");
-    // A Linear team's project has the kind of a Jira one, but is inside its team.
     let scope = ScopeId::parse(given)
-        .filter(|s| TOP.contains(&s.kind.as_str()) && (s.tracker, s.kind.as_str()) != ("linear", "project"))
+        .filter(ScopeId::is_top)
         .map(|_| given)
         .ok_or_else(|| {
             let message = format!(

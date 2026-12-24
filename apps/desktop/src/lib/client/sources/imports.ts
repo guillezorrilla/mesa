@@ -24,17 +24,15 @@ export const importsCommands = {
     { project: string; progress: ImportProgress | null }
   >(({ project }) => ['import', 'status', '--project', project]),
   // The goal a session started from the item gets, for the composer to fill in.
-  // `prompt`: a Saved prompt's name for a Jira issue's goal, null for none, else the project's.
-  // `kind`: a Jira issue's goal is that Ticket start's prompt, the Saved prompt its rules.
+  // `kind`: a ticket's goal is that Ticket start's prompt, the project's Saved prompt its rules.
   'imports.goal': commandWith<
-    { project: string; from: string; prompt?: string | null; kind?: TicketStart },
+    { project: string; from: string; kind?: TicketStart },
     { source: ItemSource; id: string; title: string; goal: string }
-  >(({ project, from, prompt, kind }) => [
+  >(({ project, from, kind }) => [
     'import',
     'goal',
     '--project',
     project,
-    ...(prompt === null ? ['--no-prompt'] : prompt ? [`--prompt=${prompt}`] : []),
     ...(kind ? [`--as=${kind}`] : []),
     '--',
     from,
