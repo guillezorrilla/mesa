@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import {
-  appearanceConfig,
   button,
   click,
   deferred,
@@ -23,7 +22,17 @@ import { FileTabsRoot, useFileTabs } from './tabs/useFileTabs';
 
 function Page(props: { target?: FileTarget }) {
   const tabs = useFileTabs({ key: 'files-test', project: 'lantern-cove' });
-  return <FilesTab project="lantern-cove" root="/tmp/lantern-cove" tabs={tabs} {...props} />;
+  const [checkout, setCheckout] = useState('');
+  return (
+    <FilesTab
+      project="lantern-cove"
+      root="/tmp/lantern-cove"
+      checkout={checkout}
+      onCheckout={setCheckout}
+      tabs={tabs}
+      {...props}
+    />
+  );
 }
 const Files = (props: { target?: FileTarget }) => (
   <FileTabsRoot>
@@ -362,42 +371,6 @@ test('Enter in an empty filter opens nothing, since the first row may be a folde
   const input = document.querySelector('[aria-label="Go to file and line"]') as HTMLInputElement;
   await act(async () => input.form?.requestSubmit());
   expect(calls.some((args) => args[1] === 'files' && args[2] === 'read')).toBe(false);
-});
-
-test('the file tree and file search results use the profile tree size, and a name opens as what it is', async () => {
-  const { bridge, calls } = fakeBridge({
-    config: appearanceConfig({ fileTreeFontSize: 18 }),
-    'files list': fileListing(() => [{ path: 'a.md', kind: 'file' }]),
-    'files search': () =>
-      envelope({
-        mode: 'name',
-        hits: [{ path: 'a.md', line: 1, preview: 'alpha' }],
-        truncated: false,
-      }),
-  });
-  await renderWithMesa(<Files />, bridge);
-  const sizeOf = (selector: string) => {
-    const row = document.querySelector<HTMLElement>(selector);
-    return row && getComputedStyle(row).fontSize;
-  };
-  expect(sizeOf('[aria-label="File tree"] [data-file-row]')).toBe('18px');
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
-      (tab) => tab.textContent === 'Search',
-    ),
-  );
-  const field = document.querySelector<HTMLInputElement>('[aria-label="Search files"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, 'alpha');
-    field?.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await click(
-    document.querySelector<HTMLButtonElement>('[aria-label="Run file search"]') ?? undefined,
-  );
-  const hit = '[aria-label="File search results"] [data-file-row]';
-  expect(sizeOf(hit)).toBe('18px');
-  await click(document.querySelector<HTMLElement>(hit) ?? undefined);
-  expect(calls.some((args) => args[1] === 'files' && args[2] === 'show')).toBe(true);
 });
 
 test('text typed while the tree renames the open file stays, under the new name', async () => {

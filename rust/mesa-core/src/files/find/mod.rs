@@ -156,7 +156,6 @@ mod tests {
             first.contains("/harbor/") && first.contains("Willowcopper4"),
             "{first}"
         );
-        eprintln!("TOOK {took:?}");
         assert!(took.as_millis() < 150, "{took:?}");
     }
 }

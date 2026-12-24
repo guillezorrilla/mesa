@@ -2,6 +2,7 @@ import type { Config, GridGroup, ProjectRow, SavedPrompt, TreeRow } from '@mesa/
 import { setupSessionsOf } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { type RunTab, useChatTabs } from '@/features/bots/activity/useChatTabs';
+import type { FileRequest } from '@/features/files/quick/useQuickOpen';
 import { useSessionLogs } from '@/features/logs/local/useSessionLogs';
 import type { ProjectAddRequest } from '@/features/projects/add/AddProjectMenu';
 import { type CommandError, useRun } from '@/lib/calls/useCommand';
@@ -50,8 +51,8 @@ export type SessionsScreenProps = {
   savedPrompts?: readonly SavedPrompt[];
   promptInsertRequest?: { session: string; text: string };
   onSelectSession?: (id: string) => void;
-  /** A new one asks for the field that finds a file of the selected session. */
-  findFileRequest?: object;
+  /** A new one asks for Quick Open over the selected session's files, or for one to open. */
+  fileRequest?: FileRequest;
   gridMode?: boolean;
   gridGroups?: GridGroup[];
   onGridGroupsChanged?: () => void;
@@ -118,11 +119,14 @@ export function useSessionsScreen(props: SessionsScreenProps) {
       props.onProjectsChanged?.();
     },
   });
-  const pane = useSidePane({ row: selected, side, logs, chat });
-  const findFile = useEffectEvent(() => pane.findFile?.());
-  useEffect(() => {
-    if (props.findFileRequest) findFile();
-  }, [props.findFileRequest]);
+  const pane = useSidePane({
+    row: selected,
+    side,
+    logs,
+    chat,
+    onOpenFile: (target) => selected && files.open(selected.id, target),
+    fileRequest: props.fileRequest,
+  });
   // No terminal or chat to sit beside (queued, ended, no window): the pane fills under the bar.
   const fill =
     (Boolean(pane.open) || pane.area) &&

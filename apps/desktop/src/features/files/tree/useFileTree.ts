@@ -18,8 +18,8 @@ import {
 } from './treeRows';
 
 /**
- * A checkout's file tree: the entries of its open folders, or with a filter the files whose path
- * holds it. It reads again when something changes on the disk in what it shows or in Git's index,
+ * A checkout's file tree: the entries of its open folders, or with a filter the files that
+ * fit it, best first. It reads again when something changes on the disk in what it shows or in Git's index,
  * on a hook event, and when `revision` rises, one read at a time.
  */
 export function useFileTree(props: { project: string; checkout: string; revision: number }) {
@@ -52,7 +52,7 @@ export function useFileTree(props: { project: string; checkout: string; revision
       const { look, alertNew, project, checkout, wanted, folders, join } = latest.current;
       const where = { project, checkout: checkout || undefined };
       const read = wanted
-        ? await look('files.find', { ...where, filter: wanted })
+        ? await look('files.filter', { ...where, filter: wanted })
         : await look('files.list', { ...where, folders });
       const ended = performance.now();
       pace.current = { ended, took: ended - began };
@@ -191,7 +191,7 @@ export function useFileTree(props: { project: string; checkout: string; revision
       ),
     /** The first file the filter finds, asked for now: Enter does not wait for the typing to settle. */
     first: async (): Promise<FileEntry | undefined> => {
-      const found = await look('files.find', {
+      const found = await look('files.filter', {
         project,
         checkout: checkout || undefined,
         filter: typed,

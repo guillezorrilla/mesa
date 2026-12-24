@@ -10,6 +10,7 @@ import {
   fakeBridge,
   fakePlatform,
   fileListing,
+  filesFound,
   fill,
   layoutWidth,
   managedRow,
@@ -64,6 +65,7 @@ function Sessions(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boo
     row,
     side,
     chat,
+    onOpenFile: (target) => void side.files.open(target),
   });
   return (
     <section data-room>
@@ -218,11 +220,11 @@ test('the switch lists what the session can show, marks the open ones, and keeps
   await renderWithMesa(<Screen />, bridge().bridge);
   await show('diff');
   // No worker and no Logs stream here, so neither is listed.
-  expect(switched()).toEqual(['Files', 'Diff*', 'Browser']);
+  expect(switched()).toEqual(['Files', 'Search', 'Diff*', 'Browser']);
   await press(changes(), 'j');
   const opened = document.querySelector('section[aria-label="notes.txt"]');
   await click(labelled('Browser'));
-  expect(switched()).toEqual(['Files', 'Diff', 'Browser*']);
+  expect(switched()).toEqual(['Files', 'Search', 'Diff', 'Browser*']);
   await fill(labelled('Browser address') as HTMLInputElement, 'https://reef.test');
   await click(labelled('Diff'));
   expect(document.querySelector('section[aria-label="notes.txt"]')).toBe(opened);
@@ -339,6 +341,7 @@ test('the menu lists the panels with their keys and moves the pane to the other 
   // Each item's words and its key, the modifiers' symbols left out.
   expect(items().map((item) => item.textContent?.replace(/[^ -~]/g, ''))).toEqual([
     'FilesE',
+    'SearchF',
     'DiffD',
     'BrowserB',
     'Back to the sessionJ',
@@ -352,17 +355,24 @@ test('the menu lists the panels with their keys and moves the pane to the other 
   expect(pane().className).toContain('flex-row-reverse');
 });
 
-test('a file opens beside the session, stays there while another is selected, and Mod+P finds one', async () => {
+test('a file opens beside the session, stays there while another is selected, and Mod+P opens Quick Open', async () => {
   const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge: mesa } = fakeBridge({
     'files list': fileListing(() => [{ path: 'reef.md', kind: 'file' }]),
+    'files find': filesFound('reef.md'),
     'files read': () =>
       envelope({ checkout, path: 'reef.md', text: '# Reef', revision: 'a'.repeat(64), lines: 1 }),
   });
   await renderWithMesa(<Screen />, mesa);
+  await show('files');
   await command('p', false);
-  expect(side.open).toBe('files');
-  expect(document.activeElement?.getAttribute('aria-label')).toBe('Go to file and line');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Go to file');
+  expect(document.querySelector('[data-testid="quick-open-file"]')?.textContent).toBe('reef.md');
+  await press(document.activeElement, 'Escape');
+  await command('f');
+  expect(side.open).toBe('search');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Search in files');
+  await show('files');
   await act(async () => void side.files.open({ path: 'reef.md' }));
   expect((await shownEditor()).text()).toBe('# Reef');
   // The column stays beside it.

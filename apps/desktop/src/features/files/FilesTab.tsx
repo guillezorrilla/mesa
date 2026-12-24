@@ -1,8 +1,8 @@
 import { CheckoutPicker } from '@/features/worktrees/CheckoutPicker';
 import { FileArea } from './area/FileArea';
-import { FileSearch } from './browse/FileSearch';
 import { FilesSidePanel } from './browse/FilesSidePanel';
 import { FilesEmptyState } from './FilesEmptyState';
+import { FileSearch } from './search/FileSearch';
 import { FileTree } from './tree/FileTree';
 import { type FilesTabProps, useFilesTab } from './useFilesTab';
 
@@ -12,9 +12,9 @@ import { type FilesTabProps, useFilesTab } from './useFilesTab';
  * they stay as they are while another of its tabs shows).
  */
 export function FilesTab(props: FilesTabProps) {
-  const { project, tabs } = props;
+  const { project, checkout, tabs } = props;
   const files = useFilesTab(props);
-  const { checkout, focusPane, asked, file } = files;
+  const { file } = files;
   return (
     <section
       data-testid="files-workspace"
@@ -30,7 +30,7 @@ export function FilesTab(props: FilesTabProps) {
             label="Files checkout"
             compact
             value={checkout}
-            onChange={files.setCheckout}
+            onChange={props.onCheckout}
           />
         }
         files={
@@ -50,11 +50,9 @@ export function FilesTab(props: FilesTabProps) {
         }
         search={
           <FileSearch
-            key={`${checkout}:${asked?.times}`}
             project={project}
             checkout={checkout || undefined}
-            asked={asked}
-            inputRef={files.searchInput}
+            asked={files.asked}
             fontSize={files.treeFontSize}
             onOpen={files.open}
           />
@@ -64,10 +62,8 @@ export function FilesTab(props: FilesTabProps) {
         tabs={tabs}
         project={project}
         wholeScreen
-        onOpenFile={() => focusPane('files')}
-        empty={
-          <FilesEmptyState onGoTo={() => focusPane('files')} onSearch={() => focusPane('search')} />
-        }
+        onOpenFile={props.onGoTo}
+        empty={<FilesEmptyState onGoTo={props.onGoTo} onSearch={() => files.search({})} />}
       />
     </section>
   );

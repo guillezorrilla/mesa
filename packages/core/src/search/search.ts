@@ -46,7 +46,12 @@ export type CommandId =
   | 'smarter-decisions';
 
 /** Places to go, things to do, and settings, with the profile's keys on the hits that have one. */
-function commands(shortcuts: Shortcuts, canStart: boolean, canShare: boolean): SearchHit[] {
+function commands(
+  shortcuts: Shortcuts,
+  canStart: boolean,
+  canShare: boolean,
+  canOpenFile: boolean,
+): SearchHit[] {
   return [
     {
       kind: 'navigation',
@@ -111,9 +116,9 @@ function commands(shortcuts: Shortcuts, canStart: boolean, canShare: boolean): S
       kind: 'action',
       id: 'open-file',
       label: 'Open file',
-      detail: canShare ? 'Read and edit a file beside this session' : 'Open a session first',
+      detail: canOpenFile ? 'Go to a file by its name' : 'Open a project or a session first',
       shortcut: FIXED_SHORTCUTS.goToFile,
-      ...(canShare ? {} : { disabled: true }),
+      ...(canOpenFile ? {} : { disabled: true }),
     },
     {
       kind: 'action',
@@ -212,8 +217,10 @@ type SearchOptions = {
   prompts?: readonly SavedPrompt[];
   /** The profile's keys, shown on the hits they trigger. */
   shortcuts?: Shortcuts;
-  /** A session is in view, for Share session and Open file. */
+  /** A session is in view, for Share session. */
   canShare?: boolean;
+  /** What is in view has files, for Open file. */
+  canOpenFile?: boolean;
   /** Only session hits: the session switcher. */
   sessionsOnly?: boolean;
 };
@@ -263,6 +270,7 @@ export function searchWorkspace(
           options.shortcuts ?? DEFAULT_SHORTCUTS,
           projects.some((project) => project.exists),
           options.canShare ?? false,
+          options.canOpenFile ?? false,
         ),
         ...projects.map(
           (project): SearchHit => ({

@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { PaneMenu } from './PaneMenu';
 import { PaneSwitch } from './PaneSwitch';
 import { SessionArea } from './SessionArea';
+import { SessionQuickOpen } from './SessionQuickOpen';
 import { type PanelContext, SIDE_PANELS } from './sidePanels';
 import { useClosedPanels } from './useClosedPanels';
 import { AREA_WIDTH, SESSION_MIN } from './usePaneLayout';
@@ -37,7 +38,8 @@ export function SidePane(props: {
   const { layout, covers, open, area } = view;
   const [menuOpen, setMenuOpen] = useState(false);
   const beside = !covers && !props.fill;
-  const rowOf = (id: string) => rows?.find((each) => each.id === id);
+  const rowOf = (id?: string) => rows?.find((each) => each.id === id);
+  const selected = rowOf(selectedSession);
   const mounted = Object.entries(side.panes).flatMap(([id, pane]) => {
     const row = rowOf(id);
     if (!row || !pane) return [];
@@ -57,6 +59,7 @@ export function SidePane(props: {
       target: side.targets[row.id] ?? {},
       crew: props.crew,
       show: view.pick,
+      search: view.search,
       file: own ? side.file : undefined,
       logs: own ? props.logs : undefined,
       suggest: own ? props.suggest : undefined,
@@ -105,6 +108,9 @@ export function SidePane(props: {
             : undefined
       }
     >
+      {view.quickOpen.open && selected && (
+        <SessionQuickOpen row={selected} onClose={view.quickOpen.close} />
+      )}
       <div
         data-part="area"
         // It gives way before the column does, each down to its slimmest.

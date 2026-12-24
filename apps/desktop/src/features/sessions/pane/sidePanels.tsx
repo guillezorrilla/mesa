@@ -1,5 +1,5 @@
 import type { Bot, TreeRow } from '@mesa/core';
-import { diffable, GENERAL_PROJECT, sessionFolder } from '@mesa/core/browser';
+import { diffable, FIXED_SHORTCUTS, GENERAL_PROJECT, sessionFolder } from '@mesa/core/browser';
 import {
   Bot as BotIcon,
   Folder,
@@ -8,6 +8,7 @@ import {
   Link2,
   type LucideIcon,
   ScrollText,
+  Search,
   Users,
 } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
@@ -15,6 +16,7 @@ import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
 import { botLabel } from '@/features/bots/botName';
 import { BotPanel } from '@/features/bots/panel/BotPanel';
 import type { OpenRun } from '@/features/bots/panel/ChatsTab';
+import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTab } from '@/features/files/tabs/tab';
 import { LogsPanel } from '@/features/logs/local/LogsPanel';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
@@ -25,13 +27,13 @@ import { DiffPanel } from '../diff/DiffPanel';
 import { BrowserPanel } from '../review/browser/BrowserPanel';
 import { SharedPanel } from '../share/SharedPanel';
 import { FilesColumn } from './FilesColumn';
+import { SearchColumn } from './SearchColumn';
 
-/** What a panel was opened on: the page to load, the bot's item. */
+/** What a panel was opened on: the page to load, the bot's item, what to search for. */
 export type PanelTarget = {
   browserTarget?: { url: string };
   botTarget?: { item: string };
-  /** A new one asks for the field that finds a file. */
-  filesTarget?: object;
+  searchTarget?: FileAsked;
 };
 
 /** What says whether a session can show a panel. */
@@ -59,6 +61,8 @@ export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
   shownRun?: string;
   /** Shows another panel of the same session. */
   show: (panel: SidePanelId) => void;
+  /** Shows Search on a text or a folder. */
+  search: (asked: FileAsked) => void;
   /** The file its area shows. */
   file?: FileTab;
   /** The pane is over the whole session area. */
@@ -146,7 +150,7 @@ const PANELS = [
     icon: Folder,
     shortcut: 'Mod+Shift+E',
     available: ({ row }) => Boolean(projectOf(row)),
-    render: ({ row, target, file }) => {
+    render: ({ row, file, search }) => {
       const project = projectOf(row);
       return (
         project && (
@@ -155,7 +159,28 @@ const PANELS = [
             project={project}
             checkout={checkoutOf(row)}
             file={file}
-            asked={target.filesTarget}
+            onSearch={search}
+          />
+        )
+      );
+    },
+  },
+  {
+    id: 'search',
+    label: 'Search',
+    place: 'column',
+    icon: Search,
+    shortcut: FIXED_SHORTCUTS.findInFiles,
+    available: ({ row }) => Boolean(projectOf(row)),
+    render: ({ row, target }) => {
+      const project = projectOf(row);
+      return (
+        project && (
+          <SearchColumn
+            session={row.id}
+            project={project}
+            checkout={checkoutOf(row)}
+            asked={target.searchTarget}
           />
         )
       );
@@ -227,7 +252,15 @@ const PANELS = [
   },
 ] as const satisfies readonly (Entry & { id: SidePanelId })[];
 
-export type SidePanelId = 'bot' | 'shared' | 'files' | 'diff' | 'crew' | 'browser' | 'logs';
+export type SidePanelId =
+  | 'bot'
+  | 'shared'
+  | 'files'
+  | 'search'
+  | 'diff'
+  | 'crew'
+  | 'browser'
+  | 'logs';
 export type SidePanel = Entry & { id: SidePanelId };
 export const SIDE_PANELS: readonly SidePanel[] = PANELS;
 export const panelOf = (id: SidePanelId) =>

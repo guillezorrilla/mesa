@@ -8,6 +8,7 @@ import { BackupScreen } from '@/features/backup/BackupScreen';
 import { CompanyGuideScreen } from '@/features/company/guide/CompanyGuideScreen';
 import { DailyScreen } from '@/features/daily/DailyScreen';
 import { DoctorScreen } from '@/features/doctor/DoctorScreen';
+import type { FileRequest } from '@/features/files/quick/useQuickOpen';
 import { HelpScreen } from '@/features/help/HelpScreen';
 import { HooksUpdateCard } from '@/features/hooks/HooksUpdateCard';
 import { ImpactScreen } from '@/features/impact/ImpactScreen';
@@ -69,7 +70,7 @@ export function WorkspaceMain(props: {
   dependencySessionRequest?: SessionRequest;
   shareSessionRequest?: SessionRequest;
   promptInsertRequest?: { session: string; text: string };
-  findFileRequest?: object;
+  fileRequest?: FileRequest;
 }) {
   const { view, project, navigate, config, projects, prompts, needsProfileSetup } = props;
   // Each project's tab, so going back to one keeps it.
@@ -125,7 +126,7 @@ export function WorkspaceMain(props: {
           savedPrompts={prompts.data}
           promptInsertRequest={props.promptInsertRequest}
           onSelectSession={(id) => navigate({ kind: 'session', id })}
-          findFileRequest={props.findFileRequest}
+          fileRequest={props.fileRequest}
         />
       </div>
       {view.kind === 'project' &&
@@ -145,6 +146,7 @@ export function WorkspaceMain(props: {
             onAgentSettings={() => navigate({ kind: 'doctor' })}
             onChanged={() => void projects.refresh()}
             onUnregistered={() => props.onProjectUnregistered(project.name)}
+            fileRequest={props.fileRequest}
           />
         ) : projects.busy || !projects.data ? (
           <Muted>Loading project...</Muted>

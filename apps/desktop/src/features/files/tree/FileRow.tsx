@@ -1,6 +1,7 @@
 import { Folder, FolderOpen } from 'lucide-react';
 import { memo, type Ref } from 'react';
 import { TreeFolderRow } from '@/components/lists/TreeFolderRow';
+import { MarkedText } from '@/components/text/MarkedText';
 import { cn } from '@/lib/utils';
 import { fileIcon } from './fileIcon';
 import { isStaged, statusLook, statusWords } from './fileStatus';
@@ -69,7 +70,9 @@ export const FileRow = memo(function FileRow(props: {
       {...button}
     >
       <Icon aria-hidden className={cn('size-3.5 shrink-0', tone)} />
-      <span className={cn('truncate', entry.status === 'deleted' && 'line-through')}>{name}</span>
+      <span className={cn('truncate', entry.status === 'deleted' && 'line-through')}>
+        <MarkedText text={name} ranges={entry.ranges} letters />
+      </span>
       {look?.letter && (
         <span
           role="img"

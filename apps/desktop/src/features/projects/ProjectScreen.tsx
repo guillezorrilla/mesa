@@ -1,5 +1,7 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import { FilesTab } from '@/features/files/FilesTab';
+import { QuickOpen } from '@/features/files/quick/QuickOpen';
+import type { FileRequest } from '@/features/files/quick/useQuickOpen';
 import { GitTab } from '@/features/git/GitTab';
 import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
 import type { SessionLocation } from '@/features/sessions/start/useStartSession';
@@ -27,10 +29,12 @@ export function ProjectScreen(props: {
   /** A session at once, in `checkout` (an existing linked worktree) when given. */
   onNewSession: (project: string, kind: SessionLocation, checkout?: string) => void;
   onAgentSettings: () => void;
+  /** A new one asks for Quick Open, or for a file to open. */
+  fileRequest?: FileRequest;
 }) {
   const { project, view } = props;
   const page = useProjectPage(props);
-  const { tab, acting, act } = page;
+  const { tab, files, acting, act } = page;
   return (
     <section data-testid="project-workspace" className="space-y-5">
       <ProjectHeader
@@ -41,11 +45,19 @@ export function ProjectScreen(props: {
         onUnregistered={props.onUnregistered}
       />
       {page.dialog}
+      {files.quickOpen.open && (
+        <QuickOpen
+          project={project.name}
+          checkout={files.checkout || undefined}
+          onOpen={files.open}
+          onClose={files.quickOpen.close}
+        />
+      )}
       <ProjectTabBar
         project={project.name}
         tab={tab}
         gitChanges={page.gitChanges}
-        onTab={page.changeTab}
+        onTab={(next) => page.changeTab(next)}
       />
       {tab === 'overview' ? (
         <OverviewTab
@@ -77,8 +89,11 @@ export function ProjectScreen(props: {
           key={project.name}
           project={project.name}
           root={project.path}
-          tabs={page.files}
+          checkout={files.checkout}
+          onCheckout={files.setCheckout}
+          tabs={files.tabs}
           target={view?.file}
+          onGoTo={files.quickOpen.show}
         />
       ) : (
         <SettingsTab

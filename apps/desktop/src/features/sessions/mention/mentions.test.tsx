@@ -2,7 +2,15 @@
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 import { type Bots, BotsContext } from '@/features/bots/useBots';
-import { envelope, failure, fakeBridge, managedRow, renderWithMesa, testBot } from '@/lib/testing';
+import {
+  envelope,
+  failure,
+  fakeBridge,
+  filesFound,
+  managedRow,
+  renderWithMesa,
+  testBot,
+} from '@/lib/testing';
 import { ChatComposer } from '../chat/composer/ChatComposer';
 import { complete, mentioned, mentionQuery } from './mentions';
 import { useAskMentioned } from './useAskMentioned';
@@ -34,8 +42,7 @@ const key = (field: Element, name: string) =>
 
 test('the @ menu offers bots and the files of the project; Enter completes, then sends', async () => {
   const { bridge, calls } = fakeBridge({
-    'files search': () =>
-      envelope({ hits: [{ path: 'docs/tides.md', line: 1, preview: '' }], truncated: false }),
+    'files find': filesFound('docs/tides.md'),
   });
   const onSend = vi.fn();
   await renderWithMesa(
@@ -60,7 +67,7 @@ test('the @ menu offers bots and the files of the project; Enter completes, then
   });
   const offered = () => [...document.querySelectorAll('[cmdk-item]')].map((n) => n.textContent);
   await vi.waitFor(() => expect(offered()).toEqual(['tide-watch', 'docs/tides.md']));
-  expect(calls.at(-1)).toEqual(expect.arrayContaining(['files', 'search', 'lantern-cove', 'tid']));
+  expect(calls.at(-1)).toEqual(expect.arrayContaining(['files', 'find', 'lantern-cove', 'tid']));
   await key(field, 'Enter');
   expect(field.value).toBe('ask @tide-watch ');
   expect(offered()).toEqual([]);
