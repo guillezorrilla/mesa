@@ -106,7 +106,7 @@ fn receipt(
     let project = record.get("project")?.as_str()?;
     let summary = format!("Started queued session {id} on {project}");
     let agent = queued.get("agent")?.as_str().filter(|a| *a != "terminal");
-    crate::sessions::start::open::guardrail_receipt(
+    crate::sessions::start::receipt::guardrail_receipt(
         ctx,
         record,
         Some(id),
