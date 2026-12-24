@@ -45,7 +45,7 @@ pub fn folders(root: &str, marks: &Marks, asked: &[String]) -> Result<Vec<Value>
     }
 }
 
-fn join(folder: &str, name: &str) -> String {
+pub(super) fn join(folder: &str, name: &str) -> String {
     match folder {
         "" => name.to_owned(),
         _ => format!("{folder}/{name}"),

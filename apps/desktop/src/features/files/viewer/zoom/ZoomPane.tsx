@@ -12,11 +12,11 @@ export function ZoomPane(props: {
   className?: string;
   children: ReactNode;
 }) {
-  const { zoom } = props;
-  const pan = useDragPan(zoom.scroller);
+  const { scroller, onScroll } = props.zoom;
+  const pan = useDragPan(scroller);
   return (
     <section
-      ref={zoom.scroller}
+      ref={scroller}
       aria-label={props.label}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys scroll it.
       tabIndex={0}
@@ -25,7 +25,7 @@ export function ZoomPane(props: {
         props.drags && 'cursor-grab select-none active:cursor-grabbing',
         props.className,
       )}
-      onScroll={zoom.onScroll}
+      onScroll={onScroll}
       onPointerDown={props.drags ? pan : undefined}
     >
       {props.children}

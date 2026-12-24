@@ -1,4 +1,5 @@
 import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useTextSizes } from '@/lib/calls/useTextSizes';
 import type { DiffFile } from '../diffFiles';
 import type { DiffLayout } from '../GitDiffRows';
 import type { ImageSource } from '../images/imageSides';
@@ -20,8 +21,6 @@ export function DiffStack(props: {
   look: DiffLook;
   /** The layout while none is picked. */
   layout: DiffLayout;
-  /** The profile's diff text size in px. */
-  fontSize: number;
   onOpenFile?: OpenFile;
   readWhole?: ReadWhole;
   imageOf?: (file: DiffFile) => ImageSource;
@@ -32,7 +31,8 @@ export function DiffStack(props: {
   children?: ReactNode;
 }) {
   const { stack, look, renderFile = plain, imageOf, hunksOf } = props;
-  const { files, folded, isViewed, wanted } = stack;
+  const { files, folded, isViewed, wanted, scroller } = stack;
+  const { diff: fontSize } = useTextSizes();
   usePlaceSpy(stack);
   const layout = stack.twoColumns ? (look.layout ?? props.layout) : 'inline';
   // How many lines come before each file, so the first screens are drawn at once.
@@ -44,7 +44,7 @@ export function DiffStack(props: {
   }
   return (
     <div
-      ref={stack.scroller}
+      ref={scroller}
       data-scroller
       className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
     >
@@ -54,7 +54,7 @@ export function DiffStack(props: {
             file,
             look,
             layout,
-            fontSize: props.fontSize,
+            fontSize,
             folded: folded(file),
             onFold: () => stack.toggleFold(file),
             viewed: isViewed(file),

@@ -16,17 +16,13 @@ export function CommitForm(props: {
   column: GitColumnState;
 }) {
   const { git, staged, unstaged, branch } = props.column;
-  const { message, setMessage, generating, generate, replacing, setReplacing } = useCommitMessage(
+  const { message, setMessage, generating, generate, commit, replace } = useCommitMessage(
     git.generate,
+    git.commit,
   );
   const remote = useSync(props.target, () => void git.changed());
   const busy = git.acting || remote.acting;
   const off = busy || generating || !staged.length || !message.trim();
-  const commit = async () => {
-    const done = await git.commit(message);
-    if (done) setMessage('');
-    return done;
-  };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-3 pb-3">
       <div className="relative">
@@ -84,16 +80,7 @@ export function CommitForm(props: {
       {!staged.length && unstaged.length > 0 && (
         <Muted size="xs">Stage a file first with its plus.</Muted>
       )}
-      {replacing !== undefined && (
-        <ReplaceMessageDialog
-          words="commit message"
-          onReplace={() => {
-            setMessage(replacing);
-            setReplacing(undefined);
-          }}
-          onCancel={() => setReplacing(undefined)}
-        />
-      )}
+      {replace && <ReplaceMessageDialog words="commit message" {...replace} />}
     </div>
   );
 }

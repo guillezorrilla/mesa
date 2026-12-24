@@ -1,8 +1,8 @@
 import { counted } from '@mesa/core/browser';
-import { useEffect, useEffectEvent } from 'react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { useCommand } from '@/lib/calls/useCommand';
+import { useRefreshOnStamp } from '@/lib/calls/useRefreshOnStamp';
 import { type DiffFile, diffFiles } from '../diff/diffFiles';
 import { DiffFileList } from '../diff/fileList/DiffFileList';
 import { diffTree } from '../diff/fileList/diffTree';
@@ -29,10 +29,7 @@ export function CommittedFiles(props: Props) {
 
 function Committed({ target, branch, base, tree, revision, onOpenFile }: Props & { base: string }) {
   const diff = useCommand('git.diff', { ...target, base, full: false, ignoreSpace: false });
-  const readAgain = useEffectEvent(() => void diff.refresh());
-  useEffect(() => {
-    if (revision) readAgain();
-  }, [revision]);
+  useRefreshOnStamp(revision, diff.refresh);
   const files = diffFiles(diff.data?.rows ?? []);
   return (
     <FoldGroup name="Committed" count={files.length} className="px-3 [&>div:last-child]:-mx-3">

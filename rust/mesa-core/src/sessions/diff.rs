@@ -14,11 +14,7 @@ use crate::git::branch_diff::Refusal;
 use crate::git::command::Look;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let look = Look {
-        full: call.values.given("full"),
-        ignore_space: call.values.given("ignore-whitespace"),
-        ..Default::default()
-    };
+    let look = Look::of(call);
     let base = call.values.value("base");
     let (mut data, patch) = match read(call, call.arg("session"), base, &look) {
         Ok(read) => read,

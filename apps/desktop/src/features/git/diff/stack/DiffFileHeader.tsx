@@ -4,8 +4,8 @@ import { IconButton } from '@/components/controls/IconButton';
 import { Stat } from '@/components/figures/Stat';
 import { Checkbox } from '@/components/ui/checkbox';
 import { fileIcon } from '@/features/files/tree/fileIcon';
+import { nameOf, parentOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
-import { folderOf, nameOf } from '../../changes/gitChanges';
 import type { DiffFile } from '../diffFiles';
 
 /** A file's line at the top of its diff, which stays while its lines pass: what it is, and its actions. */
@@ -22,7 +22,7 @@ export function DiffFileHeader(props: {
   const { file, folded } = props;
   const [Icon, tone] = fileIcon(file.path);
   const Chevron = folded ? ChevronRight : ChevronDown;
-  const folder = folderOf(file.path).slice(0, -1);
+  const folder = parentOf(file.path);
   return (
     <header className="@container sticky top-0 z-10 flex h-10 items-center gap-1 border-b bg-card pr-1.5">
       <button

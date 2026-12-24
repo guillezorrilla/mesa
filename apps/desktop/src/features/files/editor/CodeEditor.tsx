@@ -5,6 +5,25 @@ import type { Monaco, TextModel, ViewState } from './monaco/loadMonaco';
 import type { EditorSettings } from './useEditorSettings';
 import { useEditorTheme } from './useEditorTheme';
 
+type Editor = ReturnType<Monaco['editor']['create']>;
+
+const loadVim = () => import('monaco-vim');
+
+/** Starts where the file was left, or at the line its rendered text was at, once. */
+const startAt = (
+  editor: Editor,
+  view?: RefObject<ViewState | null>,
+  top?: RefObject<number | undefined>,
+) => {
+  if (view?.current) editor.restoreViewState(view.current);
+  if (top?.current) editor.setScrollTop(editor.getTopForLineNumber(top.current));
+  if (top) top.current = undefined;
+};
+/** Keeps where the file is left. */
+const keepView = (editor: Editor | null, view?: RefObject<ViewState | null>) => {
+  if (view && editor) view.current = editor.saveViewState();
+};
+
 /**
  * Monaco on `model`, filling its parent. The model and `view` (the cursor, the scroll, the folds)
  * are the caller's, so the editor comes back as it was after it was hidden or another file shown.
@@ -28,7 +47,7 @@ export function CodeEditor(props: {
   const { monaco, model, settings, readOnly = false, jump } = props;
   const host = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLDivElement>(null);
-  const editor = useRef<ReturnType<Monaco['editor']['create']>>(null);
+  const editor = useRef<Editor>(null);
   useEditorTheme(monaco);
   const options = { ...editorOptions(settings), readOnly, ariaLabel: props.label };
   const create = useEffectEvent((parent: HTMLElement) =>
@@ -42,9 +61,7 @@ export function CodeEditor(props: {
     if (!host.current) return;
     const created = create(host.current);
     editor.current = created;
-    if (view?.current) created.restoreViewState(view.current);
-    if (top?.current) created.setScrollTop(created.getTopForLineNumber(top.current));
-    if (top) top.current = undefined;
+    startAt(created, view, top);
     const blur = created.onDidBlurEditorWidget(blurred);
     moved(created.getPosition()?.lineNumber ?? 1);
     const cursor = created.onDidChangeCursorPosition(({ position }) => moved(position.lineNumber));
@@ -57,12 +74,7 @@ export function CodeEditor(props: {
   }, [monaco, model, view, top]);
   // Kept as it goes, before what takes its place (the rendered text) starts at it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each file makes a new editor.
-  useLayoutEffect(
-    () => () => {
-      if (view && editor.current) view.current = editor.current.saveViewState();
-    },
-    [monaco, model, view],
-  );
+  useLayoutEffect(() => () => keepView(editor.current, view), [monaco, model, view]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the options are what these make.
   useEffect(() => {
     editor.current?.updateOptions(options);
@@ -74,7 +86,7 @@ export function CodeEditor(props: {
     if (!vim) return;
     let mode: { dispose: () => void } | undefined;
     let shown = true;
-    void import('monaco-vim').then(({ initVimMode }) => {
+    void loadVim().then(({ initVimMode }) => {
       if (shown && editor.current) mode = initVimMode(editor.current, status.current);
     });
     return () => {

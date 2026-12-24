@@ -27,6 +27,7 @@ export function ImageCanvas(props: {
   const drawn = image.text ?? image.bytes;
   const [failed, setFailed] = useState<string>();
   const zoom = useZoom({ file: props.file, size: pixels, fit: fitWhole, place: props.place });
+  const { sheet, scale } = zoom;
   return (
     <>
       <HeaderControls>
@@ -43,15 +44,13 @@ export function ImageCanvas(props: {
         {failed === drawn ? (
           <ErrorLine>{name} could not be drawn as an image.</ErrorLine>
         ) : (
-          <div ref={zoom.sheet} className="m-auto">
+          <div ref={sheet} className="m-auto">
             <BytesImage
               {...image}
               alt={name}
               draggable={false}
               className={size === undefined ? 'max-w-none' : `max-w-none ${CHECKER}`}
-              style={
-                pixels && { width: pixels.width * zoom.scale, height: pixels.height * zoom.scale }
-              }
+              style={pixels && { width: pixels.width * scale, height: pixels.height * scale }}
               onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
                 width && setPixels({ width, height })
               }

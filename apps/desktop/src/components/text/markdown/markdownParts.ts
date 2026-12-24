@@ -30,7 +30,7 @@ export const textOf = (node: Node | undefined): string =>
   node?.value ?? (node?.children ?? []).map(textOf).join('');
 
 /** Where an element's source is in the text, for a `sourced` one. */
-export type Sourced = { 'data-from'?: number; 'data-to'?: number };
+type Sourced = { 'data-from'?: number; 'data-to'?: number };
 export const placeOf = (props: object): Sourced => {
   const { 'data-from': from, 'data-to': to } = props as Sourced;
   return { 'data-from': from, 'data-to': to };

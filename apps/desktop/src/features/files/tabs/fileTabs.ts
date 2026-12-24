@@ -1,13 +1,14 @@
 import type { FileChange, Result, WorkspaceFile } from '@mesa/core';
 import { type Message, warningOf } from '@/components/status/Toast';
 import type { Call } from '@/lib/calls/useCommand';
+import { isIn } from '@/lib/text/path';
 import { drawnAs } from '../drawnAs';
 import { colourAs } from '../editor/monaco/loadMonaco';
 import { bufferOf, type FileBuffer, type Kept, takeText, textOf } from './buffer';
 import { createFileRead } from './fileRead';
 import { createPlaces } from './places';
 import { redrawImage } from './redrawImage';
-import { type FileTab, type FileTarget, type FileView, idOf } from './tab';
+import { type FileTab, type FileTarget, type FileView, idOf, newTab } from './tab';
 import { createTabList } from './tabList';
 
 /** How long after the last key a file saves by itself. */
@@ -164,10 +165,7 @@ export function createFileTabs(deps: {
   const moved = (checkout: string | undefined, from: string, to: string | null) => {
     const inside = list
       .files()
-      .filter(
-        ({ path, ...tab }) =>
-          tab.checkout === checkout && (path === from || path.startsWith(`${from}/`)),
-      );
+      .filter(({ path, ...tab }) => tab.checkout === checkout && isIn(path, from));
     if (to === null) {
       remove(inside.filter((tab) => !tab.dirty).map(({ id }) => id));
       for (const { id, dirty } of inside) if (dirty) void check(id);
@@ -202,16 +200,7 @@ export function createFileTabs(deps: {
       while (find(id)) id += '+';
       const spare = list.spare();
       if (spare) remove([spare]);
-      list.add({
-        id,
-        path: target.path,
-        checkout: target.checkout,
-        view: 'edit',
-        ready: false,
-        dirty: false,
-        saving: false,
-        jump,
-      });
+      list.add({ ...newTab(target), id, jump });
     }
     await read(id, true);
   };

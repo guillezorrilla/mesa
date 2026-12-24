@@ -1,4 +1,4 @@
-import { nameOf } from '../../changes/gitChanges';
+import { nameOf } from '@/lib/text/path';
 
 type Placed = { path: string };
 export type DiffTreeNode<T extends Placed> =

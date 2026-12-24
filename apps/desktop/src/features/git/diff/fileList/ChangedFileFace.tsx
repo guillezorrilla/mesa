@@ -1,9 +1,18 @@
 import { CountPill } from '@/components/figures/CountPill';
 import { Stat } from '@/components/figures/Stat';
 import { fileIcon } from '@/features/files/tree/fileIcon';
+import { nameOf, parentOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
-import { folderOf, glyph, nameOf } from '../../changes/gitChanges';
 import type { DiffFile } from '../diffFiles';
+
+const STATUS_TONE: Record<DiffFile['status'], string> = {
+  M: 'text-state-waiting',
+  A: 'text-state-idle',
+  D: 'text-state-failed',
+  R: 'text-state-working',
+  '?': 'text-state-idle',
+  U: 'text-state-failed',
+};
 
 /** What a changed file's row says: its icon, its name in its status's colour, its notes and lines, and its letter. */
 export function ChangedFileFace(props: {
@@ -14,8 +23,8 @@ export function ChangedFileFace(props: {
 }) {
   const { file } = props;
   const [Icon, iconTone] = fileIcon(file.path);
-  const [, tone] = glyph(file.status);
-  const folder = props.withFolder && folderOf(file.path).slice(0, -1);
+  const tone = STATUS_TONE[file.status];
+  const folder = props.withFolder && parentOf(file.path);
   return (
     <>
       <Icon aria-hidden className={cn('size-4 shrink-0', iconTone)} />

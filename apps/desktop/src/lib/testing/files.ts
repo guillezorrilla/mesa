@@ -1,4 +1,5 @@
 import type { FileEntry, TextHit } from '@mesa/core';
+import { parentOf } from '../text/path';
 import { envelope } from './replies';
 
 /**
@@ -17,10 +18,7 @@ export const fileListing =
         entries: entries().filter((entry) => entry.kind === 'file' && entry.path.includes(filter)),
         truncated: false,
       });
-    const inside = (folder: string) =>
-      entries().filter(
-        (entry) => entry.path.slice(0, Math.max(entry.path.lastIndexOf('/'), 0)) === folder,
-      );
+    const inside = (folder: string) => entries().filter((entry) => parentOf(entry.path) === folder);
     const folders = args.slice(args.indexOf('--') + 2);
     return envelope({
       ...found,

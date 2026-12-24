@@ -2,13 +2,20 @@ import { type RefObject, useEffectEvent, useLayoutEffect } from 'react';
 import type { FileBuffer } from '../tabs/buffer';
 import { showLine, topLine } from './sourceOf';
 
+type Shown = RefObject<HTMLElement | null>;
+
+const keepTop = (scroller: Shown, article: Shown, { top }: FileBuffer, text: string) => {
+  if (scroller.current && article.current)
+    top.current = topLine(scroller.current, article.current, text);
+};
+
 /**
  * Starts the rendered text at the line its source was scrolled to, and keeps the line now at the
  * top for the source to start at (CodeEditor). What it gives back is run at each scroll.
  */
 export function usePlaceKept(props: {
-  scroller: RefObject<HTMLElement | null>;
-  article: RefObject<HTMLElement | null>;
+  scroller: Shown;
+  article: Shown;
   text: string;
   buffer: FileBuffer;
 }) {
@@ -18,8 +25,5 @@ export function usePlaceKept(props: {
     if (line && line > 1 && article.current) showLine(article.current, text, line);
   });
   useLayoutEffect(() => start(), []);
-  return () => {
-    if (scroller.current && article.current)
-      buffer.top.current = topLine(scroller.current, article.current, text);
-  };
+  return () => keepTop(scroller, article, buffer, text);
 }

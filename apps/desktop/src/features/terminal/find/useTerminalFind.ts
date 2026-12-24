@@ -16,6 +16,10 @@ const MARKS = {
   dark: { match: '#5a4714', active: '#a8780c' },
 };
 
+/** A light terminal is the one that asks for contrast (xtermColors). */
+const marksOf = ({ minimumContrastRatio = 1 }: ITerminalOptions) =>
+  MARKS[minimumContrastRatio > 1 ? 'light' : 'dark'];
+
 const wrong = (query: string) => {
   try {
     new RegExp(query);
@@ -40,7 +44,6 @@ export function useTerminalFind(props: {
   shown: Shown;
   /** The terminal's font and colours. */
   look: ITerminalOptions;
-  light: boolean;
 }) {
   const { shown } = props;
   const host = useRef<HTMLDivElement>(null);
@@ -50,11 +53,10 @@ export function useTerminalFind(props: {
   const [flags, setFlags] = useState({ case: false, regex: false });
   const [at, setAt] = useState<ISearchResultChangeEvent>();
   const look = useEffectEvent(() => props.look);
-  const light = useEffectEvent(() => props.light);
   useEffect(() => {
     if (!host.current) return;
     const { theme, ...text } = look();
-    const { active } = MARKS[light() ? 'light' : 'dark'];
+    const { active } = marksOf(text);
     const term = new Xterm({
       ...text,
       // The match shown is selected too, and the selection is drawn over its mark.
@@ -92,7 +94,7 @@ export function useTerminalFind(props: {
     };
   }, [shown]);
   const invalid = flags.regex && wrong(query);
-  const colors = MARKS[props.light ? 'light' : 'dark'];
+  const colors = marksOf(props.look);
   const options = {
     caseSensitive: flags.case,
     regex: flags.regex,

@@ -1,12 +1,12 @@
-import { nameOf } from '@/features/git/changes/gitChanges';
+import { nameOf } from '@/lib/text/path';
 import { drawnAs } from '../drawnAs';
 import { useModelText } from '../rendered/useModelText';
 import { useTextParts } from '../rendered/useTextParts';
 import type { FileBuffer } from '../tabs/buffer';
 import type { FileTabs } from '../tabs/fileTabs';
 import type { FileTab } from '../tabs/tab';
+import { ImageCanvas } from './ImageCanvas';
 import { DiagramViewer, NotebookViewer, TableViewer } from './lazyViewers';
-import { SvgViewer } from './SvgViewer';
 import { keptAs } from './useViewerActions';
 import { ViewerActions } from './ViewerActions';
 
@@ -37,9 +37,16 @@ export function DrawnFile(props: {
   switch (drawnAs(path)) {
     case 'image':
       return (
-        <SvgViewer {...shared}>
+        // From its text, so an edit shows before it is saved.
+        <ImageCanvas
+          name={shared.name}
+          image={{ type: 'image/svg+xml', text }}
+          size={new Blob([text]).size}
+          file={shared.file}
+          place={shared.place}
+        >
           <ViewerActions file={where} copies />
-        </SvgViewer>
+        </ImageCanvas>
       );
     case 'table':
       return (

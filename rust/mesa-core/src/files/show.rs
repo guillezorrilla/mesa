@@ -84,9 +84,7 @@ pub fn show_at(
     let object = match rev {
         ":index" => format!(":0:{path_there}"),
         rev => {
-            let commit = crate::git::command::commit_oid(root, rev)
-                .ok_or_else(|| Failure::internal("git did not answer within 5 s"))?
-                .map_err(Failure::usage)?;
+            let commit = crate::git::command::commit(root, rev)?;
             format!("{commit}:{path_there}")
         }
     };

@@ -11,7 +11,7 @@ use crate::sessions::window::tmux::Failed;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)? {
+    let checkout = match crate::git::command::selected_checkout(call, call.one("project")?) {
         Ok(checkout) => checkout,
         Err(code) => return Some(code),
     };
@@ -106,11 +106,7 @@ fn discard(checkout: &Value, paths: &[&str], all: bool, yes: bool) -> Result<Vec
         )));
     }
     // Every path is checked before git runs, so a refused one changes nothing.
-    let literal = |p: &str| {
-        git_path::port::relative_file_path(p.to_owned())
-            .map(|p| format!(":(literal){p}"))
-            .map_err(usage)
-    };
+    let literal = |p: &str| git_path::port::literal_path(p.to_owned()).map_err(usage);
     let mut restore = Vec::new();
     let mut clean = Vec::new();
     for change in &picked {

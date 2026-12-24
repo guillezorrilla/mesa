@@ -36,19 +36,19 @@ export function SidePane(props: {
   fill?: boolean;
 }) {
   const { view, side, rows, selectedSession } = props;
-  const { layout, covers, open, area } = view;
+  const { layout, covers, open, area, pane } = view;
   const [menuOpen, setMenuOpen] = useState(false);
   const beside = !covers && !props.fill;
   const rowOf = (id?: string) => rows?.find((each) => each.id === id);
   const selected = rowOf(selectedSession);
-  const mounted = Object.entries(side.panes).flatMap(([id, pane]) => {
+  const mounted = Object.entries(side.panes).flatMap(([id, held]) => {
     const row = rowOf(id);
-    if (!row || !pane) return [];
-    return SIDE_PANELS.filter((panel) => pane.kept.includes(panel.id)).map((panel) => ({
+    if (!row || !held) return [];
+    return SIDE_PANELS.filter((panel) => held.kept.includes(panel.id)).map((panel) => ({
       session: id,
       panel,
       row,
-      shown: id === selectedSession && pane.open && panel.id === pane.panel,
+      shown: id === selectedSession && held.open && panel.id === held.panel,
     }));
   });
   useClosedPanels(mounted);
@@ -90,7 +90,7 @@ export function SidePane(props: {
   const border = layout.left ? 'border-r' : 'border-l';
   return (
     <aside
-      ref={view.pane}
+      ref={pane}
       aria-label="Side pane"
       data-full={covers || undefined}
       onKeyDown={onKeyDown}

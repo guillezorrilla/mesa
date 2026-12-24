@@ -6,7 +6,7 @@ const CONTEXT = 3;
 
 /** A line both sides show; `pair` is the other side's text, where an inline change split the two. */
 export type Line = DiffRow & { kind: 'context' | 'change'; pair?: string };
-export type LinePiece = {
+type LinePiece = {
   line: Line;
   /** The first line of a change carries its place among the file's changes, for next and previous. */
   change?: number;

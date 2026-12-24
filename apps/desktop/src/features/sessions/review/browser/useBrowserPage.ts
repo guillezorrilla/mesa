@@ -58,9 +58,8 @@ export function useBrowserPage({
         setOpened(true);
     } catch (cause) {
       setError(String(cause));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const start = useEffectEvent((url: string) => {
     setAddress(url);

@@ -164,8 +164,8 @@ fn real(path: &str) -> Option<String> {
 pub fn opened_checkout(
     call: &crate::cli::dispatch::Call,
     project: &str,
-) -> Option<Result<Value, std::process::ExitCode>> {
-    Some(checkout_of(call, project, None))
+) -> Result<Value, std::process::ExitCode> {
+    checkout_of(call, project, None)
 }
 
 /// ctx.open(), the registry, then `resolveCheckout` of `--checkout` (`ctx.absolute`, an empty one
@@ -173,11 +173,11 @@ pub fn opened_checkout(
 pub fn selected_checkout(
     call: &crate::cli::dispatch::Call,
     project: &str,
-) -> Option<Result<Value, std::process::ExitCode>> {
+) -> Result<Value, std::process::ExitCode> {
     let selected = call.values.value("checkout").filter(|s| !s.is_empty());
     let selected = selected
         .map(|s| crate::sessions::record::opened::absolute(s).unwrap_or_else(|| s.to_owned()));
-    Some(checkout_of(call, project, selected.as_deref()))
+    checkout_of(call, project, selected.as_deref())
 }
 
 /// git/service.ts `checkout`: ctx.open(), the registry, `resolveCheckout`.
@@ -374,7 +374,7 @@ pub fn diff_counts(patch: &str) -> Option<Value> {
 }
 
 /// `PATCH_FLAGS` in git/diff.ts: no external or textconv drivers, no colour, renames found.
-const PATCH_FLAGS: [&str; 4] = [
+pub(super) const PATCH_FLAGS: [&str; 4] = [
     "--no-ext-diff",
     "--no-textconv",
     "--no-color",
@@ -390,7 +390,16 @@ pub struct Look<'a> {
     pub ignore_space: bool,
 }
 
-impl Look<'_> {
+impl<'a> Look<'a> {
+    /// The look a command's own flags and paths ask for.
+    pub fn of(call: &'a crate::cli::dispatch::Call) -> Self {
+        Look {
+            paths: call.rest("paths"),
+            full: call.values.given("full"),
+            ignore_space: call.values.given("ignore-whitespace"),
+        }
+    }
+
     /// `git diff` with this look, then `refs` and the paths.
     pub fn args<'b>(&'b self, refs: &[&'b str]) -> Vec<&'b str> {
         let mut args = vec!["--literal-pathspecs", "diff"];
@@ -450,6 +459,14 @@ pub fn commit_oid(cwd: &str, reference: &str) -> Option<Result<String, String>> 
     } else {
         Err(format!("invalid commit ref {reference}: {}", ran.detail()?))
     })
+}
+
+/// `commit_oid`, with a git that does not answer as core's internal error.
+pub(crate) fn commit(cwd: &str, reference: &str) -> Result<String, crate::cli::output::Failure> {
+    use crate::cli::output::Failure;
+    commit_oid(cwd, reference)
+        .ok_or_else(|| Failure::internal("git did not answer within 5 s"))?
+        .map_err(Failure::usage)
 }
 
 /// What a commit with no parent is compared with: the hash git gives a tree with nothing in it.

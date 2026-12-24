@@ -21,10 +21,7 @@ pub fn import(root: &str, folder: &str, sources: &[String]) -> Result<Vec<String
                 "{source} has no name to copy it as"
             )));
         };
-        let path = match folder {
-            "" => name.to_owned(),
-            _ => format!("{folder}/{name}"),
-        };
+        let path = super::list::join(folder, name);
         let to = super::target(root, &path, Want::New)?;
         if copies.iter().any(|(_, _, other)| *other == to) {
             return Err(Failure::usage(format!("two of them are named {name}")));

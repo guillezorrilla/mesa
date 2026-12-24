@@ -1,11 +1,5 @@
 import type { KeyboardEvent } from 'react';
-
-const STEP: Record<string, (at: number, last: number) => number> = {
-  ArrowDown: (at, last) => Math.min(at + 1, last),
-  ArrowUp: (at) => Math.max(at - 1, 0),
-  Home: () => 0,
-  End: (_, last) => last,
-};
+import { moveAmong } from '@/lib/keyboard/moveAmong';
 
 /** What makes a button a row of the list: `file` is the file's key, none for a folder. */
 export const treeRow = (file?: string) => ({ 'data-tree-row': file ?? '' });
@@ -20,12 +14,10 @@ export function treeKeys(
 ) {
   const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-tree-row]')];
   const row = rows.find((each) => each === event.target);
-  if (!row) return;
-  const step = STEP[event.key];
+  if (!row || moveAmong(event, rows, row)) return;
   const expanded = row.getAttribute('aria-expanded');
   const file = row.dataset.treeRow;
-  if (step) rows[step(rows.indexOf(row), rows.length - 1)]?.focus();
-  else if (
+  if (
     (event.key === 'ArrowRight' && expanded === 'false') ||
     (event.key === 'ArrowLeft' && expanded === 'true')
   )

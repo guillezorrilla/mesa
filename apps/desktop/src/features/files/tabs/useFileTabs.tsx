@@ -4,12 +4,12 @@ import {
   use,
   useEffect,
   useEffectEvent,
-  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useCall } from '@/lib/calls/useCommand';
+import { useLatest } from '@/lib/useLatest';
 import { useEditorSettings } from '../editor/useEditorSettings';
 import { useUnloadGuard } from '../useUnloadGuard';
 import { createFileTabs, type FileTabs } from './fileTabs';
@@ -30,10 +30,7 @@ export function FileTabsRoot(props: {
   const call = useCall();
   const toast = useToast();
   const { settings } = useEditorSettings();
-  const autosave = useRef(settings.autosave);
-  useEffect(() => {
-    autosave.current = settings.autosave;
-  }, [settings.autosave]);
+  const autosave = useLatest(settings.autosave);
   const [dirty, setDirty] = useState(false);
   useUnloadGuard(dirty);
   const unsaved = useEffectEvent((next: boolean) => props.onUnsaved?.(next));

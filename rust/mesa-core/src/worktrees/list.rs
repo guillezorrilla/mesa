@@ -123,16 +123,7 @@ pub(crate) struct Inventory {
 
 pub(crate) fn inventory(call: &Call, project: &str) -> Result<Inventory, ExitCode> {
     let json = call.json;
-    let checkout = match crate::git::command::opened_checkout(call, project) {
-        Some(checkout) => checkout?,
-        None => {
-            return Err(crate::cli::output::fail(
-                json,
-                "internal",
-                "the checkout did not resolve",
-            ));
-        }
-    };
+    let checkout = crate::git::command::opened_checkout(call, project)?;
     // A resolved checkout always has its path.
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
     let sessions = crate::profile::context::path_of(call, "sessions");

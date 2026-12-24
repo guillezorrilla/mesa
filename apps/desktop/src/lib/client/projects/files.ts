@@ -15,7 +15,7 @@ import type {
   TableDelimiter,
   WorkspaceFile,
 } from '@mesa/core';
-import { command, commandWith, commandWithStdin, type Recorded } from '../spec';
+import { at, command, commandWith, commandWithStdin, type Recorded } from '../spec';
 
 /** What to search a checkout's text for, and where: globs with commas between, `!` before one to leave out. */
 export type TextQuery = {
@@ -40,8 +40,6 @@ export type TableQuery = {
   from: number;
   rows: number;
 };
-
-const at = (checkout?: string) => (checkout ? ['--checkout', checkout] : []);
 
 /** Files commands over a project's checkout. */
 export const filesCommands = {

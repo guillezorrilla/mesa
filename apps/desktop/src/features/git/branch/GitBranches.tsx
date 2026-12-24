@@ -4,7 +4,7 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useBranches } from './useBranches';
+import { useLocalBranches } from './useLocalBranches';
 
 /** The Git footer: a folded count of local branches that opens onto their guarded actions. */
 export function GitBranches(props: { project: string; checkout?: string; onChanged: () => void }) {
@@ -17,10 +17,11 @@ export function GitBranches(props: { project: string; checkout?: string; onChang
     setBase,
     deleteName,
     setDeleteName,
+    stopDelete,
     acting,
     create,
     change,
-  } = useBranches({ project: props.project, checkout: props.checkout }, props.onChanged);
+  } = useLocalBranches({ project: props.project, checkout: props.checkout }, props.onChanged);
   return (
     <section aria-label="Local branches" className="shrink-0 border-t bg-card">
       <button
@@ -120,7 +121,7 @@ export function GitBranches(props: { project: string; checkout?: string; onChang
                 variant: 'destructive',
               }}
               onSubmit={() => void change('delete', deleteName)}
-              onCancel={() => setDeleteName(undefined)}
+              onCancel={stopDelete}
             >
               <p className="font-mono text-sm">{deleteName}</p>
             </ActionDialog>

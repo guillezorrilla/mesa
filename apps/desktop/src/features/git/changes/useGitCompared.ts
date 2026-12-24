@@ -1,4 +1,3 @@
-import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { type DiffFile, diffFiles, pathsOf } from '../diff/diffFiles';
 import type { DiffLook } from '../diff/look/diffLook';
@@ -13,7 +12,6 @@ export function useGitCompared(
   // With a base Git reads the staged changes and the new files as well.
   const read = { ...target, base, ignoreSpace };
   const diff = useCommand('git.diff', { ...read, full: !collapse });
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const run = useRun();
   const stack = useDiffStack(
     diffFiles(diff.data?.rows ?? []),
@@ -23,7 +21,6 @@ export function useGitCompared(
     diff,
     stack,
     omitted: diff.data?.omitted ?? 0,
-    fontSize: appearance.diffFontSize,
     readWhole: async (file: DiffFile) =>
       (await run('git.diff', { ...read, paths: pathsOf(file), full: true }))?.rows,
     imageOf: () => ({ ...target, before: diff.data?.mergeBase ?? base }),

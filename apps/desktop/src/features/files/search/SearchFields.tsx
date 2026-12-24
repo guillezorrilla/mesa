@@ -11,12 +11,13 @@ export function SearchFields(props: {
   search: FileSearchState;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
-  const { terms, change, error } = props.search;
+  const { search, inputRef } = props;
+  const { terms, change, error } = search;
   return (
     <div className="shrink-0 space-y-1.5 p-2">
       <div className="relative">
         <Input
-          ref={props.inputRef}
+          ref={inputRef}
           size="sm"
           aria-label="Search in files"
           aria-invalid={error !== undefined}

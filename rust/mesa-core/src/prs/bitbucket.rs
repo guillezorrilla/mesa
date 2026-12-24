@@ -74,6 +74,46 @@ pub fn read(repo: &str) -> Option<Read> {
     Some(Ok((me, prs)))
 }
 
+/// Pull request `n` with its comments and build statuses.
+pub(super) fn whole(repo: &str, n: &str) -> Result<Value, Failure> {
+    crate::prs::reach::twg(&[
+        "bitbucket",
+        "pull-requests",
+        "get",
+        n,
+        "--comments",
+        "--statuses",
+        "--repo",
+        repo,
+    ])
+}
+
+/// The comments others see: not deleted, and not someone's pending draft.
+pub(super) fn posted(all: &[Value]) -> Vec<&Value> {
+    all.iter()
+        .filter(|c| c["deleted"] != true && c["pending"] != true)
+        .collect()
+}
+
+/// The comment at the top of the Bitbucket thread that holds comment `id` of `all`.
+pub(super) fn root_of(all: &[Value], id: &Value) -> Value {
+    let parent_of = |id: &Value| {
+        all.iter()
+            .find(|c| c["id"] == *id)
+            .map(|c| c["parent"]["id"].clone())
+    };
+    let mut at = id.clone();
+    let mut hops = 0;
+    while let Some(up) = parent_of(&at).filter(|u| !u.is_null()) {
+        if hops >= 100 {
+            break;
+        }
+        at = up;
+        hops += 1;
+    }
+    at
+}
+
 /// OpenPrs: `[{id}]`, each id as String() writes it.
 pub fn open_ids(raw: &Value) -> Option<Vec<String>> {
     let rows = raw.as_array()?;

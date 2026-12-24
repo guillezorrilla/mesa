@@ -1,7 +1,7 @@
 import type { ControlChange, ManagedRow } from '@mesa/core';
 import { useState } from 'react';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
-import { useRefreshOnStamp } from '../../useRefreshOnStamp';
+import { useRefreshOnStamp } from '@/lib/calls/useRefreshOnStamp';
 
 /**
  * A Structured session's controls (ADR-0029): its model, effort and mode as the agent confirmed

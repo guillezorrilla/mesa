@@ -9,13 +9,13 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::git::command::{command, commit_oid, must, operation_in};
+use crate::git::command::{command, commit, must, operation_in};
 use crate::shared::formats::schema::js_trim;
 
 pub const ANSWERED: [&str; 3] = ["git checkout", "git cherry-pick", "git revert"];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let checkout = match crate::git::command::selected_checkout(call, call.arg("project"))? {
+    let checkout = match crate::git::command::selected_checkout(call, call.arg("project")) {
         Ok(checkout) => checkout,
         Err(code) => return Some(code),
     };
@@ -41,9 +41,7 @@ fn act(call: &Call, checkout: Value) -> Result<ExitCode, Failure> {
         let why = format!("{cwd} has uncommitted changes; commit or stash them first");
         return Err(Failure::usage(why));
     }
-    let commit = commit_oid(&cwd, call.arg("commit"))
-        .ok_or_else(|| Failure::internal("git did not answer within 5 s"))?
-        .map_err(Failure::usage)?;
+    let commit = commit(&cwd, call.arg("commit"))?;
     let parents = must(
         &cwd,
         &["rev-list", "--parents", "--max-count=1", &commit],

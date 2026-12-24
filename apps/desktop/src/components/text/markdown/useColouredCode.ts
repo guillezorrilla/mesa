@@ -1,6 +1,6 @@
 import { type RefObject, use, useEffect, useState } from 'react';
+import { useNear } from '@/lib/window/useNear';
 import { CodeColoursContext, type ColouredLine } from './codeColours';
-import { useSeen } from './useSeen';
 
 /** The lines of `code` in the editor's colours, once `block` has been on the screen; none until then. */
 export function useColouredCode(
@@ -9,7 +9,7 @@ export function useColouredCode(
   language: string | undefined,
 ) {
   const colour = use(CodeColoursContext);
-  const seen = useSeen(block);
+  const seen = useNear(block, 200);
   const [coloured, setColoured] = useState<{ code: string; lines: readonly ColouredLine[] }>();
   useEffect(() => {
     if (!seen || !language || !colour) return;

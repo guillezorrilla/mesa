@@ -88,7 +88,11 @@ export function useDiffStack(
     isViewed,
     setViewed: (file: DiffFile, viewed: boolean) => {
       setViewed(file, viewed);
-      setByHand(({ [file.key]: _, ...others }) => others);
+      setByHand((last) => {
+        const next = { ...last };
+        delete next[file.key];
+        return next;
+      });
     },
     ...where,
     onKeyDown: (event: KeyboardEvent) => {

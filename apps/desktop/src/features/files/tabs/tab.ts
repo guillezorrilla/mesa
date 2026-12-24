@@ -1,6 +1,6 @@
 import type { ShownFile, WorkspaceFile } from '@mesa/core';
-import { nameOf } from '@/features/git/changes/gitChanges';
 import { readKept, writeKept } from '@/lib/keptValue';
+import { nameOf } from '@/lib/text/path';
 
 /** A file to open: `checkout` none is the project's own folder. */
 export type FileTarget = {
@@ -43,7 +43,7 @@ export type FileTab = {
   jump?: Jump;
 };
 /** A tab that is no file: a tool of the session (features/sessions/pane). */
-export type ToolTab = { id: string; tool: true };
+type ToolTab = { id: string; tool: true };
 export type AnyTab = FileTab | ToolTab;
 export type TabsState = {
   tabs: readonly AnyTab[];
@@ -57,8 +57,19 @@ export type TabsState = {
 export const isFile = (tab: AnyTab | undefined): tab is FileTab => Boolean(tab && 'path' in tab);
 export const idOf = ({ checkout, path }: FileTarget) => `file:${checkout ?? ''}:${path}`;
 
+/** The tab of a file not read yet. */
+export const newTab = ({ checkout, path }: FileTarget): FileTab => ({
+  id: idOf({ checkout, path }),
+  path,
+  checkout,
+  view: 'edit',
+  ready: false,
+  dirty: false,
+  saving: false,
+});
+
 /** What tells `tab` from others with its file name: the nearest folder that differs. */
-export function folderOf(tab: FileTab, tabs: readonly AnyTab[]) {
+export function twinFolder(tab: FileTab, tabs: readonly AnyTab[]) {
   const twins = tabs.filter(
     (each): each is FileTab =>
       isFile(each) && each.id !== tab.id && nameOf(each.path) === nameOf(tab.path),
@@ -97,16 +108,7 @@ export function restoredTabs(key: string): TabsState {
       active?: string;
       hidden?: boolean;
     };
-    const tabs = (kept.tabs ?? []).map(
-      (tab): AnyTab => ({
-        ...tab,
-        id: idOf(tab),
-        view: 'edit',
-        ready: false,
-        dirty: false,
-        saving: false,
-      }),
-    );
+    const tabs = (kept.tabs ?? []).map(newTab);
     const active = tabs.some((tab) => tab.id === kept.active) ? kept.active : tabs[0]?.id;
     return { tabs, active, hidden: kept.hidden, written: 0 };
   } catch {

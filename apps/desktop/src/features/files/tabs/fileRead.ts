@@ -1,4 +1,5 @@
 import type { Result, WorkspaceFile } from '@mesa/core';
+import type { FileAt } from '@/features/git/blame/useBlame';
 import type { Call } from '@/lib/calls/useCommand';
 import { drawnAs } from '../drawnAs';
 import { loadMonaco, type Monaco } from '../editor/monaco/loadMonaco';
@@ -9,7 +10,7 @@ import type { createTabList } from './tabList';
 /** Reads a tab's file for the first time, as text into its buffer or as what is drawn in its place. */
 export function createFileRead(deps: {
   call: Call;
-  place: (tab: FileTab) => { project: string; checkout?: string; path: string };
+  place: (tab: FileTab) => FileAt;
   list: Pick<ReturnType<typeof createTabList>, 'find' | 'patch'>;
   /** Whether the tab has its buffer. */
   holds: (id: string) => boolean;

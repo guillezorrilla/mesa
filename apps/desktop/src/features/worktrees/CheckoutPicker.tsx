@@ -1,11 +1,11 @@
 import { Folder } from 'lucide-react';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { nameOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
 import { useWorktreeVisits } from './cleanup/useWorktreeVisits';
 import { useCheckouts } from './useCheckouts';
 
 const MAIN = 'Main checkout';
-const folderOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 /**
  * The project's checkouts as a native select, '' being the main checkout, each named by its
@@ -26,13 +26,12 @@ export function CheckoutPicker(props: {
   const main = rows.find((row) => row.main);
   const paths = linked.map((row) => row.path);
   if (props.value && !paths.includes(props.value)) paths.push(props.value);
-  const shared = (path: string) =>
-    paths.filter((each) => folderOf(each) === folderOf(path)).length > 1;
+  const shared = (path: string) => paths.filter((each) => nameOf(each) === nameOf(path)).length > 1;
   const choices = [
     { value: '', name: MAIN, operation: main?.operation },
     ...paths.map((path) => ({
       value: path,
-      name: shared(path) ? path : folderOf(path),
+      name: shared(path) ? path : nameOf(path),
       operation: linked.find((row) => row.path === path)?.operation,
     })),
   ];

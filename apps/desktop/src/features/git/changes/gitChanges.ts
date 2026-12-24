@@ -18,22 +18,6 @@ export type GitSection = {
   action: 'stage' | 'unstage';
 };
 
-/** The glyph and tone for a porcelain status letter. */
-const GLYPH: Record<string, [string, string]> = {
-  M: ['~', 'text-state-waiting'],
-  A: ['+', 'text-state-idle'],
-  D: ['-', 'text-state-failed'],
-  R: ['>', 'text-state-working'],
-  C: ['>', 'text-state-working'],
-  '?': ['?', 'text-state-idle'],
-  U: ['!', 'text-state-failed'],
-};
-export const glyph = (code: string): [string, string] =>
-  GLYPH[code] ?? [code, 'text-muted-foreground'];
-
-export const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
-export const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
-
 /** The non-empty Staged and Changes sections of the changes whose path holds `filter`. */
 export function gitSections(changes: readonly GitChange[], filter: string): GitSection[] {
   const wanted = changes.filter((change) =>

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::git::command::{PATCH_FLAGS, checked_branch, command, commit};
 use crate::shared::process::Ran;
 
 pub const ANSWERED: [&str; 7] = [
@@ -65,7 +66,7 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
     let path = call.arg("path");
     let stages = matches!(call.name.as_str(), "git stage" | "git unstage");
     // changeGitHunk checks the path after it resolves the checkout.
-    if stages && hunk.is_none() && !relative_file(path) {
+    if stages && hunk.is_none() && !relative(path) {
         return Err(refused("path must be a repository-relative file"));
     }
     // The CLI passes a missing --message as empty.
@@ -82,18 +83,14 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
         return Err(refused("stash message cannot contain NUL"));
     }
     let checkout = match crate::git::command::selected_checkout(call, project) {
-        Some(Ok(checkout)) => checkout,
-        Some(Err(code)) => return Ok(code),
-        None => {
-            let message = format!("the checkout of {project} could not be resolved");
-            return Err(Failure::internal(message));
-        }
+        Ok(checkout) => checkout,
+        Err(code) => return Ok(code),
     };
     // A resolved checkout has its path.
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
     match (call.name.as_str(), hunk) {
         ("git stage" | "git unstage", Some(hunk)) => {
-            if !relative_file(path) {
+            if !relative(path) {
                 return Err(refused("path must be a repository-relative file"));
             }
             let expect = call.values.value("expect");
@@ -107,7 +104,7 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
             )
         }
         ("git stage" | "git unstage", None) => {
-            let spec = format!(":(literal){path}");
+            let spec = git_path::port::literal_path(path.to_owned()).map_err(refused)?;
             let action = if call.name == "git stage" {
                 "stage"
             } else {
@@ -115,12 +112,12 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
             };
             let args: Vec<&str> = if action == "stage" {
                 vec!["add", "-A", "--", &spec]
-            } else if git(&root, &["rev-parse", "--verify", "HEAD"], 5)?.ok {
+            } else if command(&root, &["rev-parse", "--verify", "HEAD"], 5)?.ok {
                 vec!["restore", "--staged", "--", &spec]
             } else {
                 vec!["rm", "--cached", "-f", "--", &spec]
             };
-            let ran = git(&root, &args, 15)?;
+            let ran = command(&root, &args, 15)?;
             if !ran.ok {
                 return Err(refused(format!("cannot {action} {path}: {}", detail(&ran))));
             }
@@ -135,11 +132,11 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
         }
         ("git commit", _) => {
             let message = message.unwrap_or_default();
-            let ran = git(&root, &["commit", "-m", message], 60)?;
+            let ran = command(&root, &["commit", "-m", message], 60)?;
             if !ran.ok {
                 return Err(refused(format!("cannot commit: {}", detail(&ran))));
             }
-            let oid = git(&root, &["rev-parse", "HEAD"], 5)?;
+            let oid = command(&root, &["rev-parse", "HEAD"], 5)?;
             if !oid.ok {
                 let why = format!("commit succeeded but HEAD is unreadable: {}", detail(&oid));
                 return Err(Failure::internal(why));
@@ -159,7 +156,7 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
             {
                 args.extend(["-m", m]);
             }
-            let ran = git(&root, &args, 60)?;
+            let ran = command(&root, &args, 60)?;
             if !ran.ok {
                 return Err(refused(format!("cannot stash changes: {}", detail(&ran))));
             }
@@ -186,13 +183,7 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Result<ExitCode, Failure>
     let name = call.arg("name");
     // Only git branch create, checkout and delete reach here.
     let action = call.name.strip_prefix("git branch ").unwrap_or_default();
-    if name.is_empty() || name.contains('\0') {
-        return Err(refused("branch name is required"));
-    }
-    let checked = git(root, &["check-ref-format", "--branch", name], 5)?;
-    if !checked.ok || crate::shared::formats::schema::js_trim(&checked.stdout) != name {
-        return Err(refused(format!("{name} is not a valid branch name")));
-    }
+    checked_branch(root, name)?.map_err(refused)?;
     let oid;
     let args: Vec<&str> = match action {
         "create" => {
@@ -200,19 +191,7 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Result<ExitCode, Failure>
             if base.is_empty() || base.contains('\0') {
                 return Err(refused("commit ref is required"));
             }
-            let spec = format!("{base}^{{commit}}");
-            let found = git(
-                root,
-                &["rev-parse", "--verify", "--end-of-options", &spec],
-                5,
-            )?;
-            if !found.ok {
-                return Err(refused(format!(
-                    "invalid commit ref {base}: {}",
-                    detail(&found)
-                )));
-            }
-            oid = crate::shared::formats::schema::js_trim(&found.stdout).to_owned();
+            oid = commit(root, base)?;
             vec!["branch", "--no-track", "--", name, &oid]
         }
         "checkout" => {
@@ -221,7 +200,7 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Result<ExitCode, Failure>
         }
         _ => vec!["branch", "-d", "--", name],
     };
-    let ran = git(root, &args, 30)?;
+    let ran = command(root, &args, 30)?;
     if !ran.ok {
         return Err(refused(format!(
             "cannot {action} branch {name}: {}",
@@ -354,21 +333,15 @@ fn change_hunk(
     staged: bool,
 ) -> Result<ExitCode, Failure> {
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
-    let spec = format!(":(literal){path}");
-    let mut args = vec![
-        "diff",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-color",
-        "--find-renames",
-        "--src-prefix=a/",
-        "--dst-prefix=b/",
-    ];
+    let spec = git_path::port::literal_path(path.to_owned()).map_err(refused)?;
+    let mut args = vec!["diff"];
+    args.extend(PATCH_FLAGS);
+    args.extend(["--src-prefix=a/", "--dst-prefix=b/"]);
     if staged {
         args.push("--cached");
     }
     args.extend(["--", &spec]);
-    let read = git(&root, &args, 15)?;
+    let read = command(&root, &args, 15)?;
     if !read.ok {
         return Err(refused(format!("cannot read Git diff: {}", detail(&read))));
     }
@@ -411,34 +384,22 @@ fn change_hunk(
     ))
 }
 
-/// `relativeFilePath`: no absolute path, empty part, `.`, `..` or `.git`.
-fn relative_file(path: &str) -> bool {
-    !path.is_empty()
-        && !path.starts_with('/')
-        && !path.contains('\0')
-        && !path
-            .split('/')
-            .any(|p| p.is_empty() || p == "." || p == ".." || p.eq_ignore_ascii_case(".git"))
+/// Whether `path` stays inside the repository.
+fn relative(path: &str) -> bool {
+    git_path::port::relative_file_path(path.to_owned()).is_ok()
 }
 
 /// `topStash`: refs/stash's oid, if any.
 fn top_stash(root: &str) -> Result<Option<String>, Failure> {
-    let ran = git(root, &["rev-parse", "--verify", "--quiet", "refs/stash"], 5)?;
+    let ran = command(root, &["rev-parse", "--verify", "--quiet", "refs/stash"], 5)?;
     Ok(ran
         .ok
         .then(|| crate::shared::formats::schema::js_trim(&ran.stdout).to_owned()))
 }
 
-/// gitCommand in `cwd`: past its timeout core says so; the original never runs it again.
-/// shortcut: output that is not UTF-8 reads as the timeout here, upgrade if a path needs it.
-fn git(cwd: &str, args: &[&str], seconds: u64) -> Result<Ran, Failure> {
-    crate::shared::process::run("git", &[&["-C", cwd], args].concat(), seconds)
-        .ok_or_else(|| Failure::internal(format!("git did not answer within {seconds} s")))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{range_of, relative_file};
+    use super::{range_of, relative};
 
     #[test]
     fn names_a_hunk_by_its_lines() {
@@ -455,9 +416,9 @@ mod tests {
 
     #[test]
     fn refuses_paths_out_of_the_repository() {
-        assert!(relative_file("src/a.rs"));
+        assert!(relative("src/a.rs"));
         for bad in ["", "/etc", "a//b", "./a", "a/../b", ".GIT/config", "a/"] {
-            assert!(!relative_file(bad), "{bad}");
+            assert!(!relative(bad), "{bad}");
         }
     }
 }

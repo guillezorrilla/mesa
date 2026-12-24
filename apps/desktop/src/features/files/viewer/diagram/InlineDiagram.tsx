@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { useSeen } from '@/components/text/markdown/useSeen';
+import { useNear } from '@/lib/window/useNear';
 import { BytesImage } from '../BytesImage';
 import { DiagramError } from './DiagramError';
 import { useDiagram } from './useDiagram';
@@ -7,7 +7,7 @@ import { useDiagram } from './useDiagram';
 /** A `mermaid` block of a text as its diagram, drawn once it is on the screen; its text until then. */
 export function InlineDiagram({ text }: { text: string }) {
   const block = useRef<HTMLDivElement>(null);
-  const drawn = useDiagram(text, useSeen(block));
+  const drawn = useDiagram(text, useNear(block, 200));
   return (
     <div ref={block}>
       {!drawn ? (

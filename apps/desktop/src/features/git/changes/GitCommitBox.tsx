@@ -20,8 +20,9 @@ export function GitCommitBox(props: {
   /** Resolves the generated message, or undefined when the run failed (its toast says why). */
   onGenerate: () => Promise<string | undefined>;
 }) {
-  const { message, setMessage, generating, generate, replacing, setReplacing } = useCommitMessage(
+  const { message, setMessage, generating, generate, commit, replace } = useCommitMessage(
     props.onGenerate,
+    props.onCommit,
   );
   return (
     <>
@@ -29,7 +30,7 @@ export function GitCommitBox(props: {
         className="space-y-3 border-t p-3"
         onSubmit={(event) => {
           event.preventDefault();
-          void props.onCommit(message).then((done) => done && setMessage(''));
+          void commit();
         }}
       >
         <Textarea
@@ -68,16 +69,7 @@ export function GitCommitBox(props: {
         </div>
       </form>
       {/* Outside the form: a submit inside the dialog must never reach Commit. */}
-      {replacing !== undefined && (
-        <ReplaceMessageDialog
-          words="commit message"
-          onReplace={() => {
-            setMessage(replacing);
-            setReplacing(undefined);
-          }}
-          onCancel={() => setReplacing(undefined)}
-        />
-      )}
+      {replace && <ReplaceMessageDialog words="commit message" {...replace} />}
     </>
   );
 }

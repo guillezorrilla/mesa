@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Input } from '@/components/ui/input';
-import { nameOf } from '@/features/git/changes/gitChanges';
+import { nameOf } from '@/lib/text/path';
 import { nameIndent } from './FileRow';
 import type { TreeRow } from './treeRows';
 

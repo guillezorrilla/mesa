@@ -1,8 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useToast } from '@/components/status/Toast';
 import { useShowGit } from '@/features/git/blame/useShowGit';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCopyText } from '@/lib/calls/useCopyText';
 import { useKept } from '@/lib/keptValue';
 import { focusPanelBody } from '@/lib/keyboard/focusPanelBody';
 import { drawnAs } from '../drawnAs';
@@ -36,8 +35,7 @@ export function useFileArea(props: {
   const state = useTabsState(tabs);
   const { settings, save, saving } = useEditorSettings();
   const [asked, setAsked] = useState<AreaAsked>();
-  const { clipboard } = usePlatform();
-  const toast = useToast();
+  const copy = useCopyText();
   const openFile = useOpenFile();
   const shown = state.tabs.find((tab) => tab.id === state.active);
   const file = isFile(shown) ? shown : undefined;
@@ -61,14 +59,6 @@ export function useFileArea(props: {
     const unsaved = await tabs.unsaved(ids);
     if (unsaved.length) setAsked({ kind: 'close', ids });
     else move(() => tabs.close(ids));
-  };
-  const copy = async (copied: string, what: string) => {
-    try {
-      await clipboard.write(copied);
-      toast(`Copied ${what}`, 'confirmation');
-    } catch (error) {
-      toast(`Could not copy ${what}: ${String(error)}`);
-    }
   };
   const copyPath = (path: string) => copy(path, 'the path');
   const menuOf = (tab: AnyTab) =>

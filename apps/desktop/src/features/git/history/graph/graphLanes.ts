@@ -1,9 +1,9 @@
 /** How many lane colours the graph cycles through (the theme's `--series-1` to `--series-8`). */
-export const LANE_COLORS = 8;
+const LANE_COLORS = 8;
 
-export type LaneCommit = { oid: string; parents: string[] };
+type LaneCommit = { oid: string; parents: string[] };
 /** A commit's place: its column and the index of its lane colour. */
-export type LaneRow = { column: number; color: number };
+type LaneRow = { column: number; color: number };
 /** A line from a commit down to one of its parents. */
 export type LaneEdge = {
   fromRow: number;

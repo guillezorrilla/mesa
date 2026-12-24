@@ -1,4 +1,3 @@
-import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { type DiffFile, diffFiles, pathsOf } from '../diff/diffFiles';
 import type { DiffLook } from '../diff/look/diffLook';
@@ -12,7 +11,6 @@ export function useGitComparison(
 ) {
   const read = { ...target, base, head, paths, ignoreSpace };
   const compared = useCommand('git.compare', { ...read, full: !collapse });
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const run = useRun();
   const place = `compare:${target.project}:${base}:${head}`;
   const stack = useDiffStack(diffFiles(compared.data?.rows ?? []), place, { list: false });
@@ -23,7 +21,6 @@ export function useGitComparison(
     stack,
     added: sum('added'),
     removed: sum('removed'),
-    fontSize: appearance.diffFontSize,
     readWhole: async (file: DiffFile) =>
       (await run('git.compare', { ...read, paths: pathsOf(file), full: true }))?.rows,
     imageOf: () => ({ ...target, before: base, after: head }),

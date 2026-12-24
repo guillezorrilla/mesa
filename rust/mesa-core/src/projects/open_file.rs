@@ -54,7 +54,7 @@ fn open(call: &Call) -> Option<Result<ExitCode, ExitCode>> {
         Err(code) => return Some(Err(code)),
     };
     let project = call.one("project")?;
-    let checkout = match crate::git::command::selected_checkout(call, project)? {
+    let checkout = match crate::git::command::selected_checkout(call, project) {
         Ok(checkout) => checkout,
         Err(code) => return Some(Err(code)),
     };

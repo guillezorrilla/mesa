@@ -16,7 +16,7 @@ export function FileTreeBar(props: {
   /** Cmd+Enter: searches the contents for what is typed. */
   onSearch?: () => void;
 }) {
-  const { tree } = props;
+  const { tree, inputRef } = props;
   return (
     <form
       className="flex shrink-0 items-center gap-0.5 p-2"
@@ -26,7 +26,7 @@ export function FileTreeBar(props: {
       }}
     >
       <Input
-        ref={props.inputRef}
+        ref={inputRef}
         type="search"
         aria-label="Go to file and line"
         title={`Filter by name. Enter opens the first file or path:line${props.onSearch ? ', Cmd+Enter searches contents' : ''}`}

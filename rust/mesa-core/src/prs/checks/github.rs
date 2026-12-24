@@ -2,12 +2,12 @@
 
 use serde_json::{Value, json};
 
+use super::row::github_check;
 use super::{Found, Which, seconds};
 use crate::bots::asks::mark::is_marked;
 use crate::git::pull_requests::is_from;
-use crate::prs::list::{Failure, https_url};
+use crate::prs::list::{Failure, https_url, line_of, login, nodes, text};
 use crate::prs::reach::{gh_graphql, repo_vars};
-use crate::prs::show::{github_check, line_of, login, nodes, text_of};
 
 const BY_BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
@@ -79,7 +79,7 @@ pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, Failure> 
 }
 
 fn found(pr: &Value) -> Option<Found> {
-    let url = text_of(pr, "url").filter(|u| https_url(u))?;
+    let url = text(pr, "url").filter(|u| https_url(u))?;
     let mut checks = Vec::new();
     if let Some(head) = nodes(pr.get("head")?)?.first() {
         for c in nodes(&head["commit"]["statusCheckRollup"]["contexts"])
@@ -96,8 +96,8 @@ fn found(pr: &Value) -> Option<Found> {
             continue;
         };
         let mut row = comment(first)?;
-        row["id"] = json!(text_of(thread, "id")?);
-        row["path"] = json!(text_of(thread, "path")?);
+        row["id"] = json!(text(thread, "id")?);
+        row["path"] = json!(text(thread, "path")?);
         row["line"] = line_of(thread.get("line")?)?;
         row["resolved"] = json!(thread.get("isResolved")?.as_bool()?);
         let replies = replies.iter().map(|r| {
@@ -110,14 +110,14 @@ fn found(pr: &Value) -> Option<Found> {
     for key in ["reviews", "comments"] {
         for c in posted(nodes(pr.get(key)?)?) {
             let mut row = comment(c)?;
-            row["id"] = json!(text_of(c, "id")?);
+            row["id"] = json!(text(c, "id")?);
             comments.push(row);
         }
     }
     Some(Found {
-        pr: json!({"number": pr.get("number")?.as_i64()?, "title": text_of(pr, "title")?, "url": url,
+        pr: json!({"number": pr.get("number")?.as_i64()?, "title": text(pr, "title")?, "url": url,
             "state": crate::git::pull_requests::card_state(pr),
-            "branch": text_of(pr, "headRefName")?, "base": text_of(pr, "baseRefName")?}),
+            "branch": text(pr, "headRefName")?, "base": text(pr, "baseRefName")?}),
         checks,
         comments,
     })
@@ -152,11 +152,11 @@ fn posted(comments: &[Value]) -> impl Iterator<Item = &Value> {
 
 /// A comment on the whole pull request, which GitHub has no way to resolve.
 fn comment(c: &Value) -> Option<Value> {
-    let body = text_of(c, "body")?;
+    let body = text(c, "body")?;
     let bot = c["author"]["__typename"] == "Bot" || is_marked(&body);
-    let mut row = json!({"id": null, "author": login(c)?, "bot": bot, "path": null, "line": null,
-        "body": body, "at": text_of(c, "createdAt")?, "resolved": false, "replies": []});
-    if let Some(url) = text_of(c, "url").filter(|u| https_url(u)) {
+    let mut row = json!({"id": null, "author": login(c, "author")?, "bot": bot, "path": null, "line": null,
+        "body": body, "at": text(c, "createdAt")?, "resolved": false, "replies": []});
+    if let Some(url) = text(c, "url").filter(|u| https_url(u)) {
         row["url"] = json!(url);
     }
     Some(row)

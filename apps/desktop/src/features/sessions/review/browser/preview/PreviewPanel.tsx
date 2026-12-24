@@ -2,10 +2,9 @@ import { ArrowLeft, Code, Copy, RotateCw, X } from 'lucide-react';
 import { use } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
-import { useToast } from '@/components/status/Toast';
 import { CutStartText } from '@/components/text/CutStartText';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
 import type { PreviewPage } from '@/lib/bridge/platform';
+import { useCopyText } from '@/lib/calls/useCopyText';
 import { SessionFilesContext } from '../../../pane/files/sessionFiles';
 import { PanelBody } from '../../../pane/PanelBody';
 import { PreviewWant } from './PreviewWant';
@@ -21,18 +20,9 @@ export function PreviewPanel(props: {
 }) {
   const { sessionId } = props;
   const files = use(SessionFilesContext);
-  const { clipboard } = usePlatform();
-  const toast = useToast();
-  const preview = usePreview(props);
+  const copy = useCopyText();
+  const { surface, ...preview } = usePreview(props);
   const { wants, back } = preview;
-  const copyPath = async () => {
-    try {
-      await clipboard.write(preview.path);
-      toast('Copied the path', 'confirmation');
-    } catch (error) {
-      toast(`Could not copy the path: ${String(error)}`);
-    }
-  };
   return (
     <PanelBody label="HTML preview">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b px-3">
@@ -48,7 +38,11 @@ export function PreviewPanel(props: {
           icon={Code}
           onClick={() => files?.open(sessionId, { path: preview.path }, { in: 'mesa' })}
         />
-        <IconButton label="Copy path" icon={Copy} onClick={() => void copyPath()} />
+        <IconButton
+          label="Copy path"
+          icon={Copy}
+          onClick={() => void copy(preview.path, 'the path')}
+        />
         <IconButton
           label="Close preview"
           icon={X}
@@ -70,11 +64,7 @@ export function PreviewPanel(props: {
           }}
         />
       )}
-      <section
-        ref={preview.surface}
-        className="min-h-0 flex-1 bg-background"
-        aria-label="Preview page"
-      />
+      <section ref={surface} className="min-h-0 flex-1 bg-background" aria-label="Preview page" />
     </PanelBody>
   );
 }

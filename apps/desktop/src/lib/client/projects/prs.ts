@@ -12,7 +12,7 @@ import type {
   ReviewVoice,
   SessionReview,
 } from '@mesa/core';
-import { command, commandWith } from '../spec';
+import { at, command, commandWith } from '../spec';
 
 /** What `mesa prs start` answers: the session it opened, or the review of that PR already running. */
 type ReviewStarted = { session: string; guard: 'deny-rules' | 'prompt' } & (
@@ -82,7 +82,7 @@ export const prsCommands = {
   >(({ project, checkout, title, body, base, draft, yes }) => [
     'prs',
     'create',
-    ...(checkout ? ['--checkout', checkout] : []),
+    ...at(checkout),
     `--title=${title}`,
     `--body=${body}`,
     `--base=${base}`,

@@ -17,9 +17,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { WhenCommitted } from '@/features/git/blame/WhenCommitted';
-import { nameOf } from '@/features/git/changes/gitChanges';
+import { nameOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
-import { type AnyTab, folderOf, isFile } from '../tabs/tab';
+import { type AnyTab, isFile, twinFolder } from '../tabs/tab';
 import { fileIcon } from '../tree/fileIcon';
 import type { TabAction } from './tabActions';
 
@@ -86,7 +86,7 @@ export function FileTabStrip(props: {
               }
             : props.tools?.[tab.id];
           if (!face) return null;
-          const folder = file && folderOf(file, props.tabs);
+          const folder = file && twinFolder(file, props.tabs);
           return (
             <ContextMenu key={tab.id} onOpenChange={props.onMenu}>
               <ContextMenuTrigger asChild>

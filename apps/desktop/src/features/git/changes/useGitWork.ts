@@ -1,7 +1,7 @@
 import type { HunkPick } from '@mesa/core';
-import { useEffect, useEffectEvent } from 'react';
 import { warningOf } from '@/components/status/Toast';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useRefreshOnStamp } from '@/lib/calls/useRefreshOnStamp';
 import { type DiffFile, pathsOf } from '../diff/diffFiles';
 import type { HunkAction } from '../diff/lines/HunkBar';
 import type { DiffLook } from '../diff/look/diffLook';
@@ -20,13 +20,10 @@ export function useGitWork(
   const how = { full: !look.collapse, ignoreSpace };
   const staged = useCommand('git.diff', { ...target, staged: true, ...how });
   const unstaged = useCommand('git.diff', { ...target, untracked: true, ...how });
-  const readAgain = useEffectEvent(() => {
+  useRefreshOnStamp(revision, () => {
     void staged.refresh();
     void unstaged.refresh();
   });
-  useEffect(() => {
-    if (revision) readAgain();
-  }, [revision]);
   const run = useRun();
   const isStaged = (file: DiffFile) => file.key.startsWith('staged:');
   const pick = (file: DiffFile, hunk: HunkPick) =>

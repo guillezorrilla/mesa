@@ -10,7 +10,6 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
@@ -32,7 +31,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(line) => line,
                 Err(code) => return Some(code),
             };
-            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)?
+            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)
             {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
@@ -66,7 +65,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             })
         }
         "files tree" => {
-            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)?
+            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)
             {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
@@ -103,7 +102,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &data, &text))
         }
         "files write" | "files create" | "files rename" | "files delete" => {
-            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)?
+            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)
             {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
@@ -599,10 +598,7 @@ fn read_at_most(
     if line.is_some_and(|l| l > lines) {
         return usage(format!("line must be between 1 and {lines}"));
     }
-    let revision: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let revision = crate::shared::hash::sha256(&bytes);
     let mut data = json!({"checkout": checkout, "path": path, "text": text, "revision": revision, "lines": lines});
     if let Some(line) = line {
         data["targetLine"] = json!(line);

@@ -43,3 +43,7 @@ The test suite found the clock, and one fake that changed an object in place and
 - Data changed in place is not seen. An answer from the CLI is always a new object.
 - A build takes about 13 seconds longer. `pnpm dev` compiles a file when it is asked for.
 - To turn it off, remove `reactCompiler()` from the two configs; the code runs the same without it, as long as hand-written memoization is still there or its cost is accepted.
+
+## Amendment 2026-12-24: the diff, the files and the side pane compile (after #1337)
+
+A skipped component costs what it draws. In #1685 the panel of a session's changes was skipped, so every render coloured the whole diff again. The components and hooks of Files, Git, the side pane, the terminal's find and the Browser panel are therefore written so that the compiler takes them: a ref is taken out of its object before it is handed on, and `finally` is the promise's. Two are left as written: `FileBody`, which reads the length of an editor's text while it renders, and `useFileTree`. Elsewhere the rule above holds.

@@ -28,7 +28,7 @@ export type TabAction = {
 };
 
 /** What the area does to a tab, each asked for by its menu. */
-export type TabDoes = {
+type TabDoes = {
   close: (ids: readonly string[]) => void;
   /** Its changes, or none for how it was shown first. */
   showChanges: (on: boolean) => void;
