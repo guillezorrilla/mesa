@@ -41,6 +41,7 @@ Commands:
   tickets tracker <project> [provider]       Show or set where a project tracks work; its other views stay, unlisted
   tickets prompt [name]                      Set the Saved prompt a session from a Jira ticket gets, for the profile or a project
   tickets defaults <project>                 Show or change a project's defaults for a session started from a ticket
+  tickets last-project <scope> [project]     Show or set the project a session on a ticket of a Jira project, GitHub repo, ClickUp Space or Linear team last started in, by the scope's id
   tickets fields                             List the Jira fields a ticket panel can show, marking the ones it shows (*)
   tickets fields set [ids...]                Set the Jira fields every ticket panel shows after its own, in order, for the profile
   tickets boards                             List the Jira boards a view can follow

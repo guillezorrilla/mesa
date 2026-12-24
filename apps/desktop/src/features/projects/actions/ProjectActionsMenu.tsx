@@ -20,6 +20,8 @@ export function ProjectActionsMenu(props: {
   act: ReturnType<typeof useAct>['act'];
   onChanged: () => void;
   onUnregistered: () => void;
+  /** Starts a plain terminal session in it, where the menu offers that. */
+  onTerminal?: () => void;
   /** The button that opens it. */
   children: ReactNode;
 }) {
@@ -30,7 +32,7 @@ export function ProjectActionsMenu(props: {
         <DropdownMenuTrigger asChild>{props.children}</DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {menu.places.map((place) => (
-            <DropdownMenuItem key={place.label} onSelect={place.onSelect}>
+            <DropdownMenuItem key={place.label} disabled={place.disabled} onSelect={place.onSelect}>
               {place.icon && <place.icon aria-hidden className="size-4" />}
               {place.label}
             </DropdownMenuItem>

@@ -33,6 +33,19 @@ const WITHOUT_LISTS = {
   'agents models': () => envelope({ claude: { models: [] }, codex: { models: [] } }),
 };
 
+test("with a setting to follow, the agent's setting is a choice to go back to", async () => {
+  const picked = await show({ agent: 'claude', model: 'haiku' }, { follow: true });
+  await pick(trigger(), "The agent's setting");
+  expect(picked).toEqual([{ agent: 'claude', model: '' }]);
+  expect(trigger()?.textContent).toBe('Claude CodeOpus 9.1default');
+  await click(trigger());
+  // Following is no model picked: no other picker offers it as recent.
+  expect(headings()).not.toContain('Recent');
+  await click(trigger());
+  await pick(trigger(), 'Opus 9.1');
+  expect(trigger()?.textContent).toBe('Claude CodeOpus 9.1');
+});
+
 test('a session starts on the default by its real name and tag, over every agent', async () => {
   const picked = await show({ agent: '', model: '' }, { agents: 'session', defaultAgent: 'codex' });
   expect(trigger()?.querySelector('[data-logo="codex"]')).not.toBeNull();

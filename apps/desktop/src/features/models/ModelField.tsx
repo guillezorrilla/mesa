@@ -18,6 +18,7 @@ export function ModelField({
   agents,
   defaultAgent,
   unset,
+  follow,
   value,
   onChange,
   ...row
@@ -28,6 +29,8 @@ export function ModelField({
   defaultAgent?: Agent | undefined;
   /** What no agent means where Mesa picks it, which is then a choice of its own. */
   unset?: string | undefined;
+  /** An empty model follows the agent's setting, also when it changes: a choice of its own. */
+  follow?: boolean;
   value: RunsWith;
   onChange: (value: RunsWith) => void;
 }) {
@@ -40,8 +43,15 @@ export function ModelField({
       isDefault: !agents || each === defaultAgent,
     });
   const offered = agents ? offeredAgents(agents, data, value.agent) : agent ? [agent] : [];
-  const current = agent ? modelValue(agent, data?.[agent], value.model) : UNSET;
-  const model = agent && itemsOf(agent).find((item) => item.value === current);
+  const named = (model: string) =>
+    agent && itemsOf(agent).find((item) => item.value === modelValue(agent, data?.[agent], model));
+  const model = named(value.model);
+  const following = follow && agent && !value.model;
+  const current = !agent
+    ? UNSET
+    : following
+      ? `${agent}:`
+      : modelValue(agent, data?.[agent], value.model);
   const mesaPicks = {
     icon: <Bot aria-hidden className="size-3.5 text-muted-foreground" />,
     name: 'Default',
@@ -58,19 +68,36 @@ export function ModelField({
               icon: <AgentMark agent={agent} />,
               name: AGENT_LABELS[agent],
               detail: model ? model.name : undefined,
-              tag: model ? model.tag : undefined,
+              // One picked by name is not followed, even when it is the default now.
+              tag: follow ? (following ? 'default' : undefined) : model ? model.tag : undefined,
             }
           : mesaPicks
       }
       value={current}
       groups={[
         ...(unset ? [{ items: [{ value: UNSET, ...mesaPicks }] }] : []),
+        ...(follow && agent
+          ? [
+              {
+                items: [
+                  {
+                    value: `${agent}:`,
+                    icon: <AgentMark agent={agent} />,
+                    name: "The agent's setting",
+                    detail: named('')?.name,
+                  },
+                ],
+              },
+            ]
+          : []),
         ...offered.map((each) => ({ heading: AGENT_LABELS[each], items: itemsOf(each) })),
       ]}
       recent={recentPicks('model')}
       onPick={(picked) => {
-        rememberPick('model', picked);
-        onChange(runsWithOf(picked));
+        const next = runsWithOf(picked);
+        // Following a setting is no model to offer in other pickers.
+        if (next.model) rememberPick('model', picked);
+        onChange(next);
       }}
     />
   );

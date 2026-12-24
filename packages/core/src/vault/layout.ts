@@ -26,10 +26,3 @@ export const VAULT_FOLDERS = [
   VAULT.receipts,
   VAULT.daily,
 ] as const;
-
-/** The folder of an imported item's snapshots, one file per fetch (CONTEXT.md, Import). */
-export const snapshotFolder = (source: string, id: string) => `${VAULT.raw}/${source}/${id}`;
-
-/** Where an investigation of an item saves its report (CONTEXT.md, Ticket start). */
-export const investigationPath = (project: string, key: string) =>
-  `${VAULT.projects}/${project}/investigations/${key}.md`;

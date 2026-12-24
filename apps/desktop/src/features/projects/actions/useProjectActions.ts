@@ -7,9 +7,11 @@ import {
   Library,
   type LucideIcon,
   Settings,
+  TerminalSquare,
 } from 'lucide-react';
 import { useState } from 'react';
 import { warningOf } from '@/components/status/Toast';
+import { useSignInContext } from '@/features/organization/useSignIn';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
 import type { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
@@ -19,12 +21,12 @@ export type ProjectAction = {
   label: string;
   icon?: LucideIcon;
   onSelect: () => void;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   destructive?: boolean;
 };
 
 /**
- * A project's own actions, for any menu to list: `places`, its context, its settings and the screens
+ * A project's own actions, for any menu to list: `places`, a terminal session, its context, its settings and the screens
  * narrowed to it, then `actions`, rename its label, pin, hide, reorder, move or unregister it; and the dialog the one it chose opens, for ProjectActionDialog to show.
  */
 export function useProjectActions(props: {
@@ -34,6 +36,8 @@ export function useProjectActions(props: {
   act: ReturnType<typeof useAct>['act'];
   onChanged: () => void;
   onUnregistered: () => void;
+  /** Starts a plain terminal session in it, where the menu offers that. */
+  onTerminal?: (() => void) | undefined;
 }) {
   const { project, acting, act } = props;
   const [dialog, setDialog] = useState<'label' | 'move' | 'unregister'>();
@@ -60,9 +64,20 @@ export function useProjectActions(props: {
       return warningOf(removed);
     });
   const navigate = useNavigate();
+  const signIn = useSignInContext();
   const { name } = project;
   const places: ProjectAction[] = navigate
     ? [
+        ...(props.onTerminal
+          ? [
+              {
+                label: 'New terminal session',
+                icon: TerminalSquare,
+                disabled: signIn?.locked,
+                onSelect: props.onTerminal,
+              },
+            ]
+          : []),
         {
           label: 'Add context',
           icon: BookOpen,

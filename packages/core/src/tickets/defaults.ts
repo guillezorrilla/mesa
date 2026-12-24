@@ -1,4 +1,6 @@
-/** A project's defaults for a session started from a ticket (CONTEXT.md, Ticket start): what each start uses until the sheet changes it. */
+import type { TicketStart } from './ticket-start.js';
+
+/** A project's defaults for a session started from a ticket (CONTEXT.md, Ticket start); the start chooser shows `progress` and `start`, to change for one session. */
 export type TicketDefaults = {
   /** Write notes before the session starts. */
   notes: boolean;
@@ -8,4 +10,6 @@ export type TicketDefaults = {
   progress: boolean;
   /** Start in a new worktree on a branch named after the ticket, or in the main checkout. */
   start: 'worktree' | 'checkout';
+  /** The Ticket start its session begins with. */
+  kind: TicketStart;
 };

@@ -9,8 +9,9 @@ import { TRACKERS } from './tracker/trackers';
 import { useTicketSettings } from './useTicketSettings';
 
 /**
- * Tasks' settings for one project's ticket sessions: the prompt (its own, or the default
- * all projects share), Write notes, Assign to me, and where a session starts; then where the
+ * Tasks' settings for one project's ticket sessions: the prompt (its own, or the default all
+ * projects share), where a session starts and what it does first, Write notes, Assign to me and
+ * Move to In progress; then where the
  * project tracks work, with Change, and anything more its tracker shows there.
  */
 export function TicketSettingsPanel(props: {
@@ -72,10 +73,32 @@ export function TicketSettingsPanel(props: {
           <NativeSelectOption value="checkout">The main checkout</NativeSelectOption>
         </NativeSelect>
       </Label>
+      <Label htmlFor="ticket-kind" className="grid gap-1.5 font-normal">
+        <span className="text-xs text-muted-foreground">Start sessions to</span>
+        <NativeSelect
+          id="ticket-kind"
+          value={props.defaults.kind}
+          disabled={acting}
+          onChange={(event) =>
+            setDefault({ kind: event.currentTarget.value as TicketDefaults['kind'] })
+          }
+        >
+          <NativeSelectOption value="session">
+            Read the ticket, then wait for you
+          </NativeSelectOption>
+          <NativeSelectOption value="investigate">
+            Investigate it and report, code unchanged
+          </NativeSelectOption>
+          <NativeSelectOption value="goal">
+            Finish it as a goal, then push a branch
+          </NativeSelectOption>
+        </NativeSelect>
+      </Label>
       {(
         [
           ['notes', 'Write notes first', 'A summary note in the vault before the session starts'],
           ['assign', 'Assign to me on start', "When the ticket is someone else's or no one's"],
+          ['progress', 'Move to In progress on start', 'When it is still to do in its tracker'],
         ] as const
       ).map(([key, label, hint]) => (
         <div key={key} className="flex items-center justify-between gap-4">
