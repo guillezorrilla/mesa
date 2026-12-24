@@ -1,5 +1,5 @@
+import type { ListedTicket } from '@mesa/core';
 import { ChevronDown } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { ChoiceMenuItem } from '@/components/controls/ChoiceMenuItem';
 import {
   DropdownMenu,
@@ -8,11 +8,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useOptional } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
-import { cn } from '@/lib/utils';
 import { StatusLabel } from '../StatusLabel';
-import type { PanelTicket } from './ticketFields';
 
-type Picks = { ticket: PanelTicket; onPick: (status: TicketStatus) => void };
+type Picks = { ticket: ListedTicket; onPick: (status: TicketStatus) => void };
 
 /** The ticket's status, checked, and those its tracker lets it move to, read as the menu opens. */
 function Statuses({ ticket, onPick }: Picks) {
@@ -38,8 +36,8 @@ function Statuses({ ticket, onPick }: Picks) {
   );
 }
 
-/** A ticket's status, drawn by `children`, as a button whose menu moves the ticket to another. */
-export function StatusMenu(props: Picks & { className: string; children: ReactNode }) {
+/** A ticket's status, as a button whose menu moves the ticket to another. */
+export function StatusMenu({ ticket, onPick }: Picks) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -47,17 +45,14 @@ export function StatusMenu(props: Picks & { className: string; children: ReactNo
           type="button"
           title="Change status"
           data-testid="ticket-status"
-          className={cn(
-            'inline-flex items-center gap-2 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
-            props.className,
-          )}
+          className="inline-flex h-8 max-w-full items-center gap-2 rounded-full border bg-foreground/4 px-2.5 font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
-          {props.children}
+          <StatusLabel name={ticket.status} category={ticket.category} color={ticket.color} />
           <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <Statuses ticket={props.ticket} onPick={props.onPick} />
+        <Statuses ticket={ticket} onPick={onPick} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

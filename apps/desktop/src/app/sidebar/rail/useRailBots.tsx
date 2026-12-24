@@ -1,5 +1,5 @@
 import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
-import { botActivity, neediestFirst } from '@/features/bots/botActivity';
+import { neediestFirst, withActivity } from '@/features/bots/botActivity';
 import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
@@ -9,12 +9,8 @@ import type { RailItem } from './RailCapped';
 export function useRailBots(view: WorkspaceView): RailItem[] {
   const bots = useBotsContext();
   if (!bots) return [];
-  const now = Date.now();
   const open = bots.ofSession(view.kind === 'session' ? view.id : undefined);
-  const all = (bots.bots ?? []).map((bot) => ({
-    bot,
-    activity: botActivity(bot, bots.sessions, now),
-  }));
+  const all = withActivity(bots.bots ?? [], bots.sessions);
   return neediestFirst(all).map(({ bot, activity }) => ({
     id: bot.id,
     mark: <BotAvatar avatar={bot.avatar} size={24} state={activity.state} />,

@@ -10,10 +10,10 @@ import {
 import type { ListedTicket } from '@mesa/core';
 import { groupByStatus, statusGroupId } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
-import { rowId } from '@/features/tickets/list/GroupedTickets';
-import { type Grouping, groupTickets } from '@/features/tickets/list/groupTickets';
 import { useCall } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
+import { type Grouping, groupTickets } from '../list/groupTickets';
+import { rowId } from '../list/rowId';
 import { BoardCard } from './BoardCard';
 import { BoardColumn, type Column } from './BoardColumn';
 

@@ -199,7 +199,7 @@ function ranked(hits: SearchHit[], text: string): SearchHit[] {
   ];
 }
 
-export type SearchOptions = {
+type SearchOptions = {
   prompts?: readonly SavedPrompt[];
   /** The profile's keys, shown on the hits they trigger. */
   shortcuts?: Shortcuts;

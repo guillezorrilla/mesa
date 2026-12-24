@@ -1,14 +1,13 @@
 import { timeAgo } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
+import { ExternalLink } from '@/components/controls/ExternalLink';
 import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
 
 /** Links in a ticket's text open in the browser, never in the app. */
 const link = (href: string, children: ReactNode) => (
-  <a className="text-primary underline" href={href} target="_blank" rel="noopener noreferrer">
-    {children}
-  </a>
+  <ExternalLink href={href}>{children}</ExternalLink>
 );
 
 /** What someone wrote on a ticket, its description or a comment: who and when, then the text. */

@@ -1,10 +1,20 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { expect, test } from 'vitest';
+import type { ListedView } from '@/lib/client/sources/tickets';
 import { envelope, fakeBridge, fill, press, renderWithMesa } from '@/lib/testing';
 import { ManageViewsDialog } from './ManageViewsDialog';
 
-const views = [{ name: 'JQL view', describe: 'JQL: project = LC (everyone, not done)' }];
+const views: ListedView[] = [
+  {
+    name: 'JQL view',
+    provider: 'jira',
+    site: 'site-1',
+    jql: 'project = LC',
+    describe: 'JQL: project = LC (everyone, not done)',
+    following: [],
+  },
+];
 const nameField = () =>
   document.querySelector<HTMLInputElement>('input[aria-label="Name of JQL view"]');
 const focus = () => act(async () => nameField()?.focus());

@@ -3,6 +3,7 @@ import { sessionProjects } from '@mesa/core/browser';
 import { warningOf } from '@/components/status/Toast';
 import { Badge } from '@/components/ui/badge';
 import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
+import type { SessionLocation } from '@/features/sessions/start/useStartSession';
 import { WorktreesSection } from '@/features/worktrees/WorktreesSection';
 import type { useAct } from '@/lib/calls/useAct';
 import type { CommandState } from '@/lib/calls/useCommand';
@@ -29,11 +30,7 @@ export function OverviewTab(props: {
   acting: boolean;
   act: ReturnType<typeof useAct>['act'];
   onSession: (id: string) => void;
-  onNewSession: (
-    project: string,
-    kind: 'main' | 'worktree' | 'terminal',
-    checkout?: string,
-  ) => void;
+  onNewSession: (project: string, kind: SessionLocation, checkout?: string) => void;
   /** Shows the changes in a worktree, in the Git tab. */
   onChanges: (checkout: string) => void;
   /** The project's own settings changed. */

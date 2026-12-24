@@ -164,6 +164,15 @@ impl Sources {
         Some(read.map(|c| c.and_then(|c| c["sites"].as_array().cloned())))
     }
 
+    /// The sites `source` reaches, or not connected when it reaches none.
+    pub fn reached(&self, source: &str) -> Got<Vec<Value>> {
+        Some(self.sites(source)?.and_then(|sites| {
+            sites
+                .filter(|sites| !sites.is_empty())
+                .ok_or_else(|| not_connected(source))
+        }))
+    }
+
     /// `needsReconnect`: the connection marked so, and the error to throw.
     fn needs_reconnect(&self, source: &str, connection: &Value) -> Got<Failure> {
         let marked = spread(connection, &[("status", json!("needs-reconnect"))]);

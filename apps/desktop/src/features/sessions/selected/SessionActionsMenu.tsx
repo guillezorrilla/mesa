@@ -106,7 +106,7 @@ export function SessionActionsMenu({
                   disabled={acting || Boolean(blocked)}
                   title={title}
                   onSelect={onSelect}
-                  className={cn(danger && 'text-destructive focus:text-destructive')}
+                  variant={danger ? 'destructive' : 'default'}
                 >
                   <Icon
                     aria-hidden

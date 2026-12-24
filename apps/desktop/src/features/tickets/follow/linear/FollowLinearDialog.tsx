@@ -35,7 +35,7 @@ export function FollowLinearDialog(props: FollowDialogProps) {
       tracker="linear"
       view={view}
       name={name}
-      words={{ nouns: 'issues', query: 'the filter Mesa sends' }}
+      words={{ query: 'the filter Mesa sends' }}
       waiting={teams.data || teams.error ? 'Pick what to follow first.' : 'Reading teams...'}
       labels={{ mine: 'Only issues assigned to me', hideDone: 'Hide completed and canceled' }}
       {...toggles}

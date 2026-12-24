@@ -8,7 +8,7 @@ import { useRepoAccess } from './useRepoAccess';
  * else a step that sends the person to install Mesa's GitHub App on the orgs or repos they want,
  * and waits for them to come back.
  */
-export function GithubRepoGate(props: { children?: ReactNode }) {
+export function GithubRepoGate(props: { children: ReactNode }) {
   const access = useRepoAccess();
   if (!access.repos) return <Loader2 aria-label="Reading repos" className="size-4 animate-spin" />;
   if (access.repos.length) return props.children;
@@ -16,7 +16,7 @@ export function GithubRepoGate(props: { children?: ReactNode }) {
   return (
     <div
       role="status"
-      className="col-span-2 col-start-2 flex flex-wrap items-center gap-2.5 rounded-lg bg-state-waiting/15 px-2.5 py-2 text-sm"
+      className="flex flex-wrap items-center gap-2.5 rounded-lg bg-state-waiting/15 px-2.5 py-2 text-sm"
     >
       <span className="min-w-44 flex-1">
         {waiting

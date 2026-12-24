@@ -6,7 +6,7 @@ import type { useTicketDetail } from './useTicketDetail';
 /** What is written on a ticket: its description, with `fields` at its foot, then its comments. */
 export function TicketPosts(props: {
   read: ReturnType<typeof useTicketDetail>;
-  fields?: ReactNode;
+  fields: ReactNode;
 }) {
   const { full, failed } = props.read;
   if (!full)

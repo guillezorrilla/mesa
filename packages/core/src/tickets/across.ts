@@ -24,7 +24,7 @@ export type TicketScope = {
 };
 
 /** A ticket's sprint or epic, by the tracker's id. */
-export type TicketGroup = { id: string; name: string };
+type TicketGroup = { id: string; name: string };
 
 /** A ticket in the list of every tracker. */
 export type ListedTicket = ProviderTicket & {

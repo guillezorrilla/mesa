@@ -13,7 +13,7 @@ use crate::bots::asks::settings::is_on;
 use crate::cli::dispatch::Call;
 use crate::sources::fetch::Sources;
 use crate::tickets::remarks::{self, Remarks};
-use crate::tickets::service::UNREAD;
+use crate::tickets::service::finished;
 
 /// The most tickets a tick reads; the rest wait for the next.
 const READS: usize = 25;
@@ -103,14 +103,11 @@ pub fn looks(
                     None => {
                         let me = me.entry(provider.clone()).or_insert_with(|| {
                             let me = crate::tickets::service::provider_me(&src, provider);
-                            let me = me.ok_or(UNREAD)?.map_err(|f| f.message)?;
+                            let me = finished(me).map_err(|f| f.message)?;
                             Ok(me["id"].as_str().unwrap_or_default().to_owned())
                         });
                         let found = match me {
-                            Ok(me) => remarks::read(&src, &view.view, ticket, me, since)
-                                .unwrap_or_else(|| {
-                                    Err(crate::cli::output::Failure::internal(UNREAD))
-                                })
+                            Ok(me) => finished(remarks::read(&src, &view.view, ticket, me, since))
                                 .map_err(|f| f.message),
                             Err(reason) => Err(reason.clone()),
                         };

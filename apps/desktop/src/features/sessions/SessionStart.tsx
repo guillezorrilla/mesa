@@ -16,16 +16,13 @@ import type { CommandError } from '@/lib/calls/useCommand';
 import { AdditionalProjectsField } from './fields/AdditionalProjectsField';
 import { ProjectField } from './fields/ProjectField';
 
-/** A session the Sessions screen opens itself: the empty state's first message, or a child. */
+/** A session opened with a first message: from the empty Sessions screen, or on an error in Logs. */
 export type NewSessionInput = {
   project?: string;
-  general?: boolean;
   agent?: Agent;
   model?: SessionModel['model'];
   goal?: string;
   worktree?: boolean;
-  terminal?: boolean;
-  parent?: string;
   /** The other projects it also works in, each in a worktree on its branch. */
   with?: string[];
 };

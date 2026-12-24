@@ -1,5 +1,5 @@
 import { BookMarked } from 'lucide-react';
-import { FieldRow } from '../panel/FieldRow';
+import { FieldRow, NONE } from '../panel/FieldRow';
 import type { TicketFieldsProps } from '../panel/ticketFields';
 import { GithubLabel } from './GithubLabel';
 
@@ -15,11 +15,7 @@ export function GithubTicketFields({ ticket, detail }: TicketFieldsProps<'github
           ))}
         </FieldRow>
       )}
-      {detail && (
-        <FieldRow name="Milestone">
-          {detail.milestone ?? <span className="text-muted-foreground">None</span>}
-        </FieldRow>
-      )}
+      {detail && <FieldRow name="Milestone">{detail.milestone ?? NONE}</FieldRow>}
       <FieldRow name="Repository" className="flex items-center gap-1.5">
         <BookMarked aria-hidden className="size-3.5 text-muted-foreground" />
         {repository}

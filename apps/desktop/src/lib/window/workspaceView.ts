@@ -1,7 +1,7 @@
 import type { CloudFilters } from '../client/projects/logs';
 import type { PrRef } from '../client/projects/prs';
 
-/** The Logs tab's modes: error groups first, then entries, then a conversation. */
+/** What the Logs screen lists: error groups, or entries. */
 export type CloudMode = 'errors' | 'explorer';
 
 /** A project page's tabs; `import` is the one named Context. */

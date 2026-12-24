@@ -22,9 +22,8 @@ import type { SidebarGroups } from './sidebarGroups';
 /**
  * The sidebar's sessions: active sessions by project, then General, Other, and Recoverable, as one
  * multi-selection that the right-click menu or a chosen card's More menu archives or marks unread
- * or read, and the
- * Archived section at the bottom. A card holds its children's rows (WorkerRows), which open them. A project's cards reorder within it, dragged or with
- * Option+Arrow.
+ * or read, and the Archived section at the bottom. A card holds its children's rows (WorkerRows),
+ * which open them. A project's cards reorder within it, dragged or with Option+Arrow.
  */
 export function SessionsSection(props: {
   groups: SidebarGroups;

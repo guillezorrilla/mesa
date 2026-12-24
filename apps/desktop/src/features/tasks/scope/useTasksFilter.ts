@@ -1,12 +1,12 @@
 import type { ProviderId, TicketScope } from '@mesa/core';
-import { GROUPINGS, type Grouping } from '@/features/tickets/list/groupTickets';
 import { TRACKERS } from '@/features/tickets/tracker/trackers';
 import { useKept } from '@/lib/keptValue';
+import { GROUPINGS, type Grouping } from '../list/groupTickets';
 
 /** A Tracker scope as it is kept: enough to name it before its tracker is read again. */
 export type PickedScope = Pick<TicketScope, 'id' | 'name' | 'kind'>;
 /** What a scope is narrowed to; a sprint keeps the board it was picked under. */
-export type PickedInside = PickedScope & { board?: PickedScope };
+type PickedInside = PickedScope & { board?: PickedScope };
 
 /** The ways Tasks lays its tickets out, each with its name. */
 export const LAYOUTS = { list: 'List', board: 'Board' } as const;

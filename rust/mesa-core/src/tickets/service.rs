@@ -11,6 +11,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::{self, got};
+use crate::tickets::together::failed;
 use crate::tickets::views::{self as ticket_views, describe};
 
 /// A view query and its provider.
@@ -21,40 +22,23 @@ fn view_query(call: &Call) -> Result<Query, ExitCode> {
     let json = call.json;
     let text = |name: &str| call.values.value(name);
     let given = text("provider").unwrap_or("jira");
-    let wanted = crate::shared::formats::schema::js_trim(given).to_lowercase();
-    let own: [(&str, &str, &[&str]); 4] = [
-        (
-            "jira",
-            "Jira",
-            &["board", "sprint", "filter", "jql", "site"],
-        ),
-        (
-            "github",
-            "GitHub Issues",
-            &["repo", "project", "label", "milestone"],
-        ),
-        (
-            "clickup",
-            "ClickUp",
-            &["list", "folder", "space", "view", "workspace"],
-        ),
-        (
-            "linear",
-            "Linear",
-            &["team", "cycle", "linear-project", "view"],
-        ),
+    let provider = ticket_views::provider_of(json, given)?;
+    let own: [(&str, &[&str]); 4] = [
+        ("jira", &["board", "sprint", "filter", "jql", "site"]),
+        ("github", &["repo", "project", "label", "milestone"]),
+        ("clickup", &["list", "folder", "space", "view", "workspace"]),
+        ("linear", &["team", "cycle", "linear-project", "view"]),
     ];
-    let Some(&(provider, _, mine)) = own.iter().find(|(id, _, _)| *id == wanted) else {
-        let message = format!("no ticket provider {given}; one of jira, github, clickup, linear");
-        return Err(usage_error(json, &message));
-    };
-    for (other, name, flags) in own {
+    let of = own.iter().find(|(id, _)| *id == provider);
+    let mine = of.map_or(&[][..], |(_, flags)| *flags);
+    for (other, flags) in own {
         let named: Vec<String> = flags
             .iter()
             .filter(|f| other != provider && !mine.contains(f) && text(f).is_some())
             .map(|f| format!("--{f}"))
             .collect();
         if !named.is_empty() {
+            let name = ticket_views::provider_name(other);
             let message = format!("{}: for {name} views only", named.join(", "));
             return Err(usage_error(json, &message));
         }
@@ -237,7 +221,7 @@ fn view_jql(view: &Value, base: &str) -> String {
 /// Jira's `read(view)`: what the view lists now, from page `at`. Every sprint of a ticket is read
 /// for a page alone, as the id of the field that lists them takes a read of its own.
 fn jira_read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
-    let sites = got!(jira::connected(s));
+    let sites = got!(s.reached("atlassian"));
     let Some(site) = sites.iter().find(|x| x["id"] == view["site"]).cloned() else {
         let name = view
             .get("siteName")
@@ -342,7 +326,7 @@ pub(crate) fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
     for record in crate::sessions::record::store::readable(std::path::Path::new(&dir))? {
         let from = &record.get("from").cloned().unwrap_or(Value::Null);
         let provider = from["source"].as_str().unwrap_or_default();
-        if !["jira", "github", "clickup", "linear"].contains(&provider) || !from.is_object() {
+        if ticket_views::provider_id(provider).is_none() {
             continue;
         }
         if record.get("endedAt").is_some_and(|e| !e.is_null()) {
@@ -357,10 +341,18 @@ pub(crate) fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
     Some(out)
 }
 
+/// `live_sessions`, or the command's answer when a record does not read.
+pub(super) fn live(call: &Call) -> Result<Vec<(String, Value)>, ExitCode> {
+    live_sessions(call).ok_or_else(|| {
+        let message = "a session record does not read";
+        crate::cli::output::fail(call.json, "invalid_config", message)
+    })
+}
+
 /// The item a session from ticket `key` names: an import gives `owner/repo#12` the id
 /// `owner/repo/12`.
 pub(super) fn item_id(provider: &str, key: &str) -> String {
-    format!("{provider}:{}", key.replacen('#', "/", 1))
+    format!("{provider}:{}", crate::tickets::start::item_id(key))
 }
 
 /// The sessions of `live` started from ticket `key`.
@@ -516,6 +508,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// What is said of a provider read that did not finish.
 pub(crate) const UNREAD: &str = "the ticket provider could not be read";
+
+/// A provider read, one that did not finish failed with UNREAD.
+pub(crate) fn finished<T>(read: Got<T>) -> Result<T, Failure> {
+    read.unwrap_or_else(|| Err(Failure::internal(UNREAD)))
+}
 
 /// A provider read that did not finish (its keychain or transport gave out): core's internal error.
 fn unanswered(json: bool) -> ExitCode {
@@ -795,23 +792,15 @@ fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
     let key = call.arg("project");
     crate::projects::registry::open_project(call, key)?;
     let file = coded(json, ticket_views::read(call))?;
-    let tracker = ticket_views::tracker_of(&file, key).unwrap_or_default();
-    let followed: Vec<Value> = ticket_views::followed(&file, key)
-        .into_iter()
-        .filter(|v| v["provider"] == tracker.as_str())
-        .collect();
-    let tracker: &str = match tracker.as_str() {
-        "jira" => "jira",
-        "github" => "github",
-        "linear" => "linear",
-        "clickup" => "clickup",
-        // ticket_views::listed answered a project with no tracker or no view to read.
-        other => {
-            let message =
-                format!("{key}'s tracker {other} is not one of jira, github, clickup, linear");
-            return Err(crate::cli::output::fail(json, "invalid_config", &message));
-        }
-    };
+    // ticket_views::listed answered a project with no tracker or no view to read.
+    let (tracker, followed) = ticket_views::read_views(&file, key);
+    let tracker = tracker.unwrap_or_default();
+    let tracker = tracker.as_str();
+    if ticket_views::provider_id(tracker).is_none() {
+        let message =
+            format!("{key}'s tracker {tracker} is not one of jira, github, clickup, linear");
+        return Err(crate::cli::output::fail(json, "invalid_config", &message));
+    }
     let source = source_of(tracker);
     let mut data = json!({
         "project": key,
@@ -837,19 +826,13 @@ fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
         let my_id = provider_me(src, tracker)
             .and_then(Result::ok)
             .map(|me| me["id"].clone());
-        let live = live_sessions(call).ok_or_else(|| {
-            let message = "a session record does not read";
-            crate::cli::output::fail(json, "invalid_config", message)
-        })?;
+        let live = live(call)?;
         for view in &followed {
             let mut shown =
                 json!({"name": view["name"], "describe": describe(view).unwrap_or_default()});
             let read = match provider_read(src, view).ok_or_else(|| unanswered(json))? {
                 Err(f) => {
-                    shown["error"] = json!(f.message);
-                    if let Some(c) = f.details.as_ref().and_then(|d| d.get("connect")) {
-                        shown["connect"] = c.clone();
-                    }
+                    failed(&mut shown, &f, None);
                     lines.push(format!(
                         "{}: {} - {}",
                         s(&view["name"]),

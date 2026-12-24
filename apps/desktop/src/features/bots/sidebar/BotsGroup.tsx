@@ -21,7 +21,7 @@ import { SidebarGroup } from '@/features/sidebar/SidebarGroup';
 import { LiveActions } from '@/lib/place/LiveActions';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
-import { type BotState, botActivity, neediestFirst } from '../botActivity';
+import { type BotState, neediestFirst, withActivity } from '../botActivity';
 import { botLabel } from '../botName';
 import { useBotsContext } from '../useBots';
 import { BotRow } from './BotRow';
@@ -41,11 +41,7 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
   const [search, setSearch] = useState<string>();
   const [only, setOnly] = useState<readonly BotState[]>([]);
   if (!bots) return null;
-  const now = Date.now();
-  const all = (bots.bots ?? []).map((bot) => ({
-    bot,
-    activity: botActivity(bot, bots.sessions, now),
-  }));
+  const all = withActivity(bots.bots ?? [], bots.sessions);
   const shown = view.kind === 'session' ? view.id : undefined;
   const open = bots.ofSession(shown);
   const words = (search ?? '').trim().toLowerCase();

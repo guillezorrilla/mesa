@@ -4,7 +4,7 @@
 import { modelLabel } from './names.js';
 
 /** The newest model of one family: `id` starts a session on it, `resolved` is what it is now. */
-export type AgentModel = {
+type AgentModel = {
   id: string;
   name: string;
   resolved?: string;

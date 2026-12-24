@@ -3,14 +3,14 @@ import { reportedState } from '@mesa/core/browser';
 import { useMemo, useRef, useState } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
-import { rowId } from '@/features/tickets/list/GroupedTickets';
-import { inStatus } from '@/features/tickets/list/inStatus';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { useReadAt } from '@/lib/time/useReadAt';
 import { useElementWidth } from '@/lib/window/useElementSize';
+import { TaskBoard } from './board/TaskBoard';
+import { inStatus } from './list/inStatus';
 import { MoreTickets } from './list/MoreTickets';
-import { TaskBoard } from './list/TaskBoard';
+import { rowId } from './list/rowId';
 import { TaskList } from './list/TaskList';
 import { neverConnected, TrackerNotices } from './list/TrackerNotices';
 import { useAllTickets } from './list/useAllTickets';
@@ -22,8 +22,8 @@ import { SavedViews } from './views/SavedViews';
 
 /**
  * Tasks (CONTEXT.md): the open tickets of every tracker, narrowed to a tracker, a scope in it and
- * what that holds, or a saved view, and grouped, in a list or on a board. A ticket opens in a sheet over it, where a
- * session starts from it.
+ * what that holds, or a saved view, and grouped, in a list or on a board. A ticket opens in a sheet
+ * over it, where a session starts from it.
  */
 export function TasksScreen(props: {
   projects: readonly ProjectRow[];

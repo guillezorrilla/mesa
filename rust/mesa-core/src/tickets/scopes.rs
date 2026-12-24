@@ -9,15 +9,11 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
 use crate::shared::formats::schema::js_trim;
-use crate::sources::fetch::Sources;
+use crate::sources::fetch::{Got, Sources};
 use crate::tickets::scope_id::ScopeId;
-use crate::tickets::service::{UNREAD, lines_or};
-use crate::tickets::together::{Reads, chosen, failed, places};
+use crate::tickets::service::{finished, lines_or};
+use crate::tickets::together::{Reads, chosen, failed, has_places, places};
 use crate::tickets::{clickup, github, jira, linear, views};
-
-/// As many as GitHub's and Linear's reads list at most.
-const REPOS: usize = 1000;
-const TEAMS: usize = 100;
 
 /// Whether `scope`'s name or key holds `words`, in lower case.
 fn holds(scope: &Value, words: &str) -> bool {
@@ -35,10 +31,15 @@ struct Ask {
     within: Option<ScopeId>,
 }
 
+/// The entry of a tracker nothing is read from yet.
+fn blank(tracker: &str) -> Value {
+    json!({"tracker": tracker, "scopes": [], "more": false})
+}
+
 /// One tracker's entry: its scopes, and why some are missing.
 fn read(src: &Sources, ask: &Ask) -> Value {
     let (tracker, search) = (ask.tracker, ask.search.as_str());
-    let mut entry = json!({"tracker": tracker, "scopes": [], "more": false});
+    let mut entry = blank(tracker);
     let mut sites = match places(src, tracker) {
         Ok(sites) => sites,
         Err(failure) => {
@@ -47,7 +48,7 @@ fn read(src: &Sources, ask: &Ask) -> Value {
         }
     };
     if let Some(scope) = &ask.within
-        && ["jira", "clickup"].contains(&tracker)
+        && has_places(tracker)
     {
         sites.retain(|site| site["id"] == scope.place.as_str());
         if sites.is_empty() {
@@ -59,10 +60,8 @@ fn read(src: &Sources, ask: &Ask) -> Value {
     let mut scopes = Vec::new();
     let mut more = false;
     let several = sites.len() > 1;
-    type Found = Option<Result<(Vec<Value>, bool), Failure>>;
-    let mut add = |site: &Value, found: Found| match found
-        .unwrap_or_else(|| Err(Failure::internal(UNREAD)))
-    {
+    type Found = Got<(Vec<Value>, bool)>;
+    let mut add = |site: &Value, found: Found| match finished(found) {
         Ok((found, cut)) => {
             scopes.extend(found);
             more |= cut;
@@ -85,21 +84,8 @@ fn read(src: &Sources, ask: &Ask) -> Value {
         ("clickup", None) => sites
             .iter()
             .for_each(|site| add(site, clickup::scopes(src, site).map(|r| r.map(whole)))),
-        ("github", None) => add(
-            &sites[0],
-            github::github_repos(src).map(|r| {
-                r.map(|all| {
-                    let scopes = all.iter().map(|repo| github::scope(&repo["fullName"]));
-                    (scopes.collect(), all.len() >= REPOS)
-                })
-            }),
-        ),
-        _ => add(
-            &sites[0],
-            linear::teams(src).map(|r| {
-                r.map(|all| (all.iter().map(linear::scope).collect(), all.len() >= TEAMS))
-            }),
-        ),
+        ("github", None) => add(&sites[0], github::scopes(src)),
+        _ => add(&sites[0], linear::scopes(src)),
     }
     // Jira searched its own projects and boards, so that one past its first pages is found.
     let sprints = ask.within.as_ref().is_some_and(|s| s.kind == "board");
@@ -151,9 +137,11 @@ fn list(call: &Call) -> Result<ExitCode, ExitCode> {
     let mut data = Vec::new();
     for (tracker, entry) in reads.finish() {
         let name = views::provider_name(tracker);
-        let entry = entry.unwrap_or_else(
-            |error| json!({"tracker": tracker, "scopes": [], "more": false, "error": error}),
-        );
+        let entry = entry.unwrap_or_else(|error| {
+            let mut entry = blank(tracker);
+            entry["error"] = json!(error);
+            entry
+        });
         for scope in entry["scopes"].as_array().into_iter().flatten() {
             let text = |key: &str| scope[key].as_str().unwrap_or_default();
             lines.push(format!("{}  {}", text("id"), text("name")));

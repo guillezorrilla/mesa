@@ -1,4 +1,5 @@
 import type { ProviderId } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Label } from '@/components/ui/label';
@@ -8,13 +9,10 @@ import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { TrackerIcon } from './TrackerIcon';
 import { TRACKER_IDS, TRACKERS } from './trackers';
 
-/** `n` of `unit`, such as "1 view" or "3 repos". */
-const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-
 /**
- * Choosing or changing where a project tracks work, from Tasks' ticket settings: the trackers, the current one marked
- * Now, and what happens: the old views stay saved and unlisted, switching back restores them, and
- * sessions already started keep running.
+ * Choosing or changing where a project tracks work, from Tasks' ticket settings: the trackers, the
+ * current one marked Now, and what happens: the old views stay saved and unlisted, switching back
+ * restores them, and sessions already started keep running.
  */
 export function SwitchTrackerDialog(props: {
   project: string;
@@ -95,11 +93,11 @@ export function SwitchTrackerDialog(props: {
         >
           <p>
             <b className="font-medium">
-              Your {count(n, `${from.name} ${from.unit}`)} {n === 1 ? 'stays' : 'stay'} saved.
+              Your {counted(n, `${from.name} ${from.unit}`)} {n === 1 ? 'stays' : 'stay'} saved.
             </b>{' '}
             {props.project} stops following them and follows {next.short} instead
             {m
-              ? `, starting with the ${count(m, `${next.short} ${next.unit}`)} you followed before.`
+              ? `, starting with the ${counted(m, `${next.short} ${next.unit}`)} you followed before.`
               : '; pick what it follows under Saved views in Tasks.'}
           </p>
           <p>

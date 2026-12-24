@@ -83,6 +83,9 @@ export const click = (element: HTMLElement | undefined) =>
 /** The items of the menu that is open. */
 export const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 
+/** Lets a closing menu or dialog give focus back, which it does a tick later. */
+export const focusBack = () => act(() => new Promise<void>((done) => setTimeout(done)));
+
 /** Opens `place` (vault, map, daily, logs, doctor, shortcuts) from the sidebar's More menu. */
 export async function openMore(place: string) {
   await click(
@@ -92,8 +95,8 @@ export async function openMore(place: string) {
   const item = document.querySelector<HTMLElement>(`[role="menuitem"][data-testid="nav-${place}"]`);
   if (!item) throw new Error(`no ${place} in the More menu`);
   await click(item);
-  // The closing menu gives focus back a tick later; a person's next click comes after that.
-  await act(() => new Promise<void>((done) => setTimeout(done)));
+  // A person's next click comes after that.
+  await focusBack();
 }
 
 /** Opens the Grid from Search. */

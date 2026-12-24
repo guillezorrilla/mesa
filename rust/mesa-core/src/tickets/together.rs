@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::sources::fetch::{Sources, not_connected};
-use crate::tickets::service::{UNREAD, source_of};
+use crate::sources::fetch::Sources;
+use crate::tickets::service::{UNREAD, finished, source_of};
 use crate::tickets::views;
 
 /// How long one tracker may take before the answer goes on without it.
@@ -110,12 +110,13 @@ pub(super) fn failed(entry: &mut Value, failure: &Failure, site: Option<&Value>)
 
 /// The places `tracker`'s connection reaches, or why it reaches none.
 pub(super) fn places(src: &Sources, tracker: &str) -> Result<Vec<Value>, Failure> {
-    let source = source_of(tracker);
-    let unread = || Failure::internal(UNREAD);
-    match src.sites(source).ok_or_else(unread)?? {
-        Some(sites) if !sites.is_empty() => Ok(sites),
-        _ => Err(not_connected(source)),
-    }
+    finished(src.reached(source_of(tracker)))
+}
+
+/// Whether `tracker` keeps its scopes in places of its own, an Atlassian site or a ClickUp
+/// Workspace; a scope of the others is told by its id alone.
+pub(super) fn has_places(tracker: &str) -> bool {
+    ["jira", "clickup"].contains(&tracker)
 }
 
 #[cfg(test)]

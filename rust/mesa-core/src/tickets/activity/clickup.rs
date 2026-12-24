@@ -22,7 +22,7 @@ pub(super) fn page(src: &Sources, key: &str, at: Option<&str>, after: Option<&st
         return Some(Ok(Page::default()));
     }
     let workspace = got!(tasks::workspace_of(src, key, at));
-    let path = tasks::part_path(key, "time_in_status", &[tasks::custom(&workspace)]);
+    let path = tasks::part_path(key, "time_in_status", &workspace, "");
     let what = format!("ClickUp task {key}'s time in status");
     let body = match clickup(src, &path, &what, None, Value::is_object)? {
         Ok(body) => body,

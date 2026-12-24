@@ -1,8 +1,8 @@
-import { FieldRow } from '../panel/FieldRow';
+import { FieldRow, NONE } from '../panel/FieldRow';
 import type { TicketFieldsProps } from '../panel/ticketFields';
 
 /** Jira's fields after Status and Assignee: priority, labels, sprint, and the fields the profile picked. */
-export function JiraTicketFields({ ticket, detail, sprints }: TicketFieldsProps<'jira'>) {
+export function JiraTicketFields({ ticket, detail }: TicketFieldsProps<'jira'>) {
   const priority = detail?.priority ?? ticket.priority;
   return (
     <>
@@ -16,10 +16,10 @@ export function JiraTicketFields({ ticket, detail, sprints }: TicketFieldsProps<
           ))}
         </FieldRow>
       )}
-      {sprints.length > 0 && <FieldRow name="Sprint">{sprints.join(', ')}</FieldRow>}
+      {ticket.sprint && <FieldRow name="Sprint">{ticket.sprint.name}</FieldRow>}
       {detail?.fields?.map((field) => (
         <FieldRow key={field.id} name={field.name} className="break-words">
-          {field.value ?? <span className="text-muted-foreground">None</span>}
+          {field.value ?? NONE}
         </FieldRow>
       ))}
     </>

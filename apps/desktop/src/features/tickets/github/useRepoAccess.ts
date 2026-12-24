@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useCommand } from '@/lib/calls/useCommand';
 
 /** Where giving Mesa access to more repos stands. */
-export type AccessStatus =
+type AccessStatus =
   | { step: 'idle' }
   | { step: 'waiting' }
   | { step: 'added'; repos: string[] }

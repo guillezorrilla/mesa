@@ -52,7 +52,7 @@ const withoutBackend = (decisions: unknown) => {
 };
 
 /** Automatic decisions where the model is not proven yet: on unless the person turns them off. */
-export const DECISIONS_EXPERIMENTAL_DEFAULT = true;
+const DECISIONS_EXPERIMENTAL_DEFAULT = true;
 
 // Strict objects, so a typo in `mesa config set` is an error, not a silent no-op; one in the file
 // is dropped on load and named by `mesa doctor` (readConfig).
@@ -410,7 +410,7 @@ const ConfigShape = z.strictObject({
 });
 
 /** The keys only the Managed config has (CONTEXT.md); of a secret, only that it is there. */
-export type ManagedOnly = {
+type ManagedOnly = {
   org?: { id?: string; name?: string; person?: string };
   agents?: { allowed?: Agent[] };
   sources?: { allowed?: string[] };

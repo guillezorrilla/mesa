@@ -3,9 +3,8 @@ import { useRef, useState } from 'react';
 import { useRun } from '@/lib/calls/useCommand';
 
 /**
- * Saving `project`'s ticket settings, from the gear: its defaults, its own
- * ticket prompt, and the one all projects share. `onChanged` runs after each save that lands, and
- * `saving` holds while any is pending.
+ * Saving `project`'s ticket settings: its defaults, its own ticket prompt, and the one all projects
+ * share. `onChanged` runs after each save that lands, and `saving` holds while any is pending.
  */
 export function useTicketSettings(project: string, onChanged: () => void) {
   const run = useRun();

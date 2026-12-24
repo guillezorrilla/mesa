@@ -1,16 +1,17 @@
+import type { ListedTicket } from '@mesa/core';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { assigneesOf } from '../list/Assignees';
-import type { PanelTicket, TicketSession } from './ticketFields';
+import type { TicketSession } from './ticketFields';
 
 /**
  * A listed ticket's panel read: the ticket whole once it arrives (`full`), and until then what the
- * list says of whose it is and its sessions; and Assign to me, a move
- * to another status, a comment and the Jira fields it shows, after which it reads again (`onChanged` for the
- * list, given the status it moved to).
+ * list says of whose it is and its sessions; and Assign to me, a move to another status, a comment
+ * and the Jira fields it shows, after which it reads again (`onChanged` for the list, given the
+ * status it moved to).
  */
-export function useTicketDetail(ticket: PanelTicket, onChanged: (to?: TicketStatus) => void) {
+export function useTicketDetail(ticket: ListedTicket, onChanged: (to?: TicketStatus) => void) {
   const detail = useCommand('tickets.show', { id: ticket.id, site: ticket.site });
   const run = useRun();
   const { acting, act } = useAct();
@@ -22,7 +23,7 @@ export function useTicketDetail(ticket: PanelTicket, onChanged: (to?: TicketStat
   // The panel's read does not say a session's state; the list may.
   const sessions: TicketSession[] = (full?.sessions ?? ticket.sessions).map((session) => ({
     ...session,
-    state: ticket.sessions.find((each) => each.id === session.id)?.state,
+    state: ticket.sessions.find((each) => each.id === session.id)?.state ?? null,
   }));
   return {
     full,

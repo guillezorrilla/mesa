@@ -1,39 +1,26 @@
+import type { ListedTicket } from '@mesa/core';
 import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { cn } from '@/lib/utils';
-
-/** Tickets under one heading; `folded` at first. */
-export type TicketGroup<T> = { id: string; name: string; folded?: boolean; rows: T[] };
-
-type Ticketed = { id: string; site?: string };
-
-/** What tells `ticket` from every other row: two sites can each have a TIDE-1. */
-export const rowId = ({ id, site }: Ticketed) => (site ? `${id}@${site}` : id);
-
-/** The row in the list whose rowId is `id`. */
-export const ticketRow = (id: string | undefined) =>
-  [...document.querySelectorAll<HTMLElement>('[data-ticket]')].find(
-    (row) => row.dataset.ticket === id,
-  );
+import type { TicketRows } from './groupTickets';
+import { rowId, ticketRow } from './rowId';
 
 /**
  * Tickets in groups that fold, each row one line that `children` draws and a click picks. ↑ and ↓
- * go from row to row, and `onMove` hears where to.
+ * go from row to row, and once one is picked they pick the row they reach.
  */
-export function GroupedTickets<T extends Ticketed>(props: {
-  groups: readonly TicketGroup<T>[];
+export function GroupedTickets(props: {
+  groups: readonly TicketRows[];
   /** The rowId of the one picked. */
   selected: string | undefined;
-  onSelect: (ticket: T) => void;
-  onMove?: ((ticket: T) => void) | undefined;
-  headClassName?: string;
+  onSelect: (ticket: ListedTicket) => void;
   rowClassName: string;
-  children: (ticket: T) => ReactNode;
+  children: (ticket: ListedTicket) => ReactNode;
 }) {
   const { groups } = props;
   // The groups the person opened or closed; the rest are as they start.
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const isOpen = (group: TicketGroup<T>) => picked.get(group.id) ?? !group.folded;
+  const isOpen = (group: TicketRows) => picked.get(group.id) ?? !group.folded;
   const move = (step: number) => {
     const order = groups.flatMap((group) => (isOpen(group) ? group.rows : []));
     const from = (document.activeElement as HTMLElement | null)?.dataset.ticket ?? props.selected;
@@ -41,7 +28,7 @@ export function GroupedTickets<T extends Ticketed>(props: {
     const next = order[Math.min(order.length - 1, Math.max(0, at + step))];
     if (!next) return;
     ticketRow(rowId(next))?.focus();
-    props.onMove?.(next);
+    if (props.selected !== undefined) props.onSelect(next);
   };
   return (
     <div
@@ -62,10 +49,7 @@ export function GroupedTickets<T extends Ticketed>(props: {
             <button
               type="button"
               aria-expanded={open}
-              className={cn(
-                'flex w-full items-center gap-2 px-4 pt-2.5 pb-1.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2',
-                props.headClassName,
-              )}
+              className="flex h-10 w-full items-center gap-2 px-5 pt-3 pb-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
               onClick={() => setPicked(new Map(picked).set(group.id, !open))}
             >
               <ChevronDown

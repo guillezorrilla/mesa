@@ -13,13 +13,13 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ManageViewsDialog } from '@/features/tickets/ManageViewsDialog';
 import { TrackerIcon } from '@/features/tickets/tracker/TrackerIcon';
 import { TRACKER_IDS, TRACKERS } from '@/features/tickets/tracker/trackers';
 import type { CommandState } from '@/lib/calls/useCommand';
 import type { ListedView } from '@/lib/client/sources/tickets';
 import { cn } from '@/lib/utils';
 import type { TasksFilter } from '../scope/useTasksFilter';
+import { ManageViewsDialog } from './ManageViewsDialog';
 import { ViewActions } from './ViewActions';
 
 /**

@@ -42,7 +42,7 @@ export function FollowClickupDialog(props: FollowDialogProps) {
       tracker="clickup"
       view={view}
       name={name}
-      words={{ nouns: 'tasks', query: 'the request Mesa sends', extra: ', subtasks included' }}
+      words={{ query: 'the request Mesa sends', extra: ', subtasks included' }}
       waiting={locations.data ? 'Pick what to follow.' : 'Reading ClickUp...'}
       labels={{ mine: 'Only tasks assigned to me', hideDone: 'Hide closed tasks' }}
       {...toggles}

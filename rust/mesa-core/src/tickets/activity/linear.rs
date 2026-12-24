@@ -7,7 +7,7 @@ use crate::shared::formats::js_json::number_text;
 use crate::sources::calls::linear;
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
-use crate::tickets::linear::cycle_name;
+use crate::tickets::linear::{cycle_name, next_cursor};
 use crate::tickets::remarks::ms;
 
 const HISTORY: &str = "query TicketHistory($id: String!, $first: Int, $after: String) { issue(id: $id) { history(first: $first, after: $after) { nodes { id createdAt actor { name } botActor { name } fromState { name } toState { name } fromAssignee { name } toAssignee { name } fromPriority toPriority fromTitle toTitle updatedDescription addedLabels { name } removedLabels { name } fromCycle { number name } toCycle { number name } fromProject { name } toProject { name } fromEstimate toEstimate fromDueDate toDueDate fromParent { identifier } toParent { identifier } fromTeam { name } toTeam { name } archived trashed relationChanges { identifier type } attachment { title url } } pageInfo { hasNextPage endCursor } } } }";
@@ -21,12 +21,8 @@ pub(super) fn page(src: &Sources, key: &str, after: Option<&str>) -> Got<Page> {
         history["nodes"].is_array() && history["pageInfo"]["hasNextPage"].is_boolean()
     }));
     let history = &data["issue"]["history"];
-    let info = &history["pageInfo"];
-    let next = info["endCursor"]
-        .as_str()
-        .filter(|c| !c.is_empty() && info["hasNextPage"] == true);
     let mut page = Page {
-        next: next.map(str::to_owned),
+        next: next_cursor(&history["pageInfo"]).map(str::to_owned),
         ..Page::default()
     };
     for entry in history["nodes"].as_array()? {

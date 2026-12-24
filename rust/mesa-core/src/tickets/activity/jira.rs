@@ -3,7 +3,6 @@
 use serde_json::Value;
 
 use super::{Change, PAGE, Page, assignee, field, labels, number, plain, said, status};
-use crate::shared::net::http::encode_uri_component as enc;
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::{self, got};
 use crate::tickets::remarks::ms;
@@ -14,11 +13,7 @@ const LEFT_OUT: [&str; 2] = ["Rank", "WorklogId"];
 /// `next` is how many entries are older than the page.
 pub(super) fn page(src: &Sources, key: &str, at: Option<&str>, after: Option<&str>) -> Got<Page> {
     let site = got!(jira::site_of(src, at));
-    let base = format!(
-        "{}/issue/{}",
-        jira::jira_api(site["id"].as_str()?),
-        enc(key)
-    );
+    let base = jira::issue_api(site["id"].as_str()?, key);
     let what = format!("Jira issue {key}'s history");
     let read = |start: u64, count: u64| {
         let url = format!("{base}/changelog?startAt={start}&maxResults={count}");
