@@ -2,13 +2,9 @@ import type { ShownFile } from '@mesa/core';
 import { formatBytes } from '@mesa/core/browser';
 import { ClipboardCopy, Copy, ExternalLink, FolderSearch } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
-import { said } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
-import { useAct } from '@/lib/calls/useAct';
-import { useRun } from '@/lib/calls/useCommand';
-import { usePlace } from '@/lib/place/usePlace';
 import { ImageCanvas } from './ImageCanvas';
+import { useViewerActions } from './useViewerActions';
 
 /**
  * An open file that is not text: an image drawn on its canvas, or a card that says what it is, with
@@ -19,25 +15,9 @@ export function FileViewer(props: {
   /** Reads an image over the size limit. */
   onLoadAnyway: () => void;
 }) {
-  const { path, kind, type, size, bytes, checkout } = props.file;
-  const where = { project: checkout.project, checkout: checkout.path, path };
-  const run = useRun();
-  const { acting, act } = useAct();
-  const { clipboard } = usePlatform();
-  // Finder, the clipboard's picture and the Mac's apps do not reach a machine's files.
-  const { machine } = usePlace();
-  const away = acting || machine !== undefined;
+  const { path, kind, type, size, bytes } = props.file;
+  const { acting, away, copyPath, copyImage, reveal, launch } = useViewerActions(props.file);
   const name = path.slice(path.lastIndexOf('/') + 1);
-  const copyPath = () =>
-    act(async () => {
-      await clipboard.write(`${checkout.path}/${path}`);
-      return said('Copied the path');
-    });
-  const reveal = () =>
-    act(async () => {
-      await run('files.reveal', where);
-      return undefined;
-    });
   const actions = (
     <>
       <IconButton label="Copy path" icon={Copy} disabled={acting} onClick={() => void copyPath()} />
@@ -56,12 +36,7 @@ export function FileViewer(props: {
           label="Copy image"
           icon={ClipboardCopy}
           disabled={away}
-          onClick={() =>
-            void act(async () => {
-              const copied = await run('files.copy', { ...where, image: true });
-              return copied && said(`Copied ${name}`);
-            })
-          }
+          onClick={() => void copyImage()}
         />
         {actions}
       </ImageCanvas>
@@ -83,17 +58,7 @@ export function FileViewer(props: {
             Show this large image
           </Button>
         )}
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={away}
-          onClick={() =>
-            void act(async () => {
-              await run('files.launch', where);
-              return undefined;
-            })
-          }
-        >
+        <Button size="sm" variant="outline" disabled={away} onClick={() => void launch()}>
           <ExternalLink aria-hidden /> Open in default app
         </Button>
         {actions}
