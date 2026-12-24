@@ -11,7 +11,8 @@ async function render() {
   const config = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
   const terminal: Record<string, unknown> = config.terminal;
   const { bridge, calls } = fakeBridge({
-    config: () => envelope(config),
+    // A new object each time, as the CLI's JSON is.
+    config: () => envelope(structuredClone(config)),
     'config set': (args) => {
       const [path, value] = args.slice(-2) as [string, string];
       terminal[path.replace('terminal.', '')] = JSON.parse(value);
