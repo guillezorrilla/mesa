@@ -24,6 +24,10 @@ const check = (name: string, status: Check['status'], extra: Partial<Check> = {}
 const project = (name: string): ProjectRow =>
   ({ name, label: name, path: `/src/${name}`, exists: true }) as ProjectRow;
 
+/** The open part's Continue: a folded part keeps its own, hidden. */
+const goOn = (byTestId: (id: string) => HTMLElement[]) =>
+  byTestId('onboarding-continue').find((each) => !each.closest('[hidden]'));
+
 /**
  * No profile until `mesa init`; then onboarding at `step`, tmux missing until installed, hooks
  * missing until installed, and two folders found by discovery.
@@ -162,7 +166,7 @@ test('Vault: Obsidian vaults first, a new one suggested; one Continue creates th
   await click(
     byTestId('vault-choice')[1]?.querySelector<HTMLElement>('[role="radio"]') ?? undefined,
   );
-  await click(byTestId('onboarding-continue')[0]);
+  await click(goOn(byTestId));
   expect(calls).toContainEqual(['--json', 'init', '--vault=/h/Documents/Mesa']);
   expect(stepTitle(byTestId)).toBe('2What sessions need');
 });
@@ -190,24 +194,24 @@ test('Projects: Continue needs a ticked folder with no project yet; with one, no
   const first = await setup({ profile: true, step: 1 });
   await click(first.byTestId('discovery-tick')[0]);
   await click(first.byTestId('discovery-tick')[1]);
-  expect(disabled(first.byTestId('onboarding-continue')[0])).toBe(true);
+  expect(disabled(goOn(first.byTestId))).toBe(true);
   document.body.innerHTML = '';
   const again = await setup({ profile: true, step: 1, projects: [project('harbor')] });
   expect(again.byTestId('discovery-tick').map((tick) => tick.getAttribute('data-state'))).toEqual([
     'unchecked',
     'unchecked',
   ]);
-  expect(disabled(again.byTestId('onboarding-continue')[0])).toBe(false);
+  expect(disabled(goOn(again.byTestId))).toBe(false);
 });
 
 test('Requirements: Continue waits for tmux and the hooks; Install fixes tmux, Install hooks the hooks', async () => {
   const { byTestId, calls } = await setup({ profile: true, step: 0 });
   expect(stepTitle(byTestId)).toBe('2What sessions need');
-  expect(disabled(byTestId('onboarding-continue')[0])).toBe(true);
+  expect(disabled(goOn(byTestId))).toBe(true);
   expect(byTestId('onboarding-skip-hooks')).toEqual([]);
   await click(byTestId('install-button')[0]);
   expect(calls).toContainEqual(['--json', 'doctor', 'install', 'tmux']);
-  expect(disabled(byTestId('onboarding-continue')[0])).toBe(true);
+  expect(disabled(goOn(byTestId))).toBe(true);
   expect(byTestId('onboarding-skip-hooks')).toHaveLength(1);
   expect(byTestId('onboarding')[0]?.textContent).toContain(
     "Adds status hooks to your agents' settings",
@@ -215,7 +219,7 @@ test('Requirements: Continue waits for tmux and the hooks; Install fixes tmux, I
   await click(byTestId('onboarding-install-hooks')[0]);
   expect(calls).toContainEqual(['--json', 'hooks', 'install']);
   expect(byTestId('onboarding')[0]?.textContent).toContain('Session hooks, done');
-  await click(byTestId('onboarding-continue')[0]);
+  await click(goOn(byTestId));
   expect(sets(calls)).toEqual([['onboarding.step', '1']]);
   expect(stepTitle(byTestId)).toBe('3Your projects and conversations');
 });
@@ -243,7 +247,7 @@ test('Projects: folders by conversations, ticked, come in with their conversatio
     ),
   );
   await click(document.getElementById('onboarding-past') ?? undefined);
-  const add = byTestId('onboarding-continue')[0];
+  const add = goOn(byTestId);
   expect(add?.textContent).toBe('Add 2 projects and 9 conversations');
   await click(add);
   const paths = (verb: string) =>
@@ -252,7 +256,13 @@ test('Projects: folders by conversations, ticked, come in with their conversatio
   expect(paths('adopt')).toEqual(['/src/cove']);
   // It stays on what it did until Continue.
   expect(byTestId('discovery-summary')[0]?.textContent).toContain('2 conversations added');
-  await click(byTestId('onboarding-continue')[0]);
+  // Looking at another part does not lose it.
+  const header = (at: number) => byTestId('step-section')[at]?.querySelector('button') ?? undefined;
+  await click(header(1));
+  expect(byTestId('discovery-summary')[0]?.closest('[hidden]')).toBeTruthy();
+  await click(header(2));
+  expect(byTestId('discovery-summary')[0]?.closest('[hidden]')).toBeNull();
+  await click(goOn(byTestId));
   expect(sets(calls)).toEqual([
     ['onboarding.discovery', '"started"'],
     ['onboarding.discovery', '"complete"'],
@@ -268,7 +278,7 @@ test('Projects: without past conversations, only the folders are registered; a d
   await click(all());
   expect(byTestId('onboarding')[0]?.textContent).toContain('0 of 2 selected');
   await click(all());
-  await click(byTestId('onboarding-continue')[0]);
+  await click(goOn(byTestId));
   expect(calls.filter((args) => args.includes('adopt'))).toEqual([]);
   expect(calls.filter((args) => args[1] === 'register')).toHaveLength(2);
   expect(stepTitle(byTestId)).toBe('4First session');

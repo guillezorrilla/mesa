@@ -39,6 +39,8 @@ struct Step {
     line: String,
     /// What a person runs in a terminal on the machine.
     commands: Vec<String>,
+    /// Whether the machine is not ready without it.
+    needed: bool,
 }
 
 impl Step {
@@ -50,6 +52,7 @@ impl Step {
             "line": self.line,
             "commands": self.commands,
             "canSkip": self.can_skip,
+            "needed": self.needed,
         })
     }
 }
@@ -122,7 +125,7 @@ fn mesa(there: Option<&str>, here: &str) -> (bool, String, Vec<String>) {
         ),
         None => (
             false,
-            "The first line puts Mesa in ~/.local/bin. The second lets SSH find it, on a machine that is yours alone.".to_owned(),
+            "This puts Mesa in ~/.local/bin and lets SSH find it, on a machine that is yours alone.".to_owned(),
             vec![
                 format!("curl -fsSL https://github.com/guillezorrilla/mesa/releases/download/v{here}/install.sh | sh"),
                 "sudo ln -s ~/.local/bin/mesa /usr/local/bin/mesa".to_owned(),
@@ -240,7 +243,17 @@ fn steps(machine: &Machine, seen: Option<&Seen>, here: &str) -> Vec<Step> {
             state,
             line,
             commands: if state == "done" { vec![] } else { commands },
+            // The phone is a person's choice.
+            needed: !["done", "skipped"].contains(&state) && id != "phone",
         });
+    }
+    // One signed-in agent is enough.
+    let agents = ["claude", "antigravity", "codex"];
+    let is_agent = |step: &Step| agents.contains(&step.id);
+    if all.iter().any(|s| is_agent(s) && s.state == "done") {
+        for step in all.iter_mut().filter(|step| is_agent(step)) {
+            step.needed = false;
+        }
     }
     all
 }
@@ -274,10 +287,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         Err(failure) => return Err(failure),
     };
     let all = steps(&machine, seen.as_ref(), here);
-    let left = all
-        .iter()
-        .filter(|step| !["done", "skipped"].contains(&step.state))
-        .count();
+    let left = all.iter().filter(|step| step.needed).count();
     let terminal = format!("ssh -t {}", machine.alias);
     let data = json!({
         "name": machine.name,
@@ -294,7 +304,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             text.extend(ours(step.id, &machine.name).map(|c| format!("        On this Mac: {c}")));
         }
     }
-    if left > 0 {
+    if all.iter().any(|step| !step.commands.is_empty()) {
         text.push(format!("\nRun a machine's commands in {terminal}"));
     }
     Ok(say_data(call.json, &data, &text.join("\n")))

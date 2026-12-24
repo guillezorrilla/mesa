@@ -1,3 +1,4 @@
+import type { SetupStep } from '@mesa/core';
 import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
@@ -6,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { usePlace } from '@/lib/place/usePlace';
 import { MachinePage } from '../dialog/MachinePage';
 import { RulesNote } from '../RulesNote';
-import { GROUPS, type GroupId, groupDone } from './groups';
+import { GROUPS, type GroupId } from './groups';
 import { SetupGroup } from './SetupGroup';
 import { type Look, useSetup } from './useSetup';
 
@@ -24,18 +25,33 @@ export function SetupPage(props: {
   const [picked, setPicked] = useState<GroupId | 'none'>();
   const groups = GROUPS.map((group) => {
     const steps = setup?.steps.filter((step) => group.steps.includes(step.id)) ?? [];
-    return { ...group, steps, done: !!setup && groupDone(group.id, steps) };
+    return { ...group, steps, done: !!setup && !steps.some((step) => step.needed) };
   }).filter((group) => !setup || group.steps.length > 0);
   // With every part done the last stays open, for the phone.
   const shown = picked ?? (groups.find((group) => !group.done) ?? groups.at(-1))?.id;
   const finished = groups.filter((group) => group.done).length;
   const ready = !!setup && finished === groups.length;
-  const usable = groups.every((group) => group.done || !['ready', 'notes'].includes(group.id));
-  const onLook: Look = async (change) => {
-    if (!change) changed(name);
-    await look(change);
-    setPicked(undefined);
-  };
+  // Sessions run there without the services and the copy.
+  const usable = !setup?.steps.some(
+    (step) => step.needed && ['mesa', 'tools', 'stay', 'vault'].includes(step.id),
+  );
+  /** Reads the machine for `group`, then goes on to the next part when that settled a step of it. */
+  const lookFor =
+    (group: GroupId): Look =>
+    async (change) => {
+      const open = (all: readonly SetupStep[] = []) =>
+        all.filter(
+          ({ id, state }) =>
+            GROUPS.find((each) => each.id === group)?.steps.includes(id) &&
+            (state === 'todo' || state === 'waits'),
+        ).length;
+      if (!change) changed(name);
+      const before = open(setup?.steps);
+      const read = await look(change);
+      // Another part the person opened since stays open.
+      if (read && open(read.steps) < before) setPicked((now) => (now === group ? undefined : now));
+      return read;
+    };
   const line = !setup
     ? 'Four short parts. Mesa does what it can by itself.'
     : ready
@@ -85,8 +101,12 @@ export function SetupPage(props: {
               line={group.line}
               done={group.done}
               open={open}
-              keep
-              onToggle={setup && (() => setPicked(open ? 'none' : group.id))}
+              // One whose steps all wait for an earlier part has nothing to do yet.
+              onToggle={
+                group.steps.some((step) => step.state !== 'waits')
+                  ? () => setPicked(open ? 'none' : group.id)
+                  : undefined
+              }
             >
               <SetupGroup
                 id={group.id}
@@ -94,7 +114,7 @@ export function SetupPage(props: {
                 steps={group.steps}
                 terminal={setup?.terminal ?? ''}
                 looking={looking}
-                onLook={onLook}
+                onLook={lookFor(group.id)}
               />
             </StepSection>
           );

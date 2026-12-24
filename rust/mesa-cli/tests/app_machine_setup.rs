@@ -144,6 +144,18 @@ fn each_step_is_read_off_the_machine() {
     ] {
         assert_eq!(state(&said, id), now, "{id}");
     }
+    // One signed-in agent is enough, and the phone is not waited for.
+    let steps = said["data"]["steps"].as_array().unwrap();
+    let needed: Vec<&Value> = steps
+        .iter()
+        .filter(|step| step["needed"] == true)
+        .map(|step| &step["id"])
+        .collect();
+    for id in ["claude", "antigravity", "codex", "phone", "vault"] {
+        assert!(!needed.contains(&&json!(id)), "{id}: {said}");
+    }
+    assert!(needed.contains(&&json!("project")), "{said}");
+    assert_eq!(said["data"]["left"], needed.len(), "{said}");
     let again = ["machines", "vault", "new", "tide", "--json"];
     assert_eq!(two.mac.said(&again, "", &[])["error"]["code"], "usage");
 }

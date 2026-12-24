@@ -28,7 +28,7 @@ export function ReadyGroup({ steps, terminal, looking, onLook }: GroupProps) {
         <Working>Checking the machine</Working>
       ) : (
         <Button size="sm" onClick={() => void onLook()}>
-          I ran it, check now
+          {commands.length > 0 ? 'I ran it, check now' : 'Check again'}
         </Button>
       )}
     </>

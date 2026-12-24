@@ -1,4 +1,4 @@
-import type { SetupStep, SetupStepId } from '@mesa/core';
+import type { SetupStepId } from '@mesa/core';
 
 export type GroupId = 'ready' | 'notes' | 'agents' | 'start';
 
@@ -12,7 +12,7 @@ export const GROUPS: readonly {
   {
     id: 'ready',
     title: 'Get the machine ready',
-    line: 'Paste one command in Terminal on this Mac. It may ask for your password on the machine.',
+    line: 'Paste what shows here in Terminal on this Mac, then check. It may ask for your password on the machine.',
     steps: ['mesa', 'tools', 'stay'],
   },
   {
@@ -34,10 +34,3 @@ export const GROUPS: readonly {
     steps: ['project', 'phone'],
   },
 ];
-
-const settled = (step: SetupStep) => step.state === 'done' || step.state === 'skipped';
-
-/** Whether a part needs nothing more: one agent is enough, the phone is optional, the rest counts. */
-export const groupDone = (id: GroupId, steps: readonly SetupStep[]) =>
-  steps.every((step) => settled(step) || step.id === 'phone') ||
-  (id === 'agents' && steps.some((step) => step.state === 'done'));

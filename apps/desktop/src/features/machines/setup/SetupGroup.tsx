@@ -25,7 +25,13 @@ export function SetupGroup({ id, ...group }: GroupProps & { id: GroupId }) {
   return (
     <ul className="space-y-4">
       {group.steps.map((step) => (
-        <AgentRow key={step.id} machine={group.machine} step={step} onDone={group.onLook} />
+        <AgentRow
+          key={step.id}
+          machine={group.machine}
+          terminal={group.terminal}
+          step={step}
+          onDone={group.onLook}
+        />
       ))}
     </ul>
   );

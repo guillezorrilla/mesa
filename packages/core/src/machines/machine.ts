@@ -43,6 +43,8 @@ export type SetupStep = {
   /** What a person runs in a terminal on the machine. */
   commands: string[];
   canSkip: boolean;
+  /** Whether the machine is not ready without it: not the phone, nor an agent beside a signed-in one. */
+  needed: boolean;
 };
 
 /** What a machine still needs (`mesa machines setup`). */
@@ -50,6 +52,7 @@ export type MachineSetup = {
   name: string;
   /** The command that opens a terminal on it. */
   terminal: string;
+  /** How many steps are still needed. */
   left: number;
   steps: SetupStep[];
 };

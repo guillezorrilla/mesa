@@ -35,9 +35,9 @@ export function ProjectsStep(props: {
   const { pickFolder } = usePlatform();
   const run = useRun();
   const { acting, act } = useAct();
-  const { progress, add } = useDiscoveryAdoption({
+  const { progress, add, again } = useDiscoveryAdoption({
     onClose: () => {},
-    onAdded: props.onRegistered,
+    onAdded: () => reread(),
   });
   const [picked, setPicked] = useState<string[]>([]);
   const [ticks, setTicks] = useState<Set<string>>();
@@ -68,11 +68,30 @@ export function ProjectsStep(props: {
     (sum, p) => sum + (ticked.has(p.path) ? p.conversations : 0),
     0,
   );
-  const next = () =>
+  const reread = () => {
+    // The scan takes a while, and only a part opened again needs it.
+    void found.refresh();
+    return props.onRegistered();
+  };
+  /** On to the next part; opened again, this one starts from a new list. */
+  const next = () => {
+    again();
+    setTicks(undefined);
+    setPicked([]);
+    props.onNext();
+  };
+  const addTicked = () =>
     void act(async () => {
+      const added = new Set<string>();
       const taken = past ? used.filter((p) => ticked.has(p.path)) : [];
       for (const { path } of chosen.filter((f) => !taken.some((p) => p.path === f.path)))
-        if (!(await run('projects.register', { path }))) return undefined;
+        if (!(await run('projects.register', { path }))) {
+          // Those before it are in: they leave the list, and count for Continue.
+          setPicked((current) => current.filter((each) => !added.has(each)));
+          setTicks(new Set([...ticked].filter((each) => !added.has(each))));
+          await reread();
+          return undefined;
+        } else added.add(path);
       if (data && taken.length > 0) {
         // Stays here, on what it did, until Continue.
         await add(
@@ -81,8 +100,8 @@ export function ProjectsStep(props: {
         return undefined;
       }
       await run('config.set', { path: 'onboarding.discovery', value: 'complete' });
-      await props.onRegistered();
-      props.onNext();
+      await reread();
+      next();
       return undefined;
     });
   if (progress)
@@ -91,9 +110,15 @@ export function ProjectsStep(props: {
         <DiscoveryProgressPanel progress={progress} />
         {progress.summary && (
           <div className="flex justify-end">
-            <Button data-testid="onboarding-continue" onClick={props.onNext}>
-              Continue
-            </Button>
+            {props.registered > 0 ? (
+              <Button data-testid="onboarding-continue" onClick={next}>
+                Continue
+              </Button>
+            ) : (
+              <Button data-testid="onboarding-again" onClick={again}>
+                Pick again
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -104,7 +129,11 @@ export function ProjectsStep(props: {
         <Working>Looking through your Claude Code and Codex conversations for projects.</Working>
       )}
       {(data || !found.busy) && folders.length === 0 && (
-        <Muted>None found yet. Pick a folder with a Git repository to start with.</Muted>
+        <Muted>
+          {found.error
+            ? 'Mesa could not look for them. Pick a folder with a Git repository to start with.'
+            : 'None found yet. Pick a folder with a Git repository to start with.'}
+        </Muted>
       )}
       {folders.length > 0 && (
         <div className="flex items-center justify-between gap-2">
@@ -181,7 +210,7 @@ export function ProjectsStep(props: {
         <Button
           data-testid="onboarding-continue"
           disabled={acting || (chosen.length === 0 && props.registered === 0)}
-          onClick={next}
+          onClick={addTicked}
         >
           {chosen.length === 0
             ? 'Continue'

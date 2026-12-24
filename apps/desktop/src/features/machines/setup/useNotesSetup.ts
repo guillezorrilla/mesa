@@ -49,5 +49,10 @@ export function useNotesSetup(machine: string, onLook: Look) {
     if (mine === 'failed' || (acting && mine)) return step.state === 'done' ? 'done' : mine;
     return step.state === 'done' ? 'done' : 'todo';
   };
-  return { acting, error, start, stateOf };
+  /** Forgets how the last run went, once the person leaves out what failed. */
+  const clear = () => {
+    setRan([]);
+    setError(undefined);
+  };
+  return { acting, error, start, stateOf, clear };
 }

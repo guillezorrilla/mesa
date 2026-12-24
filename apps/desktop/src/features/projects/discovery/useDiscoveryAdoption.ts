@@ -98,5 +98,8 @@ export function useDiscoveryAdoption(props: { onClose: () => void; onAdded: () =
     props.onClose();
   };
 
-  return { progress, skipping, add, skip };
+  /** Back to the list, once a run is over. */
+  const again = () => setProgress(undefined);
+
+  return { progress, skipping, add, skip, again };
 }

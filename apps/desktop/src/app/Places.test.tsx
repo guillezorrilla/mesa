@@ -277,6 +277,7 @@ test('a project cloned in the setup of the machine shown is in the sidebar, with
       line: '',
       commands: [],
       canSkip: true,
+      needed: !cloned,
     },
   ];
   const { byTestId, mac, say } = await open(

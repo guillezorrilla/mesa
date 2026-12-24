@@ -4,7 +4,10 @@ import { Muted } from '@/components/text/Muted';
 import { cn } from '@/lib/utils';
 import { StepMark } from './StepMark';
 
-/** One part of a setup in an `ol`: only the open one shows its line and what it holds. */
+/**
+ * One part of a setup in an `ol`: only the open one shows its line and what it holds. Folding it
+ * hides what it holds, so work under way there goes on.
+ */
 export function StepSection(props: {
   n: number;
   title: string;
@@ -15,8 +18,6 @@ export function StepSection(props: {
   open: boolean;
   /** Opens or folds it; none while it cannot be opened. */
   onToggle?: (() => void) | undefined;
-  /** Folding it hides what it holds, so work under way there goes on. */
-  keep?: boolean;
   children?: ReactNode;
 }) {
   const id = useId();
@@ -56,7 +57,7 @@ export function StepSection(props: {
           )}
         </button>
       </h3>
-      {(open || (props.keep && opened.current)) && (
+      {opened.current && (
         <div id={id} hidden={!open} className="space-y-4 pr-4 pb-4 pl-12">
           {props.line && <Muted className="-mt-1">{props.line}</Muted>}
           {props.children}

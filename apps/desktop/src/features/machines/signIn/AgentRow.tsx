@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Command } from '../guide/GuideSteps';
+import { remoteLine } from '../setup/ReadyGroup';
 import { type SignInState, useSignIn } from './useSignIn';
 
 const REASONS: Record<string, string> = {
@@ -29,9 +30,11 @@ const BUSY: Partial<Record<SignInState['at'], string>> = {
 /** One agent's sign-in on a machine, made here: the agent runs there, and the browser is this Mac's. */
 export function AgentRow(props: {
   machine: string;
+  /** What opens a terminal on the machine. */
+  terminal: string;
   step: SetupStep;
   /** Reads the machine again, and ends once it did. */
-  onDone: () => Promise<void>;
+  onDone: () => Promise<unknown>;
 }) {
   const { machine, step } = props;
   const { state, start, give } = useSignIn(machine, step.id, props.onDone);
@@ -61,10 +64,12 @@ export function AgentRow(props: {
       {!done && state.at === 'failed' && (
         <>
           <ErrorLine>{REASONS[state.reason ?? ''] ?? REASONS.refused}</ErrorLine>
-          <Muted>Try again, or run this in a terminal on the machine:</Muted>
-          {step.commands.map((command) => (
-            <Command key={command} value={command} />
-          ))}
+          {step.commands.length > 0 && (
+            <>
+              <Muted>Try again, or run this in Terminal on this Mac:</Muted>
+              <Command value={remoteLine(props.terminal, step.commands)} />
+            </>
+          )}
         </>
       )}
       {!done && busy && <Working>{busy}</Working>}

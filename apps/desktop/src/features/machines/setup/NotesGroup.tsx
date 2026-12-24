@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import type { GroupProps } from './SetupGroup';
 import { SkipButton } from './SkipButton';
 import { useNotesSetup } from './useNotesSetup';
+import type { Look } from './useSetup';
 
 /** Said before the machine has a vault, when it gives no line of its own. */
 const LINES: Partial<Record<SetupStepId, string>> = {
@@ -23,12 +24,16 @@ const NOW: Partial<Record<SetupStepId, string>> = {
 
 /** The vault, picked by the person; the services and the Mac's copy follow from one press. */
 export function NotesGroup({ machine, steps, looking, onLook }: GroupProps) {
-  const { acting, error, start, stateOf } = useNotesSetup(machine, onLook);
+  const { acting, error, start, stateOf, clear } = useNotesSetup(machine, onLook);
   const [vault, setVault] = useState<'new' | 'send'>('new');
   const picks = steps.some((step) => step.id === 'vault' && step.state !== 'done');
   const left = steps.some((step) => step.state === 'todo' || step.state === 'waits');
   const busy = acting || looking;
   const send = picks && vault === 'send';
+  const skip: Look = (change) => {
+    clear();
+    return onLook(change);
+  };
   return (
     <>
       {picks && !acting && (
@@ -61,7 +66,7 @@ export function NotesGroup({ machine, steps, looking, onLook }: GroupProps) {
                   ? NOW[step.id]
                   : state !== 'done' && step.id !== 'vault' && (step.line || LINES[step.id])
               }
-              action={!busy && <SkipButton step={step} disabled={busy} onLook={onLook} />}
+              action={!busy && <SkipButton step={step} disabled={busy} onLook={skip} />}
             />
           );
         })}

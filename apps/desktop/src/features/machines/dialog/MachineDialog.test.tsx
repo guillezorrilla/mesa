@@ -27,6 +27,7 @@ const step = (id: SetupStep['id'], over: Partial<SetupStep> = {}): SetupStep => 
   line: `About the ${id}.`,
   commands: [],
   canSkip: true,
+  needed: id !== 'phone' && !['done', 'skipped'].includes(over.state ?? 'todo'),
   ...over,
 });
 const setupOf = (...steps: SetupStep[]): MachineSetup => ({
@@ -223,7 +224,13 @@ test('one signed-in agent is enough, and nothing has to be skipped', async () =>
     { view: 'setup', name: 'tide' },
     {
       'machines setup': () =>
-        envelope(setupOf(step('claude', { state: 'done' }), step('codex'), step('project'))),
+        envelope(
+          setupOf(
+            step('claude', { state: 'done' }),
+            step('codex', { needed: false }),
+            step('project'),
+          ),
+        ),
     },
   );
   expect(text()).toContain('1 of 2 parts done');

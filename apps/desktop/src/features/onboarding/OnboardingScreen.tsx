@@ -102,7 +102,7 @@ export function OnboardingScreen(props: {
                 : undefined
             }
           >
-            {body()}
+            {(index > 0 || step === 0) && body()}
           </StepSection>
         ))}
       </ol>

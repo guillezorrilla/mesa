@@ -2,7 +2,10 @@ import type { MachineSetup, SetupStepId } from '@mesa/core';
 import { useCallback, useEffect, useState } from 'react';
 import { usePlace } from '@/lib/place/usePlace';
 
-export type Look = (change?: { skip?: SetupStepId; unskip?: SetupStepId }) => Promise<void>;
+export type Look = (change?: {
+  skip?: SetupStepId;
+  unskip?: SetupStepId;
+}) => Promise<MachineSetup | undefined>;
 
 /** A machine's steps, read off it now and on each `look`; what was read stays while it is read again. */
 export function useSetup(name: string) {
@@ -19,6 +22,7 @@ export function useSetup(name: string) {
       else setError(read?.error.message ?? 'Mesa on this Mac did not answer.');
       setLooking(false);
       await refreshKnown();
+      return read?.ok ? read.data : undefined;
     },
     [mac, name, refreshKnown],
   );

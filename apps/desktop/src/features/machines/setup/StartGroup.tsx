@@ -54,7 +54,7 @@ export function StartGroup({ machine, steps, terminal, looking, onLook }: GroupP
 }
 
 /** A project by its git address, cloned there with the machine's own access. */
-function AddProject({ machine, onDone }: { machine: string; onDone: () => Promise<void> }) {
+function AddProject({ machine, onDone }: { machine: string; onDone: () => Promise<unknown> }) {
   const { acting, error, run } = useStep(onDone);
   const [url, setUrl] = useState('');
   const clone = (event: FormEvent) => {
