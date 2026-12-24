@@ -10,6 +10,7 @@ use crate::agents::antigravity::settings_path;
 use crate::hooks::file::{Judged, Loaded, read, write};
 use crate::shared::formats::js_json;
 
+/// `antigravityMcpConfig`.
 fn mcp_path(home: &Path) -> PathBuf {
     home.join(".gemini/config/mcp_config.json")
 }

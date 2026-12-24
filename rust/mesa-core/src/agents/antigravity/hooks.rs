@@ -17,7 +17,7 @@ const CREATED_FILE: &str = "Mesa created this hooks file";
 const HEAD: &str = "[ -z \"$MESA_SESSION_ID\" ] && printf '{}' || ";
 const END: &str = " hook antigravity 2>/dev/null || printf '{}'";
 
-/// `antigravityHooks`, `antigravityMcpConfig` and `antigravityCliSettings`.
+/// `antigravityHooks`.
 pub fn hooks_path(home: &Path) -> PathBuf {
     home.join(".gemini/config/hooks.json")
 }

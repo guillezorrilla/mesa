@@ -8,6 +8,7 @@ mod questions;
 
 use std::path::{Path, PathBuf};
 
+/// `antigravityCliSettings`.
 pub(crate) fn settings_path(home: &Path) -> PathBuf {
     home.join(".gemini/antigravity-cli/settings.json")
 }

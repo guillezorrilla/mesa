@@ -1,5 +1,4 @@
-//! The account each source is signed in to, as `sources list` shows it, and the Atlassian
-//! sites that sign-in reaches.
+//! What each source's sign-in reaches: its account, as `sources list` shows it, with its sites.
 
 use serde_json::{Value, json};
 

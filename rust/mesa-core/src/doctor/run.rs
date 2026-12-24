@@ -2,7 +2,7 @@
 //! check in core's order, its text and JSON, exit 3 when Mesa cannot run, and the findings
 //! recorded in the inbox (notifications/doctor.rs), `--fix` first stopping leftover servers (sessions/window/leftovers.rs). A probe
 //! that times out, and every check this port
-//! does not read as core would (hooks/file.rs, hooks/codex.rs, agents/antigravity/hooks.rs, sessions/record/store.rs) go to the
+//! does not read as core would (hooks/file.rs, hooks/codex.rs, agents/antigravity/{hooks,mounts}.rs, sessions/record/store.rs) go to the
 //! original.
 
 use std::path::Path;
