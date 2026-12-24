@@ -8,7 +8,15 @@ import { useLatest } from '@/lib/useLatest';
 export type SignInState =
   | { at: 'idle' | 'starting' | 'installing' | 'checking' }
   | { at: 'page'; url: string; code: string | null; again: boolean }
-  | { at: 'token'; url: string; scopes: string[]; again: boolean }
+  | {
+      at: 'token';
+      url: string;
+      scopes: string[];
+      uses: string[];
+      again: boolean;
+      /** The permission the last one did not have. */
+      lacks?: string | null | undefined;
+    }
   | { at: 'choose'; names: string[] }
   | { at: 'failed'; reason: string | null };
 
@@ -51,10 +59,16 @@ export function useSignIn(
       const line = JSON.parse(text) as SignInLine;
       if (line.type === 'page') ask({ at: 'page', url: line.url, code: line.code, again: false });
       else if (line.type === 'token')
-        ask({ at: 'token', url: line.url, scopes: line.scopes, again: false });
+        ask({ at: 'token', url: line.url, scopes: line.scopes, uses: line.uses, again: false });
       else if (line.type === 'choose') ask({ at: 'choose', names: line.names });
       else if (line.type === 'again')
-        setState('again' in asked ? { ...asked, again: true } : asked);
+        setState(
+          asked.at === 'token'
+            ? { ...asked, again: true, lacks: line.lacks }
+            : asked.at === 'page'
+              ? { ...asked, again: true }
+              : asked,
+        );
       else if (line.type !== 'end') setState({ at: line.type });
       else {
         end();

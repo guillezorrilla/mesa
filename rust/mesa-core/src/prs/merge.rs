@@ -137,7 +137,7 @@ fn merged(call: &Call) -> ExitCode {
         ),
     ];
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let Some(read) = crate::shared::process::run("gh", &args, 30) else {
+    let Some(read) = crate::code::programs::gh(&repo, &args, 30) else {
         let message = format!("gh timeout: Command failed: gh {}", args.join(" "));
         return fail(json, "internal", &format!("{message}; see mesa prs setup"));
     };
@@ -199,7 +199,7 @@ fn merged(call: &Call) -> ExitCode {
         Some(_) => merge.extend(["--auto", &flag, head_flag, &head]),
         None => merge.extend([flag.as_str(), head_flag, &head]),
     }
-    let done = crate::shared::process::run("gh", &merge, 60);
+    let done = crate::code::programs::gh(&repo, &merge, 60);
     let failure = match &done {
         Some(ran) if ran.ok => None,
         Some(ran) => Some(failed(ran, &merge)),
@@ -340,9 +340,8 @@ fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
         if let Some((p, _)) = found
             && !probed.contains(p)
         {
-            let (cli, auth, ..) = crate::prs::service::cli_of(p);
             // The probe's own outcome does not change which project is named.
-            let _ = crate::shared::programs::cli_state::cli_state(cli, auth);
+            let _ = crate::prs::service::state_of(p);
             probed.push(p);
         }
     }

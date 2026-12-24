@@ -1,14 +1,19 @@
 //! The projects of this machine, the host each has its code at, and whether git here gets to it: tried by
 //! a read alone.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
-use super::hosts::{Host, of};
+use super::hosts::{HOSTS, Host, of};
+use super::notes::Notes;
+use super::settings;
+use super::tries::at_once;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::git::remote::{is_host, one_name, ssh_host, written};
 
-const SECONDS: u64 = 15;
+pub const READ: Duration = Duration::from_secs(15);
 
 /// What came of a read.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,11 +31,22 @@ pub enum Tried {
 
 pub struct Project {
     pub name: String,
+    path: String,
     /// As far as this machine can tell.
     pub host: String,
-    /// The name its remote has for the host, when that is one of an SSH config.
+    /// `owner/name`, at a host with a sign-in.
+    pub repo: Option<String>,
+    /// The name its address has for the person there.
+    pub user: Option<String>,
+    /// The name its remote has for the host, when that is one of this machine's SSH config, or of none.
     pub alias: Option<String>,
+    /// The same of the Mac's, which git's rules send to the host.
+    pub mac_alias: Option<String>,
     pub tried: Tried,
+    /// The account it uses, where there is a choice.
+    pub account: Option<String>,
+    /// More than one account can read it, and none is chosen.
+    pub choose: bool,
 }
 
 impl Project {
@@ -42,6 +58,7 @@ impl Project {
     fn why(&self, works: bool) -> Option<&'static str> {
         let unknown = self.alias.as_ref() == Some(&self.host);
         Some(match self.tried {
+            _ if self.choose => "choose",
             Tried::Reached => return None,
             Tried::NoSuchHost if self.alias.is_some() => "alias",
             _ if unknown => "alias",
@@ -57,37 +74,78 @@ impl Project {
 
     pub fn json(&self, works: bool) -> Value {
         let why = self.why(works);
-        json!({"name": self.name, "host": self.host, "alias": self.alias, "ok": why.is_none(), "why": why})
+        json!({"name": self.name, "host": self.host, "alias": self.alias, "account": self.account, "ok": why.is_none(), "why": why})
+    }
+
+    /// Reads it with plain git.
+    pub fn read(&mut self) {
+        self.tried = ls_remote(&self.path, &[], "origin", &[], READ);
     }
 }
 
-/// The projects with a remote, each tried, all at once.
-pub fn all(call: &Call) -> Result<Vec<Project>, Failure> {
+/// The projects with a remote, none of them tried yet. `aliases` are the Mac's names for a host, with the host.
+pub fn listed(call: &Call, aliases: &[(String, String)]) -> Result<Vec<Project>, Failure> {
     let registry = crate::receipts::record_scope::registry(call)?;
-    Ok(std::thread::scope(|scope| {
-        let asked: Vec<_> = registry
-            .iter()
-            .map(|entry| scope.spawn(|| one(entry)))
-            .collect();
-        let each = asked.into_iter().filter_map(|one| one.join().ok());
-        each.flatten().collect()
-    }))
+    let mut aliases = aliases.to_vec();
+    for host in &HOSTS {
+        let notes = Notes::of(host);
+        let its = notes.each("mesa.alias");
+        aliases.extend(its.map(|alias| (alias.to_owned(), host.host.to_owned())));
+    }
+    // Each may ask ssh for a name.
+    let all = at_once(registry.iter(), |entry| one(entry, &aliases));
+    Ok(all.into_iter().flatten().collect())
 }
 
-/// The folder of a project whose code is at `host`, by the host's own name.
-pub fn folder_at(call: &Call, host: &Host) -> Option<String> {
-    let registry = crate::receipts::record_scope::registry(call).ok()?;
-    registry.iter().find_map(|entry| {
-        let path = entry["path"].as_str()?;
-        let (at, alias) = place(path)?;
-        (at == host.host && alias.is_none()).then(|| path.to_owned())
+/// Not `git remote get-url`, which gives it as git's own rules rewrite it.
+fn origin(path: &str) -> Option<String> {
+    crate::git::command::git(path, &["config", "--get", "remote.origin.url"])?.ok()
+}
+
+fn one(entry: &Value, aliases: &[(String, String)]) -> Option<Project> {
+    let path = entry["path"].as_str()?;
+    let remote = origin(path)?;
+    let (mut host, mut alias) = host_of(&remote)?;
+    let mut mac_alias = None;
+    if of(&host).is_none()
+        && let Some((_, real)) = aliases.iter().find(|(name, _)| *name == host)
+    {
+        (host, mac_alias, alias) = (real.clone(), Some(host), None);
+    }
+    let written = written(&remote)?;
+    let at_a_host = of(&host).is_some();
+    Some(Project {
+        name: entry["name"].as_str()?.to_owned(),
+        path: path.to_owned(),
+        repo: at_a_host
+            .then(|| super::choice::repository(&written.path))
+            .flatten(),
+        user: (!written.ssh)
+            .then(|| url::Url::parse(remote.trim()).ok())
+            .flatten()
+            .map(|url| url.username().to_owned())
+            .filter(|user| !user.is_empty()),
+        host,
+        alias,
+        mac_alias,
+        tried: Tried::NoAnswer,
+        account: None,
+        choose: false,
     })
 }
 
-/// The host of the project at `path`, and the alias its remote has for it.
-fn place(path: &str) -> Option<(String, Option<String>)> {
-    // Not `git remote get-url`, which gives it as git's own rules rewrite it.
-    host_of(&crate::git::command::git(path, &["config", "--get", "remote.origin.url"])?.ok()?)
+/// The repository in the folder `cwd`, as git's own rules rewrite its address.
+pub fn repo_at(cwd: &str) -> Option<String> {
+    let url = crate::git::command::git(cwd, &["remote", "get-url", "origin"])?.ok()?;
+    let (provider, repo) = crate::prs::service::provider_of(&url)?;
+    (provider == "github").then_some(repo)
+}
+
+/// A repository of a project whose code is at `host`, by the host's own name.
+pub fn any_at(call: &Call, host: &Host) -> Option<String> {
+    let all = listed(call, &[]).ok()?;
+    let mut its = all.into_iter().filter(|project| project.host == host.host);
+    its.find(|project| project.alias.is_none())?.repo
 }
 
 /// The host of `remote`, and the alias it has for it.
@@ -99,20 +157,26 @@ pub fn host_of(remote: &str) -> Option<(String, Option<String>)> {
     Some((real, alias.then_some(remote.host)))
 }
 
-fn one(entry: &Value) -> Option<Project> {
-    let path = entry["path"].as_str()?;
-    let (host, alias) = place(path)?;
-    Some(Project {
-        name: entry["name"].as_str()?.to_owned(),
-        host,
-        alias,
-        tried: tried(path, &[], &[]),
-    })
+/// Reads `repo` of `host` as `user` with `token`, whatever else git would sign in with here.
+pub fn reads(host: &Host, repo: &str, user: &str, token: &str, limit: Duration) -> Tried {
+    let url = format!("https://{}/{repo}.git", host.host);
+    let say = "!printf 'username=%s\\npassword=%s\\n' \"$MESA_CODE_USER\" \"$MESA_CODE_TOKEN\" #";
+    let rules = settings::for_once(host, &url, say);
+    let rules: Vec<String> = rules.map(|(key, value)| format!("{key}={value}")).collect();
+    let with: Vec<&str> = rules.iter().flat_map(|rule| ["-c", rule]).collect();
+    let env = [("MESA_CODE_USER", user), ("MESA_CODE_TOKEN", token)];
+    ls_remote(&crate::profile::context::home(), &with, &url, &env, limit)
 }
 
-/// Reads the main branch's name of `path`'s remote with `settings` and `env` added; nothing is asked and
-/// nothing changes.
-pub fn tried(path: &str, settings: &[&str], env: &[(&str, &str)]) -> Tried {
+/// Reads the main branch's name of `remote`, from the folder `path`, with `settings` and `env` added; nothing
+/// is asked and nothing changes.
+fn ls_remote(
+    path: &str,
+    settings: &[&str],
+    remote: &str,
+    env: &[(&str, &str)],
+    limit: Duration,
+) -> Tried {
     let own = crate::git::command::git(path, &["config", "--get", "core.sshCommand"]);
     let ssh = own.and_then(Result::ok).unwrap_or_else(|| "ssh".to_owned());
     let ssh = format!("{} -o BatchMode=yes", ssh.trim());
@@ -126,11 +190,11 @@ pub fn tried(path: &str, settings: &[&str], env: &[(&str, &str)]) -> Tried {
     let args = [
         &["-C", path],
         settings,
-        &["ls-remote", "-q", "origin", "HEAD"],
+        &["ls-remote", "-q", remote, "HEAD"],
     ]
     .concat();
     let env = [&quiet, env].concat();
-    match crate::shared::process::run_input_env("git", &args, SECONDS, b"", &env) {
+    match crate::shared::process::run_input_env("git", &args, limit.as_secs(), b"", &env) {
         None => Tried::NoAnswer,
         Some(ran) if ran.ok => Tried::Reached,
         Some(ran) => read(&ran.stderr),
@@ -159,6 +223,8 @@ fn read(said: &str) -> Tried {
         "may not have access",
         "returned error: 403",
         "not found",
+        // No account of the machine's reads it, or which one is not chosen (credential.rs).
+        "told us to quit",
     ]) {
         Tried::Unseen
     } else if has(&["could not resolve host"]) {

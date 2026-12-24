@@ -170,9 +170,17 @@ fn providers(call: &Call, only: Option<&str>) -> Result<Providers, ExitCode> {
 
 /// `cliState` of a provider's CLI; one that does not answer in time is unavailable (timeout).
 pub fn probe(provider: &str) -> Value {
+    state_of(provider).unwrap_or_else(|| json!({"state": "unavailable", "reason": "timeout"}))
+}
+
+/// The same, none for one that does not answer in time.
+pub fn state_of(provider: &str) -> Option<Value> {
     let (cli, auth, _, _) = cli_of(provider);
-    crate::shared::programs::cli_state::cli_state(cli, auth)
-        .unwrap_or_else(|| json!({"state": "unavailable", "reason": "timeout"}))
+    let mut state = crate::shared::programs::cli_state::cli_state(cli, auth)?;
+    if state["state"] == "unauthenticated" && crate::code::programs::works(provider) {
+        state["state"] = json!("ready");
+    }
+    Some(state)
 }
 
 pub fn setup(call: &Call) -> Option<ExitCode> {

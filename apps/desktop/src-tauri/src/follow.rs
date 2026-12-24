@@ -319,7 +319,8 @@ pub fn sign_in_open(
 }
 
 /// Starts the sign-in of `machine` to a code host (`mesa machines code --sign-in`); `agree` once the person
-/// agreed to the terms of the host's program.
+/// agreed to the terms of the host's program, and `more` for another GitHub account, or for Atlassian beside
+/// Bitbucket.
 #[tauri::command]
 pub fn code_sign_in_open(
     app: AppHandle,
@@ -327,11 +328,19 @@ pub fn code_sign_in_open(
     machine: String,
     host: String,
     agree: bool,
+    more: bool,
 ) -> String {
     let into = format!("--sign-in={host}");
     let mut args = vec!["machines", "code", "--json", &into];
     if agree {
         args.push("--agree");
+    }
+    if more {
+        args.push(if host == "github" {
+            "--another"
+        } else {
+            "--atlassian"
+        });
     }
     args.extend(["--", &machine]);
     let args = args.into_iter().map(String::from).collect();

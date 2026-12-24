@@ -5,15 +5,16 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use super::account::{self, Account, Login};
-use super::hosts::Host;
-use super::projects::Project;
+use super::hosts::{HOSTS, Host};
+use super::notes::Notes;
+use super::projects::{Project, Tried};
+use super::tries::{at_once, try_all};
 use super::{settings, token};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
 /// How a host with a sign-in stands, whose projects are `its`.
-fn standing(host: &Host, account: &Account, its: &[&Project]) -> &'static str {
-    use super::projects::Tried;
+fn standing(host: &Host, account: &Account, its: &[Project]) -> &'static str {
     // An alias signs in with a key of its own.
     let mut own = its.iter().filter(|p| p.alias.is_none());
     if [account.login, account.token].contains(&Login::Ended)
@@ -28,7 +29,12 @@ fn standing(host: &Host, account: &Account, its: &[&Project]) -> &'static str {
     let git = settings::on(host) || settings::own_helper(host) || reached;
     let git =
         git && (host.token.is_none() || token::kept(host).is_some() || settings::own_helper(host));
-    match (account.login, account.token) {
+    // With the email a token is for, nothing here needs the login.
+    let login = match Notes::of(host).get("mesa.email") {
+        Some(_) => account.token,
+        None => account.login,
+    };
+    match (login, account.token) {
         (Login::Works, Login::Works) if git => "signed-in",
         (Login::Works, _) => "unfinished",
         (Login::Unknown, _) => "unknown",
@@ -36,15 +42,35 @@ fn standing(host: &Host, account: &Account, its: &[&Project]) -> &'static str {
     }
 }
 
-fn with_button(host: &Host, its: &[&Project]) -> Value {
-    let account = account::read(host);
-    let state = standing(host, &account, its);
+fn with_button(host: &Host, account: &Account, its: &[Project]) -> Value {
+    let state = standing(host, account, its);
+    let notes = Notes::of(host);
+    let made = |name: &str| notes.each("mesa.login").any(|made| made == name);
+    let accounts: Vec<Value> = account
+        .all
+        .iter()
+        .map(|one| {
+            json!({
+                "name": one.name,
+                "active": one.active,
+                "ended": one.login == Login::Ended,
+                // Mesa signs out only what it signed in.
+                "made": made(&one.name),
+            })
+        })
+        .collect();
+    // What a login adds beside the token, for one that needs none.
+    let extra = notes
+        .get("mesa.email")
+        .map(|_| account.login == Login::Works && notes.get("mesa.twg").is_some());
     json!({
         "id": host.id,
         "host": host.host,
         "name": host.name,
         "state": state,
-        "account": account.name.filter(|_| state != "not-signed-in"),
+        "account": account.name.as_ref().filter(|_| state != "not-signed-in"),
+        "accounts": accounts,
+        "extra": extra,
         "installed": crate::shared::programs::which::on_path(host.tool),
         "terms": host.terms(),
         "manage": host.manage,
@@ -52,37 +78,73 @@ fn with_button(host: &Host, its: &[&Project]) -> Value {
     })
 }
 
-fn projects(its: &[&Project], works: bool) -> Vec<Value> {
+fn projects(its: &[Project], works: bool) -> Vec<Value> {
     its.iter().map(|project| project.json(works)).collect()
 }
 
-/// `also` is the address of a project that is not here yet, whose host is shown too.
-pub fn read(call: &Call, also: Option<&str>) -> Result<Value, Failure> {
-    let all = super::projects::all(call)?;
+/// Keeps the Mac's names for a host signed in to here, but one that this machine's own SSH knows.
+fn keep_aliases(aliases: &[(String, String)]) {
+    for host in HOSTS.iter().filter(|host| settings::on(host)) {
+        let mut all: Vec<String> = Notes::of(host)
+            .each("mesa.alias")
+            .map(str::to_owned)
+            .collect();
+        let new = aliases.iter().filter(|(_, real)| real == host.host);
+        all.extend(new.map(|(alias, _)| alias.clone()));
+        all.sort();
+        all.dedup();
+        all.retain(|alias| crate::git::remote::ssh_host(alias).is_none_or(|real| real == *alias));
+        settings::change(host, |notes| {
+            notes.set("mesa.alias", None);
+            all.iter().for_each(|alias| notes.add("mesa.alias", alias));
+        });
+    }
+}
+
+/// `also` is the address of a project that is not here yet, whose host is shown too, and `aliases` are names of
+/// the Mac's SSH config with the host each leads to.
+pub fn read(
+    call: &Call,
+    also: Option<&str>,
+    aliases: &[(String, String)],
+) -> Result<Value, Failure> {
+    keep_aliases(aliases);
+    let mut all = super::projects::listed(call, aliases)?;
     let also = also.and_then(|url| crate::projects::clone::repository_url(url).ok());
     let also = also.and_then(|(url, _)| super::projects::host_of(&url));
-    let mut by_host: BTreeMap<&str, Vec<&Project>> = BTreeMap::new();
-    if let Some((host, _)) = &also {
+    let also = also.map(|(host, _)| {
+        let real = aliases.iter().find(|(alias, _)| *alias == host);
+        real.map_or(host.clone(), |(_, real)| real.clone())
+    });
+    let names = all.iter().map(|project| &project.host).chain(&also);
+    let shown: Vec<&Host> = HOSTS
+        .iter()
+        .filter(|host| names.clone().any(|name| name == host.host))
+        .collect();
+    let accounts: BTreeMap<&str, Account> =
+        at_once(shown.into_iter(), |host| (host.host, account::read(host)))
+            .into_iter()
+            .collect();
+    try_all(&mut all, &accounts);
+    let mut by_host: BTreeMap<String, Vec<Project>> = BTreeMap::new();
+    if let Some(host) = also {
         by_host.entry(host).or_default();
     }
-    for project in &all {
-        by_host.entry(&project.host).or_default().push(project);
+    for project in all {
+        by_host
+            .entry(project.host.clone())
+            .or_default()
+            .push(project);
     }
-    let mut hosts: Vec<Value> = std::thread::scope(|scope| {
-        let asked: Vec<_> = by_host
-            .iter()
-            .map(|(host, its)| {
-                scope.spawn(move || match super::hosts::of(host) {
-                    Some(known) => with_button(known, its),
-                    None => json!({"id": null, "host": host, "name": host, "state": "no-button", "projects": projects(its, false)}),
-                })
-            })
-            .collect();
-        asked
-            .into_iter()
-            .filter_map(|one| one.join().ok())
-            .collect()
-    });
+    let mut hosts: Vec<Value> = by_host
+        .iter()
+        .map(|(host, its)| {
+            match super::hosts::of(host).zip(accounts.get(host.as_str())) {
+                Some((known, account)) => with_button(known, account, its),
+                None => json!({"id": null, "host": host, "name": host, "state": "no-button", "projects": projects(its, false)}),
+            }
+        })
+        .collect();
     // The ones with a button first.
     hosts.sort_by_key(|host| host["id"].is_null());
     let waits = super::waits::all(call, |project| {

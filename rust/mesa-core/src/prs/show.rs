@@ -337,6 +337,7 @@ pub fn show_github(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
     let query = format!("{QUERY}{facts}");
     let (owner, name) = repo_vars(repo);
     let raw = gh_graphql(
+        repo,
         &query,
         &[("owner", owner), ("name", name)],
         &[("number", number)],
@@ -489,7 +490,7 @@ fn github_read(raw: &Value) -> Option<PrRead> {
 pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
     let n = crate::shared::formats::js_json::number_text(number);
     // Read together in core: every read runs before any is judged.
-    let who = twg(&["whoami"]);
+    let who = crate::prs::bitbucket::me(repo);
     let got = twg(&[
         "bitbucket",
         "pull-requests",
@@ -501,7 +502,7 @@ pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
         repo,
     ]);
     let stat = twg(&["bitbucket", "pull-requests", "diffstat", &n, "--repo", repo]);
-    let me = crate::prs::bitbucket::me_of(&who?).ok_or(("invalid-data", None))?;
+    let me = who?;
     let raw = got?;
     let files = diffstat(&stat?).ok_or(("invalid-data", None))?;
     bitbucket_read(&raw, &me, files).ok_or(("invalid-data", None))

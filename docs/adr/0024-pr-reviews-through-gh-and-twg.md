@@ -25,7 +25,7 @@ PR reviews (#785) list the pull requests that need the person across projects, s
 ## Consequences
 
 - The broker gains no Bitbucket source; a person without Homebrew installs `twg` with Atlassian's script.
-- What Mesa sees is what the person's CLI login sees; a second GitHub account needs `gh auth switch`.
+- What Mesa sees is what the person's CLI login sees; a second GitHub account needs `gh auth switch`. On a Machine each project has its own account (ADR-0057).
 - A review requested from a team, not the person, does not make a PR `need`; it shows with `--all`.
 - An approved PR that gets new commits or author replies is `updated` again, so a change after approval is not missed.
 - Sign-in is interactive, so the app runs it in a terminal session (`mesa open --terminal --run`).

@@ -15,8 +15,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "code sign-in" => sign_in(call),
         "code sign-out" => sign_out(call),
         "code identity" => identity(call),
+        "code use" => use_account(call),
         "code credential" => {
-            super::token::credential(call.arg("operation"));
+            super::credential::answer(call.arg("operation"));
             Ok(ExitCode::SUCCESS)
         }
         _ => return None,
@@ -41,16 +42,42 @@ fn on_a_machine() -> Result<(), Failure> {
 
 fn state(call: &Call) -> Result<ExitCode, Failure> {
     on_a_machine()?;
-    let state = super::state::read(call, call.values.value("also"))?;
+    let aliases = call.values.values("alias");
+    let aliases: Option<Vec<_>> = aliases.into_iter().map(alias).collect();
+    let aliases = aliases.ok_or_else(|| {
+        Failure::usage(
+            "--alias is a name of an SSH config and the host it leads to: work=github.com",
+        )
+    })?;
+    let state = super::state::read(call, call.values.value("also"), &aliases)?;
     Ok(say_data(call.json, &state, &super::words::lines(&state)))
+}
+
+/// `work=github.com`, for a host with a sign-in.
+fn alias(given: &str) -> Option<(String, String)> {
+    let (alias, host) = given.split_once('=')?;
+    let known = crate::git::remote::is_alias(alias) && super::hosts::of(host).is_some();
+    known.then(|| (alias.to_lowercase(), host.to_owned()))
+}
+
+/// A flag of one host alone.
+pub fn more(call: &Call) -> Result<bool, Failure> {
+    let host = call.arg("host");
+    for (flag, of) in [("another", "github"), ("atlassian", "bitbucket")] {
+        if call.values.given(flag) && host != of {
+            return Err(Failure::usage(format!("--{flag} is for {of}")));
+        }
+    }
+    Ok(call.values.given("another") || call.values.given("atlassian"))
 }
 
 fn sign_in(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("Signing in")?;
     on_a_machine()?;
     let host = named(call.arg("host"))?;
+    let more = more(call)?;
     let talk = Talk::new(call.json);
-    let done = super::sign_in::sign_in(call, host, call.values.given("agree"), &talk);
+    let done = super::sign_in::sign_in(call, host, call.values.given("agree"), more, &talk);
     talk.say(&Said::End(done));
     Ok(ExitCode::from(u8::from(done.is_err())))
 }
@@ -59,12 +86,43 @@ fn sign_out(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("Signing out")?;
     on_a_machine()?;
     let host = named(call.arg("host"))?;
-    super::sign_in::sign_out(host)?;
-    let text = format!(
-        "Signed out of {}. What it was allowed is taken back at {}",
-        host.name, host.manage
-    );
+    let account = call.values.value("account");
+    match account {
+        Some(_) if host.token.is_some() => {
+            return Err(Failure::usage(format!(
+                "{} has one account here",
+                host.name
+            )));
+        }
+        Some(account) => super::sign_in::sign_out_of(host, account)?,
+        None => super::sign_in::sign_out(host)?,
+    }
+    let text = signed_out(host, account);
     let data = json!({"host": host.id, "manage": host.manage});
+    Ok(say_data(call.json, &data, &text))
+}
+
+/// What a sign-out of `host`, or of one account there, says.
+pub fn signed_out(host: &Host, account: Option<&str>) -> String {
+    let of = account.map_or_else(
+        || host.name.to_owned(),
+        |account| format!("{account} at {}", host.name),
+    );
+    format!(
+        "Signed out of {of}. What it was allowed is taken back at {}",
+        host.manage
+    )
+}
+
+fn use_account(call: &Call) -> Result<ExitCode, Failure> {
+    crate::profile::context::person_only("Choosing an account")?;
+    on_a_machine()?;
+    let data = super::choice::choose(call, call.arg("project"), call.arg("account"))?;
+    let text = format!(
+        "{} uses {} now.",
+        call.arg("project"),
+        data["account"].as_str().unwrap_or_default()
+    );
     Ok(say_data(call.json, &data, &text))
 }
 

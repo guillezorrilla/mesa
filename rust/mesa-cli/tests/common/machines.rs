@@ -48,7 +48,8 @@ impl Two {
         two.mac.tool(
             "ssh",
             &format!(
-                r#"printf '%s\n' "$*" >> "$HOME/ssh.log"
+                r#"[ "$1" != -G ] || [ ! -f "$HOME/aliases" ] || {{ sed -n "s/^$3 /hostname /p" "$HOME/aliases"; exit 0; }}
+printf '%s\n' "$*" >> "$HOME/ssh.log"
 mode=$(cat "$HOME/ssh.mode" 2>/dev/null)
 hello='{{"id":0,"code":0,"stdout":"{{\\"ok\\":true,\\"data\\":\\"0.0.1\\"}}","stderr":""}}'
 for last; do :; done

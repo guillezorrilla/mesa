@@ -11,8 +11,9 @@ pub struct Host {
     /// Its own program, signed in by `login`.
     pub tool: &'static str,
     pub login: Way,
-    /// Where the person makes the token git and pull requests need beside it, and what it must allow.
-    pub token: Option<(Way, &'static [&'static str])>,
+    /// Where the person makes the token git and pull requests need, and each thing it must allow with what it
+    /// is for. The login is then for the rest of what the program does.
+    pub token: Option<(Way, &'static [(&'static str, &'static str)])>,
     /// What installs it by hand, as its maker says, where Mesa could not.
     pub install: &'static str,
     /// What the person agrees to before the program is downloaded, each with its address.
@@ -76,11 +77,15 @@ pub const HOSTS: [Host; 2] = [
                 keys: &[("Open in browser?", "n"), ("token from clipboard?", "n")],
             },
             &[
-                "read:user:bitbucket",
-                "read:repository:bitbucket",
-                "write:repository:bitbucket",
-                "read:pullrequest:bitbucket",
-                "write:pullrequest:bitbucket",
+                ("read:user:bitbucket", "to check the token"),
+                (
+                    "read:workspace:bitbucket",
+                    "to know which pull requests are yours",
+                ),
+                ("read:repository:bitbucket", "to clone and pull"),
+                ("write:repository:bitbucket", "to push"),
+                ("read:pullrequest:bitbucket", "to read pull requests"),
+                ("write:pullrequest:bitbucket", "to open and review them"),
             ],
         )),
         install: "curl -fsSL https://teamwork-graph.atlassian.com/cli/install | bash",
@@ -102,14 +107,9 @@ impl Host {
     /// How an address over SSH starts there: each name of the forge, with and without a port.
     pub fn ssh(&self) -> impl Iterator<Item = String> {
         let names = FORGES.iter().filter(|(one, _)| *one == self.host);
-        names.flat_map(|(_, names)| *names).flat_map(|name| {
-            [
-                format!("git@{name}:"),
-                format!("ssh://git@{name}/"),
-                format!("ssh://git@{name}:22/"),
-                format!("ssh://git@{name}:443/"),
-            ]
-        })
+        names
+            .flat_map(|(_, names)| *names)
+            .flat_map(|name| starts(name))
     }
 
     /// As the app shows them.
@@ -118,6 +118,16 @@ impl Host {
         all.map(|(name, url)| serde_json::json!({"name": name, "url": url}))
             .collect()
     }
+}
+
+/// How an address over SSH at `name` starts.
+pub fn starts(name: &str) -> [String; 4] {
+    [
+        format!("git@{name}:"),
+        format!("ssh://git@{name}/"),
+        format!("ssh://git@{name}:22/"),
+        format!("ssh://git@{name}:443/"),
+    ]
 }
 
 pub fn by_id(id: &str) -> Option<&'static Host> {

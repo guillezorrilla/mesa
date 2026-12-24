@@ -85,7 +85,7 @@ fn resolve(
         crate::shared::formats::js_json::number_text(number)
     );
     // The receipt names this PR, so a thread on any other is refused before a write.
-    let on = gh_graphql(THREAD, &[("thread", thread)], &[]).and_then(|raw| {
+    let on = gh_graphql(&at.repo, THREAD, &[("thread", thread)], &[]).and_then(|raw| {
         let node = raw
             .get("data")
             .and_then(|d| d.get("node"))
@@ -116,7 +116,7 @@ fn resolve(
     } else {
         (UNRESOLVE, "unresolveReviewThread")
     };
-    let done = gh_graphql(query, &[("thread", thread)], &[]).and_then(|raw| {
+    let done = gh_graphql(&at.repo, query, &[("thread", thread)], &[]).and_then(|raw| {
         let t = raw
             .get("data")
             .and_then(|d| d.get(key))

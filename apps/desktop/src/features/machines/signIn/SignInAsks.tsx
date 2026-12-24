@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useId, useRef } from 'react';
+import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { CopyField } from '@/components/controls/CopyField';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -16,6 +16,8 @@ export function SignInAsks({
   state: SignInState;
   onGive: (text: string) => void;
 }) {
+  /** Asked for again with a token that was not taken, so it stays in its field. */
+  const [email, setEmail] = useState('');
   if (state.at === 'choose')
     return (
       <fieldset className="space-y-2">
@@ -37,18 +39,32 @@ export function SignInAsks({
         key="token"
         label="Your browser opened the page that makes a token. Give it these permissions, then paste it here once."
         wrong={
-          state.again && 'That token was not accepted. Look at its permissions, or make another.'
+          state.again &&
+          (state.lacks
+            ? `That token does not have ${state.lacks}. Make another with all of these.`
+            : 'That email and token were not accepted. Look at both, or make another token.')
         }
-        onGive={onGive}
+        onGive={(token) => onGive(`${email.trim()} ${token}`)}
         again={again}
       >
-        <ul aria-label="Permissions" className="space-y-0.5 font-mono text-xs">
-          {state.scopes.map((scope) => (
+        <ul aria-label="Permissions" className="space-y-0.5 text-xs">
+          {state.scopes.map((scope, index) => (
             <li key={scope} className="select-text">
-              {scope}
+              <span className="font-mono">{scope}</span>{' '}
+              <span className="text-muted-foreground">{state.uses[index]}</span>
             </li>
           ))}
         </ul>
+        <Input
+          type="email"
+          aria-label="Your Atlassian email"
+          placeholder="Your Atlassian email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          required
+        />
       </Paste>
     );
   if (state.code)
@@ -100,7 +116,8 @@ function Paste(props: {
           ref={field}
           id={id}
           type="password"
-          autoFocus
+          autoFocus={!props.children}
+          placeholder={props.children ? 'The token' : undefined}
           autoComplete="off"
           spellCheck={false}
           required

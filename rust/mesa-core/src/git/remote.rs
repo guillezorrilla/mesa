@@ -28,6 +28,12 @@ pub fn is_host(host: &str) -> bool {
         && (last.starts_with("xn--") || last.bytes().all(|b| b.is_ascii_lowercase()))
 }
 
+/// A name of an SSH config that is safe to hand to a program and to write down.
+pub fn is_alias(name: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
+    (1..=200).contains(&name.len()) && !name.starts_with('-') && name.bytes().all(plain)
+}
+
 fn part_ok(part: &str) -> bool {
     !part.is_empty()
         && !part.starts_with(['-', '.'])

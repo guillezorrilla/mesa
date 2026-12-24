@@ -1020,27 +1020,38 @@ Example: `mesa chat a1b2c3d4 --count 5`
 
 ## code
 
-### `mesa code [--also <string>]`
+### `mesa code [--also <string>] [--alias <string>]`
 
 On a Linux machine: the hosts its projects have their code at, whether it is signed in to each, which projects git gets to, tried by a read alone, and the name git puts on commits
 
 - `--also <string>`: The address of a project that is not there yet, whose host is shown too
+- `--alias <string>`: A name of an SSH config elsewhere and the host it leads to, as work=github.com; git here reads it as that host. Repeat it for each
 
 Example: `mesa code --json`
 
-### `mesa code sign-in <host> [--agree]`
+### `mesa code sign-in <host> [--agree] [--another] [--atlassian]`
 
 Sign this Linux machine in to GitHub or Bitbucket, for git in every shell and for pull requests; its program is installed when it is not there (mesa machines code runs it from a Mac)
 
 - `--agree`: You agree to the terms of the host's program, which bitbucket needs before it is downloaded
+- `--another`: With github: add another account; the ones there stay
+- `--atlassian`: With bitbucket: sign in to Atlassian too, for Jira, Confluence, and twg typed by you or an agent
 
 Example: `mesa code sign-in github`
 
-### `mesa code sign-out <host>`
+### `mesa code sign-out <host> [--account <string>]`
 
 Take back what Mesa's sign-in set on this machine; what the machine had before stays
 
+- `--account <string>`: With github: only this account; the others stay
+
 Example: `mesa code sign-out github`
+
+### `mesa code use <project> <account>`
+
+Choose the GitHub account that a project, or a repository as owner/name, uses on this machine; it is kept when the account can read it
+
+Example: `mesa code use cove kelp`
 
 ### `mesa code identity [--name <string>] [--email <string>]`
 
@@ -1053,7 +1064,7 @@ Example: `mesa code identity --name "Ada Reef" --email ada@example.com`
 
 ### `mesa code credential <operation>`
 
-Answer git, which asks it on stdin, for Bitbucket over https alone; git runs it, not a person
+Answer git, which asks it on stdin, for GitHub and Bitbucket over https alone; git runs it, not a person
 
 Example: `mesa code credential get`
 
@@ -3355,13 +3366,17 @@ Sign an agent in on a machine: its page opens in this Mac's browser, and the cod
 
 Example: `mesa machines sign-in tide-pool claude`
 
-### `mesa machines code <name> [--sign-in <string>] [--agree] [--sign-out <string>] [--also <string>] [--commit-name <string>] [--commit-email <string>]`
+### `mesa machines code <name> [--sign-in <string>] [--agree] [--another] [--atlassian] [--sign-out <string>] [--use <string>] [--account <string>] [--also <string>] [--commit-name <string>] [--commit-email <string>]`
 
 Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own
 
 - `--sign-in <string>`: Sign the machine in to this host: github or bitbucket
 - `--agree`: With --sign-in: you agree to the terms of the host's program, which bitbucket needs
+- `--another`: With --sign-in github: add another account; the ones there stay
+- `--atlassian`: With --sign-in bitbucket: sign in to Atlassian too, for Jira, Confluence, and twg typed by you or an agent
 - `--sign-out <string>`: Take back what Mesa's sign-in to this host set there
+- `--use <string>`: The project whose GitHub account to choose, with --account
+- `--account <string>`: With --use: the account the project uses; with --sign-out github: only this account
 - `--also <string>`: The address of a project that is not there yet, whose host is shown too
 - `--commit-name <string>`: The name git there puts on commits
 - `--commit-email <string>`: The email git there puts on commits

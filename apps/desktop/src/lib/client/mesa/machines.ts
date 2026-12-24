@@ -83,10 +83,27 @@ export const machinesCommands = {
   'machines.code': commandWith<Named & { also?: string | undefined }, MachineCode>(
     ({ name, also }) => ['machines', 'code', ...(also ? [`--also=${also}`] : []), '--', name],
   ),
-  'machines.code.out': commandWith<Named & { host: string }, { host: string }>(({ name, host }) => [
+  /** With `account`, that one of several alone. */
+  'machines.code.out': commandWith<
+    Named & { host: string; account?: string | undefined },
+    { host: string }
+  >(({ name, host, account }) => [
     'machines',
     'code',
     `--sign-out=${host}`,
+    ...(account ? [`--account=${account}`] : []),
+    '--',
+    name,
+  ]),
+  /** Chooses the account a project uses; one that cannot read it is refused. */
+  'machines.code.use': commandWith<
+    Named & { project: string; account: string },
+    { project: string; account: string }
+  >(({ name, project, account }) => [
+    'machines',
+    'code',
+    `--use=${project}`,
+    `--account=${account}`,
     '--',
     name,
   ]),

@@ -83,9 +83,10 @@ pub fn unwrap<T>(cli: &str, read: Result<T, ReadFailure>) -> Result<T, Failure> 
     })
 }
 
-/// `ghGraphql`: strings as `-f`, so a repo named `2048` stays a string and an `@file` value is
+/// `ghGraphql`, as the account `repo` uses: strings as `-f`, so a repo named `2048` stays a string and an `@file` value is
 /// never read; integers as `-F`. 30 s; past it, core's `timeout`.
 pub fn gh_graphql(
+    repo: &str,
     query: &str,
     strings: &[(&str, &str)],
     ints: &[(&str, f64)],
@@ -109,7 +110,8 @@ pub fn gh_graphql(
         ]);
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    crate::prs::list::read_json("gh", &args, 30).unwrap_or(Err(("timeout", None)))
+    let ran = crate::code::programs::gh(repo, &args, 30).ok_or(("timeout", None))?;
+    crate::prs::list::json_of(ran)
 }
 
 /// `repoVars`: `owner/name` as the GraphQL variables.
