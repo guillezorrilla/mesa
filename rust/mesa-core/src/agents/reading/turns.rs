@@ -28,6 +28,8 @@ pub struct Message {
     pub at: Option<String>,
     pub line: String,
     pub tool: bool,
+    /// Sent while a turn ran, which goes on with it.
+    pub mid_turn: bool,
 }
 
 /// What a step is: a tool call, an edit of one file, or a passage of reasoning.
@@ -222,6 +224,7 @@ fn message_of(raw: Option<&Value>, at: Option<&Value>, line: &str) -> Option<Mes
         at: at.and_then(Value::as_str).map(str::to_owned),
         line: line.to_owned(),
         tool,
+        mid_turn: false,
     })
 }
 
@@ -237,6 +240,9 @@ fn claude_message(entry: &Map<String, Value>, line: &str) -> Option<Message> {
         }
         return message_of(Some(&Value::Object(raw)), entry.get("timestamp"), line);
     }
+    if text("type") == Some("attachment") {
+        return typed_mid_turn(entry, line);
+    }
     if !matches!(text("type"), Some("user" | "assistant"))
         || entry.get("isSidechain") == Some(&Value::Bool(true))
         || entry.get("isMeta") == Some(&Value::Bool(true))
@@ -244,6 +250,23 @@ fn claude_message(entry: &Map<String, Value>, line: &str) -> Option<Message> {
         return None;
     }
     message_of(entry.get("message"), entry.get("timestamp"), line)
+}
+
+/// What the person sent while a turn ran, which Claude Code keeps as an attachment, at the time they
+/// sent it; not a task's news or another agent's message, queued the same way.
+fn typed_mid_turn(entry: &Map<String, Value>, line: &str) -> Option<Message> {
+    let queued = entry.get("attachment")?;
+    let typed = queued["type"] == "queued_command"
+        && queued["commandMode"] == "prompt"
+        && queued["isMeta"] != true
+        && entry.get("isSidechain") != Some(&Value::Bool(true));
+    let said = typed.then(|| json!({"role": "user", "content": queued["prompt"]}))?;
+    let at = queued.get("timestamp").or(entry.get("timestamp"));
+    let message = message_of(Some(&said), at, line)?;
+    Some(Message {
+        mid_turn: true,
+        ..message
+    })
 }
 
 /// Codex's messageIn: a response item that is a message.
@@ -821,6 +844,32 @@ mod tests {
         assert_eq!(tool(0), ("script", "Add a lantern", ""));
         assert_eq!(tool(1), ("command", "ls", "notes.txt"));
         assert!(matches!(&steps[2].0.kind, StepKind::Edit { path, .. } if path == "notes.txt"));
+    }
+
+    #[test]
+    fn a_message_sent_mid_turn_is_read_in_its_place() {
+        let queued = |mode: &str, more: &str| {
+            format!(
+                r#"{{"type":"attachment","isSidechain":false,"timestamp":"t9","attachment":{{"type":"queued_command","prompt":"{mode} text","commandMode":"{mode}","timestamp":"t2"{more}}}}}"#
+            )
+        };
+        let said = |text: &str| {
+            format!(
+                r#"{{"type":"assistant","timestamp":"t3","message":{{"role":"assistant","content":[{{"type":"text","text":"{text}"}}]}}}}"#
+            )
+        };
+        let lines = [
+            said("one"),
+            queued("prompt", ""),
+            queued("prompt", r#","isMeta":true"#),
+            queued("task-notification", ""),
+            said("two"),
+        ];
+        let (messages, _) = turns(&lines, "claude", false).unwrap();
+        let read: Vec<_> = messages.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(read, ["one", "prompt text", "two"]);
+        assert_eq!(messages[1].role, "user");
+        assert_eq!(messages[1].at.as_deref(), Some("t2"));
     }
 
     #[test]

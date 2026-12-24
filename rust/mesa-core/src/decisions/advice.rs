@@ -265,7 +265,7 @@ fn turn_evidence(turns: &crate::agents::reading::turns::Turns) -> String {
     let prompt = turns
         .messages
         .iter()
-        .rposition(|m| m.role == "user" && !m.tool);
+        .rposition(|m| m.role == "user" && !m.tool && !m.mid_turn);
     let lines: Vec<String> = turns
         .steps
         .iter()

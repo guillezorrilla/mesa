@@ -5,5 +5,6 @@ pub mod chat_follow;
 pub mod client;
 pub mod controls;
 pub mod live_chat;
+pub(crate) mod mode_kept;
 pub mod session;
 pub mod structured;

@@ -8,12 +8,17 @@ export const notReached = (url: string, machine: string) =>
     ? `This page is served on ${machine} for itself, so it does not open here.`
     : undefined;
 
+/** What is about Obsidian on this Mac, as the machine has none: its guide's own steps. */
+const ofObsidianHere = ([, group, verb, name]: string[]) =>
+  (group === 'obsidian' && verb === 'manager') ||
+  (group === 'doctor' && verb === 'install' && name === 'obsidian');
+
 const refused = (message: string) => ({ ok: false, error: { code: 'usage', message } });
 
 /**
  * The bridge to a machine. What opens something in front of the person is not for the machine: a
- * link opens on the Mac, and an editor or Obsidian says why it does not. `answered` runs after
- * each good answer.
+ * link opens on the Mac, Obsidian opens the Mac's copy of the vault, and an editor says why it
+ * does not. `answered` runs after each good answer.
  */
 export function machineBridge(
   machine: string,
@@ -29,10 +34,11 @@ export function machineBridge(
     }
     if (group === 'files' && verb === 'open')
       return refused(`This file is on ${machine}, so an editor here cannot open it.`);
-    if (group === 'vault' && verb === 'open')
-      return refused(
-        `This vault is on ${machine}, so Obsidian here cannot open it. Settings, Machines says where this Mac's copy is.`,
-      );
+    if (group === 'vault' && verb === 'open') {
+      const note = args.slice(3).filter((word) => word !== '--');
+      return mac(['--json', 'machines', 'vault', 'open', '--', machine, ...note], stdin);
+    }
+    if (ofObsidianHere(args)) return mac(args, stdin);
     const reply = await there(args, stdin);
     if ((reply as { ok?: boolean } | null)?.ok) answered();
     return reply;

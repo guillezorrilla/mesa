@@ -180,7 +180,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let mut as_was = carried.clone();
     as_was.insert("agent".into(), json!(agent));
     // Unless its bot was given another mode since.
-    let agent_mode = crate::sessions::host::controls::mode_kept(call, &from)
+    let agent_mode = crate::sessions::host::mode_kept::mode_kept(call, &from)
         .filter(|_| agent == own && permission.as_deref() == text("permissionMode"));
     if let Some(m) = &agent_mode {
         as_was.insert("agentMode".into(), json!(m));

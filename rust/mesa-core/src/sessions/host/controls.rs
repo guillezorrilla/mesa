@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::agents::antigravity::lines::model_and_effort;
-use crate::agents::permission_modes::{ANTIGRAVITY_MODES, CODEX_PRESETS, modes, record_defaults};
+use crate::agents::permission_modes::{CODEX_PRESETS, modes, record_defaults};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -112,6 +112,14 @@ fn entries(lines: &[&str]) -> Vec<Entry> {
         .collect()
 }
 
+/// When a journal line was written; empty for one that does not say.
+fn said_at(line: &str) -> String {
+    let entry = crate::shared::formats::js_json::parse(line).flatten();
+    entry
+        .and_then(|e| Some(e.get("at")?.as_str()?.to_owned()))
+        .unwrap_or_default()
+}
+
 /// `structuredAgent`: a Structured session's agent; others refused as usage.
 fn structured_agent(r: &Map<String, Value>) -> Result<&'static str, Failure> {
     let id = r.get("id").and_then(Value::as_str).unwrap_or_default();
@@ -202,8 +210,18 @@ pub fn read_controls(
     if let Some(mode) = launched {
         set_mode(&mut c, mode);
     }
+    // A mode from before its last start in place is not what this one was launched in.
+    let since = if codex {
+        ""
+    } else {
+        super::mode_kept::started_at(r)
+    };
+    let earlier = lines.partition_point(|line| said_at(line).as_str() < since);
+    let (before, now) = lines.split_at(earlier);
+    let all = entries(before).into_iter().map(|e| (false, e));
+    let all = all.chain(entries(now).into_iter().map(|e| (true, e)));
     let mut asked: Option<String> = None;
-    for entry in entries(lines) {
+    for (fresh, entry) in all {
         let e = match entry {
             Entry::Sent(sent) => {
                 asked = (sent["type"] == "user")
@@ -240,12 +258,15 @@ pub fn read_controls(
                 if let Some(model) = e["model"].as_str().filter(|m| !m.is_empty()) {
                     c.insert("model".into(), json!(model));
                 }
-                if let Some(mode) = e["permissionMode"].as_str().filter(|m| !m.is_empty()) {
+                if let Some(mode) = e["permissionMode"]
+                    .as_str()
+                    .filter(|m| fresh && !m.is_empty())
+                {
                     set_mode(&mut c, mode);
                 }
             }
             (Some("system"), Some("status")) => {
-                if let Some(mode) = e["permissionMode"].as_str() {
+                if let Some(mode) = e["permissionMode"].as_str().filter(|_| fresh) {
                     set_mode(&mut c, mode);
                 }
             }
@@ -254,7 +275,7 @@ pub fn read_controls(
                 if let Some(model) = response["model"].as_str() {
                     c.insert("model".into(), json!(model));
                 }
-                if let Some(mode) = response["mode"].as_str() {
+                if let Some(mode) = response["mode"].as_str().filter(|_| fresh) {
                     set_mode(&mut c, mode);
                 }
                 // Antigravity's alone: Claude Code says an effort in its reply to `/effort`.
@@ -452,7 +473,7 @@ fn fill_saved(
 }
 
 /// `sessionControls`: session `id`'s controls as its journal shows them now.
-fn session_controls(call: &Call, id: &str) -> Result<Map<String, Value>, Failure> {
+pub(super) fn session_controls(call: &Call, id: &str) -> Result<Map<String, Value>, Failure> {
     let (mut r, text) = read(call, id)?;
     let config = crate::profile::config::opened(call)?;
     let mut launched = launch_mode(&config["agents"], &r);
@@ -464,22 +485,6 @@ fn session_controls(call: &Call, id: &str) -> Result<Map<String, Value>, Failure
     }
     let lines = crate::sessions::host::session::journal_lines(&text);
     read_controls(&r, &lines, launched.as_deref())
-}
-
-/// The mode the Antigravity session of `record` starts in next (`agentMode`): its Chat's now, which
-/// its own terminal would not start in, else the one it had; none for another agent's, or while it
-/// skips its checks.
-pub(crate) fn mode_kept(call: &Call, record: &Map<String, Value>) -> Option<String> {
-    let text = |key: &str| record.get(key).and_then(Value::as_str).map(str::to_owned);
-    if text("agent")? != "antigravity" {
-        return None;
-    }
-    if text("view").as_deref() != Some("structured") {
-        return text("agentMode");
-    }
-    let controls = session_controls(call, &text("id")?).ok()?;
-    let mode = controls.get("mode")?.as_str()?;
-    ANTIGRAVITY_MODES.contains(&mode).then(|| mode.to_owned())
 }
 
 /// `mesa sessions controls <session>`.
@@ -720,6 +725,28 @@ mod tests {
         assert_eq!(available_models(text), ["sonnet", "opus", "haiku"]);
         assert_eq!(available_models("Available: a, b."), ["a", "b"]);
         assert!(available_models("no list").is_empty());
+    }
+
+    #[test]
+    fn a_mode_from_before_its_last_start_is_not_its_mode_now() {
+        let init = |at: &str, mode: &str| {
+            format!(
+                r#"{{"at":"{at}","event":{{"type":"system","subtype":"init","permissionMode":"{mode}"}}}}"#
+            )
+        };
+        let (old, new) = (
+            init("2026-01-01T10:00:00.000Z", "auto"),
+            init("2026-01-01T12:00:00.000Z", "plan"),
+        );
+        let mut r = record("claude");
+        r.insert(
+            "events".into(),
+            json!([{"type": "switched", "at": "2026-01-01T11:00:00.000Z"}]),
+        );
+        let c = read_controls(&r, &[&old], Some("default")).unwrap();
+        assert_eq!(c["mode"], "manual");
+        let c = read_controls(&r, &[&old, &new], Some("default")).unwrap();
+        assert_eq!(c["mode"], "plan");
     }
 
     #[test]

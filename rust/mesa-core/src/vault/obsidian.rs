@@ -125,6 +125,12 @@ pub fn open(call: &Call) -> Option<ExitCode> {
         let message = format!("vault {vault} does not exist; run mesa vault init");
         return Some(crate::cli::output::fail(json, "invalid_config", &message));
     }
+    open_in(call, vault)
+}
+
+/// `open` of the call's note in the folder `vault`, which is there.
+pub(crate) fn open_in(call: &Call, vault: &str) -> Option<ExitCode> {
+    let json = call.json;
     // The exact item first, so a canvas, an attachment or a file with no extension opens as named.
     // A vault that is a broken link (out_of_scope's None) holds no file.
     let is_file = |path: &str| -> Result<bool, ExitCode> {
