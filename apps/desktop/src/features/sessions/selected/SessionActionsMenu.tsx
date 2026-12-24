@@ -88,7 +88,7 @@ export function SessionActionsMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="max-h-(--radix-dropdown-menu-content-available-height) w-60 overflow-y-auto"
+          className="w-60"
           onCloseAutoFocus={(event) => {
             if (!toBox.current) return;
             toBox.current = false;

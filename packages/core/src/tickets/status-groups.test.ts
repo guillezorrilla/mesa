@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { groupByStatus, statusGroupId, statusOfGroup } from './status-groups.js';
+import { groupByStatus, statusOfGroup } from './status-groups.js';
 
 test('tickets group by status name: to do first, done last, a nameless one under its category', () => {
   const t = (key: string, status: string, category: string) => ({ key, status, category });
@@ -61,10 +61,19 @@ test('To Do, In Progress and Done are always groups when asked, each once', () =
   );
 });
 
+test('a main status filed under another category is one group', () => {
+  const groups = groupByStatus([{ status: 'to do', category: 'indeterminate' }], true);
+  expect(groups.map((g) => g.id)).toEqual([
+    'indeterminate:inprogress',
+    'indeterminate:todo',
+    'done:done',
+  ]);
+});
+
 test("a group stands for its tracker's own status of it, never a canceled one", () => {
   const s = (name: string, category: string) => ({ name, category });
   const own = (status: string, category: string, from: string, to: ReturnType<typeof s>[]) =>
-    statusOfGroup({ id: statusGroupId(status, category), category }, from, to)?.name;
+    statusOfGroup({ status, category }, from, to)?.name;
   const linear = [
     s('Backlog', 'new'),
     s('Todo', 'new'),
@@ -77,6 +86,10 @@ test("a group stands for its tracker's own status of it, never a canceled one", 
   expect(own('Done', 'done', 'new', [s('Closed', 'done')])).toBe('Closed');
   expect(own('Done', 'done', 'new', [s('Canceled', 'done')])).toBeUndefined();
   expect(own('To Do', 'new', 'indeterminate', [s('Closed', 'done')])).toBeUndefined();
+  expect(own('To Do', 'new', 'done', [s('Backlog', 'new'), s('Ready', 'new')])).toBe('Ready');
+  // A ClickUp custom status, in another category under the same name.
+  const clickup = [s('backlog', 'new'), s('to do', 'indeterminate')];
+  expect(own('To Do', 'new', 'done', clickup)).toBe('to do');
   // One already in the category moves within it only by name, as does any other group's.
   expect(own('In Progress', 'indeterminate', 'indeterminate', linear)).toBeUndefined();
   expect(own('Blocked', 'indeterminate', 'new', linear)).toBeUndefined();

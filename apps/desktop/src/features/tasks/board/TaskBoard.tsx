@@ -8,7 +8,7 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import type { ListedTicket } from '@mesa/core';
-import { groupByStatus, statusGroupId, statusOfGroup } from '@mesa/core/browser';
+import { groupByStatus, sameStatus, statusGroupId, statusOfGroup } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
@@ -32,8 +32,8 @@ function columnsOf(by: Grouping, tickets: readonly ListedTicket[]): Column[] {
 }
 
 /** The one of `statuses` that `ticket`, dropped on `column`, moves to: its own tracker's for it. */
-const ownOf = ({ id, to }: Column, ticket: ListedTicket, statuses: readonly TicketStatus[]) =>
-  to && statusOfGroup({ id, category: to.category }, ticket.category, statuses);
+const ownOf = ({ to }: Column, ticket: ListedTicket, statuses: readonly TicketStatus[]) =>
+  to && statusOfGroup({ status: to.name, category: to.category }, ticket.category, statuses);
 
 /**
  * The tickets as cards in a column per group; a click opens one. By status, a card drags to another
@@ -59,14 +59,17 @@ export function TaskBoard(props: {
   const find = (id: unknown) => props.tickets.find((ticket) => rowId(ticket) === id);
   const card = find(held?.id);
   const statuses = held?.statuses ?? [];
-  // A category's only status is what its shown column already stands for: GitHub's Closed is Done.
-  const shown = new Set(
-    columns
-      .map((column) => card && ownOf(column, card, statuses))
-      .filter((own) => own && statuses.every((s) => s === own || s.category !== own.category)),
-  );
+  /** Whether a shown column already stands for it: by its name, or as its category's only one (GitHub's Closed is Done). */
+  const hasColumn = (status: TicketStatus) =>
+    columns.some(
+      (column) =>
+        card &&
+        ownOf(column, card, statuses) === status &&
+        (sameStatus(column.name, status.name) ||
+          statuses.every((each) => each === status || each.category !== status.category)),
+    );
   const others: Column[] = statuses
-    .filter((status) => !known.has(idOf(status)) && !shown.has(status))
+    .filter((status) => !known.has(idOf(status)) && !hasColumn(status))
     .map((to) => ({ id: idOf(to), name: to.name, rows: [], to }));
 
   const hold = async ({ active }: DragStartEvent) => {
