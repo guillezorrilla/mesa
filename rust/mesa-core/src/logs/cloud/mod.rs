@@ -7,6 +7,7 @@ pub mod ask;
 pub mod config;
 pub mod counts;
 pub mod deploys;
+pub mod entry;
 pub mod errors;
 pub mod gcloud;
 pub mod gcp;
@@ -15,6 +16,7 @@ pub mod noise;
 pub mod query;
 pub mod session;
 pub mod setup;
+pub mod since;
 pub mod star;
 pub mod views;
 

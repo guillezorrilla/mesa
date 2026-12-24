@@ -256,7 +256,7 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
         .collect();
     let line = if agent == "claude" {
         let allow =
-            crate::shared::process::shell_word(&crate::agents::command::claude_mesa_allow());
+            crate::shared::process::shell_word(&crate::agents::claude_rules::claude_mesa_allow());
         format!("claude --resume {id}{flags} {allow}")
     } else {
         format!(

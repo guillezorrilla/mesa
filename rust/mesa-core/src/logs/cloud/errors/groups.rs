@@ -5,7 +5,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::logs::cloud::query as q;
+use crate::logs::cloud::since;
 use crate::logs::normalize::{boundary, normalized};
 use crate::shared::formats::schema::{is_js_space, js_trim};
 use crate::vault::map::clip;
@@ -382,7 +382,7 @@ pub fn labelled(reported: Vec<Value>, from_logs: &[Value]) -> Vec<Value> {
         };
         group["services"] = services;
         if let Some(seen) = seen {
-            let at = |g: &Value| q::date_parse(g["lastSeen"].as_str().unwrap_or_default());
+            let at = |g: &Value| since::date_parse(g["lastSeen"].as_str().unwrap_or_default());
             if let (Some(a), Some(b)) = (at(&group), at(seen))
                 && b > a
             {
