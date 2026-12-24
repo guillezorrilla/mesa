@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { PaletteMode } from '@/features/search/CommandPalette';
 
 /**
@@ -7,10 +7,10 @@ import type { PaletteMode } from '@/features/search/CommandPalette';
  */
 export function useSearchPalette() {
   const [mode, setMode] = useState<PaletteMode>();
-  const returnFocus = useRef<HTMLElement | null>(null);
+  const [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null);
   const openSearch = useCallback(
     (next: PaletteMode = 'all') => {
-      if (!mode) returnFocus.current = document.activeElement as HTMLElement | null;
+      if (!mode) setReturnFocus(document.activeElement as HTMLElement | null);
       setMode(next);
     },
     [mode],

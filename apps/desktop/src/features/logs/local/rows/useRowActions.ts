@@ -1,5 +1,6 @@
 import type { CopyFormat, ErrorGroup, LogAsk, ServerLogEntry } from '@mesa/core';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useLatest } from '@/lib/useLatest';
 import type { KeyedEntry } from '../../shared/logLines';
 
 /**
@@ -38,24 +39,23 @@ export function useRowActions(props: {
   showRequest: (id: string) => void;
   sendRequest: (id: string) => void;
 }): RowActions {
-  const latest = useRef(props);
-  latest.current = props;
+  const latest = useLatest(props);
   const { setPicked, setRequest, takesPrompt } = props;
-  const onMute = useCallback((pattern: string) => latest.current.mute(pattern), []);
+  const onMute = useCallback((pattern: string) => latest.current.mute(pattern), [latest]);
   const onCopy = useCallback(
     (entry: KeyedEntry, format: CopyFormat) => latest.current.copy([entry], format),
-    [],
+    [latest],
   );
   const onCopyGroup = useCallback(
     (group: ErrorGroup<KeyedEntry>) => latest.current.copyGroup(group),
-    [],
+    [latest],
   );
   const onSendOne = useCallback(
     (key: string) => void latest.current.askAbout({ kind: 'send' }, new Set([key])),
-    [],
+    [latest],
   );
-  const onShowRequest = useCallback((id: string) => latest.current.showRequest(id), []);
-  const onSendRequest = useCallback((id: string) => latest.current.sendRequest(id), []);
+  const onShowRequest = useCallback((id: string) => latest.current.showRequest(id), [latest]);
+  const onSendRequest = useCallback((id: string) => latest.current.sendRequest(id), [latest]);
   return useMemo(
     () => ({
       onToggle: (key: string) =>

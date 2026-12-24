@@ -1,13 +1,14 @@
 import type { CloudAsk, CloudLogEntry } from '@mesa/core';
 import { entryGroup, queryFields, serviceRefOf, withOwn } from '@mesa/core/browser';
 import { PanelLeftOpen, PanelRightOpen } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { ReadingBar } from '@/components/status/ReadingBar';
 import { useToast } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { useCall, useOptional } from '@/lib/calls/useCommand';
 import type { CloudAsked, CloudFilters } from '@/lib/client/projects/logs';
+import { useLatest } from '@/lib/useLatest';
 import { clampWidth, type WidthBounds } from '@/lib/window/useKeptWidth';
 import { ClaudePanel } from '../ask/ClaudePanel';
 import { useCloudCopy } from '../entries/useCloudCopy';
@@ -75,9 +76,9 @@ export function CloudExplorerPanel(props: {
   // A query written from the person's words waits in the bar, highlighted, until they run it.
   const [written, setWritten] = useState(false);
   // The last entries read stay while the next query reads, so the panes do not blank.
-  const last = useRef<CloudLogEntry[]>(undefined);
-  if (read.data) last.current = read.data.entries;
-  const entries = read.data?.entries ?? last.current;
+  const [last, setLast] = useState<CloudLogEntry[]>();
+  const entries = read.data?.entries ?? last;
+  if (entries !== last) setLast(entries);
   // The pages read, which the results list and the fields pane's context counts share.
   const older = useOlderEntries(entries, props.filters);
   // The range's counts by severity, service and time, from Cloud Monitoring where the query allows.
@@ -107,8 +108,7 @@ export function CloudExplorerPanel(props: {
   const picked = useMemo(() => [...selected], [selected]);
   const shown = useMemo(() => [...new Set((entries ?? []).map(serviceRefOf))], [entries]);
   // The rows keep one actions object; what it calls is read from here at the time of the click.
-  const latest = useRef({ add, fix: cloudSession.fix, copy, copyText, setClaude });
-  latest.current = { add, fix: cloudSession.fix, copy, copyText, setClaude };
+  const latest = useLatest({ add, fix: cloudSession.fix, copy, copyText, setClaude });
   const actions = useMemo<EntryActions>(
     () => ({
       onSelect: (entry) =>
@@ -128,7 +128,7 @@ export function CloudExplorerPanel(props: {
       onCopy: (entry, format) => latest.current.copy([entry], format),
       onCopyText: (text, what) => latest.current.copyText(text, what),
     }),
-    [],
+    [latest],
   );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">

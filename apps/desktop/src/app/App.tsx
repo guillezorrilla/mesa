@@ -428,7 +428,7 @@ function AppShell() {
                 prompts={view.kind === 'session' ? prompts.data : undefined}
                 canShare={view.kind === 'session'}
                 shortcuts={shortcuts}
-                returnFocus={search.returnFocus.current}
+                returnFocus={search.returnFocus}
                 onSelect={(hit) => {
                   const target = paletteView(hit);
                   if (hit.kind === 'prompt' && view.kind === 'session') {
