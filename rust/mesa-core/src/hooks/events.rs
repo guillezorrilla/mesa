@@ -204,6 +204,9 @@ pub fn state(agent: &str, e: &Map<String, Value>) -> Option<Option<&'static str>
             "SessionStart" | "Interrupt" | "Stop" => Some("idle"),
             "UserPromptSubmit" | "PostToolUse" | "StopContinued" => Some("working"),
             "PermissionRequest" if self_reviewed(e) => Some("working"),
+            "PermissionRequest" if field("tool_name")?.as_deref() == Some("AskUserQuestion") => {
+                Some("waiting-question")
+            }
             "PermissionRequest" => Some("waiting-permission"),
             "SessionEnd" => Some("done"),
             _ => None,

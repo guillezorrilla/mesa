@@ -268,8 +268,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         }
         show(&s);
     }
-    let unhooked = (agent == "antigravity")
-        .then(|| crate::sessions::host::antigravity_events::Log::new(call, id, &config));
+    let mut unhooked = (agent != "claude")
+        .then(|| crate::sessions::host::unhooked::Log::new(call, id, &agent, &config));
     let (on_status, on_session, watched) = (status.clone(), session.clone(), agent.clone());
     let exited = runner.watch(move |line, signal| {
         let mut s = lock(&on_status);
@@ -279,7 +279,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             _ => json!(line),
         };
         on_session.journal("event", raw.clone());
-        if let Some(log) = &unhooked {
+        if let Some(log) = &mut unhooked {
             log.saw(&raw);
         }
         crate::usage::limits::plan_limits::observe(

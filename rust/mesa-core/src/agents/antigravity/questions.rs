@@ -5,6 +5,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::agents::antigravity::lines::question;
+use crate::agents::one_by_one::OneByOne;
 
 /// The most answers a question card shows (agents/reading/prompt_readers.rs).
 const MOST: usize = 8;
@@ -17,7 +18,6 @@ struct Question {
     /// What the form takes for each answer, and the answer as it is shown.
     options: Vec<(Value, String)>,
     multi: bool,
-    answer: Option<String>,
 }
 
 pub(super) struct Form {
@@ -26,6 +26,7 @@ pub(super) struct Form {
     /// The tool call that asks.
     pub call: String,
     questions: Vec<Question>,
+    asked: OneByOne,
     content: Map<String, Value>,
 }
 
@@ -65,7 +66,6 @@ fn read(fields: &Map<String, Value>, key: &str, field: &Value) -> Option<Questio
         text: text(&field["title"]).or(text(&field["description"]))?,
         options,
         multi,
-        answer: None,
     })
 }
 
@@ -97,30 +97,30 @@ impl Form {
             .filter(|(key, _)| !typed(key))
             .map(|(key, field)| read(fields, key, field))
             .collect::<Option<_>>()?;
+        let call = text(&params["toolCallId"]).unwrap_or_default();
+        let request = rpc.to_string();
+        let id = |at| format!("{call}:{}:{at}", request.trim_matches('"'));
+        let asked = OneByOne::new((0..questions.len()).map(id).collect());
         (!questions.is_empty()).then(|| Form {
             rpc: rpc.clone(),
-            call: text(&params["toolCallId"]).unwrap_or_default(),
+            call,
             questions,
+            asked,
             content: Map::new(),
         })
     }
 
-    fn id(&self, at: usize) -> String {
-        let rpc = self.rpc.to_string();
-        format!("{}:{}:{at}", self.call, rpc.trim_matches('"'))
-    }
-
     /// Which of its questions the request `id` is.
     pub fn asks(&self, id: &str) -> Option<usize> {
-        (0..self.questions.len()).find(|at| self.id(*at) == id)
+        self.asked.asks(id)
     }
 
     /// Its questions as Claude Code's requests, the first one last: Mesa shows the newest.
     pub fn requests(&self) -> Vec<Value> {
-        let all = self.questions.iter().enumerate().rev();
-        all.map(|(at, q)| {
+        let all = self.questions.iter().zip(self.asked.ids()).rev();
+        all.map(|(q, id)| {
             let labels = q.options.iter().map(|(_, label)| label.as_str());
-            json!({"type": "control_request", "request_id": self.id(at), "request": {
+            json!({"type": "control_request", "request_id": id, "request": {
                 "subtype": "can_use_tool",
                 "tool_name": "AskUserQuestion",
                 "tool_use_id": self.call,
@@ -132,10 +132,8 @@ impl Form {
 
     /// The requests not answered yet.
     pub fn open(&self) -> Vec<String> {
-        let all = self.questions.iter().enumerate();
-        all.filter(|(_, q)| q.answer.is_none())
-            .map(|(at, _)| self.id(at))
-            .collect()
+        let ids = self.asked.ids();
+        self.asked.open().map(|at| ids[at].clone()).collect()
     }
 
     /// Takes the answer in `input` (AskUserQuestion's `answers`) to question `at`: the form's own
@@ -143,7 +141,7 @@ impl Form {
     pub fn answer(&mut self, at: usize, input: &Value) -> Option<Filled> {
         let answers = input["answers"].as_object();
         let given = answers.and_then(|a| text(a.values().next()?));
-        let q = &mut self.questions[at];
+        let q = &self.questions[at];
         let given = given.unwrap_or_default();
         let (key, value) = match (picked(&q.options, &given), &q.other) {
             (Some(values), _) if q.multi => (&q.key, json!(values)),
@@ -152,14 +150,11 @@ impl Form {
             _ => return Some(declined("It takes only one of its own answers")),
         };
         self.content.insert(key.clone(), value);
-        q.answer = Some(given);
-        let said: Option<Vec<String>> = self
-            .questions
-            .iter()
-            .map(|q| Some(format!("{}: {}", q.text, q.answer.as_ref()?)))
-            .collect();
+        let answers = self.asked.answer(at, given)?;
+        let said = self.questions.iter().zip(answers);
+        let said: Vec<String> = said.map(|(q, a)| format!("{}: {a}", q.text)).collect();
         Some(Filled {
-            said: said?.join("\n"),
+            said: said.join("\n"),
             result: json!({"action": "accept", "content": self.content}),
             declined: false,
         })

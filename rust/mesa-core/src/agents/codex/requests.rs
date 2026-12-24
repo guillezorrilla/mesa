@@ -54,6 +54,14 @@ pub(crate) fn id(raw: &Value) -> Option<String> {
     }
 }
 
+/// Whether Codex's own PermissionRequest hook says that `raw` asks: it does for a command, a file
+/// change and an MCP tool's approval, which comes as a form.
+pub(crate) fn hooked(raw: &Value) -> bool {
+    let method = raw["method"].as_str().unwrap_or_default();
+    [COMMAND, FILE].contains(&method)
+        || (method == FORM && raw["params"]["_meta"]["codex_approval_kind"].is_string())
+}
+
 /// What the line `raw` asks; none for one that is no request.
 pub(crate) fn read(raw: &Value) -> Option<Asked> {
     id(raw)?;
