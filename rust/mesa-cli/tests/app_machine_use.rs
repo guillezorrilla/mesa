@@ -253,16 +253,13 @@ fn what_was_on_starts_on_a_machine_that_was_made_again() {
 fn undo_leaves_off_what_the_machine_had_as_it_is_here() {
     let two = copied();
     let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+    let rules = ".mesa/default/automations.yaml";
+    let had = two.there.read(rules);
     two.mac.json(&undo, &[]);
-    let rule = "{name: boats, when: cron, cron: '0 8 * * *', run: ask, bot: scout, prompt: Count}";
-    for live in [&two.mac, &two.there] {
-        live.json(&["automations", "add", rule, "--json"], &[]);
-    }
-    two.there
-        .json(&["automations", "disable", "boats", "--json"], &[]);
+    two.there.write(rules, &had);
     go(&two, &[]);
     two.mac.json(&USE, &[]);
-    assert!(on(&two.there).contains(&"boats".to_owned()));
+    assert!(on(&two.there).contains(&"nightly".to_owned()));
     two.mac.json(&undo, &[]);
     assert_eq!(on(&two.there), Vec::<String>::new());
 }
