@@ -76,12 +76,77 @@ export type MachineSetup = {
   steps: SetupStep[];
 };
 
-/** One line of an agent's sign-in on a machine (`mesa machines sign-in --json`). */
+/** One line of a sign-in on a machine, an agent's or a code host's (`mesa machines sign-in|code --json`). */
 export type SignInLine =
   | { type: 'installing' | 'again' | 'checking' }
   /** The page this Mac opened; its `code` is typed there, and with none the page gives one to paste. */
   | { type: 'page'; url: string; code: string | null }
+  /** The page where the person makes a token that may do `scopes`, to paste here. */
+  | { type: 'token'; url: string; scopes: string[] }
+  /** One of `names` is to be given back. */
+  | { type: 'choose'; names: string[] }
   | { type: 'end'; ok: boolean; reason: string | null };
+
+/** A project of a machine, and whether git there gets to it. */
+export type CodeProject = {
+  name: string;
+  host: string;
+  /** The name of an SSH config its remote has for the host. */
+  alias: string | null;
+  ok: boolean;
+  why:
+    | 'not-signed-in'
+    | 'ended'
+    | 'no-access'
+    /** Git has a key, an address or a rule of its own for it, which does not work. */
+    | 'own-way'
+    | 'alias'
+    | 'no-button'
+    | 'no-answer'
+    | null;
+  /** The host `alias` is for on this Mac, when the machine does not know it. */
+  aliasOf?: string | null;
+};
+
+/** Where a machine's projects have their code; one with no `id` has no sign-in in Mesa. */
+export type CodeHost = {
+  name: string;
+  host: string;
+  projects: CodeProject[];
+} & (
+  | { id: null; state: 'no-button' }
+  | {
+      id: 'github' | 'bitbucket';
+      state: 'signed-in' | 'ended' | 'unfinished' | 'not-signed-in' | 'unknown';
+      account: string | null;
+      /** Its program is on the machine. */
+      installed: boolean;
+      /** What the person agrees to before the program is downloaded. */
+      terms: { name: string; url: string }[];
+      /** Where the access is limited or taken back. */
+      manage: string;
+      /** The login, to run by hand there. */
+      command: string;
+      /** What installs its program, to run by hand there. */
+      install: string;
+    }
+);
+
+export type CommitName = { name: string | null; email: string | null };
+
+/** What a machine's projects need of their hosts (`mesa machines code`). */
+export type MachineCode = {
+  machine: string;
+  /** What opens a terminal on it. */
+  terminal: string;
+  hosts: CodeHost[];
+  /** What git there puts on commits. */
+  identity: CommitName;
+  /** What this Mac's git does. */
+  identityHere: CommitName;
+  /** The bots and Automations whose project git there cannot get on with. */
+  waits: { kind: 'bot' | 'automation'; name: string; project: string; host: string; on: boolean }[];
+};
 
 /** On a company's Mac: its rules stop there, and that is said wherever a machine is. */
 type CompanyRules = { companyRules?: 'not_applied'; company?: string };

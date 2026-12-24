@@ -543,6 +543,11 @@ pub(crate) fn read_whole(checkout: Value, path: &str) -> Option<Result<Value, Re
     read_at_most(checkout, path, None, MAX_READ)
 }
 
+/// `read`, up to the 2 MiB the editor changes: a new file as part of a diff.
+pub fn read_for_diff(checkout: Value, path: &str) -> Option<Result<Value, Refusal>> {
+    read_at_most(checkout, path, None, MAX_EDIT)
+}
+
 fn read_at_most(
     checkout: Value,
     path: &str,

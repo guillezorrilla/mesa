@@ -15,6 +15,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - advisor: log, ask, plan, answer, go, correct, check, record
 - browser: annotate-preview, annotate-send, select, clear, external
 - chat
+- code: sign-in, sign-out, identity, credential
 - commands
 - config: set
 - dependency
@@ -33,7 +34,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - fork
 - force-start
 - goal
-- git: branch checkout, branch create, branch delete, branches, commit, compare, diff, discard, fix, graph, insight, message, pr-text, pull, push, resolve, stage, stash apply, stash create, stash drop, stash pop, stashes, status, tracking, unstage
+- git: blame, branch checkout, branch create, branch delete, branches, checkout, cherry-pick, commit, compare, diff, discard, fix, graph, insight, log, message, pr-text, pull, push, resolve, revert, stage, stash apply, stash create, stash drop, stash pop, stashes, status, tracking, unstage
 - grid: save, remove
 - guardrail: check
 - handoff
@@ -83,7 +84,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - run
 - search
 - send
-- machines: list, add, connect, install, test, remove, hosts, terminal, setup, sign-in, vault new, vault send, vault sync, vault open, move, moves, moves undo, moves use, arrive
+- machines: list, add, connect, install, test, remove, hosts, terminal, setup, sign-in, code, vault new, vault send, vault sync, vault open, move, moves, moves undo, moves use, arrive
 - serve
 - type
 - keys

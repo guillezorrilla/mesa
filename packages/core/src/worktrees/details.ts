@@ -9,6 +9,6 @@ export type WorktreeDetails = {
   ahead?: number;
   /** When its folder was made: linked worktrees only. */
   createdAt?: string;
-  /** The merge, rebase or cherry-pick it is stopped in, if any. */
+  /** The merge, rebase, cherry-pick or revert it is stopped in, if any. */
   operation?: GitOperation;
 } & Partial<WorktreeSize>;

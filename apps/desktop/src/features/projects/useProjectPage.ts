@@ -5,7 +5,7 @@ import { useFilesHeld } from '@/features/files/tabs/useFileTabs';
 import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
-import type { ProjectTab, WorkspaceView } from '@/lib/window/workspaceView';
+import type { GitPlace, ProjectTab, WorkspaceView } from '@/lib/window/workspaceView';
 import { useOverviewState } from './overview/useOverviewState';
 import { useLeaveDocument } from './useLeaveDocument';
 import { useProjectFiles } from './useProjectFiles';
@@ -27,19 +27,20 @@ export function useProjectPage(props: {
   const [arrivals, setArrivals] = useState(0);
   // Each new view goes to the tab or the file it names.
   const [arrivedBy, setArrivedBy] = useState(view);
+  // What the Git tab was opened on, from the Overview or by the view.
+  const [gitAt, setGitAt] = useState<GitPlace | undefined>(view?.git);
   if (view !== arrivedBy) {
     setArrivedBy(view);
     if (view?.file) setTab('files');
     else if (view?.tab) {
       setTab(view.tab);
+      setGitAt(view.git);
       setArrivals(arrivals + 1);
     }
   }
   const tabChanged = useEffectEvent((next: ProjectTab) => props.onTabChange?.(next));
   useEffect(() => tabChanged(tab), [tab]);
   const [gitRevision, setGitRevision] = useState(0);
-  // The worktree the Git tab was opened on from the Overview.
-  const [gitCheckout, setGitCheckout] = useState<string>();
   const [documentDirty, setDocumentDirty] = useState(false);
   const { leave, dialog } = useLeaveDocument({
     dirty: documentDirty,
@@ -49,7 +50,7 @@ export function useProjectPage(props: {
   const changeTab = (next: ProjectTab, then?: () => void) => {
     if (next === tab) return then?.();
     leave(() => {
-      setGitCheckout(undefined);
+      setGitAt(undefined);
       setTab(next);
       then?.();
     });
@@ -96,10 +97,10 @@ export function useProjectPage(props: {
     worktrees,
     gitChanges,
     gitChanged: () => setGitRevision((last) => last + 1),
-    gitCheckout,
+    gitAt,
     /** Opens the Git tab on a worktree. */
     showChanges: (checkout?: string) => {
-      setGitCheckout(checkout);
+      setGitAt({ checkout });
       setTab('git');
     },
     acting,

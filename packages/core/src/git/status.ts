@@ -8,8 +8,8 @@ export type GitChange = {
   /** Unmerged (`DD`, `AU`, `UD`, `UA`, `DU`, `AA`, `UU`): its conflict is not resolved yet. */
   conflicted?: true;
 };
-/** A merge, rebase or cherry-pick the checkout is in the middle of. */
-export type GitOperation = 'merge' | 'rebase' | 'cherry-pick';
+/** A merge, rebase, cherry-pick or revert the checkout is in the middle of. */
+export type GitOperation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
 export type GitStatus = {
   checkout: Checkout;
   branch: string | null;

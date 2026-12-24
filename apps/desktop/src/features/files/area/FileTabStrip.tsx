@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { WhenCommitted } from '@/features/git/blame/WhenCommitted';
 import { nameOf } from '@/features/git/changes/gitChanges';
 import { cn } from '@/lib/utils';
 import { type AnyTab, folderOf, isFile } from '../tabs/tab';
@@ -186,13 +187,22 @@ function Actions(props: {
     // biome-ignore lint/suspicious/noArrayIndexKey: a menu's groups keep their place.
     <Fragment key={index}>
       {index > 0 && props.rule}
-      {group.map(({ label, icon: Icon, shortcut, disabled, run }) => (
-        <Item key={label} disabled={disabled} onSelect={run}>
-          {Icon ? <Icon aria-hidden className="size-4 shrink-0" /> : <span className="size-4" />}
-          <span className="flex-1">{label}</span>
-          {shortcut && <Kbd shortcut={shortcut} />}
-        </Item>
-      ))}
+      {group.map(({ label, icon: Icon, shortcut, disabled, committed, run }) => {
+        const item = (
+          <Item key={label} disabled={disabled} onSelect={run}>
+            {Icon ? <Icon aria-hidden className="size-4 shrink-0" /> : <span className="size-4" />}
+            <span className="flex-1">{label}</span>
+            {shortcut && <Kbd shortcut={shortcut} />}
+          </Item>
+        );
+        return committed ? (
+          <WhenCommitted key={label} {...committed}>
+            {item}
+          </WhenCommitted>
+        ) : (
+          item
+        );
+      })}
     </Fragment>
   ));
 }

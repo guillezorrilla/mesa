@@ -111,7 +111,16 @@ export type { GitCommit, GitPathAction } from './git/changes.js';
 export type { DiffRow, GitDiff } from './git/diff.js';
 export type { GitDiscard } from './git/discard.js';
 export type { GhState } from './git/gh.js';
-export type { GitComparison, GitGraph, GitGraphCommit } from './git/history.js';
+export type {
+  GitBlame,
+  GitBlameRange,
+  GitCommitAction,
+  GitComparison,
+  GitGraph,
+  GitGraphCommit,
+  GitLog,
+  GitLogCommit,
+} from './git/history.js';
 export type { GitFix } from './git/hook-fix.js';
 export type { HunkPick } from './git/hunk.js';
 export type { RepositoryInsight } from './git/insight.js';
@@ -172,7 +181,11 @@ export type { LogSource } from './logs/source-id.js';
 export type { MessagePart } from './logs/tokens.js';
 export type { CloudVolume } from './logs/volume.js';
 export type {
+  CodeHost,
+  CodeProject,
+  CommitName,
   Machine,
+  MachineCode,
   MachineConnect,
   MachineList,
   MachineRemoved,

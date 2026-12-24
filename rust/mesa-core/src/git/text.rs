@@ -194,7 +194,7 @@ fn pr_input(
     let Some(base) = base.filter(|b| !b.is_empty()) else {
         return usage(format!("{project} has no default branch to compare with"));
     };
-    let read = crate::git::branch_diff::read(cwd, &base)
+    let read = crate::git::branch_diff::read(cwd, &base, &Default::default())
         .ok_or_else(|| lost(json, "the branch's diff does not read"))?;
     let diff = match read {
         Ok(diff) => diff,

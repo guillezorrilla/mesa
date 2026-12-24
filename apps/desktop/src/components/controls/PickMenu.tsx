@@ -29,9 +29,13 @@ export function PickMenu(props: {
   multiple?: boolean;
   /** Open at first: for a menu shown only once its trigger was clicked. */
   defaultOpen?: boolean;
+  /** Offers what was typed as a choice too, named so, where the list cannot hold them all. */
+  typed?: (words: string) => string;
   onPick: (value: string) => void;
 }) {
   const [open, setOpen] = useState(props.defaultOpen ?? false);
+  const [words, setWords] = useState('');
+  const own = words.trim();
   return (
     // Modal, so its list scrolls with the wheel inside the dialog that holds it.
     <Popover modal open={open} onOpenChange={setOpen}>
@@ -42,7 +46,7 @@ export function PickMenu(props: {
         aria-label={props.label}
       >
         <Command filter={substringFilter}>
-          <CommandInput placeholder={props.search} />
+          <CommandInput placeholder={props.search} value={words} onValueChange={setWords} />
           <CommandList className="max-h-64">
             <CommandEmpty>{props.empty}</CommandEmpty>
             <CommandGroup>
@@ -70,6 +74,18 @@ export function PickMenu(props: {
                   </CommandItem>
                 );
               })}
+              {props.typed && own && !props.items.some(({ name }) => name === own) && (
+                <CommandItem
+                  value={`${own} `}
+                  onSelect={() => {
+                    props.onPick(own);
+                    setOpen(false);
+                  }}
+                >
+                  <Check aria-hidden className="invisible" />
+                  <span className="truncate">{props.typed(own)}</span>
+                </CommandItem>
+              )}
             </CommandGroup>
           </CommandList>
         </Command>

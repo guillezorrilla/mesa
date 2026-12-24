@@ -1,0 +1,24 @@
+import type { SignInState } from './useSignIn';
+
+const REASONS: Record<string, string> = {
+  install: 'It could not be installed.',
+  checksum: 'The download is not what its maker published, so it was not installed.',
+  'no-page': 'It gave no sign-in page that Mesa knows.',
+  refused: 'It did not sign in.',
+  'timed-out': 'The sign-in took too long.',
+  unseen: 'The machine does not show it as signed in yet.',
+  lost: 'The connection ended before the sign-in did.',
+  asks: 'It asks something that Mesa has no answer for.',
+  terms: 'Its terms come first.',
+  settings: "The machine's settings could not be written.",
+};
+
+/** Why a sign-in did not come to its end. */
+export const reasonOf = (reason: string | null) => REASONS[reason ?? ''] ?? REASONS.refused;
+
+/** What it does while the person waits. */
+export const BUSY: Partial<Record<SignInState['at'], string>> = {
+  starting: 'Starting',
+  installing: 'Installing it first. This takes a minute or two.',
+  checking: 'Signing in',
+};

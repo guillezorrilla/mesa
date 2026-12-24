@@ -110,7 +110,7 @@ mod tests {
     #[test]
     fn reads_quotes_ragged_rows_and_numbers() {
         let table = parse(
-            "name,depth\r\n\"Kelp \"\"II\"\",2.5\r\n\"two\nlines\",,extra\r\n",
+            "name,depth\r\n\"Kelp \"\"II\"\"\",2.5\r\n\"two\nlines\",,extra\r\n",
             b',',
         );
         assert_eq!(&table.rows[0][0], "Kelp \"II\"");

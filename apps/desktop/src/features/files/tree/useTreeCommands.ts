@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useShowGit } from '@/features/git/blame/useShowGit';
 import { moveListFocus } from '../browse/listKeys';
 import { externalName } from '../editor/externalEditor';
 import { useEditorSettings } from '../editor/useEditorSettings';
@@ -61,6 +62,7 @@ export function useTreeCommands(props: FileTreeProps) {
     onMoved: props.onMoved,
   });
   const { rows } = tree;
+  const showGit = useShowGit(project);
   const { external } = useEditorSettings().settings;
   const box = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<string>();
@@ -116,6 +118,7 @@ export function useTreeCommands(props: FileTreeProps) {
     if (action === 'copy') void actions.copy(path);
     if (action === 'copy-path') void actions.copyText(`${tree.root}/${path}`, 'the path');
     if (action === 'copy-relative') void actions.copyText(path, 'the relative path');
+    if (action === 'history') showGit?.({ checkout: checkout || undefined, path });
     if (action === 'reveal') void actions.reveal(path);
     if (action === 'find')
       props.onSearch?.({ folder: entry.kind === 'directory' ? path : parentOf(path) });
@@ -195,6 +198,7 @@ export function useTreeCommands(props: FileTreeProps) {
       row: rowAt(menuPath),
       unsaved: menuPath !== undefined && unsaved(menuPath),
       editor: externalName(external),
+      history: showGit && { project, checkout: checkout || undefined },
       openOn: setMenuPath,
       onAction: (action: RowAction) => {
         // The open menu keeps the focus, which the name's field and Search's need.

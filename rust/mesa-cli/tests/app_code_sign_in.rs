@@ -1,0 +1,254 @@
+//! The app cases of a machine's sign-in to GitHub and Bitbucket (ADR-0057), over stand-ins for SSH, both
+//! hosts and their programs.
+#![cfg(debug_assertions)]
+
+#[allow(dead_code)]
+mod common;
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::Stdio;
+
+use common::code_hosts::{GITHUB, Hosts};
+use common::machines::SignIn;
+use common::{holding, message};
+use serde_json::{Value, json};
+
+const TOKENS: &str = "https://id.atlassian.com/manage-profile/security/api-tokens";
+
+fn start(hosts: &Hosts, host: &str) -> SignIn {
+    SignIn::start(&hosts.two, &["code", "tide", "--sign-in", host])
+}
+
+fn end(ok: bool, reason: Value) -> Value {
+    json!({"type": "end", "ok": ok, "reason": reason})
+}
+
+/// Follows a sign-in to its end, with `token` for each one it asks.
+fn finished(mut sign_in: SignIn, token: &str) -> Value {
+    loop {
+        let line = sign_in.next();
+        match line["type"].as_str() {
+            Some("token") => sign_in.code(token),
+            Some("end") => return line,
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn github_works_in_every_shell_after_its_sign_in_and_is_taken_back_whole() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "git@github.com:tide/cove.git",
+    );
+    hosts
+        .there()
+        .write(".gitconfig", "[alias]\n\tst = status\n");
+    assert_eq!(hosts.host("github")["state"], "not-signed-in");
+    let mut sign_in = start(&hosts, "github");
+    let page = json!({"type": "page", "url": GITHUB, "code": "3199-BD75"});
+    assert_eq!(sign_in.next(), page);
+    assert_eq!(hosts.two.mac.read("opened"), format!("{GITHUB}\n"));
+    assert_eq!(sign_in.next()["type"], "checking");
+    assert_eq!(sign_in.next(), end(true, Value::Null));
+    assert!(hosts.there().read("gh.log").contains("--scopes workflow"));
+
+    let named = hosts.code(&[
+        "--commit-name",
+        "Ada Reef",
+        "--commit-email",
+        "ada@example.com",
+    ]);
+    assert_eq!(named["data"]["name"], "Ada Reef", "{named}");
+    hosts.pushes("lantern-cove");
+    hosts.pushes("my-app");
+    let github = hosts.host("github");
+    assert_eq!(
+        (&github["state"], &github["account"]),
+        (&json!("signed-in"), &json!("pebble"))
+    );
+    for project in github["projects"].as_array().unwrap() {
+        assert_eq!(project["ok"], true, "{github}");
+    }
+    // The remotes are as they were.
+    let remote = hosts.shell("-c", "my-app", "git config remote.origin.url");
+    assert_eq!(
+        String::from_utf8_lossy(&remote.stdout),
+        "git@github.com:tide/cove.git\n"
+    );
+    assert_eq!(
+        holding(&hosts.two.mac.home, "g00d-secret"),
+        Vec::<PathBuf>::new()
+    );
+
+    assert_eq!(hosts.code(&["--sign-out", "github"])["ok"], true);
+    let left = hosts.there().read(".gitconfig");
+    assert!(
+        left.contains("st = status") && !left.contains(".mesa/git"),
+        "{left}"
+    );
+    assert!(!hosts.there().home.join("gh.in").exists());
+    assert_eq!(hosts.host("github")["state"], "not-signed-in");
+}
+
+#[test]
+fn bitbucket_takes_a_login_and_a_token_that_is_tried_first() {
+    let hosts = Hosts::new(
+        "https://ada@bitbucket.org/tide/cove.git",
+        "ssh://git@bitbucket.org/tide/cove.git",
+    );
+    hosts.there().write(
+        "sites",
+        "◆  Choose a site\n│  ● kelp.example\n│  ○ tide.example\n└\n",
+    );
+    let mut sign_in = start(&hosts, "bitbucket");
+    assert_eq!(sign_in.next()["code"], "D841-C7CA");
+    let sites = json!({"type": "choose", "names": ["kelp.example", "tide.example"]});
+    assert_eq!(sign_in.next(), sites);
+    sign_in.code("dune.example");
+    assert_eq!(sign_in.next()["type"], "again");
+    sign_in.code("tide.example");
+    assert_eq!(sign_in.next()["type"], "checking");
+    let token = sign_in.next();
+    assert_eq!(
+        (&token["type"], &token["url"]),
+        (&json!("token"), &json!(TOKENS))
+    );
+    assert_eq!(hosts.there().read("typed"), "1b5b420a");
+    sign_in.code("wr0ng-secret");
+    assert_eq!(sign_in.next()["type"], "checking");
+    assert_eq!(sign_in.next()["type"], "again");
+    assert_eq!(
+        holding(&hosts.there().home, "wr0ng-secret"),
+        Vec::<PathBuf>::new()
+    );
+    sign_in.code("g00d-secret");
+    assert_eq!(sign_in.next()["type"], "checking");
+    assert_eq!(sign_in.next(), end(true, Value::Null));
+    assert_eq!(hosts.two.mac.read("opened").lines().count(), 2);
+
+    hosts.code(&[
+        "--commit-name",
+        "Ada Reef",
+        "--commit-email",
+        "ada@example.com",
+    ]);
+    hosts.pushes("lantern-cove");
+    hosts.pushes("my-app");
+    assert_eq!(hosts.host("bitbucket")["state"], "signed-in");
+    assert_eq!(
+        holding(&hosts.two.mac.home, "g00d-secret"),
+        Vec::<PathBuf>::new()
+    );
+
+    // Weeks later the token has ended: the check says so, and only the token is asked for again.
+    hosts.good("bitbucket.org", "new-secret");
+    let ended = hosts.host("bitbucket");
+    assert_eq!(ended["state"], "ended", "{ended}");
+    assert_eq!(ended["projects"][0]["why"], "ended", "{ended}");
+    let mut again = start(&hosts, "bitbucket");
+    assert_eq!(again.next()["type"], "token");
+    again.code("new-secret");
+    assert_eq!(finished(again, ""), end(true, Value::Null));
+    hosts.pushes("my-app");
+    assert_eq!(hosts.code(&["--sign-out", "bitbucket"])["ok"], true);
+    assert_eq!(
+        holding(&hosts.there().home.join(".mesa"), "new-secret"),
+        Vec::<PathBuf>::new()
+    );
+}
+
+#[test]
+fn the_token_is_given_to_git_for_bitbucket_over_https_alone() {
+    let hosts = Hosts::new(
+        "https://bitbucket.org/tide/cove.git",
+        "https://github.com/tide/cove.git",
+    );
+    assert_eq!(
+        finished(start(&hosts, "bitbucket"), "g00d-secret"),
+        end(true, Value::Null)
+    );
+    let answer = |operation: &str, asked: &str| {
+        let mut command = hosts.there().command(&["code", "credential", operation]);
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(asked.as_bytes())
+            .unwrap();
+        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+    };
+    let own = "protocol=https\nhost=bitbucket.org\n\n";
+    assert!(answer("get", own).ends_with("password=g00d-secret\n"));
+    assert_eq!(answer("erase", own), "");
+    for other in [
+        "protocol=http\nhost=bitbucket.org\n\n",
+        "protocol=https\nhost=bitbucket.org.example.com\n\n",
+        "protocol=https\nhost=bitbucket.org:8443\n\n",
+        "protocol=https\nhost=github.com\n\n",
+        "",
+    ] {
+        assert_eq!(answer("get", other), "", "{other}");
+    }
+}
+
+#[test]
+fn a_sign_in_that_does_not_end_well_says_why_and_sets_nothing() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "https://bitbucket.org/tide/cove.git",
+    );
+    hosts.there().write("refuse", "");
+    assert_eq!(
+        finished(start(&hosts, "github"), ""),
+        end(false, json!("refused"))
+    );
+    hosts
+        .there()
+        .write("gh.page", "https://github.com.example.com/login/device");
+    std::fs::remove_file(hosts.two.mac.home.join("opened")).unwrap();
+    assert_eq!(
+        finished(start(&hosts, "github"), ""),
+        end(false, json!("no-page"))
+    );
+    assert!(!hosts.two.mac.home.join("opened").exists());
+    // The connection drops.
+    hosts.there().write("gh.page", GITHUB);
+    hosts.two.mode("drop");
+    assert_eq!(
+        finished(start(&hosts, "github"), ""),
+        end(false, json!("lost"))
+    );
+    hosts.two.answers();
+    // A question Mesa has no answer for.
+    hosts.there().write("sites", "◆  Your site\n│  _\n└\n");
+    assert_eq!(
+        finished(start(&hosts, "bitbucket"), ""),
+        end(false, json!("asks"))
+    );
+    assert!(!hosts.there().home.join(".mesa/git").exists());
+    assert!(!hosts.there().home.join(".gitconfig").exists());
+}
+
+#[test]
+fn only_a_person_signs_a_machine_in_and_only_from_its_mac() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "https://github.com/tide/cove.git",
+    );
+    let mac = &hosts.two.mac;
+    let args = ["machines", "code", "tide", "--sign-in", "github", "--json"];
+    let said = mac.said(&args, "", &[("MESA_SESSION_ID", "ab12cd34")]);
+    assert!(message(&said).contains("a person's to do"), "{said}");
+    let there = ["--machine", "tide", "code", "sign-in", "github", "--json"];
+    let said = mac.said(&there, "", &[]);
+    assert!(message(&said).contains("mesa machines code tide"), "{said}");
+    let said = mac.said(&["code", "--json"], "", &[]);
+    assert!(message(&said).contains("Linux machine"), "{said}");
+}

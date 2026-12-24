@@ -306,8 +306,7 @@ pub fn follow_open(
     Ok(id)
 }
 
-/// Starts an agent's sign-in on `machine` (`mesa machines sign-in`), whose lines, codes and end go as a
-/// chat's follow does. It runs once: one that failed is the person's to start again.
+/// Starts an agent's sign-in on `machine` (`mesa machines sign-in`).
 #[tauri::command]
 pub fn sign_in_open(
     app: AppHandle,
@@ -315,11 +314,38 @@ pub fn sign_in_open(
     machine: String,
     agent: String,
 ) -> String {
+    let args = ["machines", "sign-in", "--json", "--", &machine, &agent];
+    sign_in(app, &follows, args.map(String::from).to_vec())
+}
+
+/// Starts the sign-in of `machine` to a code host (`mesa machines code --sign-in`); `agree` once the person
+/// agreed to the terms of the host's program.
+#[tauri::command]
+pub fn code_sign_in_open(
+    app: AppHandle,
+    follows: State<'_, Follows>,
+    machine: String,
+    host: String,
+    agree: bool,
+) -> String {
+    let into = format!("--sign-in={host}");
+    let mut args = vec!["machines", "code", "--json", &into];
+    if agree {
+        args.push("--agree");
+    }
+    args.extend(["--", &machine]);
+    let args = args.into_iter().map(String::from).collect();
+    sign_in(app, &follows, args)
+}
+
+/// Runs a sign-in, whose lines, codes and end go as a chat's follow does. It runs once: one that failed
+/// is the person's to start again.
+fn sign_in(app: AppHandle, follows: &Follows, args: Vec<String>) -> String {
     let (id, follow) = follows.add();
     let mut on_line = to_page(app, follow.clone(), &id);
     std::thread::spawn(move || {
         let ended = bridge::mesa().and_then(|mut mesa| {
-            mesa.args(["machines", "sign-in", "--json", "--", &machine, &agent]);
+            mesa.args(&args);
             run_once(&follow, mesa, &mut on_line)
         });
         if ended != Ok(true) {

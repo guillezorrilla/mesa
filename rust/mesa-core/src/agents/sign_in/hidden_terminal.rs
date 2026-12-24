@@ -87,7 +87,11 @@ impl HiddenTerminal {
 
     /// Types `line` and Enter.
     pub fn enter(&mut self, line: &str) -> std::io::Result<()> {
-        self.keys.write_all(format!("{line}\r").as_bytes())?;
+        self.press(&format!("{line}\r"))
+    }
+
+    pub fn press(&mut self, keys: &str) -> std::io::Result<()> {
+        self.keys.write_all(keys.as_bytes())?;
         self.keys.flush()
     }
 }

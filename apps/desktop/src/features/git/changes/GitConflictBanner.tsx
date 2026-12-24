@@ -8,10 +8,11 @@ const NAMES: Record<GitOperation, string> = {
   merge: 'Merge',
   rebase: 'Rebase',
   'cherry-pick': 'Cherry-pick',
+  revert: 'Revert',
 };
 
 /**
- * A merge, rebase or cherry-pick stopped on conflicts, with Resolve with AI, which hands them to
+ * A merge, rebase, cherry-pick or revert stopped on conflicts, with Resolve with AI, which hands them to
  * the session working in the checkout (`mesa git resolve`) and says which session got them.
  */
 export function GitConflictBanner(props: {

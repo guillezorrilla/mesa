@@ -76,7 +76,14 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
     let mut warning = None;
     let mut diff = Value::Null;
     if parts.diff && text("project") != Some(crate::sessions::record::store::GENERAL_PROJECT) {
-        let read = || Some(crate::sessions::diff::read(call, id, None));
+        let read = || {
+            Some(crate::sessions::diff::read(
+                call,
+                id,
+                None,
+                &Default::default(),
+            ))
+        };
         match crate::phone::answer::changes::quiet(read, "the session's diff") {
             Ok((data, patch)) if patch.len() <= UNPACKED_MAX => {
                 diff = changes(&data, &patch, &clean)

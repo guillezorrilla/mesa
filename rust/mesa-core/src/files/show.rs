@@ -72,6 +72,48 @@ const PAGE_PARTS: [(&str, &str); 14] = [
     ("avif", "image/avif"),
 ];
 
+/// What the file is in the commit `rev` names, or staged with `:index`, which can name no branch.
+pub fn show_at(
+    checkout: &Value,
+    root: &str,
+    path: &str,
+    rev: &str,
+    any_size: bool,
+) -> Result<Value, Failure> {
+    let path_there = git_path::port::relative_file_path(path.to_owned()).map_err(Failure::usage)?;
+    let object = match rev {
+        ":index" => format!(":0:{path_there}"),
+        rev => {
+            let commit = crate::git::command::commit_oid(root, rev)
+                .ok_or_else(|| Failure::internal("git did not answer within 5 s"))?
+                .map_err(Failure::usage)?;
+            format!("{commit}:{path_there}")
+        }
+    };
+    let cat = |what: &str, seconds: u64| {
+        let args = ["-C", root, "cat-file", what, &object];
+        crate::shared::process::run_bytes("git", &args, seconds, None)
+            .flatten()
+            .filter(|(ok, _)| *ok)
+            .map(|(_, out)| out)
+    };
+    let missing = || Failure::new("not_found", format!("{path} is not in {rev}"));
+    let size = cat("-s", 5).ok_or_else(missing)?;
+    let size: u64 = String::from_utf8_lossy(&size).trim().parse().unwrap_or(0);
+    let bytes = match any_size || size <= MAX_DRAWN {
+        true => Some(cat("blob", 60).ok_or_else(missing)?),
+        false => None,
+    };
+    let starts = bytes.as_deref().unwrap_or_default();
+    let (kind, mime) = kind_of(path, &starts[..starts.len().min(SNIFFED as usize)]);
+    let mut shown =
+        json!({"checkout": checkout, "path": path, "kind": kind, "type": mime, "size": size});
+    if let Some(bytes) = bytes.filter(|_| type_drawn(path).is_some()) {
+        shown["bytes"] = json!(crate::shared::formats::base64url::standard(&bytes));
+    }
+    Ok(shown)
+}
+
 pub fn show(checkout: &Value, root: &str, path: &str, any_size: bool) -> Result<Value, Failure> {
     let target = super::target(root, path, Want::File)?;
     let failed = |e: std::io::Error| {
