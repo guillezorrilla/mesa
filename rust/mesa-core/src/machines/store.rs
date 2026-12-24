@@ -1,20 +1,69 @@
-//! The machines this Mac knows, in `~/.mesa/.machines.json`: a name, an SSH alias and the profile
-//! there. No address and no key: those stay in the person's SSH config.
+//! The machines this Mac knows, in `~/.mesa/.machines.json`: a name, the way there and the profile
+//! there. The way is a name in the person's SSH config, or an address Mesa keeps itself (own/, ADR-0055).
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use super::own::address::{Address, PORT};
 use crate::cli::output::Failure;
 use crate::shared::state::Change;
+
+/// How `ssh` finds a machine.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Way {
+    /// A name in the person's SSH config, which has the address and the key.
+    Alias(String),
+    /// An address Mesa keeps, with a key of its own.
+    Own(Address),
+}
+
+impl Way {
+    /// Where git goes, before the `:` of a path.
+    pub fn for_git(&self) -> String {
+        match self {
+            Way::Alias(alias) => alias.clone(),
+            Way::Own(address) => format!("{}@{}", address.user, address.bracketed()),
+        }
+    }
+
+    /// What a person gives their own `ssh` to go there.
+    pub fn by_hand(&self) -> String {
+        match self {
+            Way::Alias(alias) => alias.clone(),
+            Way::Own(address) if address.port == PORT => address.target(),
+            Way::Own(address) => format!("-p {} {}", address.port, address.target()),
+        }
+    }
+}
+
+impl std::fmt::Display for Way {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Way::Alias(alias) => f.write_str(alias),
+            Way::Own(address) => address.fmt(f),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Machine {
     pub name: String,
-    pub alias: String,
+    pub way: Way,
     pub profile: String,
     /// The setup steps the person leaves out, by id (setup/steps.rs).
     pub skipped: Vec<String>,
+}
+
+impl Machine {
+    /// What a person puts before a quoted command to run it there in their own terminal. For an address of
+    /// Mesa's own only `mesa` has the key.
+    pub fn terminal_by_hand(&self) -> String {
+        match &self.way {
+            Way::Alias(alias) => format!("ssh -t {alias}"),
+            Way::Own(_) => format!("mesa machines terminal {} -- sh -c", self.name),
+        }
+    }
 }
 
 /// 1 to 64 letters, digits, `.`, `_` or `-`, not starting with `-`: so an alias is never an option
@@ -29,8 +78,12 @@ pub fn valid(word: &str) -> bool {
 
 impl Machine {
     /// Checked on the way in and again on the way out, as the file can be edited by hand.
-    pub fn checked(name: &str, alias: &str, profile: &str) -> Result<Machine, Failure> {
-        for (word, what) in [(name, "a machine's name"), (alias, "an SSH alias")] {
+    pub fn checked(name: &str, way: Way, profile: &str) -> Result<Machine, Failure> {
+        let alias = match &way {
+            Way::Alias(alias) => Some((alias.as_str(), "an SSH alias")),
+            Way::Own(_) => None,
+        };
+        for (word, what) in [(name, "a machine's name")].into_iter().chain(alias) {
             if !valid(word) {
                 let quoted = serde_json::to_string(word).unwrap_or_default();
                 return Err(Failure::usage(format!(
@@ -46,7 +99,7 @@ impl Machine {
         }
         Ok(Machine {
             name: name.to_owned(),
-            alias: alias.to_owned(),
+            way,
             profile: profile.to_owned(),
             skipped: Vec::new(),
         })
@@ -54,7 +107,13 @@ impl Machine {
 
     fn read(value: &Value) -> Result<Machine, Failure> {
         let text = |key: &str| value[key].as_str().unwrap_or_default();
-        let mut machine = Machine::checked(text("name"), text("alias"), text("profile"))
+        let way = match value.get("address").and_then(Value::as_str) {
+            None => Way::Alias(text("alias").to_owned()),
+            Some(address) => Address::read(address)
+                .map(Way::Own)
+                .ok_or_else(|| unreadable("an address is not one"))?,
+        };
+        let mut machine = Machine::checked(text("name"), way, text("profile"))
             .map_err(|f| unreadable(&f.message))?;
         let skipped = value["skipped"].as_array().into_iter().flatten();
         machine.skipped = skipped
@@ -64,7 +123,11 @@ impl Machine {
     }
 
     pub fn json(&self) -> Value {
-        let mut data = json!({"name": self.name, "alias": self.alias, "profile": self.profile});
+        let mut data = json!({"name": self.name, "profile": self.profile});
+        match &self.way {
+            Way::Alias(alias) => data["alias"] = json!(alias),
+            Way::Own(address) => data["address"] = json!(address.to_string()),
+        }
         if !self.skipped.is_empty() {
             data["skipped"] = json!(self.skipped);
         }
@@ -135,6 +198,15 @@ pub fn add(machine: &Machine) -> Result<(), Failure> {
             return Err(Failure::usage(format!(
                 "there is a machine {} already",
                 machine.name
+            )));
+        }
+        // Its key is made for one machine alone.
+        if let Way::Own(address) = &machine.way
+            && let Some(same) = all.iter().find(|m| m.way == machine.way)
+        {
+            return Err(Failure::usage(format!(
+                "{address} is {} already",
+                same.name
             )));
         }
         all.push(machine.clone());

@@ -8,15 +8,6 @@ export const azure: Cloud<'azure'> = {
   name: 'Microsoft Azure',
   user: 'azureuser',
   fields: ['name'],
-  cost: {
-    title: 'About 34 USD for a full month, on 2026-12-23',
-    line: '2 shared CPUs, 4 GB of memory and a 30 GB standard SSD in East US, before tax: 0.038 USD an hour for the machine, 0.005 USD an hour for its address, 2.40 USD a month for the disk. Traffic out is 0.087 USD a GB after 100 GB a month.',
-    prices: [
-      ['Machines', 'https://azure.microsoft.com/pricing/details/virtual-machines/linux/'],
-      ['Disks', 'https://azure.microsoft.com/pricing/details/managed-disks/'],
-      ['Traffic', 'https://azure.microsoft.com/pricing/details/bandwidth/'],
-    ],
-  },
   disk: 'Azure encrypts the disk by itself.',
   parts: [
     {

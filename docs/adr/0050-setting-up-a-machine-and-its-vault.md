@@ -1,6 +1,6 @@
 # ADR-0050: A machine is set up from the Mac, and its vault is copied back by git over the same SSH alias
 
-Status: accepted, amends ADR-0048 (what crosses SSH)
+Status: accepted, amends ADR-0048 (what crosses SSH). Amended by ADR-0055: the app installs after a yes, in a terminal in its window, and the services are set up without a question.
 Date: 2026-12-23
 
 ## Context

@@ -8,15 +8,6 @@ export const aws: Cloud<'aws'> = {
   name: 'Amazon Web Services',
   user: 'ubuntu',
   fields: ['name'],
-  cost: {
-    title: 'About 36 USD for a full month, on 2026-12-23',
-    line: '2 CPUs, 4 GB of memory and a 30 GB disk in us-east-1, before tax: 0.042 USD an hour for the machine, 0.005 USD an hour for its address, 2.40 USD a month for the disk. Traffic out is 0.09 USD a GB after 100 GB a month.',
-    prices: [
-      ['Machines and traffic', 'https://aws.amazon.com/ec2/pricing/on-demand/'],
-      ['Disks', 'https://aws.amazon.com/ebs/pricing/'],
-      ['Addresses', 'https://aws.amazon.com/vpc/pricing/'],
-    ],
-  },
   disk: 'Amazon does not encrypt the disk until you turn it on, which is a step below.',
   parts: [
     {

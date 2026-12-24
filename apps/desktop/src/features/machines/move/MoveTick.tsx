@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 export function MoveTick(props: {
   id: string;
   title: string;
-  line: string;
+  line?: string;
   on: boolean;
   onChange: (on: boolean) => void;
 }) {
@@ -23,9 +23,11 @@ export function MoveTick(props: {
       />
       <span className="min-w-0 space-y-0.5">
         <span className="block break-words font-medium">{props.title}</span>
-        <Muted size="xs" className="break-words">
-          {props.line}
-        </Muted>
+        {props.line && (
+          <Muted size="xs" className="break-words">
+            {props.line}
+          </Muted>
+        )}
       </span>
     </Label>
   );

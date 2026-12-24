@@ -83,7 +83,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - run
 - search
 - send
-- machines: list, add, test, remove, hosts, terminal, setup, sign-in, vault new, vault send, vault sync, vault open, move, moves, moves undo, moves use, arrive
+- machines: list, add, connect, install, test, remove, hosts, terminal, setup, sign-in, vault new, vault send, vault sync, vault open, move, moves, moves undo, moves use, arrive
 - serve
 - type
 - keys

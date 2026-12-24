@@ -21,6 +21,8 @@ pub mod cloud;
 #[allow(dead_code)]
 pub mod company;
 #[allow(dead_code)]
+pub mod door;
+#[allow(dead_code)]
 pub mod http;
 #[allow(dead_code)]
 pub mod identity;
@@ -396,6 +398,29 @@ impl Live {
     pub fn git(&self, dir: &Path, args: &[&str]) {
         git(&self.home, dir, args);
     }
+}
+
+/// Every file of a home that holds `text`.
+#[allow(dead_code)]
+pub fn holding(home: &Path, text: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![home.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            match entry.file_type().unwrap() {
+                kind if kind.is_dir() => folders.push(path),
+                kind if kind.is_file() => {
+                    let bytes = std::fs::read(&path).unwrap();
+                    if String::from_utf8_lossy(&bytes).contains(text) {
+                        found.push(path);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    found
 }
 
 /// The message of a refusal.

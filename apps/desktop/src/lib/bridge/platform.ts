@@ -130,6 +130,8 @@ export type MachineHost = {
   onVault: (handler: (machine: string) => void) => Promise<() => void>;
   /** Starts an agent's sign-in there; its lines (`SignInLine`) and codes go as a `follow` of this id. */
   signIn: (machine: string, agent: string) => Promise<string>;
+  /** Starts what is left to install there; what it shows and what is typed go as a `terminal` of this id. */
+  install: (machine: string, cols: number, rows: number) => Promise<string>;
 };
 
 /** What a clicked notification opens, on a machine when it came from one. */

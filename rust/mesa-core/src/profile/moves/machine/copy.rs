@@ -38,6 +38,10 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         .journal
         .as_ref()
         .is_some_and(|j| j.state == State::Copying);
+    let again = plan
+        .journal
+        .as_ref()
+        .is_some_and(|j| j.state == State::Copied);
     let mut journal = match plan.journal.take() {
         Some(journal) => journal,
         None => Journal::new(&plan.machine.name, &plan.now, plan.projects.clone())?,
@@ -119,6 +123,10 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     }
     journal.state = State::Copied;
     journal.save(&plan.from)?;
+    // After a later copy they stay off when the person took them away there.
+    if !again {
+        crate::machines::vault::services(&plan.machine);
+    }
     Ok(journal)
 }
 

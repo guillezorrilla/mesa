@@ -9,19 +9,18 @@ const KEY = 'mesa.machineGuide';
 const KEPT = ['name', 'user', 'project', 'zone'] as const satisfies readonly Field[];
 
 /** The guide as it was left: its cloud, its page and the values, but no address of a machine. */
-export function keptDraft(): Draft {
-  const fresh: Draft = { cloud: 'google', at: 0, values: NO_VALUES };
+export function keptDraft(): Draft | undefined {
   try {
     const kept = JSON.parse(readKept(KEY) ?? '{}') as {
       cloud?: string;
       at?: number;
     } & Partial<Record<Field, unknown>>;
     const cloud = CLOUDS.find((each) => each.id === kept.cloud);
-    if (!cloud) return fresh;
+    if (!cloud) return undefined;
     const last = cloud.parts.length + 1;
     return {
       cloud: cloud.id,
-      at: Math.min(Math.max(0, Math.trunc(Number(kept.at) || 0)), last),
+      at: Math.min(Math.max(1, Math.trunc(Number(kept.at) || 1)), last),
       values: {
         ...NO_VALUES,
         ...Object.fromEntries(
@@ -32,8 +31,14 @@ export function keptDraft(): Draft {
       },
     };
   } catch {
-    return fresh;
+    return undefined;
   }
+}
+
+/** The guide of `cloud`: where it was left, or its first page with the values given for another cloud. */
+export function draftFor(cloud: CloudId): Draft {
+  const kept = keptDraft();
+  return kept?.cloud === cloud ? kept : { cloud, at: 1, values: kept?.values ?? NO_VALUES };
 }
 
 export const keepDraft = (draft: Draft | undefined) =>
