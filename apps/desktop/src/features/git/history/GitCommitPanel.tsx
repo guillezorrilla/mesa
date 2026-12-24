@@ -2,6 +2,7 @@ import type { GitComparison, GitGraphCommit } from '@mesa/core';
 import { Calendar, User, X } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
+import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { cn } from '@/lib/utils';
 import type { DiffLayout } from '../diff/GitDiffRows';
@@ -25,7 +26,7 @@ export function GitCommitPanel(props: {
   const { commit, comparison } = props;
   return (
     <section aria-label="Git comparison" className="flex h-[45%] min-h-48 shrink-0 border-t">
-      <aside className="flex w-64 shrink-0 flex-col border-r bg-card">
+      <ListPane label="Commit files" ownScroll className="bg-card">
         <div className="space-y-1 border-b px-3 py-2">
           <div className="flex items-center gap-2">
             <span className="font-mono text-xs text-state-working">
@@ -103,7 +104,7 @@ export function GitCommitPanel(props: {
         <Muted size="xs" className="border-t px-3 py-1.5">
           {files.length} {files.length === 1 ? 'file' : 'files'} changed
         </Muted>
-      </aside>
+      </ListPane>
       <div className="min-h-0 min-w-0 flex-1 overflow-auto p-3">
         {file ? (
           <GitDiffRows

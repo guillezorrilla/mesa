@@ -10,6 +10,7 @@ import {
   fakeBridge,
   fakePlatform,
   fill,
+  press,
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
@@ -74,6 +75,18 @@ test('the diff, both layouts, and the change list use the profile diff and tree 
   expect(byTestId('git-inline-diff')[0]?.style.fontSize).toBe('17px');
   const row = document.querySelector<HTMLElement>('[title="docs/changed.txt"]');
   expect(row && getComputedStyle(row).fontSize).toBe('11px');
+});
+
+test('the change list and the commit files resize, each keeping its own width', async () => {
+  localStorage.clear();
+  await renderWithMesa(<GitTab project="lantern-cove" />, bridge());
+  const handle = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+  await press(handle('Resize Git changes list'), 'ArrowRight');
+  await click(button('Graph'));
+  await click(commitRow());
+  await press(handle('Resize Commit files list'), 'ArrowLeft');
+  expect(localStorage.getItem('mesa.git-changes.list.width')).toBe('304');
+  expect(localStorage.getItem('mesa.commit-files.list.width')).toBe('272');
 });
 
 test('a graph commit opens its changed files and diff at the profile diff size', async () => {

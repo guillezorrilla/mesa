@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
-import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
 import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
 import { ProjectReviews } from './list/ProjectReviews';
 import { ReviewsSection } from './list/ReviewsSection';
@@ -17,14 +16,15 @@ import { useSharedPrs } from './usePrs';
 export function ReviewsScreen(props: {
   view: ReviewsView;
   onView: (view: WorkspaceView) => void;
+  /** The project the list is narrowed to, empty for all. */
+  project: string;
+  onProject: (project: string) => void;
   sessions: readonly TreeRow[];
   /** The picked pull request or setup. */
   children: ReactNode;
 }) {
-  const { view, onView } = props;
+  const { view, onView, project } = props;
   const prs = useSharedPrs();
-  // A pull request opened from the list leaves the list as narrowed.
-  const [project, setProject] = useProjectFilter(view.kind === 'reviews' ? view : undefined);
   const list = prs?.list.data;
   const shared = {
     onSetup: (row: PrSetupRow) => onView({ kind: 'prs-setup', project: row.project }),
@@ -45,7 +45,7 @@ export function ReviewsScreen(props: {
               ...(list?.quiet ?? []),
             ]}
             value={project}
-            onChange={setProject}
+            onChange={props.onProject}
           />
           <div className="min-h-0 flex-1">
             {project ? (
