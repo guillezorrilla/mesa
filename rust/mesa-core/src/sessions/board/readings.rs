@@ -8,8 +8,9 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::sessions::native::history::{env_dir, home, last_matching_line, parsed};
+use crate::sessions::native::history::{env_dir, home, parsed};
 use crate::sessions::record::store::{GENERAL_PROJECT, Patch};
+use crate::shared::file_ends::last_matching_line;
 
 /// How far back from a transcript's end its branch and folder are looked for.
 const NAME_TAIL: u64 = 1 << 20;

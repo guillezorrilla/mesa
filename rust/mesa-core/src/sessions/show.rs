@@ -27,7 +27,7 @@ fn hooks(agent: &str, home: &Path, me: &[String]) -> Judged<Value> {
         return crate::hooks::codex::status(&crate::hooks::codex::home(home), me);
     }
     if agent == "antigravity" {
-        return crate::agents::antigravity::status(home, me);
+        return crate::agents::antigravity::hooks::status(home, me);
     }
     let file = crate::hooks::install::claude(home);
     Some(

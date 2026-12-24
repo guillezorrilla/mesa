@@ -318,7 +318,7 @@ fn id_of(input: &str, kind: &str) -> Got<String> {
 
 /// The row's `me`: the signed-in account.
 pub fn me(s: &Sources) -> Got<Value> {
-    crate::sources::calls::account(s, "linear")
+    crate::sources::accounts::account(s, "linear")
 }
 
 /// The row's `view`: `input` with its team, project or custom view found in Linear and

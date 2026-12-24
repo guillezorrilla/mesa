@@ -6,7 +6,7 @@ use serde_json::Value;
 use crate::hooks::signals::{Event, hook_state};
 use crate::sessions::board::codex::Reading;
 use crate::sessions::board::faro::{PROCESS, ms, waiting};
-use crate::sessions::native::history::last_matching_line;
+use crate::shared::file_ends::last_matching_line;
 
 /// Holds the lines Claude Code writes after an interrupted turn.
 const INTERRUPT_TAIL: u64 = 64 << 10;
