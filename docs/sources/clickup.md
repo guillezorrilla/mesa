@@ -52,7 +52,7 @@ The panel reads `GET /api/v2/task/<key>?include_markdown_description=true` (with
 
 The Follow dialog's Location tree reads each Workspace's Spaces, then per Space its Folders with their Lists and its Lists outside any Folder (`GET /api/v2/team/<ws>/space`, `/space/<id>/folder`, `/space/<id>/list`, `archived=false`), searched in the app (`mesa tickets locations`). Its Saved view tab lists the task views at the Workspace's Everything level and in each Space (`GET /api/v2/team/<ws>/view`, `/space/<id>/view`; `mesa tickets saved-views`); a view kept in a Folder or a List is followed by its link. Both read 4 requests at a time, about 33 for a Workspace of ten Spaces. Of the imported ClickUp items only tasks are tickets: a Doc page gets no ticket prompt and no Ticket start.
 
-The list of every tracker (`mesa tickets` with no project) reads `GET /api/v2/team/<ws>/task`, narrowed by `space_ids[]` for one Space, a page of 100 at a time, last updated first, and each Workspace's Spaces for their names, which are its scopes (`mesa tickets scopes`). A task's epic is its List; its sprint is null, as the API does not say which Lists are sprints.
+The list of every tracker (`mesa tickets` with no project) reads `GET /api/v2/team/<ws>/task`, narrowed by `space_ids[]` for one Space, a page of 100 at a time, last updated first, and each Workspace's Spaces for their names, which are its scopes (`mesa tickets scopes`). A Space's Folders and Lists (`--in`) are read as the Location tree reads them. A task's epic is its List; its sprint is null, as the API does not say which Lists are sprints.
 
 ## Rate and plan limits
 

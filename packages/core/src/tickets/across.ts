@@ -14,6 +14,13 @@ export type TicketScope = {
   key?: string;
   /** The name of its Atlassian site or ClickUp Workspace. */
   site?: string;
+  /**
+   * What it is, when it is inside another scope. A board is its team's sprint now, whichever that
+   * is; a cycle is the team's current or next one.
+   */
+  kind?: 'board' | 'sprint' | 'cycle' | 'project' | 'folder' | 'list';
+  /** The id of the Folder a ClickUp List is in. */
+  parent?: string;
 };
 
 /** A ticket's sprint or epic, by the tracker's id. */
@@ -45,7 +52,7 @@ type TrackerProblem = {
 /** One tracker's part of the list. */
 export type TrackerTickets = TrackerProblem & {
   tracker: ProviderId;
-  /** It has more tickets than these; `next` is the cursor that reads them. */
+  /** It has more tickets than these; `next` reads them, and asks again for a site that failed. */
   more: boolean;
   next: string | null;
   /** A saved board view's sprints this read, or why it lists nothing that is not an error. */
@@ -53,7 +60,7 @@ export type TrackerTickets = TrackerProblem & {
   note?: string;
 };
 
-/** One tracker's scopes; with `more`, a search finds the rest. */
+/** One tracker's scopes; with `more` there are others, which a search finds in Jira alone. */
 export type TrackerScopes = TrackerProblem & {
   tracker: ProviderId;
   scopes: TicketScope[];

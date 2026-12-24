@@ -119,14 +119,19 @@ export const ticketsCommands = {
     ...(mine ? ['--mine'] : []),
     ...(after ? [`--after=${after}`] : []),
   ]),
-  /** What `tickets.all` narrows to in each tracker, for the scope picker. */
+  /**
+   * What `tickets.all` narrows to in each tracker, for the scope picker; with `within`, a scope's
+   * id, what it holds: a Jira project's boards, a board's sprints, a Linear team's cycles and
+   * projects, or a ClickUp Space's Folders and Lists.
+   */
   'tickets.scopes': commandWith<
-    { tracker?: ProviderId; search?: string },
+    { tracker?: ProviderId; within?: string; search?: string },
     { trackers: TrackerScopes[] }
-  >(({ tracker, search }) => [
+  >(({ tracker, within, search }) => [
     'tickets',
     'scopes',
     ...(tracker ? ['--tracker', tracker] : []),
+    ...(within ? [`--in=${within}`] : []),
     ...searchFlag(search),
   ]),
   'tickets.views': command<ListedView[]>('tickets', 'views'),

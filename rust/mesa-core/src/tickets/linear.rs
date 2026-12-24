@@ -11,6 +11,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{linear, nullish, text_of};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
+use crate::tickets::scope_id::ScopeId;
 
 /// How many teams, projects or custom views one read lists.
 const LIST: usize = 100;
@@ -472,6 +473,24 @@ pub(super) fn scope(team: &Value) -> Value {
     json!({"id": format!("linear:{}", s_of(&team["id"])), "key": team["key"], "name": team["name"]})
 }
 
+/// The scopes in team `scope`, and whether there are more: its current and next cycles, and its
+/// open projects.
+pub(super) fn scopes_in(s: &Sources, scope: &ScopeId) -> Got<(Vec<Value>, bool)> {
+    if scope.kind != "team" {
+        return Some(Ok((Vec::new(), false)));
+    }
+    let team = &scope.id;
+    let work = got!(team_work(s, team));
+    let part = |kind: &str, id: &str, x: &Value| json!({"id": format!("linear:{team}/{kind}/{id}"), "name": x["name"], "kind": kind});
+    let cycles = ["current", "next"].into_iter().filter_map(|which| {
+        let cycle = work["cycles"].get(which)?;
+        Some(part("cycle", which, cycle))
+    });
+    let projects = work["projects"].as_array()?;
+    let named = projects.iter().map(|p| part("project", s_of(&p["id"]), p));
+    Some(Ok((cycles.chain(named).collect(), projects.len() >= LIST)))
+}
+
 /// The row's `read`: what the view lists now, its cycle found again; with `at`, the page after
 /// it. A view of `scope`, a team's id, is of every cycle and none.
 pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
@@ -494,12 +513,10 @@ pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
         let next = view["cycle"] == "next";
         let cycle = &found[if next { "next" } else { "current" }];
         if !cycle.is_object() {
-            let name = view["teamName"]
-                .as_str()
-                .or(view["teamKey"].as_str())
-                .unwrap_or(team);
+            let name = view["teamName"].as_str().or(view["teamKey"].as_str());
+            let team = name.map(|n| format!(" {n}")).unwrap_or_default();
             let which = if next { "next" } else { "active" };
-            let note = format!("No {which} cycle in team {name}");
+            let note = format!("No {which} cycle in team{team}");
             return Some(Ok(json!({"tickets": [], "note": note})));
         }
         filter["cycle"] = json!({"id": {"eq": cycle["id"]}});

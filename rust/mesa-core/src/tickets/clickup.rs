@@ -14,6 +14,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{clickup, nullish, text_of};
 use crate::sources::fetch::{Got, Sources, not_connected};
 use crate::tickets::jira::got;
+use crate::tickets::scope_id::ScopeId;
 
 const KINDS: [&str; 4] = ["list", "folder", "space", "view"];
 /// How many pages of 100 tasks one read takes at most.
@@ -362,7 +363,7 @@ pub fn read(src: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
     if at.is_some() && !saved {
         path.push_str("order_by=updated&");
     }
-    let first = got!(Some(super::github::page_number(at, 0)));
+    let first = got!(Some(super::service::page_number(at, 0)));
     let last = first + if at.is_some() { 1 } else { PAGES };
     let what = format!("ClickUp {} {}'s tasks", s(&view["kind"]), s(&view["id"]));
     let mut tasks: Vec<Value> = Vec::new();
@@ -490,6 +491,62 @@ fn spaces_of(src: &Sources, site: &Value) -> Got<Vec<Value>> {
     Some(Ok(body["spaces"].as_array()?.clone()))
 }
 
+/// Space `id`'s Folders with their Lists, and its Lists outside any Folder, archived ones left
+/// out; `what` names it in an error.
+fn lists_in(src: &Sources, id: &str, what: &str) -> Got<(Vec<Value>, Vec<Value>)> {
+    let folders = got!(clickup(
+        src,
+        &format!("/v2/space/{id}/folder?archived=false"),
+        &format!("{what}'s folders"),
+        None,
+        |b| b.is_object()
+            && list_of(&b["folders"], |f| {
+                f.is_object()
+                    && text_of(f, "id")
+                    && text_of(f, "name")
+                    && maybe(f, "lists", |l| list_of(l, list_ok))
+            })
+    ));
+    let lists = got!(clickup(
+        src,
+        &format!("/v2/space/{id}/list?archived=false"),
+        &format!("{what}'s lists"),
+        None,
+        |b| b.is_object() && list_of(&b["lists"], list_ok)
+    ));
+    let lists_of = |v: &Value| -> Option<Vec<Value>> {
+        v.as_array().into_iter().flatten().map(list_out).collect()
+    };
+    let folders = folders["folders"]
+        .as_array()?
+        .iter()
+        .map(|f| Some(json!({"id": f["id"], "name": f["name"], "lists": lists_of(&f["lists"])?})))
+        .collect::<Option<_>>()?;
+    Some(Ok((folders, lists_of(&lists["lists"])?)))
+}
+
+/// The scopes in Space `scope` of Workspace `site`: its Folders, each before its Lists, then its
+/// other Lists.
+pub(super) fn scopes_in(src: &Sources, site: &Value, scope: &ScopeId) -> Got<Vec<Value>> {
+    if scope.kind != "space" {
+        return Some(Ok(Vec::new()));
+    }
+    let (folders, lists) = got!(lists_in(src, &scope.id, "ClickUp space"));
+    let id_of = |kind: &str, x: &Value| format!("clickup:{}/{kind}/{}", scope.place, s(&x["id"]));
+    let part = |kind: &str, x: &Value| json!({"id": id_of(kind, x), "name": x["name"], "kind": kind, "site": site["name"]});
+    let mut out = Vec::new();
+    for folder in &folders {
+        out.push(part("folder", folder));
+        for list in folder["lists"].as_array().into_iter().flatten() {
+            let mut list = part("list", list);
+            list["parent"] = json!(id_of("folder", folder));
+            out.push(list);
+        }
+    }
+    out.extend(lists.iter().map(|list| part("list", list)));
+    Some(Ok(out))
+}
+
 /// The provider's `locations`: each connected Workspace's Spaces, Folders and Lists
 /// (`clickupLocations`), archived ones left out.
 pub fn locations(src: &Sources) -> Got<Value> {
@@ -499,42 +556,13 @@ pub fn locations(src: &Sources) -> Got<Value> {
         for space in got!(spaces_of(src, &site)) {
             let id = s(&space["id"]);
             let what = format!("ClickUp space {}", s(&space["name"]));
-            let folders = got!(clickup(
-                src,
-                &format!("/v2/space/{id}/folder?archived=false"),
-                &format!("{what}'s folders"),
-                None,
-                |b| b.is_object()
-                    && list_of(&b["folders"], |f| {
-                        f.is_object()
-                            && text_of(f, "id")
-                            && text_of(f, "name")
-                            && maybe(f, "lists", |l| list_of(l, list_ok))
-                    })
-            ));
-            let lists = got!(clickup(
-                src,
-                &format!("/v2/space/{id}/list?archived=false"),
-                &format!("{what}'s lists"),
-                None,
-                |b| b.is_object() && list_of(&b["lists"], list_ok)
-            ));
-            let lists_of = |v: &Value| -> Option<Vec<Value>> {
-                v.as_array().into_iter().flatten().map(list_out).collect()
-            };
+            let (folders, lists) = got!(lists_in(src, id, &what));
             let mut shown = json!({"id": space["id"], "name": space["name"]});
             if let Some(color) = space["color"].as_str().filter(|c| !c.is_empty()) {
                 shown["color"] = json!(color);
             }
-            let folders: Vec<Value> = folders["folders"]
-                .as_array()?
-                .iter()
-                .map(|f| {
-                    Some(json!({"id": f["id"], "name": f["name"], "lists": lists_of(&f["lists"])?}))
-                })
-                .collect::<Option<_>>()?;
             shown["folders"] = json!(folders);
-            shown["lists"] = json!(lists_of(&lists["lists"])?);
+            shown["lists"] = json!(lists);
             spaces.push(shown);
         }
         out.push(json!({"id": site["id"], "name": site["name"], "spaces": spaces}));

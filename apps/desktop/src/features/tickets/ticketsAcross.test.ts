@@ -55,5 +55,9 @@ test('the client reads the scopes of each tracker', async () => {
   const read = await createClient(bridge).call('tickets.scopes', { search: ' harb ' });
   if (!read.ok) throw new Error('the scopes did not read');
   expect(read.data.trackers[0]?.scopes[0]?.name).toBe('Harbour');
-  expect(calls[0]?.slice(1)).toEqual(['tickets', 'scopes', '--search', 'harb']);
+  await createClient(bridge).call('tickets.scopes', { within: ticket.scope.id });
+  expect(calls.map((args) => args.slice(1))).toEqual([
+    ['tickets', 'scopes', '--search', 'harb'],
+    ['tickets', 'scopes', '--in=jira:site-1/10001'],
+  ]);
 });

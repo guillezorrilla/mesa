@@ -4,6 +4,7 @@ List what mesa tickets --scope takes in each tracker: Jira projects, GitHub repo
 
 Flags:
   --tracker <string>  Only jira, github, clickup or linear
+  --in <string>       What this scope holds, by its id: a Jira project's boards (each its team's sprint now), a board's sprints, a Linear team's cycles and projects, or a ClickUp Space's Folders and Lists
   --search <string>   Only those whose name or key holds this text
 
 Global flags:

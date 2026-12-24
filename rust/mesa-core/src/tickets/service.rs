@@ -427,6 +427,16 @@ pub(crate) fn provider_read(s: &Sources, view: &Value) -> Got<Value> {
     provider_page(s, view, None)
 }
 
+/// The number a page is asked by, from `cursor`: `first` for none or an empty one.
+pub(super) fn page_number(cursor: Option<&str>, first: usize) -> Result<usize, Failure> {
+    match cursor.filter(|c| !c.is_empty()) {
+        None => Ok(first),
+        Some(c) => c
+            .parse()
+            .map_err(|_| Failure::usage(format!("{c} is not a page Mesa gave"))),
+    }
+}
+
 /// The row's `read` of one page of a view, the one the cursor `at` names ("" the first), each
 /// ticket with its `place` (scope, sprint and epic) and `next` the cursor of the page after it.
 /// With no `at` it is `provider_read`.

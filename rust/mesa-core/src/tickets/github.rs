@@ -314,16 +314,6 @@ fn form(text: &str) -> String {
     out
 }
 
-/// The number a page is asked by, from `cursor`: `first` for none or an empty one.
-pub(super) fn page_number(cursor: Option<&str>, first: usize) -> Result<usize, Failure> {
-    match cursor.filter(|c| !c.is_empty()) {
-        None => Ok(first),
-        Some(c) => c
-            .parse()
-            .map_err(|_| Failure::usage(format!("{c} is not a page Mesa gave"))),
-    }
-}
-
 /// A repo as a Tracker scope.
 pub(super) fn scope(repo: &Value) -> Value {
     json!({"id": format!("github:{}", repo.as_str().unwrap_or_default()), "name": repo})
@@ -334,7 +324,7 @@ pub(super) fn scope(repo: &Value) -> Value {
 pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
     let repo = view["repo"].as_str();
     let what = format!("GitHub {}'s issues", repo.unwrap_or("repos"));
-    let first = got!(Some(page_number(at, 1)));
+    let first = got!(Some(crate::tickets::service::page_number(at, 1)));
     let mut query = vec![format!(
         "state={}",
         if view["showDone"] == true {
@@ -390,6 +380,9 @@ pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
         if next.is_none() {
             break;
         }
+    }
+    if at.is_none() {
+        issues.truncate(ISSUES);
     }
     let tickets: Vec<Value> = issues
         .iter()

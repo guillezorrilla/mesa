@@ -13,12 +13,12 @@ use crate::bots::asks::settings::is_on;
 use crate::cli::dispatch::Call;
 use crate::sources::fetch::Sources;
 use crate::tickets::remarks::{self, Remarks};
+use crate::tickets::service::UNREAD;
 
 /// The most tickets a tick reads; the rest wait for the next.
 const READS: usize = 25;
 /// How often a ClickUp task is read though it looks unchanged.
 const CLICKUP_MS: i64 = 15 * 60_000;
-const UNREAD: &str = "the ticket provider could not be read";
 
 /// One bot that can be asked, and what was read of each ticket that changed, or why it was not.
 pub struct Look {

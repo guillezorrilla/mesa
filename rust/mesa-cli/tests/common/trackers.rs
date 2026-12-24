@@ -41,6 +41,21 @@ fn answer(path: &str, query: &str) -> Option<Value> {
     } else if has("/rest/api/3/field") {
         json!([{"id": "summary", "name": "Summary"}, {"id": "customfield_10020", "name": "Sprint",
             "schema": {"custom": "com.pyxis.greenhopper.jira:gh-sprint"}}])
+    } else if has("/board/12/sprint") {
+        let past = json!({"id": 7, "name": "Guest 7", "originBoardId": 12});
+        let next = json!({"id": 8, "name": "Guest 8", "originBoardId": 12});
+        if has("state=active&") {
+            json!({"values": [past]})
+        } else {
+            json!({"values": [past, next]})
+        }
+    } else if has("/board?") {
+        json!({"isLast": true, "values": [{"id": 12, "name": "Guest", "type": "scrum"},
+            {"id": 13, "name": "API", "type": "scrum"}, {"id": 14, "name": "Support", "type": "kanban"}]})
+    } else if has("/v2/space/s1/folder") {
+        json!({"folders": [{"id": "f1", "name": "Docks", "lists": [{"id": "l1", "name": "Berths"}]}]})
+    } else if has("/v2/space/s1/list") {
+        json!({"lists": [{"id": "l2", "name": "Ropes"}]})
     } else if has("/project/search") {
         json!({"values": [{"id": "10001", "key": "HBR", "name": "Harbour"}], "isLast": true})
     } else if has("/search/jql") && has("nextPageToken=t2") {
@@ -60,6 +75,17 @@ fn answer(path: &str, query: &str) -> Option<Value> {
         json!({"installations": [{"id": 5, "account": {"login": "tide-co"}}]})
     } else if has("api.github.com/user") {
         json!({"id": 70, "login": "mira-keel"})
+    } else if has("/issues/12/comments") {
+        json!([])
+    } else if has("/issues/12") {
+        let mut whole = github_issue(12);
+        whole["user"] = json!({"id": 71, "login": "rowan-tide"});
+        whole["created_at"] = json!("2026-11-30T09:00:00Z");
+        whole
+    } else if has("/repos/tide-co/long/issues?") {
+        let mut page: Vec<Value> = (1..=100).map(github_issue).collect();
+        page[0]["pull_request"] = json!({});
+        json!(page)
     } else if has("/issues?") {
         let mut pull = github_issue(13);
         pull["pull_request"] = json!({});
@@ -68,11 +94,31 @@ fn answer(path: &str, query: &str) -> Option<Value> {
         json!({"user": {"id": 80, "username": "Mira Keel"}})
     } else if has("/v2/team/9/space") {
         json!({"spaces": [{"id": "s1", "name": "Harbour desk"}]})
-    } else if has("/v2/team/9/task") {
+    } else if has("/v2/team/9/task") || has("/v2/list/l1/task") {
         json!({"last_page": true, "tasks": [{"id": "8a7f", "name": "Export the berths",
             "status": {"status": "doing", "type": "custom", "color": "#ff8800"},
             "priority": {"priority": "normal"}, "assignees": [{"id": 80, "username": "Mira Keel"}],
             "list": {"id": "l1", "name": "Berths"}, "space": {"id": "s1"}}]})
+    } else if has("/v2/task/8a7f/comment") {
+        json!({"comments": []})
+    } else if has("/v2/task/8a7f") {
+        json!({"id": "8a7f", "name": "Export the berths", "team_id": "9",
+            "url": "https://app.clickup.com/t/8a7f",
+            "status": {"status": "doing", "type": "custom"}, "assignees": [],
+            "creator": {"id": 81, "username": "Rowan Tide"}, "date_created": "1764493200000",
+            "list": {"id": "l1", "name": "Berths"}})
+    } else if query.contains("query TicketIssue(") {
+        json!({"data": {"issue": {"identifier": "FRN-27", "title": "Changelog page",
+            "url": "https://linear.app/tide/issue/FRN-27", "priority": 0,
+            "priorityLabel": "No priority", "state": {"name": "Backlog", "type": "backlog"},
+            "createdAt": "2026-11-30T09:00:00Z", "creator": {"name": "Rowan Tide"},
+            "team": {"key": "FRN", "name": "Docs"}, "labels": {"nodes": []},
+            "comments": {"nodes": [], "pageInfo": {"hasNextPage": false}}}}})
+    } else if query.contains("query TicketTeamWork") || query.contains("query TicketCycles") {
+        let cycle =
+            json!({"id": "c9", "number": 9, "startsAt": "2026-12-01", "endsAt": "2026-12-15"});
+        json!({"data": {"team": {"activeCycle": cycle, "cycles": {"nodes": []},
+            "projects": {"nodes": [{"id": "p1", "name": "Docs 2.0", "progress": 0.5}]}}}})
     } else if query.contains("query Viewer") {
         json!({"data": {"viewer": {"id": "u1", "name": "Mira Keel"}}})
     } else if query.contains("query TicketTeams") {

@@ -1027,7 +1027,7 @@ Not: source (a tracker reads through a Source's connection), board.
 
 ## Tracker scope
 
-Where a Tracker keeps tickets, one level down: a Jira project, a GitHub repo, a ClickUp Space or a Linear team. `mesa tickets scopes` lists them per tracker, and `mesa tickets --scope <id>` narrows the list of every tracker's tickets to one. Its id names the tracker and the tracker's own ids, so a rename of a project, Space or team keeps it: `jira:<site id>/<project id>`, `clickup:<workspace id>/<space id>`, `linear:<team id>`; a repo's is `github:owner/repo`.
+Where a Tracker keeps tickets, one level down: a Jira project, a GitHub repo, a ClickUp Space or a Linear team. `mesa tickets scopes` lists them per tracker, and `mesa tickets --scope <id>` narrows the list of every tracker's tickets to one. Its id names the tracker and the tracker's own ids, so a rename of a project, Space or team keeps it: `jira:<site id>/<project id>`, `clickup:<workspace id>/<space id>`, `linear:<team id>`; a repo's is `github:owner/repo`. A scope can hold narrower ones, which `mesa tickets scopes --in <id>` lists and `--scope` takes too: a Jira project's boards (`jira:<site id>/board/<id>`, the sprint that team's board has now, so it follows the team from sprint to sprint) and a board's active and future sprints (`jira:<site id>/sprint/<id>`), a Linear team's cycles and open projects (`linear:<team id>/cycle/current`, `.../project/<id>`), and a ClickUp Space's Folders and Lists (`clickup:<workspace id>/folder/<id>`, `.../list/<id>`).
 Not: Project (Mesa's own), Ticket view (a saved query, which may span scopes).
 
 ## Automation

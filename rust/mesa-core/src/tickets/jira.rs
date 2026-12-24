@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::cli::output::Failure;
 use crate::shared::net::http::{Response, encode_uri_component as enc};
 use crate::sources::fetch::{Got, Sources, not_connected};
+use crate::tickets::scope_id::ScopeId;
 
 pub const API: &str = "https://api.atlassian.com";
 const PAGE: usize = 50;
@@ -205,6 +206,20 @@ fn to_board(b: &Value) -> Value {
 
 /// `boards`: the site's boards whose name holds `search`.
 pub fn boards(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>> {
+    let (boards, _) = got!(boards_of(s, site, None, search));
+    Some(Ok(boards))
+}
+
+/// `boards`, of project `project` alone when given, and whether there are more.
+fn boards_of(
+    s: &Sources,
+    site: &Value,
+    project: Option<&str>,
+    search: Option<&str>,
+) -> Got<(Vec<Value>, bool)> {
+    let project = project
+        .map(|id| format!("&projectKeyOrId={}", enc(id)))
+        .unwrap_or_default();
     let words = search
         .map(crate::shared::formats::schema::js_trim)
         .unwrap_or_default();
@@ -214,7 +229,7 @@ pub fn boards(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>
         format!("&name={}", enc(words))
     };
     let url = format!(
-        "{}/board?maxResults={PAGE}{name}",
+        "{}/board?maxResults={PAGE}{project}{name}",
         agile_api(site["id"].as_str()?)
     );
     let response = got!(s.get("atlassian", &url));
@@ -223,11 +238,38 @@ pub fn boards(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>
         "values",
         board_shape
     ))));
-    Some(Ok(body["values"]
-        .as_array()?
-        .iter()
-        .map(to_board)
-        .collect()))
+    let boards = body["values"].as_array()?.iter().map(to_board).collect();
+    Some(Ok((boards, body["isLast"] == false)))
+}
+
+/// The scopes in `scope` of `site`, and whether there are more: a project's boards, each its
+/// team's sprint now, or a board's active and future sprints. A kanban board has no sprint.
+pub(super) fn scopes_in(
+    s: &Sources,
+    site: &Value,
+    scope: &ScopeId,
+    search: &str,
+) -> Got<(Vec<Value>, bool)> {
+    let part = |kind: &str, x: &Value| {
+        let id = format!("jira:{}/{kind}/{}", scope.place, x["id"]);
+        json!({"id": id, "name": x["name"], "kind": kind, "site": site["name"]})
+    };
+    match scope.kind.as_str() {
+        "project" => {
+            let (boards, more) = got!(boards_of(s, site, Some(&scope.id), Some(search)));
+            let boards = boards.iter().filter(|b| b["type"] != "kanban");
+            Some(Ok((boards.map(|b| part("board", b)).collect(), more)))
+        }
+        "board" => {
+            let id = scope.id.parse().ok()?;
+            let sprints = got!(sprints(s, site, id, "active,future"));
+            Some(Ok((
+                sprints.iter().map(|x| part("sprint", x)).collect(),
+                sprints.len() >= PAGE,
+            )))
+        }
+        _ => Some(Ok((Vec::new(), false))),
+    }
 }
 
 /// `findBoard`: board `id` from up to 10 pages of the list.

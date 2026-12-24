@@ -207,7 +207,7 @@
         },
         "scope": {
           "type": "string",
-          "description": "With no project: only one Jira project, GitHub repo, ClickUp Space or Linear team, by its id in mesa tickets scopes"
+          "description": "With no project: only one Jira project, GitHub repo, ClickUp Space or Linear team, or one board, sprint, cycle, Folder or List in it, by its id in mesa tickets scopes"
         },
         "view": {
           "type": "string",
@@ -235,6 +235,10 @@
         "tracker": {
           "type": "string",
           "description": "Only jira, github, clickup or linear"
+        },
+        "in": {
+          "type": "string",
+          "description": "What this scope holds, by its id: a Jira project's boards (each its team's sprint now), a board's sprints, a Linear team's cycles and projects, or a ClickUp Space's Folders and Lists"
         },
         "search": {
           "type": "string",
