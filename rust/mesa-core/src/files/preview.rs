@@ -26,15 +26,9 @@ pub fn page(checkout: &Value, root: &str, path: &str) -> Result<Value, Failure> 
 /// allowed first. An allowed folder gives its own files and none below it.
 pub fn asset(root: &str, path: &str, asset: &str, allowed: &[&str]) -> Result<Value, Failure> {
     let own = folder_of(page_path(path)?);
-    let inside = match own {
-        "" => Some(asset),
-        own => asset
-            .strip_prefix(own)
-            .and_then(|rest| rest.strip_prefix('/')),
-    };
+    let inside = below(own, asset);
     // The page may be hidden itself, or in a hidden folder; what else is hidden below it stays so.
-    let mut parts = inside.unwrap_or(asset).split('/');
-    if asset != path && parts.any(|part| part.starts_with('.')) {
+    if asset != path && is_hidden(inside.unwrap_or(asset)) {
         return Err(Failure::new("usage", format!("{asset} is hidden")));
     }
     // A file that is not there is never asked about.
@@ -55,6 +49,18 @@ pub(super) fn page_path(path: &str) -> Result<&str, Failure> {
     }
     let message = format!("{path} is not an HTML file");
     Err(Failure::new("usage", message))
+}
+
+/// The path of `file` from the folder `own` it is in or below; none when it is elsewhere.
+pub(super) fn below<'a>(own: &str, file: &'a str) -> Option<&'a str> {
+    match own {
+        "" => Some(file),
+        own => file.strip_prefix(own)?.strip_prefix('/'),
+    }
+}
+
+pub(super) fn is_hidden(path: &str) -> bool {
+    path.split('/').any(|part| part.starts_with('.'))
 }
 
 /// The folder `path` is in, empty at the checkout's top.

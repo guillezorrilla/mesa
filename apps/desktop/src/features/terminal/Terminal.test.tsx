@@ -7,7 +7,7 @@ import {
   type Terminal as Xterm,
   Terminal as XtermClass,
 } from '@xterm/xterm';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import {
   attached,
@@ -71,6 +71,36 @@ test('a terminal attaches once its font is there, so its rows are measured in it
     await attached();
     expect(terminals.calls.some((call) => call[0] === 'open')).toBe(true);
     expect(xterms.at(-1)?.options.fontFamily).toContain('monospace');
+  } finally {
+    Reflect.deleteProperty(document, 'fonts');
+  }
+});
+
+test('a font picked while the first one loads is the one the terminal attaches in', async () => {
+  const terminals = fakeTerminals();
+  const waiting = new Map<string, () => void>();
+  const load = (font: string) =>
+    new Promise<void>((resolve) => {
+      waiting.set(font.includes('Menlo') ? 'Menlo' : 'first', resolve);
+    });
+  Object.defineProperty(document, 'fonts', { value: { load }, configurable: true });
+  try {
+    const { bridge } = fakeBridge();
+    const platform = fakePlatform({ terminal: terminals.host });
+    let pick = () => {};
+    const Picked = () => {
+      const [fontFamily, setFont] = useState<string>(DEFAULT_TERMINAL_PREFERENCES.fontFamily);
+      pick = () => setFont('Menlo');
+      return <Terminal sessionId="aaaaaaaa" preferences={{ ...withTheme('follow'), fontFamily }} />;
+    };
+    await renderWithMesa(<Picked />, bridge, platform);
+    await act(async () => pick());
+    await act(async () => waiting.get('Menlo')?.());
+    await act(async () => waiting.get('first')?.());
+    expect(terminals.calls).toEqual([]);
+    await act(async () => waiting.get('Menlo')?.());
+    await attached();
+    expect(xterms.at(-1)?.options.fontFamily).toBe('Menlo');
   } finally {
     Reflect.deleteProperty(document, 'fonts');
   }

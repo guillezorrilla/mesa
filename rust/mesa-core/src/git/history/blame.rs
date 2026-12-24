@@ -50,12 +50,16 @@ fn blame(cwd: &str, path: &str, line: Option<u64>) -> Result<Vec<Value>, Failure
     let mut args = vec!["blame", "--porcelain"];
     args.extend(only.as_deref());
     args.extend(["--", path]);
+    // Git itself blames a new file too, once it is staged.
+    let object = format!("HEAD:./{path}");
+    if !crate::git::command::command(cwd, &["cat-file", "-e", &object], 5)?.ok {
+        let why = format!("cannot blame {path}: the last commit does not have it");
+        return Err(Failure::new("not_found", why));
+    }
     let ran = crate::git::command::command(cwd, &args, 30)?;
     if !ran.ok {
         let why = format!("cannot blame {path}: {}", ran.detail().unwrap_or_default());
-        let object = format!("HEAD:{path}");
-        let there = crate::git::command::command(cwd, &["cat-file", "-e", &object], 5)?.ok;
-        return Err(Failure::new(if there { "usage" } else { "not_found" }, why));
+        return Err(Failure::new("usage", why));
     }
     let mut ranges = ranges(&ran.stdout);
     add_parents(cwd, &mut ranges)?;

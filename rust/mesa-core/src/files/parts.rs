@@ -18,7 +18,7 @@ static NAMED: LazyLock<JsRegex> = LazyLock::new(|| {
 const MOST: usize = 200;
 
 /// A line for each file of the page at `path`, in its own folder `own` or below, with its stamp.
-// shortcut: an image only a stylesheet or a script names is not followed; read those files too when
+// shortcut: what only a stylesheet, a script or a `srcset` names is not followed; read those too when
 // someone misses it.
 pub(super) fn stamps(root: &str, path: &str, own: &str, html: &str) -> String {
     let units: Vec<u16> = html.encode_utf16().collect();
@@ -35,13 +35,14 @@ pub(super) fn stamps(root: &str, path: &str, own: &str, html: &str) -> String {
     files.iter().take(MOST).filter_map(stamp).collect()
 }
 
-/// The path in the checkout of what the page names, when it is below the page's folder and no page
-/// itself.
+/// The path in the checkout of what the page names, when the page may load it unasked and it is no
+/// page itself.
 fn beside(path: &str, own: &str, name: &str) -> Option<String> {
     let page = url::Url::from_file_path(Path::new("/").join(path)).ok()?;
     let there = page.join(name).ok().filter(|url| url.scheme() == "file")?;
-    let file = there.to_file_path().ok()?;
-    let file = file.strip_prefix("/").ok()?;
-    let is_page = super::preview::page_path(file.to_str()?).is_ok();
-    (file.starts_with(own) && !is_page).then(|| file.to_str().map(str::to_owned))?
+    let there = there.to_file_path().ok()?;
+    let file = there.strip_prefix("/").ok()?.to_str()?;
+    let hidden = super::preview::is_hidden(super::preview::below(own, file)?);
+    let is_page = super::preview::page_path(file).is_ok();
+    (!hidden && !is_page).then(|| file.to_owned())
 }

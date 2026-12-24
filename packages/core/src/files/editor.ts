@@ -9,6 +9,8 @@ export type WorkspaceFile = {
   targetLine?: number;
   /** Too big to edit (over 2 MB). */
   readOnly?: boolean;
+  /** The checkout's last commit, null before its first. */
+  head?: string | null;
 };
 /** `files read --known`: the file, or that it still has the revision the caller holds. */
 export type FileLook =

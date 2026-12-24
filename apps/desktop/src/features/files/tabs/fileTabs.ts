@@ -105,6 +105,7 @@ export function createFileTabs(deps: {
       return;
     }
     const file = result.data;
+    if (file.head !== now.head) patch(id, { head: file.head });
     if (file.unchanged) {
       // Back after it was gone.
       if (now.conflict && !now.conflict.disk) patch(id, { conflict: undefined });

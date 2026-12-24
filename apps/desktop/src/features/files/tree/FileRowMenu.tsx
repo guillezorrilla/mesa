@@ -98,14 +98,15 @@ export function FileRowMenu(props: {
           {item('copy', 'Copy', away)}
           {item('copy-path', 'Copy path')}
           {item('copy-relative', 'Copy relative path')}
+          <ContextMenuSeparator />
+          {item('reveal', 'Reveal in Finder', away)}
+          {props.searches && item('find', 'Find in folder...', gone && entry.kind === 'directory')}
+          {/* Last, as it comes once git has answered and would move what is under it. */}
           {props.history && entry.kind === 'file' && !gone && (
             <WhenCommitted {...props.history} path={entry.path}>
               {item('history', 'File history')}
             </WhenCommitted>
           )}
-          <ContextMenuSeparator />
-          {item('reveal', 'Reveal in Finder', away)}
-          {props.searches && item('find', 'Find in folder...', gone && entry.kind === 'directory')}
         </>
       )}
     </ContextMenuContent>

@@ -757,6 +757,7 @@ fn a_files_history_follows_its_rename_and_blame_names_each_lines_commit() {
     assert_eq!(ranges[1]["commit"]["parents"], serde_json::json!([before]));
     // A file no commit has is told apart, as the app shows nothing for it.
     cove.put("new.ts", "calm\n");
+    cove.live.git(&cove.root, &["add", "new.ts"]);
     let new = cove.git("blame", &["new.ts"]);
     assert!(message(&new).starts_with("cannot blame new.ts"), "{new}");
     assert_eq!(new["error"]["code"], "not_found");

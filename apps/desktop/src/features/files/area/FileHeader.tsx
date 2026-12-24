@@ -38,6 +38,7 @@ export function FileHeader(props: {
 }) {
   const { tab } = props;
   const drawn = drawnAs(tab.path);
+  const blamed = tab.ready && tab.view === 'edit' && !tab.dirty;
   const state = tab.readOnly
     ? 'Read only'
     : tab.saving
@@ -49,19 +50,22 @@ export function FileHeader(props: {
           : '';
   return (
     <div className="@container shrink-0 border-b px-3">
-      {/* Too narrow for the path and the controls, these go under it. What stands beside the path is
-          cut long before it is. */}
+      {/* Too narrow for the path and the controls, these go under it. */}
       <div className="flex min-h-10 flex-wrap items-center gap-x-2">
         <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-1">
           <CutStartText
             text={tab.path}
             testId="open-file-path"
-            className="flex-initial text-muted-foreground"
+            // What stands beside the path is cut first, and keeps some room beside a long one.
+            className={cn(
+              'text-muted-foreground',
+              props.branch || blamed ? 'max-w-3/5 flex-none' : 'flex-initial',
+            )}
           />
           <IconButton label="Copy path" icon={Copy} size="icon-xs" onClick={props.onCopyPath} />
           {props.branch && (
             <span
-              className="flex min-w-0 shrink-[6] items-center gap-1 text-muted-foreground text-xs"
+              className="flex min-w-0 shrink-[2] items-center gap-1 text-muted-foreground text-xs"
               title={`On branch ${props.branch}`}
             >
               <GitBranch aria-hidden className="size-3.5 shrink-0" />
@@ -69,9 +73,9 @@ export function FileHeader(props: {
             </span>
           )}
           {/* The lines on disk: with edits not saved they are others. */}
-          {tab.ready && tab.view === 'edit' && !tab.dirty && (
+          {blamed && (
             <BlameLine
-              key={`${tab.id}:${tab.revision}`}
+              key={`${tab.id}:${tab.revision}:${tab.head}`}
               project={props.project}
               checkout={tab.checkout}
               path={tab.path}
