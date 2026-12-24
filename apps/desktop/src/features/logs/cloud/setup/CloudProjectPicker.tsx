@@ -47,7 +47,7 @@ export function CloudProjectPicker(props: {
   const [top, setTop] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const { current, picked, projects, groups } = props;
-  const names = useMemo(() => new Map(projects?.map((p) => [p.id, p.name])), [projects]);
+  const names = new Map(projects?.map((p) => [p.id, p.name]));
   const orgs = Object.entries(groups ?? {}).filter(([key]) => key.startsWith('organizations/'));
   const rows = useMemo((): ProjectRow[] => {
     if (tab === 'all')

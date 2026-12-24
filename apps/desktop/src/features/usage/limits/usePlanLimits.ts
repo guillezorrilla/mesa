@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useEvery } from '@/lib/time/useEvery';
 
 /**
  * `mesa usage limits` (#1314): read when mounted, and every `everyMs` when given; `refreshAll`
@@ -11,11 +12,7 @@ export function usePlanLimits(everyMs?: number) {
   const run = useRun();
   const [refreshing, setRefreshing] = useState(false);
   const { refresh, refreshEverywhere } = limits;
-  useEffect(() => {
-    if (!everyMs) return;
-    const timer = window.setInterval(() => void refresh(), everyMs);
-    return () => window.clearInterval(timer);
-  }, [everyMs, refresh]);
+  useEvery(refresh, everyMs);
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
     try {

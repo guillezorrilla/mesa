@@ -1,5 +1,4 @@
 import { CODEX_REVIEW_TITLE } from '@mesa/core/browser';
-import { useCallback } from 'react';
 import type { Message } from '@/components/status/Toast';
 import { useRun } from '@/lib/calls/useCommand';
 
@@ -16,8 +15,8 @@ export const codexReviewMessage = (review: string): Message => ({
  */
 export function useUpdateHooks() {
   const run = useRun();
-  return useCallback(async () => {
+  return async () => {
     const result = await run('hooks.install');
     return result && { result, codexReview: result.codex.changed ? result.codex.hint : undefined };
-  }, [run]);
+  };
 }

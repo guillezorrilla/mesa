@@ -82,7 +82,7 @@ export function FieldsPanel(props: {
   const config = useCloudLogsConfig().gcp;
   const kindOf = useServiceKinds(props.env, props.volume);
   const fit = Math.max(10, Math.floor((Math.min(drawn, props.width) - ROW_CHROME_PX) / CHAR_PX));
-  const stats = useMemo(() => fieldStats(entries), [entries]);
+  const stats = fieldStats(entries);
   const groups = useMemo(() => {
     const range = props.volume?.counted ? props.volume : undefined;
     const shown = `in the ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} shown`;

@@ -1,4 +1,3 @@
-import { useCallback } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 
@@ -7,13 +6,10 @@ export function useProfiles() {
   const { data: profiles, error, refresh } = useCommand('profile.list');
   const run = useRun();
   const platform = usePlatform();
-  const switchTo = useCallback(
-    async (name: string) => {
-      if (!(await run('profile.use', { name }))) return false;
-      await platform.profiles.switch(name);
-      return true;
-    },
-    [run, platform],
-  );
+  const switchTo = async (name: string) => {
+    if (!(await run('profile.use', { name }))) return false;
+    await platform.profiles.switch(name);
+    return true;
+  };
   return { profiles, error, refresh, switchTo };
 }
