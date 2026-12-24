@@ -5,8 +5,8 @@ import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { useToast } from '@/components/status/Toast';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
+import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
-import { PROSE } from '@/features/vault/NoteMarkdown';
 import { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
@@ -68,7 +68,6 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
         {version ? (
           <div data-testid="bot-dashboard" className={PROSE}>
             <MarkdownView
-              gfm
               text={version.text}
               link={(href, children) =>
                 /^https?:/.test(href) ? (

@@ -358,22 +358,22 @@ test('the menu lists the panels with their keys and moves the pane to the other 
 test('a file opens beside the session, stays there while another is selected, and Mod+P opens Quick Open', async () => {
   const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge: mesa } = fakeBridge({
-    'files list': fileListing(() => [{ path: 'reef.md', kind: 'file' }]),
-    'files find': filesFound('reef.md'),
+    'files list': fileListing(() => [{ path: 'reef.txt', kind: 'file' }]),
+    'files find': filesFound('reef.txt'),
     'files read': () =>
-      envelope({ checkout, path: 'reef.md', text: '# Reef', revision: 'a'.repeat(64), lines: 1 }),
+      envelope({ checkout, path: 'reef.txt', text: '# Reef', revision: 'a'.repeat(64), lines: 1 }),
   });
   await renderWithMesa(<Screen />, mesa);
   await show('files');
   await command('p', false);
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Go to file');
-  expect(document.querySelector('[data-testid="quick-open-file"]')?.textContent).toBe('reef.md');
+  expect(document.querySelector('[data-testid="quick-open-file"]')?.textContent).toBe('reef.txt');
   await press(document.activeElement, 'Escape');
   await command('f');
   expect(side.open).toBe('search');
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Search in files');
   await show('files');
-  await act(async () => void side.files.open({ path: 'reef.md' }));
+  await act(async () => void side.files.open({ path: 'reef.txt' }));
   expect((await shownEditor()).text()).toBe('# Reef');
   // The column stays beside it.
   expect(side.open).toBe('files');
@@ -387,12 +387,12 @@ test('the file shown beside a session before a restart is read again', async () 
   const { key } = areaOf('aaaaaaaa', managedRow('aaaaaaaa').project ?? '');
   localStorage.setItem(
     key,
-    JSON.stringify({ tabs: [{ path: 'reef.md' }], active: 'file::reef.md' }),
+    JSON.stringify({ tabs: [{ path: 'reef.txt' }], active: 'file::reef.txt' }),
   );
   const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge: mesa } = fakeBridge({
     'files read': () =>
-      envelope({ checkout, path: 'reef.md', text: '# Reef', revision: 'a'.repeat(64), lines: 1 }),
+      envelope({ checkout, path: 'reef.txt', text: '# Reef', revision: 'a'.repeat(64), lines: 1 }),
   });
   await renderWithMesa(<Screen />, mesa);
   expect((await shownEditor()).text()).toBe('# Reef');

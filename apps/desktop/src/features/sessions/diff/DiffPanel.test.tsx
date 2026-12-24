@@ -22,6 +22,13 @@ import {
 import { SessionFilesContext } from '../pane/files/sessionFiles';
 import { DiffPanel } from './DiffPanel';
 
+const FILES = {
+  open: vi.fn(),
+  follow: vi.fn(),
+  web: vi.fn(),
+  preview: vi.fn(),
+  previewNamed: vi.fn(),
+};
 const diff = (data: object) => () => sessionDiff(data);
 /** The header's count of notes the next send holds; none while it is hidden. */
 const toSend = () =>
@@ -41,7 +48,7 @@ test('the session diff lists every changed file in its folder tree, walks them w
     diff: diff({}),
   });
   await renderWithMesa(
-    <SessionFilesContext value={{ open, follow: vi.fn() }}>
+    <SessionFilesContext value={{ ...FILES, open }}>
       <DiffPanel
         sessionId="aaaaaaaa"
         project="lantern-cove"
@@ -158,7 +165,7 @@ test('full width shows the diff side by side, and inline again after, and left-o
     );
   }
   await renderWithMesa(
-    <SessionFilesContext value={{ open, follow: vi.fn() }}>
+    <SessionFilesContext value={{ ...FILES, open }}>
       <Panel />
     </SessionFilesContext>,
     bridge,

@@ -3,6 +3,8 @@ import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTabs } from '@/features/files/tabs/fileTabs';
 import { isFile } from '@/features/files/tabs/tab';
 import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
+import type { PreviewPage } from '@/lib/bridge/platform';
+import type { BrowserTarget } from '../review/browser/BrowserPanel';
 import { type PanelTarget, panelOf, SIDE_PANELS, type SidePanelId } from './sidePanels';
 
 /** One session's column: the panel it shows, or showed last, and every panel it keeps mounted. */
@@ -47,11 +49,11 @@ export function useSidePanel(selectedSession: string | undefined, project?: stri
   const tabs = useTabsState(files);
   if (known && tabs.tabs.length > 0 && areas[selectedSession] !== files)
     setAreas({ ...areas, [selectedSession]: files });
-  const [pending, setPending] = useState<{ session: string; url: string }>();
+  const [pending, setPending] = useState<{ session: string; target: BrowserTarget }>();
   const aim = (session: string, target: PanelTarget) =>
     setTargets((all) => ({ ...all, [session]: { ...all[session], ...target } }));
-  const openPending = useEffectEvent(({ session, url }: { session: string; url: string }) => {
-    aim(session, { browserTarget: { url } });
+  const openPending = useEffectEvent((asked: { session: string; target: BrowserTarget }) => {
+    aim(asked.session, { browserTarget: asked.target });
     files.openTool('browser');
     setPending(undefined);
   });
@@ -107,6 +109,9 @@ export function useSidePanel(selectedSession: string | undefined, project?: stri
     /** Closes the selected session's column; only which panel it showed is remembered. */
     close: () => change((pane) => pane && { ...pane, open: false, kept: [] }),
     /** Opens Browser at `url` once `session` is selected. */
-    requestBrowser: (session: string, url: string) => setPending({ session, url }),
+    requestBrowser: (session: string, url: string) => setPending({ session, target: { url } }),
+    /** Opens Browser on an HTML file once `session` is selected. */
+    requestPreview: (session: string, preview: PreviewPage) =>
+      setPending({ session, target: { preview } }),
   };
 }

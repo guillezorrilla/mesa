@@ -1,8 +1,8 @@
 import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
-import { useEditorTheme } from './CodeEditor';
 import { editorOptions } from './editorOptions';
 import type { Monaco, TextModel, ViewState } from './monaco/loadMonaco';
 import type { EditorSettings } from './useEditorSettings';
+import { useEditorTheme } from './useEditorTheme';
 
 /**
  * `model` against `original`, line by line, in the editor's place: still edited there, and with the

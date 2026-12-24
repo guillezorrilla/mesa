@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { MarkdownView } from '@/components/text/MarkdownView';
+import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { isMarkdown } from '../isMarkdown';
 import { CodeEditor } from './CodeEditor';
 import { useEditorSettings } from './useEditorSettings';
@@ -49,7 +51,7 @@ export function FileEditor(props: {
       {markdown && preview ? (
         <div
           data-testid="markdown-preview"
-          className="prose prose-sm max-w-none overflow-auto rounded-md border p-4 text-sm"
+          className={cn(PROSE, 'overflow-auto rounded-md border p-4')}
         >
           <MarkdownView text={value} />
         </div>
