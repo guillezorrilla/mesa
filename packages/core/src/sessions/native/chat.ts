@@ -16,7 +16,7 @@ export type ChatMessage = {
   error?: true;
   /** A `/usage` command's reply read as a report, when it names a limit. */
   usage?: PlanUsage;
-  /** A news prompt's Child reports, read back by Rust (reports/delivery.rs read_prompt); none for any other message. */
+  /** A news prompt's Child reports, read back by Rust (reports/prompt.rs read_prompt); none for any other message. */
   reports?: ChildReport[];
 };
 

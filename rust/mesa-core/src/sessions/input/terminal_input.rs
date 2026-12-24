@@ -193,7 +193,7 @@ pub fn type_line(call: &Call) -> Option<ExitCode> {
             project: project.map(str::to_owned),
             session: Some(id.to_owned()),
             status,
-            decisions: crate::receipts::write::decision_entries(&check.decision),
+            decisions: crate::receipts::decision_entries::decision_entries(&check.decision),
             inputs: Value::Object(inputs),
             outputs,
             ..Default::default()
