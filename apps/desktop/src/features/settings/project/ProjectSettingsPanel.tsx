@@ -29,6 +29,7 @@ import { useSettings } from '../useSettings';
 import { AdvisorSection } from './AdvisorSection';
 import { ApproveScriptsDialog, type PendingScripts } from './ApproveScriptsDialog';
 import { CheckRow } from './CheckRow';
+import { ProjectFilesSection } from './ProjectFilesSection';
 import { profileValue } from './profileValue';
 import { RecipeRow } from './RecipeRow';
 import { ScriptRow } from './ScriptRow';
@@ -101,6 +102,7 @@ export function ProjectSettingsPanel(props: {
       </SettingSection>
       {project && (
         <div key={project.name} className="space-y-8">
+          <ProjectFilesSection project={project} disabled={acting} onSave={save} />
           <SettingSection
             id="project-terminal"
             title="Terminal"

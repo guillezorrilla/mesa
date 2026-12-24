@@ -181,7 +181,7 @@ test('Settings > Keyboard Shortcuts opens the shortcuts dialog', async () => {
   await click(
     [
       ...document.querySelectorAll<HTMLButtonElement>('[aria-label="Settings categories"] button'),
-    ].find((button) => button.textContent === 'Terminal & Editor'),
+    ].find((button) => button.textContent === 'Terminal'),
   );
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('button')].find(
