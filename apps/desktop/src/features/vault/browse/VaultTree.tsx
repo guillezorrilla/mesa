@@ -70,9 +70,9 @@ export function VaultTree(props: {
 }) {
   const [open, toggle, setOpen] = useToggleSet();
   // A selection made elsewhere, such as a link in the reader, opens the folders it is in.
-  const [shown, setShown] = useState<string>();
-  if (props.selected !== shown) {
-    setShown(props.selected);
+  const [lastSelected, setLastSelected] = useState<string>();
+  if (props.selected !== lastSelected) {
+    setLastSelected(props.selected);
     const parts = props.selected?.split('/').slice(0, -1) ?? [];
     const folders = parts.map((_, depth) => parts.slice(0, depth + 1).join('/'));
     setOpen((last) => new Set([...last, ...folders]));

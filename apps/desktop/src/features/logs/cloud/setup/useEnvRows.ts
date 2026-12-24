@@ -16,11 +16,10 @@ export function useEnvRows(projects: string[], kept?: Record<string, string>) {
   );
   const suggested = useOptional('logs.gcpEnvs', { projects });
   const first = !kept;
-  // New suggestions keep the rows already edited; one a custom env already holds is left out.
   const suggestions = suggested.data?.suggestions;
-  const [merged, setMerged] = useState<typeof suggestions>();
-  if (suggestions && suggestions !== merged) {
-    setMerged(suggestions);
+  const [lastSuggestions, setLastSuggestions] = useState<typeof suggestions>();
+  if (suggestions && suggestions !== lastSuggestions) {
+    setLastSuggestions(suggestions);
     setRows(mergeSuggestions(rows, suggestions, first));
   }
   return { rows, setRows, suggested, envs: joinEnvs(rows.filter((row) => row.on)) };

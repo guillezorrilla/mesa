@@ -54,9 +54,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const words = useWords();
   // What failed while a machine was away is over once it is back.
   const { live } = usePlace();
-  const [wasLive, setWasLive] = useState(live);
-  if (live !== wasLive) {
-    setWasLive(live);
+  const [lastLive, setLastLive] = useState(live);
+  if (live !== lastLive) {
+    setLastLive(live);
     if (live) setMessages([]);
   }
   const dismiss = useCallback(

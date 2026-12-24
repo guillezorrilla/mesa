@@ -27,9 +27,9 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
   const { setup, importMetrics } = useCloudLogsConfig();
   const current = found.data?.current;
   // The first setup starts from gcloud's default project.
-  const [offered, setOffered] = useState<string>();
-  if (current && current !== offered) {
-    setOffered(current);
+  const [lastCurrent, setLastCurrent] = useState<string>();
+  if (current && current !== lastCurrent) {
+    setLastCurrent(current);
     if (!picked.length) setPicked([current]);
   }
   const envCount = Object.keys(envs).length;

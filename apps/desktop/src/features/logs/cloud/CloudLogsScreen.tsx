@@ -48,11 +48,12 @@ export function CloudLogsScreen(props: {
     props.onView({ mode, query: restored.filters, ask: props.ask }),
   );
   const stale = restored.notes.join('\n');
-  const [noted, setNoted] = useState('');
-  if (stale !== noted) {
-    setNoted(stale);
+  const [lastStale, setLastStale] = useState('');
+  if (stale !== lastStale) {
+    setLastStale(stale);
     if (stale) setNotes(restored.notes);
   }
+  // The workspace owns the view, and other screens write it too: it hears what is left.
   useEffect(() => {
     if (stale) rewrite();
   }, [stale]);

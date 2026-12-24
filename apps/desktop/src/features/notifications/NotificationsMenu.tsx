@@ -9,7 +9,6 @@ import { codexReviewMessage, useUpdateHooks } from '@/features/hooks/useUpdateHo
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
-import { useResetState } from '@/lib/useResetState';
 import { ClearNotificationsDialog } from './ClearNotificationsDialog';
 import { NotificationRow } from './NotificationRow';
 
@@ -38,7 +37,13 @@ export function NotificationsMenu(props: {
   const { acting, act } = useAct();
   const [clearing, setClearing] = useState(false);
   /** Why the last gate resolve was refused: its notice is gone, so this menu says it, until closed. */
-  const [gateRefused, setGateRefused] = useResetState<string | undefined>(undefined, props.open);
+  const [gateRefused, setGateRefused] = useState<string>();
+  // Closing clears it; one refused after the menu closed waits for the next opening.
+  const [lastOpen, setLastOpen] = useState(props.open);
+  if (props.open !== lastOpen) {
+    setLastOpen(props.open);
+    if (!props.open) setGateRefused(undefined);
+  }
   const items = inbox.data ?? [];
   const unread = items.filter((item) => !item.read);
   // biome-ignore lint/correctness/useExhaustiveDependencies: opening the menu, a session, or a new Doctor report asks for a fresh list.
