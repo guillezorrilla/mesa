@@ -144,7 +144,7 @@ fn structured(
         let message = format!("session {id} waits on no prompt Mesa can answer now");
         return Some(Err(stale(json, &message)));
     };
-    let key = found.0.request_id.clone();
+    let key = found.0.id().to_owned();
     if call.values.value("prompt").is_some_and(|a| a != key) {
         let message = format!("session {id} now waits on another prompt (see mesa prompt {id})");
         return Some(Err(stale(json, &message)));
@@ -158,8 +158,14 @@ fn structured(
         Ok(parts) => parts,
         Err(code) => return Some(Err(code)),
     };
-    let answered = match crate::sessions::host::structured::answer(call, id, &found, option, typed)?
-    {
+    let answered = match crate::sessions::host::structured::answer(
+        call,
+        id,
+        r["agent"].as_str()?,
+        &found,
+        option,
+        typed,
+    )? {
         Ok(answered) => answered,
         Err(failed) => return Some(Err(failed.print(json))),
     };

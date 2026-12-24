@@ -36,12 +36,18 @@ while IFS= read -r line; do
         *plain*) ask 1 item/commandExecution/requestApproval '{"itemId":"c2","command":"rm tide.txt","availableDecisions":["accept","decline"]}' ;;
         *boat*) ask 2 item/tool/requestUserInput '{"itemId":"q1","questions":[{"id":"boat","header":"Boat","question":"Which boat?","options":[{"label":"Tern","description":"Small"},{"label":"Plover","description":"Fast"}]}]}' ;;
         *berth*) item '{"type":"agentMessage","id":"async-1","text":"Which berth?","delivery":"async","questions":[{"title":"Which berth?","options":["North","South"]}]}'; end ;;
+        *access*) ask 4 item/permissions/requestApproval '{"itemId":"p1","reason":"Read the tides","permissions":{"network":{"enabled":true}}}' ;;
+        *crew*) ask 5 item/tool/requestUserInput '{"itemId":"q2","questions":[{"id":"cook","header":"Cook","question":"Who cooks?","options":[{"label":"Ana"},{"label":"Bo"}]},{"id":"mate","header":"Mate","question":"Who steers?","options":[{"label":"Cy"},{"label":"Di"}]}]}' ;;
+        *cargo*) item '{"type":"agentMessage","id":"async-2","text":"Cargo?","delivery":"async","questions":[{"title":"Which cargo?","options":["Salt","Rope"]},{"title":"Which hold?","options":["Fore","Aft"]}]}'; end ;;
         *strange*) ask 3 item/tool/call '{}' ;;
         *) say "Counted 3 boats"; end ;;
       esac ;;
     turn/steer*) say 'Heard it'; end ;;
     '') case "$line" in
-        '{"id":'*) say "Answered"; end ;;
+        '{"id":'*)
+          asked=$(printf '%s' "$line" | sed -n 's/^{"id":\([0-9]*\).*/\1/p')
+          printf '{"method":"serverRequest/resolved","params":{"requestId":%s}}\n' "$asked"
+          say "Answered"; end ;;
       esac ;;
   esac
 done
@@ -174,6 +180,76 @@ fn its_questions_are_cards_and_a_request_mesa_does_not_know_is_refused() {
         c.to_string()
             .contains("Mesa does not answer Codex's request")
     });
+}
+
+/// The state the board shows for session `id`, once it is `state`.
+fn reads(live: &Live, id: &str, state: &str) {
+    until(live, &["show", id], |s| s["lastState"]["state"] == state);
+}
+
+#[test]
+fn what_no_codex_hook_says_it_waits_on_needs_you_until_answered() {
+    let live = home();
+    let id = opened(&live, "structured");
+    let waits = |what: &str| {
+        let inbox = mesa(&live, &["notifications"], &[]).to_string();
+        assert!(inbox.contains(what), "{inbox}");
+    };
+    mesa(&live, &["send", &id, "ask for access"], &[]);
+    reads(&live, &id, "waiting-permission");
+    waits("Session needs permission");
+    mesa(&live, &["answer", &id, "allow"], &[]);
+    reads(&live, &id, "working");
+
+    mesa(&live, &["send", &id, "and the berth"], &[]);
+    reads(&live, &id, "waiting-question");
+    waits("Question needs an answer");
+    mesa(&live, &["answer", &id, "1"], &[]);
+    reads(&live, &id, "working");
+
+    // Its own hook says a command waits.
+    let logged = || {
+        let log = live.read(&format!(".mesa/default/sessions/events/{id}.jsonl"));
+        log.matches("PermissionRequest").count()
+    };
+    let before = logged();
+    mesa(&live, &["send", &id, "touch the file"], &[]);
+    asked(&live, &id, "touch tide.txt");
+    assert_eq!(logged(), before);
+}
+
+#[test]
+fn several_questions_are_asked_one_by_one_and_answered_together() {
+    let live = home();
+    let id = opened(&live, "structured");
+    mesa(&live, &["send", &id, "pick the crew"], &[]);
+    let first = asked(&live, &id, "Who cooks?")["id"].clone();
+    // The app names the question it answers.
+    let cook = ["answer", &id, "2", "--prompt", first.as_str().unwrap()];
+    mesa(&live, &cook, &[]);
+    asked(&live, &id, "Who steers?");
+    let (_, why) = refused(&live, &cook, &[]);
+    assert!(why.contains("now waits on another prompt"), "{why}");
+    let early = live.read(&format!("sent-{id}"));
+    assert!(!early.contains("\"answers\""), "{early}");
+    reads(&live, &id, "waiting-question");
+    mesa(&live, &["answer", &id, "--text", "Whoever is awake"], &[]);
+    let lines = sent(&live, &id, "\"answers\"");
+    let reply = lines.iter().find(|l| l["id"] == 5).unwrap();
+    assert_eq!(
+        reply["result"]["answers"],
+        json!({"cook": {"answers": ["Bo"]}, "mate": {"answers": ["Whoever is awake"]}})
+    );
+
+    reads(&live, &id, "working");
+    mesa(&live, &["send", &id, "load the cargo"], &[]);
+    asked(&live, &id, "Which cargo?");
+    mesa(&live, &["answer", &id, "1"], &[]);
+    asked(&live, &id, "Which hold?");
+    mesa(&live, &["answer", &id, "2"], &[]);
+    let turn = last_turn(&live, &id, "Aft");
+    let said = "Which cargo?: Salt\nWhich hold?: Aft";
+    assert_eq!(turn["input"][0]["text"], said);
 }
 
 #[test]
