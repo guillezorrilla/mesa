@@ -62,7 +62,7 @@ pub(crate) fn needed(bot: &Value) -> Result<(), Failure> {
 
 /// `text` as the one line `what` is kept as.
 pub(crate) fn line(what: &str, text: &str) -> Result<String, Failure> {
-    let text = crate::vault::daily::one_line(text);
+    let text = crate::shared::text::one_line::one_line(text);
     let chars = text.chars().count();
     if text.is_empty() {
         return Err(Failure::usage(format!("{what} is empty")));

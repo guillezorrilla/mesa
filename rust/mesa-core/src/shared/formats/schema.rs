@@ -774,7 +774,7 @@ pub fn iso_ms(s: &str) -> Option<i64> {
         return None;
     }
     let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
-    let days = crate::vault::daily::days_from_civil(n(0..4)?, n(5..7)?, n(8..10)?);
+    let days = crate::shared::calendar::days_from_civil(n(0..4)?, n(5..7)?, n(8..10)?);
     let fraction = s[19..s.len() - 1].strip_prefix('.').unwrap_or("");
     let millis = format!("{:0<3}", &fraction[..fraction.len().min(3)])
         .parse::<i64>()

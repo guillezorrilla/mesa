@@ -135,7 +135,7 @@ fn with_imported(body: &str, planned: &[(&Snap, String)], path: &str) -> Result<
             format!(
                 "- {}: {}",
                 wikilink(p),
-                crate::vault::daily::one_line(&s.title)
+                crate::shared::text::one_line::one_line(&s.title)
             )
         })
         .collect();
@@ -174,7 +174,7 @@ fn read(vault: &str, path: &str) -> Result<Option<Note>, Failure> {
         )
     };
     let text = std::fs::read_to_string(&file).map_err(|_| unread())?;
-    let (fields, body) = crate::vault::reading::list::note(&text).ok_or_else(unread)?;
+    let (fields, body) = crate::vault::reading::note::note(&text).ok_or_else(unread)?;
     Ok(Some(Note {
         fields: fields.as_object().cloned().unwrap_or_default(),
         body: body.to_owned(),
@@ -283,7 +283,7 @@ fn land(
                 crate::vault::save::add_to_index(
                     root,
                     &wikilink(path),
-                    &crate::vault::daily::one_line(title),
+                    &crate::shared::text::one_line::one_line(title),
                 )
                 .ok_or_else(unwritten)?;
             }

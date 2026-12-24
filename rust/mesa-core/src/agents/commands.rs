@@ -350,7 +350,7 @@ fn text(v: &Value) -> String {
 fn describe(file: &str) -> Option<(String, Option<String>, Value)> {
     let bytes = std::fs::read(file).ok()?;
     let content = String::from_utf8_lossy(&bytes);
-    let (frontmatter, body) = match crate::vault::reading::list::fences(&content) {
+    let (frontmatter, body) = match crate::vault::reading::note::fences(&content) {
         None => (json!({}), &content[..]),
         Some((yaml, body)) => match crate::shared::formats::yaml::caught(yaml) {
             Ok(Value::Null) => (json!({}), body),
