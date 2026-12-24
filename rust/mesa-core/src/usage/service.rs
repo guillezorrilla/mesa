@@ -13,8 +13,9 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{say_data, say_rows};
 use crate::shared::formats::js_json::number;
+use crate::usage::alert::alert_text;
 use crate::usage::ledger::Row;
-use crate::usage::summary::{alert_text, summarize};
+use crate::usage::summary::summarize;
 
 /// What `list` gives its callers: the report, its unknowns, and the records it read.
 pub struct Listed {

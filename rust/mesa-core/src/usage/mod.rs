@@ -1,5 +1,6 @@
 //! Usage: what sessions cost, pricing, rewind, the status line, and the agents' Plan limits.
 
+pub mod alert;
 pub mod claude_poll;
 pub(crate) mod files;
 pub mod ledger;

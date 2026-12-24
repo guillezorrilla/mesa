@@ -1,5 +1,4 @@
-//! Usage rows summed (usage/summary.ts): by period, local day, model and provider; and the words of a
-//! cost alert a sum reached.
+//! Usage rows summed (usage/summary.ts): by period, local day, model and provider.
 
 use serde_json::{Value, json};
 
@@ -140,16 +139,4 @@ pub fn summarize(rows: &[Row], now: i64, unknown: &[(String, i64, Option<i64>)])
     Some(
         json!({"periods": periods, "daily": daily, "breakdown": by_model(&recent_rows), "agents": agents}),
     )
-}
-
-/// alert.ts `costAlertText`: the sentence a reached cost alert reads as.
-pub fn alert_text(alert: &Value) -> Option<String> {
-    let period = match alert["period"].as_str().unwrap_or_default() {
-        "month" => "calendar month",
-        p => p,
-    };
-    let usd = crate::shared::formats::js_json::usd(alert["thresholdUsd"].as_f64()?, Some(2));
-    Some(format!(
-        "Known estimated {period} cost reached your {usd} alert. Agents keep running."
-    ))
 }

@@ -20,6 +20,7 @@ const DONE_HOLD_SECONDS: f64 = 120.0;
 const LOG_TAIL: u64 = 256 << 10;
 /// How long a parent's news waits for the person to answer its question.
 const QUESTION_HOLD_SECONDS: f64 = 900.0;
+
 /// `Date.parse` of a time core writes: NaN for none or an empty one; `None` for a text this port
 /// does not read as Date.parse does.
 fn parsed(at: Option<&str>) -> Option<f64> {

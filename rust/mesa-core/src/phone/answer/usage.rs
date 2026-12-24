@@ -75,7 +75,7 @@ pub fn phone_usage(
     let alerts: Vec<String> = report["alerts"]
         .as_array()?
         .iter()
-        .map(crate::usage::summary::alert_text)
+        .map(crate::usage::alert::alert_text)
         .collect::<Option<_>>()?;
     Some(json!({
         "today": periods["today"]["estimatedCostUsd"],
