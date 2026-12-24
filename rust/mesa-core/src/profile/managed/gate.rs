@@ -86,6 +86,7 @@ pub(super) const SWITCHED: &[(&str, &[&str])] = &[
             "prs checks",
             "prs log",
             "prs send",
+            "prs create",
             "prs start",
             "prs publish",
             "prs merge",

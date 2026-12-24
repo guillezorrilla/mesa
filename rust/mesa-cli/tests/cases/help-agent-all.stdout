@@ -2703,6 +2703,19 @@ Send a session's agent one comment on a pull request of its project, or a check'
 
 Example: `mesa prs send a1b2c3d4 482 --comment PRRT_1`
 
+### `mesa prs create <project> --title <string> [--body <string>] [--base <string>] [--draft] [--checkout <string>] [--yes]`
+
+Push a checkout's branch to origin and open a pull request from it on GitHub (gh) or Bitbucket (twg), through the guardrail; changes not committed stay out
+
+- `--title <string>` (required): Its title
+- `--body <string>`: Its description, in Markdown
+- `--base <string>`: The branch it goes into (default: the project's default branch)
+- `--draft`: Open it as a draft
+- `--checkout <string>`: Registered checkout path (default: main checkout)
+- `--yes`: Go on past a guardrail ask after confirmation
+
+Example: `mesa prs create lantern-cove --title "Tide alarms" --draft`
+
 ### `mesa prs draft <project> [number] --text <string> [--path <string>] [--line <string>] [--reply-to <string>] [--score <string>]`
 
 Leave one pending draft comment on a pull request, seen only by you until you submit the review on GitHub or Bitbucket; Mesa never submits; in a project session, the number alone
