@@ -1,7 +1,13 @@
 import type { ProjectRow } from '@mesa/core';
-import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react';
+import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { CountPill } from '@/components/figures/CountPill';
+import { ProjectActionsMenu } from '@/features/projects/actions/ProjectActionsMenu';
+import { ProjectContextMenu } from '@/features/projects/actions/ProjectContextMenu';
+import { ProjectStateDot } from '@/features/projects/sidebar/ProjectStateDot';
+import type { ProjectUrgency } from '@/features/projects/sidebar/projectUrgency';
+import { useAct } from '@/lib/calls/useAct';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { nameColor } from '@/lib/text/nameColor';
 import { cn } from '@/lib/utils';
@@ -10,16 +16,22 @@ import { StartingSessions } from '../start/StartingSessions';
 import type { SessionLocation } from '../start/useStartSession';
 
 /**
- * One project in the Sessions tab: a header that folds its session cards, and its + menu. A
- * busy project (sessions open or starting) reads bright with its count, its cards hung from a
- * rail in the project's own color (the folder wears it too), and its header stays in view while
- * its cards scroll; an empty one stays quiet. While one of its cards is dragged, the rail tints
- * to show where it can go.
+ * One project in the sidebar: its arrow folds its session cards, its name opens its page, and its
+ * actions and + show on hover (right-click has the actions too). A busy project (sessions open or
+ * starting) reads bright with its most pressing state and its count, its cards hung from a rail in
+ * the project's own color, and its header stays in view while its cards scroll; an empty one stays
+ * quiet. While one of its cards is dragged, the rail tints to show where it can go.
  */
 export function ProjectSessionsGroup(props: {
   project: ProjectRow;
   closed: boolean;
   onToggle: () => void;
+  /** Its page is the view shown. */
+  current: boolean;
+  onOpen: () => void;
+  urgency?: ProjectUrgency;
+  onChanged: () => void;
+  onUnregistered: () => void;
   starting?: readonly string[];
   onNewSession?: (project: string, kind: SessionLocation, parent?: string) => void;
   /** How many session cards it has. */
@@ -27,11 +39,11 @@ export function ProjectSessionsGroup(props: {
   /** The project's session cards. */
   children: ReactNode;
 }) {
-  const { project, closed, count } = props;
+  const { project, closed, count, urgency } = props;
+  const { acting, act } = useAct();
   const startingHere = (props.starting ?? []).includes(project.name);
   const busy = count > 0 || startingHere;
-  const FolderIcon = busy && !closed ? FolderOpen : Folder;
-  const color = nameColor(project.name);
+  const Chevron = closed ? ChevronRight : ChevronDown;
   return (
     <div
       className={busy && !closed ? 'mb-3' : 'mb-0.5'}
@@ -40,7 +52,7 @@ export function ProjectSessionsGroup(props: {
     >
       <div
         className={cn(
-          'flex items-center gap-1 px-1 text-[13px] text-muted-foreground',
+          'group/project flex items-center gap-0.5 text-[13px] text-muted-foreground',
           busy &&
             // Under the Projects group's own name (SidebarGroup), which sticks above it.
             'sticky top-9 z-10 bg-sidebar',
@@ -48,46 +60,66 @@ export function ProjectSessionsGroup(props: {
       >
         <button
           type="button"
-          data-testid="sidebar-project"
+          data-testid="sidebar-project-fold"
           aria-label={`${closed ? 'Expand' : 'Collapse'} ${project.label} sessions`}
           aria-expanded={!closed}
-          title={project.label}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1 text-left hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           onClick={props.onToggle}
         >
-          {closed ? (
-            <ChevronRight aria-hidden className="size-3 shrink-0" />
-          ) : (
-            <ChevronDown aria-hidden className="size-3 shrink-0" />
-          )}
-          <FolderIcon
-            aria-hidden
-            className="size-3.5 shrink-0"
-            style={busy ? { color } : undefined}
-          />
-          <span
-            className={cn(
-              'line-clamp-2 break-words',
-              busy && 'font-semibold tracking-tight text-foreground',
-            )}
-          >
-            {project.label}
-          </span>
+          <Chevron aria-hidden className="size-3" />
         </button>
+        <ProjectContextMenu
+          project={project}
+          onChanged={props.onChanged}
+          onUnregistered={props.onUnregistered}
+        >
+          <button
+            type="button"
+            data-testid="sidebar-project"
+            aria-current={props.current ? 'page' : undefined}
+            title={project.path}
+            className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+            onClick={props.onOpen}
+          >
+            <span
+              className={cn('truncate', busy && 'font-semibold text-foreground tracking-tight')}
+            >
+              {project.label}
+            </span>
+            {urgency && <ProjectStateDot urgency={urgency} />}
+          </button>
+        </ProjectContextMenu>
         {count > 0 && (
           <CountPill
             count={count}
-            className="bg-muted text-[10px] leading-4 font-medium text-muted-foreground tabular-nums"
+            className="bg-muted font-medium text-[11px] text-muted-foreground leading-4 tabular-nums"
           />
         )}
-        <LiveActions>
-          <ProjectNewSessionMenu project={project} onNewSession={props.onNewSession} />
-        </LiveActions>
+        <span className="flex shrink-0 items-center opacity-0 focus-within:opacity-100 group-hover/project:opacity-100 has-[[data-state=open]]:opacity-100">
+          <LiveActions>
+            <ProjectActionsMenu
+              project={project}
+              acting={acting}
+              act={act}
+              onChanged={props.onChanged}
+              onUnregistered={props.onUnregistered}
+            >
+              <IconButton
+                label={`Actions for ${project.label}`}
+                icon={MoreHorizontal}
+                size="icon-xs"
+              />
+            </ProjectActionsMenu>
+            <ProjectNewSessionMenu project={project} onNewSession={props.onNewSession} />
+          </LiveActions>
+        </span>
       </div>
       {((count > 0 && !closed) || startingHere) && (
         <div
-          className="mt-1 ml-3.25 space-y-1 rounded-r-md border-l-2 pl-2 transition-colors has-[[data-dragging]]:bg-accent/40"
-          style={{ borderColor: `color-mix(in oklch, ${color} 45%, transparent)` }}
+          className="mt-1 ml-3 space-y-1 rounded-r-md border-l-2 pl-2 transition-colors has-[[data-dragging]]:bg-accent/40"
+          style={{
+            borderColor: `color-mix(in oklch, ${nameColor(project.name)} 45%, transparent)`,
+          }}
         >
           {!closed && props.children}
           <StartingSessions project={project.name} starting={props.starting} />

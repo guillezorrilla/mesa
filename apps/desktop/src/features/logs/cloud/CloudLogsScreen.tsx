@@ -19,7 +19,7 @@ import { useCloudLogsConfig } from './useCloudLogsConfig';
 import { SaveViewDialog } from './views/SaveViewDialog';
 
 /**
- * The sidebar Logs tab's main area (CONTEXT.md, Cloud Logs): the setup until logs.gcp is set, then
+ * Logs' main area (CONTEXT.md, Cloud Logs): the setup until logs.gcp is set, then
  * the bar over two views: Errors (incidents, master and detail) and the Explorer with Claude beside
  * it. The filters live in the view, so a saved view, an error or an Ask opens them.
  */

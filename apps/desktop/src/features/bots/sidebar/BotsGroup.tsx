@@ -21,7 +21,7 @@ import { SidebarGroup } from '@/features/sidebar/SidebarGroup';
 import { LiveActions } from '@/lib/place/LiveActions';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
-import { type BotState, botActivity } from '../botActivity';
+import { type BotState, botActivity, neediestFirst } from '../botActivity';
 import { botLabel } from '../botName';
 import { useBotsContext } from '../useBots';
 import { BotRow } from './BotRow';
@@ -32,7 +32,7 @@ const FOLDED = 4;
 const FILTERS = ['needs-you', 'working', 'paused'] as const;
 
 /**
- * The Sessions tab's Bots: each bot's row with what it is doing, found by its name, its work or its state, or the
+ * The sidebar's Bots: each bot's row with what it is doing, found by its name, its work or its state, or the
  * first avatars while folded.
  */
 export function BotsGroup(props: { view: WorkspaceView; onView: (view: WorkspaceView) => void }) {
@@ -55,7 +55,7 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
   });
   const needing = all.filter(({ activity }) => activity.state === 'needs-you');
   // Folded there is room for a few: the ones that need the person first.
-  const first = [...needing, ...all.filter((each) => !needing.includes(each))];
+  const first = neediestFirst(all);
   return (
     <SidebarGroup
       name="Bots"

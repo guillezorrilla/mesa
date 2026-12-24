@@ -5,7 +5,6 @@ import {
   listedSession,
   orderSessions,
   recoverable,
-  sessionProjects,
   setupSessionsOf,
 } from '@mesa/core/browser';
 
@@ -13,12 +12,10 @@ import {
 export type NestedRow = { session: TreeRow; depth: number };
 
 /**
- * The sidebar's lists: the visible projects (pinned first), and in the Sessions tab's order
+ * The sidebar's lists: the visible projects (pinned first), and in the sidebar's order
  * (pinned, then those with active sessions, then the rest), the active sessions (oldest first),
  * the recoverable ones, and the active cards in no listed project, split into General and Other;
- * a project's active cards by primary, in its saved session order (inProject, the Sessions
- * tab's groups); and those it is
- * primary or additional in (touching, the Projects tab's count; CONTEXT.md, Additional project).
+ * and a project's active cards by primary, in its saved session order (inProject).
  * A card is an active or recoverable session whose parent is not active: an active session's
  * active and recoverable children sit inside its card (crewOf, its descendants oldest first, each
  * followed by its own), while an ended one, with nothing left to open, drops out. Mesa's own
@@ -68,8 +65,6 @@ export function sidebarGroups(projects: readonly ProjectRow[], sessions: readonl
     ]),
   );
   const inProject = (name: string) => ordered.get(name) ?? [];
-  const touching = (name: string) =>
-    active.filter((session) => session.managed && sessionProjects(session).includes(name));
   const busy = (name: string) => Number(inProject(name).length > 0);
   const byActivity = [...visible].sort(
     (a, b) => Number(b.pinned) - Number(a.pinned) || busy(b.name) - busy(a.name),
@@ -82,7 +77,6 @@ export function sidebarGroups(projects: readonly ProjectRow[], sessions: readonl
     general,
     other,
     inProject,
-    touching,
     crewOf,
     failedSetupsOf,
   };
@@ -91,7 +85,7 @@ export function sidebarGroups(projects: readonly ProjectRow[], sessions: readonl
 export type SidebarGroups = ReturnType<typeof sidebarGroups>;
 
 /**
- * The session ids in the order the Sessions tab shows their cards: each listed project's (none
+ * The session ids in the order the sidebar shows their cards: each listed project's (none
  * for a folded one), then General, Other, and Recoverable.
  */
 export function sidebarOrder(groups: SidebarGroups, closedProjects: readonly string[]) {

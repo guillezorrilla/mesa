@@ -4,6 +4,7 @@ import { RotateCcw } from 'lucide-react';
 import { useRef } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { projectUrgency } from '@/features/projects/sidebar/projectUrgency';
 import { cn } from '@/lib/utils';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import type { SelectionInput } from '../selection/sessionSelection';
@@ -19,7 +20,7 @@ import { SortableCard, SortableCards } from './SortableCards';
 import type { SidebarGroups } from './sidebarGroups';
 
 /**
- * The Sessions tab: active sessions by project, then General, Other, and Recoverable, as one
+ * The sidebar's sessions: active sessions by project, then General, Other, and Recoverable, as one
  * multi-selection that the right-click menu or a chosen card's More menu archives or marks unread
  * or read, and the
  * Archived section at the bottom. A card holds its children's rows (WorkerRows), which open them. A project's cards reorder within it, dragged or with
@@ -27,6 +28,8 @@ import type { SidebarGroups } from './sidebarGroups';
  */
 export function SessionsSection(props: {
   groups: SidebarGroups;
+  /** The sessions the groups were made from: each project's most pressing state is read from them. */
+  sessions: readonly TreeRow[];
   /** The ids of the sessions on the board, which the Archived section watches. */
   onBoard: readonly string[];
   /** The cards' rendered order (sidebarOrder), which the arrow keys step through. */
@@ -42,6 +45,9 @@ export function SessionsSection(props: {
   /** The selected sessions, in selection order. */
   chosen: readonly string[];
   onSelection: (input: SelectionInput) => void;
+  /** A project's action changed the list. */
+  onProjectsChanged: () => void;
+  onProjectUnregistered: (name: string) => void;
   onArchiveSessions?: (ids: string[]) => void;
   /** Recoverable's Restore all: resumes every recoverable session. */
   onRestoreAll?: () => void;
@@ -170,6 +176,11 @@ export function SessionsSection(props: {
             closed={props.closedProjects.includes(project.name)}
             count={cards.length}
             onToggle={() => props.onToggleProject(project.name)}
+            current={view.kind === 'project' && view.name === project.name}
+            onOpen={() => onView({ kind: 'project', name: project.name })}
+            urgency={projectUrgency(project.name, props.sessions)}
+            onChanged={props.onProjectsChanged}
+            onUnregistered={() => props.onProjectUnregistered(project.name)}
             starting={props.starting}
             onNewSession={props.onNewSession}
           >

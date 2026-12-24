@@ -12,7 +12,7 @@ import { useSessionAct } from '../useSessionAct';
 import { useSessionCommands } from '../useSessionCommands';
 
 /**
- * The Sessions tab's Archived section (CONTEXT.md, Archived session), folded until opened, with
+ * The sidebar's Archived section (CONTEXT.md, Archived session), folded until opened, with
  * its count: a search over title, project and id, then each project's archived sessions by title
  * and when they were archived, newest first,
  * with Unarchive (unarchived and resumed, then shown in its project group) and Delete permanently

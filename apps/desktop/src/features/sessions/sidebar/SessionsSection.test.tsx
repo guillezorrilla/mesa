@@ -76,6 +76,9 @@ async function sidebar(sessions = SESSIONS) {
     <UnreadContext value={UNREAD}>
       <SessionsSection
         groups={groups}
+        sessions={sessions}
+        onProjectsChanged={() => {}}
+        onProjectUnregistered={() => {}}
         onBoard={sessions.map((s) => s.id)}
         order={sidebarOrder(groups, [])}
         view={{ kind: 'session', id: 'coord001' }}

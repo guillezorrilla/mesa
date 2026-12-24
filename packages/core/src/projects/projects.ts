@@ -22,7 +22,7 @@ export type ProjectRow = {
   exists: boolean;
   pinned: boolean;
   hidden: boolean;
-  /** Its session cards' order in the Sessions tab (orderSessions); empty keeps oldest first. */
+  /** Its session cards' order in the sidebar (orderSessions); empty keeps oldest first. */
   sessionOrder: string[];
 };
 

@@ -7,7 +7,7 @@ Flags:
   --pinned <string>         true or false
   --hidden <string>         true or false
   --move <string>           up or down
-  --session-order <string>  Session ids, comma-separated, in the Sessions tab's card order; '' resets
+  --session-order <string>  Session ids, comma-separated, in the sidebar's card order; '' resets
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

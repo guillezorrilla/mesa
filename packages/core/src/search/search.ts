@@ -1,6 +1,5 @@
 import { matchSorter, rankings } from 'match-sorter';
 import { DEFAULT_SHORTCUTS, FIXED_SHORTCUTS, type Shortcuts } from '../profile/shortcuts.js';
-import { SIDEBAR_TAB_LABELS } from '../profile/sidebar-tabs.js';
 import type { ProjectRow } from '../projects/projects.js';
 import type { SavedPrompt } from '../prompts/prompts.js';
 import type { TreeRow } from '../sessions/board/tree.js';
@@ -55,17 +54,16 @@ function commands(shortcuts: Shortcuts, canStart: boolean, canShare: boolean): S
       detail: 'Open session workspace',
       shortcut: shortcuts.board,
     },
-    // The sidebar's optional tabs, reachable here while hidden (sidebar-tabs.ts).
     {
       kind: 'navigation',
       id: 'reviews',
-      label: SIDEBAR_TAB_LABELS.reviews,
+      label: 'Reviews',
       detail: 'Pull requests that ask something of you',
     },
     {
       kind: 'navigation',
       id: 'logs',
-      label: SIDEBAR_TAB_LABELS.logs,
+      label: 'Logs',
       detail: 'Cloud Logs for your GCP projects',
     },
     {

@@ -1,12 +1,10 @@
 import type { DoctorReport, ProjectRow } from '@mesa/core';
-import type { SidebarTabId } from '@mesa/core/browser';
-import { Coffee, DollarSign, Search } from 'lucide-react';
+import { Coffee, DollarSign } from 'lucide-react';
 import type { RefObject } from 'react';
-import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
 import { HelpMenu } from '@/features/help/HelpMenu';
 import { RulesNote } from '@/features/machines/RulesNote';
-import { type HiddenCount, NotificationsMenu } from '@/features/notifications/NotificationsMenu';
+import { NotificationsMenu } from '@/features/notifications/NotificationsMenu';
 import { ProfileMenu } from '@/features/profile/ProfileMenu';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
 import { PortsMenu } from '@/features/sessions/PortsMenu';
@@ -18,15 +16,13 @@ import type { WorkspaceView } from '@/lib/window/workspaceView';
 import mesaLogo from '../../src-tauri/icons/128x128.png';
 import type { Overlay } from './navigation/navigation';
 
-/** The window's title bar, a drag region: the name, search, new session, the menus, and the profile. */
+/** The window's title bar, a drag region: the name, new session, the menus, and the profile. */
 export function TitleBar(props: {
   view: WorkspaceView;
   navigate: (view: WorkspaceView) => void;
   overlay: Overlay | undefined;
   onOverlay: (overlay: Overlay | undefined) => void;
   onSettings: (category: SettingsCategory) => void;
-  searchShortcut: string;
-  onSearch: () => void;
   projects: readonly ProjectRow[] | undefined;
   /** The project in view, when it is listed. */
   currentProject?: string;
@@ -38,9 +34,6 @@ export function TitleBar(props: {
   profileMenu: RefObject<HTMLDetailsElement | null>;
   /** The app holds the Mac's idle-sleep assertion (Keep awake). */
   awake: boolean;
-  /** Hidden sidebar tabs' counts, shown in the Inbox, and what opens one. */
-  hiddenCounts?: HiddenCount[];
-  onTab?: (tab: SidebarTabId) => void;
 }) {
   const { view, navigate } = props;
   const { machine, known } = usePlace();
@@ -57,18 +50,6 @@ export function TitleBar(props: {
         Mesa
       </h1>
       <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid="search-trigger"
-          className="min-w-0 w-44 shrink justify-between rounded-full bg-card/80 text-muted-foreground sm:w-72"
-          onClick={props.onSearch}
-        >
-          <span className="flex items-center gap-2">
-            <Search aria-hidden className="size-4" /> Search Mesa
-          </span>
-          <Kbd shortcut={props.searchShortcut} />
-        </Button>
         <NewSessionMenu
           projects={props.projects}
           current={props.currentProject}
@@ -128,8 +109,6 @@ export function TitleBar(props: {
           onRecheck={props.onRecheck}
           doctor={props.doctor}
           session={view.kind === 'session' ? view.id : undefined}
-          hiddenCounts={props.hiddenCounts}
-          onTab={props.onTab}
         />
       </nav>
       {machine && <RulesNote company={known?.company} />}

@@ -9,6 +9,7 @@ import {
   envelope,
   failure,
   fakeBridge,
+  goToSessions,
   managedRow,
   renderWithMesa,
 } from '@/lib/testing';
@@ -369,26 +370,16 @@ test('a PR row in the sidebar opens its detail', async () => {
     'prs show': () => envelope(detail()),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) =>
-      t.textContent?.startsWith('Reviews'),
-    ),
-  );
+  await click(byTestId('nav-reviews')[0]);
   await click(byTestId('pr-row')[0]);
   expect(byTestId('pr-screen')).toHaveLength(1);
   expect(document.body.textContent).toContain('feat/edge-image-cache -> main');
 
   // Picking Files, leaving for Sessions and coming back: the same PR, on Files.
   await click(tab('Files'));
-  const sidebarTab = (label: string) =>
-    click(
-      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) =>
-        t.textContent?.startsWith(label),
-      ),
-    );
-  await sidebarTab('Sessions');
+  await goToSessions();
   expect(byTestId('pr-screen')).toHaveLength(0);
-  await sidebarTab('Reviews');
+  await click(byTestId('nav-reviews')[0]);
   expect(byTestId('pr-screen')).toHaveLength(1);
   expect(
     document.querySelector('[aria-label="Pull request detail"] [aria-selected="true"]')

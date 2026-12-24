@@ -29,9 +29,9 @@ export const sendable = (s: SessionRow): s is ManagedRow =>
   liveAgent(s) || (reviewable(s) && asleep(s));
 /** A Mesa session waiting to start (mesa open --after): a Stop cancels it. */
 export const queued = (s: SessionRow) => s.managed && s.lastState.state === 'queued';
-/** A running or queued Mesa session shown in the Sessions tab. */
+/** A running or queued Mesa session shown in the sidebar. */
 export const activeSession = (s: SessionRow) => s.managed && (!exited(s) || queued(s));
-/** A session in the Sessions tab that waits for input: what the visual alert counts. */
+/** A session in the sidebar that waits for input: what the visual alert counts. */
 export const waitingForInput = (s: SessionRow) =>
   activeSession(s) && WAITING_STATES.has(s.lastState.state);
 /**

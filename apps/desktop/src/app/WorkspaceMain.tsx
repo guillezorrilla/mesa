@@ -1,5 +1,6 @@
 import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
 import { useCallback, useRef } from 'react';
+import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { AboutScreen } from '@/features/about/AboutScreen';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
@@ -11,6 +12,7 @@ import { HelpScreen } from '@/features/help/HelpScreen';
 import { HooksUpdateCard } from '@/features/hooks/HooksUpdateCard';
 import { ImpactScreen } from '@/features/impact/ImpactScreen';
 import { CloudLogsKeptScreen } from '@/features/logs/cloud/CloudLogsKeptScreen';
+import { CloudLogsSection } from '@/features/logs/cloud/views/CloudLogsSection';
 import { MachineNotSetUp } from '@/features/machines/MachineNotSetUp';
 import { MapScreen } from '@/features/map/MapScreen';
 import { OfficeScreen } from '@/features/office/OfficeScreen';
@@ -21,10 +23,12 @@ import { ProjectScreen, type ProjectTab } from '@/features/projects/ProjectScree
 import { SavedPromptsScreen } from '@/features/prompts/SavedPromptsScreen';
 import { prKey } from '@/features/prs/prKey';
 import { PrScreen } from '@/features/prs/pullRequest/PrScreen';
+import { isReviews, ReviewsScreen } from '@/features/prs/ReviewsScreen';
 import { PrSetupScreen } from '@/features/prs/setup/PrSetupScreen';
 import { SessionsScreen } from '@/features/sessions/SessionsScreen';
 import type { SessionPreset } from '@/features/sessions/start/useStartSession';
 import { SmarterDecisionsTip } from '@/features/settings/decisions/SmarterDecisionsTip';
+import { TasksScreen } from '@/features/tasks/TasksScreen';
 import { VaultScreen } from '@/features/vault/VaultScreen';
 import { type CommandState, useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
@@ -81,15 +85,15 @@ export function WorkspaceMain(props: {
   );
   const sessionView = view.kind === 'session';
   const startView = view.kind === 'sessions';
-  // The Logs tab fills the area; its panes scroll on their own.
+  // Logs and Reviews fill the area; their panes scroll on their own.
   const logsView = view.kind === 'logs';
   return (
     <main
       className={
-        sessionView
+        sessionView || isReviews(view)
           ? 'min-w-0 flex-1 overflow-hidden'
           : logsView
-            ? 'flex min-w-0 flex-1 flex-col overflow-hidden px-6 py-5'
+            ? 'flex min-w-0 flex-1 overflow-hidden'
             : cn('min-w-0 flex-1 overflow-auto px-6 py-5', startView && 'flex flex-col gap-4')
       }
     >
@@ -161,28 +165,45 @@ export function WorkspaceMain(props: {
           <Muted>Project unavailable. Choose another project from the sidebar.</Muted>
         ))}
       {view.kind === 'doctor' && <DoctorScreen doctor={props.doctor} />}
-      {/* The Logs tab stays mounted, hidden, once visited, so it is as left when shown again. */}
-      <CloudLogsKeptScreen
-        view={view.kind === 'logs' ? view : undefined}
-        onView={(next) => navigate({ kind: 'logs', ...next })}
-        onSession={(id) => navigate({ kind: 'session', id })}
-      />
-      {view.kind === 'prs-setup' && (
-        <PrSetupScreen
-          key={view.project}
-          project={view.project}
+      {logsView && (
+        <ListPane label="Logs">
+          <CloudLogsSection view={view} onView={navigate} />
+        </ListPane>
+      )}
+      {/* Logs stays mounted, hidden, once visited, so it is as left when shown again. */}
+      <div className={logsView ? 'flex min-w-0 flex-1 flex-col px-6 py-5' : 'hidden'}>
+        <CloudLogsKeptScreen
+          view={logsView ? view : undefined}
+          onView={(next) => navigate({ kind: 'logs', ...next })}
           onSession={(id) => navigate({ kind: 'session', id })}
         />
+      </div>
+      {isReviews(view) && (
+        <ReviewsScreen view={view} onView={navigate} sessions={props.sessions}>
+          {view.kind === 'prs-setup' && (
+            <PrSetupScreen
+              key={view.project}
+              project={view.project}
+              onSession={(id) => navigate({ kind: 'session', id })}
+            />
+          )}
+          {view.kind === 'pr' && (
+            <PrScreen
+              key={prKey(view)}
+              project={view.project}
+              number={view.number}
+              sessions={props.sessions}
+              agent={projects.data?.find((p) => p.name === view.project)?.agent}
+              tab={props.prTabs?.[prKey(view)]}
+              onTab={(tab) => props.onPrTab?.(prKey(view), tab)}
+            />
+          )}
+        </ReviewsScreen>
       )}
-      {view.kind === 'pr' && (
-        <PrScreen
-          key={prKey(view)}
-          project={view.project}
-          number={view.number}
-          sessions={props.sessions}
-          agent={projects.data?.find((p) => p.name === view.project)?.agent}
-          tab={props.prTabs?.[prKey(view)]}
-          onTab={(tab) => props.onPrTab?.(prKey(view), tab)}
+      {view.kind === 'tasks' && (
+        <TasksScreen
+          projects={projects.data ?? []}
+          onProject={(name) => navigate({ kind: 'project', name, tab: 'tickets' })}
         />
       )}
       {view.kind === 'map' && (

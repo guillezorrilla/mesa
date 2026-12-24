@@ -89,7 +89,6 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - keys
 - panel
 - sessions: view, controls, config, model, mode, continue-limited
-- sidebar: tabs
 - audit: export, status, include, key, verify
 - company: parts, set, check, preview, file, later, checked, message, sent, team, key, welcome
 - library: join, status, take, skill, change, diff, drop, propose, bots, bot, install, improvements, accept, leave-out, propose-bot, propose-note, proposals, proposal, approve, send-back, history, take-back, start, look, adopt, move, access, find-people, give-access, end-access, people, invite, role, confirm, remove, owner, key, accept-key, leave

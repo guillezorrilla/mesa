@@ -102,18 +102,6 @@ export {
 export { profileSlug, profileVault, validProfileName } from './profile/profile-name.js';
 export { DEFAULT_SHORTCUTS, FIXED_SHORTCUTS, shortcutFromKeys } from './profile/shortcuts.js';
 export {
-  DEFAULT_TAB_STYLE,
-  denserTabStyle,
-  SIDEBAR_TAB_STYLES,
-  type SidebarTab,
-  type SidebarTabId,
-  type SidebarTabStyle,
-  showsLabel,
-  sidebarTabs,
-  withTabOrder,
-  withTabShown,
-} from './profile/sidebar-tabs.js';
-export {
   currentTerminalTheme,
   lightTerminalOptions,
   TERMINAL_COLOR_GROUPS,

@@ -83,6 +83,23 @@ export const click = (element: HTMLElement | undefined) =>
 /** The items of the menu that is open. */
 export const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 
+/** Opens `place` (map, daily, logs, doctor, shortcuts) from the sidebar's More menu. */
+export async function openMore(place: string) {
+  await click(
+    document.querySelector<HTMLElement>('[data-testid="workspace-sidebar"] [aria-label="More"]') ??
+      undefined,
+  );
+  const item = document.querySelector<HTMLElement>(`[role="menuitem"][data-testid="nav-${place}"]`);
+  if (!item) throw new Error(`no ${place} in the More menu`);
+  await click(item);
+}
+
+/** Go to Sessions, by its shortcut. */
+export const goToSessions = () =>
+  act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', metaKey: true, bubbles: true }));
+  });
+
 /** Opens the selected session's Session actions, and picks `label` when one is given. */
 export async function sessionAction(label?: string) {
   const trigger = document.querySelector<HTMLElement>('[aria-label="Session actions"]');

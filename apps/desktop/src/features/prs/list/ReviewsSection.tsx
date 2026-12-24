@@ -6,7 +6,7 @@ import { CheckedLine } from './CheckedLine';
 import { ReviewsList } from './ReviewsList';
 import { useGrouping } from './useGrouping';
 
-/** The sidebar's Reviews tab: the grouping toggle, the list, and when it was read with Refresh. */
+/** The Reviews screen's list: the grouping toggle, the list, and when it was read with Refresh. */
 export function ReviewsSection(props: {
   prs: Prs;
   onSetup: (row: PrSetupRow) => void;

@@ -2,7 +2,16 @@
 import type { Check, TmuxWindow } from '@mesa/core';
 import { act } from 'react';
 import { expect, test } from 'vitest';
-import { cells, click, envelope, failure, fakeBridge, renderWithMesa, report } from '@/lib/testing';
+import {
+  cells,
+  click,
+  envelope,
+  failure,
+  fakeBridge,
+  openMore,
+  renderWithMesa,
+  report,
+} from '@/lib/testing';
 import { App } from '../App';
 
 const check = (version: string): Check => ({
@@ -19,7 +28,7 @@ test('the Doctor screen shares the header run; Recheck runs doctor again', async
     doctor: () => envelope(report([check(`3.${version++}`)])),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
 
   expect(byTestId('doctor-row')[0]?.textContent).toBe('tmux✓3.1');
   await click(byTestId('doctor-recheck')[0]);
@@ -40,7 +49,7 @@ test('Doctor shows bounded diagnostic event names and filters through the CLI br
       }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(byTestId('doctor-panel')[0]?.textContent).toContain('aaaaaaaa claude Stop');
   const input = document.querySelector<HTMLInputElement>('[aria-label="Filter diagnostic events"]');
   await act(async () => {
@@ -54,7 +63,7 @@ test('Doctor shows installed and qualified versions with unsupported native oper
   const claude: Check = { name: 'claude', ok: true, status: 'ok', version: '2.1.284', hint: '' };
   const { bridge } = fakeBridge({ doctor: () => envelope(report([check('3.7c'), claude])) });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   const rows = byTestId('agent-capability').map((row) => row.textContent);
   expect(rows[0]).toContain('Installed 2.1.284.Qualified on 2.1.284:');
   expect(rows[1]).toContain('Not installed.Qualified on 0.157.1:');
@@ -71,7 +80,7 @@ test('the Doctor screen says rules only when no decision model is in use, with S
   };
   const { bridge } = fakeBridge({ doctor: () => envelope(report([check('3.6'), decisions])) });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(cells(byTestId('doctor-row')[1])).toEqual([
     'decisions',
     '✓',
@@ -93,7 +102,7 @@ test('the Doctor screen names the decision model in use', async () => {
   const decisions: Check = { name: 'decisions', ok: true, status: 'ok', version: 'clef', hint };
   const { bridge } = fakeBridge({ doctor: () => envelope(report([check('3.6'), decisions])) });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(cells(byTestId('doctor-row')[1])).toEqual(['decisions', '✓', 'clef', hint]);
 });
 
@@ -113,14 +122,14 @@ test('the Doctor screen lists the windows on the Mesa tmux server', async () => 
     windows: () => envelope([window('claude-aaaaaa', false), window('claude-bbbbbb', true)]),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(byTestId('tmux-window').map((li) => li.textContent)).toEqual([
     'lantern-cove:claude-aaaaaa 2.1.282 /src/lantern-cove',
     'lantern-cove:claude-bbbbbb (exited) /src/lantern-cove',
   ]);
 
   const empty = await renderWithMesa(<App />, fakeBridge().bridge);
-  await click(empty('nav-doctor')[0]);
+  await openMore('doctor');
   expect(empty('tmux-none')).toHaveLength(1);
 });
 
@@ -141,7 +150,7 @@ test('the Doctor screen shows the Claude hooks and installs them when missing', 
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(byTestId('hooks-status')[0]?.textContent).toBe(
     'Not installed in /h/.claude/settings.json Install',
   );
@@ -162,7 +171,7 @@ test('an unhealthy report shows its summary and each row by status', async () =>
   const verdict = { healthy: false, summary: 'nothing can run without tmux' };
   const { bridge } = fakeBridge({ doctor: () => envelope(report([missing], verdict)) });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(byTestId('doctor-summary')[0]?.textContent).toBe('nothing can run without tmux');
   expect(byTestId('doctor-row')[0]?.dataset.status).toBe('fail');
 });
@@ -184,7 +193,7 @@ test('the Doctor panel shows both kinds of hook, each with its fix when missing'
   ];
   const { bridge } = fakeBridge({ doctor: () => envelope(report(hookRows)) });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   const rows = byTestId('doctor-row').filter((r) => cells(r)[0]?.endsWith('hooks'));
   expect(rows.map((r) => [cells(r)[0], r.dataset.status, cells(r)[3]])).toEqual([
     ['claude hooks', 'warn', 'not installed: run `mesa hooks install`'],
@@ -212,7 +221,7 @@ test('installing the hooks from the Doctor panel runs doctor again, so its row a
       }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   const doctorRuns = () => calls.filter((c) => c[1] === 'doctor').length;
   const before = doctorRuns();
   await click(byTestId('hooks-install')[0]);
@@ -243,7 +252,7 @@ test('Doctor shows each Codex trust state and installs when only Claude hooks ex
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(byTestId('codex-hooks-status')[0]?.textContent).toContain('SessionStart: Not installed');
   await click(byTestId('hooks-install')[0]);
   expect(calls).toContainEqual(['--json', 'hooks', 'install']);
@@ -283,7 +292,7 @@ test("Doctor's install removes Mesa's old Antigravity MCP entries (ADR-0031)", a
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(byTestId('antigravity-mcp-status')[0]?.textContent).toBe(
     "Antigravity MCP entries: Mesa's old mesa-vault and mesa-decisions entries (install removes them) in /h/.gemini/config/mcp_config.json",
   );
@@ -317,7 +326,7 @@ test('Doctor shows a malformed Antigravity MCP file as conflicting beside workin
       }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(byTestId('hooks-status')[0]?.textContent).toContain('Installed');
   expect(byTestId('antigravity-mcp-status')[0]?.textContent).toContain(
     `Antigravity MCP entries: Conflicting (${conflict})`,
@@ -347,7 +356,7 @@ test('Doctor installs the missing Antigravity instruction hook', async () => {
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(byTestId('antigravity-hooks-status')[0]?.textContent).toContain('Not installed');
   await click(byTestId('hooks-install')[0]);
   expect(calls).toContainEqual(['--json', 'hooks', 'install']);
@@ -371,7 +380,7 @@ test('Install on a missing tmux runs doctor install, then doctor again so the ro
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   await click(byTestId('install-button')[0]);
   expect(calls).toContainEqual(['--json', 'doctor', 'install', 'tmux']);
   expect(byTestId('doctor-row')[0]?.dataset.status).toBe('ok');
@@ -395,7 +404,7 @@ test('Stop them on leftover tmux servers runs doctor --fix, then the row turns o
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   await click(byTestId('stop-servers')[0]);
   expect(calls).toContainEqual(['--json', 'doctor', '--fix']);
   expect(byTestId('doctor-row')[0]?.dataset.status).toBe('ok');
@@ -415,7 +424,7 @@ test("Install without Homebrew says so, with brew.sh and Homebrew's installer to
     'doctor install': () => failure('Homebrew is not installed; see https://brew.sh', 'not_found'),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   await click(byTestId('install-button')[0]);
   expect(byTestId('install-no-brew')[0]?.textContent).toBe(
     "Homebrew is required.brew.sh Copy Homebrew's installer",

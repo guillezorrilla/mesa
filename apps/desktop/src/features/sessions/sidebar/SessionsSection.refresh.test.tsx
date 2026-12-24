@@ -23,13 +23,16 @@ const coordinator = (progress: string) =>
 const worker = (id: string, name: string) =>
   managedRow(id, { name, parent: 'coord001', parentNow: 'coord001' });
 
-/** The Sessions tab over the app's own look (useSessions), as the sidebar reads it. */
+/** The sidebar's sessions over the app's own look (useSessions), as the sidebar reads it. */
 function Sidebar(props: { names?: boolean }) {
   const { data } = useSessions(props.names);
   const groups = sidebarGroups(PROJECTS, data ?? []);
   return (
     <SessionsSection
       groups={groups}
+      sessions={data ?? []}
+      onProjectsChanged={() => {}}
+      onProjectUnregistered={() => {}}
       onBoard={[]}
       order={sidebarOrder(groups, [])}
       view={{ kind: 'session', id: 'coord001' }}

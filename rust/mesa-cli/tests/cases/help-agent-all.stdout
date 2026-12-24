@@ -2704,7 +2704,7 @@ Set a project label, pin or hide it, or move it within its group
 - `--pinned <string>`: true or false
 - `--hidden <string>`: true or false
 - `--move <string>`: up or down
-- `--session-order <string>`: Session ids, comma-separated, in the Sessions tab's card order; '' resets
+- `--session-order <string>`: Session ids, comma-separated, in the sidebar's card order; '' resets
 
 Example: `mesa projects update lantern-cove --pinned true`
 
@@ -3253,18 +3253,6 @@ Example: `mesa sessions mode a1b2c3d4 plan`
 With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
 
 Example: `mesa sessions continue-limited --json`
-
-## sidebar
-
-### `mesa sidebar tabs [--show <string>] [--hide <string>] [--order <string>]`
-
-List the app sidebar's tabs in order, whether each shows, and the style (sidebar.tabStyle); --show, --hide or --order the optional ones
-
-- `--show <string>`: Show this tab (reviews, logs)
-- `--hide <string>`: Hide this tab (reviews, logs)
-- `--order <string>`: The optional tabs in this order, comma-separated (logs,reviews)
-
-Example: `mesa sidebar tabs --hide reviews`
 
 ## audit
 

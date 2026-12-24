@@ -11,4 +11,3 @@ pub mod managed;
 pub mod moves;
 pub mod profiles;
 pub mod prompts;
-pub mod sidebar;

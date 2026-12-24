@@ -7,7 +7,7 @@ import {
 } from './sessionSelection';
 
 /**
- * The Sessions tab's selected cards, given their rendered `order`. A new shown session starts over
+ * The sidebar's selected cards, given their rendered `order`. A new shown session starts over
  * from the shown session alone.
  */
 export function useSessionSelection(order: readonly string[], shown?: string) {
