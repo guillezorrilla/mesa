@@ -4,6 +4,7 @@
 
 pub mod acp;
 pub(crate) mod lines;
+mod questions;
 
 use std::fs;
 use std::path::{Path, PathBuf};

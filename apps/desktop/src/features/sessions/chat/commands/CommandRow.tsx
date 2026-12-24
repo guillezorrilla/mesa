@@ -16,6 +16,8 @@ export function CommandRow(props: {
   sessionId: string;
   placed?: PlacedCard;
   newest: boolean;
+  /** The agent's reply follows, so what the command printed is not missing (Antigravity's /usage). */
+  replied?: boolean;
   terminal?: Config['terminal'];
   /** Gives the keys back to the composer, when a card closes. */
   onFocusComposer: () => void;
@@ -63,7 +65,7 @@ export function CommandRow(props: {
         className="flex w-full flex-col gap-2 rounded-lg border bg-card p-3"
       >
         <code className="font-mono text-sm">{message.text}</code>
-        <CommandOutput {...raw} />
+        {(message.output || message.error || !props.replied) && <CommandOutput {...raw} />}
       </div>
     </li>
   );

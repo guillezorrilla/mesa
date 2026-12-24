@@ -3,10 +3,12 @@
 pub mod antigravity;
 pub mod capabilities;
 pub mod claude;
+pub(crate) mod codex;
 pub mod command;
 pub mod commands;
 pub mod instructions;
 pub mod models;
+pub(crate) mod one_by_one;
 pub mod permission_modes;
 pub mod reading;
 pub mod runner;

@@ -14,17 +14,21 @@ export type SessionControls = {
   agent: Agent;
   model?: string;
   effort?: string;
-  /** Claude's permission mode (its `default` read as `manual`), Codex's approval preset, or Antigravity's mode. */
+  /** Claude's permission mode (its `default` read as `manual`), Codex's approval preset or `plan`, or Antigravity's mode. */
   mode?: string;
   models: string[];
   efforts: readonly string[];
-  /** The modes its picker offers: Claude's permission modes, Codex's approval presets, or Antigravity's modes. */
+  /** The modes its picker offers: Claude's permission modes, Codex's approval presets and `plan`, or Antigravity's modes. */
   modes: readonly string[];
   /** The mode it started in, the picker's Default. */
   defaultMode?: string;
   /** Codex's and Antigravity's names for their models, and the one Codex runs by default. */
   modelLabels?: Record<string, string>;
   defaultModel?: string;
+  /** The efforts each of Codex's models takes, by its id; `efforts` has those of the one it runs. */
+  modelEfforts?: Record<string, string[]>;
+  /** How much of its plan's limits is used, when the agent says it (Codex) or the profile's reading does (Antigravity). */
+  limits?: { label: string; usedPercent: number; resetsAt?: string }[];
   /** The last `/usage` reply, Claude's alone, and the report it reads as when it names a limit. */
   usage?: string;
   usageReport?: PlanUsage;

@@ -26,14 +26,16 @@ printf '%s\n' "$@" > "$argv.new" && mv "$argv.new" "$argv"
 [ "$1" = acp ] || exec cat > "$HOME/typed-$MESA_SESSION_ID"
 hook() { printf '{"conversationId":"%s","rootConversationId":"%s","hookEventName":"%s","invocationNum":0,"lastUserInput":"%s"}' "$conversation" "$conversation" "$1" "$2" | mesa hook antigravity; }
 model=gemini-neon level=high mode=default
-options() { printf '[{"id":"model","currentValue":"%s","options":[{"value":"gemini-neon","name":"Gemini Neon"},{"value":"gemini-argon","name":"Gemini Argon"}]},{"id":"thought_level","currentValue":"%s","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]},{"id":"mode","currentValue":"%s"}]' "$model" "$level" "$mode"; }
+options() { [ "$model" = gemini-argon ] && top=deep || top=high; printf '[{"id":"model","currentValue":"%s","options":[{"value":"gemini-neon","name":"Gemini Neon"},{"value":"gemini-argon","name":"Gemini Argon"}]},{"id":"thought_level","currentValue":"%s","options":[{"value":"low","name":"Low"},{"value":"%s","name":"Top"}]},{"id":"mode","currentValue":"%s"}]' "$model" "$level" "$top" "$mode"; }
 say() { printf '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}\n' "$1"; }
 end() { hook Stop > "$HOME/stopped-$MESA_SESSION_ID"; printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"%s"}}\n' "$turn" "$1"; }
 while IFS= read -r line; do
   id=$(printf '%s' "$line" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
   case "$line" in
     *'"method":"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
-    *'"method":"session/new"'*|*'"method":"session/resume"'*)
+    *'"method":"session/new"'*|*'"method":"session/resume"'*|*'"method":"session/fork"'*)
+      printf '%s\n' "$line" > "$HOME/opened-$MESA_SESSION_ID"
+      case "$line" in *session/fork*) conversation=0123abcd-0000-4000-8000-00000000000b ;; esac
       printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"%s","configOptions":%s}}\n' "$id" "$conversation" "$(options)" ;;
     *'"method":"session/set_config_option"'*)
       value=$(printf '%s' "$line" | sed 's/.*"value":"\([^"]*\)".*/\1/')
@@ -44,10 +46,18 @@ while IFS= read -r line; do
       hook PreInvocation Count >> "$HOME/told-$MESA_SESSION_ID"
       case "$line" in
         *touch*) echo '{"jsonrpc":"2.0","id":"ask-1","method":"session/request_permission","params":{"toolCall":{"toolCallId":"t1","name":"run_command","rawInput":{"CommandLine":"touch tide.txt","BypassSandbox":true}},"options":[{"optionId":"yes","kind":"allow_once"},{"optionId":"no","kind":"reject_once"}]}}' ;;
+        *paint*)
+          echo '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"goal"},{"name":"compact"}]}}}'
+          echo '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call","toolCallId":"q1","name":"ask_question","status":"in_progress","rawInput":{"questions":[{"question":"Which boat?","options":["Gull","Heron"]}]}}}}'
+          echo '{"jsonrpc":"2.0","id":"form-1","method":"elicitation/create","params":{"toolCallId":"q1","mode":"form","requestedSchema":{"properties":{"q1":{"title":"Which boat?","oneOf":[{"const":"1","title":"Gull"},{"const":"2","title":"Heron"}]},"q1_other":{"type":"string"}}}}}' ;;
         *wait*) say 'Waiting' ;;
         *) say 'Counted 3 boats'; end end_turn ;;
       esac ;;
     *'"method":"session/cancel"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"cancelled"}}\n' "$turn" ;;
+    *'"action":"accept"'*)
+      echo '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call_update","toolCallId":"q1","status":"completed"}}}'
+      # Gull has it wait for a model with no capacity.
+      case "$line" in *'"q1":"2"'*) say 'Painting Heron'; end end_turn ;; esac ;;
     *'"optionId":"no"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$turn" ;;
     *'"optionId":"yes"'*) say 'Touched it'; end end_turn ;;
   esac
@@ -127,6 +137,165 @@ fn a_structured_session_chats_asks_and_is_interrupted() {
 }
 
 #[test]
+fn its_question_is_a_card_and_its_commands_are_listed() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Which boat do I paint?"],
+    );
+    let asked = until(&live, &["prompt", &id], |p| p["status"] == "pending");
+    assert_eq!(asked["kind"], "question", "{asked}");
+    assert_eq!(asked["summary"], "Which boat?", "{asked}");
+    assert_eq!(asked["options"][1]["label"], "Heron", "{asked}");
+    mesa(&live, &["answer", &id, "2"], &[]);
+    chat_says(&live, &id, "Painting Heron");
+    let chat = mesa(&live, &["chat", &id], &[]).to_string();
+    assert!(!chat.contains(r#""status":"running""#), "{chat}");
+    let journal = live.read(&format!(".mesa/default/sessions/journals/{id}.jsonl"));
+    assert!(
+        journal.contains(r#""slash_commands":["goal","compact"]"#),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_turn_that_stalls_after_an_answer_stops_and_the_next_message_goes_through() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Which boat do I paint?"],
+    );
+    until(&live, &["prompt", &id], |p| p["status"] == "pending");
+    mesa(&live, &["answer", &id, "1"], &[]);
+    mesa(&live, &["send", &id, "Count the boats"], &[]);
+    let chat = mesa(&live, &["chat", &id], &[]).to_string();
+    assert!(!chat.contains("Counted 3 boats"), "{chat}");
+    mesa(&live, &["interrupt", &id], &[]);
+    chat_says(&live, &id, "Counted 3 boats");
+}
+
+#[test]
+fn its_controls_have_the_profiles_reading_of_its_limits() {
+    let live = home();
+    let id = opened(&live, &["--view", "structured"]);
+    let controls = ["sessions", "controls", &id];
+    let now = until(&live, &controls, |c| c["models"][0] == "gemini-neon");
+    assert!(now.get("limits").is_none(), "{now}");
+    let read = json!({"antigravity": {"at": "2026-12-01T10:00:00.000Z", "source": "agy /usage", "limits": [
+        {"label": "Weekly Limit (Tide Models)", "kind": "weekly-model", "model": "Tide Models", "percent": 56,
+            "resets": "2099-01-01T00:00:00.000Z"},
+        {"label": "Reset since", "kind": "5h", "percent": 90, "resets": "2026-12-01T11:00:00.000Z"}]}});
+    live.write(".mesa/default/usage-limits.json", &read.to_string());
+    let now = mesa(&live, &controls, &[]);
+    let shown = json!([{"label": "Weekly Limit (Tide Models)", "usedPercent": 56,
+        "resetsAt": "2099-01-01T00:00:00.000Z"}]);
+    assert_eq!(now["limits"], shown, "{now}");
+}
+
+#[test]
+fn a_chats_fork_is_a_chat_on_a_copy_of_its_conversation() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    mesa(&live, &["sessions", "model", &id, "gemini-argon"], &[]);
+    let fork = mesa(&live, &["fork", &id], &[]);
+    let fork = fork["id"].as_str().unwrap();
+    let asked = once(&live, &format!("opened-{fork}"), "session/fork");
+    assert!(asked.contains(CONVERSATION), "{asked}");
+    let controls = until(&live, &["sessions", "controls", fork], |c| {
+        c["model"] == "gemini-argon"
+    });
+    assert_eq!(controls["model"], "gemini-argon", "{controls}");
+    let kept = record(&live, fork);
+    assert_eq!(kept["view"], "structured", "{kept}");
+    assert_eq!(kept["parent"], id.as_str(), "{kept}");
+    assert_eq!(kept["agentSessionId"], CONVERSATION.replace("00a", "00b"));
+    // The goal was the first conversation's: the copy is sent nothing.
+    mesa(&live, &["send", fork, "And the oars"], &[]);
+    chat_says(&live, fork, "Counted 3 boats");
+    let journal = live.read(&format!(".mesa/default/sessions/journals/{fork}.jsonl"));
+    assert_eq!(journal.matches(r#""type":"user""#).count(), 1, "{journal}");
+    assert_eq!(record(&live, &id)["agentSessionId"], CONVERSATION);
+}
+
+#[test]
+fn a_terminal_session_says_where_it_forks() {
+    let live = home();
+    let id = opened(&live, &["--view", "terminal"]);
+    let (code, message) = refused(&live, &["fork", &id], &[]);
+    assert_eq!(code, "usage", "{message}");
+    assert!(message.contains("only in Structured view"), "{message}");
+}
+
+#[test]
+fn a_chat_shows_what_mesa_hosted_once_and_its_transcript_before_that() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    let now = record(&live, &id)["startedAt"].as_str().unwrap().to_owned();
+    let line = |step: u8, at: &str, kind: &str, more: Value| {
+        let mut line = json!({"step_index": step, "source": "MODEL", "type": kind, "status": "DONE", "created_at": at});
+        line.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        format!("{line}\n")
+    };
+    let hosted = format!("{}Z", now.split('.').next().unwrap().trim_end_matches('Z'));
+    let calls = |command: &str| json!({"tool_calls": [{"name": "run_command", "args": {"CommandLine": command}}]});
+    // An hour that was its terminal's, then the turn Mesa's journal has too.
+    let transcript = [
+        line(
+            0,
+            "2026-01-01T10:00:00Z",
+            "PLANNER_RESPONSE",
+            calls("ls oars"),
+        ),
+        line(
+            1,
+            "2026-01-01T10:00:01Z",
+            "GENERIC",
+            json!({"content": "8 oars"}),
+        ),
+        line(2, &hosted, "PLANNER_RESPONSE", calls("ls boats")),
+        line(3, &hosted, "GENERIC", json!({"content": "3 boats"})),
+        line(
+            4,
+            &hosted,
+            "PLANNER_RESPONSE",
+            json!({"content": "Counted 3 boats"}),
+        ),
+    ];
+    live.write(
+        &format!(".gemini/antigravity-cli/brain/{CONVERSATION}/.system_generated/logs/transcript_full.jsonl"),
+        &transcript.concat(),
+    );
+    let chat = mesa(&live, &["chat", &id], &[]);
+    let said = chat["messages"].as_array().unwrap();
+    assert_eq!(said[0]["steps"][0]["line"], "Bash ls oars", "{chat}");
+    let said = chat.to_string();
+    assert!(!said.contains("ls boats"), "{chat}");
+    assert_eq!(said.matches("Counted 3 boats").count(), 1, "{chat}");
+
+    // A fork's transcript starts at the fork: what came before is its parent's.
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    let fork = mesa(&live, &["fork", &id], &[]);
+    let fork = fork["id"].as_str().unwrap();
+    mesa(&live, &["send", fork, "And the oars"], &[]);
+    let chat = until(&live, &["chat", fork], |c| {
+        c.to_string().matches("Counted 3 boats").count() == 2
+    });
+    let said = chat["messages"].as_array().unwrap();
+    assert_eq!(said[0]["steps"][0]["line"], "Bash ls oars", "{chat}");
+    assert_eq!(said.last().unwrap()["text"], "Counted 3 boats", "{chat}");
+}
+
+#[test]
 fn a_structured_sessions_model_effort_and_mode_change_while_it_runs() {
     let live = home();
     let id = opened(
@@ -145,6 +314,17 @@ fn a_structured_sessions_model_effort_and_mode_change_while_it_runs() {
     assert_eq!(set["mode"], "accept-edits", "{set}");
     let now = mesa(&live, &["sessions", "controls", &id], &[]);
     assert_eq!(now["modelLabels"]["gemini-argon"], "Gemini Argon", "{now}");
+    // The levels are the running model's.
+    assert_eq!(now["efforts"], json!(["low", "deep"]), "{now}");
+    let deep = mesa(&live, &["sessions", "model", &id, "--effort", "deep"], &[]);
+    assert_eq!(deep["effort"], "deep", "{deep}");
+    let high = ["sessions", "model", &id, "--effort", "high"];
+    let (code, message) = refused(&live, &high, &[]);
+    assert_eq!(code, "usage", "{message}");
+    assert_eq!(
+        message,
+        "gemini-argon --effort is one of low, deep, not high"
+    );
     let (code, message) = refused(&live, &["sessions", "mode", &id, "manual"], &[]);
     assert_eq!(code, "usage", "{message}");
 }

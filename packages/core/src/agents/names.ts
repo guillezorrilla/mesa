@@ -19,7 +19,7 @@ export const AGENT_EXECUTABLES = { claude: 'claude', codex: 'codex', antigravity
 /** Qualified native operations. Mesa-owned stop, queue, handoff, and worktree controls apply to all. */
 export const AGENT_CAPABILITIES = {
   claude: {
-    verifiedVersion: '2.1.284',
+    verifiedVersion: '2.1.358',
     interactive: true,
     headless: true,
     nativeId: true,
@@ -38,7 +38,7 @@ export const AGENT_CAPABILITIES = {
     nativeState: 'hook-and-listing',
   },
   codex: {
-    verifiedVersion: '0.157.1',
+    verifiedVersion: '0.179.0',
     interactive: true,
     headless: true,
     nativeId: true,
@@ -56,7 +56,7 @@ export const AGENT_CAPABILITIES = {
     nativeState: 'hook-or-screen',
   },
   antigravity: {
-    verifiedVersion: '1.6.2',
+    verifiedVersion: '1.6.4',
     interactive: true,
     headless: true,
     nativeId: true,
@@ -64,7 +64,7 @@ export const AGENT_CAPABILITIES = {
     plan: true,
     goal: true,
     background: false,
-    fork: false,
+    fork: true,
     adopt: false,
     history: false,
     search: false,

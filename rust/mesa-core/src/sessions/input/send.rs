@@ -57,7 +57,7 @@ pub fn submit_delay(agent: &str) -> u64 {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    deliver(call, call.one("session")?, call.one("prompt")?, false)
+    deliver(call, call.one("session")?, call.one("prompt")?, &[], false)
 }
 
 /// input.ts `send`'s answer when it sent: sendPrompt's result (woke merged in), its receipt, and
@@ -78,11 +78,21 @@ fn ended() -> Failure {
     Failure::new("not_found", "session ended; use mesa resume").with(json!({"safeNoSend": true}))
 }
 
-/// input.ts `send` of `prompt` to session `id`, printed; `plain` words it as a command that
+/// input.ts `send` of `prompt` and `images` to session `id`, printed; `plain` words it as a command that
 /// sends something else does (recordedOutput over the result, `sent N characters to <id>`).
-pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitCode> {
+pub fn deliver(
+    call: &Call,
+    id: &str,
+    prompt: &str,
+    images: &[String],
+    plain: bool,
+) -> Option<ExitCode> {
     let json = call.json;
-    let done = match sent(call, id, prompt, None)? {
+    let flags = Flags {
+        images,
+        ..flags(call)
+    };
+    let done = match sent_as(call, id, prompt, None, flags)? {
         Ok(done) => done,
         Err(Refused::Failed(failure)) => return Some(failure.answer(json)),
     };
@@ -132,7 +142,17 @@ pub fn sent(
     prompt: &str,
     notes: Option<&Value>,
 ) -> Option<Result<Delivered, Refused>> {
-    let flags = flags(call);
+    sent_as(call, id, prompt, notes, flags(call))
+}
+
+/// `sent`, held for a bot that is paused, with its options given.
+fn sent_as(
+    call: &Call,
+    id: &str,
+    prompt: &str,
+    notes: Option<&Value>,
+    flags: Flags,
+) -> Option<Result<Delivered, Refused>> {
     match crate::bots::home::held::to_session(call, id, prompt, &flags) {
         Ok(None) => sent_with(call, id, prompt, notes, flags),
         Ok(Some(held)) => Some(Ok(Delivered {
@@ -170,6 +190,8 @@ pub struct Flags<'a> {
     pub answered: bool,
     /// What waited for a paused bot, typed as it is resumed: checked when it was held.
     pub resumes: bool,
+    /// The image files a Structured session's agent is given with the prompt.
+    pub images: &'a [String],
 }
 
 /// Who a prompt is from, and the session whose window this mesa runs in.
@@ -228,6 +250,7 @@ pub fn sent_with(
         asks,
         answered,
         resumes,
+        images,
     } = flags;
     // Whoever sends: a hook and a delivery come past no gate.
     if let Err(refused) = crate::signin::may_work() {
@@ -323,6 +346,12 @@ pub fn sent_with(
         );
         return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
+    if r["agent"] == "codex"
+        && r["view"] == "structured"
+        && let Some(why) = crate::agents::commands::hosted_refusal(id, &typed)
+    {
+        return Some(Err(Refused::Failed(Failure::new("usage", why))));
+    }
     let Sender {
         sender,
         window,
@@ -350,7 +379,15 @@ pub fn sent_with(
         return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     let agent = sender.is_some() || window.is_some() || in_window;
-    if waiting(&r) && !answered && (agent || !force) {
+    // The record is as the last look at the session left it: a Chat's journal says it was answered.
+    let done = || {
+        r["view"] == "structured"
+            && matches!(
+                crate::sessions::host::structured::found(call, &r),
+                Some(None)
+            )
+    };
+    if waiting(&r) && !answered && (agent || !force) && !done() {
         let state = r["lastState"]["state"].as_str().unwrap_or_default();
         let message = if agent {
             format!("session {id} is {state}; a person answers it there (mesa attach {id})")
@@ -470,8 +507,11 @@ pub fn sent_with(
     let mut queued = false;
     if structured {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
-        let request =
-            crate::shared::formats::js_json::compact(&json!({"type": "send", "text": text}));
+        let mut request = json!({"type": "send", "text": text});
+        if !images.is_empty() {
+            request["images"] = json!(images);
+        }
+        let request = crate::shared::formats::js_json::compact(&request);
         let Some(reply) =
             crate::sessions::host::client::ask(&socket, &request).filter(|r| !r.is_null())
         else {

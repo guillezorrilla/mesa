@@ -68,6 +68,8 @@ export function sessionActions(props: {
     !row.background &&
     row.agent !== 'terminal' &&
     supportsAgentCapability(row.agent, 'fork') &&
+    // Its terminal has no fork.
+    (row.agent !== 'antigravity' || row.view === 'structured') &&
     Boolean(row.agentSessionId);
   const family = row.children.length > 0;
   const groups: (SessionAction | false)[][] = [

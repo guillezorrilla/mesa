@@ -32,3 +32,19 @@ On the disposable profile, in one Structured session: the reply named the Mesa s
 ## Not checked
 
 Models that are not Gemini, images in a prompt, `agy` older than 1.6.2 in Structured view, and its native conversation list.
+
+## Antigravity CLI 1.6.4, 2026-12-24
+
+Tested signed in, first with a small client in a throwaway checkout, then under a disposable Mesa profile, for issue #1635.
+
+- **Questions.** A client that declares `"clientCapabilities": {"elicitation": {"form": {}}}` gets `ask_question` as `elicitation/create {toolCallId, mode: "form", message, requestedSchema}`; without it the agent asks in plain text. One request has every question of the call: `q1` with `oneOf: [{const, title}]`, a multi-select one as `type: "array"` with `items.anyOf`, and beside each a `q1_other` string for typed words. It takes `{action: "accept", content: {"q1": "2", "q2": ["1", "2"]}}`, `decline` or `cancel`.
+- **Tool calls.** Each goes `in_progress`, `pending` while it waits for the person, `in_progress`, then `completed` or `failed`. A denied command is `failed`. A question is `completed` whether it was answered or declined, with no output, so the answer has to come from the client.
+- **Permissions.** Every request seen offered allow once and reject once, and none `allow_always`.
+- **Fork.** `session/fork {sessionId, cwd, mcpServers}` answers a new `sessionId` and replays nothing. It works from another process, and while the source is open in one. The copy knows what was said before; its transcript on disk starts at the fork. The command line has no fork.
+- **Slash commands.** `available_commands_update` lists names and descriptions, skills too, soon after the session opens and again with the first prompt.
+- **Usage limits.** ACP gives none: `usage_update` has the context's size and a turn's tokens, and `session/new` names the plan. `agy usage` prints the limits, which Mesa's usage polling already reads.
+- **Steering.** `initialize` names no such capability: `sessionCapabilities` are `resume`, `close`, `load`, `list`, `additionalDirectories` and `fork`.
+- **Images.** `promptCapabilities.image` is true, and `{type: "image", mimeType, data}` blocks go before the text.
+- **Model after a switch.** The transcript names the model of each reply. The context reading follows it, so it names the old model until the first reply of the new one ends.
+- **A turn that goes quiet.** After an answered question the turn can say nothing for two minutes or more. The agent's log (`~/.gemini/antigravity-cli/log/acp-server-*.log`) has `attempt 1 failed (... HTTP 503): No capacity available for model gemini-helium-low`: it tries again about a minute later, up to a few times, and says nothing of it over ACP. It happened once in 8 questions to `agy acp` with no Mesa (125 s, then the reply), and in none of 30 in a row through Mesa. `session/cancel` in the middle of it, made to happen with a proxy that drops or holds the connection, ended the turn in 0.03 s, and the next prompt was answered.
+- **Levels.** Each `session/set_config_option` answer and `config_option_update` has all the options again, so the levels are those of the model it now runs. Requests are answered side by side: a model and a level sent back to back undid each other in 3 of 12 tries, each answered as a success, so Mesa sends one once the one before is answered.

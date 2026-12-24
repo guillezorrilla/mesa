@@ -77,10 +77,28 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         let message = format!("session {id} has no qualified native fork");
         return Err(Failure::new("usage", message));
     }
+    // Its host forks the conversation, and it opens as the Chat it was.
+    let structured = crate::sessions::start::resume::resumed_view(&source) == Some("structured");
+    if agent == "antigravity" && !structured {
+        let message = format!(
+            "Antigravity forks a conversation only in Structured view: mesa sessions view {id} structured first"
+        );
+        return Err(Failure::new("usage", message));
+    }
     let Some(native) = text("agentSessionId").map(str::to_owned) else {
         let message = format!("session {id} has no native conversation ID to fork");
         return Err(Failure::new("not_found", message));
     };
+    // Codex writes a thread down at its first message.
+    if agent == "codex"
+        && structured
+        && crate::usage::readers::transcript("codex", &native).is_some_and(|file| file.is_none())
+    {
+        let message = format!(
+            "session {id}'s Codex conversation has no message yet, so there is nothing to fork; start another with mesa open"
+        );
+        return Err(Failure::new("usage", message));
+    }
     let others: Vec<Value> = source
         .get("additional")
         .and_then(Value::as_array)
@@ -202,6 +220,26 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         fields.insert("review".into(), review);
     }
     fields.extend(crate::bots::crew::workers::carried(call, &source));
+    if structured {
+        fields.insert("view".into(), json!("structured"));
+        fields.insert("forkOf".into(), json!(native));
+        if agent == "claude" {
+            let own = crate::shared::state::uuid().ok_or_else(|| unsure("a random id"))?;
+            fields.insert("agentSessionId".into(), json!(own));
+        }
+        // What a new process is told again, as a resume tells it.
+        for key in ["model", "effort"] {
+            if let Some(v) = text(key).filter(|v| !v.is_empty()) {
+                fields.insert(key.into(), json!(v));
+            }
+        }
+        // A bot's or a share's is its permissionMode.
+        if !source.contains_key("permissionMode")
+            && let Some(mode) = crate::sessions::host::mode_kept::mode_kept(call, &source)
+        {
+            fields.insert("agentMode".into(), json!(mode));
+        }
+    }
     let permission = fields
         .get("permissionMode")
         .and_then(Value::as_str)
@@ -253,7 +291,8 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         } else {
             let at = crate::sessions::start::launch::folder_of(r, dir.as_deref()).ok()?;
             format!(
-                "codex --no-daemon{flags} fork {} -C {}{add_dirs}",
+                "codex --no-daemon{}{flags} fork {} -C {}{add_dirs}",
+                crate::agents::codex::terminal_identity(),
                 shell_word(&native),
                 shell_word(&at)
             )

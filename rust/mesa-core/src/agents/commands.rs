@@ -6,13 +6,14 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::codex::HOSTED_COMMANDS;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
 
 /// Most entries one folder scan reads, so a huge or looping tree cannot stall the menu.
 const SCAN_LIMIT: usize = 1000;
 
-/// builtins.ts: curated per agent; Antigravity's own are not known yet.
+/// builtins.ts: curated per agent; Antigravity names its own while it runs.
 const CLAUDE: [(&str, &str, Option<&str>); 20] = [
     ("add-dir", "Add a working directory", Some("<path>")),
     ("agents", "Manage subagents", None),
@@ -112,11 +113,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         _ => "claude",
     };
     let catalog = slash_commands(chosen.unwrap_or(own), project_dir.as_deref())?;
-    let structured_claude = record.is_some_and(|r| {
-        r.get("view").is_some_and(|v| v == "structured") && r["agent"] == "claude"
+    let hosted = record.filter(|r| {
+        r.get("view").is_some_and(|v| v == "structured") && chosen.is_none_or(|a| r["agent"] == a)
     });
-    let rows = match record {
-        Some(r) if structured_claude && chosen.is_none() => {
+    let rows = match hosted {
+        Some(r) if r["agent"] == "codex" => hosted_codex(catalog),
+        Some(r) if chosen.is_none() => {
             let file = crate::sessions::host::session::journal_file(call, r["id"].as_str()?);
             let text = crate::sessions::host::session::read_journal(&file).unwrap_or_default();
             init_commands(
@@ -155,6 +157,30 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(say_data(json, &json!(rows), &text))
 }
 
+/// What of Codex's `catalog` does something in a Structured session: its skills, and the commands its
+/// app-server has a request for.
+fn hosted_codex(catalog: Vec<Value>) -> Vec<Value> {
+    let mut rows = catalog;
+    rows.retain(|c| {
+        let name = c["name"].as_str().unwrap_or_default();
+        c["source"] == "skill" || HOSTED_COMMANDS.contains(&name)
+    });
+    rows
+}
+
+/// Why the Structured Codex session `id` does not take `text`: a command of its terminal's, which
+/// its model would only read as words.
+pub(crate) fn hosted_refusal(id: &str, text: &str) -> Option<String> {
+    let text = crate::shared::formats::schema::js_trim(text).strip_prefix('/')?;
+    let name = text.split_whitespace().next()?;
+    let known = CODEX.iter().any(|c| c.0 == name) || name.starts_with("prompts:");
+    (known && !HOSTED_COMMANDS.contains(&name)).then(|| {
+        format!(
+            "Codex runs /{name} in its terminal only; mesa sessions view {id} terminal, or mesa commands {id} for what Chat takes"
+        )
+    })
+}
+
 /// `findProject(ctx.open(), name).path`: the config opened first, then the registry asked.
 fn project_path(call: &Call, name: &str) -> Option<Result<String, ExitCode>> {
     if let Err(code) = crate::profile::config::open(call)? {
@@ -174,8 +200,9 @@ fn project_path(call: &Call, name: &str) -> Option<Result<String, ExitCode>> {
     }
 }
 
-/// `initCommands`: the commands and skills a Structured Claude Code session's agent named in its
-/// last `system/init`, described from `catalog` where it has them; none before its first init.
+/// `initCommands`: the commands and skills a Structured Claude Code or Antigravity session's agent
+/// named in its last `system/init` that names any, described from `catalog` where it has them; none
+/// before the first.
 fn init_commands(lines: &[&str], catalog: &[Value]) -> Option<Vec<Value>> {
     let mut init = None;
     for line in lines {
@@ -188,7 +215,10 @@ fn init_commands(lines: &[&str], catalog: &[Value]) -> Option<Vec<Value>> {
         {
             continue;
         }
-        let Some(event) = entry.get("event") else {
+        let Some(event) = entry
+            .get("event")
+            .filter(|e| e["slash_commands"].is_array())
+        else {
             continue;
         };
         let parsed = claude_stream_events::port::parse_stream_line(event.to_string()).ok()?;

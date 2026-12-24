@@ -29,6 +29,16 @@ pub(crate) fn model_and_effort(id: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// A question as Claude Code's AskUserQuestion asks it.
+pub(super) fn question<'a>(
+    text: &str,
+    labels: impl Iterator<Item = &'a str>,
+    multi: bool,
+) -> Value {
+    let options: Vec<Value> = labels.map(|label| json!({"label": label})).collect();
+    json!({"question": text, "options": options, "multiSelect": multi})
+}
+
 /// An Antigravity tool call as the name and input of the Claude Code tool that does the same; one
 /// with no such tool keeps its own.
 pub(crate) fn tool(name: &str, args: &Value) -> (String, Value) {
@@ -72,6 +82,17 @@ pub(crate) fn tool(name: &str, args: &Value) -> (String, Value) {
         "list_dir" => ("LS", json!({"path": path()})),
         "grep_search" | "find_by_name" => {
             ("Grep", json!({"pattern": first(&["Query", "Pattern"])}))
+        }
+        "ask_question" if args["questions"].is_array() => {
+            let asked = args["questions"].as_array().into_iter().flatten();
+            let asked = asked.map(|q| {
+                let options = q["options"].as_array().into_iter().flatten();
+                let text = q["question"].as_str().unwrap_or_default();
+                let labels = options.filter_map(Value::as_str);
+                question(text, labels, q["is_multi_select"] == true)
+            });
+            let questions: Vec<Value> = asked.collect();
+            ("AskUserQuestion", json!({"questions": questions}))
         }
         "search_web" => ("WebSearch", json!({"query": first(&["Query", "query"])})),
         "read_url_content" => ("WebFetch", json!({"url": first(&["Url", "url"])})),

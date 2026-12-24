@@ -3,11 +3,12 @@
 //! would have, so the journal, the chat, the prompts and the controls read one format; and what
 //! Mesa asks of it. It holds no process: agents/runner.rs writes what this gives it.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 
 use serde_json::{Value, json};
 
 use crate::agents::antigravity::lines::{model_and_effort, tool};
+use crate::agents::antigravity::questions::{Filled, Form, declined};
 use crate::agents::unasked::Unasked;
 
 /// The conversation, and what it starts with; an unset one is Antigravity's own.
@@ -15,6 +16,8 @@ use crate::agents::unasked::Unasked;
 pub struct Start {
     pub cwd: String,
     pub resume: Option<String>,
+    /// Go on in a copy of `resume`, which stays as it is.
+    pub fork: bool,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub mode: Option<String>,
@@ -41,6 +44,23 @@ enum Asked {
     Prompt,
 }
 
+/// A permission it waits for: its request's id, and the options that answer it, null for one it
+/// does not offer.
+struct Permission {
+    rpc: Value,
+    once: Value,
+    always: Value,
+    deny: Value,
+}
+
+/// A tool call in the journal, and whether its result is too.
+struct Call {
+    id: String,
+    ended: bool,
+    /// What the person's answer made of it, and whether that failed it.
+    answered: Option<(String, bool)>,
+}
+
 #[derive(Default)]
 pub struct Acp {
     start: Start,
@@ -51,18 +71,31 @@ pub struct Acp {
     running: bool,
     /// The turn was cancelled: what it still asks is too.
     cancelling: bool,
-    waiting: VecDeque<String>,
-    /// The permission requests not answered yet, by the id Mesa gives them: theirs, and the option
-    /// that allows and the one that denies.
-    prompts: HashMap<String, (Value, Value, Value)>,
+    /// The messages not sent yet, as the blocks of a prompt.
+    waiting: VecDeque<Vec<Value>>,
+    /// The settings not asked for yet, and whether one is: Antigravity answers requests side by side, so
+    /// two at once undo each other.
+    unset: VecDeque<(&'static str, String)>,
+    setting: bool,
+    /// The permission requests not answered yet, by the id Mesa gives them.
+    prompts: HashMap<String, Permission>,
+    /// The questions not answered yet.
+    forms: Vec<Form>,
+    /// The requests its form was declined without, which nothing waits on now.
+    withdrawn: Vec<String>,
     /// The reply and the thought streaming.
     text: String,
     thought: String,
-    /// The tool calls already in the journal.
-    calls: HashSet<String>,
+    /// The turn's tool calls.
+    calls: Vec<Call>,
+    /// The slash commands it takes, once it has said them.
+    commands: Option<Vec<String>>,
     model: Option<String>,
     effort: Option<String>,
     mode: Option<String>,
+    /// The models it offers and the levels of the one it runs, as last said.
+    models: Value,
+    efforts: Value,
 }
 
 fn text(v: &Value) -> &str {
@@ -92,8 +125,38 @@ fn option(options: &Value, id: &str) -> Value {
     options.find(|o| o["id"] == id).cloned().unwrap_or_default()
 }
 
+fn answered(rpc: &Value, result: Value) -> Value {
+    json!({"jsonrpc": "2.0", "id": rpc, "result": result})
+}
+
+/// The images at `paths` and `text` as a prompt's blocks; one that does not read is said in the text.
+fn blocks(text: &str, paths: &[String]) -> Vec<Value> {
+    let mut blocks = Vec::new();
+    let mut text = text.to_owned();
+    for path in paths {
+        match crate::sessions::input::image::read_image(path) {
+            Ok((bytes, mime)) => blocks.push(json!({"type": "image", "mimeType": mime,
+                "data": crate::shared::formats::base64url::standard(&bytes)})),
+            Err(failure) => {
+                text.push_str(&format!(
+                    "\n\n({path} is not attached: {})",
+                    failure.message
+                ));
+            }
+        }
+    }
+    blocks.push(json!({"type": "text", "text": text}));
+    blocks
+}
+
+fn tool_result(id: &str, output: &str, failed: bool) -> Value {
+    json!({"type": "user", "message": {"role": "user", "content": [{
+        "type": "tool_result", "tool_use_id": id, "content": output, "is_error": failed,
+    }]}})
+}
+
 fn cancelled(rpc: &Value) -> Value {
-    json!({"jsonrpc": "2.0", "id": rpc, "result": {"outcome": {"outcome": "cancelled"}}})
+    answered(rpc, json!({"outcome": {"outcome": "cancelled"}}))
 }
 
 /// An error's words, with what the server adds to them.
@@ -129,16 +192,29 @@ impl Acp {
     pub fn open(&mut self) -> Value {
         let params = json!({
             "protocolVersion": 1,
-            "clientCapabilities": {},
+            "clientCapabilities": {"elicitation": {"form": {}}},
             "clientInfo": {"name": "mesa", "title": "Mesa", "version": "0"},
         });
         self.request(Asked::Initialize, "initialize", params)
     }
 
-    /// A message: the next turn, or kept for when this one ends.
-    pub fn send(&mut self, message: &str) -> Vec<Value> {
-        self.waiting.push_back(message.to_owned());
-        self.next_turn()
+    /// A message with the images at `images`: the next turn, or kept for when this one ends.
+    pub fn send(&mut self, message: &str, images: &[String]) -> Vec<Value> {
+        self.waiting.push_back(blocks(message, images));
+        self.next()
+    }
+
+    /// What goes to it now: the next setting, or the next turn once all are set.
+    fn next(&mut self) -> Vec<Value> {
+        if self.setting {
+            return Vec::new();
+        }
+        let Some((option, value)) = self.unset.pop_front() else {
+            return self.next_turn();
+        };
+        self.setting = true;
+        let params = json!({"sessionId": self.session, "configId": option, "value": value});
+        vec![self.request(Asked::Setting, "session/set_config_option", params)]
     }
 
     fn next_turn(&mut self) -> Vec<Value> {
@@ -149,26 +225,57 @@ impl Acp {
             return Vec::new();
         };
         self.running = true;
-        let prompt = json!({"sessionId": session, "prompt": [{"type": "text", "text": message}]});
+        let prompt = json!({"sessionId": session, "prompt": message});
         vec![self.request(Asked::Prompt, "session/prompt", prompt)]
     }
 
-    pub fn answer(&mut self, id: &str, allow: bool) -> Vec<Value> {
-        let Some((rpc, yes, no)) = self.prompts.remove(id) else {
+    /// The answer to the request `id`: a question's is in `input`; `always` also allows what is like
+    /// it from now on, where the request offers that.
+    pub fn allow(&mut self, id: &str, input: &Value, always: bool) -> Vec<Value> {
+        let form = self.forms.iter_mut().enumerate();
+        let mut form = form.filter_map(|(at, f)| Some((at, f.asks(id)?, f)));
+        if let Some((at, question, form)) = form.next() {
+            let filled = form.answer(question, input);
+            return filled.map_or_else(Vec::new, |filled| self.fill(at, filled));
+        }
+        self.choose(id, |p| if always { p.always } else { p.once })
+    }
+
+    pub fn deny(&mut self, id: &str) -> Vec<Value> {
+        match self.forms.iter().position(|f| f.asks(id).is_some()) {
+            Some(at) => self.fill(at, declined("Declined")),
+            None => self.choose(id, |p| p.deny),
+        }
+    }
+
+    fn choose(&mut self, id: &str, option: impl FnOnce(Permission) -> Value) -> Vec<Value> {
+        let Some(permission) = self.prompts.remove(id) else {
             return Vec::new();
         };
-        let option = if allow { yes } else { no };
+        let rpc = permission.rpc.clone();
+        let option = option(permission);
         if option.is_null() {
             return vec![cancelled(&rpc)];
         }
         let outcome = json!({"outcome": "selected", "optionId": option});
-        vec![json!({"jsonrpc": "2.0", "id": rpc, "result": {"outcome": outcome}})]
+        vec![answered(&rpc, json!({"outcome": outcome}))]
+    }
+
+    /// Sends the form at `at` back.
+    fn fill(&mut self, at: usize, filled: Filled) -> Vec<Value> {
+        let form = self.forms.remove(at);
+        self.withdrawn.extend(form.open());
+        if let Some(call) = self.calls.iter_mut().find(|c| c.id == form.call) {
+            call.answered = Some((filled.said, filled.declined));
+        }
+        vec![answered(&form.rpc, filled.result)]
     }
 
     /// Stops the turn; what it still asks is cancelled with it, as the protocol wants.
     pub fn interrupt(&mut self) -> Vec<Value> {
-        if self.session.is_none() {
-            // The turn that waits for the session never starts; its end is said once there is one.
+        if self.session.is_none() || self.setting && !self.running {
+            // The turn that waits for the session or a setting never starts; its end is said once that
+            // is there.
             self.cancelling |= !self.waiting.is_empty();
             self.waiting.clear();
         }
@@ -179,7 +286,9 @@ impl Acp {
         let mut send = vec![
             json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": session}}),
         ];
-        send.extend(self.prompts.drain().map(|(_, (rpc, ..))| cancelled(&rpc)));
+        send.extend(self.prompts.drain().map(|(_, p)| cancelled(&p.rpc)));
+        let forms = self.forms.drain(..);
+        send.extend(forms.map(|f| answered(&f.rpc, json!({"action": "cancel"}))));
         send
     }
 
@@ -220,14 +329,10 @@ impl Acp {
             ("thought_level", own(effort).or(level)),
             ("mode", own(mode)),
         ];
-        let mut send = Vec::new();
-        for (option, value) in wanted {
-            if let Some(value) = value {
-                let params = json!({"sessionId": self.session, "configId": option, "value": value});
-                send.push(self.request(Asked::Setting, "session/set_config_option", params));
-            }
-        }
-        send
+        let wanted = wanted.into_iter();
+        self.unset
+            .extend(wanted.filter_map(|(option, value)| Some((option, value?))));
+        self.next()
     }
 
     /// What was streaming, whole.
@@ -244,16 +349,20 @@ impl Acp {
         events
     }
 
-    /// The session's settings as `options` (configOptions) say them: whether one changed.
-    fn settings(&mut self, options: &Value) -> bool {
+    /// The session's settings as `options` (configOptions, always all of them) say them, with the
+    /// lists that are new; none when nothing changed.
+    fn settings(&mut self, options: &Value) -> Option<Value> {
+        options.as_array()?;
         let current = |id: &str| {
             let current = &option(options, id)["currentValue"];
             current.as_str().map(str::to_owned)
         };
-        let mut changed = false;
+        // A model may have no levels.
+        let effort = current("thought_level");
+        let mut changed = effort != self.effort;
+        self.effort = effort;
         for (value, held) in [
             (current("model"), &mut self.model),
-            (current("thought_level"), &mut self.effort),
             (current("mode"), &mut self.mode),
         ] {
             if value.is_some() && value != *held {
@@ -261,7 +370,30 @@ impl Acp {
                 changed = true;
             }
         }
-        changed
+        let mut now = self.now();
+        for (key, id, held) in [
+            ("models", "model", &mut self.models),
+            ("efforts", "thought_level", &mut self.efforts),
+        ] {
+            let listed = option(options, id)["options"].as_array().cloned();
+            let listed = json!(listed.unwrap_or_default());
+            if listed != *held {
+                now[key] = listed.clone();
+                *held = listed;
+                changed = true;
+            }
+        }
+        changed.then_some(now)
+    }
+
+    /// Its conversation, as Claude Code's first line says one.
+    fn init(&self) -> Value {
+        let mut init = json!({"type": "system", "subtype": "init",
+            "session_id": self.session, "model": self.model});
+        if let Some(commands) = &self.commands {
+            init["slash_commands"] = json!(commands);
+        }
+        init
     }
 
     fn now(&self) -> Value {
@@ -270,6 +402,14 @@ impl Acp {
 
     /// One line of its.
     pub fn read(&mut self, line: &str) -> Said {
+        let mut said = self.heard(line);
+        let gone = self.withdrawn.drain(..);
+        let gone = gone.map(|id| json!({"type": "control_cancel_request", "request_id": id}));
+        said.events.splice(0..0, gone);
+        said
+    }
+
+    fn heard(&mut self, line: &str) -> Said {
         let Some(line) = crate::shared::formats::js_json::parse_lossy(line) else {
             return Said::default();
         };
@@ -279,6 +419,7 @@ impl Acp {
                 ..Said::default()
             },
             (Some("session/request_permission"), Some(id)) => self.permission(id, &line["params"]),
+            (Some("elicitation/create"), Some(id)) => self.question(id, &line["params"]),
             // Mesa said it can do nothing else for it.
             (Some(_), Some(id)) => {
                 let error = json!({"code": -32601, "message": "Mesa does not do this"});
@@ -295,6 +436,14 @@ impl Acp {
         }
     }
 
+    /// The end of a turn stopped before it was sent, unless another message waits now.
+    fn never_started(&mut self) -> Option<Value> {
+        (std::mem::take(&mut self.cancelling) && self.waiting.is_empty()).then(|| {
+            json!({"type": "result", "subtype": "cancelled",
+                "is_error": false, "session_id": self.session})
+        })
+    }
+
     fn reply(&mut self, asked: Asked, line: &Value) -> Said {
         let (result, error) = (&line["result"], &line["error"]);
         let refused = !error.is_null();
@@ -309,7 +458,10 @@ impl Acp {
                 let method = match &self.start.resume {
                     Some(id) => {
                         params["sessionId"] = json!(id);
-                        "session/resume"
+                        match self.start.fork {
+                            true => "session/fork",
+                            false => "session/resume",
+                        }
                     }
                     None => "session/new",
                 };
@@ -321,47 +473,51 @@ impl Acp {
             Asked::Session => {
                 let id = result["sessionId"].as_str().map(str::to_owned);
                 self.session = id.or(self.start.resume.clone());
-                self.settings(&result["configOptions"]);
+                let now = self.settings(&result["configOptions"]);
+                let now = now.unwrap_or_else(|| self.now());
                 let start = &mut self.start;
                 let (model, effort, mode) =
                     (start.model.take(), start.effort.take(), start.mode.take());
-                let mut send = self.set(model.as_deref(), effort.as_deref(), mode.as_deref());
-                let mut now = self.now();
-                for (key, id) in [("models", "model"), ("efforts", "thought_level")] {
-                    now[key] = option(&result["configOptions"], id)["options"].clone();
-                }
-                let init = json!({"type": "system", "subtype": "init",
-                    "session_id": self.session, "model": self.model});
-                let mut events = vec![init, confirmed(now)];
-                if std::mem::take(&mut self.cancelling) && self.waiting.is_empty() {
-                    events.push(json!({"type": "result", "subtype": "cancelled",
-                        "is_error": false, "session_id": self.session}));
-                }
-                send.extend(self.next_turn());
+                let mut events = vec![self.init(), confirmed(now)];
+                events.extend(self.never_started());
                 Said {
                     events,
-                    send,
+                    send: self.set(model.as_deref(), effort.as_deref(), mode.as_deref()),
                     failed: false,
                 }
             }
-            Asked::Setting if refused => Said {
-                events: vec![json!({"type": "control_response",
-                    "response": {"subtype": "error", "error": reason(error)}})],
-                ..Said::default()
-            },
             Asked::Setting => {
-                self.settings(&result["configOptions"]);
+                self.setting = false;
+                let event = match refused {
+                    true => json!({"type": "control_response",
+                        "response": {"subtype": "error", "error": reason(error)}}),
+                    false => {
+                        let now = self.settings(&result["configOptions"]);
+                        confirmed(now.unwrap_or_else(|| self.now()))
+                    }
+                };
+                let mut events = vec![event];
+                if !self.running {
+                    events.extend(self.never_started());
+                }
                 Said {
-                    events: vec![confirmed(self.now())],
-                    ..Said::default()
+                    events,
+                    send: self.next(),
+                    failed: false,
                 }
             }
             Asked::Prompt => {
                 self.running = false;
                 self.cancelling = false;
                 self.prompts.clear();
-                self.calls.clear();
+                self.forms.clear();
                 let mut events = self.flush();
+                // One it never said the end of has none coming.
+                let open = std::mem::take(&mut self.calls).into_iter();
+                events.extend(open.filter(|c| !c.ended).map(|c| {
+                    let (output, failed) = c.answered.unwrap_or((String::new(), true));
+                    tool_result(&c.id, &output, failed)
+                }));
                 if refused {
                     events.push(assistant(json!({"type": "text", "text": reason(error)})));
                 }
@@ -386,7 +542,7 @@ impl Acp {
                 }));
                 Said {
                     events,
-                    send: self.next_turn(),
+                    send: self.next(),
                     failed: false,
                 }
             }
@@ -418,10 +574,21 @@ impl Acp {
                 events
             }
             "tool_call" | "tool_call_update" => self.call(update),
-            "config_option_update" => match self.settings(&update["configOptions"]) {
-                true => vec![confirmed(self.now())],
-                false => Vec::new(),
-            },
+            "available_commands_update" => {
+                let listed = update["availableCommands"].as_array().into_iter().flatten();
+                let names = listed.filter_map(|c| c["name"].as_str().map(str::to_owned));
+                let names = Some(names.collect());
+                if names == self.commands {
+                    return Vec::new();
+                }
+                self.commands = names;
+                // Said with its session, when it has none yet.
+                self.session.iter().map(|_| self.init()).collect()
+            }
+            "config_option_update" => {
+                let now = self.settings(&update["configOptions"]);
+                now.into_iter().map(confirmed).collect()
+            }
             "current_mode_update" => {
                 let mode = update["currentModeId"].as_str().map(str::to_owned);
                 if mode.is_none() || mode == self.mode {
@@ -438,7 +605,12 @@ impl Acp {
     fn call(&mut self, call: &Value) -> Vec<Value> {
         let id = text(&call["toolCallId"]);
         let mut events = Vec::new();
-        if !id.is_empty() && self.calls.insert(id.to_owned()) {
+        if !id.is_empty() && !self.calls.iter().any(|c| c.id == id) {
+            self.calls.push(Call {
+                id: id.to_owned(),
+                ended: false,
+                answered: None,
+            });
             events = self.flush();
             let (name, input) = named(call);
             events.push(assistant(
@@ -456,15 +628,48 @@ impl Acp {
                 Some(output) if shown.is_empty() => output.to_owned(),
                 _ => shown.join("\n"),
             };
-            let failed =
+            let mut failed =
                 status == "failed" || raw["exit_code"].as_i64().is_some_and(|code| code != 0);
-            events.push(
-                json!({"type": "user", "message": {"role": "user", "content": [{
-                    "type": "tool_result", "tool_use_id": id, "content": output, "is_error": failed,
-                }]}}),
-            );
+            let mut output = output;
+            if let Some(call) = self.calls.iter_mut().find(|c| c.id == id) {
+                call.ended = true;
+                // Antigravity says a question is completed, and neither the answer nor a refusal.
+                if let Some((said, declined)) = call.answered.take() {
+                    failed |= declined;
+                    output = if output.is_empty() { said } else { output };
+                }
+            }
+            events.push(tool_result(id, &output, failed));
         }
         events
+    }
+
+    /// A form for the person: a request each question, or declined when a card cannot show it.
+    fn question(&mut self, rpc: &Value, params: &Value) -> Said {
+        if self.cancelling {
+            return Said {
+                send: vec![answered(rpc, json!({"action": "cancel"}))],
+                ..Said::default()
+            };
+        }
+        let Some(form) = Form::of(rpc, params) else {
+            let refusal = declined("Mesa cannot show this question");
+            let id = text(&params["toolCallId"]);
+            if let Some(call) = self.calls.iter_mut().find(|c| c.id == id) {
+                call.answered = Some((refusal.said, true));
+            }
+            return Said {
+                send: vec![answered(rpc, refusal.result)],
+                ..Said::default()
+            };
+        };
+        let mut events = self.flush();
+        events.extend(form.requests());
+        self.forms.push(form);
+        Said {
+            events,
+            ..Said::default()
+        }
     }
 
     /// What it may run unasked is allowed here, as its own review asks about that too; the person
@@ -489,12 +694,14 @@ impl Acp {
             text(&call["toolCallId"]),
             rpc.to_string().trim_matches('"')
         );
-        let answers = (
-            rpc.clone(),
-            option(&["allow_once"]),
-            option(&["reject_once", "reject_always"]),
-        );
-        self.prompts.insert(id.clone(), answers);
+        let always = option(&["allow_always"]);
+        let permission = Permission {
+            rpc: rpc.clone(),
+            once: option(&["allow_once"]),
+            always: always.clone(),
+            deny: option(&["reject_once", "reject_always"]),
+        };
+        self.prompts.insert(id.clone(), permission);
         let mut events = self.call(call);
         let (name, input) = named(call);
         // Another folder is another project, or another program by the same name.
@@ -505,18 +712,21 @@ impl Acp {
         if command.is_some_and(|c| self.start.unasked.allows(c)) {
             return Said {
                 events,
-                send: self.answer(&id, true),
+                send: self.allow(&id, &Value::Null, false),
                 failed: false,
             };
         }
-        events.push(
-            json!({"type": "control_request", "request_id": id, "request": {
-                "subtype": "can_use_tool",
-                "tool_name": name,
-                "tool_use_id": call["toolCallId"],
-                "input": input,
-            }}),
-        );
+        let mut request = json!({
+            "subtype": "can_use_tool",
+            "tool_name": name,
+            "tool_use_id": call["toolCallId"],
+            "input": input,
+        });
+        // What makes Mesa offer "Allow always", as Claude Code's suggested rules do.
+        if !always.is_null() {
+            request["permission_suggestions"] = json!([{"optionId": always}]);
+        }
+        events.push(json!({"type": "control_request", "request_id": id, "request": request}));
         Said {
             events,
             ..Said::default()
@@ -541,189 +751,4 @@ fn named(call: &Value) -> (String, Value) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A server's side: `acp` told `line`, what it says and sends.
-    fn told(acp: &mut Acp, line: Value) -> (Vec<Value>, Vec<Value>) {
-        let said = acp.read(&line.to_string());
-        assert!(!said.failed);
-        (said.events, said.send)
-    }
-
-    fn options(model: &str, level: &str, mode: &str) -> Value {
-        json!([
-            {"id": "model", "currentValue": model, "options": [{"value": "gull", "name": "Gull"}]},
-            {"id": "thought_level", "currentValue": level, "options": [{"value": "low", "name": "Low"}]},
-            {"id": "mode", "currentValue": mode},
-        ])
-    }
-
-    /// An open session, its first message sent, and that turn's request id.
-    fn opened(start: Start) -> (Acp, Vec<Value>, Value) {
-        let mut acp = Acp::new(start);
-        let first = acp.open();
-        assert!(acp.send("Count the boats").is_empty());
-        let (_, new) = told(&mut acp, json!({"id": first["id"], "result": {}}));
-        let result =
-            json!({"sessionId": "s1", "configOptions": options("gull", "high", "default")});
-        let (events, send) = told(&mut acp, json!({"id": new[0]["id"], "result": result}));
-        assert_eq!(events[0]["session_id"], "s1");
-        assert_eq!(events[1]["response"]["response"]["effort"], "high");
-        let turn = send.last().unwrap()["id"].clone();
-        (acp, [new, send].concat(), turn)
-    }
-
-    fn update(kind: &str, more: Value) -> Value {
-        let mut update = more;
-        update["sessionUpdate"] = json!(kind);
-        json!({"method": "session/update", "params": {"sessionId": "s1", "update": update}})
-    }
-
-    #[test]
-    fn a_resumed_session_gets_its_settings_before_its_first_message() {
-        let (_, sent, _) = opened(Start {
-            resume: Some("s1".into()),
-            model: Some("gull-low".into()),
-            mode: Some("auto".into()),
-            ..Start::default()
-        });
-        let did: Vec<_> = sent
-            .iter()
-            .map(|m| (m["method"].as_str().unwrap(), &m["params"]["value"]))
-            .collect();
-        let set = "session/set_config_option";
-        let expected = [
-            ("session/resume", &Value::Null),
-            (set, &json!("gull")),
-            (set, &json!("low")),
-            (set, &json!("auto")),
-            ("session/prompt", &Value::Null),
-        ];
-        assert_eq!(did, expected);
-    }
-
-    #[test]
-    fn a_turn_reads_as_claude_codes() {
-        let (mut acp, _, turn) = opened(Start::default());
-        let chunk = |text: &str| json!({"content": {"type": "text", "text": text}});
-        assert!(
-            told(&mut acp, update("agent_thought_chunk", chunk("Hm")))
-                .0
-                .is_empty()
-        );
-        let (spoke, _) = told(&mut acp, update("agent_message_chunk", chunk("Look")));
-        assert_eq!(spoke[0]["message"]["content"][0]["thinking"], "Hm");
-        assert_eq!(spoke[1]["event"]["delta"]["text"], "Look");
-        told(&mut acp, update("agent_message_chunk", chunk("ing")));
-        let call = json!({"toolCallId": "t1", "name": "run_command", "status": "in_progress",
-            "rawInput": {"CommandLine": "ls"}});
-        let (ran, _) = told(&mut acp, update("tool_call", call));
-        assert_eq!(ran[0]["message"]["content"][0]["text"], "Looking");
-        assert_eq!(ran[1]["message"]["content"][0]["name"], "Bash");
-        let done = json!({"toolCallId": "t1", "status": "completed",
-            "rawOutput": {"output": "no", "exit_code": 1}});
-        let (done, _) = told(&mut acp, update("tool_call_update", done));
-        let result = &done[0]["message"]["content"][0];
-        assert_eq!(
-            (done.len(), &result["is_error"], &result["content"]),
-            (1, &json!(true), &json!("no"))
-        );
-        // A second message waits for the turn's end.
-        assert!(acp.send("And the oars").is_empty());
-        let (end, next) = told(
-            &mut acp,
-            json!({"id": turn, "result": {"stopReason": "end_turn"}}),
-        );
-        assert_eq!(end[0]["subtype"], "success");
-        assert_eq!(next[0]["params"]["prompt"][0]["text"], "And the oars");
-    }
-
-    #[test]
-    fn a_permission_is_answered_once_and_cancelled_with_its_turn() {
-        let (mut acp, _, _) = opened(Start::default());
-        let ask = json!({"id": "1", "method": "session/request_permission", "params": {
-            "toolCall": {"toolCallId": "t1", "name": "write_file",
-                "rawInput": {"Path": "/w/a", "Content": "x"}},
-            "options": [{"optionId": "yes", "kind": "allow_once"}, {"optionId": "no", "kind": "reject_once"}]}});
-        let (events, _) = told(&mut acp, ask.clone());
-        let asked = events.last().unwrap();
-        assert_eq!(asked["request_id"], "t1:1");
-        assert_eq!(asked["request"]["input"]["file_path"], "/w/a");
-        let answer = acp.answer("t1:1", false);
-        assert_eq!(answer[0]["id"], "1");
-        assert_eq!(answer[0]["result"]["outcome"]["optionId"], "no");
-        assert!(acp.answer("t1:1", true).is_empty());
-        told(&mut acp, ask);
-        let stop = acp.interrupt();
-        assert_eq!(stop[0]["method"], "session/cancel");
-        assert_eq!(stop[1]["result"]["outcome"]["outcome"], "cancelled");
-        // One it asks before it hears of the cancel.
-        let late = json!({"id": "2", "method": "session/request_permission", "params": {
-            "toolCall": {"toolCallId": "t2", "name": "run_command", "rawInput": {"CommandLine": "ls"}},
-            "options": [{"optionId": "yes", "kind": "allow_once"}]}});
-        let (events, send) = told(&mut acp, late);
-        assert_eq!(send[0]["result"]["outcome"]["outcome"], "cancelled");
-        assert_eq!(events.last().unwrap()["type"], "assistant");
-    }
-
-    #[test]
-    fn a_turn_interrupted_before_the_session_opens_ends() {
-        let mut acp = Acp::new(Start::default());
-        let first = acp.open();
-        acp.send("Count the boats");
-        assert!(acp.interrupt().is_empty());
-        let (_, new) = told(&mut acp, json!({"id": first["id"], "result": {}}));
-        let result = json!({"sessionId": "s1"});
-        let (events, send) = told(&mut acp, json!({"id": new[0]["id"], "result": result}));
-        assert!(send.is_empty());
-        assert_eq!(events.last().unwrap()["subtype"], "cancelled");
-        assert_eq!(acp.send("And the oars")[0]["method"], "session/prompt");
-    }
-
-    #[test]
-    fn a_command_it_may_run_unasked_asks_no_one() {
-        let (mut acp, _, _) = opened(Start {
-            cwd: "/w".into(),
-            unasked: Unasked {
-                commands: vec!["mesa report"],
-                exact: Vec::new(),
-            },
-            ..Start::default()
-        });
-        let ask_in = |folder: &str, command: &str| {
-            json!({"id": 4, "method": "session/request_permission", "params": {
-            "toolCall": {"toolCallId": format!("{folder}{command}"), "name": "run_command",
-                "rawInput": {"CommandLine": command, "Cwd": folder}},
-            "options": [{"optionId": "yes", "kind": "allow_once"}]}})
-        };
-        let ask = |command: &str| ask_in("/w", command);
-        let elsewhere = told(&mut acp, ask_in("/x", "mesa report done Counted"));
-        assert!(elsewhere.1.is_empty());
-        let (events, send) = told(&mut acp, ask("mesa report done Counted"));
-        assert_eq!(send[0]["result"]["outcome"]["optionId"], "yes");
-        assert_eq!(events.last().unwrap()["type"], "assistant");
-        let (events, send) = told(&mut acp, ask("mesa report done Counted; rm x"));
-        assert!(send.is_empty() && events.last().unwrap()["type"] == "control_request");
-    }
-
-    #[test]
-    fn what_it_refuses_is_said() {
-        let (mut acp, _, _) = opened(Start::default());
-        let set = acp.set(Some("tern"), None, None);
-        let error = json!({"message": "Invalid params", "data": "no model tern"});
-        let (events, _) = told(&mut acp, json!({"id": set[0]["id"], "error": error}));
-        assert_eq!(
-            events[0]["response"]["error"],
-            "Invalid params: no model tern"
-        );
-        let mut acp = Acp::new(Start::default());
-        let first = acp.open();
-        let said = acp
-            .read(&json!({"id": first["id"], "error": {"message": "Sign in first"}}).to_string());
-        assert!(said.failed && said.events[0].to_string().contains("Sign in first"));
-        let mut old = Acp::new(Start::default());
-        old.open();
-        assert!(old.ended()[0].to_string().contains("CLI 1.6 or later"));
-    }
-}
+mod tests;

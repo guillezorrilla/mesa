@@ -260,7 +260,8 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
         format!("claude --resume {id}{flags} {allow}")
     } else {
         format!(
-            "codex --no-daemon{flags} resume {} -C {}",
+            "codex --no-daemon{}{flags} resume {} -C {}",
+            crate::agents::codex::terminal_identity(),
             crate::shared::process::shell_word(id),
             crate::shared::process::shell_word(&cwd)
         )

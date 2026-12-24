@@ -26,6 +26,8 @@ struct Status {
     /// The turn's Codex `rateLimits` snapshots: one that ends on a limit of the plan or of its
     /// model marks the session `limited`.
     limits: crate::usage::limits::codex_turn::CodexTurn,
+    /// What the host logs as its agent's hooks do not say it.
+    unhooked: Option<super::unhooked::Log>,
 }
 
 /// Where the host writes: the session's journal and record, and the profile's Plan limits.
@@ -95,13 +97,24 @@ fn show(s: &Status) {
 }
 
 /// host.ts's `send`: journalled, then written; whether it waits for the turn running.
-fn send(s: &mut Status, session: &Session, runner: &Runner, text: &str) -> bool {
+fn send(s: &mut Status, session: &Session, runner: &Runner, text: &str, images: &[String]) -> bool {
     let queued = s.busy;
     s.busy = true;
-    session.journal("sent", json!({"type": "user", "text": text}));
-    runner.send(text);
+    let mut sent = json!({"type": "user", "text": text});
+    if !images.is_empty() {
+        sent["images"] = json!(images);
+    }
+    session.journal("sent", sent);
+    runner.send(text, images);
     s.doing = "working".into();
     queued
+}
+
+/// The images a `send` request comes with.
+fn images_of(request: &Value) -> Vec<String> {
+    let images = request["images"].as_array().into_iter().flatten();
+    let paths = images.filter_map(Value::as_str);
+    paths.map(str::to_owned).collect()
 }
 
 /// setup-session.ts `notedGoal`: the goal with the note naming its Setup session.
@@ -172,6 +185,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         _ => None,
     };
     let resume = transcript.is_some() || (!claude && session_id.is_some());
+    // A fork's own conversation is there once it has started.
+    let fork = text("forkOf").filter(|_| !resume);
     let dirs = crate::sessions::start::additional::dirs(&record);
     let deny = crate::bots::advisor::link::deny_again(call, &agent, &record);
     let reads = crate::bots::home::reads::of(&record);
@@ -184,6 +199,10 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let mode = text("mode").filter(|m| !m.is_empty());
     let acp = crate::agents::command::acp_start(&launch, mode);
     let mut args = crate::agents::command::host_args(&agent, &launch, mode, &dirs, &deny);
+    if agent == "codex" {
+        let profile = crate::profile::context::current(call);
+        args.extend(crate::agents::codex::shell_identity(id, &profile));
+    }
     let hooks = crate::shared::self_path::me()
         .and_then(|me| crate::bots::advisor::plan::hooks(&record, &me));
     let mut settings = serde_json::Map::new();
@@ -205,7 +224,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         sessions,
         limits: crate::usage::limits::plan_limits::file(call),
     });
-    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume);
+    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume && fork.is_none());
     // The socket first: a second host is refused before it starts an agent on the conversation.
     let listener = match crate::sessions::host::client::serve(&socket) {
         Ok(listener) => listener,
@@ -218,26 +237,33 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         busy: false,
         recorded: session_id.map(str::to_owned),
         limits: Default::default(),
+        unhooked: (agent != "claude").then(|| super::unhooked::Log::new(call, id, &agent, &config)),
     }));
     let launched = crate::agents::runner::Launch {
         session_id,
         resume,
+        fork,
         args,
         acp,
     };
     let runner = crate::agents::runner::start(&agent, &launched);
+    if agent == "codex" {
+        let (modes, carried) = super::codex_modes::Modes::of(call, &record);
+        for mode in modes.given().into_iter().filter(|_| carried) {
+            session.journal("sent", json!({"type": "mode", "mode": mode}));
+        }
+        modes.give(&runner);
+    }
     {
         let mut s = lock(&status);
         match goal {
             Some(goal) => {
-                send(&mut s, &session, &runner, &goal);
+                send(&mut s, &session, &runner, &goal, &[]);
             }
             None => s.doing = "idle".into(),
         }
         show(&s);
     }
-    let unhooked = (agent == "antigravity")
-        .then(|| crate::sessions::host::antigravity_events::Log::new(call, id, &config));
     let (on_status, on_session, watched) = (status.clone(), session.clone(), agent.clone());
     let exited = runner.watch(move |line, signal| {
         let mut s = lock(&on_status);
@@ -247,7 +273,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             _ => json!(line),
         };
         on_session.journal("event", raw.clone());
-        if let Some(log) = &unhooked {
+        if let Some(log) = &mut s.unhooked {
             log.saw(&raw);
         }
         crate::usage::limits::plan_limits::observe(
@@ -285,6 +311,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                 &on_session,
                 &on_runner,
                 text("text").unwrap_or_default(),
+                &images_of(request),
             );
             json!({"ok": true, "queued": queued})
         } else {
@@ -296,15 +323,20 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                 }
                 "deny" => {
                     let why = text("message").unwrap_or_default();
-                    on_runner.deny(request_id, why);
-                    // Antigravity ends its turn on a denial and hears no reason: a typed one is
-                    // its next message.
+                    let heard = on_runner.deny(request_id, why);
+                    // Antigravity ends its turn on a denial and Codex goes on with it, and neither
+                    // hears a reason: a typed one is its next message.
                     let typed = !why.is_empty() && why != super::structured::DENIED;
-                    if asked_of == "antigravity" && typed {
-                        send(&mut s, &on_session, &on_runner, why);
+                    if !heard && typed {
+                        send(&mut s, &on_session, &on_runner, why, &[]);
                     }
                 }
-                "interrupt" => on_runner.interrupt(),
+                "interrupt" => {
+                    if let Some(log) = &mut s.unhooked {
+                        log.interrupted();
+                    }
+                    on_runner.interrupt()
+                }
                 "model" => {
                     if let Some(model) = text("model") {
                         s.model = model.to_owned();
