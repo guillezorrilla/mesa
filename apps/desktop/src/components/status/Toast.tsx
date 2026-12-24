@@ -2,8 +2,8 @@ import { ArrowRight, CircleCheck, type LucideIcon, TriangleAlert, X } from 'luci
 import {
   createContext,
   type ReactNode,
+  use,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -141,4 +141,4 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export const useToast = () => useContext(ToastContext);
+export const useToast = () => use(ToastContext);

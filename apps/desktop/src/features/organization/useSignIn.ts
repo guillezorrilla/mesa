@@ -1,5 +1,5 @@
 import type { SignInStatus, TreeRow } from '@mesa/core';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, use, useCallback, useEffect, useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
@@ -27,7 +27,7 @@ export type SignIn = {
 
 /** The app's one look at the company sign-in; none outside the app. */
 export const SignInContext = createContext<SignIn | undefined>(undefined);
-export const useSignInContext = () => useContext(SignInContext);
+export const useSignInContext = () => use(SignInContext);
 
 /** The company sign-in (CONTEXT.md), looked at only while the company names a provider. */
 export function useSignIn(asked: boolean, sessions: readonly TreeRow[]): SignIn {

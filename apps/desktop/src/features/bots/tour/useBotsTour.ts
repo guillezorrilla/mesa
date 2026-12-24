@@ -1,5 +1,5 @@
 import type { Config } from '@mesa/core';
-import { createContext, useContext, useState } from 'react';
+import { createContext, use, useState } from 'react';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 import type { Bots } from '../useBots';
 
@@ -91,4 +91,4 @@ export type BotsTour = ReturnType<typeof useBotsTour>;
 
 /** The app's one tour; none outside the app. */
 export const BotsTourContext = createContext<BotsTour | undefined>(undefined);
-export const useBotsTourContext = () => useContext(BotsTourContext);
+export const useBotsTourContext = () => use(BotsTourContext);
