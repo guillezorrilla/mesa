@@ -2557,7 +2557,7 @@
     },
     {
       "name": "files show",
-      "summary": "Say what a file is (text, image or binary), its type and size, with an image's bytes in base64",
+      "summary": "Say what a file is (text, image, pdf, audio, video or binary), its type and size, with the bytes of one that is drawn in base64",
       "args": [
         "project",
         "path"
@@ -2569,10 +2569,49 @@
         },
         "any-size": {
           "type": "boolean",
-          "description": "Give the bytes of an image over 50 MB too"
+          "description": "Give the bytes of a file over 50 MB too"
         }
       },
       "example": "mesa files show lantern-cove docs/chart.png --json"
+    },
+    {
+      "name": "files table",
+      "summary": "Show a CSV or TSV file's rows a page at a time, its delimiter found by itself, sorted and filtered; the file is never changed",
+      "args": [
+        "project",
+        "path"
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        },
+        "delimiter": {
+          "type": "string",
+          "description": "comma, semicolon or tab, instead of the one found"
+        },
+        "sort": {
+          "type": "string",
+          "description": "Order by this column, from 1: numbers by size, empty cells last"
+        },
+        "descending": {
+          "type": "boolean",
+          "description": "With --sort: the largest first"
+        },
+        "filter": {
+          "type": "string",
+          "description": "Only the rows with this text in a cell, in upper or lower case"
+        },
+        "from": {
+          "type": "string",
+          "description": "The first row to show, from 1 (default 1)"
+        },
+        "rows": {
+          "type": "string",
+          "description": "How many rows to show (default 200, at most 1000)"
+        }
+      },
+      "example": "mesa files table lantern-cove data/moorings.csv --sort 2 --json"
     },
     {
       "name": "files tree",

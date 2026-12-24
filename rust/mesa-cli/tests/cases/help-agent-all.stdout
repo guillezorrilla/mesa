@@ -1461,12 +1461,26 @@ Example: `mesa files search lantern-cove 'lamp\(' --regex --in src`
 
 ### `mesa files show <project> <path> [--checkout <string>] [--any-size]`
 
-Say what a file is (text, image or binary), its type and size, with an image's bytes in base64
+Say what a file is (text, image, pdf, audio, video or binary), its type and size, with the bytes of one that is drawn in base64
 
 - `--checkout <string>`: Select a linked worktree path
-- `--any-size`: Give the bytes of an image over 50 MB too
+- `--any-size`: Give the bytes of a file over 50 MB too
 
 Example: `mesa files show lantern-cove docs/chart.png --json`
+
+### `mesa files table <project> <path> [--checkout <string>] [--delimiter <string>] [--sort <string>] [--descending] [--filter <string>] [--from <string>] [--rows <string>]`
+
+Show a CSV or TSV file's rows a page at a time, its delimiter found by itself, sorted and filtered; the file is never changed
+
+- `--checkout <string>`: Select a linked worktree path
+- `--delimiter <string>`: comma, semicolon or tab, instead of the one found
+- `--sort <string>`: Order by this column, from 1: numbers by size, empty cells last
+- `--descending`: With --sort: the largest first
+- `--filter <string>`: Only the rows with this text in a cell, in upper or lower case
+- `--from <string>`: The first row to show, from 1 (default 1)
+- `--rows <string>`: How many rows to show (default 200, at most 1000)
+
+Example: `mesa files table lantern-cove data/moorings.csv --sort 2 --json`
 
 ### `mesa files tree <project> [--checkout <string>]`
 

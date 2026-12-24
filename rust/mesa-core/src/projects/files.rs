@@ -328,7 +328,7 @@ pub(crate) fn change(
         if !hex {
             return Err(usage("expected revision must be a SHA-256 hex digest"));
         }
-        let current = read_at_most(checkout.clone(), of, None, MAX_READ)
+        let current = read_whole(checkout.clone(), of)
             .unwrap_or_else(|| Err(("not_found", format!("file {of} is unavailable"))))?;
         let now = current["revision"].as_str().unwrap_or_default();
         if now != revision {
@@ -342,7 +342,7 @@ pub(crate) fn change(
             .unwrap_or_else(|| Err(("not_found", format!("file {of} is unavailable"))))?)
     };
     let revision_of = |of: &str| -> Result<Value, Changed> {
-        let file = read_at_most(checkout.clone(), of, None, MAX_READ)
+        let file = read_whole(checkout.clone(), of)
             .unwrap_or_else(|| Err(("not_found", format!("file {of} is unavailable"))))?;
         Ok(file["revision"].clone())
     };
@@ -536,6 +536,11 @@ fn head(checkout: Value, path: &str) -> Result<Value, Refusal> {
 /// refused past 64 KiB: a file shown inside something else. The editor reads up to MAX_READ.
 pub fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, Refusal>> {
     read_at_most(checkout, path, line, MAX_TEXT)
+}
+
+/// `read` for a file the editor opens: up to MAX_READ.
+pub(crate) fn read_whole(checkout: Value, path: &str) -> Option<Result<Value, Refusal>> {
+    read_at_most(checkout, path, None, MAX_READ)
 }
 
 fn read_at_most(

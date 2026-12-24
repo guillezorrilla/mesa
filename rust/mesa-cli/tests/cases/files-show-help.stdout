@@ -1,10 +1,10 @@
 Usage: mesa files show <project> <path> [flags]
 
-Say what a file is (text, image or binary), its type and size, with an image's bytes in base64
+Say what a file is (text, image, pdf, audio, video or binary), its type and size, with the bytes of one that is drawn in base64
 
 Flags:
   --checkout <string>  Select a linked worktree path
-  --any-size           Give the bytes of an image over 50 MB too
+  --any-size           Give the bytes of a file over 50 MB too
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

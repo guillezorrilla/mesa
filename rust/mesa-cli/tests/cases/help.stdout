@@ -176,7 +176,8 @@ Commands:
   files rename <project> <from> <path>       Rename a file or folder without replacing another
   files reveal <project> <path>              Show a file or folder in Finder
   files search <project> <query>             Search the text of the files git knows or would add, whatever their size: each hit's file, line, column and text, 2,000 lines at most
-  files show <project> <path>                Say what a file is (text, image or binary), its type and size, with an image's bytes in base64
+  files show <project> <path>                Say what a file is (text, image, pdf, audio, video or binary), its type and size, with the bytes of one that is drawn in base64
+  files table <project> <path>               Show a CSV or TSV file's rows a page at a time, its delimiter found by itself, sorted and filtered; the file is never changed
   files tree <project>                       List a bounded repository file tree
   files write <project> <path>               Save text only when its read revision is current
   fork <session>                             Fork a native conversation into a new session, optionally in a worktree

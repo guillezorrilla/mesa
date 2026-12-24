@@ -714,8 +714,9 @@ fn a_file_says_its_kind_and_an_image_gives_its_bytes() {
     let pdf = show("rules.pdf");
     assert_eq!(
         (&pdf["kind"], &pdf["type"]),
-        (&json!("binary"), &json!("application/pdf"))
+        (&json!("pdf"), &json!("application/pdf"))
     );
+    assert_eq!(pdf["bytes"], "JVBERgA=");
     assert_eq!(show("notes.txt")["kind"], "text");
     let huge = show("huge.gif");
     assert_eq!(
