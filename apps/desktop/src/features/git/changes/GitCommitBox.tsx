@@ -70,6 +70,7 @@ export function GitCommitBox(props: {
       {/* Outside the form: a submit inside the dialog must never reach Commit. */}
       {replacing !== undefined && (
         <ReplaceMessageDialog
+          words="commit message"
           onReplace={() => {
             setMessage(replacing);
             setReplacing(undefined);

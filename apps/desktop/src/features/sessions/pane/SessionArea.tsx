@@ -6,7 +6,8 @@ import { FileArea } from '@/features/files/area/FileArea';
 import type { FileTabs } from '@/features/files/tabs/fileTabs';
 import { useTabsState } from '@/features/files/tabs/useFileTabs';
 import { SessionFilesContext } from './files/sessionFiles';
-import { branchOf, type PanelContext, projectOf, SIDE_PANELS } from './sidePanels';
+import type { PanelContext } from './panelTypes';
+import { branchOf, projectOf, SIDE_PANELS } from './sidePanels';
 import { useClosedPanels } from './useClosedPanels';
 import type { SidePaneView } from './useSidePane';
 

@@ -1,6 +1,6 @@
 import type { PrChecks } from '@mesa/core';
 import { useEffect, useState } from 'react';
-import { useLook } from '@/lib/calls/useCommand';
+import { PASSING, useLook } from '@/lib/calls/useCommand';
 
 const EVERY_MS = 60_000;
 
@@ -26,8 +26,8 @@ export function useBranchPr(project?: string, branch?: string, shown?: boolean) 
     const read = async () => {
       const result = await look('prs.checks', { project, branch });
       if (over) return;
-      if (!result.ok) window.clearInterval(timer);
-      setFound({ key: `${project} ${branch}`, pr: result.ok ? glance(result.data) : undefined });
+      if (result.ok) setFound({ key: `${project} ${branch}`, pr: glance(result.data) });
+      else if (!PASSING.includes(result.error.code)) window.clearInterval(timer);
     };
     const timer = window.setInterval(() => void read(), EVERY_MS);
     void read();

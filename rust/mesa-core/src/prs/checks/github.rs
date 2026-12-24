@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Found, Which, seconds};
 use crate::bots::asks::mark::is_marked;
+use crate::git::pull_requests::is_from;
 use crate::prs::list::{Failure, https_url};
 use crate::prs::reach::{gh_graphql, repo_vars};
 use crate::prs::show::{github_check, line_of, login, nodes, text_of};
@@ -59,12 +60,12 @@ pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, Failure> 
     let repository = &raw["data"]["repository"];
     let pr = match which {
         Which::Number(_) => &repository["pullRequest"],
-        Which::Branch(_) => {
+        Which::Branch(branch) => {
             // A fork's branch of the same name is not this one.
             let own: Vec<&Value> = nodes(&repository["pullRequests"])
                 .ok_or_else(invalid)?
                 .iter()
-                .filter(|pr| pr["isCrossRepository"] != true)
+                .filter(|pr| is_from(pr, branch))
                 .collect();
             let open = own.iter().find(|pr| pr["state"] == "OPEN");
             match open.or(own.first()).copied() {

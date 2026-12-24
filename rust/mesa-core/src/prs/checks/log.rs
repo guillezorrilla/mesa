@@ -61,7 +61,7 @@ fn unknown(log: &str) -> Failure {
 /// A uuid as Bitbucket writes one, in braces or not.
 pub(super) fn is_uuid(text: &str) -> bool {
     let bare = text.trim_matches(['{', '}']);
-    bare.len() == 36 && bare.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+    crate::shared::state::is_uuid(bare)
 }
 
 /// A job's log: the steps that failed, or all of it when none did.

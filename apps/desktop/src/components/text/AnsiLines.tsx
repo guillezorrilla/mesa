@@ -28,8 +28,8 @@ export function AnsiLines(props: {
       style={{ background: palette.background, color: palette.foreground }}
     >
       {props.lines.map((line, row) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a frame's lines have no identity but their place.
         <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: a frame's lines have no identity but their place.
           key={row}
           className={cn(
             'min-h-[1lh]',

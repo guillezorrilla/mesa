@@ -13,10 +13,10 @@ export function CheckList(props: {
   const of = (...states: string[]) => checks.filter(({ state }) => states.includes(state));
   const rows = (list: typeof checks) => (
     <ul>
-      {list.map((check, index) => (
+      {list.map((check) => (
         <CheckRow
-          // biome-ignore lint/suspicious/noArrayIndexKey: two checks may share a name and a link.
-          key={`${check.name} ${index}`}
+          // By what it is, not its place: one that ends moves the rest, and an open log stays open.
+          key={`${check.name} ${check.log} ${check.url}`}
           check={check}
           project={project}
           provider={provider}

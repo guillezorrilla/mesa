@@ -45,8 +45,10 @@ export function useBranches(target: { project: string; checkout?: string }, onCh
     act(async () => {
       const made = await run('git.branchCreate', { ...target, name: branch });
       const moved = made && (await run('git.branchCheckout', { ...target, name: branch }));
+      // Refused, as while a session works there: no branch is left behind.
+      if (made && !moved) await run('git.branchDelete', { ...target, name: branch });
       await changed();
-      return warningOf(moved || made || undefined);
+      return warningOf(moved || undefined);
     });
   return {
     branches,

@@ -155,7 +155,13 @@ test('Create PR opens its form in place; Write both fills it, and its checks sho
   expect(text()).toContain('2 changed files not committed: they stay out.');
   expect(ran('git', 'pr-text')).toHaveLength(0);
   await click(named('Write both for me'));
+  expect(ran('git', 'pr-text')[0]).toContain('origin/main');
   expect(inForm('Title')?.value).toBe('Tide alarms');
+  // Words are there now, so writing again asks first.
+  await click(named('Write both for me'));
+  expect(text()).toContain('Replace your title and description?');
+  await click(named('Cancel'));
+  expect(ran('git', 'pr-text')).toHaveLength(1);
   await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
   await click(named('Create draft'));
   expect(ran('prs', 'create')).toEqual([

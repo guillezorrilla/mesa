@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { usePrText } from '@/features/git/branch/usePrText';
+import { ReplaceMessageDialog } from '@/features/git/changes/ReplaceMessageDialog';
 import { GuardrailDialog } from '@/features/sessions/dialogs/GuardrailDialog';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useCreatePr } from './useCreatePr';
@@ -30,9 +31,11 @@ export function PrForm(props: {
   const branches = useCommand('git.branches', target);
   const [picked, setPicked] = useState<string>();
   const [draft, setDraft] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const id = useId();
   const own = (ref: string) => ref.replace(/^origin\//, '');
-  const base = picked ?? own(branches.data?.default ?? '');
+  const into = picked ?? own(branches.data?.default ?? '');
+  const base = into === props.branch ? '' : into;
   const bases = [
     ...new Set([
       base,
@@ -40,6 +43,10 @@ export function PrForm(props: {
     ]),
   ].filter((name) => name && name !== props.branch);
   const off = acting || writing;
+  const write = () => {
+    setReplacing(false);
+    void generate(base ? `origin/${base}` : undefined);
+  };
   const { uncommitted = 0 } = props;
   return (
     <form
@@ -81,7 +88,7 @@ export function PrForm(props: {
         className="justify-self-start"
         aria-busy={writing}
         disabled={off}
-        onClick={() => void generate()}
+        onClick={() => (title.trim() || body.trim() ? setReplacing(true) : write())}
       >
         <Sparkles aria-hidden /> {writing ? 'Writing...' : 'Write both for me'}
       </Button>
@@ -127,6 +134,13 @@ export function PrForm(props: {
           {counted(uncommitted, 'changed file')} not committed:{' '}
           {uncommitted === 1 ? 'it stays' : 'they stay'} out.
         </Muted>
+      )}
+      {replacing && (
+        <ReplaceMessageDialog
+          words="title and description"
+          onReplace={write}
+          onCancel={() => setReplacing(false)}
+        />
       )}
       {ask && (
         <GuardrailDialog

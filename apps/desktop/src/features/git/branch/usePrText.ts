@@ -7,10 +7,10 @@ export function usePrText(target: { project: string; checkout?: string }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [writing, setWriting] = useState(false);
-  const generate = async () => {
+  const generate = async (base?: string) => {
     setWriting(true);
     try {
-      const text = await run('git.prText', target);
+      const text = await run('git.prText', { ...target, base });
       if (!text) return;
       setTitle(text.title);
       setBody(text.body);

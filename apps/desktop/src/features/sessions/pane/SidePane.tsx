@@ -8,8 +8,9 @@ import { cn } from '@/lib/utils';
 import { SessionQuickOpen } from './files/SessionQuickOpen';
 import { PaneMenu } from './PaneMenu';
 import { PaneSwitch } from './PaneSwitch';
+import type { PanelContext } from './panelTypes';
 import { SessionArea } from './SessionArea';
-import { type PanelContext, SIDE_PANELS } from './sidePanels';
+import { branchOf, SIDE_PANELS } from './sidePanels';
 import { useClosedPanels } from './useClosedPanels';
 import { AREA_WIDTH, SESSION_MIN } from './usePaneLayout';
 import type { SidePaneView } from './useSidePane';
@@ -62,6 +63,7 @@ export function SidePane(props: {
       search: view.search,
       file: own ? side.file : undefined,
       logs: own ? props.logs : undefined,
+      branch: own ? view.branch : branchOf(row),
       pr: own ? view.pr : undefined,
       suggest: own ? props.suggest : undefined,
       openRun: props.openRun,

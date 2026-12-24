@@ -250,6 +250,19 @@ test('a session on a branch has Checks, marked while one fails, and its pull req
   expect(document.querySelector('[aria-label="Session Git"]')?.textContent).toContain('#47');
 });
 
+test('Checks follows the branch the checkout is on now, in the project folder too', async () => {
+  const { bridge: mesa, calls } = fakeBridge({
+    'git status': () => envelope({ branch: 'feat/kelp', changes: [], operation: null }),
+    'prs checks': () => envelope({ pr: null, state: null, checks: [], comments: [] }),
+  });
+  await renderWithMesa(<Screen />, mesa);
+  await show('files');
+  expect(switched()).toContain('Checks');
+  const asked = calls.filter((args) => args[1] === 'prs' && args[2] === 'checks');
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.every((args) => args.includes('--branch=feat/kelp'))).toBe(true);
+});
+
 test('a session with a worker, or with tasks of its own, has a Crew', async () => {
   await renderWithMesa(<Screen row={{ children: ['cccccccc'] } as never} />, bridge().bridge);
   await show('diff');

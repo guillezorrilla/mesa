@@ -22,7 +22,7 @@ export function PullRequestTextDialog(props: {
     project: props.project,
     checkout: props.checkout,
   });
-  const generateFirst = useEffectEvent(generate);
+  const generateFirst = useEffectEvent(() => generate());
   // Once per opening: StrictMode's second mount must not start a second agent run.
   const started = useRef(false);
   useEffect(() => {

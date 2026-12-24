@@ -155,15 +155,17 @@ export const gitCommands = {
       project,
     ],
   ),
-  'git.prText': commandWith<{ project: string; checkout?: string }, GitPullRequestText>(
-    ({ project, checkout }) => [
-      'git',
-      'pr-text',
-      ...(checkout ? ['--checkout', checkout] : []),
-      '--',
-      project,
-    ],
-  ),
+  'git.prText': commandWith<
+    { project: string; checkout?: string; base?: string },
+    GitPullRequestText
+  >(({ project, checkout, base }) => [
+    'git',
+    'pr-text',
+    ...(base ? ['--base', base] : []),
+    ...(checkout ? ['--checkout', checkout] : []),
+    '--',
+    project,
+  ]),
   'git.branches': commandWith<
     { project: string; checkout?: string },
     {

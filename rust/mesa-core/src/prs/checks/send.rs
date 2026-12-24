@@ -130,12 +130,23 @@ fn of_log(at: &Reached, data: &Value, log: &str) -> Result<Quoted, Failure> {
     let over = said.chars().count().saturating_sub(CHARS);
     let said: String = said.chars().skip(over).collect();
     let name = check["name"].as_str().unwrap_or_default();
+    let fails = check["state"] == "failing";
     Ok(Quoted {
         source: format!("log {log}"),
         ask: format!(
-            "A check fails on pull request #{} ({}): find out why and fix it. The end of its log is below; mesa prs log {} '{log}' prints more of it.",
+            "{} on pull request #{} ({}): {}. The end of its log is below; mesa prs log {} '{log}' prints more of it.",
+            if fails {
+                "A check fails"
+            } else {
+                "The person sends you the log of a check"
+            },
             pr["number"],
             pr["url"].as_str().unwrap_or_default(),
+            if fails {
+                "find out why and fix it"
+            } else {
+                "read it for what matters to your work"
+            },
             at.project
         ),
         text: typeable(&format!("Check: {name}\n\n{said}\n")),

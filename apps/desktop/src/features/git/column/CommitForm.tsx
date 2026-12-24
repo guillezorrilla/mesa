@@ -5,7 +5,7 @@ import { SplitButton } from '@/components/controls/SplitButton';
 import { Muted } from '@/components/text/Muted';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
-import { usePush } from '../branch/usePush';
+import { useSync } from '../branch/useSync';
 import { ReplaceMessageDialog } from '../changes/ReplaceMessageDialog';
 import { useCommitMessage } from '../changes/useCommitMessage';
 import type { GitColumnState } from './useGitColumn';
@@ -19,8 +19,8 @@ export function CommitForm(props: {
   const { message, setMessage, generating, generate, replacing, setReplacing } = useCommitMessage(
     git.generate,
   );
-  const push = usePush(props.target, () => void git.changed());
-  const busy = git.acting || push.acting;
+  const remote = useSync(props.target, () => void git.changed());
+  const busy = git.acting || remote.acting;
   const off = busy || generating || !staged.length || !message.trim();
   const commit = async () => {
     const done = await git.commit(message);
@@ -59,7 +59,9 @@ export function CommitForm(props: {
           <>
             <DropdownMenuItem
               disabled={off || !branch.published}
-              onSelect={() => void commit().then((done) => (done ? push.push() : undefined))}
+              onSelect={() =>
+                void commit().then((done) => (done ? remote.sync('push') : undefined))
+              }
             >
               <ArrowUp aria-hidden /> Commit and push
             </DropdownMenuItem>
@@ -84,6 +86,7 @@ export function CommitForm(props: {
       )}
       {replacing !== undefined && (
         <ReplaceMessageDialog
+          words="commit message"
           onReplace={() => {
             setMessage(replacing);
             setReplacing(undefined);

@@ -5,7 +5,8 @@ import { isFile } from '@/features/files/tabs/tab';
 import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
 import type { PreviewPage } from '@/lib/bridge/platform';
 import type { BrowserTarget } from '../review/browser/BrowserPanel';
-import { type PanelTarget, panelOf, SIDE_PANELS, type SidePanelId } from './sidePanels';
+import type { PanelTarget, SidePanelId } from './panelTypes';
+import { panelOf, SIDE_PANELS } from './sidePanels';
 
 /** One session's column: the panel it shows, or showed last, and every panel it keeps mounted. */
 type PaneState = {

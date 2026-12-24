@@ -60,6 +60,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let override_ = match gate {
         Gate::Through(how) => how,
         Gate::Blocked(message) => {
+            // There is no --force here: the words are what to change.
+            let message = if check.verdict == "block" {
+                format!(
+                    "blocked: {}; change the title or the description",
+                    check.reason
+                )
+            } else {
+                message
+            };
             let details = Some(check.value());
             return Some(fail_with(json, "guardrail_blocked", &message, details));
         }
