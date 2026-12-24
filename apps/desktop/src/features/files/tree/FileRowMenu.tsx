@@ -5,12 +5,14 @@ import {
   ContextMenuShortcut,
 } from '@/components/ui/context-menu';
 import { usePlace } from '@/lib/place/usePlace';
+import { isHtml } from '../isHtml';
 import { isStaged } from './fileStatus';
 import type { TreeRow } from './treeRows';
 
 export type RowAction =
   | 'open-mesa'
   | 'open-external'
+  | 'preview'
   | 'new-file'
   | 'new-folder'
   | 'stage'
@@ -36,6 +38,8 @@ export function FileRowMenu(props: {
   editor?: string;
   /** Contents can be searched from here. */
   searches: boolean;
+  /** An HTML file can be shown as its page. */
+  previews: boolean;
   onAction: (action: RowAction) => void;
   /** Once it has closed, for the focus to go somewhere. */
   onClosed: () => void;
@@ -67,6 +71,7 @@ export function FileRowMenu(props: {
         <>
           {item('open-mesa', props.beside ? 'Open beside' : 'Open in Mesa')}
           {props.editor && item('open-external', `Open in ${props.editor}`)}
+          {props.previews && isHtml(entry.path) && item('preview', 'Open preview')}
           <ContextMenuSeparator />
         </>
       )}

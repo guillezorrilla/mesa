@@ -11,6 +11,7 @@ const DEFAULT: Config['editor'] = {
   fontSize: 13,
   tabSize: 2,
   wordWrap: true,
+  markdown: 'rendered',
   vim: false,
   external: [],
 };

@@ -9,7 +9,8 @@ use crate::cli::output::Failure;
 use crate::projects::files::Want;
 
 /// An image over this is given without its bytes until it is asked for (`--any-size`).
-const MAX_IMAGE: u64 = 50 * 1024 * 1024;
+pub(super) const MAX_IMAGE: u64 = 50 * 1024 * 1024;
+const UNKNOWN: &str = "application/octet-stream";
 /// How much of a file says whether it is text.
 const SNIFFED: u64 = 8 * 1024;
 
@@ -38,6 +39,24 @@ const BINARIES: [(&str, &str); 14] = [
     ("heic", "image/heic"),
 ];
 
+/// What only a page loads: text to every other caller.
+const PAGE_PARTS: [(&str, &str); 14] = [
+    ("html", "text/html; charset=utf-8"),
+    ("htm", "text/html; charset=utf-8"),
+    ("css", "text/css; charset=utf-8"),
+    ("js", "text/javascript; charset=utf-8"),
+    ("mjs", "text/javascript; charset=utf-8"),
+    ("json", "application/json"),
+    ("map", "application/json"),
+    ("txt", "text/plain; charset=utf-8"),
+    ("csv", "text/csv; charset=utf-8"),
+    ("xml", "application/xml"),
+    ("wasm", "application/wasm"),
+    ("woff", "font/woff"),
+    ("otf", "font/otf"),
+    ("avif", "image/avif"),
+];
+
 pub fn show(checkout: &Value, root: &str, path: &str, any_size: bool) -> Result<Value, Failure> {
     let target = super::target(root, path, Want::File)?;
     let failed = |e: std::io::Error| {
@@ -62,19 +81,33 @@ pub fn show(checkout: &Value, root: &str, path: &str, any_size: bool) -> Result<
 
 /// What a file is and its type, by its name and how it `starts`.
 fn kind_of(path: &str, starts: &[u8]) -> (&'static str, &'static str) {
-    let extension = path.rsplit('.').next().unwrap_or_default().to_lowercase();
-    let known = |types: &[(&str, &'static str)]| {
-        let found = types.iter().find(|(e, _)| *e == extension);
-        found.map(|(_, mime)| *mime)
-    };
-    match known(&IMAGES) {
+    match type_in(&IMAGES, path) {
         Some(mime) => ("image", mime),
         None if is_text(starts) => ("text", "text/plain"),
-        None => (
-            "binary",
-            known(&BINARIES).unwrap_or("application/octet-stream"),
-        ),
+        None => ("binary", type_in(&BINARIES, path).unwrap_or(UNKNOWN)),
     }
+}
+
+fn type_in(types: &[(&str, &'static str)], path: &str) -> Option<&'static str> {
+    let extension = path.rsplit('.').next().unwrap_or_default().to_lowercase();
+    let found = types.iter().find(|(e, _)| *e == extension);
+    found.map(|(_, mime)| *mime)
+}
+
+/// The type a page is given the file at `path` as.
+pub fn web_type(path: &str) -> &'static str {
+    [&PAGE_PARTS[..], &IMAGES, &BINARIES]
+        .iter()
+        .find_map(|types| type_in(types, path))
+        .unwrap_or(UNKNOWN)
+}
+
+/// The type and bytes of the image at `file`; none for another kind, one over the limit, or one that
+/// cannot be read.
+pub fn image(file: &std::path::Path) -> Option<(&'static str, Vec<u8>)> {
+    let mime = type_in(&IMAGES, file.to_str()?)?;
+    let small = std::fs::metadata(file).is_ok_and(|m| m.len() <= MAX_IMAGE);
+    Some((mime, small.then(|| std::fs::read(file).ok())??))
 }
 
 /// Whether `file` is an image or another binary, which Mesa's viewer shows; not when unreadable.

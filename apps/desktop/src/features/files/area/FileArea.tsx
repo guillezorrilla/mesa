@@ -27,15 +27,20 @@ export function FileArea(props: {
   /** Its keys work wherever the keyboard is. */
   wholeScreen?: boolean;
   onMenu?: (open: boolean) => void;
+  /** Opens a web address beside the files; none leaves it to the system's browser. */
+  onWebLink?: (url: string) => void;
+  /** Shows an HTML file as its page; not offered without a browser beside the files. */
+  onPreview?: (path: string) => void;
 }) {
-  const { tabs, project, tools } = props;
+  const { tabs, project, tools, onPreview } = props;
   const area = useRef<HTMLElement>(null);
-  const { state, shown, file, settings, asked, setAsked, close, copyPath, menuOf } = useFileArea({
+  const does = useFileArea({
     tabs,
     project,
     area,
     wholeScreen: props.wholeScreen,
   });
+  const { state, shown, file, settings, asked, setAsked, close, menuOf } = does;
   return (
     <section
       ref={area}
@@ -63,10 +68,15 @@ export function FileArea(props: {
             tab={file}
             branch={props.branch}
             autosave={settings.autosave}
-            onCopyPath={() => void copyPath(file.path)}
+            onCopyPath={() => void does.copyPath(file.path)}
             onView={(view) => tabs.setView(file.id, view)}
             onSave={() => void tabs.save(file.id)}
             onImage={() => void tabs.showSource(file.id, false)}
+            outline={does.outline}
+            onOutline={does.toggleOutline}
+            onCopyAll={() => does.copyAll(file)}
+            onEdit={() => does.editHere(file)}
+            onPreview={onPreview && (() => onPreview(file.path))}
           />
           <ConflictBanner
             tab={file}
@@ -75,7 +85,16 @@ export function FileArea(props: {
             onKeep={() => void tabs.keepMine(file.id)}
             onClose={() => void close([file.id])}
           />
-          <FileBody tabs={tabs} tab={file} project={project} settings={settings} />
+          <FileBody
+            tabs={tabs}
+            tab={file}
+            project={project}
+            settings={settings}
+            text={does.text}
+            outline={does.outline}
+            onCopy={(copied, what) => void does.copy(copied, what)}
+            onWebLink={props.onWebLink}
+          />
         </>
       )}
       {Object.entries(tools ?? {}).map(

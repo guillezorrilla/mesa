@@ -1,7 +1,16 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { beforeEach, expect, test } from 'vitest';
-import { click, envelope, failure, focusBack, pointer, radio } from '@/lib/testing';
+import { afterAll, beforeEach, expect, test } from 'vitest';
+import {
+  click,
+  envelope,
+  failure,
+  fakeBridge,
+  focusBack,
+  pointer,
+  radio,
+  renderWithMesa,
+} from '@/lib/testing';
 import { entry, tasks, ticket } from '../tasksFixture';
 
 beforeEach(() => localStorage.clear());
@@ -39,6 +48,9 @@ const counts = (byTestId: ByTestId) =>
     column.getAttribute('aria-label'),
     column.querySelectorAll('[data-ticket]').length,
   ]);
+
+// The last board goes before its page does, and the timer of its search with it.
+afterAll(async () => void (await renderWithMesa(null, fakeBridge().bridge)));
 
 test('on the board a card dragged to another status moves its ticket, one its tracker refuses goes back, and the open ticket moves from its Status menu', async () => {
   const moved: string[] = [];

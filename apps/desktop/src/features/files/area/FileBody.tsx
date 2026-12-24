@@ -1,15 +1,16 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { type RefObject, useCallback } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
-import { MarkdownView } from '@/components/text/MarkdownView';
 import { Button } from '@/components/ui/button';
 import { useCommand, useLook } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
 import { CodeEditor } from '../editor/CodeEditor';
 import { CompareEditor } from '../editor/CompareEditor';
-import type { TextModel } from '../editor/monaco/loadMonaco';
 import type { EditorSettings } from '../editor/useEditorSettings';
+import { isMarkdown } from '../isMarkdown';
+import { type Rendered, RenderedFile } from '../rendered/RenderedFile';
 import type { FileBuffer } from '../tabs/buffer';
 import type { FileTabs } from '../tabs/fileTabs';
+import { isLarge } from '../tabs/firstView';
 import type { FileTab } from '../tabs/tab';
 import { useFileBuffer } from '../tabs/useFileTabs';
 import { FileViewer } from '../viewer/FileViewer';
@@ -23,6 +24,11 @@ export function FileBody(props: {
   tab: FileTab;
   project: string;
   settings: EditorSettings;
+  /** The rendered text, while it is what shows. */
+  text: RefObject<Rendered | null>;
+  outline: boolean;
+  onCopy: (text: string, what: string) => void;
+  onWebLink?: (url: string) => void;
 }) {
   const { tabs, tab, settings } = props;
   const look = useLook();
@@ -58,6 +64,7 @@ export function FileBody(props: {
     monaco: buffer.monaco,
     model: buffer.model,
     view: buffer.view,
+    top: buffer.top,
     label: tab.path,
     settings,
     readOnly: tab.readOnly,
@@ -70,13 +77,29 @@ export function FileBody(props: {
           Over 2 MB: this file opens to read only, without colours.
         </p>
       )}
-      {tab.view === 'preview' ? (
-        <div
-          data-testid="markdown-preview"
-          className="prose prose-sm min-h-0 max-w-none flex-1 overflow-auto p-4 text-sm"
+      {tab.view === 'edit' && isMarkdown(tab.path) && isLarge(buffer.model.getValueLength()) && (
+        <p
+          role="status"
+          className="flex shrink-0 items-center gap-3 border-b px-3 py-1.5 text-muted-foreground text-xs"
         >
-          <Preview model={buffer.model} />
-        </div>
+          Over 1 MB: this file opens as its source.
+          <Button size="xs" variant="outline" onClick={() => tabs.setView(id, 'rendered')}>
+            Open rendered
+          </Button>
+        </p>
+      )}
+      {tab.view === 'rendered' ? (
+        <RenderedFile
+          key={id}
+          ref={props.text}
+          tabs={tabs}
+          tab={tab}
+          project={props.project}
+          buffer={buffer}
+          outline={props.outline}
+          onCopy={props.onCopy}
+          onWebLink={props.onWebLink}
+        />
       ) : tab.view === 'changes' ? (
         <Changes {...props} editor={editor} />
       ) : tab.view === 'compare' && tab.conflict?.disk ? (
@@ -86,15 +109,6 @@ export function FileBody(props: {
       )}
     </>
   );
-}
-
-/** The Markdown as it is typed now. */
-function Preview({ model }: { model: TextModel }) {
-  const changed = (tell: () => void) => {
-    const listening = model.onDidChangeContent(tell);
-    return () => listening.dispose();
-  };
-  return <MarkdownView text={useSyncExternalStore(changed, () => model.getValue())} />;
 }
 
 /** The file against its text in the last commit. */

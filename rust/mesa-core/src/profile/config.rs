@@ -368,6 +368,7 @@ fn shape() -> S {
                     ("fontSize", def(int(10.0, 24.0), json!(13))),
                     ("tabSize", def(int(2.0, 8.0), json!(2))),
                     ("wordWrap", boolean(true)),
+                    ("markdown", pick(&["rendered", "source"], "rendered")),
                     ("vim", boolean(false)),
                     (
                         "external",
