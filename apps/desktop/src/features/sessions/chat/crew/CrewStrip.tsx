@@ -1,5 +1,6 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { type CrewCard, PHASE_STATE, type Phase, phaseWords } from '../../crew/crewPlan';
 import { StateIcon } from '../../state/StateIcon';
@@ -15,6 +16,7 @@ const FINISHED: ReadonlySet<Phase> = new Set(['done', 'cancelled']);
  * opens to theirs. Nothing when it has no workers.
  */
 export function CrewStrip() {
+  const now = useNow();
   const crew = useCrewChat();
   const [unfolded, setUnfolded] = useState(false);
   const workers = (crew?.cards ?? []).filter((card) => card.worker);
@@ -22,7 +24,7 @@ export function CrewStrip() {
   const live = NEED.flatMap((phase) => workers.filter((card) => card.phase === phase));
   const done = workers.filter((card) => FINISHED.has(card.phase));
   const chip = (card: CrewCard) => {
-    const words = phaseWords(card, Date.now());
+    const words = phaseWords(card, now);
     return (
       <button
         key={card.key}

@@ -6,6 +6,7 @@ import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { TrackerIcon } from '@/features/tickets/tracker/TrackerIcon';
 import { TRACKER_IDS, TRACKERS } from '@/features/tickets/tracker/trackers';
+import { useNow } from '@/lib/time/useNow';
 import { InsidePicker } from './scope/InsidePicker';
 import { ScopePicker } from './scope/ScopePicker';
 import type { TasksFilter } from './scope/useTasksFilter';
@@ -19,6 +20,7 @@ export function TasksHeader(props: {
   busy: boolean;
   onRefresh: () => void;
 }) {
+  const now = useNow();
   const { filter } = props;
   const { tracker, scope } = filter;
   const [settings, setSettings] = useState(false);
@@ -53,7 +55,7 @@ export function TasksHeader(props: {
       )}
       <div className="ml-auto flex items-center gap-1">
         <span className="mr-1 hidden whitespace-nowrap @3xl:inline text-muted-foreground text-xs">
-          {props.readAt && `Updated ${timeAgo(new Date(props.readAt).toISOString(), Date.now())}`}
+          {props.readAt && `Updated ${timeAgo(new Date(props.readAt).toISOString(), now)}`}
         </span>
         <IconButton
           label="Refresh tickets"

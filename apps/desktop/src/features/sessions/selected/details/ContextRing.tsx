@@ -2,6 +2,7 @@ import type { SessionRecord } from '@mesa/core';
 import { contextPercent, contextTokens, modelLabel, timeAgo } from '@mesa/core/browser';
 import { ToneProgress } from '@/components/figures/ToneProgress';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { contextTone } from '../../state/ContextBar';
 
@@ -17,6 +18,7 @@ const RING = {
  * context use: percent and tokens, model, effort, and when it was read.
  */
 export function ContextRing(props: { context?: SessionRecord['context'] }) {
+  const now = useNow();
   const { context } = props;
   const shown = context ? contextPercent(context.used) : 0;
   const tone = context ? contextTone(context.used) : 'normal';
@@ -55,7 +57,7 @@ export function ContextRing(props: { context?: SessionRecord['context'] }) {
               <dt className="text-muted-foreground">Effort</dt>
               <dd>{context.effort ?? 'Unknown'}</dd>
               <dt className="text-muted-foreground">Read</dt>
-              <dd>{timeAgo(context.at, Date.now())}</dd>
+              <dd>{timeAgo(context.at, now)}</dd>
             </dl>
           </div>
         ) : (

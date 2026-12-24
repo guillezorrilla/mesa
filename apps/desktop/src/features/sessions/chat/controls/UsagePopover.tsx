@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { resetText } from '@/features/usage/limits/limitText';
 import { PlanLimitList } from '@/features/usage/limits/PlanLimitList';
+import { useNow } from '@/lib/time/useNow';
 import { UsagePanel } from '../commands/UsagePanel';
 
 /**
@@ -13,6 +14,7 @@ import { UsagePanel } from '../commands/UsagePanel';
  * with text alone, that command, whose reply is in the chat. An agent that says none of these has no button.
  */
 export function UsagePopover(props: { controls: SessionControls; onCheck: () => Promise<void> }) {
+  const now = useNow();
   const { agent, limits, usage, usageReport } = props.controls;
   const [checking, setChecking] = useState(false);
   const asks = agent === 'claude' || agent === 'antigravity';
@@ -31,7 +33,7 @@ export function UsagePopover(props: { controls: SessionControls; onCheck: () => 
             limits={limits.map(({ label, usedPercent, resetsAt }) => ({
               label,
               percent: usedPercent,
-              resets: resetsAt && resetText(resetsAt, Date.now()),
+              resets: resetsAt && resetText(resetsAt, now),
             }))}
           />
         ) : usageReport ? (

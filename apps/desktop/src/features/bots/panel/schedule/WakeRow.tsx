@@ -5,6 +5,7 @@ import { type ReactNode, useId, useState } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { SchedulerOffer } from '@/features/automations/scheduler/SchedulerStep';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { useBotsContext } from '../../useBots';
 import { HomeRow, RowValue } from '../home/HomeRow';
@@ -36,7 +37,7 @@ export function WakeRow(props: {
   const [open, setOpen] = useState(false);
   const [offering, setOffering] = useState(false);
   const id = useId();
-  const now = Date.now();
+  const now = useNow();
   const failed = on && runs.last?.status === 'failed';
   const off = useBotsContext()?.off;
   const shown = !on || failed;

@@ -5,6 +5,7 @@ import { IconButton } from '@/components/controls/IconButton';
 import { Stat } from '@/components/figures/Stat';
 import { Muted } from '@/components/text/Muted';
 import { useBotsContext } from '@/features/bots/useBots';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { type CrewCard, coordinatorWords, PHASE_STATE, phaseWords } from '../../crew/crewPlan';
@@ -16,6 +17,7 @@ import type { CrewChatValue } from './CrewChat';
 
 /** One worker's row on its start card: what the Crew card says of it, on one line, with Open, Message and Stop. */
 export function WorkerStartRow(props: { card: CrewCard; actions: CrewChatValue['actions'] }) {
+  const now = useNow();
   const { card, actions } = props;
   const [composing, setComposing] = useState(false);
   const worker = card.worker;
@@ -40,7 +42,7 @@ export function WorkerStartRow(props: { card: CrewCard; actions: CrewChatValue['
           data-testid="worker-start-state"
           className={cn('max-w-1/2 shrink-0 truncate text-xs', stateTone(state).ink)}
         >
-          {phaseWords(card, Date.now())}
+          {phaseWords(card, now)}
         </span>
         <span className="ml-auto flex shrink-0 items-center">
           <IconButton

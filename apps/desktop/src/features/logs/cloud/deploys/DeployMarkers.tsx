@@ -1,5 +1,6 @@
 import type { CloudDeploy } from '@mesa/core';
 import { deployName, serviceRefOf } from '@mesa/core/browser';
+import { useNow } from '@/lib/time/useNow';
 import { dayTime, serviceColor } from '../../shared/logLines';
 
 /**
@@ -12,13 +13,14 @@ export function DeployMarkers(props: {
   from: number;
   to: number;
 }) {
+  const now = useNow();
   const span = props.to - props.from;
   if (span <= 0) return null;
   return props.deploys.map((deploy) => {
     const x = (Date.parse(deploy.at) - props.from) / span;
     if (!(x >= 0 && x <= 1)) return null;
     const color = serviceColor(serviceRefOf(deploy));
-    const name = `Deploy ${deployName(deploy)}, ${dayTime(deploy.at)}`;
+    const name = `Deploy ${deployName(deploy)}, ${dayTime(deploy.at, now)}`;
     return (
       <span
         key={`${serviceRefOf(deploy)}/${deploy.revision}`}

@@ -20,6 +20,7 @@ import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { type CommandError, useCall, useCommand } from '@/lib/calls/useCommand';
 import type { ShareChoice } from '@/lib/client/sessions/share';
 import { PlaceText } from '@/lib/place/PlaceText';
+import { useNow } from '@/lib/time/useNow';
 import { AudienceFact } from './AudienceFact';
 import { ShareFact } from './ShareFact';
 import { ShareTooBig } from './ShareTooBig';
@@ -35,6 +36,7 @@ export function NewShareDialog(props: {
   onShared: () => Promise<void>;
   onClose: () => void;
 }) {
+  const now = useNow();
   const { row, company } = props;
   const call = useCall();
   const openSettings = useOpenSettings();
@@ -59,7 +61,7 @@ export function NewShareDialog(props: {
   const hasOwn = Boolean(store.data?.bucket && store.data.key);
   const audience = asked ?? preview?.audience ?? (hasCompanyKey(company) ? 'company' : 'link');
   const max = own ? (store.data?.maxDays ?? 7) : 30;
-  const end = day(new Date(Date.now() + days * 86_400_000).toISOString());
+  const end = day(new Date(now + days * 86_400_000).toISOString());
   const failed = refused ?? error;
   const tooBig = !counting && reasonOf(failed) === 'too_large' ? failed : undefined;
   const noStore = reasonOf(failed) === 'no_own_store';

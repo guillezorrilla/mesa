@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 
 const DOT = {
@@ -38,6 +39,7 @@ export function LogSourcePicker(props: {
   onAddSource: () => void;
   onOpen: () => void;
 }) {
+  const now = useNow();
   const current = props.sources?.find((each) => each.id === props.source);
   return (
     <DropdownMenu onOpenChange={(open) => open && props.onOpen()}>
@@ -46,7 +48,7 @@ export function LogSourcePicker(props: {
           variant="outline"
           size="sm"
           aria-label="Log source"
-          title={current ? sourceStateText(current, Date.now()) : undefined}
+          title={current ? sourceStateText(current, now) : undefined}
           className="h-7 min-w-0 max-w-52 gap-1.5 px-2 text-xs font-normal"
         >
           <StateDot source={current} />
@@ -67,7 +69,7 @@ export function LogSourcePicker(props: {
             <StateDot source={each} />
             <span className="min-w-0 flex-1 truncate">{sourceLabel(each)}</span>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {sourceStateText(each, Date.now())}
+              {sourceStateText(each, now)}
             </span>
           </DropdownMenuItem>
         ))}

@@ -42,7 +42,7 @@ export const day = (at: string) =>
   new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 /** How long until `at`: "in 6 days", or its hour on the last day. */
-export function until(at: string, now = Date.now()): string {
+export function until(at: string, now: number): string {
   const left = (Date.parse(at) - now) / 86_400_000;
   if (left >= 1) return `in ${counted(Math.round(left), 'day')}`;
   return `at ${hour(at)}`;

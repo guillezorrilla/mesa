@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { ResetDialog } from './ResetDialog';
 import { availableText, hitWindow, OUTCOME_TITLES } from './resetCredits';
 
@@ -13,6 +14,7 @@ import { availableText, hitWindow, OUTCOME_TITLES } from './resetCredits';
  * says the outcome in a toast, and reads the limits again.
  */
 export function ResetCallout(props: { agent: AgentLimits; onChanged: () => void }) {
+  const now = useNow();
   const [confirming, setConfirming] = useState(false);
   const { acting, act } = useAct();
   const run = useRun();
@@ -36,7 +38,7 @@ export function ResetCallout(props: { agent: AgentLimits; onChanged: () => void 
       <RotateCcw aria-hidden className="size-4 shrink-0 text-state-waiting" />
       <div className="min-w-0 flex-1 text-xs">
         <p className="font-medium">{hit.window} limit hit</p>
-        <p className="text-muted-foreground">{availableText(credits)}</p>
+        <p className="text-muted-foreground">{availableText(credits, now)}</p>
       </div>
       <Button size="sm" className="h-7 text-xs" onClick={() => setConfirming(true)}>
         Use reset

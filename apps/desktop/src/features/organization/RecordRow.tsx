@@ -2,11 +2,12 @@ import type { AuditStatus } from '@mesa/core';
 import { counted, relativeAgo } from '@mesa/core/browser';
 import { CircleAlert, CircleCheck } from 'lucide-react';
 import { SettingRow } from '@/features/settings/SettingRow';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import type { Company } from './company';
 
 /** What is said of the record: how it does, whether that is well, and what it means. */
-function recordWords(company: Company, status: AuditStatus) {
+function recordWords(company: Company, status: AuditStatus, now: number) {
   const waiting = status.pending
     ? `${counted(status.pending, 'record')} ${status.pending === 1 ? 'waits' : 'wait'}.`
     : '';
@@ -17,7 +18,7 @@ function recordWords(company: Company, status: AuditStatus) {
       state: 'Not from this profile',
       line: `${company.title} collects the profile ${status.profiles?.join(', ')} alone.`,
     };
-  const last = status.lastSent && relativeAgo(status.lastSent, Date.now());
+  const last = status.lastSent && relativeAgo(status.lastSent, now);
   if (status.scheduler === false)
     return {
       well: false,
@@ -41,7 +42,8 @@ function recordWords(company: Company, status: AuditStatus) {
 
 /** How the record of the work here does, and why when the last try failed. */
 export function RecordRow({ company, status }: { company: Company; status: AuditStatus }) {
-  const { well, state, line, why } = recordWords(company, status);
+  const now = useNow();
+  const { well, state, line, why } = recordWords(company, status, now);
   return (
     <SettingRow
       icon={well ? CircleCheck : CircleAlert}

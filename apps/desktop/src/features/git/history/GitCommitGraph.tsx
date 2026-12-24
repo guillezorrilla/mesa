@@ -1,6 +1,7 @@
 import type { GitGraphCommit } from '@mesa/core';
 import { shortAgo } from '@mesa/core/browser';
 import { useMemo } from 'react';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { graphLanes, type LaneEdge } from './graphLanes';
 
@@ -43,6 +44,7 @@ export function GitCommitGraph(props: {
   selected?: string;
   onSelect: (commit: GitGraphCommit) => void;
 }) {
+  const now = useNow();
   const { rows, edges, columns } = useMemo(() => graphLanes(props.commits), [props.commits]);
   const width = PAD * 2 + columns * LANE;
   return (
@@ -125,7 +127,7 @@ export function GitCommitGraph(props: {
                   </span>
                 )}
                 <span className="w-10 shrink-0 text-right text-xs text-muted-foreground/70">
-                  {shortAgo(commit.authoredAt, Date.now())}
+                  {shortAgo(commit.authoredAt, now)}
                 </span>
               </button>
             </li>

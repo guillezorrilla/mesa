@@ -3,6 +3,7 @@ import { timeAgo } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
 import { SkillPanel } from '@/features/skills/SkillPanel';
 import { useCommand } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { approvedWords, toRead } from '../libraryWords';
 import { OwnCopyActions } from '../ownCopy/OwnCopyActions';
 import { OwnCopyNote } from '../ownCopy/OwnCopyNote';
@@ -17,6 +18,7 @@ export function CompanySkillPanel(props: {
   onChanged: () => Promise<unknown>;
   onDirtyChange: (dirty: boolean) => void;
 }) {
+  const now = useNow();
   const { library, row } = props;
   const skill = useCompanySkill({ library, skill: row.name, onChanged: props.onChanged });
   const { copy } = skill;
@@ -53,7 +55,7 @@ export function CompanySkillPanel(props: {
           <>
             {last && (
               <p>
-                From {library.name}. Last changed {last.at && `${timeAgo(last.at, Date.now())} `}by{' '}
+                From {library.name}. Last changed {last.at && `${timeAgo(last.at, now)} `}by{' '}
                 {last.author}, {approvedWords(library, { ...last, number: last.version })}.
               </p>
             )}

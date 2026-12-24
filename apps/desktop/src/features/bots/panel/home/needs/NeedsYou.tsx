@@ -1,5 +1,6 @@
 import { crewTitle } from '@mesa/core/browser';
 import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard';
+import { useNow } from '@/lib/time/useNow';
 import { useOpenItem } from '../../../activity/openItem';
 import { askerOf } from '../../../advisor/AdviceSubject';
 import { botLabel } from '../../../botName';
@@ -15,6 +16,7 @@ import { SettledProposal } from './SettledProposal';
 
 /** What of the bot waits on the person, each a card answered where it is. */
 export function NeedsYou({ work }: { work: BotWork }) {
+  const now = useNow();
   const { waits, refresh, sessions } = work;
   const openItem = useOpenItem();
   return (
@@ -80,7 +82,7 @@ export function NeedsYou({ work }: { work: BotWork }) {
         <ProposalCard key={proposal.id} proposal={proposal} onDone={refresh} />
       ))}
       {work.improvements && <ImprovementCard news={work.improvements} onDone={refresh} />}
-      {settledProposals(work.proposals, Date.now()).map((proposal) => (
+      {settledProposals(work.proposals, now).map((proposal) => (
         <SettledProposal key={proposal.id} proposal={proposal} onDone={refresh} />
       ))}
     </div>

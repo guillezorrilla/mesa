@@ -27,6 +27,7 @@ import { BotMark } from '@/features/bots/avatar/BotMark';
 import { useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { clock } from '@/lib/time/clock';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import type { SessionLocation } from '../../start/useStartSession';
 import { stateTone } from '../../state/stateTone';
@@ -85,6 +86,7 @@ export function SessionCard(props: {
   /** Its children's rows (WorkerRows), inside its frame below its own lines. */
   crew?: ReactNode;
 }) {
+  const now = useNow();
   const { session, selected, chosen, compact, crew } = props;
   const branch = sessionBranch(session);
   const { unread } = props;
@@ -92,8 +94,7 @@ export function SessionCard(props: {
   const reply = session.managed ? session.lastReply : undefined;
   const progress = session.managed && !session.endedAt ? session.progress : undefined;
   const pr = session.managed ? session.pr : undefined;
-  const shared =
-    session.managed && session.shared && Date.parse(session.shared.expiresAt) > Date.now();
+  const shared = session.managed && session.shared && Date.parse(session.shared.expiresAt) > now;
   const run = useRun();
   const { live, readAt } = usePlace();
   /** Keeps the card's last line off its corner's marks. */
@@ -191,7 +192,7 @@ export function SessionCard(props: {
                 className="gap-1 px-1.5 py-0 font-mono text-[10px] text-muted-foreground"
               >
                 <Hourglass aria-hidden className="size-3" />
-                {limitLabel(session.limited.resets)}
+                {limitLabel(session.limited.resets, new Date(now))}
               </Badge>
             )}
             {session.managed &&

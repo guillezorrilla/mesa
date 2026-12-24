@@ -1,6 +1,7 @@
 import type { WorktreeAction, WorktreeDetails, WorktreeRow } from '@mesa/core';
 import { branchLabel, formatBytes, timeAgo, worktreeName } from '@mesa/core/browser';
 import { Folder, FolderGit2, LoaderCircle, PinOff, Play, RefreshCw, Trash2 } from 'lucide-react';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { RowAction } from './RowAction';
 import { statusOf } from './worktreeStatus';
@@ -29,6 +30,7 @@ export function CheckoutRow(props: {
   onRemove: () => void;
   onUnpin: () => void;
 }) {
+  const now = useNow();
   const { tree } = props;
   const held = tree.holders[0];
   const name = worktreeName(tree);
@@ -101,7 +103,7 @@ export function CheckoutRow(props: {
         </span>
       )}
       <span className="text-muted-foreground tabular-nums">
-        {tree.createdAt && timeAgo(tree.createdAt, Date.now())}
+        {tree.createdAt && timeAgo(tree.createdAt, now)}
       </span>
       <span className="text-muted-foreground tabular-nums">
         {typeof tree.sizeBytes === 'number' && (

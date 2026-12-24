@@ -11,6 +11,7 @@ import { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { clock } from '@/lib/time/clock';
+import { useNow } from '@/lib/time/useNow';
 import { botLabel } from '../botName';
 import { since } from '../when';
 import type { BotWork } from './useBotWork';
@@ -24,8 +25,8 @@ const PROMPTS = [
   'What are you waiting on?',
 ];
 
-const day = (at: string) => {
-  const said = since(at, Date.now());
+const day = (at: string, now: number) => {
+  const said = since(at, now);
   return said === 'today' ? said : `on ${said}`;
 };
 
@@ -34,6 +35,7 @@ const day = (at: string) => {
  * a draft, shown in its place until they keep or discard it.
  */
 export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Suggest }) {
+  const now = useNow();
   const { name } = work.bot;
   const { data, error, refresh } = useCommand('bots.dashboard', { name });
   useSessionEvents(() => void refresh());
@@ -57,7 +59,7 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
             onChange={setPicked}
           />
         )}
-        {data?.kept?.at && <Muted size="xs">Kept {day(data.kept.at)}</Muted>}
+        {data?.kept?.at && <Muted size="xs">Kept {day(data.kept.at, now)}</Muted>}
         {error && !data && (
           <p role="alert" className="text-destructive text-sm">
             {error.message}
@@ -104,7 +106,7 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
         <footer className="sticky bottom-0 flex items-center gap-2 border-t bg-card px-4 py-3">
           <Muted size="xs" className="min-w-0 flex-1">
             Draft by {botLabel(name)}
-            {data.draft.at && `, ${since(data.draft.at, Date.now())} ${clock(data.draft.at)}`}
+            {data.draft.at && `, ${since(data.draft.at, now)} ${clock(data.draft.at)}`}
           </Muted>
           <Button
             size="sm"
