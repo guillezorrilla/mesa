@@ -40,7 +40,7 @@ export type WorkspaceView =
       kind: 'project';
       name: string;
       tab?: ProjectTab;
-      file?: { checkout: string; path: string; line: number };
+      file?: { checkout?: string; path: string; line?: number };
     }
   | { kind: 'session'; id: string }
   /** Connecting a project's PR provider (gh or twg), beside the Reviews list. */

@@ -235,6 +235,13 @@ function AppShell() {
   useWorktreeVisits(openWorktrees(view, sessions));
   const linkGuidance = useMesaLinks({
     session: (id) => navigateLatest({ kind: 'session', id }),
+    file: ({ project, checkout, path, line }) =>
+      navigateLatest({
+        kind: 'project',
+        name: project,
+        tab: 'files',
+        file: { checkout, path, line },
+      }),
     clone: (url) => {
       setCloneLink((last) => ({ url, request: (last?.request ?? 0) + 1 }));
     },

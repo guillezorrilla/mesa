@@ -166,7 +166,7 @@ fn start(argv: &[String], root: &str, file: &str, line: u64) -> Result<(), Refus
     }
 }
 
-/// Asks the app to show the file (`fileUri` in packages/core/src/files/uri.ts reads the link).
+/// Asks the app to show the file (`parseFileUri` in packages/core/src/files/uri.ts reads the link).
 fn show(
     call: &Call,
     project: &str,
