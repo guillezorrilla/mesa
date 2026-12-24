@@ -197,12 +197,11 @@ function Preview({ read, onSelect }: { read: VaultRead; onSelect: Select }) {
   }
   if (read.preview === 'image')
     return (
-      <div className="flex h-[70vh] rounded-md border">
+      <div className="flex h-[70vh] flex-col rounded-md border">
         <ImageCanvas
           name={read.path}
-          type={read.type}
+          image={{ type: read.type, bytes: read.bytes }}
           size={fromBase64(read.bytes).length}
-          bytes={read.bytes}
         >
           <OpenInObsidian path={read.path} />
         </ImageCanvas>

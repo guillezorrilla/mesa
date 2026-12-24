@@ -15,7 +15,7 @@ export type FileTarget = {
 };
 /** Where the editor goes once: without a line it only takes the keyboard. */
 export type Jump = Pick<FileTarget, 'line' | 'column' | 'length'>;
-/** What a file's tab shows: its source to edit, it rendered, or it against another text. */
+/** What a file's tab shows: its source to edit, it drawn, or it against another text. */
 export type FileView = 'edit' | 'rendered' | 'changes' | 'compare';
 
 export type FileTab = {
@@ -28,11 +28,9 @@ export type FileTab = {
   /** Read, so its buffer is there. */
   ready: boolean;
   readOnly?: boolean;
-  /** An image or another file that is not text, which has no buffer. */
+  /** An image, a PDF or another file that is not text, which has no buffer. */
   viewed?: ShownFile;
-  /** An SVG shown as its text. */
-  source?: boolean;
-  /** An image over the size limit was asked for. */
+  /** One over the size limit was asked for. */
   anySize?: boolean;
   /** The revision last read or saved. */
   revision?: string;

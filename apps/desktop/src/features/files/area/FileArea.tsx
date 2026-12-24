@@ -1,5 +1,6 @@
-import { Activity, type ReactNode, useRef } from 'react';
+import { Activity, type ReactNode, useRef, useState } from 'react';
 import type { FileTabs } from '../tabs/fileTabs';
+import { HeaderSlotContext } from '../viewer/HeaderControls';
 import { AreaDialogs } from './AreaDialogs';
 import { ConflictBanner } from './ConflictBanner';
 import { FileBody } from './FileBody';
@@ -34,6 +35,7 @@ export function FileArea(props: {
 }) {
   const { tabs, project, tools, onPreview } = props;
   const area = useRef<HTMLElement>(null);
+  const [controls, setControls] = useState<HTMLElement | null>(null);
   const does = useFileArea({
     tabs,
     project,
@@ -63,7 +65,7 @@ export function FileArea(props: {
         onMenu={props.onMenu}
       />
       {file && (
-        <>
+        <HeaderSlotContext value={controls}>
           <FileHeader
             tab={file}
             branch={props.branch}
@@ -73,7 +75,7 @@ export function FileArea(props: {
             onCopyPath={() => void does.copyPath(file.path)}
             onView={(view) => tabs.setView(file.id, view)}
             onSave={() => void tabs.save(file.id)}
-            onImage={() => void tabs.showSource(file.id, false)}
+            controls={setControls}
             outline={does.outline}
             onOutline={does.toggleOutline}
             onCopyAll={() => does.copyAll(file)}
@@ -98,7 +100,7 @@ export function FileArea(props: {
             onWebLink={props.onWebLink}
             onLine={does.setLine}
           />
-        </>
+        </HeaderSlotContext>
       )}
       {Object.entries(tools ?? {}).map(
         ([id, { body }]) =>

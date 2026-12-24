@@ -13,6 +13,7 @@ import type { FileTabs } from '../tabs/fileTabs';
 import { isLarge } from '../tabs/firstView';
 import type { FileTab } from '../tabs/tab';
 import { useFileBuffer } from '../tabs/useFileTabs';
+import { DrawnFile } from '../viewer/DrawnFile';
 import { FileViewer } from '../viewer/FileViewer';
 
 /** How often the file shown is checked against the disk, where the agent works too. */
@@ -58,10 +59,12 @@ export function FileBody(props: {
         key={id}
         file={tab.viewed}
         onLoadAnyway={() => void tabs.showLarge(id)}
-        onSource={() => void tabs.showSource(id, true)}
+        place={tabs.place(id)}
       />
     );
   if (!tab.ready || !buffer) return <CenteredState message="Opening the file..." />;
+  /** Drawn by a viewer: Markdown is a text to read. */
+  const viewer = tab.view === 'rendered' && !isMarkdown(tab.path);
   const editor = {
     monaco: buffer.monaco,
     model: buffer.model,
@@ -74,7 +77,7 @@ export function FileBody(props: {
   };
   return (
     <>
-      {tab.readOnly && (
+      {tab.readOnly && !viewer && (
         <p role="status" className="shrink-0 border-b px-3 py-1.5 text-muted-foreground text-xs">
           Over 2 MB: this file opens to read only, without colours.
         </p>
@@ -90,7 +93,16 @@ export function FileBody(props: {
           </Button>
         </p>
       )}
-      {tab.view === 'rendered' ? (
+      {viewer ? (
+        <DrawnFile
+          key={id}
+          tabs={tabs}
+          tab={tab}
+          project={props.project}
+          buffer={buffer}
+          onWebLink={props.onWebLink}
+        />
+      ) : tab.view === 'rendered' ? (
         <RenderedFile
           key={id}
           ref={props.text}

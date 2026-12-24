@@ -90,8 +90,10 @@ export type {
   FileSearch,
   FileStatus,
   FilesFound,
+  FileTable,
   FoundFile,
   ShownFile,
+  TableDelimiter,
   TextHit,
   TextRange,
 } from './files/browse.js';

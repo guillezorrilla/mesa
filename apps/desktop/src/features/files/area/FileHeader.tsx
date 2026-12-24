@@ -1,16 +1,16 @@
-import { Copy, FileText, GitBranch, Globe, Image, ListTree, Pencil } from 'lucide-react';
+import { Copy, FileText, GitBranch, Globe, ListTree, Pencil } from 'lucide-react';
+import type { Ref } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { CutStartText } from '@/components/text/CutStartText';
 import { Button } from '@/components/ui/button';
 import { BlameLine } from '@/features/git/blame/BlameLine';
+import { DRAWN_NAMES, drawnAs } from '../drawnAs';
 import { isHtml } from '../isHtml';
-import { isMarkdown } from '../isMarkdown';
 import type { FileTab, FileView } from '../tabs/tab';
 
 const CHANGES = ['changes', 'Changes'] as const;
 const TEXT = [['edit', 'Edit'], CHANGES] as const;
-const MARKDOWN = [['rendered', 'Rendered'], ['edit', 'Source'], CHANGES] as const;
 
 /** The one line under the tabs: where the file is, how it shows, and whether it is saved. */
 export function FileHeader(props: {
@@ -24,8 +24,8 @@ export function FileHeader(props: {
   onCopyPath: () => void;
   onView: (view: FileView) => void;
   onSave: () => void;
-  /** Draws an SVG open as its text again. */
-  onImage: () => void;
+  /** Takes the place of the controls the file's viewer has. */
+  controls: Ref<HTMLElement>;
   /** Whether the headings show beside a Markdown file's text. */
   outline: boolean;
   onOutline: () => void;
@@ -36,6 +36,7 @@ export function FileHeader(props: {
   onPreview?: () => void;
 }) {
   const { tab } = props;
+  const drawn = drawnAs(tab.path);
   const state = tab.readOnly
     ? 'Read only'
     : tab.saving
@@ -54,15 +55,6 @@ export function FileHeader(props: {
           className="flex-initial text-muted-foreground"
         />
         <IconButton label="Copy path" icon={Copy} size="icon-xs" onClick={props.onCopyPath} />
-        {tab.source && (
-          <IconButton
-            label="Show the image"
-            icon={Image}
-            size="icon-xs"
-            disabled={tab.dirty}
-            onClick={props.onImage}
-          />
-        )}
         {props.branch && (
           <span
             className="flex min-w-0 shrink-[2] items-center gap-1 text-muted-foreground text-xs"
@@ -86,7 +78,8 @@ export function FileHeader(props: {
       {props.onPreview && isHtml(tab.path) && (
         <IconButton label="Open preview" icon={Globe} onClick={props.onPreview} />
       )}
-      {tab.ready && tab.view === 'rendered' && (
+      <span ref={props.controls} className="flex shrink-0 items-center gap-0.5 empty:hidden" />
+      {tab.ready && tab.view === 'rendered' && drawn === 'markdown' && (
         <span className="flex shrink-0 items-center">
           <IconButton
             label="Outline"
@@ -101,7 +94,7 @@ export function FileHeader(props: {
       {tab.ready && (
         <SegmentedControl<FileView>
           label="Show the file as"
-          options={isMarkdown(tab.path) ? MARKDOWN : TEXT}
+          options={drawn ? [['rendered', DRAWN_NAMES[drawn]], ['edit', 'Source'], CHANGES] : TEXT}
           value={tab.view}
           onChange={props.onView}
         />
