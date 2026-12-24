@@ -128,7 +128,7 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
             </>
           )}
           {/* Folded, the avatars take its place; the app's + menu still has it. */}
-          {(unfolded || !all.length) && (
+          {(unfolded || !all.length) && !bots.off && (
             <LiveActions>
               <IconButton
                 label="New bot"
@@ -144,6 +144,11 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
       {bots.bots?.length === 0 && <NoBotsYet bots={bots} />}
       {all.length > 0 && (
         <div className="pb-2">
+          {bots.off && (
+            <Muted size="xs" className="px-2 py-1">
+              {bots.off}
+            </Muted>
+          )}
           {search !== undefined && (
             <Input
               autoFocus

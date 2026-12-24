@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import { Muted } from '@/components/text/Muted';
 import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
 import { useScheduler } from '@/features/automations/scheduler/useScheduler';
 import { useCommand, useOptional } from '@/lib/calls/useCommand';
@@ -25,6 +26,12 @@ export function NoBotsYet({ bots }: { bots: Bots }) {
   const reminder = setUp && !closed && (
     <SchedulerStep scheduler={scheduler} className="mb-2" onClose={() => setClosed('closed')} />
   );
+  if (bots.off)
+    return (
+      <Muted size="xs" className="px-2 pb-2">
+        {bots.off}
+      </Muted>
+    );
   if (!shown.length) return reminder;
   return (
     <div className="space-y-1 pb-2">

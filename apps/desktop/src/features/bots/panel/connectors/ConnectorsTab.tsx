@@ -3,11 +3,11 @@ import { type ReactNode, useId } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
 import { useScheduler } from '@/features/automations/scheduler/useScheduler';
 import { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
+import { BotScheduler } from '../../BotScheduler';
 import { botLabel } from '../../botName';
 import type { BotWork } from '../useBotWork';
 import { NotYetRow, ReadyRow, type SetBot } from './PlaceRows';
@@ -57,7 +57,7 @@ export function ConnectorsTab({ work }: { work: BotWork }) {
   return (
     <div className="space-y-5 p-4">
       {project && asks.on && (
-        <SchedulerStep scheduler={scheduler} onInstalled={() => void refresh()} />
+        <BotScheduler scheduler={scheduler} onInstalled={() => void refresh()} />
       )}
       {project && !asks.on && (
         <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">

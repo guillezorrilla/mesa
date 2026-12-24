@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useBotsTourContext } from '@/features/bots/tour/useBotsTour';
+import { useBotsContext } from '@/features/bots/useBots';
 import { ProfilesSettingsPanel } from '@/features/profile/ProfilesSettingsPanel';
 import { UpdateSettingsPanel } from '@/features/update/UpdateSettingsPanel';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
@@ -38,6 +39,7 @@ export function GeneralSettingsPanel(props: {
   const { application } = config;
   const { machine } = usePlace();
   const tour = useBotsTourContext();
+  const bots = useBotsContext();
   return (
     <>
       <SettingSection
@@ -83,7 +85,7 @@ export function GeneralSettingsPanel(props: {
             </Button>
           }
         />
-        {tour && (
+        {tour && !bots?.off && (
           <SettingRow
             title="Bots tour"
             description="Make a bot, give it a routine, and ask it from Slack or a pull request."

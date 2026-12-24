@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/switch';
 import { SchedulerOffer } from '@/features/automations/scheduler/SchedulerStep';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { cn } from '@/lib/utils';
+import { useBotsContext } from '../../useBots';
 import { HomeRow, RowValue } from '../home/HomeRow';
 import { costWords, runWords } from '../runWords';
 
@@ -37,6 +38,7 @@ export function WakeRow(props: {
   const id = useId();
   const now = Date.now();
   const failed = on && runs.last?.status === 'failed';
+  const off = useBotsContext()?.off;
   const shown = !on || failed;
   const value = failed ? `Failed ${shortAgo(runs.last?.at ?? '', now)}` : props.when;
   return (
@@ -58,7 +60,7 @@ export function WakeRow(props: {
       <Switch
         aria-label={name}
         checked={on}
-        disabled={props.disabled}
+        disabled={props.disabled || (!!off && !on)}
         className={cn(
           'absolute top-1.5 right-0 h-5 w-9 [&>span]:size-4',
           !shown && 'opacity-0 group-focus-within/wake:opacity-100 group-hover/wake:opacity-100',
