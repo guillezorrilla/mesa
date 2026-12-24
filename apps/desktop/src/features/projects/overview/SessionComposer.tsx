@@ -1,6 +1,7 @@
-import type { Agent, ProjectRow } from '@mesa/core';
+import type { Agent, ProjectRow, SessionModel } from '@mesa/core';
 import {
   AGENT_LABELS,
+  DEFAULT_AGENT,
   FIXED_SHORTCUTS,
   supportsAgentCapability,
   supportsPlanStart,
@@ -19,10 +20,11 @@ import { AdvisorField } from '@/features/bots/advisor/AdvisorField';
 import { advisorsOf } from '@/features/bots/advisor/advisors';
 import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
+import { ModelField } from '@/features/models/ModelField';
+import { useAgentOf } from '@/features/models/useDefaultAgent';
 import { companyOf, unusable } from '@/features/organization/company';
 import { useSignInContext } from '@/features/organization/useSignIn';
 import { AdditionalProjectsField } from '@/features/sessions/fields/AdditionalProjectsField';
-import { AgentField } from '@/features/sessions/fields/AgentField';
 import { BackgroundField } from '@/features/sessions/fields/BackgroundField';
 import { SessionModeField } from '@/features/sessions/fields/SessionModeField';
 import { useCommand } from '@/lib/calls/useCommand';
@@ -31,9 +33,10 @@ import { cn } from '@/lib/utils';
 import { useFoldOnLeave } from './useFoldOnLeave';
 import type { OverviewState } from './useOverviewState';
 
-/** What a session starts with: its agent, mode, goal, and the branch of its own worktree. */
+/** What a session starts with: its agent, model, mode, goal, and the branch of its own worktree. */
 export type SessionStartInput = {
   agent?: Agent;
+  model?: SessionModel['model'];
   mode?: 'plan';
   background?: boolean;
   goal?: string;
@@ -51,7 +54,7 @@ export type SessionStartInput = {
 };
 
 /**
- * The project's goal box: one line until focused, then the agent, mode, background, other
+ * The project's goal box: one line until focused, then the agent and model, mode, background, other
  * projects it also works in, and where the session starts, in the main checkout or its own
  * worktree on a new branch (always, with another project, on a branch Mesa names unless given).
  * A click or focus elsewhere in the window, or Esc, folds it back to one line with every choice
@@ -65,8 +68,10 @@ export function SessionComposer(props: {
   onStart: (input: SessionStartInput) => void;
 }) {
   const { project } = props;
-  const { location, setLocation, composerOpen, setComposerOpen, selectedAgent, setSelectedAgent } =
+  const { location, setLocation, composerOpen, setComposerOpen, runsWith, setRunsWith } =
     props.state;
+  const defaultAgent = useAgentOf(project);
+  const selectedAgent = runsWith.agent || defaultAgent || DEFAULT_AGENT;
   const { draft, setDraft } = props.state;
   const projects = useCommand('projects.list').data;
   const config = useCommand('config.get');
@@ -101,7 +106,8 @@ export function SessionComposer(props: {
         const goal = (form.elements.namedItem('goal') as HTMLTextAreaElement).value;
         const branch = where === 'worktree' ? String(values.get('branch') ?? '').trim() : '';
         props.onStart({
-          agent: String(values.get('agent')) as Agent,
+          agent: runsWith.agent || defaultAgent,
+          model: runsWith.model || undefined,
           mode:
             supportsPlanStart(selectedAgent) && values.get('mode') === 'plan' ? 'plan' : undefined,
           background:
@@ -157,7 +163,17 @@ export function SessionComposer(props: {
       >
         <div className="min-h-0 overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 pt-3">
-            <AgentField defaultValue={selectedAgent} onValueChange={setSelectedAgent} />
+            <div className="w-60 max-w-full">
+              <ModelField
+                id="project-agent"
+                label="Agent"
+                framed
+                agents="session"
+                defaultAgent={defaultAgent}
+                value={runsWith}
+                onChange={setRunsWith}
+              />
+            </div>
             <SessionModeField agent={selectedAgent} />
             <BackgroundField agent={selectedAgent} />
             <AdditionalProjectsField

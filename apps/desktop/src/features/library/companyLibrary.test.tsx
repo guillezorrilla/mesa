@@ -2,7 +2,7 @@
 import type { JoinedLibrary, OwnCopy, OwnCopyDiff, SkillInventoryRow } from '@mesa/core';
 import { expect, test } from 'vitest';
 import { LibrarySettingsPanel } from '@/features/settings/library/LibrarySettingsPanel';
-import { SkillsTab } from '@/features/skills/SkillsTab';
+import { SkillsPanel } from '@/features/skills/SkillsPanel';
 import { button, click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { JoinLibraryDialog } from './joining/JoinLibraryDialog';
 
@@ -87,7 +87,7 @@ const last = (calls: string[][], command: string) =>
 
 const skillsTab = (bridge: ReturnType<typeof fakeBridge>['bridge']) =>
   renderWithMesa(
-    <SkillsTab project="harbour" onDirtyChange={() => {}} onAgentSettings={() => {}} />,
+    <SkillsPanel project="harbour" onDirtyChange={() => {}} onAgentSettings={() => {}} />,
     bridge,
   );
 

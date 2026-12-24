@@ -318,60 +318,60 @@ function AppShell() {
                 </p>
               )}
               <PrsContext value={prs}>
-                <div className="flex min-h-0 flex-1">
-                  <UnreadContext value={unread}>
-                    <div className="contents" hidden={guiding}>
-                      <WorkspaceSidebar
-                        view={view}
-                        onView={navigate}
-                        projects={sidebarProjects}
-                        sort={sorted.sort}
-                        onSort={sorted.setSort}
-                        sessions={sessions}
-                        collapsed={sidebarCollapsed}
-                        onCollapse={() => setSidebarCollapsed((value) => !value)}
-                        searchShortcut={shortcuts.search}
-                        onSearch={() => search.openSearch()}
-                        onAddProject={setProjectAdd}
-                        onProjectsChanged={() => void projects.refresh()}
-                        onReorderSessions={reorderSessions}
-                        onProjectUnregistered={projectUnregistered}
-                        starting={starting}
-                        lastPr={workspace.lastPr}
-                        onNewSession={(project, location, parent) =>
-                          requestNewSession({
-                            ...(project === GENERAL_PROJECT ? { general: true } : { project }),
-                            location,
-                            parent,
-                          })
-                        }
-                        onArchiveSession={(id) => {
-                          navigate({ kind: 'session', id });
-                          setArchiveSessionRequest((request) => ({
-                            count: (request?.count ?? 0) + 1,
-                            ids: [id],
-                          }));
-                        }}
-                        onRestoreAll={restore.restoreAll}
-                        restoring={restore.restoring}
-                        onArchiveSessions={(ids) =>
-                          setArchiveSessionRequest((request) => ({
-                            count: (request?.count ?? 0) + 1,
-                            ids,
-                          }))
-                        }
-                        onShareSession={shareSession}
-                        onDependencySession={(id) => {
-                          navigate({ kind: 'session', id });
-                          setDependencySessionRequest((request) => ({
-                            count: (request?.count ?? 0) + 1,
-                            ids: [id],
-                          }));
-                        }}
-                      />
-                    </div>
-                  </UnreadContext>
-                  <NavigateContext value={navigate}>
+                <NavigateContext value={navigate}>
+                  <div className="flex min-h-0 flex-1">
+                    <UnreadContext value={unread}>
+                      <div className="contents" hidden={guiding}>
+                        <WorkspaceSidebar
+                          view={view}
+                          onView={navigate}
+                          projects={sidebarProjects}
+                          sort={sorted.sort}
+                          onSort={sorted.setSort}
+                          sessions={sessions}
+                          collapsed={sidebarCollapsed}
+                          onCollapse={() => setSidebarCollapsed((value) => !value)}
+                          searchShortcut={shortcuts.search}
+                          onSearch={() => search.openSearch()}
+                          onAddProject={setProjectAdd}
+                          onProjectsChanged={() => void projects.refresh()}
+                          onReorderSessions={reorderSessions}
+                          onProjectUnregistered={projectUnregistered}
+                          starting={starting}
+                          lastPr={workspace.lastPr}
+                          onNewSession={(project, location, parent) =>
+                            requestNewSession({
+                              ...(project === GENERAL_PROJECT ? { general: true } : { project }),
+                              location,
+                              parent,
+                            })
+                          }
+                          onArchiveSession={(id) => {
+                            navigate({ kind: 'session', id });
+                            setArchiveSessionRequest((request) => ({
+                              count: (request?.count ?? 0) + 1,
+                              ids: [id],
+                            }));
+                          }}
+                          onRestoreAll={restore.restoreAll}
+                          restoring={restore.restoring}
+                          onArchiveSessions={(ids) =>
+                            setArchiveSessionRequest((request) => ({
+                              count: (request?.count ?? 0) + 1,
+                              ids,
+                            }))
+                          }
+                          onShareSession={shareSession}
+                          onDependencySession={(id) => {
+                            navigate({ kind: 'session', id });
+                            setDependencySessionRequest((request) => ({
+                              count: (request?.count ?? 0) + 1,
+                              ids: [id],
+                            }));
+                          }}
+                        />
+                      </div>
+                    </UnreadContext>
                     {/* What was read stays to read while a machine is away; its actions are off. */}
                     <LiveActions>
                       <WorkspaceMain
@@ -402,8 +402,8 @@ function AppShell() {
                         promptInsertRequest={promptInsertRequest}
                       />
                     </LiveActions>
-                  </NavigateContext>
-                </div>
+                  </div>
+                </NavigateContext>
               </PrsContext>
               {!guiding && config.data?.appearance?.statusBar && (
                 <StatusBar
@@ -449,7 +449,7 @@ function AppShell() {
               <WorkspaceOverlays
                 overlay={overlay}
                 onOverlay={setOverlay}
-                settingsCategory={workspace.settingsCategory}
+                settings={workspace.settings}
                 config={config}
                 doctor={doctor}
                 onProjectsChanged={() => void projects.refresh()}

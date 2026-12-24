@@ -28,7 +28,7 @@ export function useWorkspaceNavigation() {
     [],
   );
   const [overlay, setOverlay] = useState<Overlay>();
-  const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>();
+  const [settings, setSettings] = useState<{ category: SettingsCategory; project?: string }>();
   // What the company guide, which fills the window, was opened over.
   const [beforeGuide, setBeforeGuide] = useState<{ view: WorkspaceView; settings: boolean }>();
   const navigate = useCallback(
@@ -38,7 +38,7 @@ export function useWorkspaceNavigation() {
         return;
       }
       if (next.kind === 'preferences') {
-        setSettingsCategory(undefined);
+        setSettings(undefined);
         setOverlay('settings');
         return;
       }
@@ -48,7 +48,7 @@ export function useWorkspaceNavigation() {
       if (
         filesDirty &&
         view.kind === 'project' &&
-        (next.kind !== 'project' || next.name !== view.name)
+        (next.kind !== 'project' || next.name !== view.name || next.tab)
       )
         setLeave(() => () => setView(next));
       else setView(next);
@@ -70,9 +70,9 @@ export function useWorkspaceNavigation() {
   });
   /** Stable: always the latest `navigate`, for listeners and work that finishes later. */
   const navigateLatest = useCallback((next: WorkspaceView) => navigateRef.current(next), []);
-  /** Opens Settings on `category`. */
-  const openSettings = useCallback((category: SettingsCategory) => {
-    setSettingsCategory(category);
+  /** Opens Settings on `category`, and Projects on `project`. */
+  const openSettings = useCallback((category: SettingsCategory, project?: string) => {
+    setSettings({ category, project });
     setOverlay('settings');
   }, []);
   /** Back to where the person was, in Settings too when the guide was opened there. */
@@ -93,7 +93,7 @@ export function useWorkspaceNavigation() {
     navigateLatest,
     overlay,
     setOverlay,
-    settingsCategory,
+    settings,
     openSettings,
     closeGuide,
     filesDirty,

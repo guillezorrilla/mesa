@@ -92,7 +92,7 @@ const wait = (ms: number) => act(async () => new Promise((done) => setTimeout(do
 
 beforeEach(() => localStorage.clear());
 
-test('Cleanup lists the finished worktrees, all checked, and removes those still checked', async () => {
+test('Review worktrees lists the finished worktrees, all checked, and removes those still checked', async () => {
   const { bridge, calls } = fakeBridge({
     'worktrees list': () => envelope(LIST),
     'worktrees stale': () => scanned(ROWS, 1),
@@ -106,7 +106,7 @@ test('Cleanup lists the finished worktrees, all checked, and removes those still
       }),
   });
   const byTestId = await renderWithMesa(<Section />, bridge);
-  await click(button('Cleanup'));
+  await click(button('Review worktrees'));
   expect(dialog()?.textContent).toContain('Finished in lantern-cove');
   expect(dialog()?.textContent).toContain('Pull request merged, last active 34 days ago');
   expect(dialog()?.textContent).toContain('Merged into main, last active 34 days ago');
@@ -148,11 +148,11 @@ test('closing and opening it again keeps the scan and the boxes', async () => {
     'worktrees stale': () => scanned(ROWS),
   });
   await renderWithMesa(<Section />, bridge);
-  await click(button('Cleanup'));
+  await click(button('Review worktrees'));
   await click(button('Remove fix/buoy'));
   await click(button('Cancel'));
   expect(dialog()).toBeNull();
-  await click(button('Cleanup'));
+  await click(button('Review worktrees'));
   expect(removeButton()?.textContent).toBe('Remove 2 worktrees, frees 2.2 GB');
   expect(calls.filter((args) => args[2] === 'stale')).toHaveLength(1);
   await click(button('Scan again'));
@@ -168,7 +168,7 @@ test('rows arrive while it scans, and nothing can be removed until it ends', asy
       envelope({ scan: { done: 7, total: 12, rows: ROWS.slice(0, 1) }, remove: null }),
   });
   await renderWithMesa(<Section />, bridge);
-  await click(button('Cleanup'));
+  await click(button('Review worktrees'));
   await wait(1_100);
   expect(dialog()?.textContent).toContain('Scanning 7 of 12');
   expect(dialog()?.textContent).toContain('You can close this; the scan keeps going.');
@@ -201,7 +201,7 @@ test('a removal shows each row as it goes, and the one that stopped it names why
     />,
     bridge,
   );
-  await click(button('Cleanup'));
+  await click(button('Review worktrees'));
   await click(removeButton());
   await wait(1_100);
   expect(phases()).toEqual([
@@ -250,7 +250,7 @@ test('one that is no longer finished stops it before anything goes', async () =>
       }),
   });
   await renderWithMesa(<Section />, bridge);
-  await click(button('Cleanup'));
+  await click(button('Review worktrees'));
   await click(removeButton());
   expect(calls.some((args) => args[2] === 'apply')).toBe(false);
   expect(dialog()?.textContent).toContain('Nothing was removed.');
@@ -265,7 +265,7 @@ test('Pin and keep pins the worktree and drops its row', async () => {
     'worktrees pin': () => envelope({ path: ROWS[0]?.path, pinned: true }),
   });
   await renderWithMesa(<Section />, bridge);
-  await click(button('Cleanup'));
+  await click(button('Review worktrees'));
   await click(button('Pin and keep feature/tide-chart'));
   expect(calls).toContainEqual([
     '--json',
@@ -288,7 +288,7 @@ test('a lost registration is its own line, forgotten with or without a worktree'
     'worktrees apply': () => envelope({ action: 'cleanup', paths: [], receipt: null }),
   });
   const byTestId = await renderWithMesa(<Section />, bridge);
-  await click(button('Cleanup'));
+  await click(button('Review worktrees'));
   expect(dialog()?.textContent).toContain('fix/login-redirect: its folder is already gone');
   expect(removeButton()?.textContent).toBe('Forget 1 lost registration');
   await click(removeButton());
@@ -311,7 +311,7 @@ test('with nothing finished it says so, and a scan that fails says why', async (
     'worktrees stale': () => reply,
   });
   const byTestId = await renderWithMesa(<Section />, bridge);
-  await click(button('Cleanup'));
+  await click(button('Review worktrees'));
   expect(dialog()?.textContent).toContain('Nothing to clean up');
   expect(removeButton()).toBeUndefined();
   reply = failure('git failed', 'internal');

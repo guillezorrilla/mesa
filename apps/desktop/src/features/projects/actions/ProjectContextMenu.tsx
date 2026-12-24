@@ -4,6 +4,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { useAct } from '@/lib/calls/useAct';
@@ -25,6 +26,13 @@ export function ProjectContextMenu(props: {
       <ContextMenu>
         <ContextMenuTrigger asChild>{props.children}</ContextMenuTrigger>
         <ContextMenuContent>
+          {menu.places.map((place) => (
+            <ContextMenuItem key={place.label} onSelect={place.onSelect}>
+              {place.icon && <place.icon aria-hidden />}
+              {place.label}
+            </ContextMenuItem>
+          ))}
+          {menu.places.length > 0 && <ContextMenuSeparator />}
           {menu.actions.map((action) => (
             <ContextMenuItem
               key={action.label}

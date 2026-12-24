@@ -4,6 +4,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { useAct } from '@/lib/calls/useAct';
@@ -11,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { ProjectActionDialog } from './ProjectActionDialog';
 import { useProjectActions } from './useProjectActions';
 
-/** A project's actions menu, opened by its `children`: rename its label, pin, hide, reorder, move or unregister it. */
+/** A project's actions menu, opened by its `children` (useProjectActions). */
 export function ProjectActionsMenu(props: {
   project: ProjectRow;
   /** One action at a time, shared with the caller's other actions. */
@@ -28,6 +29,13 @@ export function ProjectActionsMenu(props: {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>{props.children}</DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {menu.places.map((place) => (
+            <DropdownMenuItem key={place.label} onSelect={place.onSelect}>
+              {place.icon && <place.icon aria-hidden className="size-4" />}
+              {place.label}
+            </DropdownMenuItem>
+          ))}
+          {menu.places.length > 0 && <DropdownMenuSeparator />}
           {menu.actions.map((action) => (
             <DropdownMenuItem
               key={action.label}

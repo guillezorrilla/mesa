@@ -19,7 +19,7 @@ import { OfficeScreen } from '@/features/office/OfficeScreen';
 import { OnboardingScreen } from '@/features/onboarding/OnboardingScreen';
 import { namesSessions } from '@/features/organization/company';
 import type { ProjectAddRequest } from '@/features/projects/add/AddProjectMenu';
-import { ProjectScreen, type ProjectTab } from '@/features/projects/ProjectScreen';
+import { ProjectScreen } from '@/features/projects/ProjectScreen';
 import { SavedPromptsScreen } from '@/features/prompts/SavedPromptsScreen';
 import { prKey } from '@/features/prs/prKey';
 import { PrScreen } from '@/features/prs/pullRequest/PrScreen';
@@ -33,7 +33,7 @@ import { VaultScreen } from '@/features/vault/VaultScreen';
 import { type CommandState, useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
-import { isReviews, type WorkspaceView } from '@/lib/window/workspaceView';
+import { isReviews, type ProjectTab, type WorkspaceView } from '@/lib/window/workspaceView';
 
 /** A sidebar request the Sessions screen acts on once per new `count`. */
 export type SessionRequest = { count: number; ids: string[] };
@@ -139,23 +139,19 @@ export function WorkspaceMain(props: {
           <ProjectScreen
             key={project.name}
             project={project}
-            vault={config.data?.vault}
-            initialTab={view.tab ?? projectTabs.current[project.name]}
+            view={view}
+            lastTab={projectTabs.current[project.name]}
             onTabChange={(tab) => {
               projectTabs.current[project.name] = tab;
             }}
             filesDirty={props.filesDirty}
-            file={view.file}
             onFilesDirtyChange={props.onFilesDirtyChange}
             sessions={props.sessions}
             onSession={(id) => navigate({ kind: 'session', id })}
-            onVaultItem={(path) => navigate({ kind: 'vault', path })}
             onNewSession={(project, location, checkout) =>
               props.onNewSession({ project, location, checkout })
             }
             onAgentSettings={() => navigate({ kind: 'doctor' })}
-            onPrSetup={(name) => navigate({ kind: 'prs-setup', project: name })}
-            onPr={(number) => navigate({ kind: 'pr', project: project.name, number })}
             onChanged={() => void projects.refresh()}
             onUnregistered={() => props.onProjectUnregistered(project.name)}
           />
@@ -236,6 +232,7 @@ export function WorkspaceMain(props: {
           key={JSON.stringify([config.data?.vault, view.query])}
           query={view.query}
           path={view.path}
+          opened={view}
           onSettings={props.onVaultSettings}
         />
       )}
@@ -244,7 +241,7 @@ export function WorkspaceMain(props: {
       {view.kind === 'prompts' && (
         <SavedPromptsScreen prompts={prompts.data} onChanged={() => void prompts.refresh()} />
       )}
-      {view.kind === 'automations' && <AutomationsScreen />}
+      {view.kind === 'automations' && <AutomationsScreen opened={view} />}
       {view.kind === 'backup' && <BackupScreen />}
       {view.kind === 'company' && <CompanyGuideScreen onClose={props.onCloseGuide} />}
       {view.kind === 'onboarding' && unready && (

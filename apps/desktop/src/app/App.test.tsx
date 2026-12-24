@@ -47,6 +47,16 @@ const openTab = (name: string) =>
       (tab) => tab.textContent === name,
     ),
   );
+/** Opens a part of the open project's Settings tab: skills, instructions or automations. */
+const openPart = async (id: string) => {
+  await openTab('settings');
+  await click(
+    document.querySelector<HTMLElement>(`[data-testid="project-settings-${id}"]`) ?? undefined,
+  );
+};
+/** Opens the Vault screen on the open project, from its page. */
+const openProjectVault = () =>
+  click(document.querySelector<HTMLElement>('[data-testid="project-vault-link"]') ?? undefined);
 /** Opens the selected session's Replies pane and returns it. */
 const openReplies = async () => {
   await click(document.querySelector<HTMLElement>('button[aria-label="Side pane"]') ?? undefined);
@@ -63,7 +73,7 @@ const openProject = async (byTestId: (id: string) => HTMLElement[], index = 0) =
 // The sidebar keeps its width in localStorage; each test starts from the default.
 beforeEach(() => localStorage.clear());
 
-test('sidebar opens a project workspace and its Skills tab', async () => {
+test('sidebar opens a project workspace and its skills in Settings', async () => {
   const { bridge } = fakeBridge({
     projects: () => envelope(PROJECTS),
     sessions: () => envelope([managedRow('aaaaaaaa')]),
@@ -76,24 +86,8 @@ test('sidebar opens a project workspace and its Skills tab', async () => {
     [...document.querySelectorAll('nav[aria-label="lantern-cove tabs"] button')].map(
       (tab) => tab.textContent,
     ),
-  ).toEqual([
-    'overview',
-    'Context',
-    'tickets',
-    'reviews',
-    'git',
-    'files',
-    'vault',
-    'impact',
-    'skills',
-    'instructions',
-    'automations',
-  ]);
-  await click(
-    [...(byTestId('project-workspace')[0]?.querySelectorAll('button') ?? [])].find(
-      (button) => button.textContent?.toLowerCase() === 'skills',
-    ),
-  );
+  ).toEqual(['overview', 'Context', 'tickets', 'git', 'files', 'settings']);
+  await openPart('skills');
   expect(byTestId('project-workspace')[0]?.textContent).toContain('No skills found.');
   await click(
     [...(byTestId('skills-workspace')[0]?.querySelectorAll('button') ?? [])].find(
@@ -362,7 +356,7 @@ test('the title bar opens Impact from its first shortcut, before Cost; the sideb
   expect(calls).toContainEqual(['--json', 'impact', '--days', '7']);
 });
 
-test('project Skills and Instructions tabs preview and save only through their checked commands', async () => {
+test('project Skills and Instructions in Settings preview and save only through their checked commands', async () => {
   const skillId = '/src/lantern-cove/.claude/skills/sunset-map';
   const instructionId = '/src/lantern-cove/AGENTS.md';
   const revision = 'a'.repeat(64);
@@ -423,11 +417,7 @@ test('project Skills and Instructions tabs preview and save only through their c
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent === 'skills',
-    ),
-  );
+  await openPart('skills');
   expect(byTestId('skills-workspace')[0]?.textContent).toContain('sunset-map');
   expect(byTestId('skills-workspace')[0]?.textContent).not.toContain('Run skill');
   await click(
@@ -470,11 +460,7 @@ test('project Skills and Instructions tabs preview and save only through their c
     '--',
     skillId,
   ]);
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent === 'instructions',
-    ),
-  );
+  await click(byTestId('project-settings-instructions')[0]);
   expect(byTestId('instructions-workspace')[0]?.textContent).toContain('AGENTS.md');
   await click(
     [
@@ -503,7 +489,7 @@ test('a project folder that is not a Git repository opens without a Git badge or
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
   expect(
-    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(5)')?.textContent,
+    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(4)')?.textContent,
   ).toBe('git');
   expect(toasts(byTestId)).toEqual([]);
 });
@@ -535,11 +521,7 @@ test('project Skills scope filters show how many skills each holds', async () =>
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click(
-    [...(byTestId('project-workspace')[0]?.querySelectorAll('button') ?? [])].find(
-      (button) => button.textContent === 'skills',
-    ),
-  );
+  await openPart('skills');
   const scopes = () => [
     ...(byTestId('skills-workspace')[0]?.querySelectorAll<HTMLButtonElement>('fieldset button') ??
       []),
@@ -585,11 +567,7 @@ test('project Skills can enable a shipped skill through the project policy and s
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent === 'skills',
-    ),
-  );
+  await openPart('skills');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('fieldset button')].find((b) =>
       b.textContent?.startsWith('mesa'),
@@ -646,7 +624,7 @@ test('project Skills does not offer to disable a skill inherited from the profil
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'skills'));
+  await openPart('skills');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('fieldset button')].find((b) =>
       b.textContent?.startsWith('mesa'),
@@ -691,7 +669,7 @@ test('project Skills leaves agent-guidelines to Settings while sessions.guidelin
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'skills'));
+  await openPart('skills');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('fieldset button')].find((b) =>
       b.textContent?.startsWith('mesa'),
@@ -740,7 +718,7 @@ test('project Skills lists the vault and Obsidian skills Mesa ships, with their 
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'skills'));
+  await openPart('skills');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('fieldset button')].find((b) =>
       b.textContent?.startsWith('mesa'),
@@ -873,6 +851,7 @@ test('project and session show scoped decisions and note changes with exact Obsi
               ? [change]
               : [],
       ),
+    'vault list': () => envelope({ vault: '/h/vault', total: 0, items: [] }),
     'vault open': () => envelope({ opened: true, method: 'uri', target: 'obsidian://open' }),
   });
   const byTestId = await renderWithMesa(
@@ -881,7 +860,7 @@ test('project and session show scoped decisions and note changes with exact Obsi
     fakePlatform({ terminal: fakeTerminals().host }),
   );
   await openProject(byTestId);
-  await openTab('vault');
+  await openProjectVault();
   expect(byTestId('knowledge-context')[0]?.textContent).toContain(
     'The migration must stay reversible',
   );
@@ -892,7 +871,7 @@ test('project and session show scoped decisions and note changes with exact Obsi
     ) ?? undefined,
   );
   expect(calls).toContainEqual(['--json', 'vault', 'open', '--', 'projects/lantern-cove.md']);
-  await openTab('overview');
+  await openProject(byTestId);
   await click(byTestId('project-active-session')[0]);
   const details = document.querySelector('[aria-label="Session details"]')?.closest('details');
   await act(async () => {
@@ -903,7 +882,7 @@ test('project and session show scoped decisions and note changes with exact Obsi
   expect(byTestId('knowledge-context')[0]?.textContent).not.toContain('Updated project brief');
 });
 
-test("a note in the project's vault overview opens in the Vault screen, selected", async () => {
+test("a note in the project's vault overview opens in the browser below it, selected", async () => {
   const note = {
     path: 'wiki/currents.md',
     kind: 'markdown',
@@ -938,7 +917,7 @@ test("a note in the project's vault overview opens in the Vault screen, selected
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await openTab('vault');
+  await openProjectVault();
   await click(byTestId('vault-overview-note')[0]);
   expect(byTestId('vault-panel')).toHaveLength(1);
   expect(byTestId('vault-item')[0]?.querySelector('[data-fact="Path"]')?.textContent).toBe(
@@ -1325,7 +1304,7 @@ test('project Git actions stage, unstage and commit through the CLI bridge', asy
   );
   // The tab badge recounts after the commit.
   expect(
-    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(5)')?.textContent,
+    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(4)')?.textContent,
   ).toBe('git');
   expect(calls.some((args) => args.includes('commit') && args.includes('--message=Add note'))).toBe(
     true,
@@ -2783,6 +2762,11 @@ test('a sidebar project right-click offers the project actions, and unregisterin
   await rightClick(1);
   const items = menuItems();
   expect(items.map((item) => item.textContent)).toEqual([
+    'Add context',
+    'Reviews',
+    'Vault',
+    'Automations',
+    'Project settings',
     'Rename display label',
     'Pin project',
     'Hide project',
@@ -4009,9 +3993,9 @@ test('a worktree card shows its state: a session in it, its changes or clean, co
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  const [, busy, edits, tidy] = byTestId('worktree-card');
+  const [, busy, edits, tidy] = byTestId('worktree-row');
   expect(busy?.textContent).toContain('busy+3');
-  expect(busy?.textContent).toContain('created 1h ago');
+  expect(busy?.textContent).toContain('1h ago');
   expect(busy?.querySelector('[data-testid="worktree-status"]')?.textContent).toBe('working');
   // A session runs there: no New session; a click opens it.
   expect(document.querySelector('[aria-label="New session in busy"]')).toBeNull();
@@ -4058,7 +4042,7 @@ test.each(['global', 'project'])(
     if (view === 'global') await openMore('vault');
     else {
       await openProject(byTestId);
-      await openTab('vault');
+      await openProjectVault();
     }
     const content = () =>
       byTestId(view === 'global' ? 'vault-panel' : 'vault-overview')[0]?.textContent;
@@ -4074,13 +4058,16 @@ test.each(['global', 'project'])(
   },
 );
 
-test('the empty project Vault opens its existing Import tab', async () => {
+test("an empty project vault leads to the project's Context tab", async () => {
   const byTestId = await renderWithMesa(
     <App />,
-    fakeBridge({ projects: () => envelope(PROJECTS) }).bridge,
+    fakeBridge({
+      projects: () => envelope(PROJECTS),
+      'vault list': () => envelope({ vault: '/h/vault', total: 0, items: [] }),
+    }).bridge,
   );
   await openProject(byTestId);
-  await openTab('vault');
+  await openProjectVault();
   await click(
     [...document.querySelectorAll('button')].find((button) =>
       button.textContent?.includes('Import context'),
@@ -4100,6 +4087,7 @@ test('switching to an unreadable vault hides the former project notes and histor
       config = { ...config, vault: JSON.parse(args.at(-1) ?? 'null') };
       return envelope({ path: 'vault', value: config.vault, receipt: null });
     },
+    'vault list': () => envelope({ vault: config.vault, total: 0, items: [] }),
     'vault context': () =>
       config.vault === '/h/vault'
         ? envelope({
@@ -4138,7 +4126,7 @@ test('switching to an unreadable vault hides the former project notes and histor
   });
   const byTestId = await renderWithMesa(<App />, bridge, fakePlatform({ folder: '/h/unreadable' }));
   await openProject(byTestId);
-  await openTab('vault');
+  await openProjectVault();
   expect(document.body.textContent).toContain('Previous vault note');
   expect(document.body.textContent).toContain('Previous vault decision');
   await click(byTestId('open-settings')[0]);

@@ -8,16 +8,18 @@ import { useSweepPreview } from './useSweepPreview';
 
 /**
  * What turning on "Remove finished worktrees by itself" after `days` removes now, by project, each
- * with Pin and keep, which pins at once. Nothing is turned on before it has been read.
+ * with Pin and keep, which pins at once; only `project`'s when given. Nothing is turned on before it
+ * has been read.
  */
 export function CleanupOnDialog(props: {
   days: number;
+  project?: string;
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const { days } = props;
-  const { found, error, pinned, toggle } = useSweepPreview(days);
+  const { found, error, pinned, toggle } = useSweepPreview(days, props.project);
   const projects = (found?.projects ?? []).filter((each) => each.rows.length > 0);
   const going = projects.flatMap((each) => each.rows).filter((row) => !pinned.has(row.path));
   const unknown = (found?.projects ?? []).reduce((sum, each) => sum + each.unknown, 0);

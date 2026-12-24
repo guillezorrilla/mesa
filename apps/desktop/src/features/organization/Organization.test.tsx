@@ -161,7 +161,7 @@ test("the company's bucket asks for a key alone", async () => {
 
 function Composer({ agent }: { agent: string }) {
   const project = { ...PROJECTS[0], agent } as ProjectRow;
-  const state = useOverviewState(project);
+  const state = useOverviewState();
   return <SessionComposer project={project} state={state} busy={false} onStart={() => {}} />;
 }
 

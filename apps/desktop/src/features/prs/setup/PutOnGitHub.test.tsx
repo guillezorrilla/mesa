@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { choose, click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
-import { ReviewsTab } from '../list/ReviewsTab';
+import { ProjectReviews } from '../list/ProjectReviews';
 import { PrSetupScreen } from './PrSetupScreen';
 
 // Invented accounts and a project only on this Mac.
@@ -30,7 +30,7 @@ test('Put it on GitHub runs as the account picked, the active one first, never s
   expect(run).toBe(`--run=${create('kelp-works')}`);
 });
 
-test('a project with no origin is offered GitHub in its Reviews tab, opening its setup', async () => {
+test('a project with no origin is offered GitHub in its reviews, opening its setup', async () => {
   const views: WorkspaceView[] = [];
   const { bridge } = fakeBridge({
     'prs setup': () => envelope([{ project: 'pos-bridge', provider: null }]),
@@ -38,7 +38,7 @@ test('a project with no origin is offered GitHub in its Reviews tab, opening its
   });
   const byTestId = await renderWithMesa(
     <NavigateContext.Provider value={(view) => views.push(view)}>
-      <ReviewsTab project="pos-bridge" onSetup={() => undefined} onOpen={() => undefined} />
+      <ProjectReviews project="pos-bridge" onSetup={() => undefined} onOpen={() => undefined} />
     </NavigateContext.Provider>,
     bridge,
   );
@@ -60,7 +60,7 @@ test('a project with an origin, or one elsewhere, is offered nothing', async () 
     });
     const byTestId = await renderWithMesa(
       <NavigateContext.Provider value={() => undefined}>
-        <ReviewsTab project="pos-bridge" onSetup={() => undefined} onOpen={() => undefined} />
+        <ProjectReviews project="pos-bridge" onSetup={() => undefined} onOpen={() => undefined} />
       </NavigateContext.Provider>,
       bridge,
     );
