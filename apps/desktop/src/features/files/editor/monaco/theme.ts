@@ -21,6 +21,18 @@ const CODE: readonly (readonly [scope: string, token: string, style?: string])[]
   ['metatag', '--tracker-clickup'],
 ];
 
+/** How a token is drawn outside the editor, by the same table: the longest scope it starts with. */
+export function inkOf(type: string): { color: string; italic: boolean } | undefined {
+  let best: (typeof CODE)[number] | undefined;
+  for (const rule of CODE)
+    if (
+      (type === rule[0] || type.startsWith(`${rule[0]}.`)) &&
+      rule[0].length > (best?.[0].length ?? 0)
+    )
+      best = rule;
+  return best && { color: `var(${best[1]})`, italic: best[2] === 'italic' };
+}
+
 /** A CSS colour as the #rrggbb the editor takes, by drawing one pixel of it. */
 function hex(color: string, fallback: string) {
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });

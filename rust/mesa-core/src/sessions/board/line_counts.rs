@@ -206,8 +206,10 @@ fn measure(
     let Some(base) = base.filter(|b| !b.is_empty()) else {
         return Some(None);
     };
-    Some(match crate::git::branch_diff::read(&checkout, &base)? {
-        Ok(diff) => Some(crate::git::command::diff_counts(&diff.patch)?),
-        Err(_) => None,
-    })
+    Some(
+        match crate::git::branch_diff::read(&checkout, &base, &Default::default())? {
+            Ok(diff) => Some(crate::git::command::diff_counts(&diff.patch)?),
+            Err(_) => None,
+        },
+    )
 }

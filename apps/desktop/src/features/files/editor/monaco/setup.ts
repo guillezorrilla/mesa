@@ -5,12 +5,17 @@ import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 // Colours only: TypeScript's own service is not loaded, so no file gets its red marks.
 import 'monaco-editor/languages/definitions/register.all';
 import { jsonDefaults } from 'monaco-editor/languages/features/json/register';
+import { BrowserClipboardService } from 'monaco-editor/platform/clipboard/browser/clipboardService';
 
 // Everything the editor loads, kept to this one module: only loadMonaco imports it, so the app
 // starts without it, and every worker comes from the app's own bundle.
 self.MonacoEnvironment = {
   getWorker: (_, label) => (label === 'json' ? new JsonWorker() : new EditorWorker()),
 };
+
+// In WebKit, Monaco answers every click and key on the page, not only its own, with a clipboard write
+// that waits for text, in case an extension copies later. Mesa has none, and a copy writes at once.
+BrowserClipboardService.prototype.installWebKitWriteTextWorkaround = () => {};
 
 monaco.languages.register({ id: 'json', extensions: ['.jsonc'] });
 // Checked against the schemas built in; one a file names on the web is never fetched.

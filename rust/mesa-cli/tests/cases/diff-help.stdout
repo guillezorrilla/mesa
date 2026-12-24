@@ -3,7 +3,9 @@ Usage: mesa diff <session> [flags]
 Show everything a session changed since it left its base branch: commits, edits, and new files
 
 Flags:
-  --base <string>  Compare with this ref; default: the base its worktree was made from, or the project default once its agent moved to another branch
+  --base <string>      Compare with this ref; default: the base its worktree was made from, or the project default once its agent moved to another branch
+  --full               Include every unchanged line as context
+  --ignore-whitespace  Leave out changes that are only white space
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

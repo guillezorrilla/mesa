@@ -538,6 +538,11 @@ pub fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Val
     read_at_most(checkout, path, line, MAX_TEXT)
 }
 
+/// `read`, up to the 2 MiB the editor changes: a new file as part of a diff.
+pub fn read_for_diff(checkout: Value, path: &str) -> Option<Result<Value, Refusal>> {
+    read_at_most(checkout, path, None, MAX_EDIT)
+}
+
 fn read_at_most(
     checkout: Value,
     path: &str,

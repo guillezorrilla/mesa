@@ -13,14 +13,17 @@ const PICKED_MIN = 360;
  */
 export function ListPane(props: {
   label: string;
+  /** How wide it starts, in pixels, when its rows need more than most. */
+  initial?: number;
   className?: string;
   /** The children stack to the edges and scroll on their own, as under a header that stays. */
   ownScroll?: boolean;
   children: ReactNode;
 }) {
+  const bounds = { ...LIST_WIDTH, initial: props.initial ?? LIST_WIDTH.initial };
   const [width, setWidth] = useKeptWidth(
     `mesa.${props.label.toLowerCase().replaceAll(' ', '-')}.list.width`,
-    LIST_WIDTH,
+    bounds,
   );
   return (
     <section
@@ -44,7 +47,7 @@ export function ListPane(props: {
         label={`Resize ${props.label} list`}
         edge="right"
         width={width}
-        bounds={LIST_WIDTH}
+        bounds={bounds}
         keep={PICKED_MIN}
         onWidth={setWidth}
       />
