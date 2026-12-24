@@ -4,19 +4,14 @@ import { PickerField, type PickerRow } from '@/components/controls/PickerField';
 import { AgentMark } from '@/features/usage/AgentLabel';
 import { useOptional } from '@/lib/calls/useCommand';
 import { recentPicks, rememberPick } from '@/lib/recentPicks';
-import { BOT_AGENTS, modelAgents } from './modelAgents';
-import { modelItems, modelValue } from './modelItems';
-
-/** The agent and the model something runs with; an empty agent or model is the default one. */
-export type RunsWith = { agent: '' | Agent; model: string };
-
-/** A picker's value for no agent: Mesa picks one. */
-const UNSET = ':';
+import { offeredAgents } from './modelAgents';
+import { modelItems, modelValue, type RunsWith, runsWithOf, UNSET } from './modelItems';
 
 /**
  * Picks a model from those its agent offers now (`mesa agents models`), grouped by agent. With
- * `agents` it lists those of a session or of a bot, else only the models of `value`'s agent. The
- * model an agent is set to is picked as the empty one, so it follows a later change.
+ * `agents` it lists those of a session or of a bot, else only the models of `value`'s agent. An
+ * empty model shows as the one the agent is set to; a pick always names its model, so what runs is
+ * what the row said.
  */
 export function ModelField({
   label,
@@ -44,14 +39,7 @@ export function ModelField({
       picked: each === agent ? value.model : '',
       isDefault: !agents || each === defaultAgent,
     });
-  const offered =
-    agents === 'session'
-      ? modelAgents(data, value.agent)
-      : agents === 'bot'
-        ? BOT_AGENTS
-        : agent
-          ? [agent]
-          : [];
+  const offered = agents ? offeredAgents(agents, data, value.agent) : agent ? [agent] : [];
   const current = agent ? modelValue(agent, data?.[agent], value.model) : UNSET;
   const model = agent && itemsOf(agent).find((item) => item.value === current);
   const mesaPicks = {
@@ -63,7 +51,7 @@ export function ModelField({
     <PickerField
       {...row}
       label={label}
-      search={agents ? 'Search agents and models' : 'Search models'}
+      placeholder={agents ? 'Search agents and models' : 'Search models'}
       shown={
         agent
           ? {
@@ -82,8 +70,7 @@ export function ModelField({
       recent={recentPicks('model')}
       onPick={(picked) => {
         rememberPick('model', picked);
-        const at = picked.indexOf(':');
-        onChange({ agent: picked.slice(0, at) as RunsWith['agent'], model: picked.slice(at + 1) });
+        onChange(runsWithOf(picked));
       }}
     />
   );

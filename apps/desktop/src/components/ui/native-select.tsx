@@ -29,16 +29,14 @@ const choicesOf = (select: HTMLSelectElement) =>
 /**
  * A select the form reads as a native one, with the app's own menu in place of the system's: the
  * select keeps the value, the keys and the label; a click, Space or an arrow opens the menu, whose
- * pick changes the select as the person would. `icon` draws a mark beside each choice.
+ * pick changes the select as the person would.
  */
 function NativeSelect({
   className,
   size = 'default',
-  icon,
   ...props
 }: Omit<React.ComponentProps<'select'>, 'size' | 'multiple'> & {
   size?: 'sm' | 'default';
-  icon?: (value: string) => React.ReactNode;
 }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const [choices, setChoices] = useState<Choice[]>();
@@ -57,7 +55,6 @@ function NativeSelect({
     to.value = value;
     to.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  const mark = icon?.(String(props.value ?? picked));
   return (
     <div
       ref={wrapper}
@@ -71,7 +68,6 @@ function NativeSelect({
           'h-9 w-full min-w-0 appearance-none rounded-md border border-input bg-transparent px-3 pr-9 text-sm shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed data-[size=sm]:h-8 data-[size=sm]:text-xs dark:bg-input/30 dark:enabled:hover:bg-input/50',
           'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
           'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
-          mark && 'pl-9',
           className,
         )}
         {...props}
@@ -101,14 +97,6 @@ function NativeSelect({
           open();
         }}
       />
-      {mark && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 flex size-4 -translate-y-1/2 items-center justify-center text-muted-foreground [&_svg]:size-4"
-        >
-          {mark}
-        </span>
-      )}
       <ChevronDownIcon
         className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground opacity-50 select-none"
         aria-hidden="true"
@@ -132,7 +120,7 @@ function NativeSelect({
             select()?.focus();
           }}
         >
-          <Choices choices={choices ?? []} picked={picked} icon={icon} onPick={pick} />
+          <Choices choices={choices ?? []} picked={picked} onPick={pick} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -143,10 +131,9 @@ function NativeSelect({
 function Choices(props: {
   choices: readonly Choice[];
   picked: string;
-  icon?: (value: string) => React.ReactNode;
   onPick: (value: string) => void;
 }) {
-  const { choices, picked, icon } = props;
+  const { choices, picked } = props;
   const current = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // After the menu has taken the focus itself.
@@ -167,14 +154,6 @@ function Choices(props: {
           className="gap-2.5 rounded-lg px-2.5 text-[13px] [&_svg]:size-4"
           onSelect={() => props.onPick(value)}
         >
-          {icon && (
-            <span
-              aria-hidden
-              className="flex size-4 shrink-0 items-center justify-center text-muted-foreground"
-            >
-              {icon(value)}
-            </span>
-          )}
           <span className="min-w-0 flex-1 truncate">{label}</span>
           <Check
             aria-hidden

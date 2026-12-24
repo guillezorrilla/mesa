@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { type ComponentProps, useState } from 'react';
+import { act, type ComponentProps, useState } from 'react';
 import { beforeEach, expect, test } from 'vitest';
-import { click, envelope, fakeBridge, fill, pick, renderWithMesa } from '@/lib/testing';
-import { ModelField, type RunsWith } from './ModelField';
+import { click, deferred, envelope, fakeBridge, fill, pick, renderWithMesa } from '@/lib/testing';
+import { ModelField } from './ModelField';
+import type { RunsWith } from './modelItems';
 
 beforeEach(() => localStorage.clear());
 
@@ -49,11 +50,11 @@ test('a session starts on the default by its real name and tag, over every agent
   ]);
   await click(trigger());
   await pick(trigger(), 'Sonnet 9.1');
-  // The model an agent is set to is picked as none, so it follows a later change.
   await pick(trigger(), 'Opus 9.1');
   expect(picked).toEqual([
     { agent: 'claude', model: 'sonnet' },
-    { agent: 'claude', model: '' },
+    // By its own name, so nothing else set for it can run in its place.
+    { agent: 'claude', model: 'opus' },
   ]);
   expect(trigger()?.textContent).toBe('Claude CodeOpus 9.1');
   await click(trigger());
@@ -99,4 +100,17 @@ test('an agent with no list to read says so and keeps its default', async () => 
   expect(trigger()?.textContent).toBe('CodexDefault model');
   await click(trigger());
   expect(texts()).toEqual(['Default modelIt did not list its models']);
+});
+
+test('a default whose name comes in while the list is open is found by that name', async () => {
+  const read = deferred();
+  await show({ agent: 'claude', model: '' }, {}, { 'agents models': () => read.promise });
+  await click(trigger());
+  expect(texts()).toEqual(['Default modelReading its models...']);
+  await act(async () => {
+    const models = [{ id: 'opus', name: 'Opus 9.1' }];
+    read.resolve(envelope({ claude: { default: 'opus', models }, codex: { models: [] } }));
+  });
+  await fill(document.querySelector<HTMLInputElement>('[cmdk-input]'), 'opus');
+  expect(texts()).toEqual(['Opus 9.1default']);
 });

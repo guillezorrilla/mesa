@@ -100,13 +100,11 @@ export const choose = (select: HTMLElement | undefined, value: string) =>
     select?.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
-/** Picks `name` in the list a PickerField's `trigger` opens, from `group` when given. */
-export async function pick(trigger: HTMLElement | null | undefined, name: string, group = '') {
+/** Picks `name` in the list a PickerField's `trigger` opens. */
+export async function pick(trigger: HTMLElement | null | undefined, name: string) {
   await click(trigger ?? undefined);
-  const row = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find(
-    (each) =>
-      each.textContent?.startsWith(name) &&
-      each.closest('[cmdk-group]')?.textContent?.startsWith(group),
+  const row = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((each) =>
+    each.textContent?.startsWith(name),
   );
   if (!row) throw new Error(`no ${name} to pick`);
   await click(row);

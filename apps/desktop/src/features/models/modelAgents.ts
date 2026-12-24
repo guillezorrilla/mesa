@@ -7,5 +7,9 @@ export const modelAgents = (models: AgentModelsReport | undefined, set?: string)
     (agent) => agent !== 'antigravity' || models?.antigravity !== undefined || set === agent,
   );
 
-/** The agents a bot can be given. */
-export const BOT_AGENTS: readonly Agent[] = ['claude', 'codex'];
+/** The agents a session or a bot can be given; a bot never gets Antigravity. */
+export const offeredAgents = (
+  to: 'session' | 'bot',
+  models: AgentModelsReport | undefined,
+  set?: string,
+): readonly Agent[] => (to === 'bot' ? ['claude', 'codex'] : modelAgents(models, set));

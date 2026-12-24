@@ -13,10 +13,20 @@ import { AgentMark } from '@/features/usage/AgentLabel';
 const ownModel = (offered: AgentModels | undefined) =>
   offered?.default && (offeredModel(offered, offered.default)?.id ?? offered.default);
 
-/** An agent and its model as a picker's value; the model it is set to is the empty one. */
-export function modelValue(agent: Agent, offered: AgentModels | undefined, model: string) {
-  const id = offeredModel(offered, model)?.id ?? model;
-  return `${agent}:${id === ownModel(offered) ? '' : id}`;
+/** The agent and the model something runs with; an empty agent or model is the default one. */
+export type RunsWith = { agent: '' | Agent; model: string };
+
+/** A picker's value for no agent: Mesa picks one. */
+export const UNSET = ':';
+
+/** An agent and its model as a picker's value; an empty model is the one the agent is set to. */
+export const modelValue = (agent: Agent, offered: AgentModels | undefined, model: string) =>
+  `${agent}:${offeredModel(offered, model)?.id ?? (model || ownModel(offered) || '')}`;
+
+/** What a picker's value runs with. */
+export function runsWithOf(value: string): RunsWith {
+  const at = value.indexOf(':');
+  return { agent: value.slice(0, at) as RunsWith['agent'], model: value.slice(at + 1) };
 }
 
 /** An agent's models as a picker's rows, the one it is set to tagged when `isDefault`. */

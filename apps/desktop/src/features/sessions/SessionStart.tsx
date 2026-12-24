@@ -6,8 +6,9 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { ModelField, type RunsWith } from '@/features/models/ModelField';
-import { useDefaultAgent } from '@/features/models/useDefaultAgent';
+import { ModelField } from '@/features/models/ModelField';
+import type { RunsWith } from '@/features/models/modelItems';
+import { useAgentOf } from '@/features/models/useDefaultAgent';
 import { unusable } from '@/features/organization/company';
 import { useSignInContext } from '@/features/organization/useSignIn';
 import type { ProjectAddRequest } from '@/features/projects/add/AddProjectMenu';
@@ -47,7 +48,7 @@ export function SessionStart(props: {
   const project = chosen
     ? projects?.find((project) => project.name === chosen)
     : projects?.find((project) => project.exists);
-  const defaultAgent = useDefaultAgent(project?.name ?? '');
+  const defaultAgent = useAgentOf(project);
   // The agent it starts with: the one picked, else the project's, else the default.
   const agent = runsWith.agent || defaultAgent || DEFAULT_AGENT;
   // The field is hidden for an agent that cannot add a folder, and sends nothing then.

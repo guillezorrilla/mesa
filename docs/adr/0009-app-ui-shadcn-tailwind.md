@@ -72,3 +72,9 @@ The workspace sidebar uses the existing warm `--ring` interaction accent for the
 A read that refreshes by itself (`useCommand`, the Session Board's two-second look) alerts a failure when it first appears or changes, through `useNewFailureAlert`, and says nothing while the same failure repeats; a success re-arms it. A dismissed alert therefore stays closed while the failure lasts, and comes back only if it stops and happens again. An action the person takes (`useRun`, `act`) alerts each time it fails, as before. A toast's text wraps anywhere, so a long path never hides Dismiss.
 
 Evidence: a session record from a newer Mesa failed every board look in 0.2.15, and its alert came back every two seconds after it was closed, its Dismiss off screen. `apps/desktop/src/lib/calls/useCommand.test.tsx` "a refreshing read alerts a failure once, and again only after it recovers".
+
+## Amendment 2026-12-23: projects, agents and models share one searchable picker (#1578)
+
+A project, an agent and a model are picked through `PickerField` (`components/controls/`), a row or a framed field that opens a Popover over shadcn's Command: search, Recent, then groups. This replaces the native select the Decision and the #131 amendment gave the project picker, and `NativeSelect` stays for short fixed lists. A project whose folder is gone is still a disabled row. A form that reads its fields with FormData adds a hidden input for the project, as the automation rule dialog does. `PickMenu` stays for a list opened by any trigger, with several ticked at once.
+
+Evidence: the owner approved the picker on the design canvas of #1577 (2026-12-22), as project lists outgrew a menu without search.

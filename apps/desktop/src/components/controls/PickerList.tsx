@@ -20,7 +20,7 @@ const recentRow = (value: string) => `recent ${value}`;
 
 /** The list a PickerField opens, on the current value. */
 export function PickerList(props: {
-  search: string;
+  placeholder: string;
   value: string;
   groups: readonly PickerGroup[];
   recent: readonly string[];
@@ -40,7 +40,8 @@ export function PickerList(props: {
   const isRecent = (item: PickerItem) => recent.some((each) => each.value === item.value);
   const row = (item: PickerItem, id: string) => (
     <CommandItem
-      key={id}
+      // cmdk reads the keywords once per row, and a model's name comes in after its row does.
+      key={`${id} ${item.search ?? item.name}`}
       value={id}
       keywords={[item.search ?? item.name]}
       disabled={item.disabled ?? false}
@@ -54,13 +55,13 @@ export function PickerList(props: {
   );
   return (
     <Command
-      label={props.search}
+      label={props.placeholder}
       filter={(_, search, keywords) => substringFilter(keywords?.join(' ') ?? '', search)}
       defaultValue={recent.some((item) => item.value === value) ? recentRow(value) : value}
       className="[&_[cmdk-group-heading]]:text-[11px] [&_[data-slot=command-input-wrapper]]:focus-within:ring-1 [&_[data-slot=command-input-wrapper]]:focus-within:ring-ring [&_[data-slot=command-input-wrapper]]:focus-within:ring-inset [&_[data-slot=command-input-wrapper]]:rounded-t-md"
     >
       <CommandInput
-        placeholder={props.search}
+        placeholder={props.placeholder}
         value={query}
         onValueChange={setQuery}
         className="text-[13px]"

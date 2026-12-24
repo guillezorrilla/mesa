@@ -44,7 +44,7 @@ export function ProjectField({
     <PickerField
       {...row}
       label={label}
-      search="Search projects"
+      placeholder="Search projects"
       shown={value ? look(value) : { name: 'Choose a project' }}
       value={value}
       groups={[{ heading: 'All projects', items }]}

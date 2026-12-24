@@ -29,7 +29,7 @@ async function show() {
             onOpenChange={setOpen}
             shown={{ name: value, detail: 'by the sea', tag: 'last used' }}
             value={value}
-            search="Search places"
+            placeholder="Search places"
             recent={['pier', 'gone']}
             groups={[
               { heading: 'Water', items: [item('cove'), item('reef')] },

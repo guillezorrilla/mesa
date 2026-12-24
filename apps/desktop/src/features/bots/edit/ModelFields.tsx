@@ -1,6 +1,7 @@
 import { type Agent, startEfforts } from '@mesa/core/browser';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { ModelField, type RunsWith } from '@/features/models/ModelField';
+import { ModelField } from '@/features/models/ModelField';
+import type { RunsWith } from '@/features/models/modelItems';
 
 /** A model and an effort, side by side; empty is the agent's own. */
 export function ModelFields(props: {

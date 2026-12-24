@@ -31,7 +31,7 @@ export function PickerField(
     shown: PickerLook;
     value: string;
     /** The search box's placeholder. */
-    search: string;
+    placeholder: string;
     groups: readonly PickerGroup[];
     /** Values picked lately, newest first; those no group has are left out. */
     recent?: readonly string[];
@@ -86,7 +86,7 @@ export function PickerField(
         onKeyDown={(event) => event.stopPropagation()}
       >
         <PickerList
-          search={props.search}
+          placeholder={props.placeholder}
           value={props.value}
           groups={props.groups}
           recent={props.recent ?? []}
