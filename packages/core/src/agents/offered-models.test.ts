@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { contextSize, defaultName, offeredName } from './offered-models.js';
+import { contextSize, offeredName } from './offered-models.js';
 
 const offered = { models: [{ id: 'opus', name: 'Opus 9.1', resolved: 'claude-opus-9-1' }] };
 
@@ -9,12 +9,6 @@ test('a model reads by the name its agent gives it, and one not offered by its o
   expect(offeredName(offered, 'claude-opus-5-5')).toBe('Opus 5.5');
   expect(offeredName(offered, 'gpt-invented')).toBe('gpt-invented');
   expect(offeredName(undefined, 'opus')).toBe('Opus');
-});
-
-test('the default says which model it is now, also one no longer offered', () => {
-  expect(defaultName({ ...offered, default: 'opus' })).toBe('Default (Opus 9.1)');
-  expect(defaultName({ ...offered, default: 'claude-opus-5-5' })).toBe('Default (Opus 5.5)');
-  expect(defaultName(undefined)).toBe('Default');
 });
 
 test('a context window reads in short', () => {

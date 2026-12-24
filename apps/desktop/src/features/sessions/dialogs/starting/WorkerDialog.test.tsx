@@ -1,15 +1,7 @@
 // @vitest-environment happy-dom
 import type { SessionModel } from '@mesa/core';
 import { expect, test } from 'vitest';
-import {
-  choose,
-  chooseModel,
-  click,
-  envelope,
-  fakeBridge,
-  fill,
-  renderWithMesa,
-} from '@/lib/testing';
+import { choose, click, envelope, fakeBridge, fill, pick, renderWithMesa } from '@/lib/testing';
 import { WorkerDialog } from './WorkerDialog';
 
 const render = (started: [string, SessionModel][]) =>
@@ -33,7 +25,7 @@ test('New worker passes the chosen model and effort, and neither when left at De
 
   await fill('worker-task', 'Rename tideTable');
   await click(byTestId('worker-submit')[0]);
-  await chooseModel(document.getElementById('worker-model') ?? undefined, 'Sonnet 9.1');
+  await pick(document.getElementById('worker-model'), 'Sonnet 9.1');
   await choose(byTestId('worker-effort')[0], 'low');
   await click(byTestId('worker-submit')[0]);
   expect(started).toEqual([
@@ -54,5 +46,5 @@ test('New worker offers the models of the agent its project runs on', async () =
     />,
     fakeBridge({ projects: () => envelope([project]) }).bridge,
   );
-  expect(document.getElementById('worker-model')?.textContent).toBe('Default (GPT-9-Tern)');
+  expect(document.getElementById('worker-model')?.textContent).toBe('CodexGPT-9-Terndefault');
 });

@@ -1,29 +1,37 @@
 import { type Agent, startEfforts } from '@mesa/core/browser';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { ModelField } from '@/features/models/ModelField';
+import type { RunsWith } from '@/features/models/modelItems';
 
-/** A model and an effort of `agent`, side by side; empty is the agent's own. */
+/** A model and an effort, side by side; empty is the agent's own. */
 export function ModelFields(props: {
-  /** Whose: "Model" or "Worker model", for a screen reader. */
-  of: 'Model' | 'Worker model';
+  id: string;
+  /** Whose: the bot's, picked with its agent, or its workers', which run on that agent. */
+  of: 'bot' | 'workers';
   agent: Agent;
+  /** The user's default agent, when it is known. */
+  defaultAgent?: Agent | undefined;
   model: string;
   effort: string;
-  onModel: (model: string) => void;
+  onModel: (runsWith: RunsWith) => void;
   onEffort: (effort: string) => void;
 }) {
+  const bot = props.of === 'bot';
   return (
     <div className="flex gap-2">
-      <div className="w-56">
+      <div className="w-66">
         <ModelField
-          label={props.of}
+          id={props.id}
+          framed
+          label={bot ? 'Agent and model' : 'Worker model'}
+          {...(bot && { agents: 'bot', defaultAgent: props.defaultAgent })}
           value={{ agent: props.agent, model: props.model }}
-          onChange={({ model }) => props.onModel(model)}
+          onChange={props.onModel}
         />
       </div>
-      <div className="w-28">
+      <div className="w-24">
         <NativeSelect
-          aria-label={props.of === 'Model' ? 'Effort' : 'Worker effort'}
+          aria-label={bot ? 'Effort' : 'Worker effort'}
           value={props.effort}
           onChange={(event) => props.onEffort(event.target.value)}
         >

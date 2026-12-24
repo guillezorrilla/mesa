@@ -66,12 +66,12 @@ export function SharedWithoutProject(props: {
       {choice === 'other' && (
         <ProjectField
           id="shared-project"
-          aria-label="Project to continue in"
-          placeholder="Choose a project"
+          label="Project to continue in"
+          framed
           projects={props.projects}
           value={props.picked ?? ''}
           disabled={disabled}
-          onChange={(event) => props.onPick(event.target.value)}
+          onChange={props.onPick}
         />
       )}
     </section>

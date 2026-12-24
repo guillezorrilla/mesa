@@ -345,6 +345,7 @@ export const sessionsCommands = {
       project?: string;
       general?: boolean;
       agent?: Agent;
+      model?: string;
       mode?: 'plan';
       background?: boolean;
       goal?: string;
@@ -372,6 +373,7 @@ export const sessionsCommands = {
       project,
       general,
       agent,
+      model,
       mode,
       background,
       goal,
@@ -390,6 +392,7 @@ export const sessionsCommands = {
       ...(from ? [`--from=${from}`, '--exact-goal'] : []),
       ...(parent ? ['--parent', parent] : ['--no-parent']),
       ...(agent ? ['--agent', agent] : []),
+      ...(model ? [`--model=${model}`] : []),
       ...(mode ? ['--mode', mode] : []),
       ...(background ? ['--background'] : []),
       ...(goal?.trim() ? [`--goal=${goal}`] : []),

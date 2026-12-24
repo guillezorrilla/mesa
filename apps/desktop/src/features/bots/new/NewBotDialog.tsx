@@ -6,7 +6,8 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
 import { useScheduler } from '@/features/automations/scheduler/useScheduler';
-import { ModelField, type RunsWith } from '@/features/models/ModelField';
+import { ModelField } from '@/features/models/ModelField';
+import type { RunsWith } from '@/features/models/modelItems';
 import { useDefaultAgent } from '@/features/models/useDefaultAgent';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/calls/useAct';
@@ -117,20 +118,21 @@ export function NewBotDialog(props: {
             <Muted size="xs" className="w-full">
               Its chat runs in this project. Its workers can start in any project.
             </Muted>
-            <div className="grid w-full grid-cols-2 gap-2">
+            <div className="-mx-2 w-[calc(100%+1rem)]">
               <ProjectField
-                projects={props.projects ? [...props.projects] : undefined}
+                projects={props.projects}
                 general
-                aria-label="Project"
                 value={project}
-                onChange={(event) => bot.setProject(event.target.value)}
+                onChange={bot.setProject}
               />
               {!company && (
                 <ModelField
-                  agents
+                  label="Agent"
+                  agents="bot"
                   // An advisor gets another agent than its authors'.
-                  defaultAgent={template?.id === ADVISOR ? undefined : defaultAgent}
-                  label="Agent and model"
+                  {...(template?.id === ADVISOR
+                    ? { unset: 'Mesa picks the agent and the model' }
+                    : { defaultAgent })}
                   value={runsWith}
                   onChange={setRunsWith}
                 />

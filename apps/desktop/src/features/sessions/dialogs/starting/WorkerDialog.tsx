@@ -65,11 +65,12 @@ export function WorkerDialog(props: {
         <Textarea id="worker-task" name="task" data-testid="worker-task" rows={4} required />
         <p className="text-xs text-muted-foreground">{CHILD_START_HINT}.</p>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
         <div className="grid gap-2">
           <Label htmlFor="worker-model">Model</Label>
           <ModelField
             id="worker-model"
+            framed
             label="Model"
             value={{ agent, model }}
             onChange={(next) => setPicked(next.model)}

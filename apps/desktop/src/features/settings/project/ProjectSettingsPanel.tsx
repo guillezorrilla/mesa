@@ -82,14 +82,16 @@ export function ProjectSettingsPanel(props: { onChanged: () => void }) {
           description={project ? project.path : 'Register a project to override settings for it.'}
           htmlFor="project-settings-project"
           control={
-            <ProjectField
-              id="project-settings-project"
-              className="min-w-40"
-              projects={projects.data}
-              value={project?.name ?? ''}
-              disabled={acting}
-              onChange={(event) => setChosen(event.currentTarget.value)}
-            />
+            <div className="w-56">
+              <ProjectField
+                id="project-settings-project"
+                framed
+                projects={projects.data}
+                value={project?.name ?? ''}
+                disabled={acting}
+                onChange={setChosen}
+              />
+            </div>
           }
         />
       </SettingSection>

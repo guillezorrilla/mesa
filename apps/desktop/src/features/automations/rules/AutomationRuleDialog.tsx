@@ -1,5 +1,11 @@
 import type { AutomationRule } from '@mesa/core';
-import { AGENT_LABELS, AGENT_NAMES, AGENT_STATES, describeAutomation } from '@mesa/core/browser';
+import {
+  AGENT_LABELS,
+  AGENT_NAMES,
+  AGENT_STATES,
+  describeAutomation,
+  GENERAL_PROJECT,
+} from '@mesa/core/browser';
 import {
   Info,
   type LucideIcon,
@@ -112,6 +118,11 @@ export function AutomationRuleDialog(props: {
   // The fields as last typed, for the sentence; taken again on each change.
   const [fields, setFields] = useState<FormData>();
   const projects = useCommand('projects.list');
+  const [picked, setPicked] = useState(from?.project ?? props.project);
+  // A bot works in General too, which is then the first choice.
+  const project =
+    picked ??
+    (props.bot ? GENERAL_PROJECT : (projects.data?.find(({ exists }) => exists)?.name ?? ''));
   const agents = modelAgents(useOptional('agents.models').data, from?.agent);
   const run = useRun();
   const { act, acting } = useAct();
@@ -119,10 +130,10 @@ export function AutomationRuleDialog(props: {
   /** Adding a rule installs what runs it; changing one only saves it. */
   const installs = !was && scheduler.missing;
   const pane = useRef<HTMLDivElement>(null);
-  // The project select starts on its default once its options are in.
+  // A picked project is no change event of the form.
   useEffect(() => {
-    if (projects.data) setFields(fieldsOf(pane.current));
-  }, [projects.data]);
+    if (project) setFields(fieldsOf(pane.current));
+  }, [project]);
   const sentence = fields && describeAutomation(ruleOf(fields, when, pr, action, props.bot));
   const field = (id: 'prompt' | 'goal' | 'session' | 'skill', label: string, multiline = false) => (
     <div className="space-y-1">
@@ -268,15 +279,15 @@ export function AutomationRuleDialog(props: {
             <SectionLabel>
               <label htmlFor="automation-project">Project</label>
             </SectionLabel>
-            {/* Mounted with its options, so the uncontrolled select starts on `project`. */}
-            {projects.data && (
-              <ProjectField
-                id="automation-project"
-                projects={projects.data}
-                general={Boolean(props.bot)}
-                defaultValue={from?.project ?? props.project}
-              />
-            )}
+            <ProjectField
+              id="automation-project"
+              framed
+              projects={projects.data}
+              general={Boolean(props.bot)}
+              value={project}
+              onChange={setPicked}
+            />
+            <input type="hidden" name="project" value={project} />
             {projects.error && (
               <p role="alert" className="text-sm text-destructive">
                 {projects.error.message}

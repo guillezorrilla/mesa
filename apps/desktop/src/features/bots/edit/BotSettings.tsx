@@ -1,15 +1,13 @@
 import type { BotMode, ProjectRow } from '@mesa/core';
-import { AGENT_LABELS, DEFAULT_AGENT, GENERAL_PROJECT } from '@mesa/core/browser';
+import { AGENT_LABELS, AGENT_NAMES, DEFAULT_AGENT, GENERAL_PROJECT } from '@mesa/core/browser';
 import { Minus, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
-import { modelAgents } from '@/features/models/modelAgents';
+import { useDefaultAgent } from '@/features/models/useDefaultAgent';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
-import { useOptional } from '@/lib/calls/useCommand';
 import { AdvisesField } from '../advisor/AdvisesField';
 import { AdvisorField } from '../advisor/AdvisorField';
 import { botLabel, botName } from '../botName';
@@ -39,8 +37,8 @@ export function BotSettings(props: {
 }) {
   const { draft } = props;
   const { words, edit } = draft;
-  const agents = modelAgents(useOptional('agents.models').data, words.agent);
-  const agent = agents.find((name) => name === words.agent) ?? DEFAULT_AGENT;
+  const defaultAgent = useDefaultAgent(words.project);
+  const agent = AGENT_NAMES.find((name) => name === words.agent) ?? DEFAULT_AGENT;
   const label = botLabel(botName(words.name));
   const waits = (...keys: string[]) =>
     draft.checked?.changes.some(
@@ -66,55 +64,35 @@ export function BotSettings(props: {
             <div className="w-70">
               <ProjectField
                 id="bot-project"
-                projects={props.projects ? [...props.projects] : undefined}
+                framed
+                projects={props.projects}
                 general
                 value={words.project || GENERAL_PROJECT}
-                onChange={({ target }) =>
-                  edit({ project: target.value === GENERAL_PROJECT ? '' : target.value })
-                }
+                onChange={(name) => edit({ project: name === GENERAL_PROJECT ? '' : name })}
               />
             </div>
           }
         />
         <SettingLine
-          label="Agent"
-          htmlFor="bot-agent"
-          waits={waits('agent')}
-          control={
-            <div className="w-70">
-              <NativeSelect
-                id="bot-agent"
-                value={agent}
-                // The models and efforts are the agent's own.
-                onChange={({ target }) =>
-                  edit({
-                    agent: target.value,
-                    model: '',
-                    effort: '',
-                    workerModel: '',
-                    workerEffort: '',
-                  })
-                }
-              >
-                {agents.map((name) => (
-                  <NativeSelectOption key={name} value={name}>
-                    {AGENT_LABELS[name]}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-          }
-        />
-        <SettingLine
-          label="Model and effort"
-          waits={waits('model', 'effort')}
+          label="Agent, model and effort"
+          htmlFor="bot-model"
+          waits={waits('agent', 'model', 'effort')}
           control={
             <ModelFields
-              of="Model"
+              id="bot-model"
+              of="bot"
               agent={agent}
+              defaultAgent={defaultAgent}
               model={words.model}
               effort={words.effort}
-              onModel={(model) => edit({ model })}
+              onModel={({ agent: picked, model }) =>
+                edit(
+                  picked === agent
+                    ? { model }
+                    : // The models and efforts are the agent's own.
+                      { agent: picked, model, effort: '', workerModel: '', workerEffort: '' },
+                )
+              }
               onEffort={(effort) => edit({ effort })}
             />
           }
@@ -138,14 +116,16 @@ export function BotSettings(props: {
       <Group title="Its workers">
         <SettingLine
           label="Model and effort"
+          htmlFor="bot-worker-model"
           waits={waits('workerModel', 'workerEffort')}
           control={
             <ModelFields
-              of="Worker model"
+              id="bot-worker-model"
+              of="workers"
               agent={agent}
               model={words.workerModel}
               effort={words.workerEffort}
-              onModel={(workerModel) => edit({ workerModel })}
+              onModel={({ model }) => edit({ workerModel: model })}
               onEffort={(workerEffort) => edit({ workerEffort })}
             />
           }
