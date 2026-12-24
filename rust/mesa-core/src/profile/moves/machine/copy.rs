@@ -119,6 +119,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     }
     journal.state = State::Copied;
     journal.save(&plan.from)?;
+    crate::machines::vault::services(&plan.machine);
     Ok(journal)
 }
 

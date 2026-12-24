@@ -50,6 +50,7 @@ export function fakeUpdates(initial: Partial<UpdateStatus> = {}) {
 export function fakeTerminals() {
   const calls: (string | number)[][] = [];
   const data = new Map<string, (bytes: Uint8Array) => void>();
+  const exits = new Map<string, () => void>();
   let next = 0;
   const host: TerminalHost = {
     open: async (sessionId, cols, rows) => {
@@ -64,11 +65,15 @@ export function fakeTerminals() {
       data.set(termId, listener);
       return () => data.delete(termId);
     },
-    onExit: async () => () => {},
+    onExit: async (termId, listener) => {
+      exits.set(termId, listener);
+      return () => exits.delete(termId);
+    },
     ready: async (termId) => void calls.push(['ready', termId]),
   };
   const push = (termId: string, text: string) => data.get(termId)?.(new TextEncoder().encode(text));
-  return { host, calls, push };
+  const exit = (termId: string) => exits.get(termId)?.();
+  return { host, calls, push, exit };
 }
 
 /**
@@ -186,6 +191,10 @@ export function fakeMachines(first: MachineStatus = { state: 'connecting', versi
     signIn: async (machine, agent) => {
       calls.push(`sign in ${agent} on ${machine}`);
       return 'sign-in';
+    },
+    install: async (machine) => {
+      calls.push(`install on ${machine}`);
+      return 'install';
     },
     onStatus: async (listener) => {
       listeners.add(listener);

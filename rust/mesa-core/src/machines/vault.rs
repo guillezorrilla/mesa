@@ -77,14 +77,15 @@ pub(crate) fn empty(machine: &Machine) -> Result<String, Failure> {
     Ok(there.place)
 }
 
-/// Its first steps are those of `machines setup`, so the machine opens on its sessions, and what brings work
-/// back after a restart is set up. Without either the vault is there all the same.
+/// Its first steps are those of `machines setup`, so the machine opens on its sessions. Without it the
+/// vault is there all the same.
 fn started(machine: &Machine) {
     let _ = link::data(machine, &["config", "set", "onboarding.status", "complete"]);
-    services(machine);
 }
 
-fn services(machine: &Machine) {
+/// Sets up what brings work back after a restart. What was done before it stays done without it, and the next
+/// connect tries again.
+pub(crate) fn services(machine: &Machine) {
     if !machine.skipped.iter().any(|step| step == "restart") {
         let _ = link::data(machine, &["automations", "install"]);
     }
@@ -98,6 +99,7 @@ pub(super) fn healed(machine: &Machine, seen: &Seen) {
 }
 
 fn made(call: &Call, machine: &Machine, vault: &str) -> Result<ExitCode, Failure> {
+    services(machine);
     let text = format!("{} has its vault at {vault} now", machine.name);
     Ok(say_data(call.json, &json!({"vault": vault}), &text))
 }

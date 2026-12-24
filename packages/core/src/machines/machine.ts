@@ -1,8 +1,10 @@
 /** Mesa on another computer, as this Mac knows it (`mesa machines`, CONTEXT.md, Machine). */
 export type Machine = {
   name: string;
-  /** Its name in the person's SSH config. */
-  alias: string;
+  /** Its name in the person's SSH config; none for one that Mesa has a key of its own for. */
+  alias?: string;
+  /** Where that one is: `user@address`, with its port when it is not 22. */
+  address?: string;
   /** The profile there. */
   profile: string;
   /** This Mac's copy of its vault, when it keeps one. */
@@ -20,6 +22,23 @@ export type VaultCopy = {
   /** Another reason it stands still. */
   why: string | null;
 };
+
+/** Where `mesa machines connect` stands: what it stopped at, and what it asks of the person. */
+export type MachineConnect = {
+  name: string;
+  to: string;
+  at: 'reach' | 'trust' | 'sign-in' | 'install' | 'check' | 'done';
+  message: string;
+  /** A yes to its `fingerprint`, the password there, or a yes to the `command` that installs Mesa. */
+  needs?: 'yes' | 'password' | 'install';
+  fingerprint?: string;
+  command?: string;
+  /** What failed, by its id, such as `no-answer` or `wrong-password`. */
+  why?: string;
+} & CompanyRules;
+
+/** What was taken off the list; `keyLeft`: the line of Mesa's key could not be taken out there. */
+export type MachineRemoved = Machine & { keyLeft?: true };
 
 export type SetupStepId =
   | 'mesa'

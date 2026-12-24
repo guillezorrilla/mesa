@@ -8,7 +8,7 @@ const LOOK_MS = 1000;
 
 /**
  * The move of this Mac to the machine `name`, as the Mac's journal has it, so a window that was closed
- * finds it again. `copy` runs it, and ends when it ended, with the move when one was begun.
+ * finds it again. `copy` runs it, and ends when it ended, with whether it went well.
  */
 export function useMachineMove(name: string) {
   const { mac, changed } = usePlace();
@@ -36,15 +36,14 @@ export function useMachineMove(name: string) {
     return () => clearInterval(timer);
   }, [busy, look]);
   const copy = async (choice: MachineMoveChoice) => {
-    if (!mac) return undefined;
     setError(undefined);
     setCopying(true);
     const answer = await askMac(mac, 'machines.moves.copy', { name, ...choice });
     if (!answer.ok) setError(answer.error.message);
     changed(name);
-    const move = await look();
+    await look();
     setCopying(false);
-    return move;
+    return answer.ok;
   };
   return { move: read?.move, loaded: !!read, unread, busy, error, look, copy };
 }

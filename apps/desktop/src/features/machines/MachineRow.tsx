@@ -1,0 +1,181 @@
+import type { Machine, MachineRemoved, MachineTest } from '@mesa/core';
+import { MoreHorizontal, Server } from 'lucide-react';
+import { useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Working } from '@/components/status/Working';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { SettingRow } from '@/features/settings/SettingRow';
+import { useAct } from '@/lib/calls/useAct';
+import type { Place } from '@/lib/place/usePlace';
+import { askMac } from './askMac';
+import { MachineState } from './MachineState';
+import { RulesNote } from './RulesNote';
+import { TestResult } from './TestResult';
+import { VaultCopyNote } from './VaultCopyNote';
+
+const wayOf = ({ address, alias, name }: Machine) =>
+  address ?? (alias === name ? 'In your SSH config' : `${alias} in your SSH config`);
+
+/** One machine of the list: how it is reached, and what can be done with it. */
+export function MachineRow(props: {
+  machine: Machine;
+  /** What the window shows, which this row can change. */
+  place: Place;
+  /** This Mac's work was copied to it. */
+  copied: boolean;
+  /** Closes the settings, before the window shows something else. */
+  onOpen: () => void;
+  onRemoved: (gone: MachineRemoved) => void;
+}) {
+  const { machine, place } = props;
+  const { name } = machine;
+  const { mac } = place;
+  const { acting, act } = useAct();
+  const [asking, setAsking] = useState(false);
+  const [doing, setDoing] = useState<'test' | 'copy' | 'remove'>();
+  const [tried, setTried] = useState<{ test?: MachineTest; error?: string }>();
+  const shown = place.machine === name;
+  const does = (what: NonNullable<typeof doing>, run: () => Promise<void>) =>
+    void act(async () => {
+      setAsking(what === 'remove');
+      setTried(undefined);
+      setDoing(what);
+      await run();
+      setDoing(undefined);
+      return undefined;
+    });
+  const test = () =>
+    does('test', async () => {
+      const answer = await askMac(mac, 'machines.test', { name });
+      setTried(answer.ok ? { test: answer.data } : { error: answer.error.message });
+    });
+  const keepNotes = () =>
+    does('copy', async () => {
+      const synced = await askMac(mac, 'machines.vault.sync', { name });
+      if (!synced.ok) setTried({ error: synced.error.message });
+      await place.refreshKnown();
+    });
+  const remove = () =>
+    does('remove', async () => {
+      const gone = await askMac(mac, 'machines.remove', { name });
+      if (!gone.ok) return setTried({ error: gone.error.message });
+      if (shown) place.show();
+      props.onRemoved(gone.data);
+      await place.refreshKnown();
+    });
+  const opens = (open: (name: string) => void) => () => {
+    props.onOpen();
+    open(name);
+  };
+  return (
+    <SettingRow
+      icon={Server}
+      title={name}
+      description={`${wayOf(machine)}. Profile ${machine.profile}`}
+      keywords="machine server ssh linux remote"
+      control={
+        <span className="flex items-center gap-1">
+          {shown && place.status && (
+            <span className="mr-2">
+              <MachineState status={place.status} />
+            </span>
+          )}
+          {!shown && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`Open ${name}`}
+              onClick={opens(place.show)}
+            >
+              Open
+            </Button>
+          )}
+          {shown && !place.live && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={place.status?.state !== 'away'}
+              onClick={place.connect}
+            >
+              Connect
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-destructive"
+            disabled={acting}
+            aria-expanded={asking}
+            aria-label={`Remove ${name}`}
+            onClick={() => setAsking(!asking)}
+          >
+            Remove
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={acting}
+                aria-label={`${name} actions`}
+                title={`${name} actions`}
+              >
+                <MoreHorizontal aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={opens(place.work)}>Agents and your work</DropdownMenuItem>
+              <DropdownMenuItem onSelect={test}>Test the connection</DropdownMenuItem>
+              {!machine.copy && (
+                <DropdownMenuItem onSelect={keepNotes}>
+                  Keep a copy of its notes here
+                </DropdownMenuItem>
+              )}
+              {props.copied && (
+                <DropdownMenuItem onSelect={opens(place.undo)}>Undo the copy</DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
+      }
+    >
+      {(machine.company || machine.copy || doing || tried || asking) && (
+        <div className="space-y-2">
+          <RulesNote company={machine.company} />
+          <VaultCopyNote machine={name} copy={machine.copy} />
+          {(doing === 'test' || tried?.test) && <TestResult test={tried?.test} />}
+          {doing === 'copy' && <Working>Copying its notes, only for reading.</Working>}
+          <ErrorLine>{tried?.error}</ErrorLine>
+          {asking && (
+            <div className="space-y-2 text-sm">
+              <p>
+                Mesa forgets it{machine.address && ', and deletes the key it made for it'}. The
+                machine itself stays, with its sessions, notes and sign-ins, and so does a copy of
+                its notes here. One at a cloud goes on costing until you delete it there.
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="destructive" disabled={acting} onClick={remove}>
+                  {doing === 'remove' ? 'Removing' : 'Remove from Mesa'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={acting}
+                  onClick={() => setAsking(false)}
+                >
+                  Keep it
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </SettingRow>
+  );
+}

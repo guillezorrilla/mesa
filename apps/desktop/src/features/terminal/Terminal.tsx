@@ -1,9 +1,7 @@
 import type { Config } from '@mesa/core';
 import {
   DEFAULT_TERMINAL_PREFERENCES,
-  lightTerminalOptions,
   TERMINAL_COLOR_KEYS,
-  type TerminalColors,
   terminalPalette,
 } from '@mesa/core/browser';
 import { FitAddon } from '@xterm/addon-fit';
@@ -22,12 +20,7 @@ import { droppedPaths, terminalInputForKey } from './terminalInput';
 import { type TerminalLink, terminalLinks } from './terminalLinks';
 import { wheelForwarder } from './terminalWheel';
 import { useFocusOnEmptyClick } from './useFocusOnEmptyClick';
-
-/** xterm's theme and contrast for `palette`: a light one also reads a dark agent's colors well. */
-const xtermColors = (palette: TerminalColors) => {
-  const { extendedAnsi, minimumContrastRatio } = lightTerminalOptions(palette);
-  return { theme: { ...palette, extendedAnsi }, minimumContrastRatio };
-};
+import { xtermColors } from './xtermColors';
 
 /**
  * An OSC 52 payload (`c;<base64>`): the text a tmux copy sends out, or null for a query or a
