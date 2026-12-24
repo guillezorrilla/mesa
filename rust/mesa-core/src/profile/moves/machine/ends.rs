@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::there::There;
 use super::vault;
-use super::wire::{Ask, Gone, Left};
+use super::wire::{Ask, Gone, Left, Seen};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::machines::store;
@@ -74,6 +74,11 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
         let mut journal = found(&from, name)?;
         let own = journal.machine.clone().unwrap_or_default();
         let mut there = There::open(&machine)?;
+        let folders = Vec::new();
+        if there.ask::<Seen>(&Ask::Look { folders })?.vault.is_none() {
+            // A machine that was made again under this name has nothing of the move.
+            journal.kept.clear();
+        }
         let mut units: BTreeMap<&str, Vec<(Shelf, String)>> = BTreeMap::new();
         for kept in journal.kept.iter().filter(|k| k.ours) {
             let item = (kept.shelf.clone(), kept.becomes.clone());

@@ -15,7 +15,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::machines::store::{self, Machine};
 use crate::profile::moves::item::{Shelf, Unit};
-use crate::profile::moves::journal::{Journal, State};
+use crate::profile::moves::journal::Journal;
 use crate::profile::moves::kinds;
 use crate::profile::moves::names::Names;
 use crate::profile::moves::plan::Step;
@@ -98,13 +98,13 @@ impl Plan {
             folders: Vec::new(),
         })?;
         if let Some(journal) = &mut journal {
-            let undoing = super::ends::not_undoing(journal, &machine.name);
-            // A machine that was made again under this name: nothing of the old one is there.
-            if first.vault.is_none() && (journal.state == State::Copied || undoing.is_err()) {
-                journal.kept.clear();
-                journal.machine = None;
-            } else {
-                undoing?;
+            match first.vault {
+                Some(_) => super::ends::not_undoing(journal, &machine.name)?,
+                // Nothing is placed before there is a profile: a machine that was made again under this name.
+                None => {
+                    journal.kept.clear();
+                    journal.machine = None;
+                }
             }
         }
         let home = crate::profile::context::home();

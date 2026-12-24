@@ -430,10 +430,20 @@ fn undo_removes_what_came_and_leaves_what_changed_there() {
 #[test]
 fn a_machine_made_again_under_its_name_gets_all_of_it() {
     let two = two();
+    let again = || {
+        for gone in [".mesa/default", "vault", "code", ".claude"] {
+            std::fs::remove_dir_all(two.there.home.join(gone)).unwrap();
+        }
+    };
     go(&two, &[]);
-    for gone in [".mesa/default", "vault", "code", ".claude"] {
-        std::fs::remove_dir_all(two.there.home.join(gone)).unwrap();
-    }
+    again();
+    go(&two, &[]);
+    // Also when taking it back was cut off before: the undo ends, with nothing to remove.
+    two.mode("cut4");
+    assert_eq!(two.mac.said(&UNDO, "", &[])["ok"], false);
+    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    again();
+    assert_eq!(two.mac.json(&UNDO, &[])["data"]["stays"], json!([]));
     go(&two, &[]);
     assert!(odd(&two.there).join("notes.txt").exists());
     assert!(two.there.home.join("vault/wiki/Boat list.md").exists());
