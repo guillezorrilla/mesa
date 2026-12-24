@@ -28,7 +28,7 @@ fn view_no_terminal_json() {
 }
 
 const CONVERSATION: &str = "5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11";
-const AUTO: &str = ">> auto mode on (shift+tab to cycle)";
+const AUTO: &str = "⏵⏵ auto mode on (shift+tab to cycle)";
 
 /// A Claude Code in a terminal whose screen ends in `footer`, and whose hooks named `auto`; each `claude` that starts
 /// writes its arguments to `argv` and stays.
@@ -97,6 +97,20 @@ fn a_mode_picked_on_the_screen_goes_to_chat_too() {
     let id = "c0dea012";
     let live = in_terminal(id, "? for shortcuts", json!({}));
     let said = live.json(&["sessions", "view", id, "structured", "--json"], &[]);
+    assert_eq!(said["ok"], true, "{said}");
+    let argv = once(&live, "argv", "--resume");
+    assert!(argv.contains("--permission-mode default"), "{argv}");
+}
+
+/// Stopped in the mode picked on the screen, it comes back in that one and not in its hooks'.
+#[test]
+fn a_stopped_terminal_comes_back_in_the_mode_its_screen_had() {
+    let id = "c0dea013";
+    let live = in_terminal(id, "? for shortcuts", json!({}));
+    let stopped = live.json(&["stop", id, "--json"], &[]);
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    assert_eq!(record(&live, id)["agentMode"], "default");
+    let said = live.json(&["resume", id, "--json"], &[]);
     assert_eq!(said["ok"], true, "{said}");
     let argv = once(&live, "argv", "--resume");
     assert!(argv.contains("--permission-mode default"), "{argv}");

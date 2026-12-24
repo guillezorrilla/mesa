@@ -42,7 +42,8 @@ pub(crate) fn mode_kept(call: &Call, record: &Map<String, Value>) -> Option<Stri
 }
 
 /// The mode a Claude Code in a terminal is in: what its screen says while it runs, as a mode picked
-/// there is in no hook until the next prompt; once it is gone, the one its hooks named last.
+/// there is in no hook until the next prompt. Once it is gone, the one Mesa kept as it ended it
+/// (`keep_from_screen`), else, when it went by itself, the one its hooks named last.
 fn in_terminal(call: &Call, record: &Map<String, Value>, id: &str) -> Option<String> {
     let r = Value::Object(record.clone());
     if crate::sessions::window::tmux::find_window(call, &r)?.is_some_and(|p| p["dead"] != true) {
@@ -51,8 +52,14 @@ fn in_terminal(call: &Call, record: &Map<String, Value>, id: &str) -> Option<Str
             r["tmux"]["session"].as_str()?,
             r["tmux"]["window"].as_str()?,
         );
-        let screen = crate::sessions::answer::pending::capture(&socket, target, FOOTER).ok()?;
-        return Some(on_screen(&screen).to_owned());
+        let screen = crate::sessions::answer::pending::capture(&socket, target, FOOTER);
+        return Some(on_screen(&screen.unwrap_or_default()).to_owned());
+    }
+    let state = &r["lastState"];
+    let ended_by_mesa =
+        !r["sleeping"].is_null() || state["state"] == "done" && state["source"] == "mesa";
+    if ended_by_mesa && !r["agentMode"].is_null() {
+        return None;
     }
     let since = started_at(record);
     let dir = crate::profile::context::path_of(call, "events");
@@ -66,6 +73,21 @@ fn in_terminal(call: &Call, record: &Map<String, Value>, id: &str) -> Option<Str
         })
 }
 
+/// Keeps the mode of the Claude Code in `record`'s terminal, which Mesa is about to end.
+pub(crate) fn keep_from_screen(call: &Call, record: &Map<String, Value>) {
+    let text = |key: &str| record.get(key).and_then(Value::as_str);
+    if text("agent") != Some("claude") || text("view") == Some("structured") {
+        return;
+    }
+    if let Some((id, mode)) = text("id").zip(mode_kept(call, record)) {
+        let dir = crate::profile::context::path_of(call, "sessions");
+        crate::sessions::record::store::edit(Path::new(&dir), id, |current| {
+            current.insert("agentMode".into(), mode.clone().into());
+            true
+        });
+    }
+}
+
 /// The mode the end of Claude Code's `screen` names; the one that asks when it names none, so what
 /// is not read never lets it do more.
 fn on_screen(screen: &str) -> &'static str {
@@ -76,7 +98,11 @@ fn on_screen(screen: &str) -> &'static str {
         ("bypass permissions on", "bypassPermissions"),
     ];
     let named = |line: &str| {
-        // A symbol comes before the words.
+        // A symbol comes before the words, and it is not the one before what the person types.
+        let line = line.trim_start();
+        if line.starts_with(|c: char| c.is_alphanumeric() || c == '>' || c == '❯') {
+            return None;
+        }
         let words = line.trim_start_matches(|c: char| !c.is_alphanumeric());
         NAMED.iter().find(|(said, _)| words.starts_with(said))
     };
@@ -112,5 +138,7 @@ mod tests {
         assert_eq!(on_screen(screen), "acceptEdits");
         assert_eq!(on_screen("  ⏵⏵ auto mode on · esc to interrupt"), "auto");
         assert_eq!(on_screen("  ? for shortcuts\nturn auto mode on"), "default");
+        let draft = "❯ auto mode on breaks\n  auto mode on again\n────\n  ? for shortcuts";
+        assert_eq!(on_screen(draft), "default");
     }
 }
