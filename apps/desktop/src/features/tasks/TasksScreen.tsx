@@ -22,8 +22,8 @@ import { SavedViews } from './views/SavedViews';
 
 /**
  * Tasks (CONTEXT.md): the open tickets of every tracker, narrowed to a tracker, a scope in it and
- * what that holds, or a saved view, and grouped, in a list or on a board. A ticket opens in a sheet over it, where a
- * session starts from it.
+ * what that holds, or a saved view, and grouped, in a list or on a board. A ticket opens in a sheet
+ * over it, where a session starts from it.
  */
 export function TasksScreen(props: {
   projects: readonly ProjectRow[];

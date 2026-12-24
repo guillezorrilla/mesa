@@ -54,6 +54,8 @@ test('on the board a card dragged to another status moves its ticket, one its tr
     await pointer(document, 'pointermove', { clientX: x - 5, clientY: 50 });
     await pointer(document, 'pointermove', { clientX: x, clientY: 50 });
     await pointer(document, 'pointerup', { clientX: x, clientY: 50 });
+    // dnd-kit swallows clicks for 50ms after a drop, so that the drop does not open its card.
+    await act(() => new Promise<void>((done) => setTimeout(done, 50)));
   };
   const rect = HTMLElement.prototype.getBoundingClientRect;
   try {
