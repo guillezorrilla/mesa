@@ -33,7 +33,8 @@ fn doctor_json() {
 #[test]
 fn only_an_agent_that_is_there_needs_hooks() {
     let live = Live::new();
-    live.tool("codex", "echo 'codex-cli 9.0.0'");
+    // One that does not answer is there all the same.
+    live.tool("codex", "echo broken >&2; exit 1");
     let (_, out, _) = live.run(&["doctor", "--json"], "", &[]);
     let said: serde_json::Value = serde_json::from_str(&out).unwrap();
     let found = said.to_string();

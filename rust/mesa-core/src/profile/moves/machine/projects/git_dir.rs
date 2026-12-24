@@ -1,6 +1,7 @@
 //! A repository's own folder on its way to a machine: the history as it is, the settings without a sign-in,
 //! and each worktree's part by itself, as only those of the sessions that go do.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use crate::cli::output::Failure;
@@ -189,6 +190,29 @@ fn packed(root: &Root) -> Vec<Item> {
     branches.map(item).collect()
 }
 
+/// The text of a git file. One that is no UTF-8 is read a character a byte, as a sign-in may be in it too.
+fn read_as(bytes: &[u8]) -> Cow<'_, str> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.into(),
+        Err(_) => bytes.iter().map(|b| char::from(*b)).collect(),
+    }
+}
+
+/// `next` as the bytes of a file that was read from `bytes`.
+fn written_as(bytes: &[u8], next: String) -> Vec<u8> {
+    if std::str::from_utf8(bytes).is_ok() {
+        return next.into_bytes();
+    }
+    let mut out = Vec::with_capacity(next.len());
+    for c in next.chars() {
+        match u8::try_from(c) {
+            Ok(byte) => out.push(byte),
+            Err(_) => out.extend(c.to_string().bytes()),
+        }
+    }
+    out
+}
+
 /// Adds the file `rel` of a git folder that is no commit.
 fn named(taken: &mut Taken, root: &Root, rel: &str) -> Result<(), Failure> {
     let (path, to) = (root.path.join(rel), format!("{}/{rel}", root.to));
@@ -209,12 +233,12 @@ fn named(taken: &mut Taken, root: &Root, rel: &str) -> Result<(), Failure> {
     let mut hosts = Vec::new();
     let mut secret = None;
     let item = changed(&path, to, |bytes| {
-        // One that is no UTF-8 is read all the same: a sign-in may be in it.
-        let text = &String::from_utf8_lossy(bytes);
+        let text = &read_as(bytes);
+        let back = |next: String| written_as(bytes, next);
         if settings {
             let (next, found) = config(text, root);
             hosts = found;
-            return Some(next.into_bytes());
+            return Some(back(next));
         }
         // A worktree's way back to its folder.
         if rel == "gitdir" {
@@ -222,7 +246,7 @@ fn named(taken: &mut Taken, root: &Root, rel: &str) -> Result<(), Failure> {
             return Some(format!("{there}\n").into_bytes());
         }
         if of("logs/") {
-            return Some(signed_out(text).into_bytes());
+            return Some(back(signed_out(text)));
         }
         secret = patterns::secret_in(bytes).filter(|_| !branch);
         None
@@ -246,7 +270,7 @@ fn signed_out(text: &str) -> String {
         let (before, after) = rest.split_at(at + 3);
         out.push_str(before);
         let end = after
-            .find(|c: char| c == '/' || c == '"' || c.is_whitespace())
+            .find(|c: char| c == '/' || c == '"' || c.is_ascii_whitespace())
             .unwrap_or(after.len());
         rest = after;
         if let Some(user) = after[..end].rfind('@') {

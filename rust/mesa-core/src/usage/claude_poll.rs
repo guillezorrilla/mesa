@@ -32,13 +32,34 @@ fn token_in(text: &str) -> Option<String> {
     (!token.is_empty()).then(|| token.to_owned())
 }
 
-/// Whether Claude Code has a sign-in on this computer, good or not.
-pub fn has_sign_in() -> bool {
-    token().is_some()
+/// When Claude Code last wrote its sign-in, which is not read for it.
+pub fn signed_in_at() -> Option<i64> {
+    let args = ["find-generic-password", "-s", SERVICE, "-a", &account()];
+    let item = crate::shared::process::run(SECURITY, &args, 10).filter(|r| r.ok);
+    let item = item.and_then(|r| changed_at(&r.stdout));
+    item.max(crate::sessions::native::history::mtime_ms(
+        std::path::Path::new(&credentials()),
+    ))
+}
+
+/// When a Keychain item changed, of what `security` prints: `"mdat"<timedate>=0x32..  "20260102030405Z\000"`.
+fn changed_at(item: &str) -> Option<i64> {
+    let line = item.lines().find(|l| l.trim().starts_with("\"mdat\""))?;
+    let at = line.split('"').find_map(|part| part.split_once('Z'))?.0;
+    let part = |from: usize, to: usize| at.get(from..to);
+    crate::shared::formats::schema::iso_ms(&format!(
+        "{}-{}-{}T{}:{}:{}.000Z",
+        part(0, 4)?,
+        part(4, 6)?,
+        part(6, 8)?,
+        part(8, 10)?,
+        part(10, 12)?,
+        part(12, 14)?
+    ))
 }
 
 /// Claude Code's credentials file, which it has where there is no Keychain.
-pub fn credentials() -> String {
+fn credentials() -> String {
     let dir = std::env::var("CLAUDE_CONFIG_DIR")
         .ok()
         .filter(|d| !d.is_empty())

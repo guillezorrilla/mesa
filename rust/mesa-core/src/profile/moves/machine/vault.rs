@@ -1,6 +1,7 @@
 //! The vault in a move to a machine: it goes whole, the way `mesa machines vault send` copies it, or note by
 //! note into one that is there and that nobody used, as an undo leaves it. It is noted here note by note, so taking the move back leaves what changed there.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::again::Before;
@@ -50,15 +51,19 @@ pub(super) fn filled(
     unit: &Unit,
     prints: &[Option<String>],
     before: &Before,
-    as_made: &[String],
+    as_made: &BTreeMap<String, String>,
 ) -> (Vec<Step>, Vec<(Shelf, String)>) {
     let mut over = Vec::new();
     let steps = unit.items.iter().zip(prints).map(|(item, print)| {
-        let Some(print) = print else {
-            return Step::Place;
-        };
-        let made = matches!(&item.shelf, Shelf::Vault(rel) if as_made.contains(rel));
         let sent = before.get(&item.shelf);
+        let Some(print) = print else {
+            // One that came whole was removed there.
+            return match sent.is_some_and(|k| k.checked) {
+                true => Step::Left,
+                false => Step::Place,
+            };
+        };
+        let made = matches!(&item.shelf, Shelf::Vault(rel) if as_made.get(rel) == Some(print));
         let sent = sent.is_some_and(|k| k.becomes == *print || k.over.contains(print));
         match (*print == item.becomes, made || sent) {
             (true, _) => Step::There,

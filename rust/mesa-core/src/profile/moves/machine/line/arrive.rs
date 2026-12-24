@@ -71,8 +71,12 @@ fn look(call: &Call, folders: &[String]) -> Result<Seen, Failure> {
     let side = Side::here(call)?;
     seen.vault = Some(side.vault.display().to_string());
     seen.unused = crate::vault::layout::unused(&side.vault);
-    let made = crate::vault::layout::as_made(&side.vault);
-    seen.as_made = made.into_iter().map(str::to_owned).collect();
+    let mut shelves = Shelves::of(&side);
+    for name in crate::vault::layout::as_made(&side.vault) {
+        if let Some(print) = shelves.print(&Shelf::Vault(name.to_owned()))? {
+            seen.as_made.insert(name.to_owned(), print);
+        }
+    }
     let projects = lists::all(&side, List::Registry)?.into_values();
     seen.projects = projects
         .map(|p| json!({"name": p["name"], "path": p["path"]}))

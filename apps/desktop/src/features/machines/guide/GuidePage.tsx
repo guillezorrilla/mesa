@@ -179,7 +179,7 @@ export function GuidePage({ onView }: PageProps) {
           <div className="space-y-1">
             {heading('A few details')}
             <Muted>
-              {asking
+              {asking && !values.ip && cloud.fields.includes('ip')
                 ? 'Mesa does not keep the address. Give it again, and you go on where you were.'
                 : 'Mesa puts them in every step for you. They stay on this Mac.'}
             </Muted>

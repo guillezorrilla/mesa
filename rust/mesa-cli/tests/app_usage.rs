@@ -369,14 +369,22 @@ fn claude_is_polled_with_its_own_login_and_the_token_goes_nowhere_else() {
 }
 
 #[test]
-fn a_first_sign_in_to_claude_is_polled_without_a_refresh() {
+fn a_sign_in_that_only_the_keychain_has_is_polled_without_a_refresh() {
     let live = common::Live::new();
-    claude_provider(&live, "200 OK", CLAUDE_USAGE);
-    live.tool("security", "exit 44");
+    // The Keychain says when the item was written, and with -w alone what is in it.
+    let written = |at: &str| {
+        let own = format!(
+            "case \"$*\" in *-w) echo '{{\"claudeAiOauth\":{{\"accessToken\":\"{TOKEN}\"}}}}' ;; *) echo '    \"mdat\"<timedate>=0x3230  \"{at}Z\\000\"' ;; esac"
+        );
+        live.tool("security", &own);
+    };
+    claude_provider(&live, "401 Unauthorized", "{}");
+    written("20260101000000");
     assert_eq!(limits(&live, &["--poll"])[0]["status"], "not-signed-in");
     limits(&live, &["--poll"]);
-    assert!(!live.home.join("curl-urls").exists());
+    assert_eq!(live.read("curl-urls").lines().count(), 1);
     claude_provider(&live, "200 OK", CLAUDE_USAGE);
+    written("20990101000000");
     assert_eq!(limits(&live, &["--poll"])[0]["source"], "poll");
 }
 

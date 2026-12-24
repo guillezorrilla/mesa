@@ -79,23 +79,20 @@ fn after(old: Option<&Value>, result: Result<Value, NoReading>, now: i64) -> Val
 }
 
 /// Whether `agent`, which was signed out when `state` was tried, signed in since: its program wrote its
-/// sign-in's file (which is not read), or Claude Code has one now and had none.
+/// sign-in, which is not read here.
 fn signed_in_since(agent: &str, state: &Value) -> bool {
-    let file = match agent {
-        "claude" => crate::usage::claude_poll::credentials(),
-        _ => {
+    let at = match agent {
+        "claude" => crate::usage::claude_poll::signed_in_at(),
+        "codex" => {
             let home = crate::profile::context::home();
-            let own = std::env::var("CODEX_HOME").ok().filter(|v| !v.is_empty());
-            own.unwrap_or_else(|| format!("{home}/.codex")) + "/auth.json"
+            let codex = crate::hooks::codex::home(Path::new(&home));
+            crate::sessions::native::history::mtime_ms(&codex.join("auth.json"))
         }
+        _ => None,
     };
-    let written = std::fs::metadata(file).and_then(|m| m.modified()).ok();
-    let written = written.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok());
-    let tried = state["triedAt"]
-        .as_str()
-        .and_then(crate::shared::formats::schema::iso_ms);
-    written.is_some_and(|at| tried.is_none_or(|tried| at.as_millis() as i64 > tried))
-        || state["noSignIn"] == true && crate::usage::claude_poll::has_sign_in()
+    let tried = state["triedAt"].as_str();
+    let tried = tried.and_then(crate::shared::formats::schema::iso_ms);
+    at.is_some_and(|at| tried.is_none_or(|tried| at > tried))
 }
 
 /// Why `state` is not polled now without a refresh, if it is not.
@@ -147,14 +144,8 @@ pub fn poll(file: &Path, agent: &str, forced: bool) -> Value {
         _ => Err(("unavailable", format!("Mesa does not poll {agent}"))),
     };
     let failed = result.as_ref().err().map(|(_, reason)| reason.clone());
-    let none = agent == "claude"
-        && matches!(&result, Err(("not-signed-in", _)))
-        && !crate::usage::claude_poll::has_sign_in();
     let _ = change_object(file, |all| {
-        let mut next = after(all.get(agent), result, now);
-        if none {
-            next["noSignIn"] = json!(true);
-        }
+        let next = after(all.get(agent), result, now);
         all.insert(agent.to_owned(), next);
         Some(())
     });

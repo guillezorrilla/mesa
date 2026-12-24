@@ -101,8 +101,9 @@ pub(in crate::profile::moves::machine) struct Seen {
     pub vault: Option<String>,
     /// Nobody used that vault yet.
     pub unused: bool,
-    /// The files of its layout that are as they were made, which a note of the Mac may replace.
-    pub as_made: Vec<String>,
+    /// The files of its layout that are as they were made, with their prints: a note of the Mac may replace
+    /// those.
+    pub as_made: BTreeMap<String, String>,
     /// Bytes this user can still write under the home folder.
     pub free: u64,
     /// The ones of the folders asked for that have something in them.

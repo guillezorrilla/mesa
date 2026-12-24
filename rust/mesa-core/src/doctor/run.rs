@@ -236,10 +236,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     let home_dir = Path::new(&home);
     rest.extend(crate::library::versions::take::doctor(&root));
     // An agent that is not on this computer needs no hooks.
-    let there = |program: &str| {
-        let there = |c: &Value| c["name"] == program && c["ok"] == true;
-        checks.iter().any(there)
-    };
+    let there = crate::shared::programs::which::on_path;
     let (claude, codex, antigravity) = (there("claude"), there("codex"), there("agy"));
     let hooks_of = |agent: &str, there: bool, mut rows: Vec<Value>| {
         for row in rows.iter_mut().filter(|_| !there) {

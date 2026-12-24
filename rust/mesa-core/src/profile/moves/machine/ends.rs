@@ -26,6 +26,16 @@ pub(super) fn found(from: &Side, name: &str) -> Result<Journal, Failure> {
     })
 }
 
+/// Refuses to go on with a move whose undo was cut off.
+pub(super) fn not_undoing(journal: &Journal, name: &str) -> Result<(), Failure> {
+    match &journal.machine {
+        Some(own) if own.undoing => Err(Failure::usage(format!(
+            "taking this move back was cut off: run mesa machines moves undo {name} again first"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// `units` in an order where each comes before the ones it needs.
 fn ordered(units: BTreeSet<&str>, needs: &BTreeMap<String, Vec<String>>) -> Vec<String> {
     let mut left = units;
@@ -83,9 +93,14 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
             .map(|k| (k.unit.as_str(), k.title.as_str()))
             .collect();
         let title = |unit: &str| titles.get(unit).copied().unwrap_or(unit).to_owned();
+        let mut undoing = journal.clone();
         let (mut removed, mut stays) = (0, Vec::new());
         let mut kept: Vec<String> = Vec::new();
         let mut notes: Option<Vec<Shelf>> = None;
+        if let Some(own) = &mut undoing.machine {
+            own.undoing = true;
+            undoing.save(&from)?;
+        }
         for unit in ordered(units.keys().copied().collect(), &own.needs) {
             let on = |stay: &&String| {
                 own.needs
@@ -141,6 +156,18 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
             let of = of.filter(|_| k.unit.starts_with("file:"));
             kept.contains(&k.unit) || of.is_some_and(|of| kept.contains(of))
         });
+        // What went is not to be started there again.
+        if let Some(own) = &mut journal.machine {
+            own.undoing = false;
+            let stays = |kind: &str, name: &str| {
+                let key = format!("{kind}:{name}");
+                kept.iter().any(|unit| unit.eq_ignore_ascii_case(&key))
+            };
+            for on in own.on.iter_mut().chain([&mut own.waits]) {
+                on.bots.retain(|name| stays("bot", name));
+                on.automations.retain(|name| stays("automation", name));
+            }
+        }
         // A new vault's own notes are in the place of those that went.
         if let Some(notes) = notes {
             if let Some(own) = &mut journal.machine {

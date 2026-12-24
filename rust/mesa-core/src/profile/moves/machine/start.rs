@@ -38,6 +38,7 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
     let machine = store::find(name)?;
     journal::alone(&side, || {
         let mut journal = found(&side, name)?;
+        super::ends::not_undoing(&journal, name)?;
         if journal.state != State::Copied {
             let message =
                 format!("the copy was cut off: run mesa machines move {name} again first");
@@ -87,7 +88,7 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             };
             if let Some(why) = why {
                 let why = format!("{why}: it is paused here, start it there once that ended");
-                busy.push(json!({"name": name, "why": why}));
+                busy.push(json!({"kind": "bot", "name": name, "why": why}));
             }
         }
         if !rules.is_empty() {
@@ -120,9 +121,14 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             )
         })?;
         own.used = failed.is_empty();
-        let waits = |name: &str| failed.iter().any(|f| f["name"] == name);
-        own.waits.bots.retain(|name| waits(name));
-        own.waits.automations.retain(|name| waits(name));
+        let waits = |kind: &str, name: &str| {
+            let mut failed = failed.iter();
+            failed.any(|f| f["kind"] == kind && f["name"] == name)
+        };
+        own.waits.bots.retain(|name| waits("bot", name));
+        own.waits
+            .automations
+            .retain(|name| waits("automation", name));
         journal.machine = Some(own);
         // That they are on there is this move's doing, so taking it back removes them too.
         let after = there.prints(&shelves).unwrap_or_default();
@@ -164,26 +170,28 @@ fn started(
 ) -> Result<Vec<Value>, Failure> {
     let waits: Vec<Value> = busy.iter().map(|b| b["name"].clone()).collect();
     let mut failed = busy;
-    let mut run = |name: &str, args: &[&str]| -> Result<(), Failure> {
+    let mut run = |kind: &str, name: &str, args: &[&str]| -> Result<(), Failure> {
         let why = match there.run(args, String::new()) {
             Ok(said) => refused(&said),
             Err(failure) if failure.code == "machine_refused" => Some(failure.message),
             Err(failure) => return Err(failure),
         };
         if let Some(why) = why {
-            failed.push(json!({"name": name, "why": crate::machines::link::plain(&why)}));
+            failed.push(
+                json!({"kind": kind, "name": name, "why": crate::machines::link::plain(&why)}),
+            );
         }
         Ok(())
     };
     for name in &all.automations {
-        run(name, &["automations", "enable", "--", name])?;
+        run("automation", name, &["automations", "enable", "--", name])?;
     }
     // Again too when nothing new is to start: it may be what failed.
     if rules {
-        run("Automations", &["automations", "install"])?;
+        run("service", "Automations", &["automations", "install"])?;
     }
     for name in all.bots.iter().filter(|n| !waits.contains(&json!(n))) {
-        run(name, &["bots", "resume", "--", name])?;
+        run("bot", name, &["bots", "resume", "--", name])?;
     }
     Ok(failed)
 }

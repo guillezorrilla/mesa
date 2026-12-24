@@ -90,6 +90,9 @@ impl Plan {
             .map(|t| (*t).to_owned())
             .collect();
         let journal = Journal::to_machine(&from, &machine.name)?;
+        if let Some(journal) = &journal {
+            super::ends::not_undoing(journal, &machine.name)?;
+        }
         let registry: Vec<Value> = lists::all(&from, List::Registry)?.into_values().collect();
         let projects = chosen(call, &registry)?;
 
@@ -174,22 +177,33 @@ impl Plan {
         all.taken(&take, journal.as_ref().map_or(&[], |j| &j.take))?;
         let key_of = |project: &Project| format!("project:{}", project.name);
         let went = |project: &&Project| ours.contains(key_of(project).as_str());
-        // Two that would be in one folder there: the one that went before has it, else the first.
+        // Two that would be in one folder there: the one that went before has it, else the first that goes.
         let mut places: BTreeMap<String, &str> = BTreeMap::new();
         let (before, new): (Vec<&Project>, Vec<&Project>) = projects.iter().partition(went);
         for project in before.into_iter().chain(new) {
             let key = key_of(project);
-            let other = map.path(&project.path).and_then(|to| {
-                let other = *places.entry(to).or_insert(&project.name);
-                (other != project.name)
-                    .then(|| format!("{other} would be in the same folder there"))
-            });
-            if !ours.contains(key.as_str())
-                && let Some(why) = clash(project, &map, &seen).or(other)
-                && let Some(at) = all.sorted.goes.iter().position(|u| u.key() == key)
-            {
-                let unit = all.sorted.goes.remove(at);
-                all.sorted.clashes.push((unit, why));
+            let (Some(to), Some(at)) = (
+                map.path(&project.path),
+                all.sorted.goes.iter().position(|u| u.key() == key),
+            ) else {
+                continue;
+            };
+            let other = || {
+                Some(format!(
+                    "{} would be in the same folder there",
+                    places.get(&to)?
+                ))
+            };
+            let why = match ours.contains(key.as_str()) {
+                true => None,
+                false => clash(project, &map, &seen).or_else(other),
+            };
+            match why {
+                Some(why) => {
+                    let unit = all.sorted.goes.remove(at);
+                    all.sorted.clashes.push((unit, why));
+                }
+                None => _ = places.insert(to, &project.name),
             }
         }
         all.renamed();

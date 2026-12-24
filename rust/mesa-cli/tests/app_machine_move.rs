@@ -432,6 +432,13 @@ fn a_vault_that_was_taken_back_in_part_is_filled_again() {
     let two = two();
     go(&two, &[]);
     two.there.write("vault/wiki/Lamp oil.md", "changed there\n");
+    // An undo that was cut off is ended first: what it removed is not what a person removed.
+    two.mode("cut4");
+    assert_eq!(two.mac.said(&UNDO, "", &[])["ok"], false);
+    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    let args = ["machines", "move", "tide", "--yes", "--json"];
+    let said = two.mac.said(&args, "", &[]);
+    assert!(message(&said).contains("moves undo tide"), "{said}");
     two.mac.json(&UNDO, &[]);
     assert!(!two.there.home.join("vault/wiki/Boat list.md").exists());
     let data = go(&two, &[]);

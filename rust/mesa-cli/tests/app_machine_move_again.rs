@@ -190,8 +190,9 @@ fn a_git_folder_that_is_no_utf_8_goes_without_its_sign_in() {
     std::fs::write(&config, bytes).unwrap();
     go(&two, &[]);
     let there = common::machine_moves::odd(&two.there).join(".git/config");
-    let there = String::from_utf8_lossy(&std::fs::read(there).unwrap()).into_owned();
-    assert!(there.contains("name = Jos"), "{there}");
+    let there = std::fs::read(there).unwrap();
+    assert!(there.windows(4).any(|w| w == b"Jos\xe9"), "{there:?}");
+    let there = String::from_utf8_lossy(&there).into_owned();
     assert!(
         !there.contains(PASSWORD) && !there.contains("invented"),
         "{there}"

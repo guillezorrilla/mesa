@@ -74,7 +74,8 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         }
         _ => {}
     }
-    if !fills {
+    // One by one they are checked with the rest.
+    if !journal.machine.as_ref().is_some_and(|own| own.fills) {
         notes(&plan.from, &mut plan.there, &mut journal)?;
     }
     journal.save(&plan.from)?;
