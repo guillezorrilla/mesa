@@ -295,6 +295,9 @@ Commands:
   prs setup                                  Show each project's PR provider (GitHub or Bitbucket) and whether its CLI (gh, twg) is ready
   prs show <project> <number>                Show one pull request: where it stands for you, your threads with the author's last reply, your pending drafts, and its files
   prs diff <project> <number>                Show a pull request's changes, base to head, as one patch
+  prs checks <project> [number]              Show a branch's pull request, or one by its number: its state, each check with where its log is, and every comment on it
+  prs log <project> <log>                    Print the end of one check's log: a GitHub Actions job's failed steps (all of it when none failed), or a Bitbucket pipeline step's
+  prs send <session> <number>                Send a session's agent one comment on a pull request of its project, or a check's log to fix, read again from the provider and quoted as untrusted text, through the guardrail
   prs draft <project> [number]               Leave one pending draft comment on a pull request, seen only by you until you submit the review on GitHub or Bitbucket; Mesa never submits; in a project session, the number alone
   prs drafts <project> <number>              List your pending draft comments on a pull request
   prs discard <project> <number> <id>        Delete one of your pending draft comments on a pull request
