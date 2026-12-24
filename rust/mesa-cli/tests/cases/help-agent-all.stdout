@@ -1500,13 +1500,14 @@ Search the text of the files git knows or would add, whatever their size: each h
 
 Example: `mesa files search lantern-cove 'lamp\(' --regex --in src`
 
-### `mesa files show <project> <path> [--checkout <string>] [--any-size] [--rev <string>]`
+### `mesa files show <project> <path> [--checkout <string>] [--any-size] [--rev <string>] [--known <string>]`
 
 Say what a file is (text, image, pdf, audio, video or binary), its type and size, with the bytes of one that is drawn in base64
 
 - `--checkout <string>`: Select a linked worktree path
 - `--any-size`: Give the bytes of a file over 50 MB too
 - `--rev <string>`: The file as this commit has it, or ':index' for the staged one
+- `--known <string>`: Give no bytes when the file on disk is still at this revision, which an earlier answer gave
 
 Example: `mesa files show lantern-cove docs/chart.png --json`
 

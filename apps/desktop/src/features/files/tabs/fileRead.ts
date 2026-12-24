@@ -62,12 +62,13 @@ export function createFileRead(deps: {
       patch(id, { error: `The editor did not load: ${monaco}` });
       return;
     }
-    const { readOnly, revision, text } = result.data;
+    const { readOnly, revision, head, text } = result.data;
     deps.keep(id, monaco, result.data, tab.path);
     patch(id, {
       ready: true,
       readOnly,
       revision,
+      head,
       error: undefined,
       view: now.jump?.line ? 'edit' : firstView(tab.path, text.length, markdown),
     });

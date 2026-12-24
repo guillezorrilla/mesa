@@ -25,7 +25,7 @@ export function FileHistory(props: {
   /** Shows every commit again, `shown` staying picked. */
   onAll: (shown?: GitGraphCommit) => void;
 }) {
-  const { target, path } = props;
+  const { target, path, onOpenFile } = props;
   const history = useFileCommits(target, path);
   const { look, change } = useDiffLook();
   const { shown } = history;
@@ -77,7 +77,8 @@ export function FileHistory(props: {
             head={shown.oid}
             paths={history.paths}
             look={look}
-            onOpenFile={props.onOpenFile}
+            // Under the name it has now, whatever this commit calls it.
+            onOpenFile={onOpenFile && ((file, event) => onOpenFile({ ...file, path }, event))}
             title={<CommitTitle commit={shown} menu={menu} />}
           />
         )}

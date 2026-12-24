@@ -44,12 +44,18 @@ pub fn answer(call: &Call, checkout: Value) -> Result<ExitCode, Failure> {
 }
 
 /// The file's lines as runs of one commit each, `commit` null for those not committed yet; with
-/// `line` that one alone. A file git does not follow is a usage refusal.
+/// `line` that one alone. A file the last commit does not have is `not_found`.
 fn blame(cwd: &str, path: &str, line: Option<u64>) -> Result<Vec<Value>, Failure> {
     let only = line.map(|n| format!("-L{n},{n}"));
     let mut args = vec!["blame", "--porcelain"];
     args.extend(only.as_deref());
     args.extend(["--", path]);
+    // Git itself blames a new file too, once it is staged.
+    let object = format!("HEAD:./{path}");
+    if !crate::git::command::command(cwd, &["cat-file", "-e", &object], 5)?.ok {
+        let why = format!("cannot blame {path}: the last commit does not have it");
+        return Err(Failure::new("not_found", why));
+    }
     let ran = crate::git::command::command(cwd, &args, 30)?;
     if !ran.ok {
         let why = format!("cannot blame {path}: {}", ran.detail().unwrap_or_default());

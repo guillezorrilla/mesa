@@ -47,8 +47,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     Err((code, message)) => fail(json, code, &message),
                 });
             }
+            // The last commit, for what is read of the file from git to be read again after another.
+            let root = checkout["path"].as_str()?;
+            let last = ["rev-parse", "--verify", "--quiet", "HEAD"];
+            let commit = crate::git::command::said(root, &last).ok().flatten();
             Some(match read_at_most(checkout, path, line, MAX_READ)? {
                 Ok(mut file) => {
+                    file["head"] = json!(commit);
                     if call.values.value("known") == file["revision"].as_str() {
                         file.as_object_mut()?.shift_remove("text");
                         file["unchanged"] = json!(true);

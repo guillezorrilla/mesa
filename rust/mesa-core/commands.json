@@ -2638,6 +2638,10 @@
         "rev": {
           "type": "string",
           "description": "The file as this commit has it, or ':index' for the staged one"
+        },
+        "known": {
+          "type": "string",
+          "description": "Give no bytes when the file on disk is still at this revision, which an earlier answer gave"
         }
       },
       "example": "mesa files show lantern-cove docs/chart.png --json"

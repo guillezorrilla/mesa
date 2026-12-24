@@ -34,6 +34,13 @@ export function useDiffPanel(props: {
   const data = changes.data;
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const seenState = useRef<string | undefined>(state);
+  const notes = useDiffNotes(sessionId);
+  // The notes are read with the diff, so a note whose lines changed shows it. Declared before what
+  // calls it, or the React Compiler skips this hook and every render colours the whole diff again.
+  const refresh = () => {
+    void changes.refresh();
+    void notes.refresh();
+  };
   const readAgain = useEffectEvent(() => refresh());
   useEffect(() => {
     if (seenState.current !== undefined && state !== seenState.current) readAgain();
@@ -50,7 +57,6 @@ export function useDiffPanel(props: {
 
   const files = diffFiles(data?.rows ?? []);
   const stack = useDiffStack(files, `session:${sessionId}`);
-  const notes = useDiffNotes(sessionId);
   const { clipboard } = usePlatform();
   const toast = useToast();
   const run = useRun();
@@ -70,11 +76,6 @@ export function useDiffPanel(props: {
         'alert',
       );
     }
-  };
-  // The notes are read with the diff, so a note whose lines changed shows it.
-  const refresh = () => {
-    void changes.refresh();
-    void notes.refresh();
   };
   return {
     changes,

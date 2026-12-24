@@ -711,6 +711,26 @@ fn a_file_says_its_kind_and_an_image_gives_its_bytes() {
         (&image["size"], &image["bytes"]),
         (&json!(5), &json!("iVBORwA="))
     );
+    let look = |known: &Value| {
+        let args = ["files", "show", "lantern-cove", "chart.png", "--known"];
+        json(
+            &live,
+            &[&args[..], &[known.as_str().unwrap()]].concat(),
+            &[],
+        )["data"]
+            .take()
+    };
+    let same = look(&image["revision"]);
+    assert_eq!(
+        (&same["unchanged"], &same["bytes"]),
+        (&json!(true), &Value::Null)
+    );
+    std::fs::write(root.join("chart.png"), [0x89, b'P', b'N', b'G', 0, 1]).unwrap();
+    let drawn = look(&image["revision"]);
+    assert_eq!(
+        (&drawn["unchanged"], &drawn["bytes"]),
+        (&Value::Null, &json!("iVBORwAB"))
+    );
     let pdf = show("rules.pdf");
     assert_eq!(
         (&pdf["kind"], &pdf["type"]),

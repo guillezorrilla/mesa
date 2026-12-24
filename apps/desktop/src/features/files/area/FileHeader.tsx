@@ -38,6 +38,7 @@ export function FileHeader(props: {
 }) {
   const { tab } = props;
   const drawn = drawnAs(tab.path);
+  const blamed = tab.ready && tab.view === 'edit' && !tab.dirty;
   const state = tab.readOnly
     ? 'Read only'
     : tab.saving
@@ -55,7 +56,11 @@ export function FileHeader(props: {
           <CutStartText
             text={tab.path}
             testId="open-file-path"
-            className="flex-initial text-muted-foreground"
+            // What stands beside the path is cut first, and keeps some room beside a long one.
+            className={cn(
+              'text-muted-foreground',
+              props.branch || blamed ? 'max-w-3/5 flex-none' : 'flex-initial',
+            )}
           />
           <IconButton label="Copy path" icon={Copy} size="icon-xs" onClick={props.onCopyPath} />
           {props.branch && (
@@ -68,9 +73,9 @@ export function FileHeader(props: {
             </span>
           )}
           {/* The lines on disk: with edits not saved they are others. */}
-          {tab.ready && tab.view === 'edit' && !tab.dirty && (
+          {blamed && (
             <BlameLine
-              key={`${tab.id}:${tab.revision}`}
+              key={`${tab.id}:${tab.revision}:${tab.head}`}
               project={props.project}
               checkout={tab.checkout}
               path={tab.path}

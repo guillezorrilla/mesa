@@ -9,6 +9,7 @@ import { oneAtATime } from '@/lib/calls/oneAtATime';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 import { pressed } from '@/lib/keyboard/shortcutKeys';
 import { usePlace } from '@/lib/place/usePlace';
+import { fontLoaded, sameFont } from './fontLoaded';
 import { type FoundLink, linkProvider } from './links/linkProvider';
 import { osc52Text } from './osc52';
 import { type Point, takeRightClicks } from './rightClicks';
@@ -47,6 +48,10 @@ export function useXterm(props: {
     heldRef.current = held;
   }, [held]);
   const colorsNow = useEffectEvent(() => xtermColors(palette));
+  const fontNow = useEffectEvent(() => ({
+    fontSize: preferences.fontSize,
+    fontFamily: preferences.fontFamily,
+  }));
   const inputFor = useEffectEvent((event: KeyboardEvent, selected: boolean) =>
     terminalInputForKey(event, preferences, selected),
   );
@@ -65,7 +70,6 @@ export function useXterm(props: {
     if (!el) return;
     // Option-drag selects in xterm itself (a plain drag goes to tmux's copy mode, `mouse on`).
     const term = new Xterm({
-      fontSize: 13,
       cursorBlink: true,
       macOptionClickForcesSelection: true,
       ...colorsNow(),
@@ -171,6 +175,15 @@ export function useXterm(props: {
       .then((off) => (closed ? off() : offs.push(off)))
       .catch(() => {});
     (async () => {
+      let font = fontNow();
+      await fontLoaded(font.fontSize, font.fontFamily);
+      // The preferences may have come, or changed, meanwhile.
+      for (let now = fontNow(); !closed && !sameFont(font, now); now = fontNow()) {
+        font = now;
+        await fontLoaded(font.fontSize, font.fontFamily);
+      }
+      if (closed) return;
+      term.options = font;
       fit.fit();
       const id = await terminal.open(props.sessionId, term.cols, term.rows);
       termId = id;
@@ -220,18 +233,22 @@ export function useXterm(props: {
   useEffect(() => {
     const term = xterm.current;
     if (!term) return;
-    term.options.fontSize = preferences.fontSize;
-    term.options.fontFamily = preferences.fontFamily;
     term.options.macOptionIsMeta = preferences.optionAsMeta;
     // Scrolls xterm's own buffer only; tmux's history follows terminalWheel.ts.
     term.options.scrollSensitivity = preferences.scrollSpeed;
-    refit.current?.();
-  }, [
-    preferences.fontSize,
-    preferences.fontFamily,
-    preferences.optionAsMeta,
-    preferences.scrollSpeed,
-  ]);
+  }, [preferences.optionAsMeta, preferences.scrollSpeed]);
+  const { fontSize, fontFamily } = preferences;
+  useEffect(() => {
+    let current = true;
+    void fontLoaded(fontSize, fontFamily).then(() => {
+      if (!current || !xterm.current) return;
+      xterm.current.options = { fontSize, fontFamily };
+      refit.current?.();
+    });
+    return () => {
+      current = false;
+    };
+  }, [fontSize, fontFamily]);
   return {
     host,
     /** The terminal itself, while it is attached. */
