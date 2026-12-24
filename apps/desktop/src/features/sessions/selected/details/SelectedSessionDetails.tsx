@@ -1,11 +1,4 @@
-import type {
-  DecisionDeliveryStatus,
-  InstructionStatus,
-  KeptReport,
-  ManagedRow,
-  SessionRecord,
-  Supervision,
-} from '@mesa/core';
+import type { InstructionStatus, ManagedRow, Supervision } from '@mesa/core';
 import {
   attentionScore,
   contextPercent,
@@ -14,17 +7,16 @@ import {
   sessionFolder,
 } from '@mesa/core/browser';
 import { ChevronDown } from 'lucide-react';
-import { useState } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { MesasPartField } from '@/features/impact/MesasPartField';
 import { KnowledgeContext } from '@/features/vault/KnowledgeContext';
-import { useCall } from '@/lib/calls/useCommand';
 import { WorkerQuestionsPanel } from '../../crew/questions/WorkerQuestionsPanel';
 import { ContextRing } from './ContextRing';
 import { DecisionAssistancePanel } from './DecisionAssistancePanel';
 import { DecisionDeliveryField } from './DecisionDeliveryField';
+import { useSessionDetails } from './useSessionDetails';
 import { VaultCaptureField } from './VaultCaptureField';
 
 /** A configuration status as `state: reason`, once the details are read. */
@@ -57,21 +49,8 @@ const placedText = ({
 
 /** Native facts for the selected session, read by id only when its details are opened. */
 export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: string }) {
-  const call = useCall();
-  const [record, setRecord] = useState<
-    SessionRecord & {
-      instructions: InstructionStatus;
-      vault: InstructionStatus;
-      decisions: DecisionDeliveryStatus;
-      report?: KeptReport;
-      depth?: number;
-    }
-  >();
-  const [error, setError] = useState<string>();
-  const [loading, setLoading] = useState(false);
-  // Decision assistance is read once the details open, as the rest is.
-  const [opened, setOpened] = useState(false);
   const { row } = props;
+  const { record, error, loading, opened, open } = useSessionDetails(row.id);
   const agent = row.agent !== 'terminal';
   // The newer reading: a board look reads one after every turn, the details only when opened.
   const read = [row.context, record?.context].filter((c) => c !== undefined);
@@ -85,18 +64,7 @@ export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: s
     <>
       <details
         className="relative z-20 shrink-0"
-        onToggle={(event) => {
-          if (!event.currentTarget.open) return;
-          setOpened(true);
-          setLoading(true);
-          void call('sessions.show', { id: row.id }).then((result) => {
-            if (result.ok) {
-              setRecord(result.data);
-              setError(undefined);
-            } else setError(result.error.message);
-            setLoading(false);
-          });
-        }}
+        onToggle={(event) => event.currentTarget.open && open()}
       >
         <summary
           aria-label="Session details"
