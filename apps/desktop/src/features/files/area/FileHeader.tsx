@@ -1,16 +1,17 @@
-import { Copy, FileText, GitBranch, Globe, Image, ListTree, Pencil } from 'lucide-react';
+import { Copy, FileText, GitBranch, Globe, ListTree, Pencil } from 'lucide-react';
+import type { Ref } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { CutStartText } from '@/components/text/CutStartText';
 import { Button } from '@/components/ui/button';
 import { BlameLine } from '@/features/git/blame/BlameLine';
+import { cn } from '@/lib/utils';
+import { DRAWN_NAMES, drawnAs } from '../drawnAs';
 import { isHtml } from '../isHtml';
-import { isMarkdown } from '../isMarkdown';
 import type { FileTab, FileView } from '../tabs/tab';
 
 const CHANGES = ['changes', 'Changes'] as const;
 const TEXT = [['edit', 'Edit'], CHANGES] as const;
-const MARKDOWN = [['rendered', 'Rendered'], ['edit', 'Source'], CHANGES] as const;
 
 /** The one line under the tabs: where the file is, how it shows, and whether it is saved. */
 export function FileHeader(props: {
@@ -24,8 +25,8 @@ export function FileHeader(props: {
   onCopyPath: () => void;
   onView: (view: FileView) => void;
   onSave: () => void;
-  /** Draws an SVG open as its text again. */
-  onImage: () => void;
+  /** Takes the place of the controls the file's viewer has. */
+  controls: Ref<HTMLElement>;
   /** Whether the headings show beside a Markdown file's text. */
   outline: boolean;
   onOutline: () => void;
@@ -36,6 +37,7 @@ export function FileHeader(props: {
   onPreview?: () => void;
 }) {
   const { tab } = props;
+  const drawn = drawnAs(tab.path);
   const state = tab.readOnly
     ? 'Read only'
     : tab.saving
@@ -46,75 +48,81 @@ export function FileHeader(props: {
           ? 'Saved'
           : '';
   return (
-    <div className="@container flex h-10 shrink-0 items-center gap-2 border-b px-3">
-      <div className="flex min-w-0 flex-1 items-center gap-1">
-        <CutStartText
-          text={tab.path}
-          testId="open-file-path"
-          className="flex-initial text-muted-foreground"
-        />
-        <IconButton label="Copy path" icon={Copy} size="icon-xs" onClick={props.onCopyPath} />
-        {tab.source && (
-          <IconButton
-            label="Show the image"
-            icon={Image}
-            size="icon-xs"
-            disabled={tab.dirty}
-            onClick={props.onImage}
+    <div className="@container shrink-0 border-b px-3">
+      {/* Too narrow for the path and the controls, these go under it. */}
+      <div className="flex min-h-10 flex-wrap items-center gap-x-2">
+        <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-1">
+          <CutStartText
+            text={tab.path}
+            testId="open-file-path"
+            className="flex-initial text-muted-foreground"
           />
-        )}
-        {props.branch && (
-          <span
-            className="flex min-w-0 shrink-[2] items-center gap-1 text-muted-foreground text-xs"
-            title={`On branch ${props.branch}`}
-          >
-            <GitBranch aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{props.branch}</span>
-          </span>
-        )}
-        {/* The lines on disk: with edits not saved they are others. */}
-        {tab.ready && tab.view === 'edit' && !tab.dirty && (
-          <BlameLine
-            key={`${tab.id}:${tab.revision}`}
-            project={props.project}
-            checkout={tab.checkout}
-            path={tab.path}
-            line={props.line}
-          />
-        )}
+          <IconButton label="Copy path" icon={Copy} size="icon-xs" onClick={props.onCopyPath} />
+          {props.branch && (
+            <span
+              className="flex min-w-0 shrink-[2] items-center gap-1 text-muted-foreground text-xs"
+              title={`On branch ${props.branch}`}
+            >
+              <GitBranch aria-hidden className="size-3.5 shrink-0" />
+              <span className="truncate">{props.branch}</span>
+            </span>
+          )}
+          {/* The lines on disk: with edits not saved they are others. */}
+          {tab.ready && tab.view === 'edit' && !tab.dirty && (
+            <BlameLine
+              key={`${tab.id}:${tab.revision}`}
+              project={props.project}
+              checkout={tab.checkout}
+              path={tab.path}
+              line={props.line}
+            />
+          )}
+        </div>
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1">
+          {props.onPreview && isHtml(tab.path) && (
+            <IconButton label="Open preview" icon={Globe} onClick={props.onPreview} />
+          )}
+          <span ref={props.controls} className="flex shrink-0 items-center gap-0.5 empty:hidden" />
+          {tab.ready && tab.view === 'rendered' && drawn === 'markdown' && (
+            <span className="flex shrink-0 items-center">
+              <IconButton
+                label="Outline"
+                icon={ListTree}
+                active={props.outline}
+                onClick={props.onOutline}
+              />
+              <IconButton label="Copy all" icon={FileText} onClick={props.onCopyAll} />
+              <IconButton label="Edit" icon={Pencil} onClick={props.onEdit} />
+            </span>
+          )}
+          {tab.ready && (
+            <SegmentedControl<FileView>
+              label="Show the file as"
+              options={
+                drawn ? [['rendered', DRAWN_NAMES[drawn]], ['edit', 'Source'], CHANGES] : TEXT
+              }
+              value={tab.view}
+              onChange={props.onView}
+            />
+          )}
+          {tab.dirty && !props.autosave && !tab.conflict ? (
+            <Button type="button" size="xs" disabled={tab.saving} onClick={props.onSave}>
+              Save
+            </Button>
+          ) : (
+            <span
+              role="status"
+              className={cn(
+                'min-w-12 shrink-0 text-muted-foreground text-xs',
+                state === 'Saved' && '@max-md:sr-only',
+                !state && 'hidden',
+              )}
+            >
+              {state}
+            </span>
+          )}
+        </div>
       </div>
-      {props.onPreview && isHtml(tab.path) && (
-        <IconButton label="Open preview" icon={Globe} onClick={props.onPreview} />
-      )}
-      {tab.ready && tab.view === 'rendered' && (
-        <span className="flex shrink-0 items-center">
-          <IconButton
-            label="Outline"
-            icon={ListTree}
-            active={props.outline}
-            onClick={props.onOutline}
-          />
-          <IconButton label="Copy all" icon={FileText} onClick={props.onCopyAll} />
-          <IconButton label="Edit" icon={Pencil} onClick={props.onEdit} />
-        </span>
-      )}
-      {tab.ready && (
-        <SegmentedControl<FileView>
-          label="Show the file as"
-          options={isMarkdown(tab.path) ? MARKDOWN : TEXT}
-          value={tab.view}
-          onChange={props.onView}
-        />
-      )}
-      {tab.dirty && !props.autosave && !tab.conflict ? (
-        <Button type="button" size="xs" disabled={tab.saving} onClick={props.onSave}>
-          Save
-        </Button>
-      ) : (
-        <span role="status" className="min-w-12 shrink-0 text-muted-foreground text-xs">
-          {state}
-        </span>
-      )}
     </div>
   );
 }

@@ -501,7 +501,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "files read" | "files tree" | "files write" | "files create" | "files rename"
         | "files delete" => crate::projects::files::answer(call),
         "files list" | "files find" | "files search" | "files show" | "files preview"
-        | "files import" | "files reveal" | "files launch" | "files copy" => {
+        | "files table" | "files import" | "files reveal" | "files launch" | "files copy" => {
             Some(crate::files::answer(call))
         }
         "init" => crate::profile::init::init(call),

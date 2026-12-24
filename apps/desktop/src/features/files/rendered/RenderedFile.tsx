@@ -1,20 +1,11 @@
-import {
-  type ReactNode,
-  type Ref,
-  useEffect,
-  useEffectEvent,
-  useImperativeHandle,
-  useRef,
-} from 'react';
-import { TextLink } from '@/components/controls/TextLink';
+import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef } from 'react';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { READING } from '@/components/text/prose';
 import { cn } from '@/lib/utils';
-import { decoded, fileOfHref, isPage, isWeb } from '../fileHref';
+import { decoded } from '../fileHref';
 import type { FileBuffer } from '../tabs/buffer';
 import type { FileTabs } from '../tabs/fileTabs';
 import type { FileTab } from '../tabs/tab';
-import { FileImage } from '../viewer/FileImage';
 import { FindBar } from './FindBar';
 import { Outline } from './Outline';
 import { RenderedMenu } from './RenderedMenu';
@@ -23,6 +14,7 @@ import { useFind } from './useFind';
 import { useModelText } from './useModelText';
 import { headingAt, useOutline } from './useOutline';
 import { usePlaceKept } from './usePlaceKept';
+import { useTextParts } from './useTextParts';
 
 export type Rendered = { find: () => void };
 
@@ -61,39 +53,14 @@ export function RenderedFile(props: {
     if (tab.jump) takeKeyboard();
   }, [tab.jump]);
 
-  const open = (path: string) => void tabs.open({ checkout, path });
-  const link = (href: string, children: ReactNode) => {
-    if (isPage(href)) {
-      const follow = onWebLink && (() => onWebLink(href));
-      return (
-        <TextLink href={href} onOpen={follow}>
-          {children}
-        </TextLink>
-      );
-    }
-    const path = fileOfHref(href, tab.path);
-    const follow = path
-      ? () => open(path)
-      : href.startsWith('#') &&
-        (() => headingAt(outline.headings, decoded(href.slice(1)))?.element.scrollIntoView());
-    return (
-      follow && (
-        <TextLink href={href} onOpen={follow}>
-          {children}
-        </TextLink>
-      )
-    );
-  };
-  const image = (src: string, alt: string) => {
-    const path = isWeb(src) ? undefined : fileOfHref(src, tab.path);
-    return (
-      path && (
-        <FileImage project={project} file={{ checkout, path }} alt={alt} onOpen={() => open(path)}>
-          {link(src, alt || src)}
-        </FileImage>
-      )
-    );
-  };
+  const parts = useTextParts({
+    project,
+    file: { checkout, path: tab.path },
+    onOpen: (path) => void tabs.open({ checkout, path }),
+    onWebLink,
+    onHeading: (href) =>
+      headingAt(outline.headings, decoded(href.slice(1)))?.element.scrollIntoView(),
+  });
   return (
     <div className="flex min-h-0 flex-1">
       {props.outline && <Outline headings={outline.headings} current={outline.current} />}
@@ -129,8 +96,7 @@ export function RenderedFile(props: {
               <MarkdownView
                 text={text}
                 sourced
-                link={link}
-                image={image}
+                {...parts}
                 onCopyCode={(code) => onCopy(code, 'the code')}
               />
             </article>

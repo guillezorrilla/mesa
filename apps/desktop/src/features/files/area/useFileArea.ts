@@ -5,8 +5,8 @@ import { useShowGit } from '@/features/git/blame/useShowGit';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useKept } from '@/lib/keptValue';
 import { focusPanelBody } from '@/lib/keyboard/focusPanelBody';
+import { drawnAs } from '../drawnAs';
 import { useEditorSettings } from '../editor/useEditorSettings';
-import { isMarkdown } from '../isMarkdown';
 import type { Rendered } from '../rendered/RenderedFile';
 import type { FileTabs } from '../tabs/fileTabs';
 import { firstView } from '../tabs/firstView';
@@ -16,7 +16,7 @@ import { useOpenFile } from '../useOpenFile';
 import { tabActions } from './tabActions';
 import { useAreaKeys } from './useAreaKeys';
 
-/** A Markdown file's views, in the order its key goes through them. */
+/** The views of a file that is drawn, in the order its key goes through them. */
 const VIEWS: readonly FileView[] = ['rendered', 'edit', 'changes'];
 
 /** What the area asks before it does it. */
@@ -115,13 +115,16 @@ export function useFileArea(props: {
     },
     onWrap: () => !saving && void save('wordWrap', !settings.wordWrap),
     onNextView:
-      file?.ready && isMarkdown(file.path)
+      file?.ready && drawnAs(file.path)
         ? () => {
             const next = VIEWS[(VIEWS.indexOf(file.view) + 1) % VIEWS.length] ?? 'edit';
             move(() => tabs.setView(file.id, next));
           }
         : undefined,
-    onFind: file?.ready && file.view === 'rendered' ? () => text.current?.find() : undefined,
+    onFind:
+      file?.ready && file.view === 'rendered' && drawnAs(file.path) === 'markdown'
+        ? () => text.current?.find()
+        : undefined,
   });
   return {
     state,

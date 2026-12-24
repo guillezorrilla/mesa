@@ -7,7 +7,7 @@ use std::io::Read;
 
 use serde_json::{Value, json};
 
-use super::show::MAX_IMAGE as MAX;
+use super::show::MAX_DRAWN as MAX;
 use crate::cli::output::Failure;
 use crate::projects::files::Want;
 

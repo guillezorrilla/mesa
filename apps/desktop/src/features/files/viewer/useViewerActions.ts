@@ -1,30 +1,27 @@
-import type { ShownFile } from '@mesa/core';
 import { said } from '@/components/status/Toast';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 
-/** What the Mac can do with a file that is open but not as text. */
-export function useViewerActions({ checkout, path }: ShownFile) {
-  const where = { project: checkout.project, checkout: checkout.path, path };
+/** A file in a checkout; without one it is in the project's own folder. */
+export type FileThere = { project: string; checkout?: string; path: string };
+/** The name its zoom is kept under. */
+export const keptAs = ({ project, checkout, path }: FileThere) =>
+  [project, checkout, path].join(':');
+
+/** What the Mac can do with a file that is drawn. */
+export function useViewerActions(where: FileThere) {
   const run = useRun();
   const { acting, act } = useAct();
-  const { clipboard } = usePlatform();
   const { machine } = usePlace();
   return {
     acting,
     /** Finder, the clipboard's picture and the Mac's apps do not reach a machine's files. */
     away: acting || machine !== undefined,
-    copyPath: () =>
-      act(async () => {
-        await clipboard.write(`${checkout.path}/${path}`);
-        return said('Copied the path');
-      }),
     copyImage: () =>
       act(async () => {
         const copied = await run('files.copy', { ...where, image: true });
-        return copied && said(`Copied ${path}`);
+        return copied && said(`Copied ${where.path}`);
       }),
     reveal: () =>
       act(async () => {

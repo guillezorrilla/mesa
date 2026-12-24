@@ -1,0 +1,18 @@
+Usage: mesa files table <project> <path> [flags]
+
+Show a CSV or TSV file's rows a page at a time, its delimiter found by itself, sorted and filtered; the file is never changed
+
+Flags:
+  --checkout <string>   Select a linked worktree path
+  --delimiter <string>  comma, semicolon or tab, instead of the one found
+  --sort <string>       Order by this column, from 1: numbers by size, empty cells last
+  --descending          With --sort: the largest first
+  --filter <string>     Only the rows with this text in a cell, in upper or lower case
+  --from <string>       The first row to show, from 1 (default 1)
+  --rows <string>       How many rows to show (default 200, at most 1000)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version
