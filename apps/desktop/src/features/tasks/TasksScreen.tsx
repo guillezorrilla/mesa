@@ -3,8 +3,7 @@ import { reportedState } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
-import type { TicketStatus } from '@/lib/client/sources/tickets';
+import { useCommand } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
 import { useElementWidth } from '@/lib/window/useElementSize';
 import { TaskBoard } from './board/TaskBoard';
@@ -14,6 +13,7 @@ import { rowId } from './list/rowId';
 import { TaskList } from './list/TaskList';
 import { neverConnected, TrackerNotices } from './list/TrackerNotices';
 import { useAllTickets } from './list/useAllTickets';
+import { useMoveTicket } from './list/useMoveTicket';
 import { TaskPanel } from './panel/TaskPanel';
 import { useTasksFilter } from './scope/useTasksFilter';
 import { TasksBar } from './TasksBar';
@@ -55,7 +55,6 @@ export function TasksScreen(props: {
   const scopes = useCommand('tickets.scopes', tracker ? { tracker } : {});
   const sources = useCommand('sources.list');
   const views = useCommand('tickets.views');
-  const run = useRun();
   const readAt = useReadAt(list.read);
   const projects = props.projects.filter((project) => !project.hidden);
 
@@ -80,21 +79,7 @@ export function TasksScreen(props: {
   const openedId = opened && rowId(opened);
   const selected = open ? openedId : undefined;
 
-  // The card shows where it was dropped at once, and goes back when its tracker refuses.
-  const moving = useRef(new Set<string>());
-  const move = async (ticket: ListedTicket, to: TicketStatus, own: Promise<TicketStatus>) => {
-    const { id, site, status: name, category, color } = ticket;
-    // One move of a ticket at a time, so the first's answer never undoes the second.
-    if (moving.current.has(rowId(ticket))) return;
-    moving.current.add(rowId(ticket));
-    list.place(ticket, to);
-    const next = await own;
-    list.place(ticket, next);
-    if (!(await run('tickets.move', { id, site, status: next.name })))
-      list.place(ticket, { name, category, ...(color ? { color } : {}) });
-    moving.current.delete(rowId(ticket));
-  };
-
+  const move = useMoveTicket(list.place);
   const readAll = () => {
     list.refresh();
     void scopes.refreshEverywhere();
