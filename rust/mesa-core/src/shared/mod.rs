@@ -1,6 +1,7 @@
 //! Helpers every domain shares: JSON, YAML, TOML and regexes as JavaScript reads them, processes, state files, locks, time, HTTP, and what a Mac and Linux do each their way: secrets and services.
 
 pub mod assets;
+pub mod file_ends;
 pub mod calendar;
 pub mod file_ends;
 pub mod formats;
