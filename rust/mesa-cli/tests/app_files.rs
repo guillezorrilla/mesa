@@ -400,11 +400,21 @@ fn tree() -> Live {
     git(&["checkout", "-q", "-"]);
     put("src/both.ts", "ours\n");
     git(&["commit", "-qam", "ours"]);
+    // Not `live.git`, which wants success. With no name of its own git would refuse to merge at all.
     let merge = std::process::Command::new("git")
-        .args(["-C", root.to_str().unwrap(), "merge", "-q", "other"])
+        .args([
+            "-c",
+            "user.name=Ada",
+            "-c",
+            "user.email=ada@lantern.example",
+        ])
+        .args(["-C", root.to_str().unwrap(), "merge", "other"])
+        .env("HOME", &live.home)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .unwrap();
-    assert!(!merge.status.success(), "the merge conflicts");
+    let said = String::from_utf8_lossy(&merge.stdout);
+    assert!(said.contains("CONFLICT"), "{merge:?}");
     put("src/tides.ts", "two\n");
     put("src/added.ts", "new\n");
     git(&["add", "src/added.ts"]);
