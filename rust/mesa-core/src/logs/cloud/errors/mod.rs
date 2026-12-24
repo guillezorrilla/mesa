@@ -15,6 +15,7 @@ use crate::logs::cloud::errors::incidents::{Linked, group_stats, incidents_of};
 use crate::logs::cloud::gcloud::Error;
 use crate::logs::cloud::query::Query;
 use crate::logs::cloud::{self, query as q};
+use crate::logs::cloud::{entry, since};
 
 pub const API: &str = "https://clouderrorreporting.googleapis.com/v1beta1/projects";
 
@@ -55,8 +56,8 @@ pub fn samples(call: &Call) -> Option<ExitCode> {
         }
     }
     let now = crate::shared::state::now_ms();
-    let from = match q::since_time(call.values.value("since").unwrap_or("1d"), now) {
-        Ok(at) => q::date_parse(&at).unwrap_or_default(),
+    let from = match since::since_time(call.values.value("since").unwrap_or("1d"), now) {
+        Ok(at) => since::date_parse(&at).unwrap_or_default(),
         Err(e) => return Some(q::fail(call, e)),
     };
     let url = format!(
@@ -89,14 +90,14 @@ pub fn samples(call: &Call) -> Option<ExitCode> {
             .unwrap_or(Value::Null);
         let mut message = field("message").unwrap_or(json!(""));
         if mask {
-            message = json!(crate::logs::cloud::agent::mask_text(&q::js_string(
+            message = json!(crate::logs::cloud::agent::mask_text(&entry::js_string(
                 &message
             )));
         }
         text.push(format!(
             "{}\n{}",
-            q::js_string(&time),
-            q::js_string(&message)
+            entry::js_string(&time),
+            entry::js_string(&message)
         ));
         out.push(json!({"time": time, "service": service, "message": message}));
     }
@@ -171,7 +172,7 @@ pub fn errors(call: &Call) -> Option<ExitCode> {
             .as_array()
             .into_iter()
             .flatten()
-            .map(q::js_string)
+            .map(entry::js_string)
             .collect();
         let text = |k: &str| g[k].as_str().unwrap_or_default().to_owned();
         rows.push([
@@ -205,7 +206,7 @@ fn needs_sign_in((_, _, details): &Error) -> bool {
 pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Result<Value, Error> {
     let since = query.since.clone().unwrap_or_else(|| "1h".into());
     // since_time's ISO time always parses.
-    let from = q::date_parse(&q::since_time(&since, now)?).unwrap_or_default();
+    let from = since::date_parse(&since::since_time(&since, now)?).unwrap_or_default();
     let env = q::env_of(gcp, query.env.as_deref())?;
     let picked = q::services_by_project(gcp, query.services.as_deref())?;
     let projects: Vec<String> = q::cloud_filters(gcp, query, now)?.keys().cloned().collect();
@@ -354,7 +355,7 @@ fn reported_groups(
     );
     let body = crate::logs::cloud::google::get(project, &url, Some(token))?;
     let present = |v: Option<&Value>| v.filter(|v| !v.is_null()).cloned();
-    let text = |v: Option<&Value>| present(v).map(|v| q::js_string(&v)).unwrap_or_default();
+    let text = |v: Option<&Value>| present(v).map(|v| entry::js_string(&v)).unwrap_or_default();
     let stats = match present(body.get("errorGroupStats")) {
         None => Vec::new(),
         Some(Value::Array(stats)) => stats,
@@ -392,7 +393,7 @@ fn reported_groups(
                 services.push(s);
             }
         }
-        let badge = match q::date_parse(&first_seen) {
+        let badge = match since::date_parse(&first_seen) {
             Some(at) if at >= from => json!("new"),
             _ if group.get("resolutionStatus").and_then(Value::as_str) == Some("RESOLVED") => {
                 json!("back")
@@ -459,7 +460,7 @@ fn reporting_note(project: &str, (_, message, details): &Error) -> Value {
 /// `found` is cloud_errors' answer, whose texts are strings and lists lists.
 pub(crate) fn mask_errors(mut found: Value) -> Value {
     fn mask(v: &mut Value) {
-        *v = json!(cloud::agent::mask_text(&q::js_string(v)));
+        *v = json!(cloud::agent::mask_text(&entry::js_string(v)));
     }
     fn each(v: &mut Value) -> std::slice::IterMut<'_, Value> {
         v.as_array_mut().map_or([].iter_mut(), |l| l.iter_mut())

@@ -3,6 +3,7 @@
 pub mod antigravity;
 pub mod capabilities;
 pub mod claude;
+pub mod claude_rules;
 pub(crate) mod codex;
 pub mod command;
 pub mod commands;

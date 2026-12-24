@@ -1,18 +1,15 @@
-import type { SkillInventoryRow } from '@mesa/core';
-import { GUIDELINES } from '@mesa/core/browser';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { CompanySkillPanel } from '@/features/library/skill/CompanySkillPanel';
 import { CompanySkillsPanel } from '@/features/library/skill/CompanySkillsPanel';
-import { useAct } from '@/lib/calls/useAct';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
+import { InstalledSkillPanel } from './InstalledSkillPanel';
 import { SkillCard } from './SkillCard';
-import { SkillPanel } from './SkillPanel';
 import { inTab, SKILL_TABS, type SkillTab, skillCards } from './skillScopes';
+import { useSkillPolicy } from './useSkillPolicy';
 
 /** Installed skills are browsed here, one page per skill; their invocation stays in the terminal. */
 export function SkillsPanel(props: {
@@ -21,40 +18,15 @@ export function SkillsPanel(props: {
   onAgentSettings: () => void;
 }) {
   const skills = useCommand('skills.list', { project: props.project });
-  const config = useCommand('config.get');
-  const projects = useCommand('projects.list');
+  const policy = useSkillPolicy(props.project, skills.refresh);
   const status = useCommand('library.status');
   const library = status.data?.joined ? status.data : undefined;
   const refreshLibrary = () => Promise.all([status.refresh(), skills.refresh()]);
-  const run = useRun();
-  const { acting, act } = useAct();
   const [tab, setTab] = useState<SkillTab>('all');
   const [picked, setPicked] = useState<string>();
   const cards = skillCards(skills.data ?? []);
   // The open skill as the latest list has it, so a toggle or save shows on its page.
   const selected = cards.find((card) => card.id === picked);
-  const toggle = (row: SkillInventoryRow) =>
-    act(async () => {
-      const enabled = config.data?.skills ?? [];
-      const next = enabled.includes(row.name)
-        ? enabled.filter((name) => name !== row.name)
-        : [...enabled, row.name];
-      const changed = await run('config.set', { path: 'skills', value: next });
-      if (!changed) return undefined;
-      const synced = await run('skills.sync', { project: props.project });
-      await Promise.all([config.refresh(), skills.refresh()]);
-      if (!synced) return undefined;
-      return warningOf(synced);
-    });
-  const toggleProject = (row: SkillInventoryRow, enabled: boolean) =>
-    act(async () => {
-      const changed = await run('skills.set', { project: props.project, name: row.name, enabled });
-      if (!changed) return undefined;
-      const synced = await run('skills.sync', { project: props.project });
-      await Promise.all([projects.refresh(), skills.refresh()]);
-      if (!synced) return undefined;
-      return warningOf(synced);
-    });
   if (selected?.source === 'company' && library)
     return (
       <section data-testid="skills-workspace">
@@ -68,75 +40,17 @@ export function SkillsPanel(props: {
         />
       </section>
     );
-  if (selected) {
-    const inProfile = config.data?.skills.includes(selected.name);
-    const inProject = projects.data
-      ?.find((row) => row.name === props.project)
-      ?.skills.includes(selected.name);
-    // On through sessions.guidelines: Settings owns it, so the policy buttons would only fail.
-    const bySetting = selected.name === GUIDELINES && config.data?.sessions.guidelines;
+  if (selected)
     return (
-      <section data-testid="skills-workspace">
-        <SkillPanel
-          key={selected.id}
-          project={props.project}
-          row={selected}
-          onBack={() => setPicked(undefined)}
-          onSaved={skills.refresh}
-          onDirtyChange={props.onDirtyChange}
-          actions={
-            selected.source === 'mesa' &&
-            !bySetting && (
-              <>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={acting || !config.data}
-                  onClick={() => void toggle(selected)}
-                >
-                  {inProfile ? 'Disable in profile' : 'Enable in profile'}
-                </Button>
-                {(!inProfile || inProject) && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={acting || !projects.data}
-                    onClick={() => void toggleProject(selected, !inProject)}
-                  >
-                    {inProject && inProfile
-                      ? 'Remove project override'
-                      : inProject
-                        ? 'Disable in project'
-                        : 'Enable in project'}
-                  </Button>
-                )}
-              </>
-            )
-          }
-          notes={
-            <>
-              {selected.invalidReason && <p>{selected.invalidReason}</p>}
-              {selected.enabled && selected.source === 'mesa' && !inProfile && inProject && (
-                <p>Enabled by the project's mesa.yaml skill policy.</p>
-              )}
-              {selected.source === 'mesa' && inProfile && (
-                <p>Enabled by the profile in every project.</p>
-              )}
-              {bySetting && (
-                <p>Enabled in every project by Settings &gt; Sessions &gt; Agent guidelines.</p>
-              )}
-              {selected.conflicts.length > 0 && (
-                <p className="break-all text-state-waiting">
-                  Same-name skill also found at {selected.conflicts.join(', ')}. The provider
-                  decides which to offer; Mesa does not choose a winner.
-                </p>
-              )}
-            </>
-          }
-        />
-      </section>
+      <InstalledSkillPanel
+        project={props.project}
+        row={selected}
+        policy={policy}
+        onBack={() => setPicked(undefined)}
+        onSaved={skills.refresh}
+        onDirtyChange={props.onDirtyChange}
+      />
     );
-  }
   const visible = inTab(cards, tab);
   return (
     <section data-testid="skills-workspace" className="space-y-4">
@@ -169,15 +83,8 @@ export function SkillsPanel(props: {
           <Button
             size="sm"
             variant="outline"
-            disabled={acting}
-            onClick={() =>
-              void act(async () => {
-                const synced = await run('skills.sync', { project: props.project });
-                if (!synced) return undefined;
-                await skills.refresh();
-                return warningOf(synced);
-              })
-            }
+            disabled={policy.acting}
+            onClick={() => void policy.sync()}
           >
             <RefreshCw aria-hidden className="size-4" /> Sync
           </Button>

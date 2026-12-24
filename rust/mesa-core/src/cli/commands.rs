@@ -333,13 +333,13 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     Err(failure) => return Some(failure.answer(json)),
                 };
                 let rows = if call.values.given("tree") {
-                    crate::sessions::board::look::tree(rows)
+                    crate::sessions::board::tree::tree(rows)
                 } else {
                     rows
                 };
                 let text = if !rows.is_empty() {
                     // Every row boardLook gives has its id and state as strings.
-                    crate::sessions::board::look::text(&rows, archived).unwrap_or_default()
+                    crate::sessions::board::table::text(&rows, archived).unwrap_or_default()
                 } else if archived {
                     "no archived sessions".into()
                 } else {
@@ -652,9 +652,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "tickets" if call.one("project").is_none() => crate::tickets::across::answer(call),
         "tickets scopes" => crate::tickets::scopes::answer(call),
         "tickets last-project" => crate::tickets::last_project::answer(call),
-        "tickets" => {
-            crate::tickets::views::answer(call).or_else(|| crate::tickets::service::answer(call))
-        }
+        "tickets" => crate::tickets::views::commands::answer(call)
+            .or_else(|| crate::tickets::service::answer(call)),
         "tickets show" | "tickets assign" | "tickets progress" | "tickets statuses"
         | "tickets move" | "tickets comment" | "tickets activity" => {
             crate::tickets::item::answer(call)
@@ -666,7 +665,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "tickets unfollow"
         | "tickets tracker"
         | "tickets defaults"
-        | "tickets prompt" => crate::tickets::views::answer(call),
+        | "tickets prompt" => crate::tickets::views::commands::answer(call),
         "obsidian vaults" => crate::vault::obsidian::answer(call),
         "receipts" | "receipts show" => crate::receipts::list::answer(call),
         "config set" => crate::profile::config_set::answer(call),

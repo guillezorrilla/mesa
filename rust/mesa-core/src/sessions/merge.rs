@@ -134,7 +134,7 @@ fn merge(
                 .collect();
             worker["id"]
                 .as_str()
-                .and_then(|id| crate::sessions::board::look::parent_now(&records, id))
+                .and_then(|id| crate::sessions::board::successors::parent_now(&records, id))
         }
     };
     let Some(target) = target.filter(|t| !t.is_empty()) else {

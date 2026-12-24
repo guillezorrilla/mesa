@@ -1,7 +1,7 @@
 import type { ShareRow } from '@mesa/core';
 import { counted, formatBytes } from '@mesa/core/browser';
 import { Check, Copy, RefreshCw, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Stat } from '@/components/figures/Stat';
 import { FactList } from '@/components/lists/FactList';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -17,10 +17,9 @@ import {
 } from '@/components/ui/dialog';
 import type { Company } from '@/features/organization/company';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
-import { useCall } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
-import { day, notInBrowser, readers, shareError, until } from './shareWords';
-import { previewOf } from './useSharePreview';
+import { day, notInBrowser, readers, until } from './shareWords';
+import { useMadeShare } from './useMadeShare';
 
 /** A shared session: its link with Copy, what it holds, Update and Stop sharing. */
 export function SharedDialog(props: {
@@ -34,50 +33,9 @@ export function SharedDialog(props: {
   const now = useNow();
   const { share, off } = props;
   const mesaOnly = notInBrowser(share);
-  const call = useCall();
   const { clipboard } = usePlatform();
-  const [link, setLink] = useState<string>();
   const [copied, setCopied] = useState(false);
-  /** Turns the session has now that the copy at the store does not. */
-  const [since, setSince] = useState<number>();
-  const [doing, setDoing] = useState<'update' | 'stop'>();
-  const [failure, setFailure] = useState<string>();
-  useEffect(() => {
-    let current = true;
-    // The link has the share's key: it stays in this dialog.
-    void call('share.link', { share: share.id }).then((result) => {
-      if (!current) return;
-      if (result.ok) setLink(result.data.url);
-      else setFailure(shareError(result.error));
-    });
-    return () => {
-      current = false;
-    };
-  }, [call, share.id]);
-  useEffect(() => {
-    if (off) return;
-    let current = true;
-    void call('share.updatePreview', { session: share.session }).then((result) => {
-      const now = result.ok ? undefined : previewOf(result.error)?.allTurns;
-      if (current && now !== undefined) setSince(Math.max(0, now - (share.allTurns ?? now)));
-    });
-    return () => {
-      current = false;
-    };
-  }, [call, share, off]);
-  const act = async (what: 'update' | 'stop') => {
-    setDoing(what);
-    setFailure(undefined);
-    const done =
-      what === 'update'
-        ? await call('share.update', { session: share.session })
-        : await call('share.remove', { share: share.id });
-    if (!done.ok) setFailure(shareError(done.error));
-    // A share the store no longer has is dropped by the CLI, so the list is read again either way.
-    await props.onChanged();
-    setDoing(undefined);
-    if (done.ok && what === 'stop') props.onClose();
-  };
+  const { link, since, doing, failure, act } = useMadeShare(props);
   return (
     <Dialog open onOpenChange={(open) => !open && !doing && props.onClose()}>
       <DialogContent data-testid="shared-dialog" className="grid-cols-[minmax(0,1fr)] sm:max-w-lg">

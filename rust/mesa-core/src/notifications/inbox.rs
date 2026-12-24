@@ -1,9 +1,8 @@
 //! The Inbox (notifications/inbox.ts over inbox-store.ts, inbox-items.ts and delivery-plan.ts):
 //! `notifications`, `read`, `clear`, `delivery`, `deliver` and `delivered`. Its notices are the
-//! sessions' hook notices (named by their records' titles), Doctor's findings, release notices
-//! from the changelog this Mesa ships, and the open gates of tasks.json, with the phone push's reads
-//! and claims (`pendingPushes`, `claimPushes`), and the failed runs of the automation run ledger. A
-//! notification helper to run and a state file that does not validate here go to the original.
+//! sessions' hook notices (named by their records' titles) and those of notifications/items.rs, with
+//! the phone push's reads and claims (`pendingPushes`, `claimPushes`). A state file that does not
+//! validate here goes to the original.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -14,6 +13,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data};
 use crate::notifications::hook_notice::hash20;
+use crate::notifications::items::{doctor_item, projected, release_item};
 use crate::shared::formats::schema::*;
 use crate::shared::state::{Change, change_json, read_json};
 use crate::shared::text::collate::{js_cmp, locale_cmp};
@@ -115,198 +115,6 @@ fn parsed_state(value: &Value) -> Option<Value> {
         .iter()
         .all(|i| target_ok(&i["target"]))
         .then_some(state)
-}
-
-/// A notice of an automation or a bot, on no session, which opens `opens`: the Inbox or Automations.
-pub(crate) fn automation_item(
-    at: &Value,
-    title: String,
-    detail: Value,
-    fingerprint: String,
-    opens: &str,
-) -> Value {
-    json!({
-        "session": "",
-        "at": at,
-        "kind": "automation",
-        "title": title,
-        "detail": detail,
-        "fingerprint": fingerprint,
-        "target": {"kind": opens},
-    })
-}
-
-/// As much of `text` as a notice's title shows.
-pub(crate) fn title(text: &str) -> String {
-    text.chars().take(200).collect()
-}
-
-/// `doctorItem` in inbox-items.ts.
-fn doctor_item(f: &Value) -> Option<Value> {
-    let (name, status) = (f["name"].as_str()?, f["status"].as_str()?);
-    let fix = f["fix"].as_str().filter(|s| !s.is_empty());
-    let mut item = json!({
-        "session": "",
-        "at": f["at"],
-        "kind": "doctor",
-        "title": if fix.is_some() { name.to_owned() } else { format!("Doctor: {name}") },
-    });
-    if let Some(detail) = f["detail"].as_str().filter(|s| !s.is_empty()) {
-        item["detail"] = json!(detail);
-    }
-    if let Some(fix) = fix {
-        item["fix"] = json!(fix);
-    }
-    item["fingerprint"] = match f["fingerprint"].as_str() {
-        Some(fingerprint) => json!(fingerprint),
-        None => json!(hash20(&format!("{name}:{status}"))),
-    };
-    item["target"] = json!({"kind": "doctor"});
-    Some(item)
-}
-
-/// `releaseItem`: a version's What's new notice.
-fn release_item(r: &Value) -> Option<Value> {
-    let version = r["version"].as_str()?;
-    Some(json!({
-        "session": "",
-        "at": r["at"],
-        "kind": "release",
-        "title": format!("What's new in v{version}"),
-        "fingerprint": format!("release:{version}"),
-        "target": {"kind": "release", "version": version},
-    }))
-}
-
-/// `failureItems` in inbox-items.ts: one notice per failed run among the latest 500 failures.
-fn failure_items(runs: &[Value]) -> Option<Vec<Value>> {
-    let failed: Vec<&Value> = runs.iter().filter(|r| r["status"] == "failed").collect();
-    failed[failed.len().saturating_sub(500)..]
-        .iter()
-        .map(|run| {
-            let at = match run.get("endedAt") {
-                Some(at) => at.clone(),
-                None => run["trigger"]["at"].clone(),
-            };
-            let detail = run
-                .get("reason")
-                .and_then(Value::as_str)
-                .unwrap_or("Review the failed run in Automations.");
-            Some(automation_item(
-                &at,
-                format!("Automation failed: {}", run["rule"]["name"].as_str()?),
-                detail.into(),
-                format!("automation:{}", run["id"].as_str()?),
-                "automations",
-            ))
-        })
-        .collect()
-}
-
-/// One notice per run of a bot's rule that waits for the person's yes, for as long as it waits.
-fn approval_items(runs: &[Value]) -> Vec<Value> {
-    // A held ask has the notice of its ticket or pull request (bots/asks/brake.rs).
-    let asks = |r: &&Value| {
-        r["status"] == "pending" && r["rule"]["run"] == "ask" && !crate::bots::asks::brake::waits(r)
-    };
-    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
-    runs.iter()
-        .filter(asks)
-        .map(|run| {
-            let rule = &run["rule"];
-            automation_item(
-                &run["trigger"]["at"],
-                format!(
-                    "{} asks before it runs {}",
-                    text(&rule["bot"]),
-                    text(&rule["name"])
-                ),
-                "Approve or cancel it in Automations.".into(),
-                format!("approve:{}", text(&run["id"])),
-                "automations",
-            )
-        })
-        .collect()
-}
-
-/// One notice each time a bot's Heartbeat and check-ins stop at its weekly budget: at the first one
-/// skipped since the last that ran.
-fn budget_items(runs: &[Value]) -> Vec<Value> {
-    let mut stopped: Vec<&str> = Vec::new();
-    let mut items = Vec::new();
-    for run in runs.iter().filter(|r| r["rule"].get("preset").is_some()) {
-        let bot = run["rule"]["bot"].as_str().unwrap_or_default();
-        if run["status"] == "done" {
-            stopped.retain(|b| *b != bot);
-        }
-        if run["status"] != "skipped"
-            || run["reason"] != crate::bots::goals::wake::BUDGET
-            || stopped.contains(&bot)
-        {
-            continue;
-        }
-        stopped.push(bot);
-        items.push(automation_item(
-            &run["trigger"]["at"],
-            format!("{bot} has spent its weekly budget"),
-            "Its Heartbeat and check-ins are skipped until its last 7 days cost less. It still answers you.".into(),
-            format!("budget:{}", run["id"].as_str().unwrap_or_default()),
-            "automations",
-        ));
-    }
-    items
-}
-
-/// inbox.ts `projected`: the failed runs the run ledger holds, the runs of bots' rules that wait
-/// for a yes, the budgets they reached, the asks of those who may not ask a bot, the asks
-/// held as too many, the bots' open proposals, what their advisors pass on, those who may not ask
-/// from Slack, then the open gates of tasks.json.
-fn projected(call: &Call) -> Option<Vec<Value>> {
-    let path = |key: &str| PathBuf::from(crate::profile::context::path_of(call, key));
-    let ledger = crate::automations::scheduler::run_ledger(&path("automationState"))?;
-    let runs = ledger["runs"].as_array()?;
-    let mut items = failure_items(runs)?;
-    items.extend(approval_items(runs));
-    items.extend(budget_items(runs));
-    items.extend(crate::bots::asks::notice::items(runs));
-    items.extend(crate::bots::asks::brake::items(runs));
-    items.extend(crate::bots::proposals::notice::items(call));
-    items.extend(crate::bots::advisor::review::notice::items(call));
-    items.extend(crate::slack::notice::items(call));
-    items.extend(gate_items(read_json(&path("tasks"))?.as_ref())?);
-    Some(items)
-}
-
-/// `gatesService.open` then `gateItems`: one notice per open gate on a live task.
-fn gate_items(file: Option<&Value>) -> Option<Vec<Value>> {
-    let (tasks, gates) = crate::tasks::file::valid(file)?;
-    Some(
-        gates
-            .iter()
-            .filter_map(|g| {
-                // `new Map(tasks)`: the last task of an id is the one found.
-                let task = tasks.iter().rev().find(|t| t["id"] == g["task"])?;
-                if g.get("resolvedAt").is_some() || !crate::tasks::file::is_live(task) {
-                    return None;
-                }
-                let coordinator = task["coordinator"].as_str().filter(|c| !c.is_empty());
-                let question = g["question"].as_str()?;
-                let target = match coordinator {
-                    Some(id) => json!({"kind": "session", "id": id}),
-                    None => json!({"kind": "inbox"}),
-                };
-                Some(json!({
-                    "session": coordinator.unwrap_or(""),
-                    "at": g["at"],
-                    "kind": "gate",
-                    "title": title(question),
-                    "gate": {"id": g["id"], "options": g["options"], "question": question},
-                    "fingerprint": format!("gate:{}", g["id"].as_str()?),
-                    "target": target,
-                }))
-            })
-            .collect(),
-    )
 }
 
 fn id_of(candidate: &Value) -> String {
@@ -693,7 +501,7 @@ fn plan_delivery(
 }
 
 /// What a call asks of the Inbox.
-enum Op {
+pub(super) enum Op {
     List,
     Mark(String, &'static str),
     MarkAll,
@@ -983,7 +791,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         },
         // "notifications deliver", the last name cli/dispatch.rs routes here.
         _ => {
-            let data = deliver(call)?;
+            let data = crate::notifications::deliver::deliver(call)?;
             let text = data["detail"]
                 .as_str()
                 .or(data["status"].as_str())
@@ -1099,81 +907,8 @@ pub fn claim_pushes(call: &Call, ids: Vec<String>) -> Option<Vec<String>> {
     Some(strings(&claimed))
 }
 
-/// `notifications.deliver()`: the phone push, then the banner's delivery; `None` for the original.
-pub fn deliver(call: &Call) -> Option<Value> {
-    // A failed push is the Inbox's to show.
-    let _ = crate::phone::push::pushed(call)?;
-    background(call)
-}
-
-/// notifications/background.ts `backgroundDelivery`: the pending notices through the bundled
-/// app's notification-only entrypoint (MESA_NOTIFICATION_HELPER), asked for its permission, then
-/// the delivery claimed and sent once; what happened, its detail redacted.
-fn background(call: &Call) -> Option<Value> {
-    let config =
-        crate::profile::config::load(Path::new(&crate::profile::context::path(call, "config")?))??;
-    let home = std::env::var("HOME").unwrap_or_default();
-    let redact = |text: &str| {
-        crate::shared::text::redact::whole(text, &home, &crate::profile::config::secrets(&config))
-    };
-    let failed = |m: &str| json!({"status": "failed", "detail": redact(m)});
-    let plan = match outcome(call, &Op::Delivery { claim: false })? {
-        Ok((plan, _)) => plan,
-        Err((_, message)) => return Some(failed(&message)),
-    };
-    if plan["kind"] == "none" {
-        return Some(json!({"status": "none"}));
-    }
-    let Some(helper) = std::env::var("MESA_NOTIFICATION_HELPER")
-        .ok()
-        .filter(|h| h.starts_with('/'))
-    else {
-        let detail = "Install from bundled Mesa, or set MESA_NOTIFICATION_HELPER to its absolute Contents/MacOS executable. The notice is in the Inbox.";
-        return Some(json!({"status": "unavailable", "detail": detail}));
-    };
-    let status = match crate::shared::process::exec(
-        &helper,
-        &["--mesa-notification", "status"],
-        10,
-        None,
-    )? {
-        Ok(stdout) => stdout,
-        Err(detail) => return Some(json!({"status": "unavailable", "detail": redact(&detail)})),
-    };
-    let Some(authorization) = crate::shared::formats::js_json::parse(&status)
-        .flatten()
-        .and_then(|s| s["authorization"].as_str().map(str::to_owned))
-    else {
-        return Some(failed("the notification helper's status does not read"));
-    };
-    if !["authorized", "provisional", "ephemeral"].contains(&authorization.as_str()) {
-        let detail = "Enable notifications in bundled Mesa. The notice is in the Inbox.";
-        return Some(json!({"status": "denied", "detail": detail}));
-    }
-    let plan = match outcome(call, &Op::Delivery { claim: true })? {
-        Ok((plan, _)) => plan,
-        Err((_, message)) => return Some(failed(&message)),
-    };
-    if plan["kind"] == "none" {
-        return Some(json!({"status": "none"}));
-    }
-    // At most one attempt: an OS failure loses only the banner, never the Inbox.
-    let mut input = json!({"profile": crate::profile::context::name(call)?});
-    input.as_object_mut()?.extend(plan.as_object()?.clone());
-    let sent = crate::shared::process::exec(
-        &helper,
-        &["--mesa-notification", "send"],
-        10,
-        Some(&input.to_string()),
-    )?;
-    Some(match sent {
-        Ok(_) => json!({"status": "delivered", "ids": plan["ids"]}),
-        Err(detail) => json!({"status": "failed", "detail": redact(&detail), "ids": plan["ids"]}),
-    })
-}
-
 /// `op` over the profile's Inbox, its state written under its lock when the op changes it.
-fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
+pub(super) fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
     let config = match op {
         Op::Delivery { .. } => Some(crate::profile::config::load(Path::new(
             &crate::profile::context::path_of(call, "config"),

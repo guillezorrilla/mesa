@@ -9,6 +9,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::usage_error;
 use crate::logs::cloud::gcloud::Error;
 use crate::logs::cloud::query as q;
+use crate::logs::cloud::since;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let projects: Vec<String> = call
@@ -91,7 +92,7 @@ fn by_start(points: &mut [(String, f64)]) {
 fn project_counts(project: &str, metric: &str, since: &str) -> Result<Vec<(String, f64)>, Error> {
     let now = crate::shared::state::now_ms();
     let end = crate::shared::state::iso(now);
-    let start = q::since_time(since, now)?;
+    let start = since::since_time(since, now)?;
     let filter = format!(
         "metric.type={}",
         q::quoted(&format!("logging.googleapis.com/user/{metric}"))

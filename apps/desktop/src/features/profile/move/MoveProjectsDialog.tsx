@@ -1,4 +1,4 @@
-import type { MoveReason, ProjectMove } from '@mesa/core';
+import type { MoveReason } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -6,16 +6,15 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand, useOptional } from '@/lib/calls/useCommand';
 import { useProfiles } from '../useProfiles';
 import { CheckStep } from './CheckStep';
 import { ChooseStep } from './ChooseStep';
 import { CopiedDialog } from './CopiedDialog';
-import type { Copied } from './CopiedStep';
 import { MoveStep } from './MoveStep';
 import { OpenMoves } from './OpenMoves';
 import { ProfileName } from './ProfileName';
+import { useMoveCopy } from './useMoveCopy';
 import { useMoveDraft } from './useMoveDraft';
 import { useMovePlan } from './useMovePlan';
 
@@ -31,7 +30,6 @@ export function MoveProjectsDialog(props: {
   onClose: () => void;
 }) {
   const projects = useCommand('projects.list');
-  const moves = useCommand('moves.list');
   // The sidebar counts them.
   const archived = useOptional('sessions.archived');
   const { profiles, error: unlisted, refresh: relist, switchTo } = useProfiles();
@@ -44,12 +42,12 @@ export function MoveProjectsDialog(props: {
   const [checking, setChecking] = useState(false);
   // What it asked about, by key: a thing taken along is no question to the next plan.
   const [asked, setAsked] = useState<Record<string, MoveReason>>({});
-  const [copied, setCopied] = useState<Copied>();
-  const [failed, setFailed] = useState<string>();
-  const { acting, act } = useAct();
+  const { moves, copied, failed, acting, copy, open, forget } = useMoveCopy(
+    draft,
+    { plan, ready, again },
+    profiles?.find((profile) => profile.current)?.name,
+  );
   const call = useCall();
-  // A vault that any move copied whole is never touched again.
-  const kept = moves.data?.some((move) => move.wholeVault && move.state !== 'undone') ?? false;
 
   const close = () => {
     if (!acting) props.onClose();
@@ -63,41 +61,6 @@ export function MoveProjectsDialog(props: {
     }
     props.onClose();
   };
-  const copy = () =>
-    act(async () => {
-      if (!draft.choice || !plan || !ready) return undefined;
-      setFailed(undefined);
-      // The place that was shown, also when it was Mesa's suggestion.
-      const vault = plan.to.vaultFor ? plan.to.vault : undefined;
-      const result = await call('moves.copy', { ...draft.choice, vault });
-      if (!result.ok || !result.data.move) {
-        setFailed(result.ok ? 'Nothing was copied.' : result.error.message);
-        again();
-        void moves.refresh();
-        return undefined;
-      }
-      const { move, from, to, wholeVault, projects: names } = result.data;
-      setCopied({ id: move, from, to: to.profile, whole: wholeVault || kept, projects: names });
-      return undefined;
-    });
-  const open = (move: ProjectMove) => {
-    if (move.state === 'copied' || move.left)
-      setCopied({
-        id: move.id,
-        from: profiles?.find((profile) => profile.current)?.name ?? 'this profile',
-        to: move.to,
-        whole: kept,
-        projects: move.projects,
-        left: move.left?.how,
-      });
-    else {
-      draft.setExisting(move.to);
-      draft.setProjects(move.projects);
-      draft.setWhole(move.wholeVault);
-      draft.setTake(move.take);
-    }
-  };
-
   const unread = projects.error ?? unlisted;
   const problem = failed ?? error;
   const alert = <ErrorLine className="break-words">{problem}</ErrorLine>;
@@ -136,7 +99,7 @@ export function MoveProjectsDialog(props: {
             className="-ml-3"
             disabled={acting}
             onClick={() => {
-              setFailed(undefined);
+              forget();
               setChecking(false);
             }}
           >

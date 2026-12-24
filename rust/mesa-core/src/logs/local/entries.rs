@@ -137,7 +137,7 @@ fn json_entry(text: &str) -> Option<Option<Value>> {
             if !(-8.64e15..=8.64e15).contains(&ms) {
                 return None;
             }
-            json!(crate::logs::cloud::query::iso(ms.trunc() as i64)?)
+            json!(crate::logs::cloud::since::iso(ms.trunc() as i64)?)
         }
         _ => Value::Null,
     };

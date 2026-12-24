@@ -11,6 +11,7 @@ use crate::cli::dispatch::Call;
 use crate::logs::cloud::gcloud::{Error, Fail};
 use crate::logs::cloud::query as q;
 use crate::logs::cloud::query::Query;
+use crate::logs::cloud::{entry, since};
 
 /// A workload must have logged this long under other hashes before a new one counts as its deploy.
 const LEAD_MS: i64 = 5 * 60_000;
@@ -90,7 +91,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// deploy-cache.ts `fresh`: two minutes for a clean read, one for a read with notes.
 fn fresh(kept: &Value, now: i64) -> bool {
-    let at = q::date_parse(kept["at"].as_str().unwrap_or_default());
+    let at = since::date_parse(kept["at"].as_str().unwrap_or_default());
     let notes = kept["notes"].as_array().is_some_and(|n| !n.is_empty());
     at.is_some_and(|at| now - at < if notes { FAILED_MS } else { FRESH_MS })
 }
@@ -210,8 +211,11 @@ fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, Result<T, Error>>) -> Res
 pub(crate) fn read(gcp: &Value, query: &Query) -> Result<Value, Error> {
     let now = crate::shared::state::now_ms();
     // since_time's ISO time always parses.
-    let from = q::date_parse(&q::since_time(query.since.as_deref().unwrap_or("1h"), now)?)
-        .unwrap_or_default();
+    let from = since::date_parse(&since::since_time(
+        query.since.as_deref().unwrap_or("1h"),
+        now,
+    )?)
+    .unwrap_or_default();
     let picked = q::services_by_project(gcp, query.services.as_deref())?;
     let filters = q::cloud_filters(gcp, query, now)?;
     let from_iso = crate::shared::state::iso(from);
@@ -239,7 +243,7 @@ pub(crate) fn read(gcp: &Value, query: &Query) -> Result<Value, Error> {
     for d in deploys {
         // The deploys made here: at, project and service strings.
         let text = |k: &str| d[k].as_str().unwrap_or_default().to_owned();
-        let at = q::date_parse(&text("at"));
+        let at = since::date_parse(&text("at"));
         let (project, service) = (text("project"), text("service"));
         let (project, service) = (project.as_str(), service.as_str());
         let shown = match &picked {
@@ -294,7 +298,7 @@ fn entry_deploys(
         match rows {
             Ok(rows) => {
                 for raw in &rows {
-                    let entry = q::cloud_entry(raw, gcp, project);
+                    let entry = entry::cloud_entry(raw, gcp, project);
                     let service = entry["service"].as_str().filter(|s| !s.is_empty());
                     if let Some(service) = service {
                         services.push(format!("{project}/{service}"));
@@ -325,20 +329,20 @@ fn pod_template(raw: &Value, project: &str, service: &str) -> Option<(Option<i64
             .map(str::to_owned)
     };
     let revision = label("k8s-pod/pod-template-hash")?;
-    if q::value_at(raw, "resource.type") != Some(json!("k8s_container")) {
+    if entry::value_at(raw, "resource.type") != Some(json!("k8s_container")) {
         return None;
     }
     let workload = [
-        q::text_of(q::value_at(raw, "resource.labels.cluster_name")).unwrap_or_default(),
-        q::text_of(q::value_at(raw, "resource.labels.namespace_name")).unwrap_or_default(),
+        entry::text_of(entry::value_at(raw, "resource.labels.cluster_name")).unwrap_or_default(),
+        entry::text_of(entry::value_at(raw, "resource.labels.namespace_name")).unwrap_or_default(),
         label("logging.gke.io/top_level_controller_name").unwrap_or_else(|| service.to_owned()),
     ]
     .join("/");
     let time = match raw.get("timestamp").filter(|v| !v.is_null()) {
         None => String::new(),
-        Some(v) => q::js_string(v),
+        Some(v) => entry::js_string(v),
     };
-    let at = q::date_parse(&time);
+    let at = since::date_parse(&time);
     let pod = json!({"project": project, "service": service, "workload": workload, "revision": revision, "time": time});
     Some((at, pod))
 }
@@ -411,12 +415,12 @@ fn listed(project: &str, argv: &[&str]) -> Result<Vec<Value>, Error> {
 }
 
 fn text_at(row: &Value, path: &str) -> Option<String> {
-    q::text_of(q::value_at(row, path))
+    entry::text_of(entry::value_at(row, path))
 }
 
 /// The label `key` of `metadata.labels`, a non-empty string.
 fn label(row: &Value, key: &str) -> Option<String> {
-    q::value_at(row, "metadata.labels")?
+    entry::value_at(row, "metadata.labels")?
         .get(key)?
         .as_str()
         .filter(|s| !s.is_empty())
@@ -506,7 +510,10 @@ fn app_engine(project: &str, from: &str) -> Result<Vec<Value>, Error> {
         let at = text_at(row, "version.createTime")
             .or_else(|| text_at(row, "last_deployed_time.datetime"));
         // A time Date cannot hold (NaN, or past year 9999) is no deploy time.
-        let time = at.as_deref().and_then(q::date_parse).and_then(q::iso);
+        let time = at
+            .as_deref()
+            .and_then(since::date_parse)
+            .and_then(since::iso);
         if let (Some(service), Some(revision), Some(time)) = (service, revision, time) {
             deploys.push(json!({"project": project, "service": service, "revision": revision, "at": time, "source": "app-engine"}));
         }

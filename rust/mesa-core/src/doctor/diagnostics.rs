@@ -63,7 +63,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .filter(|a| crate::profile::config::AGENTS.contains(a));
             // Number.isFinite(Date.parse(at)).
             let (Some(_), Some(entry_agent)) =
-                (crate::logs::cloud::query::date_parse(at), ok_agent)
+                (crate::logs::cloud::since::date_parse(at), ok_agent)
             else {
                 continue;
             };

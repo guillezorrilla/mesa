@@ -1,19 +1,15 @@
-import type { Result, VaultMoved, VaultTidy } from '@mesa/core';
+import type { VaultTidy } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { Archive, ListChecks, Undo2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { useCall } from '@/lib/calls/useCommand';
-import type { Recorded } from '@/lib/client/spec';
-import { useToggleSet } from '@/lib/useToggleSet';
+import { useVaultTidy } from './useVaultTidy';
 
 const REASONS: Record<VaultTidy['items'][number]['reason'], string> = {
   superseded: 'Replaced by a newer decision:',
   duplicate: 'Says much the same as a newer note:',
 };
-
-const notes = (count: number) => `${count} ${count === 1 ? 'note' : 'notes'}`;
 
 /**
  * Tidy up: the notes `mesa vault tidy` proposes, each with why, for the person to read, pick and
@@ -24,46 +20,9 @@ export function VaultTidyPanel(props: {
   /** Lists the vault again once notes moved. */
   onMoved: () => Promise<void>;
 }) {
-  const call = useCall();
-  const [list, setList] = useState<VaultTidy>();
-  const [picked, toggle, setPicked] = useToggleSet();
-  const [archived, setArchived] = useState<VaultMoved['notes']>([]);
-  const [said, setSaid] = useState<{ text: string; failed?: boolean }>();
-  const [busy, setBusy] = useState(false);
-  const active = useRef(true);
-  useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-    };
-  }, []);
-  const look = async () => {
-    const result = await call('vault.tidy');
-    if (!active.current) return;
-    setPicked(new Set());
-    setList(result.ok ? result.data : undefined);
-    if (!result.ok) setSaid({ text: result.error.message, failed: true });
-  };
-  const act = async (work: () => Promise<void>) => {
-    setBusy(true);
-    setSaid(undefined);
-    await work();
-    if (active.current) setBusy(false);
-  };
-  const move = (run: () => Promise<Result<Recorded<VaultMoved>>>, back: boolean) =>
-    act(async () => {
-      const result = await run();
-      if (!active.current) return;
-      if (!result.ok) {
-        setSaid({ text: result.error.message, failed: true });
-        return;
-      }
-      const moved = result.data.notes;
-      setArchived(back ? [] : moved);
-      setSaid({ text: `${back ? 'Put back' : 'Archived'} ${notes(moved.length)}.` });
-      await Promise.all([look(), props.onMoved()]);
-    });
-  const chosen = list?.items.filter((item) => picked.has(item.path)) ?? [];
+  const { list, picked, toggle, chosen, archived, said, busy, look, archive, undo } = useVaultTidy(
+    props.onMoved,
+  );
   const open = (path: string) => (
     <Button
       data-testid="vault-tidy-open"
@@ -91,7 +50,7 @@ export function VaultTidyPanel(props: {
           variant="outline"
           size="sm"
           disabled={busy}
-          onClick={() => void act(look)}
+          onClick={() => void look()}
         >
           <ListChecks aria-hidden /> {list ? 'Look again' : 'Find notes'}
         </Button>
@@ -112,12 +71,7 @@ export function VaultTidyPanel(props: {
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() =>
-                void move(
-                  () => call('vault.restore', { notes: archived.map((note) => note.to) }),
-                  true,
-                )
-              }
+              onClick={() => void undo()}
             >
               <Undo2 aria-hidden /> Undo the last archive
             </Button>
@@ -155,18 +109,12 @@ export function VaultTidyPanel(props: {
             variant="outline"
             size="sm"
             disabled={busy || chosen.length === 0}
-            onClick={() =>
-              void move(
-                () =>
-                  call('vault.archive', {
-                    notes: chosen.map((item) => `${item.path}@${item.hash}`),
-                  }),
-                false,
-              )
-            }
+            onClick={() => void archive()}
           >
             <Archive aria-hidden />{' '}
-            {chosen.length === 0 ? 'Pick notes to archive' : `Archive ${notes(chosen.length)}`}
+            {chosen.length === 0
+              ? 'Pick notes to archive'
+              : `Archive ${counted(chosen.length, 'note')}`}
           </Button>
         </>
       )}

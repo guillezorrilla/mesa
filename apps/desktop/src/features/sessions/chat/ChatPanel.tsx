@@ -1,7 +1,7 @@
 import type { Config, SessionImage, TreeRow } from '@mesa/core';
 import { exited, sessionFolder, takesImage } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
-import { type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type Ref, useRef, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import type { RunTab } from '@/features/bots/activity/useChatTabs';
@@ -22,10 +22,9 @@ import { HeldMessages } from './messages/HeldMessages';
 import { SharedPart } from './messages/SharedPart';
 import { useCopyCode } from './messages/useCopyCode';
 import { type ChatRead, useChat } from './useChat';
+import { useChatScroll } from './useChatScroll';
 import { useFollowedChat } from './useFollowedChat';
 
-/** How near an end of the list counts as at it, in pixels. */
-const NEAR = 40;
 /**
  * The one column every part of the chat shares, messages to composer: the pane's width with even
  * gutters, up to a width a reply still reads at.
@@ -101,11 +100,6 @@ const isCommand = (prompt: string) => /^\/\S/.test(prompt.trimStart());
 function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { cards?: boolean } }) {
   const { chat, error, sending, loadingOlder, older } = read;
   const copy = useCopyCode();
-  const scroller = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  /** How far from the bottom the view was when it asked for older messages, to stay there. */
-  const fromBottom = useRef<number>(undefined);
-  const [fresh, setFresh] = useState(false);
   const messages = chat?.messages ?? [];
   /** It goes on from a share, whose conversation comes before its own first message. */
   const shared = Boolean(props.row?.managed && props.row.shareFiles) && !props.run;
@@ -118,40 +112,10 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
   // The last item's text too: a reply growing on the live stream keeps the view at the bottom.
   const last = messages.at(-1);
   const newest = `${props.run?.id}:${messages.length}:${chat?.activity?.length}:${last?.id}:${last && 'text' in last ? last.text.length : 0}:${sending?.at}`;
-  const seen = useRef(newest);
-  useLayoutEffect(() => {
-    const view = scroller.current;
-    if (!view) return;
-    if (fromBottom.current !== undefined) {
-      if (loadingOlder) return;
-      view.scrollTop = view.scrollHeight - fromBottom.current;
-      fromBottom.current = undefined;
-    } else if (atBottom.current) view.scrollTop = view.scrollHeight;
-    else if (newest !== seen.current) setFresh(true);
-    seen.current = newest;
-  }, [newest, loadingOlder]);
-  // The worker chips and cards under the messages come later, and take height from them.
-  useEffect(() => {
-    const view = scroller.current;
-    if (!view) return;
-    const resized = new ResizeObserver(() => {
-      if (atBottom.current) view.scrollTop = view.scrollHeight;
-    });
-    resized.observe(view);
-    return () => resized.disconnect();
-  }, []);
-  const toBottom = () => {
-    const view = scroller.current;
-    if (view) view.scrollTop = view.scrollHeight;
-    atBottom.current = true;
-    setFresh(false);
-  };
-  const readOlder = () => {
-    const view = scroller.current;
-    if (!view || !chat?.more || fromBottom.current !== undefined) return;
-    fromBottom.current = view.scrollHeight - view.scrollTop;
-    older();
-  };
+  const { scroller, fresh, onScroll, toBottom, keepBottom, readOlder } = useChatScroll(
+    read,
+    newest,
+  );
   return (
     <section
       aria-label={`Session ${props.sessionId} chat`}
@@ -161,12 +125,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         ref={scroller}
         data-testid="chat-messages"
         className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]"
-        onScroll={(event) => {
-          const view = event.currentTarget;
-          atBottom.current = view.scrollHeight - view.scrollTop - view.clientHeight < NEAR;
-          if (atBottom.current) setFresh(false);
-          if (view.scrollTop < NEAR) readOlder();
-        }}
+        onScroll={onScroll}
       >
         <ol className={cn(COLUMN, 'flex flex-col gap-6 pt-6 pb-8')}>
           {chat?.more && !props.run && (
@@ -181,7 +140,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
               sessionId={props.sessionId}
               terminal={props.terminal}
               onOpenDiff={props.onOpenDiff}
-              onDrawn={() => atBottom.current && toBottom()}
+              onDrawn={keepBottom}
             />
           )}
           <ChatMessages

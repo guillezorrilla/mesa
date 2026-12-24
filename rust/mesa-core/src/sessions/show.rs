@@ -208,7 +208,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map(Value::Object)
         .collect();
     let now: std::collections::HashMap<String, Option<String>> =
-        crate::sessions::board::look::parents_now(&records)
+        crate::sessions::board::successors::parents_now(&records)
             .into_iter()
             .collect();
     let up_of = |id: &str| now.get(id).cloned().flatten();

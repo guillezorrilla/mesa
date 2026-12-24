@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useMemo, useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import { useKept } from '@/lib/keptValue';
 import type { DiffFile } from './diffFiles';
 import { diffTree, treeOrder } from './fileList/diffTree';
@@ -18,8 +18,8 @@ export function useDiffView(patch: DiffFile[]) {
   const [layout, setLayout] = useState<DiffLayout>('inline');
   const [kept, keep] = useKept('mesa.diff.files');
   const mode: FileListMode = kept === 'list' ? 'list' : 'tree';
-  const tree = useMemo(() => (mode === 'tree' ? diffTree(patch) : undefined), [mode, patch]);
-  const files = useMemo(() => (tree ? treeOrder(tree) : patch), [tree, patch]);
+  const tree = mode === 'tree' ? diffTree(patch) : undefined;
+  const files = tree ? treeOrder(tree) : patch;
   const at = Math.max(
     0,
     files.findIndex((file) => file.path === openPath),

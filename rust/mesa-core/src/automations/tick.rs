@@ -388,7 +388,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     }
     // Until somebody signs in nothing is observed, queued or started; the notices go on.
     if let Err(refused) = crate::signin::may_work() {
-        crate::notifications::inbox::deliver(call);
+        crate::notifications::deliver::deliver(call);
         let data = json!({"inert": true, "runs": [], "reason": refused.message});
         let text = format!("inert: true\nruns: []\n{}", refused.message);
         return Ok(Some(crate::cli::output::say_data(json, &data, &text)));
@@ -446,7 +446,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     // claim when it fails no run, after the failures otherwise.
     let notification = match &trial {
         None => Value::Null,
-        Some(i) if i.is_empty() && !queued => match crate::notifications::inbox::deliver(call) {
+        Some(i) if i.is_empty() && !queued => match crate::notifications::deliver::deliver(call) {
             Some(sent) => sent,
             None => return Ok(None),
         },
@@ -609,7 +609,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
             // shortcut: an Inbox the port does not read here is found only after the stops and
             // the failures are written; the original, run then, claims again and finds nothing
             // left to do, so it answers as this tick would.
-            match crate::notifications::inbox::deliver(call) {
+            match crate::notifications::deliver::deliver(call) {
                 Some(sent) => sent,
                 None => return Ok(None),
             }
