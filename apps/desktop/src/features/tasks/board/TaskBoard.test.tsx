@@ -194,4 +194,10 @@ test("a card dropped on an empty Done takes its own tracker's status for it, and
   expect(words().filter((line) => line.startsWith('tickets move'))).toEqual([]);
   await drag(byTestId, 'github:tide/cove#4', 'Done', held);
   expect(words()).toContain('tickets move -- github:tide/cove#4 Closed');
+  // Closed, it stays in Done, with no column of its own.
+  expect(counts(byTestId)).toEqual([
+    ['To Do', 0],
+    ['In Progress', 0],
+    ['Done', 1],
+  ]);
 });
