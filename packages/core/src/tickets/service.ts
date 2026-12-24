@@ -4,7 +4,7 @@ import type { ProviderId } from './providers.js';
 
 export type { ViewInput } from './providers.js';
 
-/** A ticket in a project's Tickets tab: the views that list it and the live sessions from it. */
+/** A ticket of a project's followed views: the views that list it and the live sessions from it. */
 export type Ticket = ProviderTicket & {
   /** Its id across providers, such as jira:LC-12. */
   id: string;

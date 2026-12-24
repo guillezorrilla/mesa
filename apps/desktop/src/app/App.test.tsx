@@ -87,7 +87,7 @@ test('sidebar opens a project workspace and its skills in Settings', async () =>
     [...document.querySelectorAll('nav[aria-label="lantern-cove tabs"] button')].map(
       (tab) => tab.textContent,
     ),
-  ).toEqual(['overview', 'Context', 'tickets', 'git', 'files', 'settings']);
+  ).toEqual(['overview', 'Context', 'git', 'files', 'settings']);
   await openPart('skills');
   expect(byTestId('project-workspace')[0]?.textContent).toContain('No skills found.');
   await click(
@@ -490,7 +490,7 @@ test('a project folder that is not a Git repository opens without a Git badge or
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
   expect(
-    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(4)')?.textContent,
+    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(3)')?.textContent,
   ).toBe('git');
   expect(toasts(byTestId)).toEqual([]);
 });
@@ -1305,7 +1305,7 @@ test('project Git actions stage, unstage and commit through the CLI bridge', asy
   );
   // The tab badge recounts after the commit.
   expect(
-    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(4)')?.textContent,
+    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(3)')?.textContent,
   ).toBe('git');
   expect(calls.some((args) => args.includes('commit') && args.includes('--message=Add note'))).toBe(
     true,

@@ -38,11 +38,10 @@ const openPage = async (replies: Parameters<typeof fakeBridge>[0] = {}) => {
 
 beforeEach(() => localStorage.clear());
 
-test('a project name in the sidebar opens its page: no Impact tab, and Add context opens Context', async () => {
+test('a project name in the sidebar opens its page: no Impact or Tickets tab, and Add context opens Context', async () => {
   const { byTestId } = await openPage();
   expect(byTestId('project-workspace')).toHaveLength(1);
-  const names = tabs().map((tab) => tab.textContent);
-  expect(names.filter((name) => name !== 'tickets')).toEqual([
+  expect(tabs().map((tab) => tab.textContent)).toEqual([
     'overview',
     'Context',
     'git',

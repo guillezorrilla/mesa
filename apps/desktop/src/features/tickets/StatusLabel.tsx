@@ -1,5 +1,5 @@
 import type { TicketStatus } from '@/lib/client/sources/tickets';
-import { clickupHex } from './clickup/ClickupStatus';
+import { clickupHex } from './clickup/clickupHex';
 import { StatusIcon } from './StatusIcon';
 
 /** A status in a list, a column's head or a menu: its icon, in its own color, and its name. */

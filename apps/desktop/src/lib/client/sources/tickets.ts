@@ -88,7 +88,7 @@ const oneTicket = ({ id, site }: OneTicket) => [...(site ? [`--site=${site}`] : 
 /** A status a ticket can move to, in its tracker's words; its color where the tracker has one. */
 export type TicketStatus = { name: string; category: Ticket['category']; color?: string };
 
-/** The commands of the Tasks screen and the Tickets tab (CONTEXT.md, Ticket view). */
+/** The commands of the Tasks screen (CONTEXT.md, Ticket view). */
 export const ticketsCommands = {
   'tickets.list': commandWith<
     { project: string },

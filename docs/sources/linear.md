@@ -1,6 +1,6 @@
 # Linear
 
-Mesa connects to Linear as an OAuth app through its broker (ADR-0014). `mesa sources connect linear`, or Connect in Settings > Connections, opens Linear's sign-in in the default browser, where the person picks the workspace Mesa may read; the token goes in the macOS Keychain. Linear is also a tracker (CONTEXT.md, Tracker): a project's Tickets tab lists, shows, assigns and starts sessions from Linear issues. Mesa's three writes to Linear are setting an issue's assignee to the signed-in person (Assign to me), its workflow state (`mesa tickets move`), and adding a comment (`mesa tickets comment`), each with a receipt; every other call is a GraphQL query.
+Mesa connects to Linear as an OAuth app through its broker (ADR-0014). `mesa sources connect linear`, or Connect in Settings > Connections, opens Linear's sign-in in the default browser, where the person picks the workspace Mesa may read; the token goes in the macOS Keychain. Linear is also a tracker (CONTEXT.md, Tracker): Tasks lists, shows, assigns and starts sessions from Linear issues. Mesa's three writes to Linear are setting an issue's assignee to the signed-in person (Assign to me), its workflow state (`mesa tickets move`), and adding a comment (`mesa tickets comment`), each with a receipt; every other call is a GraphQL query.
 
 ## Scopes
 
@@ -14,7 +14,7 @@ Linear supports PKCE, with which the client secret is optional, so a public clie
 
 An invalid token answers HTTP 401 with the GraphQL error code `AUTHENTICATION_ERROR` (checked 2026-10-11 with a made-up token), so the authorized fetch reads it as any 401: refresh once, then needs-reconnect.
 
-## What the Tickets tab reads
+## What Tasks reads
 
 What a project follows in Linear is a Ticket view (`mesa tickets views add --provider linear`): a team's current or next cycle (`--team <key or id>`, `--cycle current|next`), a project (`--linear-project <id, slug id or link>`), or a custom view (`--view <id or link>`, as ClickUp names its saved views), narrowed to the person's issues (`assignee: {isMe: {eq: true}}`) unless `--everyone`, and to issues not completed or canceled (`state: {type: {nin: [completed, canceled]}}`) unless `--show-done` (`sources/linear-teams.ts`, `sources/linear-tickets.ts`, `tickets/linear-provider.ts`).
 
@@ -77,4 +77,4 @@ and, for a local broker under `wrangler dev`, `http://localhost:8787/callback/li
 1. A workspace admin creates the app in Linear: Settings > API > OAuth applications > New, named Mesa, with the callback URLs above.
 2. Copy its client id and secret into the broker: `pnpm -C apps/broker exec wrangler secret put LINEAR_CLIENT_ID`, then `LINEAR_CLIENT_SECRET`, and deploy with `pnpm -C apps/broker deploy`. For a local broker, put them in `apps/broker/.dev.vars` (git-ignored) with `LINEAR_CALLBACK=http://localhost:8787/callback/linear` ([docs/broker.md](../broker.md)) and run `pnpm -C apps/broker exec wrangler dev --port 8787`, with `MESA_BROKER_URL=http://localhost:8787` in Mesa's environment.
 
-Not yet run live: the app is not registered, so sign-in, browse, import, refresh and the Tickets tab have run only against fakes in tests.
+Not yet run live: the app is not registered, so sign-in, browse, import, refresh and Tasks have run only against fakes in tests.

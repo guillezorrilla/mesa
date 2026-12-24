@@ -5,7 +5,7 @@ import type { PrRef } from '../client/projects/prs';
 export type CloudMode = 'errors' | 'explorer';
 
 /** A project page's tabs; `import` is the one named Context. */
-export type ProjectTab = 'overview' | 'import' | 'tickets' | 'git' | 'files' | 'settings';
+export type ProjectTab = 'overview' | 'import' | 'git' | 'files' | 'settings';
 
 export type WorkspaceView =
   | {

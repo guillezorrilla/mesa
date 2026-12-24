@@ -6,16 +6,12 @@ import { StepLabel } from '../StepLabel';
 
 type Access = ReturnType<typeof useRepoAccess>;
 
-/** What a repo's row says beside its name: the project's remote, or one just given access to. */
-const tagOf = (access: Access, repo: { fullName: string; origin: boolean }) =>
-  access.status.step === 'added' && access.status.repos.includes(repo.fullName)
-    ? 'Just added'
-    : repo.origin
-      ? "This project's remote"
-      : '';
+/** What a repo's row says beside its name when Mesa was just given access to it. */
+const tagOf = (access: Access, repo: { fullName: string }) =>
+  access.status.step === 'added' && access.status.repos.includes(repo.fullName) ? 'Just added' : '';
 
 /**
- * A GitHub Follow dialog's first step: the repo, the project's origin remote first, from those
+ * A GitHub Follow dialog's first step: the repo, from those
  * Mesa's GitHub App reads, and under it giving Mesa access to more on GitHub.
  */
 export function RepoPicker(props: {

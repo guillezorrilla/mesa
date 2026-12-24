@@ -16,7 +16,7 @@ use crate::shared::formats::schema::{
 };
 
 pub const HEADER: &str =
-    "Mesa ticket views: what each project Tickets tab lists. Managed by mesa tickets.";
+    "Mesa ticket views: what each project follows. Managed by mesa tickets.";
 
 /// PROVIDERS' ids and names, in PROVIDER_IDS' order.
 pub const PROVIDERS: [(&str, &str); 4] = [

@@ -1,4 +1,4 @@
-// What every ticket provider (Jira, and the trackers after it) gives the Tickets tab
+// What every ticket provider (Jira, and the trackers after it) gives Tasks
 // (CONTEXT.md, Ticket view). The rows live in providers.ts; service.ts reads only through them.
 
 /**

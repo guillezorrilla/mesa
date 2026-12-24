@@ -4,7 +4,6 @@ import { FilesTab } from '@/features/files/FilesTab';
 import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
 import { GitTab } from '@/features/git/GitTab';
 import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
-import { TicketsTab } from '@/features/tickets/TicketsTab';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { ProjectTab, WorkspaceView } from '@/lib/window/workspaceView';
@@ -112,8 +111,6 @@ export function ProjectScreen(props: {
         />
       ) : tab === 'import' ? (
         <ImportTab key={project.name} project={project.name} onStartSession={startFrom} />
-      ) : tab === 'tickets' ? (
-        <TicketsTab key={project.name} project={project.name} onSession={props.onSession} />
       ) : tab === 'git' ? (
         <div className="space-y-3">
           <PutOnGitHub project={project.name} shape="banner" />

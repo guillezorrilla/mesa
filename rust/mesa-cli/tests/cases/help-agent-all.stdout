@@ -311,7 +311,7 @@ Example: `mesa tickets preview --board 42`
 
 ### `mesa tickets follow <project> <view>`
 
-List a view's tickets in a project's Tickets tab
+Follow a view in a project: its automations and bots read the view's tickets
 
 Example: `mesa tickets follow lantern-cove sprint`
 

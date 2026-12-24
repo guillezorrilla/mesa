@@ -534,7 +534,7 @@
     },
     {
       "name": "tickets follow",
-      "summary": "List a view's tickets in a project's Tickets tab",
+      "summary": "Follow a view in a project: its automations and bots read the view's tickets",
       "args": [
         "project",
         "view"

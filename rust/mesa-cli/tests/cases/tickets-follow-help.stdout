@@ -1,6 +1,6 @@
 Usage: mesa tickets follow <project> <view> [flags]
 
-List a view's tickets in a project's Tickets tab
+Follow a view in a project: its automations and bots read the view's tickets
 
 Flags:
   (none)

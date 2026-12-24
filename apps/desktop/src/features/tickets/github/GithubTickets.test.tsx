@@ -1,38 +1,31 @@
 // @vitest-environment happy-dom
-import type { Ticket } from '@mesa/core';
+import type { ListedTicket } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
+import { TaskPanel } from '@/features/tasks/panel/TaskPanel';
 import { click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
-import { TicketsTab } from '../TicketsTab';
+import { FollowRepoDialog } from '../follow/github/FollowRepoDialog';
 
 const REPO = 'harbor-co/harbor-api';
 const INSTALL = 'https://github.com/apps/mesa-for-tickets/installations/new';
 const harborApi = { name: 'harbor-api', describe: 'harbor-co, assigned to me' };
 
-const issue = (number: number, summary: string, extra: Partial<Ticket> = {}): Ticket => ({
-  id: `github:${REPO}#${number}`,
+const TICKET: ListedTicket = {
+  id: `github:${REPO}#412`,
   provider: 'github',
-  key: `${REPO}#${number}`,
-  summary,
+  key: `${REPO}#412`,
+  summary: 'Tide chart shows UTC',
   status: 'Open',
   category: 'new',
-  assignees: [],
-  url: `https://github.com/${REPO}/issues/${number}`,
+  assignee: 'mira-keel',
+  assignees: [{ id: '7002', name: 'mira-keel' }],
+  url: `https://github.com/${REPO}/issues/412`,
   mine: false,
-  views: ['harbor-api'],
+  scope: { id: `github:${REPO}`, name: REPO },
+  sprint: null,
+  epic: null,
   sessions: [],
-  ...extra,
-});
-const listOf = (tickets: Ticket[]) =>
-  envelope({
-    project: 'lantern-cove',
-    tracker: 'github',
-    prompt: null,
-    projectPrompt: null,
-    defaults: { notes: false, assign: true, progress: false, start: 'worktree' },
-    views: [harborApi],
-    tickets,
-  });
+};
 const shown = (number: number) =>
   envelope({
     id: `github:${REPO}#${number}`,
@@ -72,60 +65,37 @@ beforeEach(() => {
   );
 });
 
-test('a GitHub project lists issues as Open and Closed, and the panel shows state, assignees, labels, milestone and repo, and adds the person', async () => {
+test("a GitHub issue's panel shows its assignees, labels, milestone and repo, and adds the person", async () => {
   const { bridge, calls } = fakeBridge({
-    tickets: () =>
-      listOf([
-        issue(412, 'Tide chart shows UTC', {
-          assignee: 'mira-keel',
-          assignees: [{ id: '7002', name: 'mira-keel' }],
-        }),
-        issue(398, 'Upgrade the date library', { status: 'Closed', category: 'done' }),
-      ]),
     'tickets show': (args) => shown(Number(String(args.at(-1)).split('#')[1])),
     'tickets assign': () => envelope({ key: `${REPO}#412`, assignee: 'Rowan Tide', receipt: null }),
-    prompts: () => envelope([]),
   });
   const byTestId = await renderWithMesa(
-    <TicketsTab project="lantern-cove" onSession={() => {}} />,
+    <TaskPanel
+      ticket={TICKET}
+      room={0}
+      projects={[]}
+      onChanged={() => {}}
+      onSession={() => {}}
+      onClose={() => {}}
+    />,
     bridge,
   );
-  const groups = [...document.querySelectorAll('[role="listbox"] [aria-expanded]')].map(
-    (g) => g.textContent,
-  );
-  expect(groups).toEqual(['Open1', 'Closed1']);
-  expect(byTestId('ticket-row')[0]?.textContent).toBe('#412Tide chart shows UTCMK');
-  expect(byTestId('view-switcher')[0]?.textContent).toContain(
-    'harbor-apiharbor-co, assigned to me',
-  );
-
-  const panel = byTestId('ticket-panel')[0];
+  const panel = byTestId('task-panel')[0];
   expect(words(calls)).toContain(`tickets show -- github:${REPO}#412`);
   // The tracker icon sits by the id; then GitHub's own rows.
   expect(panel?.querySelector('svg + .font-mono')?.textContent).toBe('#412');
-  expect(panel?.textContent).toContain('#412Open in GitHub');
-  expect(panel?.textContent).toContain(
-    `StateOpenAssigneesMKmira-keelAssign to meLabelsbugfrontendMilestonev2.4Repository${REPO}`,
-  );
+  expect(panel?.textContent).toContain(`LabelsbugfrontendMilestonev2.4Repository${REPO}`);
+  expect(panel?.textContent).toContain('MKmira-keelAssign to me');
   expect(panel?.textContent).toContain('Show times in the harbor zone.');
   expect(panel?.textContent).toContain('Seen on 14.');
   await click(button('Assign to me'));
   expect(words(calls)).toContain(`tickets assign -- github:${REPO}#412`);
-  // Starting adds the person beside the assignee, on a branch named after the issue.
-  expect(byTestId('start-summary')[0]?.textContent).toBe(
-    'Runs in a new worktree on issue-412-tide-chart-shows-utc',
-  );
-  // An issue is open or closed, with no In Progress to move it to: Options has no such switch.
-  await click(byTestId('start-options')[0]);
-  expect(byTestId('start-sheet')[0]?.textContent).toContain('Write notes first');
-  expect(document.getElementById('start-progress')).toBeNull();
 });
 
-test("Follow a repo picks this project's remote, narrows by label and milestone with a live count, and gives Mesa access to a new repo", async () => {
+test('a GitHub view picks a repo, narrows by label and milestone with a live count, and gives Mesa access to a new repo', async () => {
   let repos = [REPO, 'harbor-co/tide-feed'];
   const { bridge, calls } = fakeBridge({
-    tickets: () => listOf([]),
-    prompts: () => envelope([]),
     'tickets views': () =>
       envelope([{ ...harborApi, provider: 'github', repo: REPO, following: ['lantern-cove'] }]),
     'tickets repos': () =>
@@ -134,7 +104,7 @@ test("Follow a repo picks this project's remote, narrows by label and milestone 
           fullName,
           private: true,
           url: '',
-          origin: fullName === REPO,
+          origin: false,
         })),
         install: INSTALL,
       }),
@@ -155,20 +125,16 @@ test("Follow a repo picks this project's remote, narrows by label and milestone 
         more: false,
       }),
     'tickets views add': () => envelope({ name: 'berth-planner', describe: 'x' }),
-    'tickets follow': () => envelope({ project: 'lantern-cove', following: ['berth-planner'] }),
   });
   const byTestId = await renderWithMesa(
-    <TicketsTab project="lantern-cove" onSession={() => {}} />,
+    <FollowRepoDialog onFollowed={() => {}} onCancel={() => {}} />,
     bridge,
   );
-  expect(byTestId('tickets-tab')[0]?.textContent).toContain('No issues in this repo.');
-  await click(byTestId('view-switcher')[0]);
-  await click(button('Follow a repo'));
   const dialog = () => byTestId('follow-view-dialog')[0]?.textContent ?? '';
   expect(dialog()).toContain(
-    'Follow a repoIts issues show up in this tab. Pull requests are left out.',
+    'New GitHub viewSaved for Tasks, and for any project that follows it.',
   );
-  expect(byTestId('repo-button')[0]?.textContent).toBe(`${REPO}This project's remote`);
+  expect(byTestId('repo-button')[0]?.textContent).toBe(REPO);
   // The filters start empty: Any label, Any milestone, each picked from a searchable list.
   const item = (name: string) =>
     [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((i) => i.textContent === name);
@@ -218,10 +184,7 @@ test("Follow a repo picks this project's remote, narrows by label and milestone 
   expect(dialog()).toContain("Mesa can now read harbor-co/berth-planner; it's picked above.");
   expect(byTestId('repo-button')[0]?.textContent).toBe('harbor-co/berth-plannerJust added');
   await click(byTestId('confirm-follow-view')[0]);
-  expect(
-    words(calls).filter((w) => w.startsWith('tickets views add') || w.startsWith('tickets follow')),
-  ).toEqual([
+  expect(words(calls)).toContain(
     'tickets views add --provider github --repo harbor-co/berth-planner --everyone -- berth-planner',
-    'tickets follow -- lantern-cove berth-planner',
-  ]);
+  );
 });

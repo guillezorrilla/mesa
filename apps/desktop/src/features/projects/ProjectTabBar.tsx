@@ -1,7 +1,7 @@
 import { CountPill } from '@/components/figures/CountPill';
 import type { ProjectTab } from '@/lib/window/workspaceView';
 
-const TABS: readonly ProjectTab[] = ['overview', 'import', 'tickets', 'git', 'files', 'settings'];
+const TABS: readonly ProjectTab[] = ['overview', 'import', 'git', 'files', 'settings'];
 
 /** The project screen's tabs, with the Git tab's change count. */
 export function ProjectTabBar(props: {

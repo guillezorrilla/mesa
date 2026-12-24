@@ -6,7 +6,7 @@ import { useNavigate } from '@/lib/window/useNavigate';
 
 /**
  * The step that closes `gap`, in the flow that has it already: signing in to the Source, the
- * project's pull request setup, or its Tickets tab. On GitHub or Bitbucket, a project with no
+ * project's pull request setup, or Tasks, whose Saved views says which projects follow each. On GitHub or Bitbucket, a project with no
  * origin is offered to be put there too. None when there is nothing to do here.
  */
 export function GapAction(props: {
@@ -30,13 +30,7 @@ export function GapAction(props: {
       <Button
         size="sm"
         variant="outline"
-        onClick={() =>
-          navigate(
-            gap.next
-              ? { kind: 'prs-setup', project }
-              : { kind: 'project', name: project, tab: 'tickets' },
-          )
-        }
+        onClick={() => navigate(gap.next ? { kind: 'prs-setup', project } : { kind: 'tasks' })}
       >
         {gap.state === 'not-followed'
           ? 'Follow a view'
