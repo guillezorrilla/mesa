@@ -9,7 +9,7 @@ Classic and granular scopes, space-separated, exactly as the broker asks for the
 | Scope | For |
 | --- | --- |
 | `read:jira-work` | Jira projects, issues, comments |
-| `write:jira-work` | assigning a ticket to the signed-in person (#695) and moving it to another status (#1581), the two writes |
+| `write:jira-work` | assigning a ticket to the signed-in person (#695) moving it to another status, and commenting on it (#1581), the three writes |
 | `read:jira-user` | Jira users named on issues |
 | `read:board-scope:jira-software` | Jira boards, for a ticket view (#693) |
 | `read:sprint:jira-software` | a board's active and future sprints, for a ticket view |
@@ -21,7 +21,7 @@ Classic and granular scopes, space-separated, exactly as the broker asks for the
 | `read:me` | the signed-in account, shown in `mesa sources list` |
 | `offline_access` | a refresh token, so a connection outlives the one-hour access token |
 
-All are read scopes except `write:jira-work`, which Mesa uses for two things: `PUT /rest/api/3/issue/<key>/assignee` with the signed-in account's id, when a person assigns a ticket to themselves in the app or `mesa tickets assign`, and `POST /rest/api/3/issue/<key>/transitions`, when they move one to another status (`mesa tickets move`, or a start with Move to In Progress on). Each leaves a receipt. Mesa never edits an issue's other fields or comments on it, and never writes to Confluence.
+All are read scopes except `write:jira-work`, which Mesa uses for three things: `PUT /rest/api/3/issue/<key>/assignee` with the signed-in account's id, when a person assigns a ticket to themselves in the app or `mesa tickets assign`, and `POST /rest/api/3/issue/<key>/transitions`, when they move one to another status (`mesa tickets move`, or a start with Move to In Progress on), and `POST /rest/api/3/issue/<key>/comment`, when they write a comment (`mesa tickets comment`), sent as plain paragraphs: Markdown in it stays as typed. Each leaves a receipt. Mesa never edits an issue's other fields, and never writes to Confluence.
 
 `read:hierarchical-content:confluence` is requested and configured in the app, but in the live sign-in (2026-10-01) Atlassian did not grant it on the token: `GET /wiki/api/v2/pages/{id}/ancestors` answered 401 "scope does not match", while `GET /wiki/api/v2/pages/{id}/direct-children` worked. A page's tree is built from its children, not its ancestors.
 

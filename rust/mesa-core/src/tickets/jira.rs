@@ -869,6 +869,42 @@ pub fn move_to(s: &Sources, site_name: Option<&str>, key: &str, to: &Value) -> G
     Some(Ok(name.to_owned()))
 }
 
+/// The row's `comment`: `text` as a comment on issue `key`, a paragraph for each blank line; Jira
+/// takes its own document format, so Markdown in it stays as typed.
+pub fn comment(s: &Sources, site_name: Option<&str>, key: &str, text: &str) -> Got<()> {
+    let site = got!(site_of(s, site_name));
+    let paragraphs: Vec<Value> = text
+        .split("\n\n")
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| {
+            let mut line: Vec<Value> = Vec::new();
+            for (at, words) in p.lines().enumerate() {
+                if at > 0 {
+                    line.push(json!({"type": "hardBreak"}));
+                }
+                if !words.is_empty() {
+                    line.push(json!({"type": "text", "text": words}));
+                }
+            }
+            json!({"type": "paragraph", "content": line})
+        })
+        .collect();
+    let body = json!({"body": {"type": "doc", "version": 1, "content": paragraphs}});
+    let sent = crate::shared::formats::js_json::compact(&body);
+    let url = format!(
+        "{}/issue/{}/comment",
+        jira_api(site["id"].as_str()?),
+        enc(key)
+    );
+    let response = got!(s.fetch("atlassian", "POST", &url, Some(&sent)));
+    got!(Some(jira_json(
+        response,
+        &format!("Commenting on {key}"),
+        Value::is_object
+    )));
+    Some(Ok(()))
+}
+
 /// jira.ts `jiraIssue`: issue `r` as an item, its facts, description and comments; none when
 /// unchanged since `previous` (its `updated`). `None` when it holds HTML the converter does not
 /// vouch for.

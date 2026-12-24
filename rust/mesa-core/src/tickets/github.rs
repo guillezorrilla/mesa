@@ -692,6 +692,15 @@ pub fn move_to(s: &Sources, key: &str, to: &Value) -> Got<String> {
     Some(Ok(name.to_owned()))
 }
 
+/// The row's `comment`: `text` as a comment on issue `key`.
+pub fn comment(s: &Sources, key: &str, text: &str) -> Got<()> {
+    let path = format!("{}/comments", issue_path(key)?);
+    let body = crate::shared::formats::js_json::compact(&json!({"body": text}));
+    let what = format!("Commenting on {key}");
+    got!(github(s, &path, &what, Some(&body), Value::is_object));
+    Some(Ok(()))
+}
+
 /// github-issue.ts `githubIssue`: issue `r` (owner/repo/123) as an item, its facts, body and
 /// comments; none when unchanged since `previous` (its `updated_at`).
 pub fn item(

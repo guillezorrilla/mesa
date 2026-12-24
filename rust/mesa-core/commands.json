@@ -319,6 +319,21 @@
       "example": "mesa tickets move LC-12 \"In Review\""
     },
     {
+      "name": "tickets comment",
+      "summary": "Add a comment to a ticket, by id or Jira key, as you",
+      "args": [
+        "key",
+        "text"
+      ],
+      "flags": {
+        "site": {
+          "type": "string",
+          "description": "The Atlassian site, when the connection reaches several"
+        }
+      },
+      "example": "mesa tickets comment LC-12 \"Fixed on the branch\""
+    },
+    {
       "name": "tickets views",
       "summary": "List the profile's ticket views (GitHub's followed repos too) and the projects following each",
       "example": "mesa tickets views"

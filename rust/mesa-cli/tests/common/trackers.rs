@@ -41,6 +41,8 @@ fn answer(path: &str, query: &str) -> Option<Value> {
     } else if has("/rest/api/3/field") {
         json!([{"id": "summary", "name": "Summary"}, {"id": "customfield_10020", "name": "Sprint",
             "schema": {"custom": "com.pyxis.greenhopper.jira:gh-sprint"}}])
+    } else if has("/issue/HBR-1/comment") {
+        json!({"id": "1"})
     } else if has("/issue/HBR-1/transitions") {
         json!({})
     } else if has("/issue/HBR-1?fields=status") {
@@ -86,7 +88,11 @@ fn answer(path: &str, query: &str) -> Option<Value> {
     } else if has("api.github.com/user") {
         json!({"id": 70, "login": "mira-keel"})
     } else if has("/issues/12/comments") {
-        json!([])
+        if query.is_empty() {
+            json!([])
+        } else {
+            json!({"id": 1})
+        }
     } else if has("/issues/12") {
         let mut whole = github_issue(12);
         if query.contains("closed") {
@@ -141,6 +147,10 @@ fn answer(path: &str, query: &str) -> Option<Value> {
             "team": {"states": {"nodes": [
                 {"id": "s2", "name": "Doing", "type": "started", "position": 2},
                 {"id": "s1", "name": "Backlog", "type": "backlog", "position": 1}]}}}}})
+    } else if query.contains("query TicketId") {
+        json!({"data": {"issue": {"id": "uuid-27"}}})
+    } else if query.contains("mutation TicketComment") {
+        json!({"data": {"commentCreate": {"success": true}}})
     } else if query.contains("mutation TicketMove") {
         json!({"data": {"issueUpdate": {"success": true}}})
     } else if query.contains("query TicketTeamWork") || query.contains("query TicketCycles") {

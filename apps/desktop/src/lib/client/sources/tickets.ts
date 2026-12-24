@@ -192,6 +192,9 @@ export const ticketsCommands = {
     OneTicket & { status: string },
     Recorded<{ key: string; moved: boolean; status: string }>
   >(({ status, ...ticket }) => ['tickets', 'move', ...oneTicket(ticket), status]),
+  'tickets.comment': commandWith<OneTicket & { text: string }, Recorded<{ key: string }>>(
+    ({ text, ...ticket }) => ['tickets', 'comment', ...oneTicket(ticket), text],
+  ),
   /** Shows, or with `tracker` sets, where a project tracks work; its other views stay, unlisted. */
   'tickets.tracker': commandWith<
     { project: string; tracker?: ProviderId },

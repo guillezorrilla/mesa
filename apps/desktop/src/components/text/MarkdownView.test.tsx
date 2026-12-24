@@ -3,9 +3,9 @@ import { expect, test } from 'vitest';
 import { fakeBridge, renderWithMesa } from '@/lib/testing';
 import { MarkdownView } from './MarkdownView';
 
-const TABLE = '| Port | Tide |\n| --- | --- |\n| Lisbon | 06:12 |\n\n~~old~~';
+const TABLE = '| Port | Tide |\n| --- | --- |\n| Lisbon | 06:12 |\n\n~~old~~\n\n- [x] Read it';
 
-test("only gfm draws GitHub's tables and strikethrough; without it the text stays as written", async () => {
+test("only gfm draws GitHub's tables, strikethrough and task boxes; without it the text stays as written", async () => {
   await renderWithMesa(
     <>
       <div data-testid="plain">
@@ -26,4 +26,5 @@ test("only gfm draws GitHub's tables and strikethrough; without it the text stay
     '06:12',
   ]);
   expect(gfm?.querySelector('del')?.textContent).toBe('old');
+  expect(gfm?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
 });

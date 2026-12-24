@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useOptional } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
+import { cn } from '@/lib/utils';
 import { StatusLabel } from '../StatusLabel';
 import type { PanelTicket } from './ticketFields';
 
@@ -21,7 +22,7 @@ function Statuses({ ticket, onPick }: Picks) {
   return (
     <>
       <ChoiceMenuItem checked onSelect={() => {}}>
-        <StatusLabel {...ticket} name={ticket.status} />
+        <StatusLabel name={ticket.status} category={ticket.category} color={ticket.color} />
       </ChoiceMenuItem>
       {others?.map((status) => (
         <ChoiceMenuItem key={status.name} checked={false} onSelect={() => onPick(status)}>
@@ -38,7 +39,7 @@ function Statuses({ ticket, onPick }: Picks) {
 }
 
 /** A ticket's status, drawn by `children`, as a button whose menu moves the ticket to another. */
-export function StatusMenu(props: Picks & { children: ReactNode }) {
+export function StatusMenu(props: Picks & { className: string; children: ReactNode }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -46,7 +47,10 @@ export function StatusMenu(props: Picks & { children: ReactNode }) {
           type="button"
           title="Change status"
           data-testid="ticket-status"
-          className="-ml-1.5 inline-flex items-center gap-2 rounded-md px-1.5 py-1 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className={cn(
+            'inline-flex items-center gap-2 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            props.className,
+          )}
         >
           {props.children}
           <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />

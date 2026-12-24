@@ -33,9 +33,7 @@ export function StartFromTicket({
   const [project, setProject] = useState(projects.length === 1 ? (projects[0]?.name ?? '') : '');
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
-        Start session
-      </Button>
+      <Button onClick={() => setOpen(true)}>Start session</Button>
       <Dialog open={open} onOpenChange={(next) => (next || !starting) && setOpen(next)}>
         <DialogContent
           data-testid="start-from-ticket"

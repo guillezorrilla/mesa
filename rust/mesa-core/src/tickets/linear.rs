@@ -846,6 +846,29 @@ pub fn move_to(s: &Sources, key: &str, to: &Value) -> Got<String> {
     Some(Ok(name.to_owned()))
 }
 
+/// The row's `comment`: `text` as a comment on issue `key`, which the mutation takes by its own id.
+pub fn comment(s: &Sources, key: &str, text: &str) -> Got<()> {
+    let found = got!(linear(
+        s,
+        "query TicketId($id: String!) { issue(id: $id) { id } }",
+        json!({"id": key}),
+        &format!("Linear issue {key}"),
+        |d| d["issue"].is_object() && text_of(&d["issue"], "id")
+    ));
+    let data = got!(linear(
+        s,
+        "mutation TicketComment($id: String!, $body: String!) { commentCreate(input: { issueId: $id, body: $body }) { success } }",
+        json!({"id": found["issue"]["id"], "body": text}),
+        &format!("Commenting on {key}"),
+        |d| d["commentCreate"].is_object() && d["commentCreate"]["success"].is_boolean()
+    ));
+    if data["commentCreate"]["success"] != true {
+        let message = format!("Linear did not add the comment to {key}");
+        return Some(Err(Failure::internal(message)));
+    }
+    Some(Ok(()))
+}
+
 /// linear-item.ts `ISSUE`.
 const ITEM_ISSUE: &str = "query Issue($id: String!, $after: String) { issue(id: $id) {
   identifier title description updatedAt createdAt priorityLabel estimate dueDate

@@ -1,6 +1,6 @@
 # GitHub
 
-Mesa connects to GitHub as a GitHub App, Mesa for Tickets (`mesa-for-tickets`), through its broker (ADR-0014). `mesa sources connect github`, or Connect in Settings > Connections (or in a project's Tickets tab), opens GitHub's sign-in in the default browser; the token goes in the macOS Keychain. GitHub Issues is a tracker (CONTEXT.md, Tracker): a project's Tickets tab lists, shows, assigns and starts sessions from the issues of the repos it follows. Mesa's two writes to GitHub are adding the signed-in person as an assignee (Assign to me) and closing or reopening an issue (`mesa tickets move`), each with a receipt.
+Mesa connects to GitHub as a GitHub App, Mesa for Tickets (`mesa-for-tickets`), through its broker (ADR-0014). `mesa sources connect github`, or Connect in Settings > Connections (or in a project's Tickets tab), opens GitHub's sign-in in the default browser; the token goes in the macOS Keychain. GitHub Issues is a tracker (CONTEXT.md, Tracker): a project's Tickets tab lists, shows, assigns and starts sessions from the issues of the repos it follows. Mesa's three writes to GitHub are adding the signed-in person as an assignee (Assign to me), closing or reopening an issue (`mesa tickets move`), and commenting on one (`mesa tickets comment`), each with a receipt.
 
 ## Permissions
 

@@ -122,9 +122,25 @@ pub fn clickup(
     put: Option<&str>,
     shape: impl Fn(&Value) -> bool,
 ) -> Got<Value> {
-    let url = format!("{CLICKUP_API}{path}");
     let method = if put.is_some() { "PUT" } else { "GET" };
-    let response = got!(s.fetch("clickup", method, &url, put));
+    clickup_sent(s, method, path, what, put, shape)
+}
+
+/// A POST of `body`, answered as `clickup` answers.
+pub fn clickup_post(s: &Sources, path: &str, what: &str, body: &str) -> Got<Value> {
+    clickup_sent(s, "POST", path, what, Some(body), Value::is_object)
+}
+
+fn clickup_sent(
+    s: &Sources,
+    method: &str,
+    path: &str,
+    what: &str,
+    body: Option<&str>,
+    shape: impl Fn(&Value) -> bool,
+) -> Got<Value> {
+    let url = format!("{CLICKUP_API}{path}");
+    let response = got!(s.fetch("clickup", method, &url, body));
     if response.status == 404 || response.status == 401 {
         let message = format!(
             "{what} is missing, or in a Workspace Mesa was not given: reconnect ClickUp and pick that Workspace"

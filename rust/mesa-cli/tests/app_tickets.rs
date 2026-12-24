@@ -442,6 +442,32 @@ fn tickets_move_in_every_tracker_to_a_status_it_can_reach() {
 }
 
 #[test]
+fn tickets_comment_in_every_tracker() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    for (key, sent) in [
+        (
+            "jira:HBR-1",
+            r#"[{"type":"text","text":"Seen"},{"type":"hardBreak"},{"type":"text","text":"twice"}]"#,
+        ),
+        ("github:tide-co/quay#12", r#"{"body":"Seen\ntwice"}"#),
+        ("clickup:8a7f", r#"{"comment_text":"Seen\ntwice""#),
+        ("linear:FRN-27", r#""id":"uuid-27""#),
+    ] {
+        trackers.asked();
+        let data = trackers.json(&live, &["tickets", "comment", key, "Seen\ntwice"]);
+        assert!(!data["receipt"].is_null(), "{key}");
+        let asked = trackers.asked();
+        assert!(asked.last().unwrap().contains(sent), "{key}: {asked:?}");
+    }
+}
+
+#[test]
+fn tickets_comment_help() {
+    case("tickets-comment-help", &["tickets", "comment", "--help"], 0);
+}
+
+#[test]
 fn tickets_statuses_help() {
     case(
         "tickets-statuses-help",

@@ -229,6 +229,14 @@ Move a ticket to one of its tracker's statuses, by id or Jira key; mesa tickets 
 
 Example: `mesa tickets move LC-12 "In Review"`
 
+### `mesa tickets comment <key> <text> [--site <string>]`
+
+Add a comment to a ticket, by id or Jira key, as you
+
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets comment LC-12 "Fixed on the branch"`
+
 ### `mesa tickets views`
 
 List the profile's ticket views (GitHub's followed repos too) and the projects following each

@@ -1,6 +1,6 @@
 # ClickUp
 
-Mesa connects to ClickUp as an OAuth app through its broker (ADR-0014). `mesa sources connect clickup`, or Connect in Settings > Connections, opens ClickUp's sign-in in the default browser, where the person picks the Workspaces Mesa may read; the token goes in the macOS Keychain. Mesa reads, and writes two things: Assign to me adds the person to a task's assignees, and a move sets its status (see Tickets). ClickUp's OAuth has no scopes, so both take the same token.
+Mesa connects to ClickUp as an OAuth app through its broker (ADR-0014). `mesa sources connect clickup`, or Connect in Settings > Connections, opens ClickUp's sign-in in the default browser, where the person picks the Workspaces Mesa may read; the token goes in the macOS Keychain. Mesa reads, and writes three things: Assign to me adds the person to a task's assignees, a move sets its status, and `mesa tickets comment` adds a comment (see Tickets). ClickUp's OAuth has no scopes, so all take the same token.
 
 ## Scopes
 

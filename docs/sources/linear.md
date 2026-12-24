@@ -1,6 +1,6 @@
 # Linear
 
-Mesa connects to Linear as an OAuth app through its broker (ADR-0014). `mesa sources connect linear`, or Connect in Settings > Connections, opens Linear's sign-in in the default browser, where the person picks the workspace Mesa may read; the token goes in the macOS Keychain. Linear is also a tracker (CONTEXT.md, Tracker): a project's Tickets tab lists, shows, assigns and starts sessions from Linear issues. Mesa's two writes to Linear are setting an issue's assignee to the signed-in person (Assign to me) and its workflow state (`mesa tickets move`), each with a receipt; every other call is a GraphQL query.
+Mesa connects to Linear as an OAuth app through its broker (ADR-0014). `mesa sources connect linear`, or Connect in Settings > Connections, opens Linear's sign-in in the default browser, where the person picks the workspace Mesa may read; the token goes in the macOS Keychain. Linear is also a tracker (CONTEXT.md, Tracker): a project's Tickets tab lists, shows, assigns and starts sessions from Linear issues. Mesa's three writes to Linear are setting an issue's assignee to the signed-in person (Assign to me), its workflow state (`mesa tickets move`), and adding a comment (`mesa tickets comment`), each with a receipt; every other call is a GraphQL query.
 
 ## Scopes
 
@@ -24,6 +24,7 @@ What a project follows in Linear is a Ticket view (`mesa tickets views add --pro
 - Panel: `issue(id: "<ID>")` with its state, assignee, priority, labels, cycle (name and dates), estimate, project, team, description and comments (50 at a time), with Open in Linear.
 - Assign to me: `issueUpdate(id: "<ID>", input: {assigneeId: <viewer id>})`, which needs the `write` scope.
 - Move: `issueUpdate(id: "<ID>", input: {stateId: <state id>})`, one of the workflow states of the issue's team, with the same scope.
+- Comment: `commentCreate(input: {issueId: <id>, body: <Markdown>})`, with the same scope.
 - The Follow dialog's teams (`mesa tickets teams`), and a team's current and next cycles, its projects not completed or canceled with their lead and progress, and the custom views of issues on that team or on none (`mesa tickets team <key>`).
 - The list of every tracker (`mesa tickets` with no project): the same `issues` query, of every team or one, a page of 50 at a time. An issue's sprint is its cycle and its epic is its project. Its scopes (`mesa tickets scopes`) are the teams, the first 100. A team's cycles and open projects (`--in`) are read as `mesa tickets team` reads them.
 

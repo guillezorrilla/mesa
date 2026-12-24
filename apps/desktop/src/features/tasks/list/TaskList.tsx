@@ -60,7 +60,7 @@ export function TaskList(props: {
                 </span>
               </span>
               <span className="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 justify-self-start rounded-full bg-foreground/6 pr-2.5 pl-1.5 text-xs">
-                <StatusLabel {...ticket} name={ticket.status} />
+                <StatusLabel name={ticket.status} category={ticket.category} color={ticket.color} />
               </span>
               <span className="hidden min-w-0 @4xl:flex">
                 <PriorityBadge priority={ticket.priority} />

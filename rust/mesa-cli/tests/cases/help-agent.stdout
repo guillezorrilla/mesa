@@ -9,7 +9,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - attach
 - awake
 - automations: list, install, uninstall, status, tick, approve, cancel, add, edit, remove, enable, disable
-- tickets: scopes, show, assign, progress, statuses, move, views, views add, views rename, views remove, preview, follow, unfollow, tracker, prompt, defaults, fields, fields set, boards, filters, repos, repo, locations, saved-views, teams, team
+- tickets: scopes, show, assign, progress, statuses, move, comment, views, views add, views rename, views remove, preview, follow, unfollow, tracker, prompt, defaults, fields, fields set, boards, filters, repos, repo, locations, saved-views, teams, team
 - backup: create, restore
 - bots: create, templates, suggest, suggest accept, suggest dismiss, avatars, list, show, set, remove, chat, ask, pause, resume, fresh, heartbeat, checkins, goals, goals add, goals edit, goals pause, goals resume, goals done, goals reopen, goals remove, milestones add, milestones edit, milestones pause, milestones resume, milestones done, milestones reopen, milestones remove, reading, propose, proposals, apply, decline, undo, ask-again, export, import, reports, dashboard, dashboard keep, dashboard discard, usage, remember, forget, items, items add, items show, items set, items link, items close, items seen
 - advisor: log, ask, plan, answer, go, correct, check, record

@@ -162,3 +162,33 @@ test('refreshEverywhere in one reader reaches every reader of the same read; a p
   await click(byTestId('everywhere')[0]);
   expect(byTestId('sidebar')[0]?.textContent).toBe('tide, harbour');
 });
+
+test('a change to a read no longer shown lets the one shown now still land', async () => {
+  const other = deferred();
+  const { bridge } = fakeBridge({
+    'tickets scopes': (args) =>
+      args.includes('jira') ? envelope({ trackers: ['jira'] }) : other.promise,
+  });
+  let late = () => {};
+  function Scopes() {
+    const [tracker, setTracker] = useState<'jira' | 'linear'>('jira');
+    const { data, mutate } = useCommand('tickets.scopes', { tracker });
+    return (
+      <button
+        type="button"
+        data-testid="scopes"
+        onClick={() => {
+          late = () => mutate((last) => last);
+          setTracker('linear');
+        }}
+      >
+        {JSON.stringify(data)}
+      </button>
+    );
+  }
+  const byTestId = await renderWithMesa(<Scopes />, bridge);
+  await click(byTestId('scopes')[0]);
+  await act(async () => late());
+  await act(async () => other.resolve(envelope({ trackers: ['linear'] })));
+  expect(byTestId('scopes')[0]?.textContent).toBe('{"trackers":["linear"]}');
+});

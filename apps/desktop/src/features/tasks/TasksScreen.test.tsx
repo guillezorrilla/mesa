@@ -415,3 +415,25 @@ test('on the board a card dragged to another status moves its ticket, one its tr
   expect(moved).toEqual(['Blocked', 'In Review', 'Blocked']);
   expect(label('Layout')?.textContent).toBe('ListBoard');
 });
+
+test('a comment written on the open ticket is added to it, and one its tracker refuses stays in the box', async () => {
+  let refuse = true;
+  const { byTestId, words } = await tasks({
+    'tickets comment': () =>
+      refuse ? failure('internal', 'Jira answered 500') : envelope({ key: 'HBR-1', receipt: null }),
+  });
+  await click(byTestId('ticket-row')[0]);
+  const box = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]');
+  expect(button('Comment')?.hasAttribute('disabled')).toBe(true);
+  await fill(box(), 'Seen at the pier');
+  await press(box(), 'Escape');
+  await click(button('Comment'));
+  expect(box()?.value).toBe('Seen at the pier');
+  refuse = false;
+  await click(button('Comment'));
+  expect(words().filter((call) => call.startsWith('tickets comment'))).toHaveLength(2);
+  expect(words().find((call) => call.startsWith('tickets comment'))).toMatch(
+    / -- jira:HBR-\d Seen at the pier$/,
+  );
+  expect(box()?.value).toBe('');
+});

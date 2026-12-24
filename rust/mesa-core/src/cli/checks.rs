@@ -104,7 +104,7 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
         }
         // A ref with a provider: prefix is read apart; a bare one is a Jira key.
         "tickets assign" | "tickets progress" | "tickets move" | "tickets statuses"
-        | "tickets show" => {
+        | "tickets comment" | "tickets show" => {
             let key = call.arg("key");
             if key.contains(':') || jira_key(crate::shared::formats::schema::js_trim(key)) {
                 return Ok(None);

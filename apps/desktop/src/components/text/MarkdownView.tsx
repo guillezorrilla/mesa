@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm';
 import { IconButton } from '../controls/IconButton';
 
 // Block and inline elements only: no HTML, no images, so nothing remote ever loads. With `gfm`,
-// any other element GitHub's Markdown makes (a task box, a footnote) shows as its text.
+// any other element GitHub's Markdown makes (a footnote) shows as its text.
 const ALLOWED = [
   'table',
   'thead',
@@ -32,6 +32,8 @@ const ALLOWED = [
   'hr',
   'br',
   'a',
+  // Only a task box: raw HTML is skipped, and Markdown makes no other.
+  'input',
 ];
 
 type Node = { value?: string; children?: Node[] };
@@ -42,7 +44,7 @@ const textOf = (node: Node | undefined): string =>
 /**
  * Markdown as inert React elements. A link is underlined text, unless `link` renders it from its
  * href; `link` returns undefined for one it leaves as text. With `onCopyCode`, each code block has
- * a Copy button that hands it its text. With `gfm`, GitHub's tables and strikethrough render too.
+ * a Copy button that hands it its text. With `gfm`, GitHub's tables, strikethrough and task boxes render too.
  */
 export function MarkdownView(props: {
   text: string;

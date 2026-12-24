@@ -9,7 +9,7 @@ import type { PanelTicket, TicketSession } from './ticketFields';
 /**
  * A listed ticket's panel read: the ticket whole once it arrives (`full`), and until then what the
  * list says of whose it is and its sessions; what a start needs of it; and Assign to me, a move
- * to another status and the Jira fields it shows, after which it reads again (`onChanged` for the
+ * to another status, a comment and the Jira fields it shows, after which it reads again (`onChanged` for the
  * list, given the status it moved to).
  */
 export function useTicketDetail(ticket: PanelTicket, onChanged: (to?: TicketStatus) => void) {
@@ -71,6 +71,16 @@ export function useTicketDetail(ticket: PanelTicket, onChanged: (to?: TicketStat
         }
         return undefined;
       }),
+    /** Adds a comment; whether the tracker took it. */
+    comment: async (text: string) => {
+      let added = false;
+      await act(async () => {
+        added = !!(await run('tickets.comment', { id: ticket.id, site: ticket.site, text }));
+        if (added) await detail.refresh();
+        return undefined;
+      });
+      return added;
+    },
     setFields: (ids: string[]) =>
       void act(async () => {
         if (await run('tickets.fieldsSet', { ids })) await detail.refresh();

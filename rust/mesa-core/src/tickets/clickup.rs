@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::js_trim;
-use crate::sources::calls::{clickup, nullish, text_of};
+use crate::sources::calls::{clickup, clickup_post, nullish, text_of};
 use crate::sources::fetch::{Got, Sources, not_connected};
 use crate::tickets::jira::got;
 use crate::tickets::scope_id::{self, ScopeId};
@@ -888,13 +888,38 @@ pub fn place(src: &Sources, at: Option<&str>) -> Got<String> {
         .to_owned()))
 }
 
-/// The row's `assign`: the person added beside the task's other assignees, by their name.
-pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
+/// The Workspace task `key` is in; empty for a task's own id, which needs none.
+fn workspace_of(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     let links = got!(links_of(src, key, at));
-    let workspace = match links.as_slice() {
+    Some(Ok(match links.as_slice() {
         [one] => one.clone(),
         _ => got!(task(src, key, at)).1,
+    }))
+}
+
+/// The row's `comment`: `text` as a comment on task `key`.
+pub fn comment(src: &Sources, key: &str, at: Option<&str>, text: &str) -> Got<()> {
+    let custom = custom(&got!(workspace_of(src, key, at)));
+    let query = if custom.is_empty() {
+        String::new()
+    } else {
+        format!("?{custom}")
     };
+    let path = format!("/v2/task/{key}/comment{query}");
+    let body = json!({"comment_text": text, "notify_all": false});
+    let body = crate::shared::formats::js_json::compact(&body);
+    got!(clickup_post(
+        src,
+        &path,
+        &format!("Commenting on {key}"),
+        &body
+    ));
+    Some(Ok(()))
+}
+
+/// The row's `assign`: the person added beside the task's other assignees, by their name.
+pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
+    let workspace = got!(workspace_of(src, key, at));
     let user = got!(me(src));
     let id: f64 = user["id"].as_str()?.parse().ok()?;
     let body = crate::shared::formats::js_json::compact(
