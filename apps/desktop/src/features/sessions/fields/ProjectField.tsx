@@ -2,7 +2,7 @@ import type { ProjectRow } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { Folder, MessageSquare } from 'lucide-react';
 import { PickerField, type PickerRow } from '@/components/controls/PickerField';
-import { recentPicks, rememberPick } from '@/lib/recentPicks';
+import { rememberPick, useRecentPicks } from '@/lib/recentPicks';
 
 const look = (name: string) =>
   name === GENERAL_PROJECT
@@ -55,7 +55,7 @@ export function ProjectField({
       shown={value ? shown(value) : { name: 'Choose a project' }}
       value={value}
       groups={[{ heading: 'All projects', items }]}
-      recent={recentPicks('project')}
+      recent={useRecentPicks('project')}
       onPick={(picked) => {
         rememberPick('project', picked);
         onChange(picked);

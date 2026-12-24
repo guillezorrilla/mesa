@@ -3,6 +3,7 @@ import { limitStatusText, timeAgo } from '@mesa/core/browser';
 import { Clock } from 'lucide-react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
+import { useNow } from '@/lib/time/useNow';
 import { AgentLabel } from '../AgentLabel';
 import { AgentGauges } from './AgentGauges';
 import { isStale } from './agentLimits';
@@ -17,7 +18,7 @@ import { usePlanLimits } from './usePlanLimits';
  */
 export function PlanLimitsSection() {
   const { agents, loading, refreshing, refreshAll } = usePlanLimits();
-  const now = Date.now();
+  const now = useNow();
   const refresh = () => void refreshAll();
   return (
     <section aria-label="Plan limits" className="space-y-3 rounded-lg border bg-background p-4">

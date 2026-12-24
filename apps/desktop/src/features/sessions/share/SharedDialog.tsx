@@ -18,6 +18,7 @@ import {
 import type { Company } from '@/features/organization/company';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useCall } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { day, notInBrowser, readers, shareError, until } from './shareWords';
 import { previewOf } from './useSharePreview';
 
@@ -30,6 +31,7 @@ export function SharedDialog(props: {
   onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
+  const now = useNow();
   const { share, off } = props;
   const mesaOnly = notInBrowser(share);
   const call = useCall();
@@ -139,7 +141,7 @@ export function SharedDialog(props: {
                   ? `Your own bucket, ${share.store}`
                   : `${share.ownServer ? share.store : "Mesa's store"}, which cannot read it`,
               ],
-              ['Expires', `${day(share.expiresAt)}, ${until(share.expiresAt)}`],
+              ['Expires', `${day(share.expiresAt)}, ${until(share.expiresAt, now)}`],
             ]}
           />
         </div>

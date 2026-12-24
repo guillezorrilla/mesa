@@ -2,6 +2,7 @@ import type { TreeRow } from '@mesa/core';
 import { useState } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
+import { useNow } from '@/lib/time/useNow';
 import { PanelBody } from '../pane/PanelBody';
 import { useRefreshOnStamp } from '../useRefreshOnStamp';
 import { CrewChoices } from './CrewChoices';
@@ -52,7 +53,7 @@ export function CrewPanel(props: {
     setComposing(
       composing?.key === card.key && composing.kind === kind ? undefined : { key: card.key, kind },
     );
-  const now = Date.now();
+  const now = useNow();
   return (
     <PanelBody label="Crew">
       <CrewHeader

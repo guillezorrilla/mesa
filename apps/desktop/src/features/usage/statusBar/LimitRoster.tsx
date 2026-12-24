@@ -1,6 +1,7 @@
 import type { AgentLimits } from '@mesa/core';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
+import { useNow } from '@/lib/time/useNow';
 import { NO_AGENTS, readAges } from '../limits/limitText';
 import type { PercentShown } from '../limits/percentShown';
 import { RefreshLimitsButton } from '../limits/RefreshLimitsButton';
@@ -29,7 +30,7 @@ export function LimitRoster(props: {
   /** The limits changed (a reset spent): read them again. */
   onChanged: () => void;
 }) {
-  const now = Date.now();
+  const now = useNow();
   const ages = readAges(props.agents, now);
   return (
     <div data-testid="limit-roster" className="text-sm">

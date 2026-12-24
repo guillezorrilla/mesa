@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useAct } from '@/lib/calls/useAct';
+import { useNow } from '@/lib/time/useNow';
 import { botActivity, runningWorkers } from '../botActivity';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';
@@ -11,10 +12,11 @@ import { usePauses } from './usePauses';
 
 /** Asks before a bot is paused: what waits meanwhile, and whether its running workers stop too. */
 export function PauseBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
+  const now = useNow();
   const { act, acting } = useAct();
   const { pause } = usePauses(bots);
   const [stop, setStop] = useState(false);
-  const running = runningWorkers(botActivity(bot, bots.sessions, Date.now()));
+  const running = runningWorkers(botActivity(bot, bots.sessions, now));
   const one = running === 1;
   return (
     <ActionDialog

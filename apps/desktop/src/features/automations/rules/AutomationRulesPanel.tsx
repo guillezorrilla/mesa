@@ -9,6 +9,7 @@ import { BotMark } from '@/features/bots/avatar/BotMark';
 import { stamp } from '@/features/bots/when';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { RUN_MARKS } from '../runs/runWords';
 import { SchedulerOffer, SchedulerStep } from '../scheduler/SchedulerStep';
@@ -20,6 +21,7 @@ import { AutomationRuleDialog } from './AutomationRuleDialog';
  * run, a toggle and removal; the scheduler's step shows while they cannot run.
  */
 export function AutomationRulesPanel(props: { automations: Automations; project?: string }) {
+  const now = useNow();
   const { rules, scheduler, refresh } = props.automations;
   const run = useRun();
   const { act, acting } = useAct();
@@ -96,7 +98,7 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
                 {last && (
                   <Muted size="xs">
                     Last run {RUN_MARKS[last.status].label.toLowerCase()},{' '}
-                    {stamp(last.endedAt ?? last.trigger.at, Date.now())}
+                    {stamp(last.endedAt ?? last.trigger.at, now)}
                     {last.reason ? `: ${last.reason}` : ''}
                   </Muted>
                 )}

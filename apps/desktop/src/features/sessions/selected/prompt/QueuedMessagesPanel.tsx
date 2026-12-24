@@ -2,6 +2,7 @@ import { relativeAgo } from '@mesa/core/browser';
 import { Clock, Smartphone, X } from 'lucide-react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Button } from '@/components/ui/button';
+import { useNow } from '@/lib/time/useNow';
 import { useQueuedMessages } from './useQueuedMessages';
 
 /**
@@ -9,9 +10,9 @@ import { useQueuedMessages } from './useQueuedMessages';
  * phone, each typed in when its turn ends unless removed here first. Nothing when none wait.
  */
 export function QueuedMessagesPanel(props: { sessionId: string }) {
+  const now = useNow();
   const { queued, remove } = useQueuedMessages(props.sessionId);
   if (!queued.length) return null;
-  const now = Date.now();
   return (
     <section
       data-testid="queued-messages"

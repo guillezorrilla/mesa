@@ -16,6 +16,7 @@ import { day, notInBrowser, shareError, until } from '@/features/sessions/share/
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { useMatches } from '../useMatches';
 
@@ -24,6 +25,7 @@ const SOON = 3 * 86_400_000;
 
 /** Every share of this profile: its link to copy again, and Stop sharing. */
 export function SharesTable() {
+  const now = useNow();
   const shares = useCommand('share.list');
   const call = useCall();
   const { clipboard } = usePlatform();
@@ -81,11 +83,11 @@ export function SharesTable() {
                     title={new Date(share.expiresAt).toLocaleString()}
                     className={cn(
                       !share.ended &&
-                        Date.parse(share.expiresAt) - Date.now() < SOON &&
+                        Date.parse(share.expiresAt) - now < SOON &&
                         'text-state-waiting',
                     )}
                   >
-                    {share.ended ? 'Expired' : until(share.expiresAt)}
+                    {share.ended ? 'Expired' : until(share.expiresAt, now)}
                   </TableCell>
                   <TableCell className="text-muted-foreground" title={share.store}>
                     {share.own ? 'Own bucket' : share.ownServer ? 'Own server' : 'Mesa'}

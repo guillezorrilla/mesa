@@ -1,10 +1,12 @@
 import { timeAgo } from '@mesa/core/browser';
 import { LoaderCircle, RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
+import { useNow } from '@/lib/time/useNow';
 import type { Review } from './reviewStore';
 
 /** How far the scan is, or when it ended, with Scan again. */
 export function ScanState(props: { review: Review; onScan: () => void }) {
+  const now = useNow();
   const { scanning, removing, scannedAt } = props.review;
   if (removing) return null;
   return (
@@ -16,7 +18,7 @@ export function ScanState(props: { review: Review; onScan: () => void }) {
         </>
       ) : (
         <>
-          {scannedAt ? `Scanned ${timeAgo(scannedAt, Date.now())}` : 'Not scanned'}
+          {scannedAt ? `Scanned ${timeAgo(scannedAt, now)}` : 'Not scanned'}
           <IconButton label="Scan again" icon={RefreshCw} size="icon-xs" onClick={props.onScan} />
         </>
       )}

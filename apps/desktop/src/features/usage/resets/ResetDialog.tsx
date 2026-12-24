@@ -1,6 +1,7 @@
 import type { PlanLimitWindow } from '@mesa/core';
 import { RotateCcw } from 'lucide-react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { useNow } from '@/lib/time/useNow';
 import { resetsIn } from '../limits/limitText';
 import { percentText } from '../limits/percentShown';
 import { resetsText } from './resetCredits';
@@ -16,9 +17,10 @@ export function ResetDialog(props: {
   onUse: () => void;
   onCancel: () => void;
 }) {
+  const now = useNow();
   const { limit } = props;
   const left = props.available - 1;
-  const resets = limit.resets ? `, resets ${resetsIn(limit.resets, Date.now())}` : '';
+  const resets = limit.resets ? `, resets ${resetsIn(limit.resets, now)}` : '';
   const rows = [
     ['Refills', `${limit.window} limit, ${percentText(limit.percent, 'used')}${resets}`],
     ['Left after', left > 0 ? resetsText(left) : 'none'],
