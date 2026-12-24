@@ -1,5 +1,5 @@
 //! A project checkout's files as core's files/browse.ts and editor.ts read them: a bounded tree,
-//! a search by name, one UTF-8 file with its revision, and a session's terminal file link. Symlinks are never followed; a name
+//! one UTF-8 file with its revision, and a session's terminal file link. Symlinks are never followed; a name
 //! the collation does not cover, or an unexpected read error, goes to the original.
 
 use std::collections::HashSet;
@@ -16,7 +16,6 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
 
 const MAX_ENTRIES: usize = 1500;
-const MAX_RESULTS: usize = 100;
 const MAX_DEPTH: usize = 12;
 const MAX_TEXT: usize = 64 * 1024;
 /// The most text the editor saves, and the most it opens: past the first it only reads.
@@ -70,7 +69,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let root = checkout["path"].as_str()?.to_owned();
             let skip = ignored(&root);
             let mut entries = Vec::new();
-            let truncated = match walk(&root, "", &skip, &mut |entry| {
+            let truncated = match walk(&root, &skip, &mut |entry| {
                 entries.push(entry);
                 false
             }) {
@@ -96,86 +95,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 text
             };
             let data = json!({"checkout": checkout, "entries": entries, "truncated": truncated});
-            Some(say_data(json, &data, &text))
-        }
-        "files search" => {
-            let query = call.one("query")?;
-            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)?
-            {
-                Ok(checkout) => checkout,
-                Err(code) => return Some(code),
-            };
-            let content = call.values.given("content");
-            let term = crate::shared::formats::schema::js_trim(query).to_lowercase();
-            if term.is_empty() {
-                return Some(usage_error(json, "search query is required"));
-            }
-            let root = checkout["path"].as_str()?.to_owned();
-            let folder = call.values.value("folder").unwrap_or_default();
-            let folder = folder.trim_end_matches('/');
-            if !folder.is_empty()
-                && let Err((code, message)) = checked(&root, folder, Want::Folder)?
-            {
-                return Some(fail(json, code, &message));
-            }
-            let skip = ignored(&root);
-            let mut hits = Vec::new();
-            let walked = walk(&root, folder, &skip, &mut |entry| {
-                let path = entry["path"].as_str().unwrap_or_default();
-                if entry["kind"] != "file" {
-                    return false;
-                }
-                if !content {
-                    if path.to_lowercase().contains(&term) {
-                        hits.push(json!({"path": path, "line": 1, "preview": path}));
-                    }
-                } else if fs::metadata(Path::new(&root).join(path))
-                    .is_ok_and(|m| m.len() <= MAX_TEXT as u64)
-                {
-                    // A file the editor refuses (binary, not UTF-8, unreadable) is skipped.
-                    if let Some(Ok(file)) = read(checkout.clone(), path, None) {
-                        let text = file["text"].as_str().unwrap_or_default();
-                        for (index, line) in text.split('\n').enumerate() {
-                            if line.to_lowercase().contains(&term) {
-                                // slice(0, 240) without the half of a character it would cut.
-                                let preview = crate::tickets::service::utf16_head(line, 240)
-                                    .or_else(|| crate::tickets::service::utf16_head(line, 239))
-                                    .unwrap_or_default();
-                                hits.push(
-                                    json!({"path": path, "line": index + 1, "preview": preview}),
-                                );
-                                if hits.len() >= MAX_RESULTS {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-                hits.len() >= MAX_RESULTS
-            });
-            let truncated = match walked {
-                Ok(truncated) => truncated,
-                Err((code, message)) => return Some(fail(json, code, &message)),
-            };
-            let text = hits
-                .iter()
-                .map(|h| {
-                    format!(
-                        "{}:{}: {}",
-                        h["path"].as_str().unwrap_or_default(),
-                        h["line"],
-                        h["preview"].as_str().unwrap_or_default()
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            let text = if text.is_empty() {
-                "no matches".to_owned()
-            } else {
-                text
-            };
-            let mode = if content { "content" } else { "name" };
-            let data = json!({"checkout": checkout, "query": query, "mode": mode, "hits": hits, "truncated": truncated});
             Some(say_data(json, &data, &text))
         }
         "files write" | "files create" | "files rename" | "files delete" => {
@@ -254,12 +173,10 @@ fn ignored(root: &str) -> HashSet<String> {
     }
 }
 
-/// `walk` of the folder `from` (`""` is the root): folders first, then names in natural order; `.git`, symlinks and special files
-/// skipped; at most MAX_ENTRIES entries and MAX_DEPTH levels. Whether it stopped short, or why
+/// `walk`: folders first, then names in natural order; `.git`, symlinks and special files skipped; at most MAX_ENTRIES entries and MAX_DEPTH levels. Whether it stopped short, or why
 /// the root does not read.
 fn walk(
     root: &str,
-    from: &str,
     skip: &HashSet<String>,
     visit: &mut dyn FnMut(Value) -> bool,
 ) -> Result<bool, Refusal> {
@@ -332,7 +249,7 @@ fn walk(
         count: 0,
         incomplete: false,
     };
-    let stopped = folder(&mut w, from, 0, visit)?;
+    let stopped = folder(&mut w, "", 0, visit)?;
     Ok(stopped || w.incomplete)
 }
 
@@ -568,7 +485,7 @@ fn link(call: &Call) -> Option<ExitCode> {
 
 /// file-target.ts `parseFileTarget`: the path and the line it names (`Some(None)`: past a safe
 /// integer), or `None` with no path; `.` stops at a line terminator, as JavaScript's does.
-fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
+pub(crate) fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
     let target = crate::shared::formats::schema::js_trim(target);
     if target.contains(['\n', '\r', '\u{2028}', '\u{2029}']) {
         return None;

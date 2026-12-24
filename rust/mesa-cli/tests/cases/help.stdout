@@ -165,15 +165,16 @@ Commands:
   files create <project> <path>              Create a file without replacing an existing one
   files delete <project> <path>              Move a file or folder to the Trash
   files editors                              List the code editors found on this machine, each with the editor.external that opens a file at its line
+  files find <project> <query>               Find files by a few letters of their path, best first, each with the letters that matched; name:42 carries the line
   files import <project> [sources...]        Copy files or folders from this computer into the checkout, replacing nothing
   files launch <project> <path>              Open a file in the Mac's default app for its kind; a program is refused
   files link <session> <target>              Resolve a managed session terminal file link
-  files list <project> [folders...]          List folders' entries with their git status, or the files whose path holds a text
+  files list <project> [folders...]          List folders' entries with their git status, or the files whose path fits a few letters
   files open <project> <path>                Open a file where the project opens its files: in Mesa, or in your own editor (editor.openIn)
   files read <project> <path>                Read a UTF-8 file with its revision
   files rename <project> <from> <path>       Rename a file or folder without replacing another
   files reveal <project> <path>              Show a file or folder in Finder
-  files search <project> <query>             Search filenames or UTF-8 file contents
+  files search <project> <query>             Search the text of the files git knows or would add, whatever their size: each hit's file, line, column and text, 2,000 lines at most
   files show <project> <path>                Say what a file is (text, image or binary), its type and size, with an image's bytes in base64
   files tree <project>                       List a bounded repository file tree
   files write <project> <path>               Save text only when its read revision is current
@@ -379,6 +380,7 @@ Commands:
   type <session> <line>                      Type a line into a plain terminal session, then Enter, once the guardrail allows it; a person only
   keys <session> [keys...]                   Press keys in a session, in order: Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>; a person only
   panel <session> <command>                  Show what a slash command sent to a session shows in its pane now: the agent's panel, or the output under the command; --json keeps its colours
+  scrollback <session>                       Show what a session's terminal has shown, its history and its screen; --json keeps its colours, and says how wide the terminal is and whether a program in it has the mouse
   sessions [id]                              List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
   sessions view <session> <view>             Switch a session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
   sessions controls <session>                Show a Structured session's model, effort and permission mode as its agent confirmed them, what each takes, and its last /usage reply
