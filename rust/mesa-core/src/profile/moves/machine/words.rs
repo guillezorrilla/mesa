@@ -7,6 +7,9 @@ use crate::profile::moves::words::{counts, ended, list};
 use crate::shared::formats::js_json::str_of;
 use crate::worktrees::sizes::format_bytes;
 
+/// What a git history holds that goes with a project.
+pub(super) const HISTORY: &str = "all of it goes, with stashes and with staged and old content, and Mesa does not look for keys in it";
+
 fn names(data: &Value, key: &str) -> String {
     let names: Vec<&str> = list(data, key).iter().filter_map(Value::as_str).collect();
     names.join(", ")

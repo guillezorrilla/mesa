@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use super::taken::{Root, Taken};
+use super::taken::{Root, Taken, item};
 use super::{git_dir, keys};
 use crate::cli::output::Failure;
 
@@ -109,6 +109,9 @@ impl Taken {
     fn inner(&mut self, root: &Root, rel: &str) -> Result<(), Failure> {
         let git = root.path.join(rel).join(".git");
         let Ok(meta) = std::fs::symlink_metadata(&git) else {
+            // A submodule that was never initialised: without its folder git calls it deleted.
+            self.items
+                .extend(item(&root.path.join(rel), format!("{}/{rel}", root.to))?);
             return Ok(());
         };
         if meta.is_dir() {
@@ -121,6 +124,13 @@ impl Taken {
             if text.contains("/worktrees/") {
                 let why = "it is a worktree: it goes with its session";
                 self.stays.push((rel.to_owned(), why.into()));
+                return Ok(());
+            }
+            let own = text.strip_prefix("gitdir:").unwrap_or_default().trim();
+            if git_dir::borrows(&root.path.join(rel).join(own)) {
+                self.items
+                    .extend(item(&root.path.join(rel), format!("{}/{rel}", root.to))?);
+                self.stays.push((rel.to_owned(), git_dir::BORROWS.into()));
                 return Ok(());
             }
             self.file(root, &format!("{rel}/.git"), None)?;

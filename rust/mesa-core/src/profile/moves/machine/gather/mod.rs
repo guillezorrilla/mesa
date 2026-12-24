@@ -103,6 +103,7 @@ impl Gathered<'_> {
     }
 
     pub(in crate::profile::moves::machine) fn projects(&mut self) -> Result<(), Failure> {
+        let mut history = false;
         for project in self.projects {
             let key = project.key();
             let Some(at) = self.sorted.goes.iter().position(|u| u.key() == key) else {
@@ -124,11 +125,20 @@ impl Gathered<'_> {
             };
             match read {
                 Ok((to, taken)) => {
+                    // Of a repository in the folder too.
+                    history |= taken.items.iter().any(
+                        |item| matches!(&item.shelf, crate::profile::moves::item::Shelf::Home(to) if to.contains("/.git/")),
+                    );
                     self.take(&mut unit, &project.name, &to, taken);
                     self.sorted.goes.push(unit);
                 }
                 Err(why) => self.sorted.stays.push((unit, why)),
             }
+        }
+        if history {
+            let title = "Git history";
+            self.careful
+                .push(json!({"key": title, "title": title, "why": words::HISTORY}));
         }
         Ok(())
     }
