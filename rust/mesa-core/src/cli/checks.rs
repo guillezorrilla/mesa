@@ -40,6 +40,15 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
         "projects set" if given("unset") == call.one("value").is_some() => {
             "give a value, or --unset to remove the override".into()
         }
+        "tickets"
+            if call.one("project").is_some()
+                && ["tracker", "scope", "view", "with-session", "mine", "after"]
+                    .into_iter()
+                    .any(given) =>
+        {
+            "a project lists its followed views: leave it out to list by tracker, scope or view"
+                .into()
+        }
         "tickets fields set" if !call.rest("ids").is_empty() == given("clear") => {
             "name the fields by id, or pass --clear".into()
         }

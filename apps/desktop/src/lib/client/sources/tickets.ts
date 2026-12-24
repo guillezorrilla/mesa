@@ -14,11 +14,14 @@ import type {
   LinearDetail,
   LinearProject,
   LinearTeam,
+  ListedTicket,
   ProviderId,
   SourceId,
   Ticket,
   TicketDefaults,
   TicketView,
+  TrackerScopes,
+  TrackerTickets,
   ViewInput,
   ViewQuery,
 } from '@mesa/core';
@@ -94,6 +97,43 @@ export const ticketsCommands = {
       tickets: Ticket[];
     }
   >(({ project }) => ['tickets', '--', project]),
+  /** The open tickets of every tracker, a page of each; `after` is one tracker's `next`. */
+  'tickets.all': commandWith<
+    {
+      tracker?: ProviderId;
+      /** A scope's id. */
+      scope?: string;
+      /** A saved view's name, in place of a scope. */
+      view?: string;
+      withSession?: boolean;
+      mine?: boolean;
+      after?: string;
+    },
+    { trackers: TrackerTickets[]; tickets: ListedTicket[] }
+  >(({ tracker, scope, view, withSession, mine, after }) => [
+    'tickets',
+    ...(tracker ? ['--tracker', tracker] : []),
+    ...(scope ? [`--scope=${scope}`] : []),
+    ...(view ? [`--view=${view}`] : []),
+    ...(withSession ? ['--with-session'] : []),
+    ...(mine ? ['--mine'] : []),
+    ...(after ? [`--after=${after}`] : []),
+  ]),
+  /**
+   * What `tickets.all` narrows to in each tracker, for the scope picker; with `within`, a scope's
+   * id, what it holds: a Jira project's boards, a board's sprints, a Linear team's cycles and
+   * projects, or a ClickUp Space's Folders and Lists.
+   */
+  'tickets.scopes': commandWith<
+    { tracker?: ProviderId; within?: string; search?: string },
+    { trackers: TrackerScopes[] }
+  >(({ tracker, within, search }) => [
+    'tickets',
+    'scopes',
+    ...(tracker ? ['--tracker', tracker] : []),
+    ...(within ? [`--in=${within}`] : []),
+    ...searchFlag(search),
+  ]),
   'tickets.views': command<ListedView[]>('tickets', 'views'),
   'tickets.viewsAdd': commandWith<{ view: ViewInput }, TicketView & { describe: string }>(
     ({ view }) => ['tickets', 'views', 'add', ...viewFlags(view), '--', view.name],

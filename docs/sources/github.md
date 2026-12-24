@@ -22,6 +22,7 @@ What a project follows in GitHub is a repo: each followed repo is a Ticket view 
 - Panel: `GET /repos/<owner>/<repo>/issues/<number>` and its comments, `GET .../comments?per_page=100`, page by page: State, Assignees, Labels in their colors, Milestone, Repository, the body (GitHub's Markdown), and the comments, with Open in GitHub.
 - Assign to me: `POST /repos/<owner>/<repo>/issues/<number>/assignees` with `{assignees: [<login>]}`, which adds the person beside the issue's other assignees. GitHub drops, without an error, an assignee who cannot be assigned in the repo, so Mesa checks the answer and says so.
 - The Follow dialog's repos: the reachable repos above, the project's origin remote first; its labels, `GET /repos/<owner>/<repo>/labels`, and open milestones, `GET .../milestones?state=open` (`mesa tickets repos`, `mesa tickets repo <owner/repo>`).
+- The list of every tracker (`mesa tickets` with no project): `GET /issues?filter=all` (`assigned` with `--mine`) for every repo the app reaches, or one repo's issues, a page of 100 at a time, last updated first. Its scopes (`mesa tickets scopes`) are the reachable repos. GitHub Issues has no sprint and no epic, so both are null; a milestone is neither.
 
 A ticket's key is `owner/repo#123`, its id `github:owner/repo#123`; the list and panel show `#123`, with the repository in the panel. A session's branch is `issue-123`.
 

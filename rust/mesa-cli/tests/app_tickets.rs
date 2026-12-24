@@ -3,7 +3,392 @@
 
 mod common;
 
-use common::case;
+use common::trackers::Trackers;
+use common::{Live, case, message};
+use serde_json::{Value, json};
+
+/// The ids of the tickets listed, in order.
+fn ids(listed: &Value) -> Vec<&str> {
+    let tickets = listed["tickets"].as_array().unwrap();
+    tickets.iter().map(|t| t["id"].as_str().unwrap()).collect()
+}
+
+/// `tracker`'s entry.
+fn entry<'a>(said: &'a Value, tracker: &str) -> &'a Value {
+    let all = said["trackers"].as_array().unwrap();
+    all.iter().find(|e| e["tracker"] == tracker).unwrap()
+}
+
+#[test]
+fn tickets_of_every_tracker_with_scope_sprint_epic_and_session() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    live.session(
+        "ab12cd34",
+        json!({"from": {"source": "github", "id": "tide-co/quay/12"}}),
+    );
+    let listed = trackers.json(&live, &["tickets"]);
+    let all = [
+        "jira:HBR-1",
+        "github:tide-co/quay#12",
+        "clickup:8a7f",
+        "linear:FRN-27",
+    ];
+    assert_eq!(ids(&listed), all);
+    let tickets = &listed["tickets"];
+    assert_eq!(
+        tickets[0],
+        json!({"key": "HBR-1", "summary": "Tide work HBR-1", "status": "In Review",
+            "category": "indeterminate", "priority": "High", "assignee": "Mira Keel",
+            "assigneeId": "me-1", "url": "https://tide.example.com/browse/HBR-1", "site": "site-1",
+            "mine": true, "id": "jira:HBR-1", "provider": "jira",
+            "scope": {"id": "jira:site-1/10001", "key": "HBR", "name": "Harbour", "site": "Tide"},
+            "sprint": {"id": "7", "name": "Tide 7"},
+            "epic": {"id": "HBR-9", "name": "Reliable tides"}, "sessions": []})
+    );
+    // GitHub Issues has neither a sprint nor an epic: null, whatever its milestone.
+    assert_eq!(
+        tickets[1]["scope"],
+        json!({"id": "github:tide-co/quay", "name": "tide-co/quay"})
+    );
+    assert_eq!(
+        [&tickets[1]["sprint"], &tickets[1]["epic"]],
+        [&Value::Null; 2]
+    );
+    let session = &tickets[1]["sessions"][0];
+    assert_eq!(
+        [&session["id"], &session["project"]],
+        ["ab12cd34", "lantern-cove"]
+    );
+    assert!(session["state"].is_string(), "{session}");
+    let desk = json!({"id": "clickup:9/s1", "name": "Harbour desk", "site": "Tide"});
+    assert_eq!(tickets[2]["scope"], desk);
+    assert_eq!(tickets[2]["epic"], json!({"id": "l1", "name": "Berths"}));
+    assert_eq!(
+        tickets[3]["scope"],
+        json!({"id": "linear:team-1", "key": "FRN", "name": "Docs"})
+    );
+    assert_eq!(tickets[3]["sprint"], json!({"id": "c9", "name": "Cycle 9"}));
+    assert_eq!(tickets[3]["epic"], json!({"id": "p1", "name": "Docs 2.0"}));
+
+    // Only Jira has more, and its cursor reads the page after.
+    assert_eq!(entry(&listed, "github")["more"], false);
+    assert_eq!(entry(&listed, "jira")["more"], true);
+    let next = entry(&listed, "jira")["next"].as_str().unwrap();
+    let after = trackers.json(&live, &["tickets", "--tracker", "jira", "--after", next]);
+    assert_eq!(ids(&after), ["jira:HBR-2"]);
+    assert_eq!(
+        after["trackers"],
+        json!([{"tracker": "jira", "more": false, "next": null}])
+    );
+    // Open, in a closed sprint alone and under a story: it is in no sprint and no epic now.
+    let left = &after["tickets"][0];
+    assert_eq!([&left["sprint"], &left["epic"]], [&Value::Null; 2]);
+}
+
+#[test]
+fn tickets_filters_ask_each_tracker_for_less() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    live.session(
+        "ab12cd34",
+        json!({"from": {"source": "jira", "id": "HBR-2"}}),
+    );
+    // Its ticket is on the second page; a tracker with no session is not read at all.
+    let listed = trackers.json(&live, &["tickets", "--with-session"]);
+    assert_eq!(ids(&listed), ["jira:HBR-2"]);
+    assert_eq!(entry(&listed, "jira")["more"], false);
+    let asked = trackers.asked();
+    assert!(
+        asked.iter().all(|a| a.contains("api.atlassian.com")),
+        "{asked:?}"
+    );
+
+    let sent = |args: &[&str]| {
+        let listed = trackers.json(&live, args);
+        assert_eq!(listed["trackers"].as_array().unwrap().len(), 1, "{args:?}");
+        trackers.asked().join("\n")
+    };
+    let jira = sent(&["tickets", "--scope", "jira:site-1/10001"]);
+    let jql = "jql=(project%20%3D%2010001)%20AND%20statusCategory%20!%3D%20Done%20ORDER%20BY%20updated%20DESC";
+    assert!(jira.contains(jql), "{jira}");
+    let mine = sent(&["tickets", "--tracker", "jira", "--mine"]);
+    assert!(
+        mine.contains("jql=assignee%20%3D%20currentUser()%20AND"),
+        "{mine}"
+    );
+    let github = sent(&["tickets", "--scope", "github:tide-co/quay"]);
+    assert!(
+        github.contains("/repos/tide-co/quay/issues?state=open&sort=updated"),
+        "{github}"
+    );
+    let github = sent(&["tickets", "--tracker", "github"]);
+    assert!(
+        github.contains("api.github.com/issues?state=open&filter=all"),
+        "{github}"
+    );
+    let clickup = sent(&["tickets", "--scope", "clickup:9/s1"]);
+    assert!(
+        clickup.contains("/v2/team/9/task?space_ids%5B%5D=s1"),
+        "{clickup}"
+    );
+    let linear = sent(&["tickets", "--scope", "linear:team-1"]);
+    assert!(
+        linear.contains(r#""filter":{"team":{"id":{"eq":"team-1"}}"#),
+        "{linear}"
+    );
+    live.write(
+        ".mesa/default/tickets.yaml",
+        "views:\n  - name: Late tides\n    provider: jira\n    site: site-1\n    jql: labels = late\n    everyone: true\n",
+    );
+    let view = sent(&["tickets", "--view", "late tides"]);
+    assert!(view.contains("jql=(labels%20%3D%20late)"), "{view}");
+
+    let refused = |args: &[&str]| {
+        let (code, out, _) = live.run(&[args, &["--json"]].concat(), "", &[]);
+        assert_eq!(code, Some(2), "{args:?}: {out}");
+        message(&serde_json::from_str(&out).unwrap()).to_owned()
+    };
+    let bad = refused(&["tickets", "--scope", "jira:site-1/1 OR 1=1"]);
+    assert!(bad.contains("mesa tickets scopes"), "{bad}");
+    let both = refused(&[
+        "tickets",
+        "--tracker",
+        "linear",
+        "--scope",
+        "github:tide-co/quay",
+    ]);
+    assert!(both.contains("is in GitHub Issues, not Linear"), "{both}");
+    assert!(refused(&["tickets", "--after", "{}"]).contains("--tracker"));
+    assert!(refused(&["tickets", "lantern-cove", "--mine"]).contains("leave it out"));
+}
+
+#[test]
+fn tickets_of_a_failing_and_a_missing_tracker_leave_the_others() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, Some("api.clickup.com"));
+    trackers.disconnect(&live, "linear");
+    let listed = trackers.json(&live, &["tickets"]);
+    assert_eq!(ids(&listed), ["jira:HBR-1", "github:tide-co/quay#12"]);
+    let clickup = entry(&listed, "clickup");
+    assert!(
+        clickup["error"].as_str().unwrap().contains("HTTP 500"),
+        "{clickup}"
+    );
+    assert!(clickup.get("connect").is_none());
+    // Nothing says it has more; its next asks again.
+    assert_eq!(clickup["more"], false);
+    assert_eq!(clickup["next"], r#"{"9":""}"#);
+    assert_eq!(entry(&listed, "linear")["connect"], "linear");
+    assert!(entry(&listed, "jira").get("error").is_none());
+    let scopes = trackers.json(&live, &["tickets", "scopes"]);
+    assert_eq!(
+        entry(&scopes, "github")["scopes"][0]["id"],
+        "github:tide-co/quay"
+    );
+    assert!(entry(&scopes, "clickup")["error"].is_string());
+}
+
+#[test]
+fn tickets_of_one_failing_site_name_it_and_ask_for_it_again() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, Some("/site-2/"));
+    let site =
+        |id: &str, name: &str| json!({"id": id, "name": name, "url": "https://tide.example.com"});
+    let sites = [site("site-1", "Tide"), site("site-2", "Reef")];
+    live.write(
+        "keychain/mesa.default.sources.atlassian",
+        &json!({"accessToken": "tide-token", "status": "connected", "sites": sites}).to_string(),
+    );
+    let listed = trackers.json(&live, &["tickets", "--tracker", "jira"]);
+    assert_eq!(ids(&listed), ["jira:HBR-1"]);
+    let jira = entry(&listed, "jira");
+    assert!(
+        jira["error"].as_str().unwrap().starts_with("Reef: "),
+        "{jira}"
+    );
+    let next: Value = serde_json::from_str(jira["next"].as_str().unwrap()).unwrap();
+    assert_eq!(next, json!({"site-1": "t2", "site-2": ""}));
+    let foreign = [
+        "tickets",
+        "--tracker",
+        "jira",
+        "--after",
+        r#"{"site-9":"t"}"#,
+    ];
+    let foreign = trackers.json(&live, &foreign);
+    assert!(
+        entry(&foreign, "jira")["error"]
+            .as_str()
+            .unwrap()
+            .contains("not a page")
+    );
+}
+
+#[test]
+fn tickets_preview_of_a_long_repo_stops_at_a_hundred() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    let view = [
+        "tickets",
+        "preview",
+        "--provider",
+        "github",
+        "--repo",
+        "tide-co/long",
+        "--everyone",
+    ];
+    let said = trackers.json(&live, &view);
+    assert_eq!([&said["count"], &said["more"]], [&json!(100), &json!(true)]);
+}
+
+#[test]
+fn tickets_show_says_who_opened_it_and_when() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    for (id, by) in [
+        ("github:tide-co/quay#12", "rowan-tide"),
+        ("clickup:8a7f", "Rowan Tide"),
+        ("linear:FRN-27", "Rowan Tide"),
+    ] {
+        let shown = trackers.json(&live, &["tickets", "show", id]);
+        assert_eq!(shown["reporter"], by, "{id}: {shown}");
+        assert!(
+            shown["created"].as_str().unwrap().starts_with("2025-11-30")
+                || shown["created"].as_str().unwrap().starts_with("2026-11-30"),
+            "{shown}"
+        );
+    }
+}
+
+#[test]
+fn tickets_scopes_of_every_tracker() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    let said = trackers.json(&live, &["tickets", "scopes"]);
+    let ids: Vec<&Value> = said["trackers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| &e["scopes"][0]["id"])
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "jira:site-1/10001",
+            "github:tide-co/quay",
+            "clickup:9/s1",
+            "linear:team-1"
+        ]
+    );
+    let docs = trackers.json(
+        &live,
+        &[
+            "tickets",
+            "scopes",
+            "--tracker",
+            "linear",
+            "--search",
+            "doc",
+        ],
+    );
+    assert_eq!(docs["trackers"][0]["scopes"][0]["key"], "FRN");
+    let none = trackers.json(
+        &live,
+        &[
+            "tickets",
+            "scopes",
+            "--tracker",
+            "linear",
+            "--search",
+            "quay",
+        ],
+    );
+    assert_eq!(none["trackers"][0]["scopes"], json!([]));
+}
+
+#[test]
+fn tickets_scopes_in_a_scope_narrow_to_a_teams_sprint_a_cycle_or_a_list() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    let held = |scope: &str| {
+        let said = trackers.json(&live, &["tickets", "scopes", "--in", scope]);
+        assert_eq!(said["trackers"].as_array().unwrap().len(), 1, "{said}");
+        let scopes = said["trackers"][0]["scopes"].as_array().unwrap().clone();
+        let text = |s: &Value, k: &str| s[k].as_str().unwrap().to_owned();
+        let shown = scopes
+            .iter()
+            .map(|s| format!("{} {}", text(s, "id"), text(s, "name")));
+        shown.collect::<Vec<_>>()
+    };
+    // The kanban board has no sprint to list.
+    let boards = held("jira:site-1/10001");
+    assert_eq!(
+        boards,
+        ["jira:site-1/board/12 Guest", "jira:site-1/board/13 API"]
+    );
+    assert!(
+        trackers
+            .asked()
+            .iter()
+            .any(|a| a.contains("projectKeyOrId=10001"))
+    );
+    let sprints = held("jira:site-1/board/12");
+    assert_eq!(
+        sprints,
+        [
+            "jira:site-1/sprint/7 Guest 7",
+            "jira:site-1/sprint/8 Guest 8"
+        ]
+    );
+    let team = held("linear:team-1");
+    assert_eq!(
+        team,
+        [
+            "linear:team-1/cycle/current Cycle 9",
+            "linear:team-1/project/p1 Docs 2.0"
+        ]
+    );
+    let space = held("clickup:9/s1");
+    assert_eq!(
+        space,
+        [
+            "clickup:9/folder/f1 Docks",
+            "clickup:9/list/l1 Berths",
+            "clickup:9/list/l2 Ropes"
+        ]
+    );
+    trackers.asked();
+
+    for (scope, sent) in [
+        ("jira:site-1/board/12", "jql=(sprint%20%3D%207)%20AND"),
+        ("jira:site-1/sprint/8", "jql=(sprint%20%3D%208)%20AND"),
+        (
+            "linear:team-1/cycle/current",
+            r#""cycle":{"id":{"eq":"c9"}}"#,
+        ),
+        (
+            "linear:team-1/project/p1",
+            r#""project":{"id":{"eq":"p1"}}"#,
+        ),
+        ("clickup:9/folder/f1", "project_ids%5B%5D=f1"),
+        ("clickup:9/list/l1", "/v2/list/l1/task?"),
+    ] {
+        let listed = trackers.json(&live, &["tickets", "--scope", scope]);
+        assert_eq!(
+            listed["tickets"].as_array().unwrap().len(),
+            1,
+            "{scope}: {listed}"
+        );
+        let asked = trackers.asked().join("\n");
+        assert!(asked.contains(sent), "{scope}: {asked}");
+    }
+}
+
+#[test]
+fn tickets_scopes_help() {
+    case("tickets-scopes-help", &["tickets", "scopes", "--help"], 0);
+}
 
 #[test]
 fn tickets_assign_help() {

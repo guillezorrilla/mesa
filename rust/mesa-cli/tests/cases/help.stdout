@@ -23,7 +23,8 @@ Commands:
   automations remove <name>                  Remove a rule from the active profile
   automations enable <name>                  Enable a rule; does not install the scheduler
   automations disable <name>                 Disable a rule in the active profile
-  tickets <project>                          List the tickets of a project's followed views in its tracker, read live
+  tickets [project]                          List the tickets of a project's followed views in its tracker, read live; with no project, the open tickets of every tracker, a page of each
+  tickets scopes                             List what mesa tickets --scope takes in each tracker: Jira projects, GitHub repos, ClickUp Spaces and Linear teams
   tickets show <key>                         Show one ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key: its fields, description, comments and sessions
   tickets assign <key>                       Assign a ticket to you, by id or Jira key
   tickets progress <key>                     Move a ticket still to do to its tracker's first in-progress status, by id or Jira key; one already started or done, or a GitHub issue, stays

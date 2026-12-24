@@ -24,6 +24,7 @@ What a project follows in Linear is a Ticket view (`mesa tickets views add --pro
 - Panel: `issue(id: "<ID>")` with its state, assignee, priority, labels, cycle (name and dates), estimate, project, team, description and comments (50 at a time), with Open in Linear.
 - Assign to me: `issueUpdate(id: "<ID>", input: {assigneeId: <viewer id>})`, which needs the `write` scope.
 - The Follow dialog's teams (`mesa tickets teams`), and a team's current and next cycles, its projects not completed or canceled with their lead and progress, and the custom views of issues on that team or on none (`mesa tickets team <key>`).
+- The list of every tracker (`mesa tickets` with no project): the same `issues` query, of every team or one, a page of 50 at a time. An issue's sprint is its cycle and its epic is its project. Its scopes (`mesa tickets scopes`) are the teams, the first 100. A team's cycles and open projects (`--in`) are read as `mesa tickets team` reads them.
 
 A ticket's key is its identifier (`ENG-123`), its id `linear:ENG-123`. Start session imports the issue by its link (snapshots in `raw/linear/<ID>/`), and the session's record keeps `from: {source: linear, id: <ID>}`, which its Live dot matches. A Linear project or document in Context is no ticket: it starts no Ticket start.
 

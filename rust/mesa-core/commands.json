@@ -196,11 +196,56 @@
     },
     {
       "name": "tickets",
-      "summary": "List the tickets of a project's followed views in its tracker, read live",
+      "summary": "List the tickets of a project's followed views in its tracker, read live; with no project, the open tickets of every tracker, a page of each",
       "args": [
-        "project"
+        "project?"
       ],
+      "flags": {
+        "tracker": {
+          "type": "string",
+          "description": "With no project: only jira, github, clickup or linear"
+        },
+        "scope": {
+          "type": "string",
+          "description": "With no project: only one Jira project, GitHub repo, ClickUp Space or Linear team, or one board, sprint, cycle, Folder or List in it, by its id in mesa tickets scopes"
+        },
+        "view": {
+          "type": "string",
+          "description": "With no project: what this saved view lists; see mesa tickets views"
+        },
+        "with-session": {
+          "type": "boolean",
+          "description": "With no project: only tickets with a live session"
+        },
+        "mine": {
+          "type": "boolean",
+          "description": "With no project: only tickets assigned to you"
+        },
+        "after": {
+          "type": "string",
+          "description": "With no project: the page after, by the next its tracker's entry gave"
+        }
+      },
       "example": "mesa tickets lantern-cove"
+    },
+    {
+      "name": "tickets scopes",
+      "summary": "List what mesa tickets --scope takes in each tracker: Jira projects, GitHub repos, ClickUp Spaces and Linear teams",
+      "flags": {
+        "tracker": {
+          "type": "string",
+          "description": "Only jira, github, clickup or linear"
+        },
+        "in": {
+          "type": "string",
+          "description": "What this scope holds, by its id: a Jira project's boards (each its team's sprint now), a board's sprints, a Linear team's cycles and projects, or a ClickUp Space's Folders and Lists"
+        },
+        "search": {
+          "type": "string",
+          "description": "Only those whose name or key holds this text"
+        }
+      },
+      "example": "mesa tickets scopes --tracker jira"
     },
     {
       "name": "tickets show",

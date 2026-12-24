@@ -93,16 +93,11 @@ fn show(
         "linear" => or_fail!(json, linear::show(src, key)),
         _ => or_fail!(json, clickup::show(src, key, at)),
     };
-    let item = format!("{provider}:{}", key.replacen('#', "/", 1));
     let dir = crate::profile::context::path_of(call, "sessions");
     let Some(live) = crate::tickets::service::live_sessions(call) else {
         return Some(crate::profile::fresh::unlisted(std::path::Path::new(&dir)).answer(json));
     };
-    let sessions: Vec<Value> = live
-        .into_iter()
-        .filter(|(id, _)| *id == item)
-        .map(|(_, s)| s)
-        .collect();
+    let sessions = crate::tickets::service::sessions_from(&live, provider, key);
     data["id"] = json!(format!("{provider}:{key}"));
     data["provider"] = json!(provider);
     data["sessions"] = json!(sessions);

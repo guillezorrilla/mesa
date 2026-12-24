@@ -14,6 +14,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{clickup, nullish, text_of};
 use crate::sources::fetch::{Got, Sources, not_connected};
 use crate::tickets::jira::got;
+use crate::tickets::scope_id::{self, ScopeId};
 
 const KINDS: [&str; 4] = ["list", "folder", "space", "view"];
 /// How many pages of 100 tasks one read takes at most.
@@ -337,21 +338,33 @@ fn request(view: &Value, me: Option<&str>) -> String {
     format!("{path}?{}&", query.join("&"))
 }
 
-/// The row's `read`: the tasks `view` lists now, up to PAGES pages, the request it sent, and
-/// whether there are more; a saved view narrows by its own filters, so whose and closed are
-/// kept here.
-pub fn read(src: &Sources, view: &Value) -> Got<Value> {
+/// Workspace `site`'s Spaces as Tracker scopes.
+pub(super) fn scopes(src: &Sources, site: &Value) -> Got<Vec<Value>> {
+    let spaces = got!(spaces_of(src, site));
+    let scope = |x: &Value| json!({"id": scope_id::id_of("clickup", s(&site["id"]), "space", s(&x["id"])), "name": x["name"], "site": site["name"]});
+    Some(Ok(spaces.iter().map(scope).collect()))
+}
+
+/// The row's `read`: the tasks `view` lists now, the request it sent, and whether there are
+/// more; a saved view narrows by its own filters, so whose and closed are kept here. With `at` it
+/// is that one page, most recently updated first, its Spaces named; else up to PAGES pages.
+pub fn read(src: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
     let who = if view["everyone"] == true {
         None
     } else {
         Some(s(&got!(me(src))["id"]).to_owned())
     };
     let saved = view["kind"] == "view";
-    let path = request(view, if saved { None } else { who.as_deref() });
+    let mut path = request(view, if saved { None } else { who.as_deref() });
+    if at.is_some() && !saved {
+        path.push_str("order_by=updated&");
+    }
+    let first = got!(Some(super::service::page_number(at, 0)));
+    let last = first + if at.is_some() { 1 } else { PAGES };
     let what = format!("ClickUp {} {}'s tasks", s(&view["kind"]), s(&view["id"]));
     let mut tasks: Vec<Value> = Vec::new();
     let mut more = false;
-    for page in 0..PAGES {
+    for page in first..last {
         let body = got!(clickup(
             src,
             &format!("{path}page={page}"),
@@ -382,6 +395,17 @@ pub fn read(src: &Sources, view: &Value) -> Got<Value> {
                 && (view["showDone"] == true || t["status"]["type"] != "closed"))
     });
     let workspace = s(&view["workspace"]);
+    // A task names its Space by id alone.
+    let spaces = match at {
+        Some(_) => {
+            let sites = got!(workspaces(src));
+            match sites.iter().find(|x| x["id"] == workspace) {
+                Some(site) => got!(scopes(src, site)),
+                None => Vec::new(),
+            }
+        }
+        None => Vec::new(),
+    };
     let tickets: Vec<Value> = kept
         .map(|t| {
             let assignees: Vec<Value> = t["assignees"]
@@ -416,12 +440,20 @@ pub fn read(src: &Sources, view: &Value) -> Got<Value> {
             let tags = t["tags"].as_array().into_iter().flatten();
             let tags: Vec<&Value> = tags.map(|g| &g["name"]).collect();
             out["activity"] = json!({"updated": t["date_updated"], "labels": tags});
+            let id = scope_id::id_of("clickup", workspace, "space", s(&t["space"]["id"]));
+            let space = spaces.iter().find(|x| x["id"] == id.as_str()).cloned();
+            // A Space shared with the person in part is in no list of Spaces: its id stands in.
+            let space = space.unwrap_or_else(|| json!({"id": id, "name": t["space"]["id"]}));
+            let list = &t["list"];
+            let list = list["id"].as_str().map(|id| json!({"id": id, "name": list["name"]}));
+            // ClickUp does not say which Lists are sprints, so a task's List is its epic.
+            out["place"] = json!({"scope": space, "sprint": null, "epic": list});
             out
         })
         .collect();
     let sent = path[..path.len() - 1].replace("%5B%5D", "[]");
     Some(Ok(
-        json!({"tickets": tickets, "query": format!("GET {sent}"), "more": more}),
+        json!({"tickets": tickets, "query": format!("GET {sent}"), "more": more, "next": more.then(|| last.to_string())}),
     ))
 }
 
@@ -455,6 +487,62 @@ fn spaces_of(src: &Sources, site: &Value) -> Got<Vec<Value>> {
     Some(Ok(body["spaces"].as_array()?.clone()))
 }
 
+/// Space `id`'s Folders with their Lists, and its Lists outside any Folder, archived ones left
+/// out; `what` names it in an error.
+fn lists_in(src: &Sources, id: &str, what: &str) -> Got<(Vec<Value>, Vec<Value>)> {
+    let folders = got!(clickup(
+        src,
+        &format!("/v2/space/{id}/folder?archived=false"),
+        &format!("{what}'s folders"),
+        None,
+        |b| b.is_object()
+            && list_of(&b["folders"], |f| {
+                f.is_object()
+                    && text_of(f, "id")
+                    && text_of(f, "name")
+                    && maybe(f, "lists", |l| list_of(l, list_ok))
+            })
+    ));
+    let lists = got!(clickup(
+        src,
+        &format!("/v2/space/{id}/list?archived=false"),
+        &format!("{what}'s lists"),
+        None,
+        |b| b.is_object() && list_of(&b["lists"], list_ok)
+    ));
+    let lists_of = |v: &Value| -> Option<Vec<Value>> {
+        v.as_array().into_iter().flatten().map(list_out).collect()
+    };
+    let folders = folders["folders"]
+        .as_array()?
+        .iter()
+        .map(|f| Some(json!({"id": f["id"], "name": f["name"], "lists": lists_of(&f["lists"])?})))
+        .collect::<Option<_>>()?;
+    Some(Ok((folders, lists_of(&lists["lists"])?)))
+}
+
+/// The scopes in Space `scope` of Workspace `site`: its Folders, each before its Lists, then its
+/// other Lists.
+pub(super) fn scopes_in(src: &Sources, site: &Value, scope: &ScopeId) -> Got<Vec<Value>> {
+    if scope.kind != "space" {
+        return Some(Ok(Vec::new()));
+    }
+    let (folders, lists) = got!(lists_in(src, &scope.id, "ClickUp space"));
+    let id_of = |kind: &str, x: &Value| scope_id::id_of("clickup", &scope.place, kind, s(&x["id"]));
+    let part = |kind: &str, x: &Value| json!({"id": id_of(kind, x), "name": x["name"], "kind": kind, "site": site["name"]});
+    let mut out = Vec::new();
+    for folder in &folders {
+        out.push(part("folder", folder));
+        for list in folder["lists"].as_array().into_iter().flatten() {
+            let mut list = part("list", list);
+            list["parent"] = json!(id_of("folder", folder));
+            out.push(list);
+        }
+    }
+    out.extend(lists.iter().map(|list| part("list", list)));
+    Some(Ok(out))
+}
+
 /// The provider's `locations`: each connected Workspace's Spaces, Folders and Lists
 /// (`clickupLocations`), archived ones left out.
 pub fn locations(src: &Sources) -> Got<Value> {
@@ -464,42 +552,13 @@ pub fn locations(src: &Sources) -> Got<Value> {
         for space in got!(spaces_of(src, &site)) {
             let id = s(&space["id"]);
             let what = format!("ClickUp space {}", s(&space["name"]));
-            let folders = got!(clickup(
-                src,
-                &format!("/v2/space/{id}/folder?archived=false"),
-                &format!("{what}'s folders"),
-                None,
-                |b| b.is_object()
-                    && list_of(&b["folders"], |f| {
-                        f.is_object()
-                            && text_of(f, "id")
-                            && text_of(f, "name")
-                            && maybe(f, "lists", |l| list_of(l, list_ok))
-                    })
-            ));
-            let lists = got!(clickup(
-                src,
-                &format!("/v2/space/{id}/list?archived=false"),
-                &format!("{what}'s lists"),
-                None,
-                |b| b.is_object() && list_of(&b["lists"], list_ok)
-            ));
-            let lists_of = |v: &Value| -> Option<Vec<Value>> {
-                v.as_array().into_iter().flatten().map(list_out).collect()
-            };
+            let (folders, lists) = got!(lists_in(src, id, &what));
             let mut shown = json!({"id": space["id"], "name": space["name"]});
             if let Some(color) = space["color"].as_str().filter(|c| !c.is_empty()) {
                 shown["color"] = json!(color);
             }
-            let folders: Vec<Value> = folders["folders"]
-                .as_array()?
-                .iter()
-                .map(|f| {
-                    Some(json!({"id": f["id"], "name": f["name"], "lists": lists_of(&f["lists"])?}))
-                })
-                .collect::<Option<_>>()?;
             shown["folders"] = json!(folders);
-            shown["lists"] = json!(lists_of(&lists["lists"])?);
+            shown["lists"] = json!(lists);
             spaces.push(shown);
         }
         out.push(json!({"id": site["id"], "name": site["name"], "spaces": spaces}));
@@ -780,6 +839,12 @@ pub fn show(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
     out["labels"] = json!(labels);
     if let Some(due) = iso(&raw["due_date"])? {
         out["due"] = json!(due);
+    }
+    if let Some(name) = raw["creator"]["username"].as_str() {
+        out["reporter"] = json!(name);
+    }
+    if let Some(created) = iso(&raw["date_created"])? {
+        out["created"] = json!(created);
     }
     let folder = if raw["folder"]["hidden"] == true {
         &Value::Null
