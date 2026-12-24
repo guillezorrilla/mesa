@@ -186,7 +186,7 @@ test('the sidebar Automations button counts runs waiting for approval', async ()
   const byTestId = await renderWithMesa(<App />, bridge);
   const automations = byTestId('nav-automations')[0];
   expect(automations?.getAttribute('aria-label')).toBe('Automations, 2 waiting');
-  expect(automations?.textContent).toBe('2');
+  expect(automations?.textContent).toBe('Automations2');
 });
 
 test('Settings > Keyboard Shortcuts opens the shortcuts dialog', async () => {

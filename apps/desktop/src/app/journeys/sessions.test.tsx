@@ -651,6 +651,8 @@ test('a click in empty space puts the keyboard back in the open session, and con
   );
   expect(inTerminal()).toBe(false);
   await click(document.querySelector<HTMLElement>('[aria-label="Expand sidebar"]') ?? undefined);
+  // On a project's page no session is in view to take it.
+  await click(document.querySelector<HTMLElement>('[data-testid="sidebar-project"]') ?? undefined);
   await clickEmpty(
     document.querySelector<HTMLElement>('[data-testid="sidebar-scroll"]') ?? undefined,
   );
