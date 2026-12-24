@@ -170,7 +170,7 @@ export { DESCENDANTS_CAP } from './sources/browse.js';
 export { describeSource } from './sources/describe.js';
 export { NOTES_MAX_ITEMS } from './sources/notes-limit.js';
 export type { TicketDefaults } from './tickets/defaults.js';
-export { groupByStatus, statusGroupId } from './tickets/status-groups.js';
+export { groupByStatus, statusGroupId, statusOfGroup } from './tickets/status-groups.js';
 export { type TicketStart, ticketBranch } from './tickets/ticket-start.js';
 export { UPDATE_LINK } from './update/feeds.js';
 export { costAlertText } from './usage/alert.js';

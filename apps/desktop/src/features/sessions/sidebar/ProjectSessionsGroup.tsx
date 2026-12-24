@@ -11,7 +11,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { nameColor } from '@/lib/text/nameColor';
 import { cn } from '@/lib/utils';
-import { NewSessionButton } from '../start/NewSessionButton';
+import { ProjectNewSessionMenu } from '../start/ProjectNewSessionMenu';
 import { StartingSessions } from '../start/StartingSessions';
 import type { SessionLocation } from '../start/useStartSession';
 
@@ -45,7 +45,8 @@ export function ProjectSessionsGroup(props: {
   const { acting, act } = useAct();
   const startingHere = (props.starting ?? []).includes(project.name);
   const busy = count > 0 || startingHere;
-  const onTerminal = () => props.onNewSession?.(project.name, 'terminal');
+  const onStart = (kind: SessionLocation) => props.onNewSession?.(project.name, kind);
+  const onTerminal = () => onStart('terminal');
   const Chevron = closed ? ChevronRight : ChevronDown;
   return (
     <div
@@ -116,7 +117,7 @@ export function ProjectSessionsGroup(props: {
                 size="icon-xs"
               />
             </ProjectActionsMenu>
-            <NewSessionButton project={project} projects={props.projects} />
+            <ProjectNewSessionMenu project={project} projects={props.projects} onStart={onStart} />
           </LiveActions>
         </span>
       </div>

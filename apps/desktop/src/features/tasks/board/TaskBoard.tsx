@@ -8,7 +8,7 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import type { ListedTicket } from '@mesa/core';
-import { groupByStatus, statusGroupId } from '@mesa/core/browser';
+import { groupByStatus, statusGroupId, statusOfGroup } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
@@ -20,21 +20,25 @@ import { BoardColumn, type Column } from './BoardColumn';
 const idOf = ({ name, category }: TicketStatus) => statusGroupId(name, category);
 
 /**
- * The tickets' columns; by status, each has the status it shows. A card dropped on it moves to its
- * own tracker's status of that group: Linear's Todo in the column Jira's To Do names.
+ * The tickets' columns; by status, each has the status it shows, and To Do, In Progress and Done
+ * are always there.
  */
 function columnsOf(by: Grouping, tickets: readonly ListedTicket[]): Column[] {
   if (by !== 'status') return groupTickets(by, tickets);
-  return groupByStatus(tickets).map(({ id, status, category, rows }) => {
+  return groupByStatus(tickets, true).map(({ id, status, category, rows }) => {
     const color = rows[0]?.color;
     return { id, name: status, rows, to: { name: status, category, ...(color ? { color } : {}) } };
   });
 }
 
+/** The one of `statuses` that `ticket`, dropped on `column`, moves to: its own tracker's for it. */
+const ownOf = ({ id, to }: Column, ticket: ListedTicket, statuses: readonly TicketStatus[]) =>
+  to && statusOfGroup({ id, category: to.category }, ticket.category, statuses);
+
 /**
  * The tickets as cards in a column per group; a click opens one. By status, a card drags to another
  * column to move its ticket there: while it is held, the statuses its tracker lets it move to that
- * no ticket is in get a column too, and those it cannot move to dim.
+ * have no column get one too, and the columns it cannot move to dim.
  */
 export function TaskBoard(props: {
   tickets: readonly ListedTicket[];
@@ -52,11 +56,18 @@ export function TaskBoard(props: {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const columns = columnsOf(props.grouping, props.tickets);
   const known = new Set(columns.map(({ id }) => id));
-  const reach = held?.statuses && new Set(held.statuses.map(idOf));
-  const others: Column[] = (held?.statuses ?? [])
-    .filter((status) => !known.has(idOf(status)))
-    .map((to) => ({ id: idOf(to), name: to.name, rows: [], to }));
   const find = (id: unknown) => props.tickets.find((ticket) => rowId(ticket) === id);
+  const card = find(held?.id);
+  const statuses = held?.statuses ?? [];
+  // A category's only status is what its shown column already stands for: GitHub's Closed is Done.
+  const shown = new Set(
+    columns
+      .map((column) => card && ownOf(column, card, statuses))
+      .filter((own) => own && statuses.every((s) => s === own || s.category !== own.category)),
+  );
+  const others: Column[] = statuses
+    .filter((status) => !known.has(idOf(status)) && !shown.has(status))
+    .map((to) => ({ id: idOf(to), name: to.name, rows: [], to }));
 
   const hold = async ({ active }: DragStartEvent) => {
     const id = String(active.id);
@@ -77,7 +88,8 @@ export function TaskBoard(props: {
     const to = column?.to;
     if (!ticket || !to || column.rows.includes(ticket)) return;
     const own = Promise.resolve(reading.current).then(
-      (statuses) => statuses?.find((status) => idOf(status) === column.id) ?? to,
+      // With none, its tracker refuses the column's own, and says where the ticket can go.
+      (statuses) => ownOf(column, ticket, statuses ?? []) ?? to,
     );
     props.onMove(ticket, to, own);
   };
@@ -91,15 +103,17 @@ export function TaskBoard(props: {
       // Its screen-reader text lives in body, not between the columns.
       accessibility={{ container: document.body }}
     >
-      <div className="grid min-h-full auto-cols-[minmax(16rem,1fr)] grid-flow-col gap-3 border-t px-5 py-3">
+      {/* As wide as its columns, so its line and right padding reach past the last one. */}
+      <div className="grid min-h-full min-w-min auto-cols-[minmax(16rem,1fr)] grid-flow-col gap-3 border-t px-5 py-3">
         {[...columns, ...others].map((column) => (
           <BoardColumn
             key={column.id}
             column={column}
             dimmed={
-              reach !== undefined &&
-              !reach.has(column.id) &&
-              !column.rows.some((ticket) => rowId(ticket) === held?.id)
+              card !== undefined &&
+              held?.statuses !== undefined &&
+              !ownOf(column, card, held.statuses) &&
+              !column.rows.includes(card)
             }
           >
             {column.rows.map((ticket) => (
