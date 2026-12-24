@@ -109,8 +109,8 @@ fn the_chosen_projects_go_and_nothing_else_does() {
         live.read(".mesa/work/sessions/logs/a1a1a1a1.log"),
         "trimmed\n"
     );
-    let usage: Value = serde_json::from_str(&live.read(".mesa/work/usage.json")).unwrap();
-    assert_eq!(usage["rows"][0]["id"], "a1a1a1a1-row");
+    let usage: Value = serde_json::from_str(&live.read(".mesa/work/usage/2026-01.json")).unwrap();
+    assert_eq!(usage[0]["id"], "a1a1a1a1-row");
     let work =
         |args: &[&str]| live.json(&[&["--profile", "work"], args, &["--json"]].concat(), &[]);
     let bots = work(&["bots", "list"])["data"].clone();
@@ -309,9 +309,9 @@ fn the_original_goes_on_a_yes_of_its_own() {
         own["sessions/d4d4d4d4.json"],
         before[0]["sessions/d4d4d4d4.json"]
     );
-    assert!(
-        own["usage.json"].contains("d4d4d4d4-row") && !own["usage.json"].contains("a1a1a1a1-row")
-    );
+    let usage = &own["usage/2026-01.json"];
+    assert!(usage.contains("d4d4d4d4-row") && !usage.contains("a1a1a1a1-row"));
+    assert!(!own.contains_key("usage.json"));
     assert!(own["prompts.json"].contains("boats") && !own["prompts.json"].contains("trim"));
     let (_, message) = refused(&live, &["profile", "moves", "undo", id, "--yes"], &[]);
     assert!(message.contains("move the projects back"), "{message}");

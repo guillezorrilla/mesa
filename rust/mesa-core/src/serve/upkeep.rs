@@ -30,12 +30,15 @@ pub(crate) fn start(call: &Call) {
     });
 }
 
-/// Where Mesa keeps its state files: the profile's folder and its sessions', and the profiles' own.
+/// Where Mesa keeps its state files: the profile's folder, its sessions' and its usage ledger's, and the
+/// profiles' own.
 fn folders(call: &Call) -> Vec<PathBuf> {
     let root = PathBuf::from(crate::profile::context::path_of(call, "root"));
     let sessions = PathBuf::from(crate::profile::context::path_of(call, "sessions"));
+    let usage = PathBuf::from(crate::profile::context::path_of(call, "usage"));
+    let usage = crate::usage::files::folder(&usage);
     let all = root.parent().map(Path::to_owned);
-    [Some(root), Some(sessions), all]
+    [Some(root), Some(sessions), Some(usage), all]
         .into_iter()
         .flatten()
         .collect()

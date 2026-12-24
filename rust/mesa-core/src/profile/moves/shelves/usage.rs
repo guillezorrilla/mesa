@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use super::lists::{self, Entry, List};
 use crate::cli::output::Failure;
 use crate::profile::moves::side::Side;
+use crate::usage::files;
 use crate::usage::ledger::{self, Ledger, Row};
 
 /// What an entry is known by: the ids of its rows.
@@ -18,7 +19,8 @@ pub(super) fn rows(entry: &Value) -> Value {
 
 fn read(side: &Side) -> Result<Ledger, Failure> {
     let file = side.path("usage");
-    let read = ledger::read(&file).ok_or_else(|| crate::profile::fresh::unread(&file))?;
+    let read =
+        ledger::read(&file).ok_or_else(|| crate::profile::fresh::unread(&files::place(&file)))?;
     Ok(read.0)
 }
 
@@ -78,7 +80,8 @@ pub(super) fn prints(side: &Side) -> Result<BTreeMap<String, String>, Failure> {
 /// Adds the readings of `new`; one the ledger has already stays as it is there.
 pub(super) fn put(side: &Side, new: Vec<Entry>) -> Result<(), Failure> {
     let file = side.path("usage");
-    let seen = ledger::read(&file).ok_or_else(|| crate::profile::fresh::unread(&file))?;
+    let seen =
+        ledger::read(&file).ok_or_else(|| crate::profile::fresh::unread(&files::place(&file)))?;
     let there: HashSet<&str> = seen.0.rows.iter().map(|r| r.id.as_str()).collect();
     let (mut fresh, mut sources, mut hooks) = (Vec::new(), Map::new(), Map::new());
     let mut wanted: HashSet<String> = HashSet::new();
