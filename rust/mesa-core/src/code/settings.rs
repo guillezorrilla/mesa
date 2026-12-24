@@ -57,9 +57,7 @@ pub fn helped(host: &Host, helper: &str) -> [(String, String); 2] {
 /// The rules that send its SSH addresses over https.
 pub fn to_https(host: &Host) -> impl Iterator<Item = (String, String)> {
     let key = format!("url.https://{}/.insteadOf", host.host);
-    host.ssh
-        .iter()
-        .map(move |ssh| (key.clone(), (*ssh).to_owned()))
+    host.ssh().map(move |ssh| (key.clone(), ssh))
 }
 
 /// What answers git for this host, from any shell: its path is whole.

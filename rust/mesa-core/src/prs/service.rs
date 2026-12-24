@@ -84,10 +84,15 @@ fn host_repo(rest: &str) -> Option<(&str, String)> {
 pub fn provider_of(remote: &str) -> Option<(&'static str, String)> {
     let url = remote.trim();
     let (host, repo) = parts(url)?;
-    let provider = match host.to_ascii_lowercase().as_str() {
-        "github.com" => "github",
-        "bitbucket.org" | "ssh.bitbucket.org" => "bitbucket",
-        _ if url
+    let known = |host: &str| match crate::git::remote::one_name(host) {
+        "github.com" => Some("github"),
+        "bitbucket.org" => Some("bitbucket"),
+        _ => None,
+    };
+    let host = host.to_ascii_lowercase();
+    let provider = match known(&host) {
+        Some(provider) => provider,
+        None if url
             .get(..5)
             .is_some_and(|s| s.eq_ignore_ascii_case("http:"))
             || url
@@ -96,11 +101,7 @@ pub fn provider_of(remote: &str) -> Option<(&'static str, String)> {
         {
             return None;
         }
-        alias => match crate::git::remote::ssh_host(alias).as_deref() {
-            Some("github.com") => "github",
-            Some("bitbucket.org" | "ssh.bitbucket.org") => "bitbucket",
-            _ => return None,
-        },
+        None => known(&crate::git::remote::ssh_host(&host)?)?,
     };
     Some((provider, repo))
 }

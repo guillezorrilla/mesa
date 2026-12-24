@@ -1,6 +1,7 @@
 //! The hosts Mesa has a sign-in for, and what differs between them.
 
 use crate::agents::sign_in::ways::Way;
+use crate::git::remote::FORGES;
 
 pub struct Host {
     /// As a command names it.
@@ -18,8 +19,6 @@ pub struct Host {
     pub terms: &'static [(&'static str, &'static str)],
     /// Where the person limits or takes back the access.
     pub manage: &'static str,
-    /// How a remote over SSH starts there.
-    pub ssh: &'static [&'static str],
 }
 
 /// Read off each program on 2026-12-24: gh 2.108.0, twg 1.6.2.
@@ -53,11 +52,6 @@ pub const HOSTS: [Host; 2] = [
         install: "sudo mkdir -p -m 755 /etc/apt/keyrings && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null && echo \"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main\" | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null && sudo apt-get update && sudo apt-get install -y gh",
         terms: &[],
         manage: "https://github.com/settings/applications",
-        ssh: &[
-            "git@github.com:",
-            "ssh://git@github.com/",
-            "ssh://git@ssh.github.com:443/",
-        ],
     },
     Host {
         id: "bitbucket",
@@ -101,15 +95,23 @@ pub const HOSTS: [Host; 2] = [
             ),
         ],
         manage: "https://id.atlassian.com/manage-profile/security/api-tokens",
-        ssh: &[
-            "git@bitbucket.org:",
-            "ssh://git@bitbucket.org/",
-            "ssh://git@altssh.bitbucket.org:443/",
-        ],
     },
 ];
 
 impl Host {
+    /// How an address over SSH starts there: each name of the forge, with and without a port.
+    pub fn ssh(&self) -> impl Iterator<Item = String> {
+        let names = FORGES.iter().filter(|(one, _)| *one == self.host);
+        names.flat_map(|(_, names)| *names).flat_map(|name| {
+            [
+                format!("git@{name}:"),
+                format!("ssh://git@{name}/"),
+                format!("ssh://git@{name}:22/"),
+                format!("ssh://git@{name}:443/"),
+            ]
+        })
+    }
+
     /// As the app shows them.
     pub fn terms(&self) -> Vec<serde_json::Value> {
         let all = self.terms.iter();
@@ -124,4 +126,34 @@ pub fn by_id(id: &str) -> Option<&'static Host> {
 
 pub fn of(host: &str) -> Option<&'static Host> {
     HOSTS.iter().find(|known| known.host == host)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::remote::{one_name, written};
+
+    #[test]
+    fn every_name_a_remote_is_read_by_is_sent_over_https() {
+        assert_eq!(FORGES.map(|(one, _)| one), HOSTS.map(|host| host.host));
+        for (one, names) in FORGES {
+            let sent: Vec<String> = of(one).unwrap().ssh().collect();
+            for name in names {
+                for starts in [
+                    "git@N:",
+                    "ssh://git@N/",
+                    "ssh://git@N:22/",
+                    "ssh://git@N:443/",
+                ] {
+                    let starts = starts.replace('N', name);
+                    assert!(sent.contains(&starts), "{starts}");
+                    let read = written(&format!("{starts}tide/cove.git")).unwrap();
+                    assert_eq!(
+                        (one_name(&read.host), read.path.as_str()),
+                        (one, "tide/cove")
+                    );
+                }
+            }
+        }
+    }
 }

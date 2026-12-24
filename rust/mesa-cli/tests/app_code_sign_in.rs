@@ -160,6 +160,29 @@ fn bitbucket_takes_a_login_and_a_token_that_is_tried_first() {
 }
 
 #[test]
+fn every_address_of_a_host_works_with_plain_git() {
+    let hosts = Hosts::new(
+        "git@ssh.bitbucket.org:tide/cove.git",
+        "ssh://git@altssh.bitbucket.org:443/tide/cove.git",
+    );
+    let signed = finished(start(&hosts, "bitbucket"), "g00d-secret");
+    assert_eq!(signed, end(true, Value::Null));
+    hosts.pushes("my-app");
+    for remote in [
+        "git@ssh.bitbucket.org:tide/cove.git",
+        "ssh://git@ssh.bitbucket.org/tide/cove.git",
+        "ssh://git@bitbucket.org:22/tide/cove.git",
+        "git@altssh.bitbucket.org:tide/cove.git",
+    ] {
+        let set = format!("git remote set-url origin {remote}");
+        assert!(hosts.shell("-c", "lantern-cove", &set).status.success());
+        hosts.pushes("lantern-cove");
+        let kept = hosts.shell("-c", "lantern-cove", "git config remote.origin.url");
+        assert_eq!(String::from_utf8_lossy(&kept.stdout).trim(), remote);
+    }
+}
+
+#[test]
 fn the_token_is_given_to_git_for_bitbucket_over_https_alone() {
     let hosts = Hosts::new(
         "https://bitbucket.org/tide/cove.git",

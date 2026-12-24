@@ -72,13 +72,20 @@ pub fn written(remote: &str) -> Option<Written> {
     })
 }
 
-/// The one name of the two forges whose ssh answers on another name too.
+/// The two forges, each by its one name, with every name its ssh answers on.
+pub const FORGES: [(&str, &[&str]); 2] = [
+    ("github.com", &["github.com", "ssh.github.com"]),
+    (
+        "bitbucket.org",
+        &["bitbucket.org", "ssh.bitbucket.org", "altssh.bitbucket.org"],
+    ),
+];
+
+/// The one name of a forge whose ssh answers on another name too.
 pub fn one_name(host: &str) -> &str {
-    match host {
-        "ssh.github.com" => "github.com",
-        "ssh.bitbucket.org" | "altssh.bitbucket.org" => "bitbucket.org",
-        host => host,
-    }
+    let mut all = FORGES.iter();
+    all.find(|(_, names)| names.contains(&host))
+        .map_or(host, |(one, _)| one)
 }
 
 /// `host/owner/name` of a git remote; none for a local path or anything that is not plainly one.
