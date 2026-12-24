@@ -433,7 +433,8 @@ fn command(call: &Call) -> Result<ExitCode, ExitCode> {
                 };
                 chosen.push(found.clone());
             }
-            ticket_views::set_fields(call, chosen).ok_or_else(|| unanswered(json))
+            crate::tickets::views::commands::set_fields(call, chosen)
+                .ok_or_else(|| unanswered(json))
         }
         "tickets preview" | "tickets views add" => {
             let (provider, mut query) = view_query(call)?;
@@ -448,7 +449,8 @@ fn command(call: &Call) -> Result<ExitCode, ExitCode> {
             }
             let view = got(json, provider_view(call, &src, provider, query, adding))??;
             if adding {
-                return ticket_views::add(call, &view).ok_or_else(|| unanswered(json));
+                return crate::tickets::views::commands::add(call, &view)
+                    .ok_or_else(|| unanswered(json));
             }
             let read = got(json, provider_read(&src, &view))?;
             let count = arr(&read["tickets"]).len();
@@ -607,7 +609,7 @@ fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
     let key = call.arg("project");
     crate::projects::registry::open_project(call, key)?;
     let file = coded(json, ticket_views::read(call))?;
-    // ticket_views::listed answered a project with no tracker or no view to read.
+    // crate::tickets::views::commands::listed answered a project with no tracker or no view to read.
     let (tracker, followed) = ticket_views::read_views(&file, key);
     let tracker = tracker.unwrap_or_default();
     let tracker = tracker.as_str();
