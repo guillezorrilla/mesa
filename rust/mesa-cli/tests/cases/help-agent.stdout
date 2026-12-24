@@ -30,7 +30,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - feedback
 - phone: beta, pair, push, push-test, serve, status, unpair
 - installs
-- files: copy, create, delete, editors, find, import, launch, link, list, open, preview, read, rename, reveal, search, show, tree, write
+- files: copy, create, delete, editors, find, import, launch, link, list, open, preview, read, rename, reveal, search, show, table, tree, write
 - fork
 - force-start
 - goal
@@ -62,7 +62,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - check
 - tasks: create, show, retry, cancel
 - gates: create, advise, resolve
-- prs: setup, show, diff, draft, drafts, discard, resolve, start, publish, merge, verdict, voice
+- prs: setup, show, diff, checks, log, send, create, draft, drafts, discard, resolve, start, publish, merge, verdict, voice
 - profile: list, create, rename, move, moves, moves finish, moves undo, remove, use, open
 - prompts: save, remove
 - queue: list, remove

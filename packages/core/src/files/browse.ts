@@ -31,14 +31,31 @@ export type FileMatches = {
   entries: FileEntry[];
   truncated: boolean;
 };
-/** What a file is; `bytes` (base64) come with an image that is not too large. */
+/** What a file is; `bytes` (base64) come with one that is drawn and not too large. */
 export type ShownFile = {
   checkout: Checkout;
   path: string;
-  kind: 'text' | 'image' | 'binary';
+  kind: 'text' | 'image' | 'pdf' | 'audio' | 'video' | 'binary';
   type: string;
   size: number;
   bytes?: string;
+};
+export type TableDelimiter = 'comma' | 'semicolon' | 'tab';
+/** A page of the rows of a CSV or TSV file (`files table`), in the order and under the filter asked. */
+export type FileTable = {
+  checkout: Checkout;
+  path: string;
+  /** The one asked for, else the one found. */
+  delimiter: TableDelimiter;
+  /** `width` is the characters of the longest cell; a `numeric` one holds nothing but numbers. */
+  columns: { name: string; width: number; numeric: boolean }[];
+  /** The rows in the file, and those the filter lets through. */
+  total: number;
+  matched: number;
+  /** Where in those the page starts, from 1. */
+  from: number;
+  /** `number` is the row's place in the file, from 1. */
+  rows: { number: number; cells: string[] }[];
 };
 /** A file `files find` found, with the letters of its path that matched. */
 export type FoundFile = { path: string; ranges: TextRange[]; status?: FileStatus };

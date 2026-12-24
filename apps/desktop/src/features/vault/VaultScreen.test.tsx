@@ -446,7 +446,7 @@ test('an image is drawn, in the reader and in a note that embeds it', async () =
   });
   const byTestId = await renderWithMesa(<VaultScreen />, bridge);
   await select(byTestId, 'raw/chart.png');
-  expect(reader(byTestId)?.querySelector('img')?.alt).toBe('raw/chart.png');
+  await vi.waitFor(() => expect(reader(byTestId)?.querySelector('img')?.alt).toBe('raw/chart.png'));
 
   const onSelect = vi.fn();
   const text = '![[chart.png]]';

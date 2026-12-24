@@ -86,6 +86,7 @@ pub const HOSTS: [Host; 2] = [
                 ("write:repository:bitbucket", "to push"),
                 ("read:pullrequest:bitbucket", "to read pull requests"),
                 ("write:pullrequest:bitbucket", "to open and review them"),
+                ("read:pipeline:bitbucket", "to read their checks' logs"),
             ],
         )),
         install: "curl -fsSL https://teamwork-graph.atlassian.com/cli/install | bash",

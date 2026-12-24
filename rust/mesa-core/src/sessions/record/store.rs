@@ -300,7 +300,13 @@ fn event(e: &Value) -> bool {
                 ("comment", text()),
                 (
                     "kind",
-                    opt(Enum(&["response", "change", "browser", "notes"])),
+                    opt(Enum(&[
+                        "response",
+                        "change",
+                        "browser",
+                        "notes",
+                        "pull-request",
+                    ])),
                 ),
                 ("notes", opt(list(text()))),
                 ("path", opt(text())),

@@ -220,16 +220,47 @@ test('the switch lists what the session can show, marks the open ones, and keeps
   await renderWithMesa(<Screen />, bridge().bridge);
   await show('diff');
   // No worker and no Logs stream here, so neither is listed.
-  expect(switched()).toEqual(['Files', 'Search', 'Diff*', 'Browser']);
+  expect(switched()).toEqual(['Files', 'Search', 'Git', 'Diff*', 'Browser']);
   await press(changes(), 'j');
   const opened = document.querySelector('section[aria-label="notes.txt"]');
   await click(labelled('Browser'));
-  expect(switched()).toEqual(['Files', 'Search', 'Diff', 'Browser*']);
+  expect(switched()).toEqual(['Files', 'Search', 'Git', 'Diff', 'Browser*']);
   await fill(labelled('Browser address') as HTMLInputElement, 'https://reef.test');
   await click(labelled('Diff'));
   expect(document.querySelector('section[aria-label="notes.txt"]')).toBe(opened);
   await click(labelled('Browser'));
   expect((labelled('Browser address') as HTMLInputElement).value).toBe('https://reef.test');
+});
+
+test('a session on a branch has Checks, marked while one fails, and its pull request in Git', async () => {
+  const { bridge: mesa } = fakeBridge({
+    'prs checks': () =>
+      envelope({ pr: { number: 47, state: 'open' }, state: 'failing', checks: [], comments: [] }),
+    'git status': () => envelope({ branch: 'feat/reef', changes: [], operation: null }),
+    'git branches': () => envelope({ branches: [], remotes: [], default: 'origin/main' }),
+  });
+  await renderWithMesa(
+    <Screen row={{ cwd: '/tmp/reef', gitBranch: 'feat/reef' } as never} />,
+    mesa,
+  );
+  await show('files');
+  expect(switched()).toContain('Checks, a check fails');
+  // Git has its number, not another Create PR.
+  await click(labelled('Git'));
+  expect(document.querySelector('[aria-label="Session Git"]')?.textContent).toContain('#47');
+});
+
+test('Checks follows the branch the checkout is on now, in the project folder too', async () => {
+  const { bridge: mesa, calls } = fakeBridge({
+    'git status': () => envelope({ branch: 'feat/kelp', changes: [], operation: null }),
+    'prs checks': () => envelope({ pr: null, state: null, checks: [], comments: [] }),
+  });
+  await renderWithMesa(<Screen />, mesa);
+  await show('files');
+  expect(switched()).toContain('Checks');
+  const asked = calls.filter((args) => args[1] === 'prs' && args[2] === 'checks');
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.every((args) => args.includes('--branch=feat/kelp'))).toBe(true);
 });
 
 test('a session with a worker, or with tasks of its own, has a Crew', async () => {
@@ -342,6 +373,7 @@ test('the menu lists the panels with their keys and moves the pane to the other 
   expect(items().map((item) => item.textContent?.replace(/[^ -~]/g, ''))).toEqual([
     'FilesE',
     'SearchF',
+    'GitG',
     'DiffD',
     'BrowserB',
     'Back to the sessionJ',

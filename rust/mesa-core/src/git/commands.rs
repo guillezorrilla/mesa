@@ -130,6 +130,7 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
         // What a branch's changes are compared with, unless another is picked.
         listed["default"] =
             json!(crate::worktrees::list::default_branch(call, project, &root).flatten());
+        listed["ahead"] = json!(crate::git::command::ahead_of(&listed));
         let rows: Vec<Vec<String>> = list(&listed["branches"])
             .iter()
             .map(|b| {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import {
   button,
   click,
@@ -402,34 +402,36 @@ test('text typed while the tree renames the open file stays, under the new name'
 });
 
 test('an SVG opens as an image, and switches to its source and back', async () => {
+  const hostile =
+    '<svg xmlns="http://www.w3.org/2000/svg"><script>window.ran = 1</script><image href="https://example.com/seen.png"/></svg>';
   const { bridge } = fakeBridge({
     'files list': files('chart.svg'),
     'files open': inMesa,
-    'files show': () =>
-      envelope({
-        checkout,
-        path: 'chart.svg',
-        kind: 'image',
-        type: 'image/svg+xml',
-        size: 6,
-        bytes: btoa('<svg/>'),
-      }),
-    'files read': holding('<svg/>'),
+    'files read': holding(hostile),
   });
   await renderWithMesa(<Files />, bridge);
-  const labelled = (label: string) =>
-    document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
+  const pick = (name: string) =>
+    click(
+      [...document.querySelectorAll<HTMLElement>('[role=radio]')].find(
+        (each) => each.textContent === name,
+      ),
+    );
   await click(row('chart.svg'));
-  expect(document.querySelector('img[alt="chart.svg"]')).not.toBeNull();
-  await click(labelled('Show the source'));
-  expect((await shownEditor()).text()).toBe('<svg/>');
-  await click(labelled('Show the image'));
+  // Drawn by an img, never put in the page.
+  await vi.waitFor(() =>
+    expect(document.querySelector<HTMLImageElement>('img[alt="chart.svg"]')?.src).toMatch(/^blob:/),
+  );
+  expect(document.querySelector('svg script, svg image')).toBeNull();
+  expect('ran' in window).toBe(false);
+  await pick('Source');
+  expect((await shownEditor()).text()).toBe(hostile);
+  await pick('Image');
   expect(document.querySelector('img[alt="chart.svg"]')).not.toBeNull();
   // A line of it is a line of its text.
   await fill(document.querySelector<HTMLInputElement>('[type=search]'), 'chart.svg:1');
   await act(async () =>
     document.querySelector<HTMLInputElement>('[type=search]')?.form?.requestSubmit(),
   );
-  expect((await shownEditor()).text()).toBe('<svg/>');
+  expect((await shownEditor()).text()).toBe(hostile);
   expect(tabs()).toEqual(['chart.svg']);
 });

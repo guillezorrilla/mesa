@@ -20,6 +20,11 @@ fn required<'a>(call: &'a Call, name: &str) -> &'a str {
     call.values.value(name).unwrap_or_default()
 }
 
+/// Whether a flag is given with a value that says something.
+fn truthy_flag(call: &Call, name: &str) -> bool {
+    !required(call, name).is_empty()
+}
+
 /// `refuse`'s message, none when the checks pass, or another answer first (the config's error).
 fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
     let given = |flag: &str| call.values.given(flag);
@@ -205,6 +210,23 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
                 None => return Ok(None),
             }
         }
+        "prs checks" => match call.one("number") {
+            None if !truthy_flag(call, "branch") => {
+                "pass the pull request's number or --branch <branch>".into()
+            }
+            Some(_) if given("branch") => "pass a number or --branch, not both".into(),
+            Some(number) if !whole_number(number) => {
+                format!("number must be a whole number, not {number}")
+            }
+            _ => return Ok(None),
+        },
+        "prs send" if truthy_flag(call, "comment") == truthy_flag(call, "log") => {
+            "pass one of --comment and --log".into()
+        }
+        "prs send" => match not_whole(call.arg("number")) {
+            Some(message) => message,
+            None => return Ok(None),
+        },
         "prs draft" | "prs publish" | "prs verdict" => match pr_target(call.one("number")) {
             Some(message) => message,
             None => return Ok(None),

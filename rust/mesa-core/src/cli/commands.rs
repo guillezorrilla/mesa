@@ -501,7 +501,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "files read" | "files tree" | "files write" | "files create" | "files rename"
         | "files delete" => crate::projects::files::answer(call),
         "files list" | "files find" | "files search" | "files show" | "files preview"
-        | "files import" | "files reveal" | "files launch" | "files copy" => {
+        | "files table" | "files import" | "files reveal" | "files launch" | "files copy" => {
             Some(crate::files::answer(call))
         }
         "init" => crate::profile::init::init(call),
@@ -708,6 +708,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "prs merge" => crate::prs::merge::answer(call),
         "prs show" | "prs drafts" => crate::prs::show::answer(call),
         "prs diff" => crate::prs::diff::answer(call),
+        "prs checks" => crate::prs::checks::answer(call),
+        "prs log" => crate::prs::checks::log::answer(call),
+        "prs send" => crate::prs::checks::send::answer(call),
+        "prs create" => crate::prs::create::answer(call),
         "prs draft" => crate::prs::drafts::draft(call),
         "prs discard" => crate::prs::drafts::discard(call),
         "prs resolve" => crate::prs::resolve::answer(call),

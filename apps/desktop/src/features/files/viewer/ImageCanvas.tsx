@@ -1,78 +1,65 @@
 import { formatBytes } from '@mesa/core/browser';
-import { Maximize, Scan, ZoomIn, ZoomOut } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
-import { IconButton } from '@/components/controls/IconButton';
+import { type ReactNode, type RefObject, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import type { Place } from '../tabs/places';
 import { BytesImage } from './BytesImage';
 import { CHECKER } from './checker';
+import { HeaderControls } from './HeaderControls';
+import type { Content } from './useObjectUrl';
+import { fitWhole, type Size, useZoom } from './zoom/useZoom';
+import { ZoomControls } from './zoom/ZoomControls';
+import { ZoomPane } from './zoom/ZoomPane';
 
-const STEP = 1.25;
-const MIN = 0.05;
-const MAX = 16;
-/** An image fitted to the space, or at a zoom, over a checker. */
+/** An image fitted to the space, or at a zoom, over a checker where it is see-through. */
 export function ImageCanvas(props: {
   name: string;
-  type: string;
-  size: number;
-  /** In base64. */
-  bytes: string;
-  /** The buttons at the end of its bar. */
-  children: ReactNode;
+  image: Content;
+  /** In bytes; none for one Mesa drew itself, which has no checker either. */
+  size?: number;
+  /** What its zoom is kept for. */
+  file?: string;
+  place?: RefObject<Place | null>;
+  /** Its other controls, after the zoom. */
+  children?: ReactNode;
 }) {
-  const [pixels, setPixels] = useState<{ width: number; height: number }>();
-  const [failed, setFailed] = useState(false);
-  // None is fitted.
-  const [zoom, setZoom] = useState<number>();
-  const [fitted, setFitted] = useState(1);
-  const scale = zoom ?? fitted;
-  const zoomBy = (by: number) => setZoom(Math.min(MAX, Math.max(MIN, scale * by)));
+  const { name, image, size } = props;
+  const [pixels, setPixels] = useState<Size>();
+  const drawn = image.text ?? image.bytes;
+  const [failed, setFailed] = useState<string>();
+  const zoom = useZoom({ file: props.file, size: pixels, fit: fitWhole, place: props.place });
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-0.5 border-b px-3 py-1">
-        <p className="mr-auto truncate text-xs text-muted-foreground tabular-nums">
-          {pixels && `${pixels.width} x ${pixels.height} px, `}
-          {formatBytes(props.size)}
-        </p>
-        <IconButton label="Zoom out" icon={ZoomOut} onClick={() => zoomBy(1 / STEP)} />
-        <span className="w-12 text-center text-xs text-muted-foreground tabular-nums">
-          {Math.round(scale * 100)}%
-        </span>
-        <IconButton label="Zoom in" icon={ZoomIn} onClick={() => zoomBy(STEP)} />
-        <IconButton
-          label="Fit"
-          icon={Maximize}
-          active={zoom === undefined}
-          onClick={() => setZoom(undefined)}
-        />
-        <IconButton
-          label="Actual size"
-          icon={Scan}
-          active={zoom === 1}
-          onClick={() => setZoom(1)}
-        />
+    <>
+      <HeaderControls>
+        {size !== undefined && (
+          <span className="mr-2 hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums @3xl:inline">
+            {pixels && `${pixels.width} x ${pixels.height} px, `}
+            {formatBytes(size)}
+          </span>
+        )}
+        <ZoomControls zoom={zoom} />
         {props.children}
-      </div>
-      {failed ? (
-        <ErrorLine className="p-4">{props.name} could not be drawn as an image.</ErrorLine>
-      ) : (
-        <div
-          className={`grid min-h-0 flex-1 overflow-auto p-4 ${zoom === undefined ? 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]' : ''}`}
-        >
-          <BytesImage
-            bytes={props.bytes}
-            type={props.type}
-            alt={props.name}
-            className={`m-auto ${CHECKER} ${zoom === undefined ? 'max-h-full max-w-full object-contain' : 'max-w-none'}`}
-            style={zoom === undefined || !pixels ? undefined : { width: pixels.width * zoom }}
-            onLoad={({ currentTarget: image }) => {
-              const { naturalWidth: width, naturalHeight: height } = image;
-              setPixels({ width, height });
-              if (zoom === undefined && width) setFitted(image.clientWidth / width);
-            }}
-            onError={() => setFailed(true)}
-          />
-        </div>
-      )}
-    </div>
+      </HeaderControls>
+      <ZoomPane zoom={zoom} label={name} drags className="p-4">
+        {failed === drawn ? (
+          <ErrorLine>{name} could not be drawn as an image.</ErrorLine>
+        ) : (
+          <div ref={zoom.sheet} className="m-auto">
+            <BytesImage
+              {...image}
+              alt={name}
+              draggable={false}
+              className={size === undefined ? 'max-w-none' : `max-w-none ${CHECKER}`}
+              style={
+                pixels && { width: pixels.width * zoom.scale, height: pixels.height * zoom.scale }
+              }
+              onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
+                width && setPixels({ width, height })
+              }
+              onError={() => setFailed(drawn)}
+            />
+          </div>
+        )}
+      </ZoomPane>
+    </>
   );
 }

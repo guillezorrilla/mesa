@@ -18,7 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { ListedPanel, SidePanelId } from './sidePanels';
+import type { ListedPanel, SidePanelId } from './panelTypes';
 import type { PaneLayout } from './usePaneLayout';
 
 /**

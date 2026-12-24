@@ -277,16 +277,16 @@ fn draft_lines(drafts: &Value) -> Vec<String> {
     crate::cli::columns::columns(&cells)
 }
 
-fn nodes(v: &Value) -> Option<&Vec<Value>> {
+pub(super) fn nodes(v: &Value) -> Option<&Vec<Value>> {
     v.as_object()?.get("nodes")?.as_array()
 }
 
-fn text_of(v: &Value, k: &str) -> Option<String> {
+pub(super) fn text_of(v: &Value, k: &str) -> Option<String> {
     Some(v.as_object()?.get(k)?.as_str()?.to_owned())
 }
 
 /// A nullable integer.
-fn line_of(v: &Value) -> Option<Value> {
+pub(super) fn line_of(v: &Value) -> Option<Value> {
     match v {
         Value::Null => Some(Value::Null),
         Value::Number(n) if n.as_f64()?.fract() == 0.0 => Some(v.clone()),
@@ -295,7 +295,7 @@ fn line_of(v: &Value) -> Option<Value> {
 }
 
 /// `Login`: a deleted account is `ghost`.
-fn login(v: &Value) -> Option<String> {
+pub(super) fn login(v: &Value) -> Option<String> {
     match v.get("author")? {
         Value::Null => Some("ghost".into()),
         a => text_of(a, "login"),
@@ -303,7 +303,7 @@ fn login(v: &Value) -> Option<String> {
 }
 
 /// `orderChecks`: failing, pending, passing, skipped; by name within.
-fn order_checks(mut checks: Vec<Value>) -> Vec<Value> {
+pub(super) fn order_checks(mut checks: Vec<Value>) -> Vec<Value> {
     let rank = |c: &Value| {
         ["failing", "pending", "passing", "skipped"]
             .iter()
@@ -321,12 +321,78 @@ fn order_checks(mut checks: Vec<Value>) -> Vec<Value> {
 }
 
 /// A check with its link when it is one plain HTTPS link (`checkLink`).
-fn check(name: &str, state: &str, url: Option<&str>) -> Value {
+pub(super) fn check(name: &str, state: &str, url: Option<&str>) -> Value {
     let mut c = json!({"name": name, "state": state});
     if let Some(url) = url.filter(|u| !u.is_empty() && crate::prs::list::https_url(u)) {
         c["url"] = json!(url);
     }
     c
+}
+
+/// One context of a GitHub commit's rollup (a check run or a commit status) as a check.
+pub(super) fn github_check(c: &Value) -> Option<Value> {
+    let (name, word, url) = if c["__typename"] == "CheckRun" {
+        let done = c["status"] == "COMPLETED";
+        let word = if done { c["conclusion"].as_str() } else { None };
+        (text_of(c, "name")?, word, c["detailsUrl"].as_str())
+    } else {
+        (
+            text_of(c, "context")?,
+            c["state"].as_str(),
+            c["targetUrl"].as_str(),
+        )
+    };
+    let state = match word.unwrap_or_default() {
+        "SUCCESS" | "NEUTRAL" => "passing",
+        "FAILURE" | "ERROR" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE" => "failing",
+        "CANCELLED" | "SKIPPED" | "STALE" => "skipped",
+        _ => "pending",
+    };
+    Some(check(&name, state, url))
+}
+
+/// One of a Bitbucket commit's build statuses as a check.
+pub(super) fn bitbucket_check(s: &Value) -> Value {
+    let name = s["name"].as_str().or(s["key"].as_str()).unwrap_or("status");
+    let state = match s["state"].as_str() {
+        Some("SUCCESSFUL") => "passing",
+        Some("FAILED" | "STOPPED") => "failing",
+        _ => "pending",
+    };
+    check(name, state, s["url"].as_str())
+}
+
+/// `rollUp`: one failing fails them, one running keeps them pending; null with none.
+pub(super) fn rolled_up(checks: &[Value]) -> Value {
+    let has = |state: &str| checks.iter().any(|c| c["state"] == state);
+    if checks.is_empty() {
+        Value::Null
+    } else if has("failing") {
+        json!("failing")
+    } else if has("pending") {
+        json!("pending")
+    } else {
+        json!("passing")
+    }
+}
+
+/// The comment at the top of the Bitbucket thread that holds comment `id` of `all`.
+pub(super) fn root_of(all: &[Value], id: &Value) -> Value {
+    let parent_of = |id: &Value| {
+        all.iter()
+            .find(|c| c["id"] == *id)
+            .map(|c| c["parent"]["id"].clone())
+    };
+    let mut at = id.clone();
+    let mut hops = 0;
+    while let Some(up) = parent_of(&at).filter(|u| !u.is_null()) {
+        if hops >= 100 {
+            break;
+        }
+        at = up;
+        hops += 1;
+    }
+    at
 }
 
 /// `showGithub`: one GitHub PR in full through one `gh api graphql` call.
@@ -385,30 +451,7 @@ fn github_read(raw: &Value) -> Option<PrRead> {
     let mut check_list = Vec::new();
     if let Some(r) = rollup {
         for c in nodes(r.get("contexts")?)? {
-            let run = c["__typename"] == "CheckRun";
-            let (name, word, url) = if run {
-                let done = c["status"] == "COMPLETED";
-                (
-                    text_of(c, "name")?,
-                    if done { c["conclusion"].as_str() } else { None },
-                    c["detailsUrl"].as_str(),
-                )
-            } else {
-                (
-                    text_of(c, "context")?,
-                    c["state"].as_str(),
-                    c["targetUrl"].as_str(),
-                )
-            };
-            let state = match word.unwrap_or_default() {
-                "SUCCESS" | "NEUTRAL" => "passing",
-                "FAILURE" | "ERROR" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE" => {
-                    "failing"
-                }
-                "CANCELLED" | "SKIPPED" | "STALE" => "skipped",
-                _ => "pending",
-            };
-            check_list.push(check(&name, state, url));
+            check_list.push(github_check(c)?);
         }
     }
     // A reply names the comment it answers; the detail names threads.
@@ -533,23 +576,6 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
         .iter()
         .filter(|c| c["deleted"] != true && c["pending"] != true)
         .collect();
-    let parent_of = |id: &Value| {
-        all.iter()
-            .find(|c| c["id"] == *id)
-            .map(|c| c["parent"]["id"].clone())
-    };
-    let root_of = |id: &Value| {
-        let mut at = id.clone();
-        let mut hops = 0;
-        while let Some(up) = parent_of(&at).filter(|u| !u.is_null()) {
-            if hops >= 100 {
-                break;
-            }
-            at = up;
-            hops += 1;
-        }
-        at
-    };
     let ms = |c: &Value| {
         c["created_on"]
             .as_str()
@@ -560,7 +586,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
         if c["parent"].is_null() || user(c)? != author_id {
             continue;
         }
-        let root = root_of(&c["id"]);
+        let root = root_of(all, &c["id"]);
         match last.iter_mut().find(|(r, _)| *r == root) {
             Some(seen) => {
                 if ms(c).zip(ms(seen.1)).is_some_and(|(a, b)| a > b) {
@@ -589,32 +615,14 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
         .filter(|c| c["pending"] == true && c["deleted"] != true && user(c).as_deref() == Some(me))
         .map(draft_of)
         .collect::<Option<_>>()?;
-    let status = |s: &Value| match s["state"].as_str() {
-        Some("SUCCESSFUL") => "passing",
-        Some("FAILED" | "STOPPED") => "failing",
-        _ => "pending",
-    };
     let check_list: Vec<Value> = raw["_statuses"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|s| {
-            let name = s["name"].as_str().or(s["key"].as_str()).unwrap_or("status");
-            check(name, status(s), s["url"].as_str())
-        })
+        .map(bitbucket_check)
         .collect();
     let check_list = order_checks(check_list);
-    // `rollUp`: one failing fails them, one running keeps them pending; null with none.
-    let has = |state: &str| check_list.iter().any(|c| c["state"] == state);
-    let checks = if check_list.is_empty() {
-        Value::Null
-    } else if has("failing") {
-        json!("failing")
-    } else if has("pending") {
-        json!("pending")
-    } else {
-        json!("passing")
-    };
+    let checks = rolled_up(&check_list);
     let sum = |k: &str| files.iter().filter_map(|f| f[k].as_i64()).sum::<i64>();
     let mut detail = Map::new();
     detail.insert(

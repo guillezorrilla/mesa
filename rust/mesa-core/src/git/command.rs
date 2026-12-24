@@ -277,6 +277,14 @@ pub fn branches(checkout: Value, root: &str) -> Option<Value> {
     Some(json!({"checkout": checkout, "branches": branches, "remotes": remotes}))
 }
 
+/// How many commits the checkout `listed` has that its default branch lacks; none without one.
+pub fn ahead_of(listed: &Value) -> Option<u64> {
+    let range = format!("{}..HEAD", listed["default"].as_str()?);
+    let path = listed["checkout"]["path"].as_str()?;
+    let count = git(path, &["rev-list", "--count", "--end-of-options", &range])?.ok()?;
+    crate::shared::formats::schema::js_trim(&count).parse().ok()
+}
+
 /// `listGitStashes`.
 pub fn stashes(checkout: Value) -> Option<Value> {
     let listed = git(
