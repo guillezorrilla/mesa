@@ -2763,6 +2763,7 @@ test('a sidebar project right-click offers the project actions, and unregisterin
   await rightClick(1);
   const items = menuItems();
   expect(items.map((item) => item.textContent)).toEqual([
+    'New terminal session',
     'Add context',
     'Reviews',
     'Vault',
