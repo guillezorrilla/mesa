@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::cli::output::Failure;
 use crate::shared::net::http::{Response, encode_uri_component as enc};
 use crate::sources::fetch::{Got, Sources, not_connected};
-use crate::tickets::scope_id::ScopeId;
+use crate::tickets::scope_id::{self, ScopeId};
 
 pub const API: &str = "https://api.atlassian.com";
 const PAGE: usize = 50;
@@ -251,7 +251,7 @@ pub(super) fn scopes_in(
     search: &str,
 ) -> Got<(Vec<Value>, bool)> {
     let part = |kind: &str, x: &Value| {
-        let id = format!("jira:{}/{kind}/{}", scope.place, x["id"]);
+        let id = scope_id::id_of("jira", &scope.place, kind, &x["id"].to_string());
         json!({"id": id, "name": x["name"], "kind": kind, "site": site["name"]})
     };
     match scope.kind.as_str() {
@@ -262,10 +262,10 @@ pub(super) fn scopes_in(
         }
         "board" => {
             let id = scope.id.parse().ok()?;
-            let sprints = got!(sprints(s, site, id, "active,future"));
+            let (sprints, more) = got!(sprints_of(s, site, id, "active,future"));
             Some(Ok((
                 sprints.iter().map(|x| part("sprint", x)).collect(),
-                sprints.len() >= PAGE,
+                more,
             )))
         }
         _ => Some(Ok((Vec::new(), false))),
@@ -297,6 +297,12 @@ pub fn find_board(s: &Sources, site: &Value, id: f64) -> Got<Option<Value>> {
 
 /// `sprints`: board `id`'s own sprints in `state`.
 pub fn sprints(s: &Sources, site: &Value, id: f64, state: &str) -> Got<Vec<Value>> {
+    let (sprints, _) = got!(sprints_of(s, site, id, state));
+    Some(Ok(sprints))
+}
+
+/// `sprints`, and whether there are more.
+fn sprints_of(s: &Sources, site: &Value, id: f64, state: &str) -> Got<(Vec<Value>, bool)> {
     let shown = crate::shared::formats::js_json::number(id);
     let url = format!(
         "{}/board/{shown}/sprint?state={state}&maxResults={PAGE}",
@@ -327,7 +333,7 @@ pub fn sprints(s: &Sources, site: &Value, id: f64, state: &str) -> Got<Vec<Value
     };
     let values = body["values"].as_array()?;
     let named = values.iter().any(|x| x.get("originBoardId").is_some());
-    Some(Ok(values
+    let own = values
         .iter()
         .filter(|x| !named || x["originBoardId"].as_f64() == Some(id))
         .map(|x| {
@@ -337,7 +343,8 @@ pub fn sprints(s: &Sources, site: &Value, id: f64, state: &str) -> Got<Vec<Value
             }
             out
         })
-        .collect()))
+        .collect();
+    Some(Ok((own, body["isLast"] == false)))
 }
 
 fn filter_shape(f: &Value) -> bool {
@@ -430,11 +437,8 @@ pub(super) fn sprint_field(s: &Sources, site: &Value) -> Got<Option<String>> {
 
 /// A project of `site` as a Tracker scope: its id, which a rename of its key leaves alone.
 fn scope(site: &Value, project: &Value) -> Value {
-    let id = format!(
-        "jira:{}/{}",
-        site["id"].as_str().unwrap_or_default(),
-        project["id"].as_str().unwrap_or_default()
-    );
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let id = scope_id::id_of("jira", &text(&site["id"]), "project", &text(&project["id"]));
     json!({"id": id, "key": project["key"], "name": project["name"], "site": site["name"]})
 }
 

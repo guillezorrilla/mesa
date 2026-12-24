@@ -87,6 +87,7 @@ fn read(src: &Sources, ask: &Ask) -> Page {
         .as_ref()
         .map(|only| only.iter().map(|(item, _)| item.as_str()).collect());
     let mut next = Cursors::new();
+    let mut more = false;
     // shortcut: one site after another within the tracker's time, all lost when one hangs; read
     // them at the same time if people connect several.
     for place in &places {
@@ -96,6 +97,8 @@ fn read(src: &Sources, ask: &Ask) -> Page {
             None => Some(String::new()),
         };
         let view = view_at(ask, place);
+        // Whether the cursor is of a page a read just now said there is.
+        let mut follows = false;
         let pages = if left.is_some() { SESSION_PAGES } else { 1 };
         for _ in 0..pages {
             if left.as_ref().is_some_and(Vec::is_empty) {
@@ -107,7 +110,7 @@ fn read(src: &Sources, ask: &Ask) -> Page {
             let page = match page {
                 Ok(page) => page,
                 Err(failure) => {
-                    // Its cursor stays, so the page after asks for this one again.
+                    // Its cursor stays, so `next` asks for this one again.
                     let site = sites.iter().find(|site| site["id"] == place.as_str());
                     let site = site.filter(|_| places.len() > 1);
                     failed(&mut entry, &failure, site);
@@ -131,16 +134,18 @@ fn read(src: &Sources, ask: &Ask) -> Page {
                 tickets.push(ticket.clone());
             }
             cursor = page["next"].as_str().map(str::to_owned);
+            follows = cursor.is_some();
         }
         if left.as_ref().is_some_and(Vec::is_empty) {
             cursor = None;
         }
         if let Some(cursor) = cursor {
+            more |= follows;
             next.insert(place.clone(), cursor);
         }
     }
     if !next.is_empty() {
-        entry["more"] = json!(true);
+        entry["more"] = json!(more);
         entry["next"] = json!(json!(next).to_string());
     }
     // Without the account no ticket reads as the person's; the list still shows.

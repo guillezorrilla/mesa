@@ -52,7 +52,7 @@ type TrackerProblem = {
 /** One tracker's part of the list. */
 export type TrackerTickets = TrackerProblem & {
   tracker: ProviderId;
-  /** It has more tickets than these; `next` reads them, and asks again for a site that failed. */
+  /** It has more tickets than these. `next` reads them, and asks again for what failed. */
   more: boolean;
   next: string | null;
   /** A saved board view's sprints this read, or why it lists nothing that is not an error. */

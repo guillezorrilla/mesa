@@ -11,7 +11,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{linear, nullish, text_of};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
-use crate::tickets::scope_id::ScopeId;
+use crate::tickets::scope_id::{self, ScopeId};
 
 /// How many teams, projects or custom views one read lists.
 const LIST: usize = 100;
@@ -470,7 +470,7 @@ fn category(state_type: &str) -> &'static str {
 
 /// A team as a Tracker scope.
 pub(super) fn scope(team: &Value) -> Value {
-    json!({"id": format!("linear:{}", s_of(&team["id"])), "key": team["key"], "name": team["name"]})
+    json!({"id": scope_id::id_of("linear", "", "team", s_of(&team["id"])), "key": team["key"], "name": team["name"]})
 }
 
 /// The scopes in team `scope`, and whether there are more: its current and next cycles, and its
@@ -481,7 +481,7 @@ pub(super) fn scopes_in(s: &Sources, scope: &ScopeId) -> Got<(Vec<Value>, bool)>
     }
     let team = &scope.id;
     let work = got!(team_work(s, team));
-    let part = |kind: &str, id: &str, x: &Value| json!({"id": format!("linear:{team}/{kind}/{id}"), "name": x["name"], "kind": kind});
+    let part = |kind: &str, id: &str, x: &Value| json!({"id": scope_id::id_of("linear", team, kind, id), "name": x["name"], "kind": kind});
     let cycles = ["current", "next"].into_iter().filter_map(|which| {
         let cycle = work["cycles"].get(which)?;
         Some(part("cycle", which, cycle))

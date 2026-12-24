@@ -14,7 +14,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{clickup, nullish, text_of};
 use crate::sources::fetch::{Got, Sources, not_connected};
 use crate::tickets::jira::got;
-use crate::tickets::scope_id::ScopeId;
+use crate::tickets::scope_id::{self, ScopeId};
 
 const KINDS: [&str; 4] = ["list", "folder", "space", "view"];
 /// How many pages of 100 tasks one read takes at most.
@@ -341,12 +341,8 @@ fn request(view: &Value, me: Option<&str>) -> String {
 /// Workspace `site`'s Spaces as Tracker scopes.
 pub(super) fn scopes(src: &Sources, site: &Value) -> Got<Vec<Value>> {
     let spaces = got!(spaces_of(src, site));
-    let scope = |x: &Value| json!({"id": scope_id(s(&site["id"]), s(&x["id"])), "name": x["name"], "site": site["name"]});
+    let scope = |x: &Value| json!({"id": scope_id::id_of("clickup", s(&site["id"]), "space", s(&x["id"])), "name": x["name"], "site": site["name"]});
     Some(Ok(spaces.iter().map(scope).collect()))
-}
-
-fn scope_id(workspace: &str, space: &str) -> String {
-    format!("clickup:{workspace}/{space}")
 }
 
 /// The row's `read`: the tasks `view` lists now, the request it sent, and whether there are
@@ -444,7 +440,7 @@ pub fn read(src: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
             let tags = t["tags"].as_array().into_iter().flatten();
             let tags: Vec<&Value> = tags.map(|g| &g["name"]).collect();
             out["activity"] = json!({"updated": t["date_updated"], "labels": tags});
-            let id = scope_id(workspace, s(&t["space"]["id"]));
+            let id = scope_id::id_of("clickup", workspace, "space", s(&t["space"]["id"]));
             let space = spaces.iter().find(|x| x["id"] == id.as_str()).cloned();
             // A Space shared with the person in part is in no list of Spaces: its id stands in.
             let space = space.unwrap_or_else(|| json!({"id": id, "name": t["space"]["id"]}));
@@ -532,7 +528,7 @@ pub(super) fn scopes_in(src: &Sources, site: &Value, scope: &ScopeId) -> Got<Vec
         return Some(Ok(Vec::new()));
     }
     let (folders, lists) = got!(lists_in(src, &scope.id, "ClickUp space"));
-    let id_of = |kind: &str, x: &Value| format!("clickup:{}/{kind}/{}", scope.place, s(&x["id"]));
+    let id_of = |kind: &str, x: &Value| scope_id::id_of("clickup", &scope.place, kind, s(&x["id"]));
     let part = |kind: &str, x: &Value| json!({"id": id_of(kind, x), "name": x["name"], "kind": kind, "site": site["name"]});
     let mut out = Vec::new();
     for folder in &folders {

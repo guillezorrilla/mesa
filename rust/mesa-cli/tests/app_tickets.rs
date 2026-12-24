@@ -176,6 +176,9 @@ fn tickets_of_a_failing_and_a_missing_tracker_leave_the_others() {
         "{clickup}"
     );
     assert!(clickup.get("connect").is_none());
+    // Nothing says it has more; its next asks again.
+    assert_eq!(clickup["more"], false);
+    assert_eq!(clickup["next"], r#"{"9":""}"#);
     assert_eq!(entry(&listed, "linear")["connect"], "linear");
     assert!(entry(&listed, "jira").get("error").is_none());
     let scopes = trackers.json(&live, &["tickets", "scopes"]);

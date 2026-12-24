@@ -16,6 +16,15 @@ pub(super) struct ScopeId {
     pub id: String,
 }
 
+/// The id of scope `id`, a `kind` in `place`, as `ScopeId::parse` reads it.
+pub(super) fn id_of(tracker: &str, place: &str, kind: &str, id: &str) -> String {
+    match (tracker, kind) {
+        ("github", _) | ("linear", "team") => format!("{tracker}:{id}"),
+        ("jira", "project") | ("clickup", "space") => format!("{tracker}:{place}/{id}"),
+        _ => format!("{tracker}:{place}/{kind}/{id}"),
+    }
+}
+
 impl ScopeId {
     /// `given` as a scope's id, each part safe in a query; none when it is not one.
     pub(super) fn parse(given: &str) -> Option<ScopeId> {
@@ -26,7 +35,7 @@ impl ScopeId {
             let safe = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
             !text.is_empty() && text.bytes().all(safe)
         };
-        let number = |text: &str| text.bytes().all(|b| b.is_ascii_digit());
+        let number = |text: &str| text.parse::<u64>().is_ok();
         let (place, kind, id) = match (*tracker, parts.as_slice()) {
             ("github", _) if views::is_repo_name(own) => ("", "repo", own),
             ("github", _) => return None,
@@ -88,10 +97,13 @@ mod tests {
             ("linear:team-1/project/p1", "linear team-1 project p1"),
         ] {
             assert_eq!(of(given).as_deref(), Some(read));
+            let s = ScopeId::parse(given).unwrap();
+            assert_eq!(id_of(s.tracker, &s.place, &s.kind, &s.id), given);
         }
         for bad in [
             "jira:site-1/1 OR 1=1",
             "jira:site-1/board/x",
+            "jira:site-1/board/99999999999999999999",
             "jira:10001",
             "github:quay",
             "clickup:9/s?x",

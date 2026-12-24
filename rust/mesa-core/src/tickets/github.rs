@@ -316,7 +316,7 @@ fn form(text: &str) -> String {
 
 /// A repo as a Tracker scope.
 pub(super) fn scope(repo: &Value) -> Value {
-    json!({"id": format!("github:{}", repo.as_str().unwrap_or_default()), "name": repo})
+    json!({"id": crate::tickets::scope_id::id_of("github", "", "repo", repo.as_str().unwrap_or_default()), "name": repo})
 }
 
 /// The row's `read`: the issues the view lists now, of its repo, or of every repo Mesa's app
