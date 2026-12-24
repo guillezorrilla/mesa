@@ -1,7 +1,7 @@
 import type { ClickupList, ClickupWorkspace } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { ChevronRight, Folder, List } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { useToggleSet } from '@/lib/useToggleSet';
 import { cn } from '@/lib/utils';
@@ -87,9 +87,20 @@ function firstList(nodes: Node[], above: Node[] = []): Node[] | undefined {
   return undefined;
 }
 
+const firstPath = (trees: ReturnType<typeof nodesOf>) =>
+  firstList(trees.flatMap((t) => t.nodes)) ?? [];
+
+/** The List the Follow dialog starts on: the first one of the workspaces. */
+export function firstLocation(
+  workspaces: readonly ClickupWorkspace[],
+): ClickupLocation | undefined {
+  const first = firstPath(nodesOf(workspaces)).at(-1);
+  return first && locationOf(first);
+}
+
 /**
  * ClickUp's Follow dialog Location step: each Workspace's Spaces, Folders and Lists as a tree
- * with a search, the first List picked at first; a Space or Folder follows every List inside it.
+ * with a search, open on the first List; a Space or Folder follows every List inside it.
  */
 export function ClickupLocationTree(props: {
   workspaces: readonly ClickupWorkspace[];
@@ -98,12 +109,7 @@ export function ClickupLocationTree(props: {
 }) {
   const { picked, onPick } = props;
   const trees = nodesOf(props.workspaces);
-  const path = firstList(trees.flatMap((t) => t.nodes)) ?? [];
-  const first = path.at(-1);
-  const [open, toggle] = useToggleSet(() => path.slice(0, -1).map(keyOf));
-  useEffect(() => {
-    if (!picked && first) onPick(locationOf(first));
-  }, [picked, first, onPick]);
+  const [open, toggle] = useToggleSet(() => firstPath(trees).slice(0, -1).map(keyOf));
   const [search, setSearch] = useState('');
   const words = search.trim().toLowerCase();
   const row = (node: Node, depth: number) => {

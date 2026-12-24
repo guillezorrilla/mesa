@@ -1,17 +1,17 @@
 import type { MergeMethod } from '@mesa/core';
 import { MERGE_LABELS } from '@mesa/core/browser';
 import { Clock } from 'lucide-react';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useAct } from '@/lib/calls/useAct';
 
 /** GitHub auto-merge is on: the method it will merge with, and Cancel auto-merge to turn it off. */
 export function AutoMergeLine(props: { method: MergeMethod; onCancel: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  const cancel = async () => {
-    setBusy(true);
-    await props.onCancel();
-    setBusy(false);
-  };
+  const { acting, act } = useAct();
+  const cancel = () =>
+    act(async () => {
+      await props.onCancel();
+      return undefined;
+    });
   return (
     <div data-testid="auto-merge-on" className="flex items-center gap-2">
       <span className="inline-flex items-center gap-1.5 text-foreground text-sm">
@@ -22,7 +22,7 @@ export function AutoMergeLine(props: { method: MergeMethod; onCancel: () => Prom
         size="sm"
         variant="outline"
         data-testid="cancel-auto-merge"
-        disabled={busy}
+        disabled={acting}
         onClick={() => void cancel()}
       >
         Cancel auto-merge

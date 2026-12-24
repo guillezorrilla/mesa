@@ -5,7 +5,7 @@ import { useCommand } from '@/lib/calls/useCommand';
 import type { FollowDialogProps } from '../../tracker/trackers';
 import { FollowDialogFrame } from '../FollowDialogFrame';
 import { useFollowView } from '../useFollowView';
-import { type ClickupLocation, ClickupLocationTree } from './ClickupLocationTree';
+import { type ClickupLocation, ClickupLocationTree, firstLocation } from './ClickupLocationTree';
 import { ClickupSavedViews } from './ClickupSavedViews';
 
 const MODES = [
@@ -21,8 +21,9 @@ const MODES = [
 export function FollowClickupDialog(props: FollowDialogProps) {
   const locations = useCommand('tickets.locations');
   const [mode, setMode] = useState<'location' | 'saved'>('location');
-  const [location, setLocation] = useState<ClickupLocation>();
+  const [chosen, setChosen] = useState<ClickupLocation>();
   const [savedView, setSavedView] = useState<ClickupSavedView>();
+  const location = chosen ?? (locations.data && firstLocation(locations.data.workspaces));
   const picked =
     mode === 'location'
       ? location && { at: { [location.kind]: location.id }, ...location }
@@ -62,7 +63,7 @@ export function FollowClickupDialog(props: FollowDialogProps) {
           <ClickupLocationTree
             workspaces={locations.data.workspaces}
             picked={location}
-            onPick={setLocation}
+            onPick={setChosen}
           />
         )
       ) : (
