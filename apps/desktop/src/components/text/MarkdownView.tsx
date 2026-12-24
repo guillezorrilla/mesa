@@ -43,12 +43,13 @@ const textOf = (node: Node | undefined): string =>
 
 /**
  * Markdown as inert React elements. A link is underlined text, unless `link` renders it from its
- * href; `link` returns undefined for one it leaves as text. With `onCopyCode`, each code block has
+ * href; `link` returns a falsy value for one it leaves as text, as `code` does for a code span. With `onCopyCode`, each code block has
  * a Copy button that hands it its text. With `gfm`, GitHub's tables, strikethrough and task boxes render too.
  */
 export function MarkdownView(props: {
   text: string;
   link?: (href: string, children: ReactNode) => ReactNode;
+  code?: (text: string) => ReactNode;
   onCopyCode?: (code: string) => void;
   gfm?: boolean;
 }) {
@@ -82,9 +83,16 @@ export function MarkdownView(props: {
           />
         ),
         a: ({ href, children }) =>
-          (href === undefined ? undefined : props.link?.(href, children)) ?? (
+          (href !== undefined && props.link?.(href, children)) || (
             <span className="underline">{children}</span>
           ),
+        ...(props.code && {
+          code: ({ className, children }) => (
+            <code className={className}>
+              {(!className && typeof children === 'string' && props.code?.(children)) || children}
+            </code>
+          ),
+        }),
         ...(copy && {
           pre: ({ node, children }) => (
             <div className="group/code relative">

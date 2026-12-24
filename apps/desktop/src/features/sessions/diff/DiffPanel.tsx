@@ -1,29 +1,23 @@
 import type { ListedNote } from '@mesa/core';
 import { counted, DEFAULT_APPEARANCE, notesPrompt } from '@mesa/core/browser';
-import {
-  GitBranch,
-  MessageSquarePlus,
-  NotebookPen,
-  RefreshCw,
-  SquareArrowOutUpRight,
-} from 'lucide-react';
+import { GitBranch, MessageSquarePlus, NotebookPen, RefreshCw } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Stat } from '@/components/figures/Stat';
 import { useToast } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
-import { Button } from '@/components/ui/button';
 import { DiffViewToggles } from '@/features/git/diff/DiffViewToggles';
 import { diffFiles } from '@/features/git/diff/diffFiles';
 import { GitDiffFiles } from '@/features/git/diff/GitDiffFiles';
 import { useDiffView } from '@/features/git/diff/useDiffView';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { GuardrailDialog } from '../dialogs/GuardrailDialog';
 import { PanelBody } from '../pane/PanelBody';
 import { DiffBasePicker } from './DiffBasePicker';
 import { NotesListPanel } from './NotesListPanel';
+import { OpenFileButton } from './OpenFileButton';
 import { SendNotesMenu } from './SendNotesMenu';
 import { useDiffNotes } from './useDiffNotes';
 import { useLineNotes } from './useLineNotes';
@@ -50,7 +44,6 @@ export const DiffPanel = memo(function DiffPanel(props: {
   // The picked base, else the read's: it stays while a picked base is read, or fails.
   const shownBase = base ?? data?.base;
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
-  const run = useRun();
   const seenState = useRef<string | undefined>(props.state);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new session state reads again.
   useEffect(() => {
@@ -219,20 +212,7 @@ export const DiffPanel = memo(function DiffPanel(props: {
                 onClick={lineNotes.addFileNote}
               />
               {file.status !== 'D' && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() =>
-                    void run('files.open', {
-                      project: data.checkout.project,
-                      checkout: data.checkout.path,
-                      path: file.path,
-                      line: file.firstLine,
-                    })
-                  }
-                >
-                  <SquareArrowOutUpRight aria-hidden /> Open in editor
-                </Button>
+                <OpenFileButton session={props.sessionId} path={file.path} line={file.firstLine} />
               )}
             </>
           }

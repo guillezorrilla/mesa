@@ -1,6 +1,7 @@
 import type { ChatRun } from '@mesa/core';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { PathText } from './FileLink';
 import { MessageTime } from './MessageTime';
 
 /**
@@ -31,7 +32,7 @@ export function StepRun(props: { run: ChatRun }) {
               )}
               title={step.line}
             >
-              {step.line}
+              {step.script ? step.line : <PathText text={step.line} />}
             </li>
           ))}
         </ol>

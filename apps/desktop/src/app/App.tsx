@@ -97,6 +97,7 @@ function AppShell() {
   const search = useSearchPalette();
   const [archiveSessionRequest, setArchiveSessionRequest] = useState<SessionRequest>();
   const [dependencySessionRequest, setDependencySessionRequest] = useState<SessionRequest>();
+  const [findFileRequest, setFindFileRequest] = useState<object>();
   const [shareSessionRequest, setShareSessionRequest] = useState<SessionRequest>();
   const [promptInsertRequest, setPromptInsertRequest] = useState<{
     session: string;
@@ -403,6 +404,7 @@ function AppShell() {
                           dependencySessionRequest={dependencySessionRequest}
                           shareSessionRequest={shareSessionRequest}
                           promptInsertRequest={promptInsertRequest}
+                          findFileRequest={findFileRequest}
                         />
                       </FileTabsRoot>
                     </LiveActions>
@@ -440,7 +442,8 @@ function AppShell() {
                   else if (hit.id === 'new-session') requestNewSession();
                   else if (hit.id === 'share-session') {
                     if (view.kind === 'session') shareSession(view.id);
-                  } else if (hit.id === 'new-bot') bots.openDialog({ kind: 'new' });
+                  } else if (hit.id === 'open-file') setFindFileRequest({});
+                  else if (hit.id === 'new-bot') bots.openDialog({ kind: 'new' });
                   else if (hit.id === 'smarter-decisions') workspace.openSettings('decisions');
                   else if (hit.id === 'open-vault') {
                     void act(async () => warningOf(await openVault()));

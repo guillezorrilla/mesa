@@ -16,7 +16,7 @@ export function useAreaKeys(props: {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     const held = document.activeElement;
     const inside = props.area.current?.contains(held);
-    const free = props.always && (!held || !held.closest('[role=dialog]'));
+    const free = props.always && !held?.closest('[role=dialog]');
     if (!inside && !free) return;
     // Alt changes what Z types, so its place on the keyboard says it.
     const wrap = event.code === 'KeyZ' && event.altKey && !event.metaKey && !event.ctrlKey;

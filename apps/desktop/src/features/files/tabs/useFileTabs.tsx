@@ -1,8 +1,8 @@
 import {
   createContext,
   type ReactNode,
+  use,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -59,12 +59,13 @@ export function FileTabsRoot(props: { children: ReactNode }) {
   return <PlacesContext value={tabsOf}>{props.children}</PlacesContext>;
 }
 
-/** The open files of one place: a project's page, or a session. */
-export function useFileTabs(place: Place) {
-  const tabsOf = useContext(PlacesContext);
-  if (!tabsOf) throw new Error('useFileTabs is used outside FileTabsRoot');
-  return tabsOf(place);
+/** Finds the open files of any place: a project's page, or a session. */
+export function useFileTabsOf() {
+  const tabsOf = use(PlacesContext);
+  if (!tabsOf) throw new Error('useFileTabsOf is used outside FileTabsRoot');
+  return tabsOf;
 }
+export const useFileTabs = (place: Place) => useFileTabsOf()(place);
 
 /** What `tabs` holds now. */
 export const useTabsState = (tabs: FileTabs) => useSyncExternalStore(tabs.subscribe, tabs.state);

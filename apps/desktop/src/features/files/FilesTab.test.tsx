@@ -195,7 +195,7 @@ test('a file changed on disk under unsaved edits asks, and Keep mine saves over 
         : holding('saved')(args),
     'files write': (args) =>
       args.includes(REVISION)
-        ? failure('locked', 'the file changed on disk')
+        ? failure('the file changed on disk', 'locked')
         : envelope({ path: 'a.md', revision: 'c'.repeat(64), receipt: null }),
   });
   const byTestId = await renderWithMesa(<Files />, bridge);

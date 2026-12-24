@@ -99,11 +99,11 @@ export function createFileTabs(deps: {
   };
   const add = (tab: AnyTab) => {
     recent = [tab.id, ...recent];
-    set({ ...state, tabs: [...state.tabs, tab], active: tab.id });
+    set({ ...state, tabs: [...state.tabs, tab], active: tab.id, hidden: undefined });
   };
   const show = (id: string) => {
     recent = [id, ...recent.filter((each) => each !== id)];
-    if (state.active !== id) set({ ...state, active: id });
+    if (state.active !== id || state.hidden) set({ ...state, active: id, hidden: undefined });
   };
 
   const edited = (id: string) => {
@@ -296,6 +296,8 @@ export function createFileTabs(deps: {
       show(id);
       void read(id).then(() => check(id));
     },
+    /** Puts the area away as it is, to come back to. */
+    hide: () => set({ ...state, hidden: true }),
     /** The tab shown before this one. */
     previous: () => recent[1],
     close: remove,

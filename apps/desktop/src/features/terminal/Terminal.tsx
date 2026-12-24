@@ -8,6 +8,7 @@ import {
 } from '@mesa/core/browser';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal as Xterm } from '@xterm/xterm';
+import { type OpenWay, wayOf } from '@/features/files/useOpenFile';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fromBase64 } from '@/lib/bridge/bytes';
@@ -57,7 +58,7 @@ export function Terminal(props: {
   focus?: boolean;
   /** A phone holds its window at the phone's size (the row's `held`). */
   held?: boolean;
-  onFileLink?: (session: string, target: string) => void;
+  onFileLink?: (session: string, target: string, way: OpenWay) => void;
   onWebLink?: (session: string, url: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -198,7 +199,8 @@ export function Terminal(props: {
                   start: { x: start, y: lineNumber },
                   end: { x: start + target.length - 1, y: lineNumber },
                 },
-                activate: () => onFileLink.current?.(props.sessionId, target),
+                activate: (event: MouseEvent) =>
+                  onFileLink.current?.(props.sessionId, target, wayOf(event)),
               },
             ];
           }),

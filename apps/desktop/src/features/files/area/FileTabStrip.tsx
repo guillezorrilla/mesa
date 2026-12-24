@@ -35,7 +35,9 @@ export function FileTabStrip(props: {
   menuOf: (tab: AnyTab) => TabAction[][];
   onShow: (id: string) => void;
   onClose: (id: string) => void;
-  onOpenFile: () => void;
+  onOpenFile?: () => void;
+  /** Before the tabs. */
+  start?: ReactNode;
   /** At the strip's end, after the menu. */
   end?: ReactNode;
   /** A menu opened or closed over the content, which a native view would hide. */
@@ -63,7 +65,8 @@ export function FileTabStrip(props: {
     list.current?.querySelectorAll<HTMLElement>('[role=tab]')[props.tabs.indexOf(next)]?.focus();
   };
   return (
-    <div className="flex h-10 shrink-0 items-stretch border-b bg-card">
+    <div className="flex h-12 shrink-0 items-stretch border-b bg-card">
+      {props.start && <div className="flex shrink-0 items-center border-r px-2">{props.start}</div>}
       <div
         ref={list}
         role="tablist"
@@ -148,7 +151,9 @@ export function FileTabStrip(props: {
         })}
       </div>
       <div className="flex shrink-0 items-center gap-0.5 px-1.5">
-        <IconButton label="Open file" icon={Plus} onClick={props.onOpenFile} />
+        {props.onOpenFile && (
+          <IconButton label="Open file" icon={Plus} onClick={props.onOpenFile} />
+        )}
         {active && (
           <DropdownMenu onOpenChange={props.onMenu}>
             <DropdownMenuTrigger asChild>

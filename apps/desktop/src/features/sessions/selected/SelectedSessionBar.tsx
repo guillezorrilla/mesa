@@ -1,11 +1,19 @@
 import type { Agent, ProjectRow, TreeRow } from '@mesa/core';
-import { GENERAL_PROJECT, projectLabel, recoverable, sessionTitle } from '@mesa/core/browser';
-import { PanelLeft, PanelRight, Server } from 'lucide-react';
+import {
+  FIXED_SHORTCUTS,
+  GENERAL_PROJECT,
+  projectLabel,
+  recoverable,
+  sessionTitle,
+} from '@mesa/core/browser';
+import { FilePlus, PanelLeft, PanelRight, Server } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { AutomationBanner } from '@/features/automations/AutomationBanner';
 import { BotMark } from '@/features/bots/avatar/BotMark';
+import { keyCaps } from '@/lib/keyboard/shortcutKeys';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import type { ShownView } from '../chat/view/useSessionView';
@@ -30,6 +38,7 @@ export function SelectedSessionBar({
   projects,
   acting,
   pane,
+  onFindFile,
   onProject,
   onSessions,
   onSwap,
@@ -45,6 +54,8 @@ export function SelectedSessionBar({
   acting: boolean;
   /** The side pane's toggle, none for a session with no panel to show. */
   pane?: SidePaneView['button'];
+  /** Finds a file to open beside the session, none for one with no files. */
+  onFindFile?: () => void;
   onProject?: (project: string) => void;
   onSessions?: () => void;
   onSwap: (id: string, agent: Agent) => void;
@@ -130,6 +141,13 @@ export function SelectedSessionBar({
       )}
       {row && recoverable(row) && (
         <span className="text-xs text-state-waiting">Terminal ended</span>
+      )}
+      {onFindFile && (
+        <IconButton
+          label={`Open file (${keyCaps(FIXED_SHORTCUTS.goToFile).join('')})`}
+          icon={FilePlus}
+          onClick={onFindFile}
+        />
       )}
       {pane && (
         <Button

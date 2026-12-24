@@ -30,6 +30,8 @@ export type AnyTab = FileTab | ToolTab;
 export type TabsState = {
   tabs: readonly AnyTab[];
   active?: string;
+  /** Put away, with every tab kept. */
+  hidden?: boolean;
   /** Counts the files written, made, renamed or deleted here, for a list of them to follow. */
   written: number;
 };
@@ -55,35 +57,41 @@ export function folderOf(tab: FileTab, tabs: readonly AnyTab[]) {
   return folders.join('/') || (tab.checkout ? nameOf(tab.checkout) : '/');
 }
 
-/** Keeps which files are open under `key`, by path alone. */
-export const keepTabs = (key: string, { tabs, active }: TabsState) =>
+/** Keeps which files are open under `key`, by path alone; a tool's tab is for this run only. */
+export const keepTabs = (key: string, { tabs, active, hidden }: TabsState) => {
+  const files = tabs.filter(isFile);
   writeKept(
     key,
-    tabs.length
+    files.length
       ? JSON.stringify({
-          tabs: tabs.map((tab) =>
-            isFile(tab) ? { path: tab.path, checkout: tab.checkout } : { tool: tab.id },
-          ),
+          tabs: files.map(({ path, checkout }) => ({ path, checkout })),
           active,
+          hidden,
         })
       : undefined,
   );
+};
 
 /** The tabs kept under `key`, none when they do not read. */
 export function restoredTabs(key: string): TabsState {
   try {
     const kept = JSON.parse(readKept(key) ?? '{}') as {
-      tabs?: ({ path: string; checkout?: string } | { tool: string })[];
+      tabs?: { path: string; checkout?: string }[];
       active?: string;
+      hidden?: boolean;
     };
     const tabs = (kept.tabs ?? []).map(
-      (tab): AnyTab =>
-        'tool' in tab
-          ? { id: tab.tool, tool: true }
-          : { ...tab, id: idOf(tab), view: 'edit', ready: false, dirty: false, saving: false },
+      (tab): AnyTab => ({
+        ...tab,
+        id: idOf(tab),
+        view: 'edit',
+        ready: false,
+        dirty: false,
+        saving: false,
+      }),
     );
     const active = tabs.some((tab) => tab.id === kept.active) ? kept.active : tabs[0]?.id;
-    return { tabs, active, written: 0 };
+    return { tabs, active, hidden: kept.hidden, written: 0 };
   } catch {
     return { tabs: [], written: 0 };
   }
