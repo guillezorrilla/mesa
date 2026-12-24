@@ -96,7 +96,7 @@ pub(crate) fn change<T>(
     crate::vault::daily::log_failure(vault)?;
     let now_name = of.renamed.unwrap_or(of.bot);
     let (from, to) = (path(of.bot), path(now_name));
-    crate::shared::locked::with_vault_lock(vault, || {
+    crate::vault::lock::with_vault_lock(vault, || {
         let previous = there(vault, &from)?;
         if let Some((fields, _)) = &previous {
             crate::vault::save::refuse_foreign(&vault.join(&from), fields)?;

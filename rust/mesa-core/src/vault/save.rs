@@ -584,7 +584,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
     })??;
     let profile = crate::profile::context::current(call);
     let unwritten = |what: String| Failure::internal(format!("{what} could not be written"));
-    let kept = crate::shared::locked::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
+    let kept = crate::vault::lock::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
         let file = vault.join(&save.path);
         let previous = existing(vault, &save.path).ok_or_else(|| {
             Failure::new(
