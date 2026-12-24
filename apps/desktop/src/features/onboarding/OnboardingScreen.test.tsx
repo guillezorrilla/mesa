@@ -109,6 +109,19 @@ async function setup(
         total: 11,
         unplaced: 0,
       }),
+    'discover adopt': (args) => {
+      const path = args.at(-1) ?? '';
+      state.projects.push(project(path.split('/').at(-1) ?? ''));
+      return envelope({
+        project: 'x',
+        path,
+        registered: true,
+        adopted: [{ id: 'aaaaaaaa' }, { id: 'bbbbbbbb' }],
+        reopened: [],
+        failed: [],
+        receipt: null,
+      });
+    },
     register: (args) => {
       state.projects.push(project(args.at(-1)?.split('/').at(-1) ?? ''));
       return envelope({ name: 'x', path: args.at(-1), created: false, receipt: null });
@@ -128,14 +141,16 @@ async function setup(
 
 const disabled = (element: HTMLElement | undefined) => element?.hasAttribute('disabled');
 const stepTitle = (byTestId: (id: string) => HTMLElement[]) =>
-  byTestId('onboarding-step')[0]?.textContent;
+  byTestId('step-section')
+    .map((part) => part.querySelector('button[aria-expanded="true"]')?.textContent)
+    .find(Boolean);
 const sets = (calls: string[][]) =>
   calls.filter((args) => args[1] === 'config' && args[2] === 'set').map((args) => args.slice(4));
 
 test('Vault: Obsidian vaults first, a new one suggested; one Continue creates the profile', async () => {
   const { byTestId, calls } = await setup();
   expect(byTestId('onboarding')).toHaveLength(1);
-  expect(stepTitle(byTestId)).toBe('Vault');
+  expect(stepTitle(byTestId)).toBe('1Where notes live');
   expect(document.body.textContent).not.toContain('profile');
   expect(byTestId('vault-choice').map((row) => row.textContent)).toEqual([
     'Notes/h/Notes',
@@ -149,7 +164,7 @@ test('Vault: Obsidian vaults first, a new one suggested; one Continue creates th
   );
   await click(byTestId('onboarding-continue')[0]);
   expect(calls).toContainEqual(['--json', 'init', '--vault=/h/Documents/Mesa']);
-  expect(stepTitle(byTestId)).toBe('Requirements');
+  expect(stepTitle(byTestId)).toBe('2What sessions need');
 });
 
 test('Vault: without Obsidian, Create a new vault is preselected and Install obsidian installs it', async () => {
@@ -187,7 +202,7 @@ test('Projects: Continue needs a ticked folder with no project yet; with one, no
 
 test('Requirements: Continue waits for tmux and the hooks; Install fixes tmux, Install hooks the hooks', async () => {
   const { byTestId, calls } = await setup({ profile: true, step: 0 });
-  expect(stepTitle(byTestId)).toBe('Requirements');
+  expect(stepTitle(byTestId)).toBe('2What sessions need');
   expect(disabled(byTestId('onboarding-continue')[0])).toBe(true);
   expect(byTestId('onboarding-skip-hooks')).toEqual([]);
   await click(byTestId('install-button')[0]);
@@ -199,10 +214,10 @@ test('Requirements: Continue waits for tmux and the hooks; Install fixes tmux, I
   );
   await click(byTestId('onboarding-install-hooks')[0]);
   expect(calls).toContainEqual(['--json', 'hooks', 'install']);
-  expect(byTestId('hooks-ready')).toHaveLength(1);
+  expect(byTestId('onboarding')[0]?.textContent).toContain('Session hooks, done');
   await click(byTestId('onboarding-continue')[0]);
   expect(sets(calls)).toEqual([['onboarding.step', '1']]);
-  expect(stepTitle(byTestId)).toBe('Projects');
+  expect(stepTitle(byTestId)).toBe('3Your projects and conversations');
 });
 
 test('Requirements: Skip for now moves on without the hooks', async () => {
@@ -211,12 +226,12 @@ test('Requirements: Skip for now moves on without the hooks', async () => {
   await click(byTestId('onboarding-recheck')[0]);
   await click(byTestId('onboarding-skip-hooks')[0]);
   expect(calls).not.toContainEqual(['--json', 'hooks', 'install']);
-  expect(stepTitle(byTestId)).toBe('Projects');
+  expect(stepTitle(byTestId)).toBe('3Your projects and conversations');
 });
 
-test('Projects: folders by conversations, ticked; Continue registers them and completes discovery', async () => {
+test('Projects: folders by conversations, ticked, come in with their conversations and a count of them', async () => {
   const { byTestId, calls } = await setup({ profile: true, step: 1 });
-  expect(stepTitle(byTestId)).toBe('Projects');
+  expect(stepTitle(byTestId)).toBe('3Your projects and conversations');
   expect(byTestId('discovered-project').map((row) => row.textContent)).toEqual([
     'cove/src/cove9 conversations',
     'tide/src/tide2 conversations',
@@ -227,37 +242,47 @@ test('Projects: folders by conversations, ticked; Continue registers them and co
       b.textContent?.includes('Add another folder'),
     ),
   );
+  await click(document.getElementById('onboarding-past') ?? undefined);
+  const add = byTestId('onboarding-continue')[0];
+  expect(add?.textContent).toBe('Add 2 projects and 9 conversations');
+  await click(add);
+  const paths = (verb: string) =>
+    calls.filter((args) => args.includes(verb)).map((args) => args.at(-1));
+  expect(paths('register')).toEqual(['/src/picked']);
+  expect(paths('adopt')).toEqual(['/src/cove']);
+  // It stays on what it did until Continue.
+  expect(byTestId('discovery-summary')[0]?.textContent).toContain('2 conversations added');
   await click(byTestId('onboarding-continue')[0]);
-  expect(calls.filter((args) => args[1] === 'register').map((args) => args.at(-1))).toEqual([
-    '/src/cove',
-    '/src/picked',
-  ]);
   expect(sets(calls)).toEqual([
+    ['onboarding.discovery', '"started"'],
     ['onboarding.discovery', '"complete"'],
     ['onboarding.step', '2'],
   ]);
-  expect(stepTitle(byTestId)).toBe('Make Mesa smarter');
+  expect(stepTitle(byTestId)).toBe('4First session');
   expect(byTestId('discovery-dialog')).toEqual([]);
 });
 
-test('Make Mesa smarter: optional; it opens Settings on Smarter decisions, and Skip for now moves on', async () => {
-  const { byTestId, calls } = await setup({ profile: true, step: 2, projects: [project('cove')] });
-  expect(stepTitle(byTestId)).toBe('Make Mesa smarter');
-  await click(byTestId('onboarding-smarter-settings')[0]);
-  expect(byTestId('settings')).toHaveLength(1);
-  expect(document.querySelector('[aria-current="page"]')?.textContent).toBe('Smarter decisions');
-  expect(byTestId('settings')[0]?.textContent).toContain('CLEF (Cloudflare)');
-  await click(document.querySelector<HTMLElement>('[aria-label="Close settings"]') ?? undefined);
-  const skip = byTestId('onboarding-continue')[0];
-  expect(skip?.textContent).toBe('Skip for now');
-  await click(skip);
-  expect(sets(calls)).toEqual([['onboarding.step', '3']]);
-  expect(stepTitle(byTestId)).toBe('First session');
+test('Projects: without past conversations, only the folders are registered; a done part opens again', async () => {
+  const { byTestId, calls } = await setup({ profile: true, step: 1 });
+  const all = () => byTestId('onboarding-select-all')[0];
+  await click(all());
+  expect(byTestId('onboarding')[0]?.textContent).toContain('0 of 2 selected');
+  await click(all());
+  await click(byTestId('onboarding-continue')[0]);
+  expect(calls.filter((args) => args.includes('adopt'))).toEqual([]);
+  expect(calls.filter((args) => args[1] === 'register')).toHaveLength(2);
+  expect(stepTitle(byTestId)).toBe('4First session');
+  const header = (at: number) => byTestId('step-section')[at]?.querySelector('button') ?? undefined;
+  expect(header(0)?.disabled).toBe(true);
+  await click(header(1));
+  expect(stepTitle(byTestId)).toBe('What sessions need, done');
+  await click(header(3));
+  expect(stepTitle(byTestId)).toBe('4First session');
 });
 
 test('First session: Start session opens it with Claude and completes onboarding', async () => {
-  const { byTestId, calls } = await setup({ profile: true, step: 3, projects: [project('cove')] });
-  expect(stepTitle(byTestId)).toBe('First session');
+  const { byTestId, calls } = await setup({ profile: true, step: 2, projects: [project('cove')] });
+  expect(stepTitle(byTestId)).toBe('4First session');
   await click(byTestId('onboarding-start')[0]);
   expect(calls).toContainEqual([
     '--json',
@@ -273,7 +298,7 @@ test('First session: Start session opens it with Claude and completes onboarding
 });
 
 test("First session: I'll do it later completes onboarding without a session", async () => {
-  const { byTestId, calls } = await setup({ profile: true, step: 3, projects: [project('cove')] });
+  const { byTestId, calls } = await setup({ profile: true, step: 2, projects: [project('cove')] });
   await click(byTestId('onboarding-later')[0]);
   expect(calls.filter((args) => args[1] === 'open')).toEqual([]);
   expect(sets(calls)).toEqual([['onboarding.status', '"complete"']]);
@@ -282,5 +307,5 @@ test("First session: I'll do it later completes onboarding without a session", a
 
 test('relaunching mid-flow resumes at the saved step', async () => {
   const { byTestId } = await setup({ profile: true, step: 1 });
-  expect(stepTitle(byTestId)).toBe('Projects');
+  expect(stepTitle(byTestId)).toBe('3Your projects and conversations');
 });

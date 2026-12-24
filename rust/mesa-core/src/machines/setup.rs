@@ -19,9 +19,9 @@ const TOOLS: &str = "sudo apt-get update && sudo apt-get install -y tmux git cur
 const STEPS: [(&str, &str, bool); 11] = [
     ("mesa", "Mesa", false),
     ("tools", "tmux and git", false),
-    ("stay", "Go on after you sign out", false),
+    ("stay", "Keep working after you sign out", false),
     ("vault", "The vault", false),
-    ("restart", "Open sessions again after a restart", true),
+    ("restart", "Sessions come back after a restart", true),
     ("claude", "Claude Code", true),
     ("antigravity", "Antigravity", true),
     ("codex", "Codex", true),
@@ -156,7 +156,7 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
         }
         "restart" => {
             let (done, _) = seen.check("restart");
-            let line = "Mesa adds user services to the machine's systemd, which open its sessions again after a restart and run its automations.";
+            let line = "If the machine restarts, your sessions open again and automations go on. Mesa adds itself to the machine's startup services.";
             (
                 done,
                 line.to_owned(),
@@ -165,7 +165,7 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
         }
         "project" => {
             let some = seen.projects.as_array().is_some_and(|all| !all.is_empty());
-            let line = "Give its git address. The machine clones it with its own access to git: a private one needs a key or a sign-in there first. An agent asks once if you trust a new folder: answer in its first session.";
+            let line = "Give its git address. The machine clones it itself, so a private one needs a key or a sign-in there first.";
             (some, line.to_owned(), vec![])
         }
         "copy" => {
@@ -188,10 +188,8 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
             let one = all.and_then(|all| all.iter().find(|a| a["agent"] == agent));
             let is = |key: &str| one.is_some_and(|one| one[key] == true);
             let line = match is("installed") {
-                true => "It is there, and not signed in. The sign-in stays on the machine.",
-                false => {
-                    "It is not there yet: Sign in installs it first. The sign-in stays on the machine."
-                }
+                true => "It is there, and not signed in.",
+                false => "It is not there yet: signing in installs it first.",
             };
             let way = crate::agents::sign_in::ways::way(agent);
             let install = crate::agents::command::binary(agent)

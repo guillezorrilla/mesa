@@ -154,3 +154,37 @@ fn discover_adopt_live_reopens_a_running_session_with_its_receipt() {
         "{started}"
     );
 }
+
+/// A conversation only taken in never ran in Mesa, so a launch's restore leaves it closed.
+#[test]
+fn a_conversation_only_recorded_is_not_one_a_restart_ended() {
+    let live = Live::new();
+    let project = live.home.join("code/lantern-cove");
+    let sid = "7d1e2f30-2222-4c2d-9e8f-0a1b2c3d4e5f";
+    live.tool("claude", "[ \"$1\" = agents ] && echo '[]'; exit 0\n");
+    // Booted long ago, so an exit with no status of its own would count as a restart's.
+    live.tool("sysctl", "echo '{ sec = 1700000000, usec = 0 }'\n");
+    live.write(
+        &format!(".claude/projects/lantern-cove/{sid}.jsonl"),
+        &format!(
+            "{}\n",
+            serde_json::json!({"type": "user", "sessionId": sid, "cwd": project,
+                "timestamp": "2026-12-01T10:00:00.000Z",
+                "message": {"role": "user", "content": "Chart the cove"}})
+        ),
+    );
+    let path = project.to_str().unwrap();
+    let adopted = live.json(&["discover", "adopt", path, "--ids", sid, "--json"], &[]);
+    assert_eq!(
+        adopted["data"]["adopted"][0]["agentSessionId"], sid,
+        "{adopted}"
+    );
+    let restored = live.json(&["resume", "--all", "--interrupted", "--json"], &[]);
+    assert_eq!(
+        restored["data"]["items"],
+        serde_json::json!([]),
+        "{restored}"
+    );
+    let asked = live.json(&["resume", "--all", "--json"], &[]);
+    assert_eq!(asked["data"]["items"][0]["ok"], true, "{asked}");
+}

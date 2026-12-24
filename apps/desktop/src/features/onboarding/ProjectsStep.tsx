@@ -1,9 +1,17 @@
 import { counted } from '@mesa/core/browser';
 import { FolderPlus } from 'lucide-react';
 import { useState } from 'react';
+import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { DiscoveredProjectRow } from '@/features/projects/discovery/DiscoveredProjectRow';
+import { DiscoveryProgressPanel } from '@/features/projects/discovery/DiscoveryProgressPanel';
+import {
+  listedIds,
+  useDiscoveryAdoption,
+} from '@/features/projects/discovery/useDiscoveryAdoption';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
@@ -13,11 +21,12 @@ const TICKED = 3;
 
 /**
  * The projects Mesa starts with (CONTEXT.md, First-run discovery): the folders Claude Code or
- * Codex ran in, most conversations first and the top three ticked, plus any folder picked.
- * Continue registers the ticked ones and completes discovery, so its dialog never opens on its own.
+ * Codex ran in, most conversations first and the top three ticked, plus any folder picked. Add
+ * takes in the ticked ones, with their past conversations when that is ticked, and completes
+ * discovery, so its dialog never opens on its own.
  */
 export function ProjectsStep(props: {
-  /** Projects already registered: with one, Continue needs nothing ticked. */
+  /** Projects already registered: with one, nothing has to be ticked. */
   registered: number;
   onRegistered: () => Promise<void>;
   onNext: () => void;
@@ -26,17 +35,23 @@ export function ProjectsStep(props: {
   const { pickFolder } = usePlatform();
   const run = useRun();
   const { acting, act } = useAct();
+  const { progress, add } = useDiscoveryAdoption({
+    onClose: () => {},
+    onAdded: props.onRegistered,
+  });
   const [picked, setPicked] = useState<string[]>([]);
   const [ticks, setTicks] = useState<Set<string>>();
+  const [past, setPast] = useState(false);
+  const { data } = found;
+  const used = (data?.projects ?? [])
+    .filter((p) => !p.registered && !p.error)
+    .sort((a, b) => b.conversations - a.conversations);
   const folders = [
-    ...(found.data?.projects ?? [])
-      .filter((p) => !p.registered && !p.error)
-      .sort((a, b) => b.conversations - a.conversations)
-      .map((p) => ({
-        path: p.path,
-        name: p.name,
-        detail: counted(p.conversations, 'conversation'),
-      })),
+    ...used.map((p) => ({
+      path: p.path,
+      name: p.name,
+      detail: `${counted(p.conversations, 'conversation')}${p.live ? `, ${p.live} running` : ''}`,
+    })),
     ...picked.map((path) => ({ path, name: path.split('/').at(-1) ?? path, detail: '' })),
   ];
   // Run again with projects already there ticks nothing, so a quick Continue adds none.
@@ -48,37 +63,83 @@ export function ProjectsStep(props: {
     else next.delete(path);
     setTicks(next);
   };
-  const add = () =>
-    act(async () => {
-      for (const path of folders.filter((f) => ticked.has(f.path)).map((f) => f.path))
+  const chosen = folders.filter((f) => ticked.has(f.path));
+  const conversations = used.reduce(
+    (sum, p) => sum + (ticked.has(p.path) ? p.conversations : 0),
+    0,
+  );
+  const next = () =>
+    void act(async () => {
+      const taken = past ? used.filter((p) => ticked.has(p.path)) : [];
+      for (const { path } of chosen.filter((f) => !taken.some((p) => p.path === f.path)))
         if (!(await run('projects.register', { path }))) return undefined;
+      if (data && taken.length > 0) {
+        // Stays here, on what it did, until Continue.
+        await add(
+          taken.map((p) => ({ path: p.path, name: p.name, ids: listedIds(data, p), live: false })),
+        );
+        return undefined;
+      }
       await run('config.set', { path: 'onboarding.discovery', value: 'complete' });
       await props.onRegistered();
       props.onNext();
       return undefined;
     });
+  if (progress)
+    return (
+      <div className="space-y-4">
+        <DiscoveryProgressPanel progress={progress} />
+        {progress.summary && (
+          <div className="flex justify-end">
+            <Button data-testid="onboarding-continue" onClick={props.onNext}>
+              Continue
+            </Button>
+          </div>
+        )}
+      </div>
+    );
   return (
     <div className="space-y-4">
-      <Muted>
-        {found.data && folders.length === 0
-          ? 'Pick a folder with a Git repository to start with.'
-          : 'Folders where you already use Claude Code or Codex. Pick the ones Mesa should show.'}
-      </Muted>
-      {found.busy && !found.data && <Muted>Looking for your projects...</Muted>}
-      <div className="space-y-2">
-        {folders.map((folder) => (
-          <DiscoveredProjectRow
-            key={folder.path}
-            project={{ name: folder.name, path: folder.path, registered: false }}
-            verb="Register"
-            detail={
-              folder.detail && <p className="text-muted-foreground text-xs">{folder.detail}</p>
-            }
+      {!data && found.busy && (
+        <Working>Looking through your Claude Code and Codex conversations for projects.</Working>
+      )}
+      {(data || !found.busy) && folders.length === 0 && (
+        <Muted>None found yet. Pick a folder with a Git repository to start with.</Muted>
+      )}
+      {folders.length > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <Muted>
+            {chosen.length} of {folders.length} selected
+          </Muted>
+          <Button
+            variant="ghost"
+            size="sm"
+            data-testid="onboarding-select-all"
             disabled={acting}
-            tick={{ checked: ticked.has(folder.path), onChange: (on) => tick(folder.path, on) }}
-          />
-        ))}
-      </div>
+            onClick={() =>
+              setTicks(new Set(chosen.length === folders.length ? [] : folders.map((f) => f.path)))
+            }
+          >
+            {chosen.length === folders.length ? 'Select none' : 'Select all'}
+          </Button>
+        </div>
+      )}
+      {folders.length > 0 && (
+        <div className="max-h-72 space-y-2 overflow-y-auto">
+          {folders.map((folder) => (
+            <DiscoveredProjectRow
+              key={folder.path}
+              project={{ name: folder.name, path: folder.path, registered: false }}
+              verb="Register"
+              detail={
+                folder.detail && <p className="text-muted-foreground text-xs">{folder.detail}</p>
+              }
+              disabled={acting}
+              tick={{ checked: ticked.has(folder.path), onChange: (on) => tick(folder.path, on) }}
+            />
+          ))}
+        </div>
+      )}
       <Button
         variant="ghost"
         size="sm"
@@ -96,13 +157,35 @@ export function ProjectsStep(props: {
       >
         <FolderPlus aria-hidden /> Add another folder...
       </Button>
+      {used.length > 0 && (
+        <Label
+          htmlFor="onboarding-past"
+          className="flex items-start gap-3 font-normal leading-normal"
+        >
+          <Checkbox
+            id="onboarding-past"
+            className="mt-0.5"
+            checked={past}
+            disabled={acting}
+            onCheckedChange={(on) => setPast(on === true)}
+          />
+          <span>
+            Bring in their past conversations too
+            <Muted size="xs">
+              Each shows in the sidebar, to resume in Mesa. The originals stay where they are.
+            </Muted>
+          </span>
+        </Label>
+      )}
       <div className="flex justify-end">
         <Button
           data-testid="onboarding-continue"
-          disabled={acting || (ticked.size === 0 && props.registered === 0)}
-          onClick={() => void add()}
+          disabled={acting || (chosen.length === 0 && props.registered === 0)}
+          onClick={next}
         >
-          Continue
+          {chosen.length === 0
+            ? 'Continue'
+            : `Add ${counted(chosen.length, 'project')}${past && conversations ? ` and ${counted(conversations, 'conversation')}` : ''}`}
         </Button>
       </div>
     </div>

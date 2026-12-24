@@ -67,14 +67,21 @@ export function useNewFailureAlert(read: string) {
     (error: CommandError | undefined) => {
       const last = alerted.get(client) ?? new Map<string, string>();
       alerted.set(client, last);
-      if (error && !SAID_BY_THE_BAR.includes(error.code) && error.message !== last.get(read))
-        toast(error.message);
+      const said = !error || SAID_BY_THE_BAR.includes(error.code) || noProfile(error);
+      if (!said && error.message !== last.get(read)) toast(error.message);
       if (error) last.set(read, error.message);
       else last.delete(read);
     },
     [toast, client, read],
   );
 }
+/**
+ * No profile yet, which the first run or a machine's setup says and takes care of.
+ * shortcut: told by mesa-core's words (profile/config.rs), as its code is any missing thing's; a
+ * code of its own when a second caller needs to know.
+ */
+const noProfile = (error: CommandError) =>
+  error.code === 'not_found' && error.message.endsWith('not found; run mesa init --vault <path>');
 /** What the bar over the workspace says, once for every read (ManagedBar, SignInBar, MachineBar). */
 const SAID_BY_THE_BAR: readonly CommandError['code'][] = [
   'managed_invalid',

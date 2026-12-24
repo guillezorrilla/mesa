@@ -96,6 +96,9 @@ test('the discovery dialog never opens over onboarding, from the vault step on',
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await click(byTestId('onboarding-continue')[0]);
-  expect(byTestId('onboarding-step')[0]?.textContent).toBe('Requirements');
+  expect(
+    document.querySelector('[data-testid="step-section"] button[aria-expanded="true"]')
+      ?.textContent,
+  ).toContain('What sessions need');
   expect(byTestId('discovery-dialog')).toEqual([]);
 });

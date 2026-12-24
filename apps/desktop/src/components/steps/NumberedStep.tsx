@@ -1,7 +1,6 @@
-import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { PlaceText } from '@/lib/place/PlaceText';
-import { cn } from '@/lib/utils';
+import { StepMark } from './StepMark';
 
 /**
  * One step of a numbered guide: its number in a small circle, an optional title and one line, then
@@ -18,15 +17,7 @@ export function NumberedStep(props: {
 }) {
   return (
     <li className="flex gap-3">
-      <span
-        aria-hidden
-        className={cn(
-          'mt-px grid size-5 shrink-0 place-items-center rounded-full border text-[11px] font-medium text-muted-foreground tabular-nums',
-          props.done && 'border-state-idle text-state-idle',
-        )}
-      >
-        {props.done ? <Check className="size-3" /> : props.n}
-      </span>
+      <StepMark state={props.done ? 'done' : 'todo'} n={props.n} />
       <div className="grid min-w-0 flex-1 gap-2">
         {props.title && (
           <div className="grid gap-0.5">

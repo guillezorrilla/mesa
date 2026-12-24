@@ -220,6 +220,25 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
     if a.no_resume {
         let record = crate::sessions::start::launch::create_record(ctx, fields)
             .ok_or_else(|| unsure("the new session's record"))?;
+        // It ended outside Mesa. With no exit of its own it would read as one a restart ended,
+        // and the app would open it at its next launch.
+        let at = record["startedAt"].clone();
+        let id = record["id"].as_str().unwrap_or_default();
+        let ended = crate::sessions::record::store::update(Path::new(&ctx.sessions), id, |_| {
+            vec![
+                (
+                    "lastState",
+                    Some(json!({"state": "done", "confidence": 0.85, "at": at, "source": "mesa"})),
+                ),
+                (
+                    "events",
+                    Some(json!([{"type": "exited", "at": at, "status": 0}])),
+                ),
+            ]
+        });
+        let Some(Ok(record)) = ended else {
+            return Err(unsure("the new session's record"));
+        };
         return Ok((record, project.to_owned(), Some(WARNING.to_owned())));
     }
     if let Some(why) = crate::sessions::start::open::probe(agent) {

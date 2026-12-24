@@ -5,7 +5,7 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 /** How a sign-in stands: what the machine said last, or that nothing was asked of it. */
 export type SignInState =
   | { at: 'idle' | 'starting' | 'installing' | 'checking' }
-  | { at: 'page'; code: string | null; again: boolean }
+  | { at: 'page'; url: string; code: string | null; again: boolean }
   | { at: 'failed'; reason: string | null };
 
 /**
@@ -34,11 +34,15 @@ export function useSignIn(machine: string, agent: string, onDone: () => Promise<
     const mine: NonNullable<typeof open.current> = { over: false };
     open.current = mine;
     setState({ at: 'starting' });
+    let page = '';
     const heard = (text: string) => {
       if (mine.over) return;
       const line = JSON.parse(text) as SignInLine;
-      if (line.type === 'page') setState({ at: 'page', code: line.code, again: false });
-      else if (line.type === 'again') setState({ at: 'page', code: null, again: true });
+      if (line.type === 'page') {
+        page = line.url;
+        setState({ at: 'page', url: page, code: line.code, again: false });
+      } else if (line.type === 'again')
+        setState({ at: 'page', url: page, code: null, again: true });
       else if (line.type !== 'end') setState({ at: line.type });
       else {
         end();

@@ -10,8 +10,8 @@ export function DiscoveryProgressPanel(props: { progress: DiscoveryProgress }) {
     return (
       <div data-testid="discovery-summary" className="space-y-2 text-sm">
         <p>
-          {counted(summary.registered, 'project')} registered, {counted(summary.adopted, 'session')}{' '}
-          adopted.
+          {counted(summary.registered, 'project')} and {counted(summary.adopted, 'conversation')}{' '}
+          added.
         </p>
         {summary.failed.length > 0 && (
           <ul className="space-y-1">

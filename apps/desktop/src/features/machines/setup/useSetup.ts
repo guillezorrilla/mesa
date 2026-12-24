@@ -2,14 +2,16 @@ import type { MachineSetup, SetupStepId } from '@mesa/core';
 import { useCallback, useEffect, useState } from 'react';
 import { usePlace } from '@/lib/place/usePlace';
 
+export type Look = (change?: { skip?: SetupStepId; unskip?: SetupStepId }) => Promise<void>;
+
 /** A machine's steps, read off it now and on each `look`; what was read stays while it is read again. */
 export function useSetup(name: string) {
   const { mac, refreshKnown } = usePlace();
   const [setup, setSetup] = useState<MachineSetup>();
   const [error, setError] = useState<string>();
   const [looking, setLooking] = useState(true);
-  const look = useCallback(
-    async (change: { skip?: SetupStepId; unskip?: SetupStepId } = {}) => {
+  const look = useCallback<Look>(
+    async (change = {}) => {
       setLooking(true);
       setError(undefined);
       const read = await mac?.call('machines.setup', { name, ...change }).catch(() => undefined);

@@ -1,20 +1,18 @@
 import type { Config, DoctorReport, ProjectRow } from '@mesa/core';
+import { useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { NamedSteps } from '@/components/steps/NamedSteps';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useOpenSettings } from '@/features/settings/useOpenSettings';
+import { StepSection } from '@/components/steps/StepSection';
 import { useAct } from '@/lib/calls/useAct';
 import { type CommandState, useRun } from '@/lib/calls/useCommand';
 import { FirstSessionStep } from './FirstSessionStep';
 import { ProjectsStep } from './ProjectsStep';
 import { RequirementsStep } from './RequirementsStep';
-import { SmarterStep } from './SmarterStep';
 import { VaultStep } from './VaultStep';
 
 /**
- * The first run, one step at a time: a vault (which creates the profile), what sessions need,
- * the projects, an optional decision model, then a first session. After the vault, the step is `onboarding.step` plus one,
- * so leaving and coming back resumes where it was.
+ * The first run, one part open at a time: a vault (which creates the profile), what sessions need,
+ * the projects with their conversations, then a first session. After the vault, the part is
+ * `onboarding.step` plus one, so leaving and coming back resumes where it was; a done one opens again.
  */
 export function OnboardingScreen(props: {
   doctor: CommandState<DoctorReport>;
@@ -28,12 +26,14 @@ export function OnboardingScreen(props: {
 }) {
   const run = useRun();
   const { act } = useAct();
-  const openSettings = useOpenSettings();
+  /** A done part opened again. */
+  const [again, setAgain] = useState<number>();
   const obsidian = props.doctor.data?.checks.find((c) => c.name === 'obsidian')?.ok ?? true;
-  // Each step's title and body, in order; after Vault, the saved `onboarding.step` indexes the rest.
+  // In order; after the vault, the saved `onboarding.step` indexes the rest.
   const steps = [
     {
-      title: 'Vault',
+      title: 'Where notes live',
+      line: 'Mesa keeps notes, decisions and receipts as plain Markdown in an Obsidian vault on this Mac.',
       body: () => (
         <VaultStep
           obsidian={obsidian}
@@ -42,9 +42,14 @@ export function OnboardingScreen(props: {
         />
       ),
     },
-    { title: 'Requirements', body: () => <RequirementsStep doctor={props.doctor} onNext={next} /> },
     {
-      title: 'Projects',
+      title: 'What sessions need',
+      line: 'Sessions run in tmux with Claude Code, Codex or Antigravity. You need tmux and one agent.',
+      body: () => <RequirementsStep doctor={props.doctor} onNext={next} />,
+    },
+    {
+      title: 'Your projects and conversations',
+      line: 'Mesa starts with the folders where you already use Claude Code or Codex.',
       body: () => (
         <ProjectsStep
           registered={props.projects.length}
@@ -54,17 +59,8 @@ export function OnboardingScreen(props: {
       ),
     },
     {
-      title: 'Make Mesa smarter',
-      body: () => (
-        <SmarterStep
-          modelSet={(props.config?.decisions.model ?? 'none') !== 'none'}
-          onOpen={() => openSettings?.('decisions')}
-          onNext={next}
-        />
-      ),
-    },
-    {
       title: 'First session',
+      line: 'Start a coding agent in one of your projects. It opens in a live terminal.',
       body: () => (
         <FirstSessionStep
           projects={props.projects}
@@ -75,25 +71,41 @@ export function OnboardingScreen(props: {
     },
   ];
   const step = props.config ? Math.min(props.config.onboarding.step + 1, steps.length - 1) : 0;
-  const next = () =>
+  const shown = again ?? step;
+  const next = () => {
+    if (again !== undefined) return setAgain(undefined);
     void act(async () => {
       if (!(await run('config.set', { path: 'onboarding.step', value: step }))) return undefined;
       await props.onConfigChanged();
       return undefined;
     });
+  };
   return (
     <section data-testid="onboarding" className="mx-auto max-w-2xl space-y-4">
       <PageHeader
         title="Set up Mesa"
-        description="A few steps and your first session is running."
+        description="Four short parts, and your first session is running."
       />
-      <NamedSteps steps={steps.map(({ title }) => title)} current={step} />
-      <Card>
-        <CardHeader>
-          <CardTitle data-testid="onboarding-step">{steps[step]?.title}</CardTitle>
-        </CardHeader>
-        <CardContent>{steps[step]?.body()}</CardContent>
-      </Card>
+      <ol className="space-y-2">
+        {steps.map(({ title, line, body }, index) => (
+          <StepSection
+            key={title}
+            n={index + 1}
+            title={title}
+            line={line}
+            done={index < step}
+            open={index === shown}
+            // The vault is made once.
+            onToggle={
+              index > 0 && index <= step
+                ? () => setAgain(index === step || index === shown ? undefined : index)
+                : undefined
+            }
+          >
+            {body()}
+          </StepSection>
+        ))}
+      </ol>
     </section>
   );
 }

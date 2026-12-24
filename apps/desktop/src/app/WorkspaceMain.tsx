@@ -11,6 +11,7 @@ import { HelpScreen } from '@/features/help/HelpScreen';
 import { HooksUpdateCard } from '@/features/hooks/HooksUpdateCard';
 import { ImpactScreen } from '@/features/impact/ImpactScreen';
 import { CloudLogsKeptScreen } from '@/features/logs/cloud/CloudLogsKeptScreen';
+import { MachineNotSetUp } from '@/features/machines/MachineNotSetUp';
 import { MapScreen } from '@/features/map/MapScreen';
 import { OfficeScreen } from '@/features/office/OfficeScreen';
 import { OnboardingScreen } from '@/features/onboarding/OnboardingScreen';
@@ -26,6 +27,7 @@ import type { SessionPreset } from '@/features/sessions/start/useStartSession';
 import { SmarterDecisionsTip } from '@/features/settings/decisions/SmarterDecisionsTip';
 import { VaultScreen } from '@/features/vault/VaultScreen';
 import { type CommandState, useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 
@@ -66,6 +68,9 @@ export function WorkspaceMain(props: {
   // Each project's tab, so going back to one keeps it.
   const projectTabs = useRef<Record<string, ProjectTab>>({});
   const run = useRun();
+  const { machine } = usePlace();
+  // A machine has a setup of its own, so it gets the first run only when it is asked for again.
+  const unready = config.data?.onboarding?.status !== 'active' && machine;
   const openFileLink = useCallback(
     (session: string, target: string) => {
       void run('files.link', { session, target }).then((file) => {
@@ -220,7 +225,14 @@ export function WorkspaceMain(props: {
       {view.kind === 'automations' && <AutomationsScreen />}
       {view.kind === 'backup' && <BackupScreen />}
       {view.kind === 'company' && <CompanyGuideScreen onClose={props.onCloseGuide} />}
-      {view.kind === 'onboarding' && (
+      {view.kind === 'onboarding' && unready && (
+        <MachineNotSetUp
+          machine={unready}
+          config={config.data}
+          onReady={() => navigate({ kind: 'sessions' })}
+        />
+      )}
+      {view.kind === 'onboarding' && !unready && (
         <OnboardingScreen
           doctor={props.doctor}
           config={config.data}

@@ -3233,13 +3233,19 @@ test('onboarding resumes at its step and runs again from Settings without starti
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  expect(byTestId('onboarding-step')[0]?.textContent).toBe('Projects');
+  expect(
+    document.querySelector('[data-testid="step-section"] button[aria-expanded="true"]')
+      ?.textContent,
+  ).toBe('3Your projects and conversations');
   await click(byTestId('nav-doctor')[0]);
   expect(byTestId('onboarding')).toHaveLength(0);
   await click(byTestId('open-settings')[0]);
   const buttons = (testId: string) => [...(byTestId(testId)[0]?.querySelectorAll('button') ?? [])];
   await click(buttons('settings').find((button) => button.textContent === 'Run again'));
-  expect(byTestId('onboarding-step')[0]?.textContent).toBe('Requirements');
+  expect(
+    document.querySelector('[data-testid="step-section"] button[aria-expanded="true"]')
+      ?.textContent,
+  ).toBe('2What sessions need');
   expect(calls.some((args) => args.includes('open'))).toBe(false);
 });
 
@@ -3267,7 +3273,7 @@ test('the avatar shows the profile and doctor verdict, without vault details or 
   expect(byTestId('doctor-health')[0]?.dataset.health).toBe('unhealthy');
 });
 
-test('every distinct failure shows once in the toast', async () => {
+test('a failure shows once in the toast, and a missing profile not at all: the first run says so', async () => {
   const notInit = failure('config.yaml not found; run mesa init --vault <path>');
   const { bridge } = fakeBridge({
     config: () => notInit,
@@ -3278,10 +3284,7 @@ test('every distinct failure shows once in the toast', async () => {
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  expect(toastTexts(byTestId).sort()).toEqual([
-    'config.yaml not found; run mesa init --vault <path>',
-    'mesa exited with code 1: boom',
-  ]);
+  expect(toastTexts(byTestId)).toEqual(['mesa exited with code 1: boom']);
 });
 
 test('Open in Obsidian runs mesa vault open; a failure shows in the toast', async () => {

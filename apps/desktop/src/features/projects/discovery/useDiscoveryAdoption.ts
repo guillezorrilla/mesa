@@ -1,3 +1,4 @@
+import type { NativeDiscovery, NativeProject } from '@mesa/core';
 import { useRef, useState } from 'react';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 
@@ -6,6 +7,15 @@ import { useCall, useRun } from '@/lib/calls/useCommand';
  * them all), and whether one of its running sessions is ticked too.
  */
 export type DiscoveryFolder = { path: string; name: string; ids?: string[]; live: boolean };
+
+/**
+ * Folder `folder`'s conversations as the scan listed them, for `--ids`; none, so that its adoption
+ * scans the folder itself, when the scan was cut short before listing them all.
+ */
+export const listedIds = (found: NativeDiscovery, folder: NativeProject) => {
+  const ids = found.conversations.flatMap((c) => (c.project === folder.path ? [c.id] : []));
+  return found.truncated && ids.length < folder.conversations ? undefined : ids;
+};
 
 /** Where Add to Mesa is: the folder being added, then the summary once every folder is done. */
 export type DiscoveryProgress = {
