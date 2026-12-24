@@ -198,10 +198,10 @@ fn a_test_says_which_step_failed() {
         "{good}"
     );
     for (mode, step, words) in [
-        ("refuse", "ssh", "SSH does not answer"),
+        ("refuse", "ssh", "refuses the connection"),
         ("host", "host", "run ssh tide-pool once"),
-        ("no-mesa", "mesa", "/usr/local/bin/mesa"),
-        ("mute", "mesa", "/usr/local/bin/mesa"),
+        ("no-mesa", "mesa", "mesa machines connect tide-pool"),
+        ("mute", "mesa", "mesa machines connect tide-pool"),
         ("old", "version", "Versions differ"),
     ] {
         two.mode(mode);

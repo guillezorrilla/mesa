@@ -5731,7 +5731,7 @@
     },
     {
       "name": "machines add",
-      "summary": "Add a machine by its name in your SSH config; Mesa never changes that file and keeps no address and no key",
+      "summary": "Add a machine by its name in your SSH config without connecting to it; Mesa never changes that file",
       "args": [
         "alias"
       ],
@@ -5748,22 +5748,50 @@
       "example": "mesa machines add tide-pool --machine-profile work"
     },
     {
+      "name": "machines connect",
+      "summary": "Connect an Ubuntu computer you can sign in to: user@address, with a port when it has one, or a name in your SSH config. It asks whether to trust it, for your password once, and before it installs Mesa. With --json it goes as far as it can and says what it needs; run it again with that",
+      "args": [
+        "to"
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "What Mesa calls it (default: the start of its address, or the name in your SSH config)"
+        },
+        "machine-profile": {
+          "type": "string",
+          "description": "The profile on the machine (default: default)"
+        },
+        "trust": {
+          "type": "string",
+          "description": "The fingerprint you say yes to, as an earlier run showed it"
+        },
+        "password": {
+          "type": "boolean",
+          "description": "Read your password there from stdin: used once, and never kept"
+        }
+      },
+      "example": "mesa machines connect ubuntu@203.0.113.10"
+    },
+    {
+      "name": "machines install",
+      "summary": "Install on a machine what Mesa still needs there, in this terminal, where you type your password for sudo yourself",
+      "args": [
+        "name"
+      ],
+      "example": "mesa machines install tide-pool"
+    },
+    {
       "name": "machines test",
       "summary": "Try a machine and say which step fails: SSH, a host not known yet, Mesa not there, or another version",
       "args": [
         "name"
       ],
-      "flags": {
-        "new": {
-          "type": "boolean",
-          "description": "Try a name in your SSH config that is not added yet"
-        }
-      },
       "example": "mesa machines test tide-pool --json"
     },
     {
       "name": "machines remove",
-      "summary": "Take a machine off this Mac's list; what is on it stays there",
+      "summary": "Take a machine off this Mac, with the key Mesa made for it; the machine itself and what is on it stay",
       "args": [
         "name"
       ],

@@ -9,7 +9,8 @@ use std::process::ExitCode;
 
 use serde_json::json;
 
-use self::seen::Seen;
+pub(super) use self::seen::Seen;
+pub(super) use self::steps::to_install;
 use self::steps::{STEPS, Step, steps};
 use crate::agents::sign_in::ways::way;
 use crate::cli::dispatch::Call;
@@ -44,7 +45,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     };
     let all = steps(&machine, seen.as_ref(), here);
     let left = all.iter().filter(|step| step.needed).count();
-    let terminal = format!("ssh -t {}", machine.alias);
+    let terminal = machine.terminal_by_hand();
     let data = json!({
         "name": machine.name,
         "terminal": terminal,
@@ -61,7 +62,9 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
     }
     if all.iter().any(|step| !step.commands.is_empty()) {
-        text.push(format!("\nRun a machine's commands in {terminal}"));
+        text.push(format!(
+            "\nRun a command of these there: {terminal} '<command>'"
+        ));
     }
     Ok(say_data(call.json, &data, &text.join("\n")))
 }

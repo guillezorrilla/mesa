@@ -119,6 +119,7 @@ pub fn refusal(name: &str, given: impl Fn(&str) -> bool, json: bool) -> Option<E
             | "import"
             | "import refresh"
             | "vault capture"
+            | "machines connect"
     );
     if s.forwarded && (serves || own) && hand_back() {
         return Some(ExitCode::SUCCESS);

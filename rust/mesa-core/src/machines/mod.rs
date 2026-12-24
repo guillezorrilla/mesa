@@ -4,9 +4,11 @@
 //! A call meant for a machine never runs here: it goes there or fails.
 
 pub mod command;
+mod connect;
 mod elsewhere;
 mod hosts;
 pub(crate) mod link;
+mod own;
 mod setup;
 mod sign_in;
 mod ssh;
@@ -16,6 +18,7 @@ pub(crate) mod vault;
 mod vault_copy;
 
 pub use elsewhere::answer as elsewhere;
+pub use own::askpass::answer as askpass;
 pub use store::list;
 
 /// What a company's Mac says of each machine.

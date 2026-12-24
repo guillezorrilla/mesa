@@ -32,6 +32,7 @@ fn run(program: &str, args: &[&str]) -> Ran {
     let ran = crate::shared::process::run_input_env(program, args, 15, b"", &env);
     ran.unwrap_or_else(|| Ran {
         ok: false,
+        code: None,
         stdout: String::new(),
         stderr: format!("{program} did not run"),
         failed: String::new(),

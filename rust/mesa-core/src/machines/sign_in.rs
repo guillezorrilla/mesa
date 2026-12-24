@@ -62,8 +62,8 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     talk.say(&Said::End(end));
     if end.is_err() && !call.json {
         eprintln!(
-            "Run it there yourself: ssh -t {} '{}'",
-            machine.alias,
+            "Run it there yourself: {} '{}'",
+            machine.terminal_by_hand(),
             way.command_there()
         );
     }

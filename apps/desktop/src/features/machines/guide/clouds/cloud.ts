@@ -7,12 +7,8 @@ export type GuideStep = {
   line?: string;
   open?: readonly [label: string, url: string];
   commands?: string[];
-  /** Makes a machine that costs money: how long it runs is chosen before the command shows, and this ends the command of one that deletes itself after 12 hours. */
-  limit?: string;
   /** Asks for the machine's address. */
   ask?: 'ip';
-  /** Tries the connection. */
-  check?: boolean;
 };
 export type Part = { title: string; short: string; steps: GuideStep[] };
 
@@ -20,19 +16,13 @@ export type Part = { title: string; short: string; steps: GuideStep[] };
 export type Cloud<Id extends string = string> = {
   id: Id;
   name: string;
-  line?: string;
   /** The user of its images, when the person does not choose it. */
   user?: string;
   fields: Field[];
-  cost?: {
-    title: string;
-    line: string;
-    prices: readonly (readonly [label: string, url: string])[];
-  };
   /** What it does with the disk. */
-  disk?: string;
+  disk: string;
   parts: Part[];
-  remove?: GuideStep[];
+  remove: GuideStep[];
 };
 
 export const KEY: GuideStep = {
@@ -55,7 +45,7 @@ const config = (proxy: string) => {
 };
 
 /** The last part: the lines of the SSH config, and the first connection. */
-export const connect = (of: { proxy?: string; moved?: string } = {}): Part => ({
+export const connect = (of: { proxy?: string; moved?: string }): Part => ({
   title: 'Connect this Mac to it',
   short: 'Connect',
   steps: [
@@ -79,7 +69,6 @@ export const connect = (of: { proxy?: string; moved?: string } = {}): Part => ({
       commands: ['ssh-add --apple-use-keychain ~/.ssh/<name>', 'ssh <name>'],
     },
     ...(of.moved ? [{ title: 'When your own address changes', line: of.moved }] : []),
-    { title: 'See that Mesa reaches it', check: true },
   ],
 });
 

@@ -86,8 +86,9 @@ Your Mac keeps doing the work; your phone keeps you in it. Mesa for iPhone is in
 
 New in 1.1. Run Mesa on a Linux machine of your own, and use it from the Mac app over SSH. Its sessions and bots go on day and night, also while your Mac sleeps.
 
-- **Set up step by step.** **Settings > Machines > Add machine** guides you through making one at Google Cloud, AWS, Azure or Hetzner, or takes one you have. You make the machine and pay for it. `mesa machines add`
-- **Move this Mac to it.** Copy your projects, ended sessions, bots, automations, settings and vault. You see what goes before it does, the originals stay on your Mac, and bots start there only when you say so. `mesa machines move`
+- **Connect with one field.** Type `user@address` in **Settings > Machines > Add machine**, say yes to the machine and give your password once. Mesa makes a key of its own and installs itself after your yes. `mesa machines connect`
+- **Or make one, step by step.** Mesa guides you through making one at Google Cloud, AWS, Azure or Hetzner. You make the machine and pay for it.
+- **Bring your work.** One press copies your projects, ended sessions, bots, automations, settings and vault, or what you choose of them. Mesa asks before a file that may hold keys goes, the originals stay on your Mac, and bots start there only when you say so. `mesa machines move`
 - **Its notes on your Mac.** The machine has the vault, and your Mac keeps a copy for reading.
 
 **Tried for real:** a machine at Google Cloud, with Claude Code and Antigravity. **Not tried for real yet:** the steps for AWS, Azure and Hetzner, and Codex on a machine. A company's rules on your Mac do not apply on a machine, and Mesa says so.

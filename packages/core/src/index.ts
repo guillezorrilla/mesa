@@ -168,7 +168,9 @@ export type { MessagePart } from './logs/tokens.js';
 export type { CloudVolume } from './logs/volume.js';
 export type {
   Machine,
+  MachineConnect,
   MachineList,
+  MachineRemoved,
   MachineSetup,
   MachineTest,
   SetupStep,

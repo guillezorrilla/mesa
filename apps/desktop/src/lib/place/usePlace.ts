@@ -33,10 +33,10 @@ export type Place = {
   connect: () => void;
   /** Opens the Add machine dialog. */
   add: () => void;
-  /** Opens a machine's setup. */
-  setup: (name: string) => void;
-  /** Opens the move of this Mac to a machine. */
-  move: (name: string) => void;
+  /** Opens a connected machine's page: its agents, and the work that goes to it. */
+  work: (name: string) => void;
+  /** Opens the undo of what was copied to a machine. */
+  undo: (name: string) => void;
 };
 
 export const THIS_MAC: Place = {
@@ -50,8 +50,8 @@ export const THIS_MAC: Place = {
   guard: { current: undefined },
   connect: () => {},
   add: () => {},
-  setup: () => {},
-  move: () => {},
+  work: () => {},
+  undo: () => {},
 };
 
 /** This Mac, whatever the window shows, with what `place` knows of it. */

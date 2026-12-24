@@ -118,6 +118,7 @@ pub fn run() {
             awake::awake_release,
             profile::profile_switch,
             terminal::term_open,
+            terminal::install_open,
             terminal::term_write,
             terminal::term_resize,
             terminal::term_ready,

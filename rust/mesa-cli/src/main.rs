@@ -5,9 +5,13 @@ mod cli;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-use mesa_core::{dispatch, elsewhere, own_programs, served, unanswered};
+use mesa_core::{askpass, dispatch, elsewhere, own_programs, served, unanswered};
 
 fn main() -> ExitCode {
+    // `ssh` asks with one word, which is no command.
+    if let Some(code) = askpass() {
+        return code;
+    }
     served::take();
     own_programs();
     unanswered::report();

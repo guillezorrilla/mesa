@@ -8,15 +8,6 @@ export const google: Cloud<'google'> = {
   id: 'google',
   name: 'Google Cloud',
   fields: ['name', 'project', 'zone', 'user'],
-  cost: {
-    title: 'About 31 USD for a full month, on 2026-12-23',
-    line: '2 shared CPUs, 4 GB of memory and a 30 GB disk in us-central1, before tax: 0.034 USD an hour for the machine, 0.005 USD an hour for its address, 3.00 USD a month for the disk. Traffic out is about 0.12 USD a GiB after the first.',
-    prices: [
-      ['Machines', 'https://cloud.google.com/products/compute/pricing/general-purpose'],
-      ['Disks', 'https://cloud.google.com/compute/disks-image-pricing'],
-      ['Network', 'https://cloud.google.com/vpc/network-pricing'],
-    ],
-  },
   disk: 'Google encrypts the disk by itself.',
   parts: [
     {
@@ -79,7 +70,6 @@ export const google: Cloud<'google'> = {
           commands: [
             `${GCLOUD} compute instances create <name> --project=<project> --zone=<zone> --machine-type=e2-medium \\\n  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \\\n  --boot-disk-size=30GB --boot-disk-type=pd-balanced --boot-disk-auto-delete \\\n  --no-service-account --no-scopes`,
           ],
-          limit: '--max-run-duration=12h --instance-termination-action=DELETE',
         },
         {
           title: 'Make a key for it',

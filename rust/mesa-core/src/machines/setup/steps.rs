@@ -12,6 +12,8 @@ use crate::shared::system::System;
 /// The programs Mesa and its agents use on a machine, by Debian's and Ubuntu's names.
 const TOOLS: &str = "sudo apt-get update && sudo apt-get install -y tmux git curl ca-certificates python3 rsync make dbus-user-session bubblewrap";
 
+const STAY: &str = "sudo loginctl enable-linger \"$USER\"";
+
 /// The steps in their order: each may need the ones before it. The last word is whether it can be
 /// left out.
 pub(super) const STEPS: [(&str, &str, bool); 11] = [
@@ -83,10 +85,29 @@ fn mesa(there: Option<&str>, here: &str) -> (bool, String, Vec<String>) {
             "This puts Mesa in ~/.local/bin and lets SSH find it, on a machine that is yours alone.".to_owned(),
             vec![
                 format!("curl -fsSL https://github.com/guillezorrilla/mesa/releases/download/v{here}/install.sh | sh"),
-                "sudo ln -s ~/.local/bin/mesa /usr/local/bin/mesa".to_owned(),
+                // Not when the download failed, as its shell then ended well with nothing.
+                "~/.local/bin/mesa --version && sudo ln -sf ~/.local/bin/mesa /usr/local/bin/mesa".to_owned(),
             ],
         ),
     }
+}
+
+/// What a person still has to run on a machine before Mesa works there, in one go. Mesa comes last, as SSH
+/// finding it says that all before it is done. What cannot be mended there is said instead.
+pub(in crate::machines) fn to_install(seen: Option<&Seen>) -> Result<Vec<String>, String> {
+    let here = &crate::cli::table::table().version;
+    let (done, line, commands) = mesa(seen.map(|seen| seen.version.as_str()), here);
+    if seen.is_some() && !done {
+        return if commands.is_empty() {
+            Err(line)
+        } else {
+            Ok(commands)
+        };
+    }
+    let fine = |name: &str| seen.is_some_and(|seen| seen.check(name).0);
+    let tools = (!fine("tmux") || !fine("git")).then(|| TOOLS.to_owned());
+    let stay = (!fine("lingering")).then(|| STAY.to_owned());
+    Ok(tools.into_iter().chain(stay).chain(commands).collect())
 }
 
 /// A step's state as the machine shows it: done, its line, and its commands.
@@ -104,8 +125,7 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
         "stay" => {
             let (done, _) = seen.check("lingering");
             let line = "Linux ends your programs when you sign out. This keeps them, with nobody signed in.";
-            let command = "sudo loginctl enable-linger \"$USER\"".to_owned();
-            (done, line.to_owned(), vec![command])
+            (done, line.to_owned(), vec![STAY.to_owned()])
         }
         "vault" => {
             let (done, _) = seen.check("vault");
