@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::files::changed;
-use super::{index, tickets, usage};
+use super::{index, settings, tickets, usage};
 use crate::cli::output::Failure;
 use crate::profile::moves::item::Shelf;
 use crate::profile::moves::side::Side;
@@ -30,6 +30,8 @@ pub(in crate::profile::moves) enum List {
     Tickets,
     /// The views themselves.
     Views,
+    /// A section of the config that is not as a new profile has it.
+    Settings,
     Registry,
 }
 
@@ -47,6 +49,7 @@ impl List {
             List::Bots => "bot",
             List::Tickets => "tickets of",
             List::Views => "ticket view",
+            List::Settings => "setting",
             List::Registry => "project",
         }
     }
@@ -107,6 +110,7 @@ pub(in crate::profile::moves) fn all(
         List::Bots => named(crate::bots::store::list(&side.call)?),
         List::Tickets => tickets::all(side)?,
         List::Views => tickets::all_views(side)?,
+        List::Settings => settings::all(side)?,
         List::Registry => named(crate::projects::registry::registry_read(
             &side.path("registry"),
         )?),
@@ -175,6 +179,7 @@ pub(in crate::profile::moves) fn put(
         List::Index => index::put(side, &new),
         List::Tickets => tickets::put(side, new),
         List::Views => tickets::put_views(side, new),
+        List::Settings => settings::put(side, new),
         List::Tasks => change_tasks(side, |all| {
             for (id, entry, over) in new {
                 match all.get(&id) {
@@ -205,6 +210,7 @@ pub(in crate::profile::moves) fn take(
         List::Index => index::take(side, gone),
         List::Tickets => tickets::take(side, gone),
         List::Views => tickets::take_views(side, gone),
+        List::Settings => settings::take(side, gone),
         List::Tasks => change_tasks(side, |all| {
             all.retain(|id, entry| !goes(id, entry));
             Ok(())
@@ -231,7 +237,7 @@ fn change_named(
         List::Registry => {
             crate::projects::registry::change_registry(&side.path("registry"), change)?
         }
-        List::Usage | List::Index | List::Tasks | List::Tickets | List::Views => {
+        List::Usage | List::Index | List::Tasks | List::Tickets | List::Views | List::Settings => {
             Err(Failure::internal("not a list of named entries"))
         }
     }

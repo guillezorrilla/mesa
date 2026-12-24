@@ -243,7 +243,10 @@ fn place(
     let going = notes.iter().filter(|n| n.goes(look));
     let going = going.map(|n| n.path.clone());
     let going: BTreeSet<String> = going.chain(all.iter().map(|p| (*p).to_owned())).collect();
-    let there = index_lines::paths(look.to)?;
+    let there = match look.to {
+        Some(to) => index_lines::paths(to)?,
+        None => Vec::new(),
+    };
     let after: BTreeSet<&str> = there.iter().chain(&going).map(String::as_str).collect();
     let after = index(&after.into_iter().collect::<Vec<&str>>());
     let mut broken = BTreeSet::new();

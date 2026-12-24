@@ -12,7 +12,7 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
     for (key, rule) in lists::all(look.from, List::Automations)? {
         let text = |key: &str| rule[key].as_str();
         let name = text("name").unwrap_or_default();
-        let chosen = text("project").is_some_and(|p| look.chosen(p));
+        let chosen = text("project").map_or(look.along, |p| look.chosen(p));
         if !chosen || text("bot").is_some_and(|bot| bots.contains(bot)) {
             continue;
         }

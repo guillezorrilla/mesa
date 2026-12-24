@@ -2386,10 +2386,12 @@ test('Sessions offers restore or dismiss for saved runs whose terminal ended', a
 
 test('launch restores the sessions a restart ended; Restore all brings back the rest', async () => {
   const item = (id: string) => ({ id, ok: true, result: managedRow(`${id}-next`) });
+  let back = false;
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
     sessions: () =>
       envelope([
+        ...(back ? [managedRow('aaaaaaaa-next', { goal: 'Oil the hinges' })] : []),
         managedRow('aaaaaaaa', {
           alive: false,
           lastState: {
@@ -2400,8 +2402,9 @@ test('launch restores the sessions a restart ended; Restore all brings back the 
           },
         }),
       ]),
-    'resume --all': (args) =>
-      envelope({
+    'resume --all': (args) => {
+      back = !args.includes('--interrupted');
+      return envelope({
         items: args.includes('--interrupted')
           ? [item('bbbbbbbb'), item('cccccccc')]
           : [
@@ -2412,7 +2415,8 @@ test('launch restores the sessions a restart ended; Restore all brings back the 
                 error: { code: 'not_found', message: 'its folder is gone' },
               },
             ],
-      }),
+      });
+    },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(calls).toContainEqual(['--json', 'resume', '--all', '--interrupted']);
@@ -2425,6 +2429,8 @@ test('launch restores the sessions a restart ended; Restore all brings back the 
   );
   expect(calls).toContainEqual(['--json', 'resume', '--all']);
   expect(toasts(byTestId)).toContainEqual(['alert', 'Restored 1 session\nits folder is gone']);
+  // The pane showed the ended one, and goes on with the session it came back as.
+  expect(document.querySelector('main')?.textContent).toContain('Oil the hinges');
 });
 
 test('Recoverable says Restoring while the launch restore runs, and offers Restore all after', async () => {

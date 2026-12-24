@@ -357,6 +357,11 @@ Commands:
   machines vault send <name>                 Copy this Mac's vault to a machine that has none; the one on this Mac is not changed
   machines vault sync <name>                 Bring the copy of a machine's vault on this Mac in step, making it the first time; a file changed in the copy stops it and nothing is written over
   machines vault open <name> [note]          Open the copy of a machine's vault on this Mac, or one item in it, in Obsidian
+  machines move <name>                       Copy this Mac's projects, sessions, bots, Automations, settings and vault to a machine and check the copy; the originals stay, and the same command goes on with one that was cut off
+  machines moves                             List what was moved to machines from this profile, and how far each copy is
+  machines moves undo <name>                 Remove from a machine what the move brought and nobody changed since, and list what is left there
+  machines moves use <name>                  Go over to the machine: the bots and Automations of the move that are on here pause here first, and then start there
+  machines arrive                            Take in what mesa machines move on a Mac sends to this machine, one JSON request on stdin (the Mac runs it)
   serve                                      Serve the app's commands on stdin and stdout, one JSON request and one reply a line (started by the app)
   type <session> <line>                      Type a line into a plain terminal session, then Enter, once the guardrail allows it; a person only
   keys <session> [keys...]                   Press keys in a session, in order: Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>; a person only

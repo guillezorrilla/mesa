@@ -35,6 +35,8 @@ export type Place = {
   add: () => void;
   /** Opens a machine's setup. */
   setup: (name: string) => void;
+  /** Opens the move of this Mac to a machine. */
+  move: (name: string) => void;
 };
 
 export const THIS_MAC: Place = {
@@ -49,6 +51,7 @@ export const THIS_MAC: Place = {
   connect: () => {},
   add: () => {},
   setup: () => {},
+  move: () => {},
 };
 
 /** A screen rendered on its own is on this Mac. */

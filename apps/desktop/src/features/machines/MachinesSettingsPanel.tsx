@@ -132,6 +132,17 @@ function MachineRow(props: { machine: Machine; place: Place; onOpen: () => void 
           <Button
             size="sm"
             variant="ghost"
+            aria-label={`Move this Mac to ${machine.name}`}
+            onClick={() => {
+              props.onOpen();
+              place.move(machine.name);
+            }}
+          >
+            Move this Mac
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
             className="text-destructive"
             disabled={acting}
             aria-expanded={asking}

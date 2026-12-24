@@ -14,12 +14,22 @@ impl Two {
         Two::with(Live::new())
     }
 
-    pub fn with(mut there: Live) -> Two {
+    pub fn with(there: Live) -> Two {
+        Two::of(Live::new(), there)
+    }
+
+    /// `there` with Mesa and nothing of a profile yet.
+    pub fn bare(mac: Live) -> Two {
+        let there = Live::new();
+        std::fs::remove_dir_all(there.home.join(".mesa/default")).unwrap();
+        std::fs::remove_dir_all(there.home.join("vault")).unwrap();
+        std::fs::remove_dir_all(there.home.join("code")).unwrap();
+        Two::of(mac, there)
+    }
+
+    pub fn of(mac: Live, mut there: Live) -> Two {
         there.system = "linux";
-        let two = Two {
-            mac: Live::new(),
-            there,
-        };
+        let two = Two { mac, there };
         let mesa = env!("CARGO_BIN_EXE_mesa");
         two.there.tool("mesa", &format!("exec {mesa} \"$@\"\n"));
         let env: String = two
@@ -35,16 +45,33 @@ impl Two {
 mode=$(cat "$HOME/ssh.mode" 2>/dev/null)
 hello='{{"id":0,"code":0,"stdout":"{{\\"ok\\":true,\\"data\\":\\"0.0.1\\"}}","stderr":""}}'
 for last; do :; done
+there() {{ cd "{}" && /usr/bin/env -i{env} /bin/sh -c "$last"; }}
 case "$mode" in
   refuse) echo 'ssh: connect to host tide-pool port 22: Connection refused' >&2; exit 255 ;;
   host) echo 'Host key verification failed.' >&2; exit 255 ;;
   no-mesa) echo 'bash: line 1: mesa: command not found' >&2; exit 127 ;;
   old) read -r l; echo "$hello"; cat >/dev/null; exit 0 ;;
+  # After so many requests, or replies, over all connections, the next one is lost with its connection.
+  cut*|lost*) what=${{mode%%[0-9]*}}
+    count() {{ while IFS= read -r l; do
+      n=$(cat "$HOME/ssh.mode"); n=${{n#"$what"}}
+      [ "$n" -gt 0 ] || {{ rm "$HOME/ssh.mode"; [ "$what" = cut ] || kill $$; break; }}
+      printf '%s' "$what$((n-1))" > "$HOME/ssh.mode"; printf '%s\n' "$l"
+    done; }}
+    case "$what $last" in
+      *git*) ;;
+      cut*) count | there; code=$?; [ -f "$HOME/ssh.mode" ] || exit 255; exit $code ;;
+      # The machine goes on with what it was asked, so nothing here waits for its end.
+      *) exec 3<&0; trap 'exit 255' TERM; pipe="$HOME/ssh.$$"; mkfifo "$pipe"
+        # A shell of its own: Linux's keeps the old output open beside a redirected one.
+        (exec <&3 >"$pipe" 2>/dev/null 3<&-; there) & count <"$pipe" & wait $!; exit 0 ;;
+    esac ;;
   drop) read -r l; echo "$hello"; read -r l; echo "$l" >> "$HOME/sent.log"; exit 255 ;;
   back) rm "$HOME/ssh.mode"; read -r l; echo "$hello"; read -r l; echo '{{"id":1,"here":true,"code":0,"stdout":"","stderr":""}}'; cat >/dev/null; exit 0 ;;
 esac
 cd "{}" && exec /usr/bin/env -i{env} /bin/sh -c "$last"
 "#,
+                two.there.cwd.display(),
                 two.there.cwd.display()
             ),
         );

@@ -151,6 +151,7 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
       },
       add: () => setDialog({ view: 'start' }),
       setup: (name) => setDialog({ view: 'setup', name }),
+      move: (name) => setDialog({ view: 'move', name }),
     }),
     [
       machine,

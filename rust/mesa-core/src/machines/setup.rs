@@ -10,6 +10,8 @@ use super::link::Link;
 use super::store::{self, Machine};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::shared::programs::install;
+use crate::shared::system::System;
 
 /// The programs Mesa and its agents use on a machine, by Debian's and Ubuntu's names.
 const TOOLS: &str = "sudo apt-get update && sudo apt-get install -y tmux git curl ca-certificates python3 rsync make dbus-user-session bubblewrap";
@@ -197,7 +199,8 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
             let way = crate::agents::sign_in::ways::way(agent);
             let install = crate::agents::command::binary(agent)
                 .filter(|_| !is("installed"))
-                .map(|(_, install)| install.to_owned());
+                // A machine is a Linux computer, whatever this one is.
+                .map(|(program, _)| install::on(System::Linux, program).to_owned());
             let commands = install
                 .into_iter()
                 .chain(way.map(|way| way.command()))

@@ -13,7 +13,7 @@ import { SkipButton } from './SkipButton';
 import { useStep } from './useStep';
 
 /** The first project and the phone. */
-export function StartGroup({ machine, steps, terminal, looking, onLook }: GroupProps) {
+export function StartGroup({ machine, steps, terminal, looking, onLook, onMove }: GroupProps) {
   return (
     <ul className="space-y-5">
       {steps.map((step) => (
@@ -31,7 +31,12 @@ export function StartGroup({ machine, steps, terminal, looking, onLook }: GroupP
           }
         >
           {step.state === 'todo' && step.id === 'project' && (
-            <AddProject machine={machine} onDone={onLook} />
+            <>
+              <Button size="sm" variant="outline" onClick={onMove}>
+                Bring projects from this Mac
+              </Button>
+              <AddProject machine={machine} onDone={onLook} />
+            </>
           )}
           {step.state === 'todo' && step.id === 'phone' && (
             <>

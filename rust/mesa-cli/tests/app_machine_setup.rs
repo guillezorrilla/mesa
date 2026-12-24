@@ -33,10 +33,7 @@ fn commands(said: &Value, id: &str) -> String {
 
 /// A machine that has Mesa and nothing of a profile yet.
 fn bare() -> Two {
-    let two = Two::new();
-    std::fs::remove_dir_all(two.there.home.join(".mesa/default")).unwrap();
-    std::fs::remove_dir_all(two.there.home.join("vault")).unwrap();
-    two
+    Two::bare(common::Live::new())
 }
 
 /// A fake Claude Code on the machine: signed in once it was given `good#code`.
@@ -274,6 +271,9 @@ fn no_other_page_is_opened() {
 fn an_agent_that_is_not_there_is_installed_first() {
     let two = Two::new();
     two.mac.tool("open", "exit 0\n");
+    // By hand it is installed as on Linux, though a Mac asks.
+    let said = two.mac.json(&["machines", "setup", "tide", "--json"], &[]);
+    assert!(commands(&said, "codex").contains("curl -fsSL https://chatgpt.com"));
     // The installer's download is the fake curl's, which leaves a Codex.
     let codex = two.there.bin.join("codex");
     let script = r#"case "$*" in

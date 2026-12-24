@@ -4,6 +4,7 @@ import type { StepState } from '@/components/steps/StepMark';
 import { runSteps, type StartStep } from '@/lib/calls/runSteps';
 import { useAct } from '@/lib/calls/useAct';
 import { usePlace } from '@/lib/place/usePlace';
+import { NO_ANSWER } from '../machineWords';
 import type { Look } from './useSetup';
 
 /** Does what is left of the vault, the services and the Mac's copy, one after the other, up to one that fails. */
@@ -31,8 +32,7 @@ export function useNotesSetup(machine: string, onLook: Look) {
             label: id,
             run: async () => {
               const answer = await calls[id]?.().catch(
-                () =>
-                  ({ ok: false, error: { message: 'Mesa on this Mac did not answer.' } }) as const,
+                () => ({ ok: false, error: { message: NO_ANSWER } }) as const,
               );
               if (answer && !answer.ok) setError(answer.error.message);
               return answer?.ok;

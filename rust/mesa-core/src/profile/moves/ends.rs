@@ -128,7 +128,7 @@ impl<'a> Sorted<'a> {
 }
 
 /// What the end `how` did. The move is over once nothing stays; else it keeps what does, if anything went.
-fn ended(
+pub(super) fn ended(
     (removed, stays): (usize, Vec<Value>),
     mut journal: Journal,
     from: &Side,
@@ -240,7 +240,7 @@ fn shelves(side: &Side, unit: &str) -> Result<Vec<Shelf>, Failure> {
 }
 
 /// Why `unit` is not to be removed when it is a bot: a session of it runs.
-fn working(side: &Side, unit: &str) -> Option<String> {
+pub(super) fn working(side: &Side, unit: &str) -> Option<String> {
     let name = unit.strip_prefix("bot:")?;
     let (records, _) = super::kinds::sessions::records(side).ok()?;
     let own = |r: &&serde_json::Map<String, Value>| {

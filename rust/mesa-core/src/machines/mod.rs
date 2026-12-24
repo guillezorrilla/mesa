@@ -6,15 +6,16 @@
 pub mod command;
 mod elsewhere;
 mod hosts;
-mod link;
+pub(crate) mod link;
 mod setup;
 mod sign_in;
 mod ssh;
-mod store;
-mod vault;
+pub(crate) mod store;
+pub(crate) mod vault;
 mod vault_copy;
 
 pub use elsewhere::answer as elsewhere;
+pub(crate) use elsewhere::own_stdin;
 pub use store::list;
 
 /// What a company's Mac says of each machine.

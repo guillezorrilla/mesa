@@ -13,6 +13,7 @@ import { aboutCommands } from './mesa/about';
 import { doctorCommands } from './mesa/doctor';
 import { feedbackCommands } from './mesa/feedback';
 import { installsCommands } from './mesa/installs';
+import { machineMovesCommands } from './mesa/machineMoves';
 import { machinesCommands } from './mesa/machines';
 import { updateCommands } from './mesa/update';
 import { decisionsCommands } from './profile/decisions';
@@ -66,6 +67,7 @@ const COMMANDS = {
   ...libraryNoteCommands,
   ...logsCommands,
   ...machinesCommands,
+  ...machineMovesCommands,
   ...reviewCommands,
   ...projectsCommands,
   ...filesCommands,

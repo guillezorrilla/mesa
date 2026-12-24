@@ -165,6 +165,13 @@ export type {
   SignInLine,
   VaultCopy,
 } from './machines/machine.js';
+export type {
+  MachineMove,
+  MachineMoveEnd,
+  MachineMovePart,
+  MachineMovePlan,
+  MachineMoveUse,
+} from './machines/move.js';
 export type { MapSaved } from './map/service.js';
 export type { DeliveryPlan } from './notifications/delivery-plan.js';
 export type { InboxFix, InboxItem } from './notifications/inbox-items.js';

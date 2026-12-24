@@ -13,7 +13,12 @@ import { useRun } from '@/lib/calls/useCommand';
  * it brought back gone from Recoverable. A toast says how many came back and why any did not; the
  * launch's says nothing when none did.
  */
-export function useRestoreSessions(ready: boolean, sessions: readonly SessionRow[]) {
+export function useRestoreSessions(
+  ready: boolean,
+  sessions: readonly SessionRow[],
+  /** Each session brought back, by the one it was: a pane that shows the old one goes on with it. */
+  onBack: (next: ReadonlyMap<string, string>) => void,
+) {
   const run = useRun();
   const { act } = useAct();
   const launched = useRef(false);
@@ -26,14 +31,16 @@ export function useRestoreSessions(ready: boolean, sessions: readonly SessionRow
         setRestoring(true);
         try {
           const result = await run('sessions.restore', { interrupted });
-          setBrought(result?.items.flatMap((item) => (item.ok ? [item.id] : [])) ?? []);
+          const back = result?.items.flatMap((item) => (item.ok ? [item] : [])) ?? [];
+          setBrought(back.map(({ id }) => id));
+          if (back.length > 0) onBack(new Map(back.map(({ id, result: next }) => [id, next.id])));
           if (result?.items.length === 0 && !interrupted) return said('Nothing to restore');
           return result && restoredMessage(result);
         } finally {
           setRestoring(false);
         }
       }),
-    [act, run],
+    [act, run, onBack],
   );
   const stale =
     brought.length > 0 && sessions.some((s) => brought.includes(s.id) && recoverable(s));

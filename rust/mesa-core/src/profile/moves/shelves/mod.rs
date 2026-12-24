@@ -2,7 +2,9 @@
 //! projects. One item is read there, put in the other profile, or taken out.
 
 pub(super) mod files;
+pub(super) mod home;
 pub(super) mod index;
 pub(super) mod lists;
+pub(super) mod settings;
 pub(super) mod tickets;
 pub(super) mod usage;

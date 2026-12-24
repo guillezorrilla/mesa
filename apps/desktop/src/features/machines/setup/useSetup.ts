@@ -1,6 +1,7 @@
 import type { MachineSetup, SetupStepId } from '@mesa/core';
 import { useCallback, useEffect, useState } from 'react';
 import { usePlace } from '@/lib/place/usePlace';
+import { NO_ANSWER } from '../machineWords';
 
 export type Look = (change?: {
   skip?: SetupStepId;
@@ -19,7 +20,7 @@ export function useSetup(name: string) {
       setError(undefined);
       const read = await mac?.call('machines.setup', { name, ...change }).catch(() => undefined);
       if (read?.ok) setSetup(read.data);
-      else setError(read?.error.message ?? 'Mesa on this Mac did not answer.');
+      else setError(read?.error.message ?? NO_ANSWER);
       setLooking(false);
       await refreshKnown();
       return read?.ok ? read.data : undefined;

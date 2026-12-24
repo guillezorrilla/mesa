@@ -64,33 +64,33 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
 }
 
 fn new(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
+    made(call, machine, &empty(machine)?)
+}
+
+/// Makes an empty vault on a machine that has none; where it is.
+pub(crate) fn empty(machine: &Machine) -> Result<String, Failure> {
     let there = There::ask(machine)?;
     there.no_vault(machine)?;
     link::data(machine, &["init", "--vault", &there.place])?;
-    made(call, machine, &there.place)
+    started(machine);
+    Ok(there.place)
+}
+
+/// Its first steps are those of `machines setup`, so the machine opens on its sessions. Without it the
+/// vault is there all the same.
+fn started(machine: &Machine) {
+    let _ = link::data(machine, &["config", "set", "onboarding.status", "complete"]);
 }
 
 fn made(call: &Call, machine: &Machine, vault: &str) -> Result<ExitCode, Failure> {
-    // Its first steps are those of `machines setup`, so the machine opens on its sessions.
-    // Without it the vault is there all the same.
-    let _ = link::data(machine, &["config", "set", "onboarding.status", "complete"]);
     let text = format!("{} has its vault at {vault} now", machine.name);
     Ok(say_data(call.json, &json!({"vault": vault}), &text))
 }
 
 fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("Copying the vault to a machine")?;
-    let config = crate::profile::config::opened(call)?;
-    let vault = config["vault"].as_str().unwrap_or_default().to_owned();
-    crate::vault::scope::folder_failure(&vault)?;
-    let there = There::ask(machine)?;
-    there.no_vault(machine)?;
-    if !there.free {
-        return Err(Failure::usage(format!(
-            "{} on {} is not empty: nothing was copied",
-            there.place, machine.name
-        )));
-    }
+    let vault = own(call)?;
+    ready(machine)?;
     let mut said = format!(
         "All notes in {vault} are copied to {}. Everyone who can read that machine's disk can read them. The vault on this Mac is not changed.",
         machine.name
@@ -105,6 +105,34 @@ fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
         "this copies every note to the machine: pass --yes to agree",
         "nothing was copied",
     )?;
+    let place = copied(call, machine)?;
+    made(call, machine, &place)
+}
+
+/// This profile's vault.
+fn own(call: &Call) -> Result<String, Failure> {
+    let config = crate::profile::config::opened(call)?;
+    let vault = config["vault"].as_str().unwrap_or_default().to_owned();
+    crate::vault::scope::folder_failure(&vault)?;
+    Ok(vault)
+}
+
+/// A machine that has no vault, and room for one.
+fn ready(machine: &Machine) -> Result<There, Failure> {
+    let there = There::ask(machine)?;
+    there.no_vault(machine)?;
+    match there.free {
+        true => Ok(there),
+        false => Err(Failure::usage(format!(
+            "{} on {} is not empty: nothing was copied",
+            there.place, machine.name
+        ))),
+    }
+}
+
+/// Copies this Mac's vault to the machine, as the person agreed; where it is there.
+pub(crate) fn copied(call: &Call, machine: &Machine) -> Result<String, Failure> {
+    let (vault, there) = (own(call)?, ready(machine)?);
     let folder = vault_copy::folder_of(&machine.name);
     let sent = folder.join("sent.git");
     vault_copy::locked(&folder, || {
@@ -125,8 +153,8 @@ fn send(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     // They are there from here on, whatever comes next.
     super::command::note(call, "machine.vault_sent", machine);
     let taken = link::data(machine, &["vault", "history", "--take"])?;
-    let place = taken["vault"].as_str().unwrap_or(&there.place);
-    made(call, machine, place)
+    started(machine);
+    Ok(taken["vault"].as_str().unwrap_or(&there.place).to_owned())
 }
 
 fn sync(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {

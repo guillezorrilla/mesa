@@ -106,6 +106,9 @@ fn verdict(look: &Look, sorted: &Sorted, record: &Record, text: &str) -> Option<
             return Some(look.ask(&format!("it works on {}", all.join(" and ")), text));
         }
         if own == GENERAL_PROJECT {
+            if look.along {
+                return Some(Verdict::Goes);
+            }
             let named = look.names.named(text).ours;
             return named
                 .then(|| look.ask("it has no project, but mentions one that you move", text));
@@ -149,7 +152,8 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
         let title = store::title(&Value::Object(record.clone()), &store::label(record));
         let mut unit = Unit::new("session", id, &title);
         if text("endedAt").is_none() {
-            if session_projects(record).iter().any(|p| look.chosen(p)) {
+            let general = look.along && text("project") == Some(GENERAL_PROJECT);
+            if general || session_projects(record).iter().any(|p| look.chosen(p)) {
                 sorted.running.push(unit);
             }
             continue;
@@ -195,6 +199,6 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
 /// `record` as the target keeps it: its window would be on that profile's server.
 fn arrives(look: &Look, record: &Record) -> Vec<u8> {
     let mut next = Value::Object(record.clone());
-    next["tmux"]["socket"] = json!(format!("mesa-{}", look.to.name));
+    next["tmux"]["socket"] = json!(format!("mesa-{}", look.profile));
     format!("{}\n", crate::shared::formats::js_json::pretty(&next)).into_bytes()
 }

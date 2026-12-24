@@ -1,6 +1,6 @@
 import type { TreeRow } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, GENERAL_PROJECT, type SidebarTabId } from '@mesa/core/browser';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useToast, warningOf } from '@/components/status/Toast';
 import { BotDialogs } from '@/features/bots/BotDialogs';
 import { BotsTourDialog } from '@/features/bots/tour/BotsTourDialog';
@@ -156,7 +156,15 @@ function AppShell() {
     allowed: settled && !overlay,
     onSaved: () => void config.refresh(),
   });
-  const restore = useRestoreSessions(ready && !onboarding && !!config.data, sessions);
+  const showBack = useCallback(
+    (next: ReadonlyMap<string, string>) =>
+      setView((current) => {
+        const id = current.kind === 'session' && next.get(current.id);
+        return id ? { kind: 'session', id } : current;
+      }),
+    [setView],
+  );
+  const restore = useRestoreSessions(ready && !onboarding && !!config.data, sessions, showBack);
   useDiscoveryOffer({
     config: config.data,
     projects: projects.data,

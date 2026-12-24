@@ -65,23 +65,33 @@ fn run(name: &str, args: &[String], json: bool) -> Result<ExitCode, Failure> {
         .map(String::as_str)
         .filter(|w| *w != "--json")
         .collect();
+    // Found as the machine finds it, wherever the flags stand.
+    let command = crate::cli::dispatch::command_words(args);
+    let command: Vec<&str> = command.iter().map(String::as_str).collect();
+    match command.as_slice() {
+        ["machines", ..] => {
+            return Err(Failure::usage(
+                "mesa machines is about this Mac: run it without --machine",
+            ));
+        }
+        // The machine does not know that a session asks.
+        ["agents", "sign-in", ..] => {
+            return Err(Failure::usage(format!(
+                "sign in with mesa machines sign-in {name} <agent>"
+            )));
+        }
+        _ => {}
+    }
     match words.as_slice() {
         ["serve"] => Ok(crate::shared::process::become_argv(&super::ssh::serve(
             &machine,
         ))),
         ["attach", ..] if !words.contains(&"--app") => attach(&machine, args, json),
-        ["machines", ..] => Err(Failure::usage(
-            "mesa machines is about this Mac: run it without --machine",
-        )),
-        // The machine does not know that a session asks.
-        ["agents", "sign-in", ..] => Err(Failure::usage(format!(
-            "sign in with mesa machines sign-in {name} <agent>"
-        ))),
         _ => Ok(shown(link::call(&machine, args, own_stdin)?)),
     }
 }
 
-fn own_stdin() -> String {
+pub(crate) fn own_stdin() -> String {
     let mut text = Vec::new();
     match crate::serve::served::stdin() {
         Some(given) => text = given.unwrap_or_default(),

@@ -74,6 +74,7 @@ A Receipt that is changed after its line was written gives another line with the
 | `project.moved_in`, `project.moved_out` | A person moved a project into this profile from another one on the Mac, or out of it. `target` is the project; `data.heldSessions` and `data.heldReceipts` are how many records of the whole move are held back |
 | `machine.added`, `machine.removed` | A person added a machine to this Mac's list or took one off (Mesa on another computer, over SSH). `target` is its name in Mesa, never its address. The rules of the managed config and this log do not cover work on it |
 | `machine.vault_sent` | A person copied every note of this Mac's vault to a machine. `target` is the machine's name in Mesa |
+| `machine.moved_to`, `machine.move_undone` | A person copied projects, sessions, bots, Automations or settings of this Mac to a machine, or removed that copy there. `target` is the machine's name in Mesa |
 | `records.included` | The person let the records that were held back in. `data.sessions` and `data.receipts` are how many |
 | `signin.in` | A person signed in with the company's provider. `target` is `<issuer>#<id>`, as in `person`; `data` has the `provider`, the `company` and the `email` address, which is in no other line of a sign-in |
 | `signin.out` | The sign-in is gone. `reason` is `asked`, or why the hourly check ended it: `invalid_grant`, `admin_policy_enforced`, `no_company`, `company`, `another_person` |

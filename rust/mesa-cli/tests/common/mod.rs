@@ -25,6 +25,8 @@ pub mod http;
 #[allow(dead_code)]
 pub mod identity;
 #[allow(dead_code)]
+pub mod machine_moves;
+#[allow(dead_code)]
 pub mod machines;
 #[allow(dead_code)]
 pub mod moves;
@@ -101,11 +103,13 @@ const SCRIPTED: [(&str, &str); 3] = [
     ),
 ];
 // Absolute paths the binary runs through MESA_TEST_BIN that only read, so they run for real.
-const READERS: [&str; 8] = [
+const READERS: [&str; 9] = [
     "/bin/sh",
     "/bin/zsh",
     "/usr/bin/env",
     "/usr/bin/id",
+    // On copies the binary makes for itself.
+    "/usr/bin/sqlite3",
     "/usr/bin/uname",
     "/usr/sbin/ioreg",
     "/usr/sbin/scutil",

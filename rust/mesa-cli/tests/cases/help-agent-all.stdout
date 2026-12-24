@@ -3106,6 +3106,47 @@ Open the copy of a machine's vault on this Mac, or one item in it, in Obsidian
 
 Example: `mesa machines vault open tide-pool daily/2026-09-25`
 
+### `mesa machines move <name> [--only <string>] [--no-projects] [--without <string>] [--take <string>] [--dry-run] [--yes]`
+
+Copy this Mac's projects, sessions, bots, Automations, settings and vault to a machine and check the copy; the originals stay, and the same command goes on with one that was cut off
+
+- `--only <string>`: Copy this project and what belongs to it, once per project; all of them when left out
+- `--no-projects`: Copy no project
+- `--without <string>`: Leave out vault, settings (with prompts, Skills, bots and Automations) or sessions, once for each
+- `--take <string>`: Take along one of those that are yours to decide, by the name --dry-run gives it, once for each
+- `--dry-run`: Only show what goes, what is yours to decide and what stays
+- `--yes`: Do not ask
+
+Example: `mesa machines move tide-pool --dry-run`
+
+### `mesa machines moves`
+
+List what was moved to machines from this profile, and how far each copy is
+
+Example: `mesa machines moves --json`
+
+### `mesa machines moves undo <name> [--yes]`
+
+Remove from a machine what the move brought and nobody changed since, and list what is left there
+
+- `--yes`: Do not ask
+
+Example: `mesa machines moves undo tide-pool`
+
+### `mesa machines moves use <name> [--yes]`
+
+Go over to the machine: the bots and Automations of the move that are on here pause here first, and then start there
+
+- `--yes`: Do not ask
+
+Example: `mesa machines moves use tide-pool`
+
+### `mesa machines arrive`
+
+Take in what mesa machines move on a Mac sends to this machine, one JSON request on stdin (the Mac runs it)
+
+Example: `mesa machines arrive --json`
+
 ## serve
 
 ### `mesa serve`
