@@ -3,15 +3,15 @@ import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { useResetState } from '@/lib/useResetState';
 
-export const COST_LIMITS = [
+export const COST_ALERTS = [
   ['dailyAlertUsd', 'Daily', 'today'],
   ['weeklyAlertUsd', 'Weekly', '7d'],
   ['monthlyAlertUsd', 'Monthly', 'month'],
 ] as const;
-type Key = (typeof COST_LIMITS)[number][0];
+type Key = (typeof COST_ALERTS)[number][0];
 
-/** The cost limits as they are typed, until a saved profile replaces them; all save together. */
-export function useCostLimits(usage: Config['usage'], onSaved: () => Promise<void>) {
+/** The cost alerts as they are typed, until a saved profile replaces them; all save together. */
+export function useCostAlertDraft(usage: Config['usage'], onSaved: () => Promise<void>) {
   const run = useRun();
   const { acting: saving, act } = useAct();
   const shown = (key: Key) => (usage[key] ? String(usage[key]) : '');
@@ -24,8 +24,8 @@ export function useCostLimits(usage: Config['usage'], onSaved: () => Promise<voi
     usage,
   );
   const amount = (key: Key) => (draft[key].trim() === '' ? 0 : Number(draft[key]));
-  const valid = COST_LIMITS.every(([key]) => Number.isFinite(amount(key)) && amount(key) >= 0);
-  const changed = COST_LIMITS.filter(([key]) => amount(key) !== usage[key]);
+  const valid = (key: Key) => Number.isFinite(amount(key)) && amount(key) >= 0;
+  const changed = COST_ALERTS.filter(([key]) => amount(key) !== usage[key]);
   const save = () =>
     act(async () => {
       try {
@@ -39,9 +39,10 @@ export function useCostLimits(usage: Config['usage'], onSaved: () => Promise<voi
     });
   return {
     draft,
-    type: (key: Key, text: string) => setDraft((last) => ({ ...last, [key]: text })),
+    edit: (key: Key, text: string) => setDraft((last) => ({ ...last, [key]: text })),
     amount,
-    canSave: !saving && valid && changed.length > 0,
+    valid,
+    canSave: !saving && COST_ALERTS.every(([key]) => valid(key)) && changed.length > 0,
     save,
   };
 }

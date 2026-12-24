@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { COST_LIMITS, useCostLimits } from './useCostLimits';
+import { COST_ALERTS, useCostAlertDraft } from './useCostAlertDraft';
 
 /**
  * Informational spend thresholds: each shows progress toward it, and all save together. With none
@@ -17,8 +17,11 @@ export function CostAlerts(props: {
   onSaved: () => Promise<void>;
 }) {
   const toast = useToast();
-  const [open, setOpen] = useState(() => COST_LIMITS.some(([key]) => props.usage[key] > 0));
-  const { draft, type, amount, canSave, save } = useCostLimits(props.usage, props.onSaved);
+  const [open, setOpen] = useState(() => COST_ALERTS.some(([key]) => props.usage[key] > 0));
+  const { draft, edit, amount, valid, canSave, save } = useCostAlertDraft(
+    props.usage,
+    props.onSaved,
+  );
   if (!open)
     return (
       <section
@@ -60,7 +63,7 @@ export function CostAlerts(props: {
         </Button>
       </div>
       <div className="grid divide-y md:grid-cols-3 md:divide-x md:divide-y-0">
-        {COST_LIMITS.map(([key, label, period]) => {
+        {COST_ALERTS.map(([key, label, period]) => {
           const limit = props.usage[key];
           const spent = props.report.periods[period].estimatedCostUsd;
           const reached = props.report.alerts.some((alert) => alert.period === period);
@@ -78,10 +81,10 @@ export function CostAlerts(props: {
                   step="0.01"
                   inputMode="decimal"
                   placeholder="Off"
-                  aria-invalid={!Number.isFinite(amount(key)) || amount(key) < 0}
+                  aria-invalid={!valid(key)}
                   className="w-full [appearance:textfield] bg-transparent px-1.5 py-1 text-sm outline-none placeholder:text-muted-foreground [&::-webkit-inner-spin-button]:appearance-none"
                   value={draft[key]}
-                  onChange={(event) => type(key, event.target.value)}
+                  onChange={(event) => edit(key, event.target.value)}
                 />
               </div>
               {limit > 0 ? (
