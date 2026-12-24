@@ -171,12 +171,7 @@ export { describeSource } from './sources/describe.js';
 export { NOTES_MAX_ITEMS } from './sources/notes-limit.js';
 export type { TicketDefaults } from './tickets/defaults.js';
 export { groupByStatus, type StatusGroup, statusGroupId } from './tickets/status-groups.js';
-export {
-  TICKET_STARTS,
-  type TicketStart,
-  ticketBranch,
-  ticketStartPreview,
-} from './tickets/ticket-start.js';
+export { type TicketStart, ticketBranch } from './tickets/ticket-start.js';
 export { UPDATE_LINK } from './update/feeds.js';
 export { costAlertText } from './usage/alert.js';
 export { limitStatusText, limitTone, spanText } from './usage/limits.js';

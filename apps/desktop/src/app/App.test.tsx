@@ -12,6 +12,7 @@ import { CONFIRMATION_MS } from '@/components/status/Toast';
 import {
   asking,
   busy,
+  button,
   choose,
   click,
   deferred,
@@ -2510,22 +2511,21 @@ test('a plain terminal opens in Sessions without coding-agent send or handoff co
   expect(byTestId('session-handoff')).toHaveLength(0);
 });
 
-test('project session menu offers three real launch paths and closes after choosing one', async () => {
+test("a project's + opens the start chooser on it, and its actions start a terminal session", async () => {
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
     open: () => envelope(managedRow('term0001', { kind: 'terminal', agent: 'terminal' })),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const menu = document.querySelector('[aria-label="New session in lantern-cove"]') as HTMLElement;
-  await click(menu);
-  const options = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  expect(options.map((button) => button.textContent)).toEqual([
-    'New session',
-    'New terminal session',
-    'New worktree session',
-  ]);
-  await click(options[1]);
-  expect(menu.getAttribute('aria-expanded')).toBe('false');
+  const labelled = (label: string) =>
+    document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
+  await click(labelled('New session in lantern-cove'));
+  expect(byTestId('start-chooser')[0]?.textContent).toContain('lantern-cove');
+  expect(calls.some((args) => args[1] === 'open')).toBe(false);
+  await click(button('Cancel'));
+  expect(byTestId('start-chooser')).toHaveLength(0);
+  await click(labelled('Actions for lantern-cove'));
+  await click(menuItems().find((item) => item.textContent === 'New terminal session'));
   expect(calls).toContainEqual([
     '--json',
     'open',
@@ -2763,6 +2763,7 @@ test('a sidebar project right-click offers the project actions, and unregisterin
   await rightClick(1);
   const items = menuItems();
   expect(items.map((item) => item.textContent)).toEqual([
+    'New terminal session',
     'Add context',
     'Reviews',
     'Vault',

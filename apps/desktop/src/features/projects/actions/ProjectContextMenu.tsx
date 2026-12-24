@@ -16,6 +16,8 @@ export function ProjectContextMenu(props: {
   project: ProjectRow;
   onChanged: () => void;
   onUnregistered: () => void;
+  /** Starts a plain terminal session in it, where the menu offers that. */
+  onTerminal?: () => void;
   /** The project's row. */
   children: ReactNode;
 }) {
@@ -27,7 +29,7 @@ export function ProjectContextMenu(props: {
         <ContextMenuTrigger asChild>{props.children}</ContextMenuTrigger>
         <ContextMenuContent>
           {menu.places.map((place) => (
-            <ContextMenuItem key={place.label} onSelect={place.onSelect}>
+            <ContextMenuItem key={place.label} disabled={place.disabled} onSelect={place.onSelect}>
               {place.icon && <place.icon aria-hidden />}
               {place.label}
             </ContextMenuItem>

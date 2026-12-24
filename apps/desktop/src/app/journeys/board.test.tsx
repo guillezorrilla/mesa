@@ -66,14 +66,14 @@ test('a starting session shows under its project in the sidebar until it opens',
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await click(
-    document.querySelector<HTMLElement>('[aria-label="New session in lantern-cove"]') ?? undefined,
+    document.querySelector<HTMLElement>('[aria-label="Actions for lantern-cove"]') ?? undefined,
   );
-  await click(menuItem('New worktree session'));
+  await click(menuItem('New terminal session'));
   expect(calls).toContainEqual([
     '--json',
     'open',
     '--no-parent',
-    '--worktree',
+    '--terminal',
     '--',
     'lantern-cove',
   ]);
@@ -92,7 +92,7 @@ test('a session that cannot start says why, and its starting row goes', async ()
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await click(
-    document.querySelector<HTMLElement>('[aria-label="New session in lantern-cove"]') ?? undefined,
+    document.querySelector<HTMLElement>('[aria-label="Actions for lantern-cove"]') ?? undefined,
   );
   await click(menuItem('New terminal session'));
   expect(toastTexts(byTestId)).toContain('claude is not installed');

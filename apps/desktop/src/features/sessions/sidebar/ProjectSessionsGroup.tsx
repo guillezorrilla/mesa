@@ -11,7 +11,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { nameColor } from '@/lib/text/nameColor';
 import { cn } from '@/lib/utils';
-import { ProjectNewSessionMenu } from '../start/ProjectNewSessionMenu';
+import { NewSessionButton } from '../start/NewSessionButton';
 import { StartingSessions } from '../start/StartingSessions';
 import type { SessionLocation } from '../start/useStartSession';
 
@@ -24,6 +24,8 @@ import type { SessionLocation } from '../start/useStartSession';
  */
 export function ProjectSessionsGroup(props: {
   project: ProjectRow;
+  /** Every project its + can start in instead. */
+  projects: readonly ProjectRow[];
   closed: boolean;
   onToggle: () => void;
   /** Its page is the view shown. */
@@ -43,6 +45,7 @@ export function ProjectSessionsGroup(props: {
   const { acting, act } = useAct();
   const startingHere = (props.starting ?? []).includes(project.name);
   const busy = count > 0 || startingHere;
+  const onTerminal = () => props.onNewSession?.(project.name, 'terminal');
   const Chevron = closed ? ChevronRight : ChevronDown;
   return (
     <div
@@ -72,6 +75,7 @@ export function ProjectSessionsGroup(props: {
           project={project}
           onChanged={props.onChanged}
           onUnregistered={props.onUnregistered}
+          onTerminal={onTerminal}
         >
           <button
             type="button"
@@ -104,6 +108,7 @@ export function ProjectSessionsGroup(props: {
               act={act}
               onChanged={props.onChanged}
               onUnregistered={props.onUnregistered}
+              onTerminal={onTerminal}
             >
               <IconButton
                 label={`Actions for ${project.label}`}
@@ -111,7 +116,7 @@ export function ProjectSessionsGroup(props: {
                 size="icon-xs"
               />
             </ProjectActionsMenu>
-            <ProjectNewSessionMenu project={project} onNewSession={props.onNewSession} />
+            <NewSessionButton project={project} projects={props.projects} />
           </LiveActions>
         </span>
       </div>

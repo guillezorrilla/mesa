@@ -23,6 +23,7 @@ export function ModelFields(props: {
         <ModelField
           id={props.id}
           framed
+          follow
           label={bot ? 'Agent and model' : 'Worker model'}
           {...(bot && { agents: 'bot', defaultAgent: props.defaultAgent })}
           value={{ agent: props.agent, model: props.model }}

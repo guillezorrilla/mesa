@@ -202,11 +202,7 @@ test('a session new to a folded Sessions folder opens the folder', async () => {
   await click(
     document.querySelector<HTMLElement>('[aria-label="New session in lantern-cove"]') ?? undefined,
   );
-  await click(
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === 'New session',
-    ),
-  );
+  await click(byTestId('start-chosen')[0]);
   expect(folder?.getAttribute('aria-expanded')).toBe('true');
   expect(byTestId('sidebar-session')).toHaveLength(2);
 });
