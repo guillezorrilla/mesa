@@ -9,7 +9,7 @@ import {
 export function PointMenu(props: {
   at: { x: number; y: number };
   onClose: () => void;
-  /** Once it has closed, for the keyboard to go somewhere. */
+  /** Once it has closed and left the keyboard nowhere. */
   onClosed: () => void;
   children: ReactNode;
 }) {
@@ -28,7 +28,9 @@ export function PointMenu(props: {
         className="min-w-52"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          props.onClosed();
+          // Not from what opened while it closed, such as Quick Open by its keys.
+          const held = document.activeElement;
+          if (!held || held === document.body) props.onClosed();
         }}
       >
         {props.children}
