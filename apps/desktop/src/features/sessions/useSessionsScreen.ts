@@ -144,8 +144,13 @@ export function useSessionsScreen(props: SessionsScreenProps) {
   const composer = useRef<FillComposer>(null);
   const tabs = useChatTabs(props.selectedSession);
   const emptyStart = !props.selectedSession && !props.gridMode;
-  const openWebLink = (session: string, url: string) => {
-    if (props.terminalPreferences?.webLinks === 'default') {
+  /** Opens it in `place`, or without one where the setting says. */
+  const openWebLink = (
+    session: string,
+    url: string,
+    place = props.terminalPreferences?.webLinks,
+  ) => {
+    if (place === 'default') {
       void run('browser.external', { url });
       return;
     }

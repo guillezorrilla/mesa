@@ -298,6 +298,17 @@ export const sessionsCommands = {
     '--',
     id,
   ]),
+  /** What its terminal has shown; `mouse` says a full-screen program in it has the mouse. */
+  'sessions.scrollback': commandWith<
+    { id: string; lines?: number; plain?: boolean },
+    { session: string; text: string; columns: number; mouse: boolean }
+  >(({ id, lines, plain }) => [
+    'scrollback',
+    ...(lines ? ['--lines', String(lines)] : []),
+    ...(plain ? ['--plain'] : []),
+    '--',
+    id,
+  ]),
   'sessions.resize': commandWith<
     { id: string; cols: number; rows: number },
     { session: string; target: string; cols: number; rows: number }
