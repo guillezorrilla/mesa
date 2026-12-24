@@ -2802,6 +2802,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       fontSize: 13,
       tabSize: 2,
       wordWrap: true,
+      markdown: 'rendered',
       vim: false,
       external: [],
     },

@@ -110,6 +110,11 @@ fn files_open_line_json() {
 }
 
 #[test]
+fn files_preview_help() {
+    case("files-preview-help", &["files", "preview", "--help"], 0);
+}
+
+#[test]
 fn files_read_help() {
     case("files-read-help", &["files", "read", "--help"], 0);
 }

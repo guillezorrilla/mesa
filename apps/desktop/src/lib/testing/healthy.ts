@@ -230,6 +230,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         fontSize: 13,
         tabSize: 2,
         wordWrap: true,
+        markdown: 'rendered',
         vim: false,
         external: [],
       },

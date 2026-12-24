@@ -1,0 +1,14 @@
+Usage: mesa files preview <project> <path> [flags]
+
+Say what an HTML page shown beside a session may load, or give it one file with --asset
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --asset <string>     A file of the checkout the page asks for: its type and bytes in base64, or the folder to allow first
+  --allow <string>     A folder outside the page's own whose files it may load; repeatable
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

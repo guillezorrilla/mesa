@@ -2412,6 +2412,30 @@
       "example": "mesa files open lantern-cove README.md --line 1"
     },
     {
+      "name": "files preview",
+      "summary": "Say what an HTML page shown beside a session may load, or give it one file with --asset",
+      "args": [
+        "project",
+        "path"
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        },
+        "asset": {
+          "type": "string",
+          "description": "A file of the checkout the page asks for: its type and bytes in base64, or the folder to allow first"
+        },
+        "allow": {
+          "type": "string",
+          "multiple": true,
+          "description": "A folder outside the page's own whose files it may load; repeatable"
+        }
+      },
+      "example": "mesa files preview lantern-cove docs/report.html --asset docs/report.css --json"
+    },
+    {
       "name": "files read",
       "summary": "Read a UTF-8 file with its revision",
       "args": [
