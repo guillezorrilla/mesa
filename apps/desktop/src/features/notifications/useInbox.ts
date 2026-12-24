@@ -47,17 +47,18 @@ export function useInbox(props: {
     }
     await inbox.refresh();
   };
-  const seen = items.filter(
-    (item) => !item.read && item.target.kind === 'session' && item.target.id === props.session,
-  );
   // Each notice is marked once: a read that fails is not retried on every refresh.
   const marked = useRef(new Set<string>());
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each fresh list is checked once.
-  useEffect(() => {
-    const unmarked = seen.filter((item) => !marked.current.has(item.id));
+  const markSeen = useEffectEvent((list: readonly InboxItem[], session: string | undefined) => {
+    const unmarked = list.filter(
+      ({ id, read, target }) =>
+        !read && target.kind === 'session' && target.id === session && !marked.current.has(id),
+    );
     for (const item of unmarked) marked.current.add(item.id);
     if (unmarked.length) void mark('notifications.read', unmarked, true);
-  }, [inbox.data, props.session]);
+  });
+  // Each fresh list is checked once.
+  useEffect(() => markSeen(inbox.data ?? [], props.session), [inbox.data, props.session]);
   const markAll = () => run('notifications.readAll').then(inbox.refresh);
   /** A hooks fix, and the Codex note when it changed Codex's hooks, as the card shows it. */
   const updateHooks = async () => {
