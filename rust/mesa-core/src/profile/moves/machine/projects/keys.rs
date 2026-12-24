@@ -12,7 +12,7 @@ pub(super) const READ: u64 = 16 << 20;
 /// How long git gets for one answer.
 const SECONDS: u64 = 120;
 
-/// Whether the name of `rel` is one that files of keys have (skill.rs `SECRET_FILES`). An example or a
+/// Whether the name of `rel` is one that files of keys have (sessions/run/headless.rs `SECRET_FILES`). An example or a
 /// program's source is none.
 pub(in crate::profile::moves::machine) fn key_like(rel: &str) -> bool {
     const PLAIN: [&str; 20] = [
