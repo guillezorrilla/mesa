@@ -5,15 +5,18 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
+use objc2::{msg_send, rc::Retained, runtime::AnyObject, sel};
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::http::{header, Response, StatusCode, Uri};
 use tauri::webview::NewWindowResponse;
 use tauri::{
-    AppHandle, Emitter, Manager, Runtime, UriSchemeContext, Url, WebviewBuilder, WebviewUrl,
+    AppHandle, Emitter, Manager, Runtime, UriSchemeContext, Url, Webview, WebviewBuilder,
+    WebviewUrl,
 };
 
 use crate::browser::{bounds, label};
@@ -215,13 +218,51 @@ pub fn preview_open(
             }
             stays
         });
-    window
+    let shown = window
         .add_child(builder, rect.position, rect.size)
-        .map_err(|error| {
-            previews.end(&label);
-            error.to_string()
-        })?;
-    Ok(())
+        .map_err(|error| error.to_string())
+        .and_then(|view| {
+            keep_off_peers(&view).inspect_err(|_| {
+                let _ = view.close();
+            })
+        });
+    if shown.is_err() {
+        previews.end(&label);
+    }
+    shown
+}
+
+/// Turns WebRTC off in `view`, the one way to the network a content policy does not cover. Called in the
+/// same turn of the main thread as the view is made, so before its page can run.
+fn keep_off_peers<R: Runtime>(view: &Webview<R>) -> Result<(), String> {
+    let (done, off) = std::sync::mpsc::channel();
+    view.with_webview(move |platform| {
+        let _ = done.send(peers_off(platform.inner()));
+    })
+    .map_err(|error| error.to_string())?;
+    match off.recv_timeout(Duration::from_secs(1)) {
+        Ok(true) => Ok(()),
+        _ => {
+            Err("this macOS cannot keep the page off the network, so Mesa does not show it".into())
+        }
+    }
+}
+
+/// WebKit has the switch, but not in its public headers: a version without it says so here.
+fn peers_off(view: *mut std::ffi::c_void) -> bool {
+    let view = view.cast::<AnyObject>();
+    // Safety: `view` is the live WKWebView Tauri hands over on the main thread, and the setter is
+    // sent only to an object that has it.
+    unsafe {
+        let configuration: Retained<AnyObject> = msg_send![view, configuration];
+        let preferences: Retained<AnyObject> = msg_send![&configuration, preferences];
+        let known: bool =
+            msg_send![&preferences, respondsToSelector: sel!(_setPeerConnectionEnabled:)];
+        if known {
+            let _: () = msg_send![&preferences, _setPeerConnectionEnabled: false];
+        }
+        known
+    }
 }
 
 /// Lets the session's preview load the files right in `folder`, one it was asked about, and loads it again.

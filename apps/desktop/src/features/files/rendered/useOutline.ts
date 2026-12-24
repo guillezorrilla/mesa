@@ -39,9 +39,9 @@ export function useOutline(
   const [current, setCurrent] = useState(-1);
   const read = (from: readonly Heading[]) => {
     const top = scroller.current?.getBoundingClientRect().top ?? 0;
-    // The last one that is at the top, or above it.
+    // The last one that is at the top, or above it; the first one over what comes before it.
     const below = from.findIndex(({ element }) => element.getBoundingClientRect().top > top + 32);
-    setCurrent((below < 0 ? from.length : below) - 1);
+    setCurrent(Math.max(0, (below < 0 ? from.length : below) - 1));
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: another text has other headings.
   useLayoutEffect(() => {
