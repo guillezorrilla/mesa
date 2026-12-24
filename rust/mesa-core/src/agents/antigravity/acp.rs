@@ -136,7 +136,7 @@ impl Acp {
     }
 
     /// A message: the next turn, or kept for when this one ends.
-    pub fn send(&mut self, message: &str) -> Vec<Value> {
+    pub fn send(&mut self, message: &str, _images: &[String]) -> Vec<Value> {
         self.waiting.push_back(message.to_owned());
         self.next_turn()
     }
@@ -563,7 +563,7 @@ mod tests {
     fn opened(start: Start) -> (Acp, Vec<Value>, Value) {
         let mut acp = Acp::new(start);
         let first = acp.open();
-        assert!(acp.send("Count the boats").is_empty());
+        assert!(acp.send("Count the boats", &[]).is_empty());
         let (_, new) = told(&mut acp, json!({"id": first["id"], "result": {}}));
         let result =
             json!({"sessionId": "s1", "configOptions": options("gull", "high", "default")});
@@ -630,7 +630,7 @@ mod tests {
             (1, &json!(true), &json!("no"))
         );
         // A second message waits for the turn's end.
-        assert!(acp.send("And the oars").is_empty());
+        assert!(acp.send("And the oars", &[]).is_empty());
         let (end, next) = told(
             &mut acp,
             json!({"id": turn, "result": {"stopReason": "end_turn"}}),
@@ -671,14 +671,14 @@ mod tests {
     fn a_turn_interrupted_before_the_session_opens_ends() {
         let mut acp = Acp::new(Start::default());
         let first = acp.open();
-        acp.send("Count the boats");
+        acp.send("Count the boats", &[]);
         assert!(acp.interrupt().is_empty());
         let (_, new) = told(&mut acp, json!({"id": first["id"], "result": {}}));
         let result = json!({"sessionId": "s1"});
         let (events, send) = told(&mut acp, json!({"id": new[0]["id"], "result": result}));
         assert!(send.is_empty());
         assert_eq!(events.last().unwrap()["subtype"], "cancelled");
-        assert_eq!(acp.send("And the oars")[0]["method"], "session/prompt");
+        assert_eq!(acp.send("And the oars", &[])[0]["method"], "session/prompt");
     }
 
     #[test]

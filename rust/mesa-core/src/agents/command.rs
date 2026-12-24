@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::agents::codex::SHELL_IDENTITY;
 use crate::agents::permission_modes::AUTO_REVIEW;
 use crate::agents::unasked::Unasked;
 use crate::shared::process::shell_word;
@@ -40,9 +41,9 @@ pub fn supports(agent: &str, capability: &str) -> bool {
 /// `AGENT_CAPABILITIES`: the native operations qualified on each agent's verified version.
 pub fn capabilities(agent: &str) -> serde_json::Value {
     let (version, state) = match agent {
-        "claude" => ("2.1.284", "hook-and-listing"),
-        "codex" => ("0.157.1", "hook-or-screen"),
-        "antigravity" => ("1.6.2", "hook-or-screen"),
+        "claude" => ("2.1.358", "hook-and-listing"),
+        "codex" => ("0.179.0", "hook-or-screen"),
+        "antigravity" => ("1.6.4", "hook-or-screen"),
         _ => return serde_json::Value::Null,
     };
     let (claude, codex) = (agent == "claude", agent == "codex");
@@ -50,7 +51,7 @@ pub fn capabilities(agent: &str) -> serde_json::Value {
     serde_json::json!({
         "verifiedVersion": version,
         "interactive": true, "headless": true, "nativeId": true, "resume": true,
-        "plan": !codex, "goal": true, "background": claude, "fork": both, "adopt": both,
+        "plan": !codex, "goal": true, "background": claude, "fork": true, "adopt": both,
         "history": both, "search": both, "context": true, "addDir": true, "worker": true,
         "nativeState": state,
     })
@@ -577,7 +578,7 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
             )
         }
         "codex" => format!(
-            "codex --no-daemon{}{}{}",
+            "codex --no-daemon{SHELL_IDENTITY}{}{}{}",
             flags(None),
             add_dirs(agent, s.dirs),
             s.goal
@@ -664,7 +665,7 @@ pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String
             )
         }
         "codex" => format!(
-            "codex --no-daemon{} resume {} -C {}{}",
+            "codex --no-daemon{SHELL_IDENTITY}{} resume {} -C {}{}",
             flag_words(agent, launch, None, r.dirs),
             shell_word(r.conversation),
             shell_word(r.folder),

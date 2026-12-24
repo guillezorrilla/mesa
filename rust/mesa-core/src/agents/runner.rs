@@ -14,6 +14,7 @@ use std::thread::JoinHandle;
 use serde_json::{Map, Value, json};
 
 use crate::agents::antigravity::acp::{Acp, Start};
+use crate::agents::codex;
 
 /// `RunnerSignal`: what `mesa host` shows of one event.
 #[derive(Default)]
@@ -39,6 +40,25 @@ pub struct Launch<'a> {
     pub acp: Start,
 }
 
+/// A message to an agent: its words, and the image files it is given with them.
+#[derive(Clone, Default)]
+struct Message {
+    text: String,
+    images: Vec<String>,
+}
+
+impl Message {
+    /// Codex's input items, the images first.
+    fn input(&self) -> Value {
+        let images = self.images.iter();
+        let mut items: Vec<Value> = images
+            .map(|path| json!({"type": "localImage", "path": path}))
+            .collect();
+        items.push(json!({"type": "text", "text": self.text, "text_elements": []}));
+        json!(items)
+    }
+}
+
 /// Codex's runner state: its thread, the turn running, and what waits on them.
 #[derive(Default)]
 struct Codex {
@@ -49,13 +69,19 @@ struct Codex {
     turn_id: Option<String>,
     /// A turn/start is sent and its turn/started not yet read: a message now waits to steer it.
     starting: bool,
-    waiting: Vec<String>,
-    /// Codex's id for each request it waits on Mesa for, by its string form.
+    waiting: Vec<Message>,
+    /// Each request it waits on Mesa for, by its id's string form.
     awaiting: HashMap<String, Value>,
-    /// Each steer's text by its request id, sent again if Codex refuses it.
-    steers: HashMap<String, String>,
+    /// Each steer by its request id, sent again if Codex refuses it.
+    steers: HashMap<String, Message>,
     /// The model, effort, approval policy and sandbox the next turn starts with.
     overrides: Map<String, Value>,
+    /// The model and effort its thread opened with, which a collaboration mode has to name.
+    opened: (Value, Value),
+    /// Whether it plans; none until it first did, as Codex keeps the mode it was last given.
+    plans: Option<bool>,
+    /// What the chat is told of a request Mesa declined by itself.
+    declined: Option<String>,
 }
 
 /// `AgentRunner`: one agent process; `None` stdin is a child that never started.
@@ -231,77 +257,110 @@ impl Runner {
 
     /// A user message; while a turn runs, Claude queues it, Codex steers the turn with it and
     /// Antigravity's waits here for the turn's end.
-    pub fn send(&self, text: &str) {
-        if self.acp(|acp| acp.send(text)) {
+    pub fn send(&self, text: &str, images: &[String]) {
+        if self.acp(|acp| acp.send(text, images)) {
             return;
         }
         match self.codex() {
-            Some(mut c) => self.codex_send(&mut c, text.to_owned()),
+            Some(mut c) => {
+                let (text, images) = (text.to_owned(), images.to_vec());
+                self.codex_send(&mut c, Message { text, images });
+            }
             None => {
                 self.write(&json!({"type": "user", "message": {"role": "user", "content": text}}))
             }
         }
     }
 
-    fn codex_send(&self, c: &mut Codex, text: String) {
+    fn codex_send(&self, c: &mut Codex, message: Message) {
         let Some(thread) = c.thread_id.clone().filter(|_| !c.starting) else {
-            return c.waiting.push(text);
+            return c.waiting.push(message);
         };
-        let input = json!([{"type": "text", "text": text, "text_elements": []}]);
+        let command = codex::command(&message.text);
         if let Some(turn) = c.turn_id.clone() {
+            // A command is a turn of its own, after this one.
+            if command.is_some() {
+                return c.waiting.push(message);
+            }
+            let input = message.input();
             let params = json!({"threadId": thread, "expectedTurnId": turn, "input": input});
             let id = self.request(c, "turn/steer", params);
-            c.steers.insert(id, text);
+            c.steers.insert(id, message);
             return;
         }
         c.starting = true;
-        if crate::shared::formats::schema::js_trim(&text) == "/compact" {
-            self.request(c, "thread/compact/start", json!({"threadId": thread}));
-        } else {
-            let mut params = Map::new();
-            params.insert("threadId".into(), json!(thread));
-            params.insert("input".into(), input);
-            params.extend(c.overrides.clone());
-            self.request(c, "turn/start", Value::Object(params));
+        if let Some((method, mut params)) = command {
+            params["threadId"] = json!(thread);
+            self.request(c, method, params);
+            return;
         }
+        let mut params = Map::new();
+        params.insert("threadId".into(), json!(thread));
+        params.insert("input".into(), message.input());
+        params.extend(c.overrides.clone());
+        if let Some(plans) = c.plans {
+            let set = |key: &str, opened: &Value| c.overrides.get(key).unwrap_or(opened).clone();
+            let settings = json!({
+                "model": set("model", &c.opened.0),
+                "reasoning_effort": set("effort", &c.opened.1),
+                "developer_instructions": null,
+            });
+            let mode = if plans { "plan" } else { "default" };
+            let mode = json!({"mode": mode, "settings": settings});
+            params.insert("collaborationMode".into(), mode);
+        }
+        self.request(c, "turn/start", Value::Object(params));
     }
 
     fn flush(&self, c: &mut Codex) {
-        for text in std::mem::take(&mut c.waiting) {
-            self.codex_send(c, text);
+        for message in std::mem::take(&mut c.waiting) {
+            self.codex_send(c, message);
         }
     }
 
-    /// Answers a permission request by its id; `permissions`, Claude's suggestions, make it
-    /// "allow always" (the others offer none).
+    /// Codex plans from its next turn, or stops planning; its approval preset stays.
+    pub fn set_planning(&self, plans: bool) {
+        if let Some(mut c) = self.codex() {
+            c.plans = Some(plans);
+        }
+    }
+
+    /// Answers a permission request by its id; `permissions`, Claude's suggestions or what Codex
+    /// remembers, make it "allow always".
     pub fn allow(&self, request_id: &str, input: &Value, permissions: Option<&Value>) {
         if self.acp(|acp| acp.answer(request_id, true)) {
             return;
         }
+        let permissions = permissions.filter(|p| p.as_array().is_some_and(|l| !l.is_empty()));
         if let Some(mut c) = self.codex() {
-            return self.decide(&mut c, request_id, "accept");
+            if let Some(asked) = c.awaiting.remove(request_id) {
+                let always = permissions.is_some();
+                self.write(&codex::requests::accept(&asked, input, always));
+            }
+            return;
         }
         let mut response = json!({"behavior": "allow", "updatedInput": input});
-        if let Some(list) = permissions.filter(|p| p.as_array().is_some_and(|l| !l.is_empty())) {
+        if let Some(list) = permissions {
             response["updatedPermissions"] = list.clone();
         }
         self.answer(request_id, response);
     }
 
-    pub fn deny(&self, request_id: &str, message: &str) {
+    /// Denies a request; whether the agent hears `message` with it.
+    pub fn deny(&self, request_id: &str, message: &str) -> bool {
         if self.acp(|acp| acp.answer(request_id, false)) {
-            return;
+            return false;
         }
         if let Some(mut c) = self.codex() {
-            return self.decide(&mut c, request_id, "decline");
+            let Some(asked) = c.awaiting.remove(request_id) else {
+                return false;
+            };
+            let (reply, heard) = codex::requests::decline(&asked, message);
+            self.write(&reply);
+            return heard;
         }
         self.answer(request_id, json!({"behavior": "deny", "message": message}));
-    }
-
-    fn decide(&self, c: &mut Codex, request_id: &str, decision: &str) {
-        if let Some(id) = c.awaiting.remove(request_id) {
-            self.write(&json!({"id": id, "result": {"decision": decision}}));
-        }
+        true
     }
 
     /// Stops the turn in progress; the process stays up for the next message.
@@ -348,7 +407,7 @@ impl Runner {
     }
 
     /// A Claude permission mode or an Antigravity mode at once, a Codex approval preset
-    /// (presets.ts) from its next turn.
+    /// (presets.ts) or its plan mode from its next turn.
     pub fn set_permission_mode(&self, mode: &str) {
         if self.acp(|acp| acp.set(None, None, Some(mode))) {
             return;
@@ -356,6 +415,9 @@ impl Runner {
         let Some(mut c) = self.codex() else {
             return self.control(json!({"subtype": "set_permission_mode", "mode": mode}));
         };
+        if mode == "plan" || c.plans.is_some() {
+            c.plans = Some(mode == "plan");
+        }
         let preset = match mode {
             "read-only" => Some(("on-request", "readOnly")),
             "auto" => Some(("on-request", "workspaceWrite")),
@@ -397,6 +459,10 @@ impl Runner {
                 }
                 let signal = runner.read(line);
                 on_line(line, signal);
+                let declined = runner.codex().and_then(|mut c| c.declined.take());
+                if let Some(said) = declined {
+                    on_line(&said, None);
+                }
             };
             if let Some(stdout) = stdout {
                 let mut reader = std::io::BufReader::new(stdout);
@@ -461,12 +527,12 @@ impl Runner {
             return claude_signal(&e);
         };
         let e = codex_appserver_events::port::parse_app_server_line(line.to_owned()).ok()?;
-        self.track(&mut c, &e);
+        self.track(&mut c, &e, line);
         codex_signal(&e)
     }
 
     /// codex runner.ts `track`: what the runner itself does on an event.
-    fn track(&self, c: &mut Codex, e: &Value) {
+    fn track(&self, c: &mut Codex, e: &Value, line: &str) {
         let text = |k: &str| e[k].as_str().unwrap_or_default().to_owned();
         match e["type"].as_str().unwrap_or_default() {
             "response" => {
@@ -493,16 +559,20 @@ impl Runner {
                             self.codex_send(c, steered);
                         }
                     }
-                } else if !ok && (method == "turn/start" || method == "thread/compact/start") {
+                } else if !ok && codex::starts_turn(&method) {
                     c.starting = false;
                     self.flush(c);
                 }
             }
             "thread" => {
                 c.thread_id = Some(text("threadId"));
+                let opened: Value = serde_json::from_str(line).unwrap_or_default();
+                let effort = opened["result"]["reasoningEffort"].clone();
+                c.opened = (e["model"].clone(), effort);
                 let cwd = c.cwd.clone();
                 self.request(c, "skills/list", json!({"cwds": [cwd]}));
                 self.request(c, "model/list", json!({}));
+                self.request(c, "account/rateLimits/read", json!({}));
                 self.flush(c);
             }
             "turn_started" => {
@@ -517,7 +587,21 @@ impl Runner {
                 self.flush(c);
             }
             "approval" | "server_request" => {
-                c.awaiting.insert(text("requestId"), e["rpcId"].clone());
+                let asked: Value = serde_json::from_str(line).unwrap_or_default();
+                match codex::requests::read(&asked) {
+                    Some(codex::requests::Asked::Refused(reply, why)) => {
+                        self.write(&reply);
+                        // An item as Codex's own, so the chat shows it.
+                        let id = format!("mesa-declined-{}", text("requestId"));
+                        let item = json!({"type": "agentMessage", "id": id, "text": why});
+                        let said = json!({"method": "item/completed", "params": {"item": item}});
+                        c.declined = Some(crate::shared::formats::js_json::compact(&said));
+                    }
+                    Some(_) => {
+                        c.awaiting.insert(text("requestId"), asked);
+                    }
+                    None => {}
+                }
             }
             "resolved" => {
                 c.awaiting.remove(&text("requestId"));
@@ -605,14 +689,11 @@ fn codex_signal(e: &Value) -> Option<Signal> {
             let what = crate::vault::map::clip(what, 60);
             doing(&format!("waiting for permission: {what}"))
         }
+        "server_request" => doing("waiting for an answer"),
         "turn_completed" => ended(),
         // A turn Codex refused never completes.
         "response"
-            if e["ok"] != true
-                && matches!(
-                    e["method"].as_str(),
-                    Some("turn/start" | "thread/compact/start")
-                ) =>
+            if e["ok"] != true && codex::starts_turn(e["method"].as_str().unwrap_or_default()) =>
         {
             ended()
         }

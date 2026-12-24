@@ -253,7 +253,8 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         } else {
             let at = crate::sessions::start::launch::folder_of(r, dir.as_deref()).ok()?;
             format!(
-                "codex --no-daemon{flags} fork {} -C {}{add_dirs}",
+                "codex --no-daemon{}{flags} fork {} -C {}{add_dirs}",
+                crate::agents::codex::SHELL_IDENTITY,
                 shell_word(&native),
                 shell_word(&at)
             )
