@@ -3,16 +3,30 @@
 use serde_json::Value;
 
 use crate::machines::link::plain;
+use crate::profile::moves::words::{counts, ended, list};
 use crate::shared::formats::js_json::str_of;
 use crate::worktrees::sizes::format_bytes;
-
-fn list<'a>(data: &'a Value, key: &str) -> &'a [Value] {
-    data[key].as_array().map(Vec::as_slice).unwrap_or_default()
-}
 
 fn names(data: &Value, key: &str) -> String {
     let names: Vec<&str> = list(data, key).iter().filter_map(Value::as_str).collect();
     names.join(", ")
+}
+
+/// The bots and Automations `data` names.
+fn both(data: &Value) -> String {
+    let mut all = ["bots", "automations"].map(|key| names(data, key)).to_vec();
+    all.retain(|names| !names.is_empty());
+    all.join(", ")
+}
+
+/// The first few of `names`.
+pub(super) fn some(names: &[String]) -> String {
+    let more = match names.len() {
+        0..=3 => String::new(),
+        n => format!(" and {} more", n - 3),
+    };
+    let first: Vec<&str> = names.iter().take(3).map(String::as_str).collect();
+    first.join(", ") + &more
 }
 
 fn size(bytes: &Value) -> String {
@@ -36,21 +50,9 @@ fn clean(data: &Value) -> Value {
 pub(super) fn described(data: &Value) -> String {
     let data = &clean(data);
     let to = str_of(data, "machine");
-    let mut counts: Vec<(&str, usize)> = Vec::new();
-    for unit in list(data, "goes") {
-        let kind = str_of(unit, "kind");
-        match counts.iter_mut().find(|(k, _)| *k == kind) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((kind, 1)),
-        }
-    }
-    let counts: Vec<String> = counts
-        .iter()
-        .map(|(kind, n)| format!("{n} {kind}"))
-        .collect();
     let mut lines = vec![format!(
         "Copies to {to}: {} ({}, {} free there)",
-        counts.join(", "),
+        counts(data),
         size(&data["bytes"]),
         size(&data["free"])
     )];
@@ -124,31 +126,20 @@ pub(super) fn copied(to: &str) -> String {
 
 pub(super) fn undone(data: &Value, from: &str) -> String {
     let data = &clean(data);
-    let mut lines = vec![format!("{} removed from {from}", data["removed"])];
-    for unit in list(data, "stays") {
-        lines.push(format!(
-            "  stays: {}: {}",
-            str_of(unit, "key"),
-            str_of(unit, "why")
-        ));
+    let text = ended(data, &format!("removed from {from}"));
+    match both(&data["paused"]) {
+        paused if paused.is_empty() => text,
+        paused => format!("{text}\nStill paused on this Mac: {paused}"),
     }
-    let paused = &data["paused"];
-    let paused: Vec<String> = ["bots", "automations"].map(|key| names(paused, key)).into();
-    let paused: Vec<String> = paused.into_iter().filter(|n| !n.is_empty()).collect();
-    if !paused.is_empty() {
-        lines.push(format!("Still paused on this Mac: {}", paused.join(", ")));
-    }
-    lines.join("\n")
 }
 
 pub(super) fn used(data: &Value) -> String {
     let data = &clean(data);
     let to = str_of(data, "machine");
-    let on: Vec<String> = ["bots", "automations"].map(|key| names(data, key)).into();
-    let on: Vec<String> = on.into_iter().filter(|n| !n.is_empty()).collect();
+    let on = both(data);
     let mut lines = vec![match on.is_empty() {
         true => format!("{to} is ready: no bot or Automation was on"),
-        false => format!("paused on this Mac and on on {to}: {}", on.join(", ")),
+        false => format!("paused on this Mac and on on {to}: {on}"),
     }];
     for one in list(data, "failed") {
         lines.push(format!(

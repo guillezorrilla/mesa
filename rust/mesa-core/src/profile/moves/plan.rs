@@ -4,29 +4,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use super::item::{Item, Shelf, Unit};
+use super::item::{Shelf, Unit};
 use super::journal::{Journal, Kept};
+use super::key::Key;
 use super::names::Names;
 use super::shelves::lists::{self, List};
 use super::side::{self, Side};
 use super::sort::{self, Look, Project, Sorted};
+use super::step::{Step, step};
 use super::{company, copy::Shelves};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
-/// What the copy does with one item.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Step {
-    Place,
-    /// The original changed since an earlier run put it there.
-    Renew,
-    /// It is there: put by an earlier run, or the target's own and the same.
-    There,
-    /// The copy of an earlier run, and what the target made of it since is the target's.
-    Left,
-}
-
-type Steps = (Vec<Vec<Step>>, BTreeMap<String, String>);
+type Steps = (Vec<Vec<Step>>, BTreeMap<Key, String>);
 
 pub(super) struct Plan {
     pub from: Side,
@@ -39,30 +29,8 @@ pub(super) struct Plan {
     /// The move this goes on with.
     pub journal: Option<Journal>,
     pub whole: bool,
-    pub take: BTreeSet<String>,
+    pub take: BTreeSet<Key>,
     said: Value,
-}
-
-/// What to do with `item` when the target has `there` and an earlier run `before`; none when another
-/// thing is there.
-pub(super) fn step(item: &Item, there: Option<&str>, before: Option<&Kept>) -> Option<Step> {
-    let Some(there) = there else {
-        return Some(Step::Place);
-    };
-    let merges = matches!(item.shelf, Shelf::List(list, _) if list.merges());
-    let before = before.filter(|b| b.ours);
-    match before {
-        _ if there == item.becomes => Some(Step::There),
-        // One that was cut off before it was checked may have found another thing there.
-        Some(before) if before.was == item.was && (before.checked || there == before.becomes) => {
-            Some(Step::Left)
-        }
-        Some(before) if there == before.becomes || before.over.iter().any(|over| over == there) => {
-            Some(Step::Renew)
-        }
-        _ if merges => Some(Step::Place),
-        _ => None,
-    }
 }
 
 /// The names of the projects the person chose, all of them with `--all`.
@@ -137,7 +105,7 @@ impl Plan {
             .values
             .values("take")
             .iter()
-            .map(|t| (*t).to_owned())
+            .map(|t| Key::typed(t))
             .collect();
         let own: Vec<String> = projects.iter().map(|p| p.name.clone()).collect();
         let journal = Journal::open(&from, &to.name, &own)?;
@@ -172,7 +140,7 @@ impl Plan {
             found.extend(new);
         };
         sorted.clashes.splice(0..0, clashes);
-        let known = |key: &String| {
+        let known = |key: &Key| {
             let asked = sorted
                 .asks
                 .iter()
@@ -216,7 +184,7 @@ impl Plan {
             "sharesWith": self.to.shares,
         });
         let projects: Vec<&String> = self.projects.iter().map(|p| &p.name).collect();
-        let there = |steps: &Vec<Step>| steps.iter().all(|s| matches!(s, Step::There | Step::Left));
+        let there = |steps: &Vec<Step>| !steps.iter().any(|s| s.sends());
         let goes = self
             .sorted
             .goes
@@ -267,55 +235,4 @@ fn steps(to: &Side, sorted: &Sorted, before: Option<&Journal>) -> Result<Steps, 
         all.push(steps);
     }
     Ok((all, clashes))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_step_never_writes_over_what_the_target_has() {
-        let item = |was: &str, becomes: &str| Item {
-            shelf: Shelf::Vault("wiki/a.md".into()),
-            was: was.into(),
-            becomes: becomes.into(),
-            next: None,
-            source: None,
-        };
-        let kept = |was: &str, becomes: &str, ours| Kept {
-            unit: "note:wiki/a.md".into(),
-            title: "a".into(),
-            shelf: Shelf::Vault("wiki/a.md".into()),
-            was: was.into(),
-            becomes: becomes.into(),
-            ours,
-            over: Vec::new(),
-            checked: true,
-        };
-        assert_eq!(step(&item("1", "1"), None, None), Some(Step::Place));
-        assert_eq!(step(&item("1", "1"), Some("1"), None), Some(Step::There));
-        assert_eq!(step(&item("1", "1"), Some("x"), None), None);
-        let ours = kept("1", "1", true);
-        // Only the original changed, only the copy did, and both.
-        assert_eq!(
-            step(&item("2", "2"), Some("1"), Some(&ours)),
-            Some(Step::Renew)
-        );
-        assert_eq!(
-            step(&item("1", "1"), Some("x"), Some(&ours)),
-            Some(Step::Left)
-        );
-        assert_eq!(step(&item("2", "2"), Some("x"), Some(&ours)), None);
-        // Cut off while it renewed, and before it placed what someone else then put there.
-        let mut cut = kept("2", "2", true);
-        cut.checked = false;
-        cut.over = vec!["1".into()];
-        assert_eq!(
-            step(&item("2", "2"), Some("1"), Some(&cut)),
-            Some(Step::Renew)
-        );
-        assert_eq!(step(&item("2", "2"), Some("x"), Some(&cut)), None);
-        let theirs = kept("1", "1", false);
-        assert_eq!(step(&item("2", "2"), Some("1"), Some(&theirs)), None);
-    }
 }

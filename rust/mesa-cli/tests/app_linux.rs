@@ -5,7 +5,7 @@
 mod common;
 
 use common::systemd::linux;
-use common::{Live, http, message};
+use common::{Live, chmod, http, message};
 use serde_json::{Value, json};
 
 const NO_RULES: &str = "no company rules are read on a Linux machine";
@@ -138,8 +138,7 @@ fn the_phone_hears_as_nobody_sits_at_the_machine() {
     let secret = ".mesa/secrets/mesa.default.phone@pairing";
     live.write(secret, &pairing);
     for (path, mode) in [(".mesa/secrets", 0o700), (secret, 0o600)] {
-        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
-        std::fs::set_permissions(live.home.join(path), mode).unwrap();
+        chmod(&live.home.join(path), mode);
     }
     // At a Mac that was used just now, the notice stays there.
     live.tool("ioreg", "echo '\"HIDIdleTime\" = 1000'\n");

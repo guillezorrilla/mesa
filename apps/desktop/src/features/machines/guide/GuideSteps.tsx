@@ -1,11 +1,11 @@
 import { ArrowUpRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { ChoiceCards } from '@/components/controls/ChoiceCards';
-import { CopyField } from '@/components/controls/CopyField';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Muted } from '@/components/text/Muted';
 import { buttonVariants } from '@/components/ui/button';
+import { Command } from '../Command';
 import type { GuideStep } from './clouds/cloud';
 import { fill, type Values, waits } from './values';
 
@@ -60,11 +60,6 @@ export function GuideSteps(props: {
     </ol>
   );
 }
-
-/** A command, whole when it is long. */
-export const Command = ({ value }: { value: string }) => (
-  <CopyField multiline={value.length > 60 || value.includes('\n')} value={value} />
-);
 
 /** The command that makes a machine, once it is chosen how long that one may cost money. */
 function Limited({ commands, limit }: { commands: readonly string[]; limit: string }) {

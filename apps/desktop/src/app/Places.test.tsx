@@ -62,7 +62,7 @@ const choice = (name: string) =>
   );
 /** The session's own buttons sit in one fieldset, which turns them off together. */
 const actionsOff = () =>
-  document.querySelector('[aria-label="Archive session"]')?.closest('fieldset')?.disabled;
+  document.querySelector('[aria-label="Session actions"]')?.closest('fieldset')?.disabled;
 const sessions = () =>
   [...document.querySelectorAll<HTMLElement>('[data-testid="sidebar-session"]')].map(
     (card) => card.dataset.sessionId,

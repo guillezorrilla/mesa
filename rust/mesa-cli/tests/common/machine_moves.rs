@@ -1,16 +1,22 @@
 //! A Mac with something of everything `mesa machines move` copies, holds back or asks about, and a
 //! machine with Mesa and nothing else.
 
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
 
-use super::Live;
 use super::machines::Two;
-use super::moves::four_projects;
+use super::moves::{ended, four_projects, tree};
+use super::{Live, chmod};
 
+/// What a person runs, with no Mesa session around it.
+pub const MOVE: [&str; 5] = ["machines", "move", "tide", "--yes", "--json"];
+pub const UNDO: [&str; 6] = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+pub const USE: [&str; 6] = ["machines", "moves", "use", "tide", "--yes", "--json"];
+/// The folders of the machine's home that hold what Mesa and the agents keep there.
+pub const OWN: [&str; 4] = [".mesa/default", "vault", "code", ".claude"];
 /// A project no shell may read as a command.
 pub const ODD: &str = "two words; touch x";
 /// In a remote's address, a chat and a new file.
@@ -79,15 +85,6 @@ pub fn chats(folder: &Path) -> String {
     format!(".claude/projects/{name}")
 }
 
-pub fn ended(live: &Live, id: &str, project: &str, more: Value) {
-    let mut fields = json!({"project": project, "endedAt": "2026-01-01T11:00:00.000Z",
-        "lastState": {"state": "done", "confidence": 1, "at": "2026-01-01T11:00:00.000Z", "source": "hook"}});
-    for (key, value) in more.as_object().unwrap() {
-        fields[key] = value.clone();
-    }
-    live.session(id, fields);
-}
-
 pub fn odd(live: &Live) -> PathBuf {
     live.home.join("code").join(ODD)
 }
@@ -105,7 +102,7 @@ pub fn mac() -> Live {
     file("mesa.yaml", "name: odd\n");
     file(".gitignore", "node_modules\n.env\n");
     file("run.sh", "#!/bin/sh\n");
-    std::fs::set_permissions(odd.join("run.sh"), PermissionsExt::from_mode(0o755)).unwrap();
+    chmod(&odd.join("run.sh"), 0o755);
     live.git(&odd, &["init", "-q", "--initial-branch=main"]);
     live.git(&odd, &["add", "."]);
     live.git(&odd, &["commit", "-qm", "First"]);
@@ -189,7 +186,7 @@ pub fn two() -> Two {
 
 /// `mesa machines move tide` with `more`, as JSON.
 pub fn go(two: &Two, more: &[&str]) -> Value {
-    let args = [&["machines", "move", "tide", "--yes", "--json"], more].concat();
+    let args = [&MOVE[..], more].concat();
     two.mac.json(&args, &[])["data"].clone()
 }
 
@@ -199,4 +196,75 @@ pub fn why<'a>(data: &'a Value, key: &str, unit: &str) -> &'a str {
     found.unwrap_or_else(|| panic!("no {unit} in {key}: {all:#?}"))["why"]
         .as_str()
         .unwrap()
+}
+
+/// `mesa machines moves undo tide`, as JSON.
+pub fn undo(two: &Two) -> Value {
+    two.mac.json(&UNDO, &[])["data"].clone()
+}
+
+/// The first move `mesa machines moves` lists, null without one.
+pub fn row(two: &Two) -> Value {
+    two.mac.json(&["machines", "moves", "--json"], &[])["data"][0].clone()
+}
+
+/// The machine is another one now: nothing of the copy is there.
+pub fn wiped(two: &Two) {
+    for gone in OWN {
+        std::fs::remove_dir_all(two.there.home.join(gone)).unwrap();
+    }
+}
+
+/// Mesa is set up on the machine, with a vault of its own.
+pub fn set_up(two: &Two) {
+    let vault = two.there.home.join("vault");
+    let new = ["init", "--vault", vault.to_str().unwrap(), "--json"];
+    two.there.json(&new, &[]);
+}
+
+/// What git prints in `dir`, as the person there.
+pub fn git(dir: &Path, args: &[&str]) -> String {
+    let ran = Command::new("/usr/bin/git")
+        .args([
+            "-c",
+            "user.name=Otter",
+            "-c",
+            "user.email=otter@code.example",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .envs([
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+            ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        ])
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "{args:?} {ran:?}");
+    String::from_utf8(ran.stdout).unwrap()
+}
+
+/// All there is under the home, but what a run of Mesa makes for itself.
+pub fn all(live: &Live) -> Vec<(String, String)> {
+    let mut all = tree(live, "");
+    all.retain(|path, _| {
+        let own = [
+            ".mesa/.skills",
+            ".mesa/default/moves",
+            ".mesa/default/audit",
+            ".mesa/default/run",
+            "ssh.",
+            ".mesa/.machine",
+        ];
+        !own.iter().any(|start| path.starts_with(start)) && !path.ends_with("/.git/index")
+    });
+    all.into_iter().collect()
+}
+
+/// Neither has a file the other lacks or has otherwise.
+pub fn same(one: &[(String, String)], other: &[(String, String)]) {
+    let differ = |a: &[(String, String)], b: &[(String, String)]| -> Vec<String> {
+        let only = a.iter().filter(|file| !b.contains(file));
+        only.map(|(path, _)| path.clone()).collect()
+    };
+    assert_eq!((differ(one, other), differ(other, one)), (vec![], vec![]));
 }

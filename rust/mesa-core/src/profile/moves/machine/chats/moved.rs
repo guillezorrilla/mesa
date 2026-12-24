@@ -11,8 +11,8 @@ use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns;
 use crate::profile::moves::item::{Item, Shelf};
 use crate::profile::moves::kinds::sessions::Record;
-use crate::profile::moves::machine::folder::item;
 use crate::profile::moves::machine::paths::Map;
+use crate::profile::moves::machine::taken::item;
 use crate::sessions::native::history::{codex_home, env_dir, rollout_files};
 
 /// Every chat of this Mac by its id, looked up once.

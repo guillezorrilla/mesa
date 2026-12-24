@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::store::Machine;
 use super::vault::There;
 use crate::cli::output::Failure;
-use crate::vault::kept_git::{BRANCH, KeptGit};
+use crate::vault::kept_git::{BRANCH, KeptGit, LAID, THERE, private_folder};
 
 /// How it stands with a copy, as its record keeps it.
 pub struct Copy {
@@ -34,12 +34,7 @@ pub(super) fn locked<R>(
     folder: &Path,
     f: impl FnOnce() -> Result<R, Failure>,
 ) -> Result<R, Failure> {
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(folder)
-        .map_err(|e| Failure::internal(format!("cannot make {}: {e}", folder.display())))?;
+    private_folder(folder)?;
     crate::shared::locked::with_file_lock(&folder.join("vault"), f)?
 }
 
@@ -107,7 +102,7 @@ pub fn sync(machine: &Machine) -> Result<Copy, Failure> {
         let known = Copy::read(&machine.name);
         let ours = known.is_some();
         let mut copy = known.unwrap_or_else(|| Copy {
-            folder: super::vault::copies().join(format!("{} (copy for reading)", machine.name)),
+            folder: copies().join(format!("{} (copy for reading)", machine.name)),
             at: None,
             head: None,
             files: Vec::new(),
@@ -127,8 +122,10 @@ fn keep(machine: &Machine, copy: &Copy) -> Result<(), Failure> {
     .ok_or_else(|| Failure::internal("the state of the copy could not be kept"))
 }
 
-/// The commit of the machine's that was laid out last.
-const LAID: &str = "refs/laid";
+/// Where the copies are, one folder a machine.
+fn copies() -> PathBuf {
+    Path::new(&crate::profile::context::home()).join("Mesa vaults")
+}
 
 /// `ours` is a folder Mesa made before.
 fn follow(machine: &Machine, there: &There, copy: &mut Copy, ours: bool) -> Result<(), Failure> {
@@ -144,22 +141,20 @@ fn follow(machine: &Machine, there: &There, copy: &mut Copy, ours: bool) -> Resu
     std::fs::create_dir_all(&copy.folder)
         .map_err(|e| Failure::internal(format!("cannot make {}: {e}", copy.folder.display())))?;
     let open = || KeptGit::open(&repository, &copy.folder, Some(super::ssh::for_git()));
+    let fetch = |git: &KeptGit| {
+        let refs = format!("+{BRANCH}:{THERE}");
+        git.run(&["fetch", "-q", "--no-tags", &there.address, &refs])
+    };
     let mut git = open()?;
     git.unlock();
-    git.run(&[
-        "fetch",
-        "-q",
-        "--no-tags",
-        &there.address,
-        &format!("+{BRANCH}:refs/there"),
-    ])?;
+    fetch(&git)?;
     let new = git
-        .commit("refs/there")
+        .commit(THERE)
         .ok_or_else(|| Failure::internal(format!("{} sent no vault", machine.name)))?;
     let same_vault = |git: &KeptGit| {
         git.commit(LAID).is_none()
             || git
-                .run(&["merge-base", "--is-ancestor", LAID, "refs/there"])
+                .run(&["merge-base", "--is-ancestor", LAID, THERE])
                 .is_ok()
     };
     if !same_vault(&git) {
@@ -174,19 +169,13 @@ fn follow(machine: &Machine, there: &There, copy: &mut Copy, ours: bool) -> Resu
         std::fs::remove_dir_all(&repository)
             .map_err(|e| Failure::internal(format!("cannot remove the old copy: {e}")))?;
         git = open()?;
-        git.run(&[
-            "fetch",
-            "-q",
-            "--no-tags",
-            &there.address,
-            &format!("+{BRANCH}:refs/there"),
-        ])?;
+        fetch(&git)?;
     }
     copy.why = None;
     copy.files = Vec::new();
     // Kept before any file is, so a run that is cut off is gone on with.
     keep(machine, copy)?;
-    match crate::vault::laid_out::lay_out(&git, "refs/there") {
+    match crate::vault::laid_out::lay_out(&git, THERE) {
         Err(why) => copy.why = Some(why),
         Ok(changed) if !changed.is_empty() => copy.files = changed,
         Ok(_) => {

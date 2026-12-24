@@ -1,5 +1,5 @@
 //! The app cases of `mesa machines move` (ADR-0051): two invented homes over the fake `ssh`, what is on
-//! each before and after a copy, one that is cut off, a clash and an undo.
+//! each before and after a copy, one that is cut off and a clash.
 #![cfg(debug_assertions)]
 
 #[allow(dead_code)]
@@ -9,8 +9,8 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 
 use common::machine_moves::{
-    AGY, AGY_ODD, CLAUDE, CODEX, KELP, ODD, PASSWORD, chats, go, key, mac, odd, sqlite, two, why,
-    worktree,
+    AGY, AGY_ODD, CLAUDE, CODEX, KELP, MOVE, ODD, PASSWORD, UNDO, USE, all, chats, git, go, key,
+    mac, odd, row, same, sqlite, two, why, worktree,
 };
 use common::machines::Two;
 use common::moves::{keys, tree};
@@ -18,48 +18,6 @@ use common::{Live, message};
 use serde_json::{Value, json};
 
 const DRY: [&str; 5] = ["machines", "move", "tide", "--dry-run", "--json"];
-const UNDO: [&str; 6] = ["machines", "moves", "undo", "tide", "--yes", "--json"];
-
-/// All there is under the home, but what a run of Mesa makes for itself.
-fn all(live: &Live) -> Vec<(String, String)> {
-    let mut all = tree(live, "");
-    all.retain(|path, _| {
-        let own = [
-            ".mesa/.skills",
-            ".mesa/default/moves",
-            ".mesa/default/audit",
-            ".mesa/default/run",
-            "ssh.",
-            ".mesa/.machine",
-        ];
-        !own.iter().any(|start| path.starts_with(start)) && !path.ends_with("/.git/index")
-    });
-    all.into_iter().collect()
-}
-
-/// Neither has a file the other lacks or has otherwise.
-fn same(one: &[(String, String)], other: &[(String, String)]) {
-    let differ = |a: &[(String, String)], b: &[(String, String)]| -> Vec<String> {
-        let only = a.iter().filter(|file| !b.contains(file));
-        only.map(|(path, _)| path.clone()).collect()
-    };
-    assert_eq!((differ(one, other), differ(other, one)), (vec![], vec![]));
-}
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let mut git = std::process::Command::new("/usr/bin/git");
-    let ran = git
-        .args(args)
-        .current_dir(dir)
-        .envs([
-            ("GIT_CONFIG_NOSYSTEM", "1"),
-            ("GIT_CONFIG_GLOBAL", "/dev/null"),
-        ])
-        .output()
-        .unwrap();
-    assert!(ran.status.success(), "{ran:?}");
-    String::from_utf8(ran.stdout).unwrap()
-}
 
 #[test]
 fn the_check_says_what_goes_what_is_asked_and_what_stays_and_copies_nothing() {
@@ -259,7 +217,7 @@ fn what_is_asked_about_goes_when_the_person_says_so() {
     // The machine gets a vault of its own, without a note.
     assert!(two.there.home.join("vault").is_dir());
     assert!(!two.there.home.join("vault/wiki/Lamp oil.md").exists());
-    let data = two.mac.json(&["machines", "moves", "--json"], &[])["data"][0].clone();
+    let data = row(&two);
     assert_eq!(
         (&data["state"], &data["without"]),
         (&json!("copied"), &json!(["vault", "settings"]))
@@ -295,8 +253,7 @@ fn a_copy_that_was_cut_off_goes_on_and_nothing_goes_twice() {
     for lines in 1..60 {
         let what = ["cut", "lost"][lines % 2];
         two.mode(&format!("{what}{lines}"));
-        let args = ["machines", "move", "tide", "--yes", "--json"];
-        let said = two.mac.said(&args, "", &[]);
+        let said = two.mac.said(&MOVE, "", &[]);
         if said["ok"] == true {
             break;
         }
@@ -306,8 +263,7 @@ fn a_copy_that_was_cut_off_goes_on_and_nothing_goes_twice() {
             ["machine_lost", "machine_away", "machine_refused"].contains(&code),
             "{said}"
         );
-        let moves = two.mac.json(&["machines", "moves", "--json"], &[])["data"].clone();
-        cuts.push(moves[0]["state"].as_str().unwrap_or_default().to_owned());
+        cuts.push(row(&two)["state"].as_str().unwrap_or_default().to_owned());
         let now = std::fs::metadata(&place).ok().map(|m| m.ino());
         assert!(
             inode.is_none() || inode == now,
@@ -319,7 +275,7 @@ fn a_copy_that_was_cut_off_goes_on_and_nothing_goes_twice() {
         inode.is_some() && cuts.iter().filter(|s| *s == "copying").count() > 3,
         "{cuts:?}"
     );
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    two.answers();
     go(&two, &[]);
     assert_eq!(inode, Some(std::fs::metadata(&place).unwrap().ino()));
     assert_eq!(shown(&whole), shown(&two));
@@ -327,16 +283,11 @@ fn a_copy_that_was_cut_off_goes_on_and_nothing_goes_twice() {
 
 #[test]
 fn what_the_machine_has_is_not_written_over() {
-    let two = Two::new();
-    let own = two.there.read("code/lantern-cove/README.md") + "of the machine\n";
-    two.there.write("code/lantern-cove/README.md", &own);
-    two.there.write(&format!("code/{ODD}/mine.txt"), "mine\n");
-    let two = Two::of(mac(), {
-        let there = Live::new();
-        there.write("code/lantern-cove/README.md", &own);
-        there.write(&format!("code/{ODD}/mine.txt"), "mine\n");
-        there
-    });
+    let there = Live::new();
+    let own = there.read("code/lantern-cove/README.md") + "of the machine\n";
+    there.write("code/lantern-cove/README.md", &own);
+    there.write(&format!("code/{ODD}/mine.txt"), "mine\n");
+    let two = Two::of(mac(), there);
     let vault = tree(&two.there, "vault");
     let data = go(&two, &[]);
     assert_eq!(
@@ -361,137 +312,10 @@ fn what_the_machine_has_is_not_written_over() {
 }
 
 #[test]
-fn undo_removes_what_came_and_leaves_what_changed_there() {
-    let two = two();
-    go(&two, &[]);
-    let mac = all(&two.mac);
-    // One session was gone on with, one project has a new file, and one note was edited.
-    let record = two.there.read(".mesa/default/sessions/aa000002.json");
-    two.there.write(
-        ".mesa/default/sessions/aa000002.json",
-        &record.replace("Kelp", "Kelp forest"),
-    );
-    two.there.write("code/tide-mill/new.txt", "new\n");
-    two.there.write("vault/wiki/Lamp oil.md", "changed there\n");
-    // Looking at a project is no change.
-    git(&two.there.home.join("code/lantern-cove"), &["status"]);
-    let data = two.mac.json(&UNDO, &[])["data"].clone();
-    assert_eq!(
-        keys(&data, "stays"),
-        [
-            "project:odd",
-            "project:tide-mill",
-            "session:aa000002",
-            "vault:notes",
-            "worktree:.mesa/default/worktrees/odd/session-kelp"
-        ]
-    );
-    assert!(why(&data, "stays", "project:tide-mill").contains("new.txt is new there"));
-    assert!(why(&data, "stays", "project:odd").contains("needs it"));
-    assert!(why(&data, "stays", "vault:notes").contains("Lamp oil.md"));
-    assert!(!two.there.home.join("code/lantern-cove").exists());
-    assert!(!two.there.home.join("vault/wiki/Boat list.md").exists());
-    assert!(odd(&two.there).join("notes.txt").exists());
-    let left = two.there.json(&["sessions", "--all", "--json"], &[])["data"].to_string();
-    assert!(
-        left.contains("aa000002") && !left.contains("aa000001"),
-        "{left}"
-    );
-    same(&mac, &all(&two.mac));
-
-    // Once the rest is as it came, it goes too.
-    two.there
-        .write(".mesa/default/sessions/aa000002.json", &record);
-    std::fs::remove_file(two.there.home.join("code/tide-mill/new.txt")).unwrap();
-    std::fs::remove_file(two.there.home.join("vault/wiki/Lamp oil.md")).unwrap();
-    let data = two.mac.json(&UNDO, &[])["data"].clone();
-    assert_eq!(data["stays"], json!([]));
-    for gone in [
-        "code",
-        ".claude/projects",
-        ".mesa/default/vault-history.git",
-    ] {
-        assert!(
-            tree(&two.there, gone).is_empty(),
-            "{gone}: {:?}",
-            tree(&two.there, gone)
-        );
-    }
-    let said = two.mac.said(&UNDO, "", &[]);
-    assert_eq!(said["error"]["code"], "not_found");
-
-    // All of it can go again, the vault too.
-    go(&two, &[]);
-    for file in ["vault/wiki/Boat list.md", "vault/index.md", "vault/log.md"] {
-        assert_eq!(two.there.read(file), two.mac.read(file), "{file}");
-    }
-}
-
-#[test]
-fn a_machine_made_again_under_its_name_gets_all_of_it() {
-    let two = two();
-    let again = || {
-        for gone in [".mesa/default", "vault", "code", ".claude"] {
-            std::fs::remove_dir_all(two.there.home.join(gone)).unwrap();
-        }
-    };
-    go(&two, &[]);
-    again();
-    go(&two, &[]);
-    // Also when Mesa was set up there before.
-    again();
-    let vault = two.there.home.join("vault");
-    let new = ["init", "--vault", vault.to_str().unwrap(), "--json"];
-    two.there.json(&new, &[]);
-    go(&two, &[]);
-    assert!(odd(&two.there).join("notes.txt").exists());
-    assert!(two.there.home.join("vault/wiki/Boat list.md").exists());
-    // Also when taking it back was cut off before: the undo ends, with nothing to remove.
-    two.mode("cut4");
-    assert_eq!(two.mac.said(&UNDO, "", &[])["ok"], false);
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
-    again();
-    assert_eq!(two.mac.json(&UNDO, &[])["data"]["stays"], json!([]));
-    go(&two, &[]);
-    assert!(odd(&two.there).join("notes.txt").exists());
-    assert!(two.there.home.join("vault/wiki/Boat list.md").exists());
-}
-
-#[test]
-fn a_vault_that_was_taken_back_in_part_is_filled_again() {
-    let two = two();
-    go(&two, &[]);
-    two.there.write("vault/wiki/Lamp oil.md", "changed there\n");
-    // An undo that was cut off is ended first: what it removed is not what a person removed.
-    two.mode("cut4");
-    assert_eq!(two.mac.said(&UNDO, "", &[])["ok"], false);
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
-    let args = ["machines", "move", "tide", "--yes", "--json"];
-    let said = two.mac.said(&args, "", &[]);
-    assert!(message(&said).contains("moves undo tide"), "{said}");
-    two.mac.json(&UNDO, &[]);
-    assert!(!two.there.home.join("vault/wiki/Boat list.md").exists());
-    let data = go(&two, &[]);
-    assert_eq!(data["vault"]["state"], "goes", "{data}");
-    for file in ["vault/wiki/Boat list.md", "vault/index.md"] {
-        assert_eq!(two.there.read(file), two.mac.read(file), "{file}");
-    }
-    assert_eq!(two.there.read("vault/wiki/Lamp oil.md"), "changed there\n");
-    // It is whole now: a note that is removed there stays removed.
-    std::fs::remove_file(two.there.home.join("vault/wiki/Boat list.md")).unwrap();
-    assert_eq!(go(&two, &[])["vault"]["state"], "there");
-    assert!(!two.there.home.join("vault/wiki/Boat list.md").exists());
-}
-
-#[test]
 fn only_a_person_moves_and_a_company_is_told() {
     let two = two();
     let session = [("MESA_SESSION_ID", "e5e5e5e5")];
-    for args in [
-        &DRY[..],
-        &UNDO,
-        &["machines", "moves", "use", "tide", "--yes", "--json"],
-    ] {
+    for args in [&DRY[..], &UNDO, &USE] {
         let said = two.mac.said(args, "", &session);
         assert!(
             message(&said).contains("person") || message(&said).contains("terminal"),

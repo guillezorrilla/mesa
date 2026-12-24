@@ -50,3 +50,15 @@ pub(crate) fn read_stdin() -> Option<Vec<u8>> {
     stdin.read_to_end(&mut input).ok()?;
     Some(input)
 }
+
+/// This process's stdin to its end, also what is typed in a terminal.
+pub(crate) fn own_stdin() -> String {
+    let mut text = Vec::new();
+    match crate::serve::served::stdin() {
+        Some(given) => text = given.unwrap_or_default(),
+        None => {
+            let _ = std::io::stdin().read_to_end(&mut text);
+        }
+    }
+    String::from_utf8_lossy(&text).into_owned()
+}

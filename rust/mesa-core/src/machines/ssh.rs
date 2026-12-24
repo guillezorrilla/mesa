@@ -1,8 +1,6 @@
 //! The one place that writes an `ssh` command line. What varies in it is the alias and the profile,
 //! both checked (store.rs), and for a terminal the machine's own tmux arguments, each quoted.
 
-use std::process::Command;
-
 use super::store::Machine;
 
 const SSH: &str = "/usr/bin/ssh";
@@ -25,11 +23,26 @@ const OPTIONS: [&str; 12] = [
     "EscapeChar=none",
 ];
 
-fn line(tty: &str, machine: &Machine, remote: String) -> Vec<String> {
+/// The program and its options, before the alias.
+fn ssh(tty: &str) -> Vec<String> {
     let mut words = vec![crate::shared::process::program(SSH), tty.to_owned()];
     for option in OPTIONS {
         words.extend(["-o".to_owned(), option.to_owned()]);
     }
+    words
+}
+
+/// `words` as one line that a shell splits again.
+fn quoted(words: &[String]) -> String {
+    let words: Vec<String> = words
+        .iter()
+        .map(|word| crate::shared::process::shell_word(word))
+        .collect();
+    words.join(" ")
+}
+
+fn line(tty: &str, machine: &Machine, remote: String) -> Vec<String> {
+    let mut words = ssh(tty);
     words.extend(["--".to_owned(), machine.alias.clone(), remote]);
     words
 }
@@ -45,31 +58,13 @@ pub fn serve(machine: &Machine) -> Vec<String> {
 
 /// `argv` in a terminal on the machine, whose shell splits the line again: each word is quoted.
 pub fn terminal(machine: &Machine, argv: &[String]) -> Vec<String> {
-    let words: Vec<String> = argv
-        .iter()
-        .map(|word| crate::shared::process::shell_word(word))
-        .collect();
-    line("-tt", machine, format!("exec {}", words.join(" ")))
+    line("-tt", machine, format!("exec {}", quoted(argv)))
 }
 
 /// The `ssh` git runs to reach a machine's vault, as its GIT_SSH_COMMAND: git adds the alias and its own
 /// command, and a shell splits the line.
 pub fn for_git() -> String {
-    let mut words = vec![crate::shared::process::program(SSH), "-T".to_owned()];
-    for option in OPTIONS {
-        words.extend(["-o".to_owned(), option.to_owned()]);
-    }
-    let words: Vec<String> = words
-        .iter()
-        .map(|word| crate::shared::process::shell_word(word))
-        .collect();
-    words.join(" ")
-}
-
-pub fn command(argv: &[String]) -> Command {
-    let mut command = Command::new(&argv[0]);
-    command.args(&argv[1..]);
-    command
+    quoted(&ssh("-T"))
 }
 
 #[cfg(test)]

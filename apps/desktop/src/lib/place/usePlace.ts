@@ -54,6 +54,15 @@ export const THIS_MAC: Place = {
   move: () => {},
 };
 
+/** This Mac, whatever the window shows, with what `place` knows of it. */
+export const aboutMac = ({ mac, known, refreshKnown, changed }: Place): Place => ({
+  ...THIS_MAC,
+  mac,
+  known,
+  refreshKnown,
+  changed,
+});
+
 /** A screen rendered on its own is on this Mac. */
 export const PlaceContext = createContext<Place>(THIS_MAC);
 

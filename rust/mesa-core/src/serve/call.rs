@@ -163,7 +163,7 @@ fn answer_ask(socket: UnixStream, input: Input, pid: u32) -> Option<Asked> {
         Input::Ask(ask) => match ask() {
             Asked::Text(text) => text,
             other => {
-                stop(pid);
+                crate::shared::process::terminate(pid);
                 return Some(other);
             }
         },
@@ -173,16 +173,6 @@ fn answer_ask(socket: UnixStream, input: Input, pid: u32) -> Option<Asked> {
     // For a second ask, which has no answer. Not the sign of the end: see `given` in serve/served.rs.
     let _ = socket.shutdown(std::net::Shutdown::Write);
     None
-}
-
-unsafe extern "C" {
-    fn kill(pid: i32, sig: i32) -> i32;
-}
-
-/// Ends a call's process (SIGTERM), as a closing server ends the calls it still runs.
-pub fn stop(pid: u32) {
-    // SAFETY: a signal to a child of this server's that has not been waited on yet.
-    unsafe { kill(pid as i32, 15) };
 }
 
 /// A status as one byte: its code, else 128 and the signal that ended it.

@@ -4,10 +4,10 @@
 #[allow(dead_code)]
 mod common;
 
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::PathBuf;
 
-use common::{Live, http, message, moves};
+use common::{Live, chmod, http, message, moves};
 use serde_json::{Value, json};
 
 const KEY: &str = "ts-invented-key-1";
@@ -15,10 +15,6 @@ const ITEM: &str = "mesa-default-decisions@typesafe";
 
 fn mode(path: PathBuf) -> u32 {
     std::fs::symlink_metadata(path).unwrap().mode() & 0o7777
-}
-
-fn chmod(path: PathBuf, mode: u32) {
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
 }
 
 fn secrets(live: &Live) -> PathBuf {
@@ -89,15 +85,15 @@ fn what_others_could_open_is_refused_with_the_command_that_fixes_it() {
         }
     };
     for loose in [0o755, 0o710, 0o720] {
-        chmod(folder.clone(), loose);
+        chmod(&folder, loose);
         refused(&folder, "run: chmod 700 ");
     }
-    chmod(folder.clone(), 0o700);
+    chmod(&folder, 0o700);
     for loose in [0o640, 0o602, 0o644] {
-        chmod(item.clone(), loose);
+        chmod(&item, loose);
         refused(&item, "run: chmod 600 ");
     }
-    chmod(item.clone(), 0o600);
+    chmod(&item, 0o600);
     assert_eq!(list(&live)["ok"], true);
 }
 
@@ -152,9 +148,9 @@ fn a_connection_and_the_sign_in_go_from_their_files() {
         ("mesa.sign-in@company", sign_in),
     ] {
         live.write(&format!(".mesa/secrets/{name}"), &value.to_string());
-        chmod(secrets(&live).join(name), 0o600);
+        chmod(&secrets(&live).join(name), 0o600);
     }
-    chmod(secrets(&live), 0o700);
+    chmod(&secrets(&live), 0o700);
     let listed = live.json(&["sources", "list", "--json"], &[]).to_string();
     assert!(listed.contains("\"status\":\"connected\""), "{listed}");
     live.json(&["sources", "disconnect", "notion", "--json"], &[]);

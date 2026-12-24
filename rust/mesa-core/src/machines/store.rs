@@ -13,7 +13,7 @@ pub struct Machine {
     pub name: String,
     pub alias: String,
     pub profile: String,
-    /// The setup steps the person leaves out, by id (setup.rs).
+    /// The setup steps the person leaves out, by id (setup/steps.rs).
     pub skipped: Vec<String>,
 }
 
@@ -33,20 +33,16 @@ impl Machine {
         for (word, what) in [(name, "a machine's name"), (alias, "an SSH alias")] {
             if !valid(word) {
                 let quoted = serde_json::to_string(word).unwrap_or_default();
-                return Err(Failure::new(
-                    "usage",
-                    format!(
-                        "{quoted} is not {what}: use letters, digits, ., _ and -, and do not start with -"
-                    ),
-                ));
+                return Err(Failure::usage(format!(
+                    "{quoted} is not {what}: use letters, digits, ., _ and -, and do not start with -"
+                )));
             }
         }
         if !crate::profile::profiles::valid(profile) || profile.starts_with('-') {
             let quoted = serde_json::to_string(profile).unwrap_or_default();
-            return Err(Failure::new(
-                "usage",
-                format!("{quoted} is not a profile name: use 1 to 64 letters, digits, - or _"),
-            ));
+            return Err(Failure::usage(format!(
+                "{quoted} is not a profile name: use 1 to 64 letters, digits, - or _"
+            )));
         }
         Ok(Machine {
             name: name.to_owned(),
@@ -136,10 +132,10 @@ pub fn add(machine: &Machine) -> Result<(), Failure> {
             .iter()
             .any(|m| m.name.eq_ignore_ascii_case(&machine.name))
         {
-            return Err(Failure::new(
-                "usage",
-                format!("there is a machine {} already", machine.name),
-            ));
+            return Err(Failure::usage(format!(
+                "there is a machine {} already",
+                machine.name
+            )));
         }
         all.push(machine.clone());
         Ok(())

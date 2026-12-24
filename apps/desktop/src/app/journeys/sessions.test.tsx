@@ -299,7 +299,9 @@ test('archiving the last project session returns to the Sessions composer', asyn
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(document.querySelector<HTMLElement>('[aria-label="Archive session"]') ?? undefined);
+  await click(
+    document.querySelector<HTMLElement>('[aria-label="Archive last0001 (last0001)"]') ?? undefined,
+  );
   await click(byTestId('archive-confirm')[0]);
   expect(calls).toContainEqual(['--json', 'archive', '--', 'last0001']);
   expect(byTestId('session-start')[0]?.closest('[hidden]')).toBeNull();

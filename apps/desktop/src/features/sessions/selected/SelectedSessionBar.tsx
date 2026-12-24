@@ -1,6 +1,6 @@
 import type { Agent, ProjectRow, TreeRow } from '@mesa/core';
 import { GENERAL_PROJECT, projectLabel, recoverable, sessionTitle } from '@mesa/core/browser';
-import { Archive, PanelLeft, PanelRight, Server } from 'lucide-react';
+import { PanelLeft, PanelRight, Server } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,7 @@ const VIEWS = [
 
 /**
  * The selected session's bar: its machine when it is on one, its project and title, details, Terminal | Chat (with a transcript
- * to show), agent, the side pane's toggle, Archive, and then `children` (its Session actions menu).
+ * to show), agent, the side pane's toggle, and then `children` (its Session actions menu).
  */
 export function SelectedSessionBar({
   sessionId,
@@ -128,6 +128,9 @@ export function SelectedSessionBar({
       ) : (
         <span className="text-xs text-muted-foreground">{row?.agent}</span>
       )}
+      {row && recoverable(row) && (
+        <span className="text-xs text-state-waiting">Terminal ended</span>
+      )}
       {pane && (
         <Button
           variant={pane.open ? 'secondary' : 'ghost'}
@@ -140,19 +143,6 @@ export function SelectedSessionBar({
         >
           <PaneIcon aria-hidden />
           {pane.alert && <AlertDot />}
-        </Button>
-      )}
-      {row && recoverable(row) && (
-        <span className="text-xs text-state-waiting">Terminal ended</span>
-      )}
-      {row?.managed && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Archive session"
-          onClick={() => onDialog({ kind: 'archive', rows: [row] })}
-        >
-          <Archive aria-hidden />
         </Button>
       )}
       {children}

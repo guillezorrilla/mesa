@@ -8,7 +8,7 @@ import { useSetup } from '../setup/useSetup';
 import { CheckStep } from './CheckStep';
 import { ChooseStep } from './ChooseStep';
 import { CopyStep } from './CopyStep';
-import { DoneStep } from './DoneStep';
+import { DoneStep } from './done/DoneStep';
 import { SignInStep } from './SignInStep';
 import { useMachineMove } from './useMachineMove';
 

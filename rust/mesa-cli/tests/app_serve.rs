@@ -8,7 +8,7 @@ mod common;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use common::Live;
 use serde_json::{Value, json};
@@ -21,11 +21,8 @@ const COMMANDS: &str = include_str!("../../mesa-core/commands.json");
 fn serve_answers_over_its_command_socket() {
     let live = Live::new();
     live.session("ab12cd34", json!({"goal": "tidy the docs"}));
-    let mut serve = Command::new(env!("CARGO_BIN_EXE_mesa"))
-        .arg("serve")
-        .current_dir(&live.cwd)
-        .env_clear()
-        .envs(live.env())
+    let mut serve = live
+        .command(&["serve"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -91,11 +88,8 @@ fn serve_answers_over_its_command_socket() {
 #[test]
 fn a_caller_that_fell_silent_ends_the_server() {
     let live = Live::new();
-    let mut serve = Command::new(env!("CARGO_BIN_EXE_mesa"))
-        .arg("serve")
-        .current_dir(&live.cwd)
-        .env_clear()
-        .envs(live.env())
+    let mut serve = live
+        .command(&["serve"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -128,11 +122,8 @@ fn a_caller_that_fell_silent_ends_the_server() {
 #[test]
 fn a_call_can_say_how_often_its_caller_writes() {
     let live = Live::new();
-    let mut serve = Command::new(env!("CARGO_BIN_EXE_mesa"))
-        .arg("serve")
-        .current_dir(&live.cwd)
-        .env_clear()
-        .envs(live.env())
+    let mut serve = live
+        .command(&["serve"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

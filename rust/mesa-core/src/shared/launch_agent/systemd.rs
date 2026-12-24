@@ -131,7 +131,7 @@ const AT_START: &str = "\n[Install]\nWantedBy=default.target\n";
 /// The unit that opens again, once the machine has started, the sessions its restart ended: there
 /// while the profile has any service.
 fn resume(agent: &Agent) -> (String, PathBuf) {
-    let label = super::label("resume", &agent.profile);
+    let label = super::label(super::RESUME, &agent.profile);
     let file = super::file(&agent.home, &label);
     (format!("{label}.service"), file)
 }

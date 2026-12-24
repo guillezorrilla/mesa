@@ -40,4 +40,4 @@ A machine (ADR-0048) starts empty. A person who wants to go on there has project
 
 ## Evidence
 
-The resumed chats: docs/spikes/move-sessions-to-a-machine.md. The two homes before and after a move, a copy cut at each request and at each answer, a clash and an undo: `rust/mesa-cli/tests/app_machine_move.rs` and `app_machine_use.rs`. A machine that was used between two copies, and where keys hide: `app_machine_move_again.rs`.
+The resumed chats: docs/spikes/move-sessions-to-a-machine.md. The two homes before and after a move, a copy cut at each request and at each answer, and a clash: `rust/mesa-cli/tests/app_machine_move.rs`. Going over: `app_machine_use.rs`. An undo: `app_machine_move_undo.rs`. A machine that was used between two copies: `app_machine_move_again.rs`. Where keys hide: `app_machine_move_keys.rs`.

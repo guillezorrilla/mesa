@@ -13,8 +13,6 @@ export function StepSection(props: {
   title: string;
   line?: string;
   done: boolean;
-  /** At the end of its header, such as "Optional". */
-  note?: string | undefined;
   open: boolean;
   /** Opens or folds it; none while it cannot be opened. */
   onToggle?: (() => void) | undefined;
@@ -48,7 +46,6 @@ export function StepSection(props: {
             {props.title}
             {done && <span className="sr-only">, done</span>}
           </span>
-          {props.note && <span className="text-muted-foreground text-xs">{props.note}</span>}
           {onToggle && (
             <ChevronDown
               aria-hidden

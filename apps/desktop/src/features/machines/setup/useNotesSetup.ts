@@ -1,10 +1,11 @@
-import type { SetupStep, SetupStepId } from '@mesa/core';
+import type { Result, SetupStep, SetupStepId } from '@mesa/core';
 import { useState } from 'react';
 import type { StepState } from '@/components/steps/StepMark';
 import { runSteps, type StartStep } from '@/lib/calls/runSteps';
 import { useAct } from '@/lib/calls/useAct';
 import { usePlace } from '@/lib/place/usePlace';
-import { NO_ANSWER } from '../machineWords';
+import { askMac } from '../askMac';
+import { isLeft } from './groups';
 import type { Look } from './useSetup';
 
 /** Does what is left of the vault, the services and the Mac's copy, one after the other, up to one that fails. */
@@ -18,26 +19,20 @@ export function useNotesSetup(machine: string, onLook: Look) {
       if (!mac) return undefined;
       setError(undefined);
       const name = { name: machine };
-      const calls: Partial<
-        Record<SetupStepId, () => Promise<{ ok: true } | { ok: false; error: { message: string } }>>
-      > = {
-        vault: () => mac.call(`machines.vault.${vault}`, name),
-        restart: () => mac.call('machines.restart', name),
-        copy: () => mac.call('machines.vault.sync', name),
+      const calls: Partial<Record<SetupStepId, () => Promise<Result<unknown>>>> = {
+        vault: () => askMac(mac, `machines.vault.${vault}`, name),
+        restart: () => askMac(mac, 'machines.restart', name),
+        copy: () => askMac(mac, 'machines.vault.sync', name),
       };
       await runSteps(
-        steps
-          .filter((step) => step.state === 'todo' || step.state === 'waits')
-          .map(({ id }) => ({
-            label: id,
-            run: async () => {
-              const answer = await calls[id]?.().catch(
-                () => ({ ok: false, error: { message: NO_ANSWER } }) as const,
-              );
-              if (answer && !answer.ok) setError(answer.error.message);
-              return answer?.ok;
-            },
-          })),
+        steps.filter(isLeft).map(({ id }) => ({
+          label: id,
+          run: async () => {
+            const answer = await calls[id]?.();
+            if (answer && !answer.ok) setError(answer.error.message);
+            return answer?.ok;
+          },
+        })),
         setRan,
       );
       await onLook();

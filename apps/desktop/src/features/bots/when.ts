@@ -1,7 +1,5 @@
 import { clock } from '@/lib/time/clock';
 
-export { clock };
-
 /** Whether two times are on one day here. */
 export const sameDay = (a: string | number | Date, b: string | number | Date) =>
   new Date(a).toDateString() === new Date(b).toDateString();
