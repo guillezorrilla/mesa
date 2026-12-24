@@ -9,6 +9,7 @@ import { SessionsMenu } from './SessionsMenu';
 
 const SETUP_FAILED = 'Setup failed, click to open its Setup session';
 
+import { useNow } from '@/lib/time/useNow';
 import type { NestedRow } from '../sidebarGroups';
 
 /**
@@ -31,7 +32,7 @@ export function WorkerRows(props: {
   onOpen: (id: string) => void;
   onArchive?: (id: string) => void;
 }) {
-  const now = Date.now();
+  const now = useNow();
   const { live } = usePlace();
   const unreadContext = useUnreadContext();
   /** A row's mark is the warning icon alone, so its title keeps the room; the card's says so. */

@@ -5,19 +5,20 @@ import { type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
 import type { GoalMove } from '@/lib/client/bots/botWork';
+import { useNow } from '@/lib/time/useNow';
 import { longDay } from '../../when';
 import { GoalForm } from './GoalForm';
 import { MilestoneRow } from './MilestoneRow';
 import { MoveMenu } from './MoveMenu';
 
 /** Since when the bot works toward it, and when it last took a reading of it. */
-function dates({ createdAt, milestones }: BotGoal) {
+function dates({ createdAt, milestones }: BotGoal, now: number) {
   const since = createdAt && `Since ${longDay(createdAt)}`;
   const read = milestones
     .flatMap(({ readings }) => readings.at(-1)?.at ?? [])
     .sort()
     .at(-1);
-  const checked = read ? `checked ${relativeAgo(read, Date.now())}` : 'not checked yet';
+  const checked = read ? `checked ${relativeAgo(read, now)}` : 'not checked yet';
   return upperFirst([since, checked].filter(Boolean).join(', '));
 }
 
@@ -39,6 +40,7 @@ export function GoalCard(props: {
   onChanged: () => Promise<void>;
   children?: ReactNode;
 }) {
+  const now = useNow();
   const { goal } = props;
   const [open, setOpen] = useState(!props.folded);
   const [editing, setEditing] = useState(false);
@@ -69,7 +71,7 @@ export function GoalCard(props: {
       <header className="flex items-start gap-1">
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold text-[15px]">{goal.text}</h3>
-          <Muted size="xs">{dates(goal)}</Muted>
+          <Muted size="xs">{dates(goal, now)}</Muted>
         </div>
         {props.folded && (
           <IconButton label={`Fold ${goal.text}`} icon={ChevronUp} onClick={() => setOpen(false)} />

@@ -4,6 +4,7 @@ import { CirclePause } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
 import { clock } from '@/lib/time/clock';
+import { useNow } from '@/lib/time/useNow';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
 import { since } from '../when';
@@ -26,6 +27,7 @@ export function PausedBanner(props: {
   waiting: BotDetail['waiting'];
   onChanged: () => Promise<void>;
 }) {
+  const now = useNow();
   const { act, acting } = useAct();
   const { resume } = usePauses(props.bots);
   return (
@@ -35,7 +37,7 @@ export function PausedBanner(props: {
     >
       <CirclePause aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1">
-        Paused since {since(props.at, Date.now())} {clock(props.at)}. Nothing runs.
+        Paused since {since(props.at, now)} {clock(props.at)}. Nothing runs.
         {waits(props.waiting)}
       </p>
       <Button

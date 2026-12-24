@@ -10,6 +10,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { clock } from '@/lib/time/clock';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { linkName } from '../../activity/entryWords';
@@ -27,11 +28,11 @@ const CHIP =
   'inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring';
 
 /** Where and when the item was added, from its first entry. */
-function added({ activity, createdAt }: BotItemDetail, work: BotWork) {
+function added({ activity, createdAt }: BotItemDetail, work: BotWork, now: number) {
   const by = activity.find(({ kind }) => kind === 'added')?.by;
   const row = work.sessions.find(({ id }) => id === by);
   const where = by === 'person' ? 'by you' : !row || row.home ? 'in Home chat' : 'by a worker';
-  const day = since(createdAt, Date.now());
+  const day = since(createdAt, now);
   return `Added ${where}, ${day === 'today' ? '' : `${day} `}${clock(createdAt)}`;
 }
 
@@ -46,6 +47,7 @@ export function ItemView(props: {
   onRun?: OpenRun;
   onBack: () => void;
 }) {
+  const now = useNow();
   const { bots, work, id } = props;
   const { data: item, error, refresh } = useCommand('bots.item', { id });
   const call = useCall();
@@ -98,7 +100,7 @@ export function ItemView(props: {
                     })
                   }
                 />
-                <Muted size="xs">{added(item, work)}</Muted>
+                <Muted size="xs">{added(item, work, now)}</Muted>
               </div>
               {item.workers.length + item.links.length > 0 && (
                 <ul aria-label="Workers and links" className="flex flex-wrap gap-1.5">

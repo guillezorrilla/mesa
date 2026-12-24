@@ -3,6 +3,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import type { PrRef } from '@/lib/client/projects/prs';
 import { useKept } from '@/lib/keptValue';
+import { useNow } from '@/lib/time/useNow';
 import { PutOnGitHub } from '../setup/PutOnGitHub';
 import { usePrs } from '../usePrs';
 import { CheckedLine } from './CheckedLine';
@@ -23,7 +24,7 @@ export function ProjectReviews(props: {
   const [kept, keep] = useKept('mesa.reviews.all');
   const all = kept === 'yes';
   const prs = usePrs({ project: props.project, ...(all ? { all: true } : {}) });
-  const now = Date.now();
+  const now = useNow();
   return (
     <div data-testid="project-reviews" className="flex h-full flex-col gap-3">
       <PutOnGitHub project={props.project} shape="line" />

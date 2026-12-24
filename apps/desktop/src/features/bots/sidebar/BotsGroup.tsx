@@ -19,6 +19,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { SidebarGroup } from '@/features/sidebar/SidebarGroup';
 import { LiveActions } from '@/lib/place/LiveActions';
+import { useNow } from '@/lib/time/useNow';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
 import { type BotState, neediestFirst, withActivity } from '../botActivity';
@@ -36,12 +37,13 @@ const FILTERS = ['needs-you', 'working', 'paused'] as const;
  * first avatars while folded.
  */
 export function BotsGroup(props: { view: WorkspaceView; onView: (view: WorkspaceView) => void }) {
+  const now = useNow();
   const { view } = props;
   const bots = useBotsContext();
   const [search, setSearch] = useState<string>();
   const [only, setOnly] = useState<readonly BotState[]>([]);
   if (!bots) return null;
-  const all = withActivity(bots.bots ?? [], bots.sessions);
+  const all = withActivity(bots.bots ?? [], bots.sessions, now);
   const shown = view.kind === 'session' ? view.id : undefined;
   const open = bots.ofSession(shown);
   const words = (search ?? '').trim().toLowerCase();

@@ -4,6 +4,7 @@ import { Check, GitMerge, GitPullRequest, LoaderCircle, TriangleAlert } from 'lu
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { BranchName } from '../finished/BranchName';
 import { PinButton } from '../finished/PinButton';
@@ -30,6 +31,7 @@ export function ReviewRow(props: {
   /** Shows what changed in one that stayed. */
   onOpen: () => void;
 }) {
+  const now = useNow();
   const { row, phase } = props;
   const failed = typeof phase === 'object' ? phase.failed : undefined;
   const Why = row.reason === 'merged' ? GitMerge : GitPullRequest;
@@ -73,7 +75,7 @@ export function ReviewRow(props: {
             {row.reason === 'merged'
               ? `Merged into ${props.base ?? 'main'}`
               : 'Pull request merged'}
-            , last active {daysAgo(row.lastActivity, Date.now())}
+            , last active {daysAgo(row.lastActivity, now)}
           </Detail>
         )}
       </div>

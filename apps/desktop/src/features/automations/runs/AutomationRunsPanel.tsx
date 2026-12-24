@@ -6,6 +6,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { BotMark } from '@/features/bots/avatar/BotMark';
 import { stamp } from '@/features/bots/when';
+import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { RUN_MARKS, startedBy } from './runWords';
 
@@ -50,6 +51,7 @@ function RunRow(props: {
   acting: boolean;
   onAction: (action: 'approve' | 'cancel', id: string) => void;
 }) {
+  const now = useNow();
   const { run, acting, onAction } = props;
   const navigate = useNavigate();
   const { label, icon: Icon, ink } = RUN_MARKS[run.status];
@@ -90,7 +92,7 @@ function RunRow(props: {
         <p className="text-muted-foreground text-xs leading-5">
           {label} ·{' '}
           <time dateTime={run.trigger.at} className="tabular-nums">
-            {stamp(run.trigger.at, Date.now())}
+            {stamp(run.trigger.at, now)}
           </time>
         </p>
         {open(run) ? (

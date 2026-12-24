@@ -2,7 +2,7 @@ import type { TicketScope } from '@mesa/core';
 import { PickerField } from '@/components/controls/PickerField';
 import { TrackerIcon } from '@/features/tickets/tracker/TrackerIcon';
 import { TRACKERS } from '@/features/tickets/tracker/trackers';
-import { recentPicks, rememberPick } from '@/lib/recentPicks';
+import { rememberPick, useRecentPicks } from '@/lib/recentPicks';
 import { useScopes } from './useScopes';
 import type { TasksFilter } from './useTasksFilter';
 
@@ -40,7 +40,7 @@ export function ScopePicker({ filter }: { filter: TasksFilter }) {
           })),
         })),
       ]}
-      recent={recentPicks('scope')}
+      recent={useRecentPicks('scope')}
       onSearch={search}
       note={note}
       onPick={(id) => {

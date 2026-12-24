@@ -3,6 +3,7 @@ import { limitStatusText, timeAgo } from '@mesa/core/browser';
 import { RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { AgentLabel } from '../AgentLabel';
 import { AgentGauges } from '../limits/AgentGauges';
@@ -24,7 +25,7 @@ export function LimitDetails(props: {
   onUsage: () => void;
 }) {
   const { agent } = props;
-  const now = Date.now();
+  const now = useNow();
   const stale = isStale(agent, now);
   return (
     <div data-testid={`limit-details-${agent.agent}`} className="text-sm">

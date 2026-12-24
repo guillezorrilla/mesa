@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { useCall } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 
 const MODE: Record<SiteMode, string> = {
   automatic: 'Automatic',
@@ -24,6 +25,7 @@ const seconds = (ms: number) => `${ms / 1000} s`;
  * on the session.
  */
 export function DecisionAssistancePanel(props: { session: string }) {
+  const now = useNow();
   const call = useCall();
   const [status, setStatus] = useState<DecisionStatus>();
   const [error, setError] = useState<string>();
@@ -49,7 +51,6 @@ export function DecisionAssistancePanel(props: { session: string }) {
   if (error) return <p className="text-xs text-destructive">{error}</p>;
   if (!status) return <Muted size="xs">Reading decision assistance...</Muted>;
   const noModel = status.model === 'none';
-  const now = Date.now();
   return (
     <div data-testid="session-decisions" className="grid gap-2 text-xs">
       <div className="flex items-center justify-between gap-2">

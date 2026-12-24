@@ -1,4 +1,5 @@
 import { ExternalLink } from '@/components/controls/ExternalLink';
+import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
 import {
   entryWords,
@@ -11,6 +12,7 @@ import { stamp } from '../../when';
 
 /** Everything that happened to an item, oldest first, each line with its time. */
 export function Timeline({ activity }: { activity: readonly ItemEntry[] }) {
+  const now = useNow();
   const navigate = useNavigate();
   const part = (entry: ItemEntry, each: Part) => {
     if (typeof each === 'string') return each;
@@ -62,7 +64,7 @@ export function Timeline({ activity }: { activity: readonly ItemEntry[] }) {
               dateTime={entry.at}
               className="shrink-0 text-muted-foreground text-xs leading-5 tabular-nums"
             >
-              {stamp(entry.at, Date.now())}
+              {stamp(entry.at, now)}
             </time>
           </li>
         );

@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react';
 import { StartingSessions } from '@/features/sessions/start/StartingSessions';
 import { useUnreadContext } from '@/features/sessions/useUnread';
 import { useKept } from '@/lib/keptValue';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { BotAvatar } from '../avatar/BotAvatar';
 import type { BotActivity, BotState } from '../botActivity';
@@ -46,7 +47,7 @@ export function BotRow(props: {
   };
   const unread = [home, ...workers].some((row) => row && marks?.unread(row));
   const label = botLabel(bot.name);
-  const now = Date.now();
+  const now = useNow();
   const Chevron = unfolded ? ChevronDown : ChevronRight;
   return (
     <li>

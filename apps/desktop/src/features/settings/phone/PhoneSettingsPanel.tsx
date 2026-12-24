@@ -1,5 +1,6 @@
 import { Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useNow } from '@/lib/time/useNow';
 import { describePairing } from '../../phone/describePairing';
 import { PairingCodePanel } from '../../phone/PairingCodePanel';
 import { usePhonePairing } from '../../phone/usePhonePairing';
@@ -10,6 +11,7 @@ import { useCompany } from '../useSettings';
 
 /** Settings > Phone: pair the Mesa phone app by QR, see the pairing, and end it (ADR-0027). */
 export function PhoneSettingsPanel() {
+  const now = useNow();
   const { status, code, acting, pair, unpair } = usePhonePairing();
   const paired = status?.paired === true;
   const off = useCompany()?.value('phone.pairing') === false;
@@ -22,7 +24,7 @@ export function PhoneSettingsPanel() {
       <SettingRow
         icon={Smartphone}
         title={paired ? 'Phone paired' : 'Phone'}
-        description={describePairing(status, !!code, Date.now())}
+        description={describePairing(status, !!code, now)}
         keywords="phone iphone mobile pair qr push"
         control={
           // One paired before can still be let go.
