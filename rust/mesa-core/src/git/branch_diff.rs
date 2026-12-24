@@ -91,7 +91,7 @@ fn untracked_patch(cwd: &str, path: &str) -> String {
     let header = format!(
         "diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n"
     );
-    let read = crate::projects::files::read(json!({"path": cwd}), path, None);
+    let read = crate::projects::files::read_for_diff(json!({"path": cwd}), path);
     let text = match read {
         Some(Ok(file)) => file["text"].as_str().unwrap_or_default().to_owned(),
         Some(Err((_, why))) => return format!("{header}{why}\n"),

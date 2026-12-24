@@ -48,7 +48,7 @@ export function DiffFileHeader(props: {
           </span>
         )}
       </button>
-      <Stat added={file.added} removed={file.removed} />
+      {file.added + file.removed > 0 && <Stat added={file.added} removed={file.removed} />}
       {props.children}
       {/* biome-ignore lint/a11y/noLabelWithoutControl: the checkbox inside is the control. */}
       <label className="ml-1 flex items-center gap-1.5 text-xs text-muted-foreground">

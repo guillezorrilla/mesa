@@ -75,7 +75,7 @@ export function GitDiffRows(props: {
     hunks: Boolean(hunks),
   });
   const notes = rows.filter(
-    (row) => row.kind === 'meta' && !/^(diff |index |--- |\+\+\+ |@@)/.test(row.left),
+    (row) => row.kind === 'meta' && !/^(diff |index |--- |\+\+\+ |@@|new file |deleted file )/.test(row.left),
   );
   const line: LineLook = {
     side,

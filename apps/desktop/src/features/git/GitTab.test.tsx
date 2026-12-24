@@ -95,7 +95,7 @@ test('the change list and the history resize, each keeping its own width', async
   await click(radio('History'));
   await press(handle('Resize Git history list'), 'ArrowLeft');
   expect(localStorage.getItem('mesa.git-changes.list.width')).toBe('304');
-  expect(localStorage.getItem('mesa.git-history.list.width')).toBe('272');
+  expect(localStorage.getItem('mesa.git-history.list.width')).toBe('424');
 });
 
 test('a commit of the history shows its changes at the profile diff size', async () => {

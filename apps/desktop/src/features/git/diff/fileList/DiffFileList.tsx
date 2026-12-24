@@ -35,7 +35,7 @@ export function DiffFileList(props: {
     <ul
       ref={list}
       aria-label="Changed files"
-      className="min-h-0 flex-1 overflow-y-auto py-1"
+      className="min-h-0 flex-1 overflow-y-auto py-1 text-sm"
       onKeyDown={(event) =>
         treeKeys(
           event,

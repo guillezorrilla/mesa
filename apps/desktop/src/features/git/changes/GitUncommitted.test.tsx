@@ -7,6 +7,7 @@ import {
   diffMeta,
   envelope,
   fakeBridge,
+  fill,
   press,
   renderWithMesa,
 } from '@/lib/testing';
@@ -109,6 +110,25 @@ test('F7 goes through the changes of every file, past those marked Viewed, which
   expect(bar()).toContain('3 changes');
   await renderWithMesa(<GitTab project="lantern-cove" />, work().bridge);
   expect(section('staged:tide.md')?.textContent).not.toContain('high water');
+});
+
+test('another base is read alone, as it holds staged changes and new files already', async () => {
+  const { bridge, calls } = work();
+  await renderWithMesa(<GitTab project="lantern-cove" />, bridge);
+  const text = (words: string, among: string) =>
+    [...document.querySelectorAll<HTMLElement>(among)].find((each) => each.textContent?.includes(words));
+  await click(text('the last commit', 'button'));
+  await fill(document.querySelector<HTMLInputElement>('[cmdk-input]'), 'feat/kelp');
+  await click(text('feat/kelp', '[cmdk-item]'));
+  expect(calls).toContainEqual([
+    '--json',
+    'git',
+    'diff',
+    '--base',
+    'feat/kelp',
+    '--',
+    'lantern-cove',
+  ]);
 });
 
 test('hiding whitespace changes reads the diff without them, kept, and leaves no hunks to pick', async () => {

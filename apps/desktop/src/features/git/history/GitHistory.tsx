@@ -89,7 +89,7 @@ export function GitHistory(props: {
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        <ListPane label="Git history" ownScroll className="bg-card">
+        <ListPane label="Git history" initial={440} ownScroll className="bg-card">
           <div className="flex items-center gap-1 border-b p-2">
             <FilterField
               label="Search history"

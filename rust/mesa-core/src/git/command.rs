@@ -404,7 +404,8 @@ impl Look<'_> {
 /// `untracked` its new files too, every line added.
 pub fn diff(checkout: Value, look: &Look, staged: bool, untracked: bool) -> Option<Value> {
     let cwd = checkout["path"].as_str()?.to_owned();
-    let refs: &[&str] = if staged { &["--cached"] } else { &[] };
+    // A file in conflict against our side, as Git's combined patch has two columns of signs.
+    let refs: &[&str] = if staged { &["--cached"] } else { &["--ours"] };
     let mut patch = git_within(&cwd, &look.args(refs), 15)?.ok()?;
     let mut out = json!({"checkout": checkout, "staged": staged});
     if let [path] = look.paths {

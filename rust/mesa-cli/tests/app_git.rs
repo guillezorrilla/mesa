@@ -843,6 +843,11 @@ fn a_revert_that_conflicts_is_left_for_the_conflict_banner() {
     let stopped = cove.git("revert", &["HEAD~1"]);
     assert_eq!(stopped["data"]["conflicts"], true, "{stopped}");
     assert_eq!(cove.git("status", &[])["data"]["operation"], "revert");
+    // Its lines against our side, in one column of signs like any other file's.
+    let shown = cove.git("diff", &[]);
+    let patch = shown["data"]["patch"].as_str().unwrap();
+    assert!(patch.contains("diff --git a/a.txt b/a.txt"), "{patch}");
+    assert!(patch.contains("\n+=======\n"), "{patch}");
     let busy = cove.git("cherry-pick", &["HEAD"]);
     assert!(message(&busy).contains("a revert is in progress"), "{busy}");
 }
@@ -892,6 +897,8 @@ fn a_diff_since_a_base_holds_new_files_and_can_leave_out_white_space() {
     );
     assert!(!patch(&[]).contains("+new"));
     assert!(patch(&["--untracked"]).contains("+new"));
+    cove.put("long.txt", &"a line\n".repeat(20_000));
+    assert!(patch(&["--untracked"]).contains("@@ -0,0 +1,20000 @@"));
     assert!(!patch(&["new.txt", "--untracked"]).contains("one"));
 }
 

@@ -23,7 +23,7 @@ export function GitCompared(props: {
   const { target, base } = props;
   const { look, change } = useDiffLook();
   const { ignoreSpace } = look;
-  const read = { ...target, base, untracked: true, ignoreSpace };
+  const read = { ...target, base, ignoreSpace };
   const diff = useCommand('git.diff', { ...read, full: !look.collapse });
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const run = useRun();

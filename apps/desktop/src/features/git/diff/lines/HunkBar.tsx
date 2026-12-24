@@ -11,7 +11,7 @@ export function HunkBar(props: { hunk: Required<HunkPick>; action: HunkAction })
   const verb = action.staged ? 'Unstage' : 'Stage';
   const Icon = action.staged ? Minus : Plus;
   return (
-    <div className="col-span-full mt-2 flex items-center justify-between gap-3 border-y border-border/60 bg-muted/40 py-0.5 pr-1 pl-3 font-sans text-xs text-muted-foreground first:mt-0">
+    <div className="col-span-full -mt-px flex items-center justify-between gap-3 border-y border-border/60 bg-muted/40 py-0.5 pr-1 pl-3 font-sans text-xs text-muted-foreground first:mt-0">
       <span className="truncate font-mono">@@ {hunk.expect} @@</span>
       <Button
         type="button"

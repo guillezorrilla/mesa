@@ -25,7 +25,7 @@ const GLYPH: Record<string, [string, string]> = {
   D: ['-', 'text-state-failed'],
   R: ['>', 'text-state-working'],
   C: ['>', 'text-state-working'],
-  '?': ['?', 'text-muted-foreground'],
+  '?': ['?', 'text-state-idle'],
   U: ['!', 'text-state-failed'],
 };
 export const glyph = (code: string): [string, string] =>
