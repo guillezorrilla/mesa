@@ -2,7 +2,7 @@ import type { HunkPick } from '@mesa/core';
 import { useEffect, useEffectEvent } from 'react';
 import { warningOf } from '@/components/status/Toast';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
-import type { DiffFile } from '../diff/diffFiles';
+import { type DiffFile, pathsOf } from '../diff/diffFiles';
 import type { HunkAction } from '../diff/lines/HunkBar';
 import type { DiffLook } from '../diff/look/diffLook';
 import type { useGitChanges } from './useGitChanges';
@@ -59,13 +59,13 @@ export function useGitWork(
           },
     imageOf: (file: DiffFile) =>
       isStaged(file)
-        ? { ...target, before: 'HEAD', after: 'index' }
-        : { ...target, before: 'index' },
+        ? { ...target, before: 'HEAD', after: ':index' }
+        : { ...target, before: ':index' },
     readWhole: async (file: DiffFile) =>
       (
         await run('git.diff', {
           ...target,
-          path: file.path,
+          paths: pathsOf(file),
           staged: isStaged(file),
           full: true,
           ignoreSpace,

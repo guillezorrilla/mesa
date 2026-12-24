@@ -872,7 +872,7 @@ fn a_review_sessions_checkout_takes_no_commit_action() {
     }
     let graph = cove.git("graph", &["--checkout", path]);
     assert_eq!(graph["data"]["reviewed"], true);
-    let first = cove.git("compare", &["root", "HEAD"]);
+    let first = cove.git("compare", &[":root", "HEAD"]);
     assert_eq!(first["data"]["ahead"], 1, "{first}");
 }
 
@@ -923,8 +923,45 @@ fn an_image_is_read_as_a_commit_or_the_index_has_it() {
     };
     let (now, staged, then) = (
         size(&[]),
-        size(&["--rev", "index"]),
+        size(&["--rev", ":index"]),
         size(&["--rev", "HEAD"]),
     );
     assert_eq!((now - then, staged - then), (2, 1));
+}
+
+#[test]
+fn a_files_history_and_a_detached_commit_are_read_to_the_end() {
+    let cove = Cove::new();
+    // More than a page of the file's own, with others between them.
+    for at in 0..104 {
+        cove.put("a.txt", &format!("{at}\n"));
+        cove.commit(&format!("Say {at}"));
+        if at % 20 == 0 {
+            cove.put("b.txt", &format!("{at}\n"));
+            cove.commit(&format!("Other {at}"));
+        }
+    }
+    let first = cove.git("log", &["--path", "a.txt"]);
+    assert_eq!(first["data"]["more"], true);
+    let next = cove.git("log", &["--path", "a.txt", "--skip", "100"]);
+    let subjects: Vec<&str> = next["data"]["commits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["subject"].as_str().unwrap())
+        .collect();
+    assert_eq!(subjects, ["Say 3", "Say 2", "Say 1", "Say 0"]);
+
+    cove.git("checkout", &["HEAD~1"]);
+    let reverted = cove.git("revert", &["HEAD"]);
+    let head = reverted["data"]["head"].as_str().unwrap();
+    for read in [
+        cove.git("graph", &[]),
+        cove.git("log", &["--search", "Revert"]),
+    ] {
+        assert!(
+            read.to_string().contains(&format!("\"oid\":\"{head}\"")),
+            "{read}"
+        );
+    }
 }

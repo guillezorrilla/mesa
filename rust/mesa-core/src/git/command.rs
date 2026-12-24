@@ -448,8 +448,8 @@ pub fn commit_oid(cwd: &str, reference: &str) -> Option<Result<String, String>> 
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /// `compareGitRefs` in git/history.ts: divergence counts and one patch between two commits, or
-/// core's usage message for a ref that names none. The base `root` is what is there before a
-/// first commit: nothing.
+/// core's usage message for a ref that names none. The base `:root`, which can name no
+/// branch, is what is there before a first commit: nothing.
 pub fn compare(
     checkout: Value,
     base: &str,
@@ -463,7 +463,7 @@ pub fn compare(
         return Some(Err("commit ref is required".to_owned()));
     }
     let from = match base {
-        "root" => Ok(EMPTY_TREE.to_owned()),
+        ":root" => Ok(EMPTY_TREE.to_owned()),
         base => commit_oid(&cwd, base)?,
     };
     let (base, head) = match (from, commit_oid(&cwd, head)?) {

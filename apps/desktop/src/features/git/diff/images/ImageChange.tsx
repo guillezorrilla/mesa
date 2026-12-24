@@ -61,7 +61,7 @@ function Over(props: { before: ImageSide; after: ImageSide; way: 'swipe' | 'onio
   const before = useOptional('files.show', props.before);
   const after = useOptional('files.show', props.after);
   if (!drawable(before.data) || !drawable(after.data))
-    return <Unread read={before.data ? after : before} />;
+    return <Unread read={drawable(before.data) ? after : before} />;
   return <ImageOverlay before={before.data} after={after.data} way={props.way} />;
 }
 

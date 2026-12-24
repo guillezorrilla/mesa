@@ -2522,7 +2522,7 @@
         },
         "rev": {
           "type": "string",
-          "description": "The file as this commit has it, or 'index' for the staged one"
+          "description": "The file as this commit has it, or ':index' for the staged one"
         }
       },
       "example": "mesa files show lantern-cove docs/chart.png --json"
@@ -2732,7 +2732,7 @@
     },
     {
       "name": "git compare",
-      "summary": "Compare two commit refs with divergence counts and a patch; the base 'root' is nothing at all",
+      "summary": "Compare two commit refs with divergence counts and a patch; the base ':root' is nothing at all",
       "args": [
         "project",
         "base",

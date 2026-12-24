@@ -21,6 +21,17 @@ export type DiffFile = {
   rows: DiffRow[];
 };
 
+/** The paths Git needs to read this file's diff alone: a rename's old one too, or it reads as all new. */
+export const pathsOf = ({ oldPath, path }: DiffFile) => (oldPath ? [oldPath, path] : [path]);
+
+/** A short mark of `rows`' text, for a new file, which Git has no hash of yet. */
+const hashOf = (rows: readonly DiffRow[]) => {
+  let hash = 0;
+  for (const { right } of rows)
+    for (let i = 0; i <= right.length; i++) hash = (hash * 31 + (right.charCodeAt(i) || 10)) | 0;
+  return String(hash);
+};
+
 const STATUS: [RegExp, DiffFile['status']][] = [
   [/^new file mode/, 'A'],
   [/^deleted file mode/, 'D'],
@@ -42,7 +53,9 @@ export function diffFiles(rows: DiffRow[]): DiffFile[] {
       removed: changes.filter((row) => row.oldLine !== undefined).length,
       firstLine: changes[0]?.newLine ?? changes[0]?.oldLine,
       changes: changeCount(rows),
-      mark: meta.filter((line) => !/^(@@|---|\+\+\+)/.test(line)).join('\n'),
+      mark: meta.some((line) => line.startsWith('index '))
+        ? meta.filter((line) => !/^(@@|---|\+\+\+)/.test(line)).join('\n')
+        : hashOf(rows),
       rows,
     };
   });

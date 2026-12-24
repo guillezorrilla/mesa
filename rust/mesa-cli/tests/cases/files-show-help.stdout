@@ -5,7 +5,7 @@ Say what a file is (text, image or binary), its type and size, with an image's b
 Flags:
   --checkout <string>  Select a linked worktree path
   --any-size           Give the bytes of an image over 50 MB too
-  --rev <string>       The file as this commit has it, or 'index' for the staged one
+  --rev <string>       The file as this commit has it, or ':index' for the staged one
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

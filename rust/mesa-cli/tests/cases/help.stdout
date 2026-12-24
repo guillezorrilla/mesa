@@ -188,7 +188,7 @@ Commands:
   git checkout <project> <commit>                 Check out one commit, on no branch (detached), when the checkout is clean and no session holds it
   git cherry-pick <project> <commit>              Copy a commit onto the branch checked out, when the checkout is clean
   git commit <project>                            Commit staged changes in a selected project checkout
-  git compare <project> <base> <head> [paths...]  Compare two commit refs with divergence counts and a patch; the base 'root' is nothing at all
+  git compare <project> <base> <head> [paths...]  Compare two commit refs with divergence counts and a patch; the base ':root' is nothing at all
   git diff <project> [paths...]                   Show a working or staged diff in a selected project checkout, or everything since a base
   git discard <project> [paths...]                Throw away changes: tracked files return to HEAD, untracked files are deleted; needs --yes
   git fix <project>                               Run a checkout's pre-commit hook; when it fails, hand its output to the idle session working there, or start one, to fix and stage (never --no-verify)

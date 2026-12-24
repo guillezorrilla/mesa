@@ -2,7 +2,7 @@ import type { ListedNote } from '@mesa/core';
 import { counted, DEFAULT_APPEARANCE, notesPrompt } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useToast } from '@/components/status/Toast';
-import { type DiffFile, diffFiles } from '@/features/git/diff/diffFiles';
+import { type DiffFile, diffFiles, pathsOf } from '@/features/git/diff/diffFiles';
 import { useDiffLook } from '@/features/git/diff/look/useDiffLook';
 import { useDiffStack } from '@/features/git/diff/stack/useDiffStack';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
@@ -92,13 +92,13 @@ export function useDiffPanel(props: {
     fontSize: appearance.diffFontSize,
     /** Where a changed image is before and after: the base, and the disk. */
     imageOf: () => ({ project, checkout, before: data?.mergeBase ?? 'HEAD' }),
-    readWhole: async ({ path }: DiffFile) =>
+    readWhole: async (file: DiffFile) =>
       (
         await run('git.diff', {
           project,
           checkout,
           base: data?.mergeBase,
-          path,
+          paths: pathsOf(file),
           full: true,
           ignoreSpace,
         })

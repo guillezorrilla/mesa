@@ -30,8 +30,9 @@ pub struct Of<'a> {
 /// refusal of the branch, its code and message.
 pub fn graph(checkout: Value, of: &Of) -> Option<Result<Value, (&'static str, String)>> {
     let path = checkout["path"].as_str()?.to_owned();
-    let reference = match of.branch {
-        None => "--branches".to_owned(),
+    let named;
+    let references = match of.branch {
+        None => every_branch(&path)?,
         Some(b) => {
             if let Err(message) = checked_branch(&path, b).ok()? {
                 return Some(Err(("usage", message)));
@@ -43,7 +44,8 @@ pub fn graph(checkout: Value, of: &Of) -> Option<Result<Value, (&'static str, St
                     format!("local branch {b} is unavailable"),
                 )));
             }
-            reference
+            named = reference;
+            vec![named.as_str()]
         }
     };
     // One more than a page says whether another follows.
@@ -61,9 +63,9 @@ pub fn graph(checkout: Value, of: &Of) -> Option<Result<Value, (&'static str, St
         &count,
         &skip,
         &format,
-        &reference,
-        "--",
     ];
+    args.extend(references);
+    args.push("--");
     args.extend(of.path);
     let out = git_within(&path, &args, 15)?.ok()?;
     let mut rows: Vec<Value> = out
@@ -91,6 +93,17 @@ pub fn graph(checkout: Value, of: &Of) -> Option<Result<Value, (&'static str, St
     Some(Ok(out))
 }
 
+/// What names every local branch's commits, and those made on none: a detached HEAD's own. `None`
+/// when git did not answer.
+fn every_branch(cwd: &str) -> Option<Vec<&'static str>> {
+    let born = git(cwd, &["rev-parse", "--verify", "--quiet", "HEAD"])?.is_ok();
+    Some(if born {
+        vec!["--branches", "HEAD"]
+    } else {
+        vec!["--branches"]
+    })
+}
+
 /// `mesa git log`: the commits that touched `--path`, each with the file's name then, those that
 /// `--search` finds, or the checkout's own.
 pub fn answer(call: &Call, checkout: Value) -> Result<ExitCode, Failure> {
@@ -105,10 +118,15 @@ pub fn answer(call: &Call, checkout: Value) -> Result<ExitCode, Failure> {
             let path = git_path::port::literal_path(path.to_owned())
                 .map_err(|why| Failure::new("usage", why))?;
             // --follow takes one plain path, which :(literal) is to git.
-            read(&cwd, &["--follow", "--name-only"], "HEAD", &[&path], skip)?
+            // With it git counts --skip over commits that did not touch the file, so they are
+            // passed over here.
+            let follow = ["--follow", "--name-only"];
+            let mut all = read_most(&cwd, &follow, &["HEAD"], &[&path], 0, skip + PAGE + 1)?;
+            all.drain(..skip.min(all.len()));
+            all
         }
         (None, Some(text)) if !text.trim().is_empty() => found(&cwd, text.trim(), skip)?,
-        _ => read(&cwd, &[], "HEAD", &[], skip)?,
+        _ => read_most(&cwd, &[], &["HEAD"], &[], skip, PAGE + 1)?,
     };
     let more = commits.len() > PAGE;
     commits.truncate(PAGE);
@@ -163,6 +181,8 @@ fn found(cwd: &str, text: &str, skip: usize) -> Result<Vec<Value>, Failure> {
     }
     paths.push('*');
     let words = ["--regexp-ignore-case", "--fixed-strings"];
+    let every =
+        every_branch(cwd).ok_or_else(|| Failure::internal("git did not answer within 5 s"))?;
     let mut commits: Vec<Value> = Vec::new();
     for (options, paths) in [
         (vec![words[0], words[1], &message], vec![]),
@@ -170,35 +190,33 @@ fn found(cwd: &str, text: &str, skip: usize) -> Result<Vec<Value>, Failure> {
         (vec![], vec![paths.as_str()]),
     ] {
         // Those passed over are among the first of each, so all of them are read again.
-        for commit in read_most(cwd, &options, "--branches", &paths, 0, skip + PAGE + 1)? {
+        for commit in read_most(cwd, &options, &every, &paths, 0, skip + PAGE + 1)? {
             if commits.iter().all(|c| c["oid"] != commit["oid"]) {
                 commits.push(commit);
             }
         }
     }
-    let at = |c: &Value| {
-        let at = c["authoredAt"].as_str().unwrap_or_default();
-        crate::shared::formats::schema::iso_offset_ms(at)
-    };
-    commits.sort_by_key(|c| std::cmp::Reverse(at(c)));
+    // In git's own order, which each of the three was cut in, so the next page starts where this ends.
+    let mut args = vec!["log", "--no-walk=sorted", "--format=%H"];
+    args.extend(commits.iter().filter_map(|c| c["oid"].as_str()));
+    if !commits.is_empty() {
+        let sorted = crate::git::command::must(cwd, &args, "cannot read the log", 30)?;
+        let order: std::collections::HashMap<&str, usize> = sorted
+            .lines()
+            .enumerate()
+            .map(|(at, oid)| (oid, at))
+            .collect();
+        let place = |c: &Value| c["oid"].as_str().and_then(|oid| order.get(oid)).copied();
+        commits.sort_by_key(place);
+    }
     Ok(commits.into_iter().skip(skip).collect())
-}
-
-fn read(
-    cwd: &str,
-    options: &[&str],
-    of: &str,
-    paths: &[&str],
-    skip: usize,
-) -> Result<Vec<Value>, Failure> {
-    read_most(cwd, options, of, paths, skip, PAGE + 1)
 }
 
 /// At most `most` commits of `git log`, past the first `skip`.
 fn read_most(
     cwd: &str,
     options: &[&str],
-    of: &str,
+    of: &[&str],
     paths: &[&str],
     skip: usize,
     most: usize,
@@ -209,7 +227,8 @@ fn read_most(
     let mut args = vec!["-c", "core.quotePath=false", "log", "--color=never"];
     args.extend([count.as_str(), &skip, &format]);
     args.extend(options);
-    args.extend([of, "--"]);
+    args.extend(of);
+    args.push("--");
     args.extend(paths);
     let ran: Ran = crate::git::command::command(cwd, &args, 30)?;
     if !ran.ok {

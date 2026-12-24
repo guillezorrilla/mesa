@@ -1,3 +1,4 @@
+import { counted } from '@mesa/core/browser';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import type { DiffStackState } from './useDiffStack';
@@ -8,7 +9,7 @@ export function DiffSteps({ stack }: { stack: DiffStackState }) {
   return (
     <div className="flex items-center">
       <span className="mr-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-        {at < 0 ? `${changes} ${changes === 1 ? 'change' : 'changes'}` : `${at + 1} of ${changes}`}
+        {at < 0 ? counted(changes, 'change') : `${at + 1} of ${changes}`}
       </span>
       <IconButton
         label="Previous change"

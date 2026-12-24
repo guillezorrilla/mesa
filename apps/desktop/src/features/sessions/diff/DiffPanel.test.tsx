@@ -42,6 +42,7 @@ test('the session diff lists every changed file in its folder tree, walks them w
   const open = vi.fn();
   const { bridge } = fakeBridge({
     diff: diff({}),
+    profile: () => envelope({ profile: 'reef' }),
   });
   await renderWithMesa(
     <SessionFilesContext value={{ open, follow: vi.fn() }}>
@@ -81,7 +82,7 @@ test('the session diff lists every changed file in its folder tree, walks them w
   // The flat list puts each folder beside its name, and is kept.
   await click(buttons().find((button) => button.getAttribute('aria-label') === 'Flat file list'));
   expect(listed()).toEqual(['tide.tssrc+1 -1M', 'notes.txt+2 -0A']);
-  expect(localStorage.getItem('mesa.diff.files')).toBe('list');
+  expect(localStorage.getItem('mesa.diff.reef.files')).toBe('"list"');
 
   await click(openFile('notes.txt'));
   expect(open).toHaveBeenCalledWith('aaaaaaaa', { path: 'notes.txt', line: 1 }, {});

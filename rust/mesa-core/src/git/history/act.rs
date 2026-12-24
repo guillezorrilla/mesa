@@ -75,14 +75,18 @@ fn act(call: &Call, checkout: Value) -> Result<ExitCode, Failure> {
     if !ran.ok && !conflicts {
         // Stopped with nothing to resolve, as when the branch has the change already.
         if operation_in(&cwd)?.is_some() {
+            // The change is staged when the commit itself was what failed: a hook, or its signing.
+            let staged = !command(&cwd, &["diff", "--cached", "--quiet"], 15)?.ok;
             must(
                 &cwd,
                 &[action, "--abort"],
                 &format!("cannot undo the {action}"),
                 15,
             )?;
-            let why = format!("{short} changes nothing here, so there is nothing to {action}");
-            return Err(Failure::usage(why));
+            if !staged {
+                let why = format!("{short} changes nothing here, so there is nothing to {action}");
+                return Err(Failure::usage(why));
+            }
         }
         let why = ran.detail().unwrap_or_default();
         return Err(Failure::usage(format!("cannot {action} {short}: {why}")));

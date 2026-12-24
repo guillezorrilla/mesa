@@ -1,6 +1,6 @@
 import type { GitGraphCommit } from '@mesa/core';
 import { useNow } from '@/lib/time/useNow';
-import type { CommitMenu } from './CommitMenuItems';
+import type { CommitMenu } from './actions/CommitMenuItems';
 import { CommitRow } from './CommitRow';
 import { GraphLines, laneColor, ROW, widthOf } from './GraphLines';
 import { graphLanes } from './graphLanes';
@@ -39,7 +39,7 @@ export function CommitList(props: {
           ))}
         </ul>
       </div>
-      {pages.more && <PageEnd key={commits.length} onNear={pages.next} />}
+      {pages.more && <PageEnd key={commits.length} failed={pages.failed} onNext={pages.next} />}
     </>
   );
 }

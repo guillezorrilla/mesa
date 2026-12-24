@@ -87,6 +87,7 @@ export function GitTab(props: {
           bar={bar}
           commit={commit}
           onCommit={setCommit}
+          onOpenFile={openFile}
           onChanged={() => void git.changed()}
           onConflicts={() => {
             setBase('HEAD');

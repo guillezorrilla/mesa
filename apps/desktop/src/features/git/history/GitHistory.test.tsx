@@ -92,7 +92,7 @@ test('the end of the graph reads the next page, and a commit both pages hold sho
       row.textContent?.includes('Commit a'),
     ),
   );
-  expect(calls).toContainEqual(expect.arrayContaining(['compare', 'root', 'a'.repeat(40)]));
+  expect(calls).toContainEqual(expect.arrayContaining(['compare', ':root', 'a'.repeat(40)]));
 });
 
 test('a search lists what git log finds, its words one argument', async () => {

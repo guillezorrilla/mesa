@@ -1,3 +1,4 @@
+import { counted } from '@mesa/core/browser';
 import { Fragment, useRef } from 'react';
 import { useNear } from '@/lib/window/useNear';
 import type { LineSlots } from '../GitDiffRows';
@@ -68,7 +69,7 @@ export function DiffChunk(props: {
               className="col-span-full my-1 flex items-center gap-3 border-y border-dashed font-sans text-xs text-muted-foreground"
             >
               <span className="w-12 shrink-0 py-1.5 text-center">...</span>
-              {piece.gap} unchanged {piece.gap === 1 ? 'line' : 'lines'} not in this diff
+              {counted(piece.gap, 'unchanged line')} not in this diff
             </p>
           );
         const gap = 'gap' in piece;

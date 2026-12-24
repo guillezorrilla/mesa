@@ -1,16 +1,14 @@
-import { counted, DEFAULT_APPEARANCE } from '@mesa/core/browser';
+import { counted } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
 import { Stat } from '@/components/figures/Stat';
 import { Muted } from '@/components/text/Muted';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
-import { diffFiles } from '../diff/diffFiles';
 import { DiffFileList } from '../diff/fileList/DiffFileList';
 import type { DiffLook } from '../diff/look/diffLook';
 import { DiffListColumn } from '../diff/stack/DiffListColumn';
-import { DiffStack } from '../diff/stack/DiffStack';
+import { DiffStack, type OpenFile } from '../diff/stack/DiffStack';
 import { DiffSteps } from '../diff/stack/DiffSteps';
 import { ListToggle, TreeToggle } from '../diff/stack/ListToggles';
-import { useDiffStack } from '../diff/stack/useDiffStack';
+import { useGitComparison } from './useGitComparison';
 
 /** What one commit changed, or what lies between two refs, as one diff under `title`. */
 export function GitComparison(props: {
@@ -21,18 +19,12 @@ export function GitComparison(props: {
   title: ReactNode;
   /** Shows how far the two refs are apart. */
   apart?: boolean;
+  onOpenFile?: OpenFile;
 }) {
-  const { target, base, head, look } = props;
-  const { ignoreSpace } = look;
-  const read = { ...target, base, head, ignoreSpace };
-  const compared = useCommand('git.compare', { ...read, full: !look.collapse });
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
-  const run = useRun();
-  const { data } = compared;
-  const patch = diffFiles(data?.rows ?? []);
-  const stack = useDiffStack(patch, `compare:${target.project}:${base}:${head}`, { list: false });
+  const { look } = props;
+  const compared = useGitComparison(props.target, props, look);
+  const { data, stack } = compared;
   const { files } = stack;
-  const sum = (side: 'added' | 'removed') => files.reduce((all, file) => all + file[side], 0);
   return (
     <section
       aria-label="Git comparison"
@@ -48,7 +40,7 @@ export function GitComparison(props: {
             </span>
           )}
           {data && <span>{counted(files.length, 'file')} changed</span>}
-          {data && <Stat added={sum('added')} removed={sum('removed')} />}
+          {data && <Stat added={compared.added} removed={compared.removed} />}
           <span className="ml-auto" />
           <DiffSteps stack={stack} />
           <ListToggle stack={stack} />
@@ -67,6 +59,7 @@ export function GitComparison(props: {
                   tree={stack.tree}
                   current={stack.current}
                   onShow={stack.pick}
+                  onOpenFile={props.onOpenFile}
                 />
               </DiffListColumn>
             )}
@@ -74,11 +67,10 @@ export function GitComparison(props: {
               stack={stack}
               look={look}
               layout="side-by-side"
-              fontSize={appearance.diffFontSize}
-              readWhole={async ({ path }) =>
-                (await run('git.compare', { ...read, path, full: true }))?.rows
-              }
-              imageOf={() => ({ ...target, before: base, after: head })}
+              fontSize={compared.fontSize}
+              onOpenFile={props.onOpenFile}
+              readWhole={compared.readWhole}
+              imageOf={compared.imageOf}
             />
           </>
         ) : (

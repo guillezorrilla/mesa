@@ -1444,7 +1444,7 @@ Say what a file is (text, image or binary), its type and size, with an image's b
 
 - `--checkout <string>`: Select a linked worktree path
 - `--any-size`: Give the bytes of an image over 50 MB too
-- `--rev <string>`: The file as this commit has it, or 'index' for the staged one
+- `--rev <string>`: The file as this commit has it, or ':index' for the staged one
 
 Example: `mesa files show lantern-cove docs/chart.png --json`
 
@@ -1564,7 +1564,7 @@ Example: `mesa git commit lantern-cove --message "Update README"`
 
 ### `mesa git compare <project> <base> <head> [paths...] [--checkout <string>] [--full] [--ignore-whitespace]`
 
-Compare two commit refs with divergence counts and a patch; the base 'root' is nothing at all
+Compare two commit refs with divergence counts and a patch; the base ':root' is nothing at all
 
 - `--checkout <string>`: Select a linked worktree path
 - `--full`: Include every unchanged line as context

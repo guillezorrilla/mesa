@@ -2,8 +2,8 @@ import type { GitGraphCommit } from '@mesa/core';
 import type { ReactNode } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import type { CommitMenu } from './actions/CommitMenuItems';
 import { CommitList } from './CommitList';
-import type { CommitMenu } from './CommitMenuItems';
 import { usePages } from './usePages';
 
 /** The commits whose message, author or files hold `search`, newest first. */

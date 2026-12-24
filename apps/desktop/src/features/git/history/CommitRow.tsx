@@ -15,8 +15,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { type CommitMenu, CommitMenuItems } from './actions/CommitMenuItems';
 import { branchRefs } from './branchRefs';
-import { type CommitMenu, CommitMenuItems } from './CommitMenuItems';
 
 /** One commit in the list: its branches, subject, author, age and hash, with its actions in a menu. */
 export function CommitRow(props: {

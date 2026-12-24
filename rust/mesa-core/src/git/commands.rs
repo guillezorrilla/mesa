@@ -26,8 +26,8 @@ pub(crate) fn answer(call: &Call) -> Option<ExitCode> {
     if crate::git::write::ANSWERED.contains(&call.name.as_str()) {
         return crate::git::write::answer(call);
     }
-    if crate::git::act::ANSWERED.contains(&call.name.as_str()) {
-        return crate::git::act::answer(call);
+    if crate::git::history::act::ANSWERED.contains(&call.name.as_str()) {
+        return crate::git::history::act::answer(call);
     }
     if call.name == "git push"
         && let Err(failure) = crate::bots::advisor::link::guard(call)
@@ -105,10 +105,10 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
             });
         }
         "git blame" => {
-            return crate::git::blame::answer(call, checkout).map_err(|f| f.answer(json));
+            return crate::git::history::blame::answer(call, checkout).map_err(|f| f.answer(json));
         }
         "git log" => {
-            return crate::git::log::answer(call, checkout).map_err(|f| f.answer(json));
+            return crate::git::history::log::answer(call, checkout).map_err(|f| f.answer(json));
         }
         "git diff" => {
             return crate::git::diff::answer(call, checkout)
@@ -167,17 +167,17 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
         });
     }
     if call.name == "git graph" {
-        let of = crate::git::log::Of {
+        let of = crate::git::history::log::Of {
             branch: call.values.value("branch"),
             path: call.values.value("path"),
-            skip: crate::git::log::skip(call).map_err(|f| f.answer(json))?,
+            skip: crate::git::history::log::skip(call).map_err(|f| f.answer(json))?,
         };
         // A review session's checkout stays at its pull request: the app offers no action there.
         let reviewed =
-            crate::git::act::reviewed(call, checkout["path"].as_str().unwrap_or_default())
+            crate::git::history::act::reviewed(call, checkout["path"].as_str().unwrap_or_default())
                 .map_err(|f| f.answer(json))?;
-        let graph =
-            crate::git::log::graph(checkout, &of).ok_or_else(|| in_checkout("the commit graph"))?;
+        let graph = crate::git::history::log::graph(checkout, &of)
+            .ok_or_else(|| in_checkout("the commit graph"))?;
         let mut graph = graph.map_err(|(code, message)| fail(json, code, &message))?;
         graph["reviewed"] = json!(reviewed);
         let lines: Vec<String> = list(&graph["rows"])

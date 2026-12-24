@@ -1,7 +1,7 @@
 import type { GitGraphCommit } from '@mesa/core';
 import { Button } from '@/components/ui/button';
-import type { CommitMenu } from './CommitMenuItems';
-import { COMMIT_ACTIONS } from './commitActions';
+import type { CommitMenu } from './actions/CommitMenuItems';
+import { COMMIT_ACTIONS } from './actions/commitActions';
 
 /** The head of a commit's changes: its subject, who made it and when, and its actions. */
 export function CommitTitle(props: { commit: GitGraphCommit; menu: CommitMenu }) {

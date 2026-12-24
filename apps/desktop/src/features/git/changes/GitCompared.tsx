@@ -1,16 +1,14 @@
-import { counted, DEFAULT_APPEARANCE } from '@mesa/core/browser';
+import { counted } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
-import { diffFiles } from '../diff/diffFiles';
 import { DiffFileList } from '../diff/fileList/DiffFileList';
 import { DiffViewMenu } from '../diff/look/DiffViewMenu';
 import { useDiffLook } from '../diff/look/useDiffLook';
 import { DiffStack, type OpenFile } from '../diff/stack/DiffStack';
 import { DiffSteps } from '../diff/stack/DiffSteps';
 import { TreeToggle } from '../diff/stack/ListToggles';
-import { useDiffStack } from '../diff/stack/useDiffStack';
+import { useGitCompared } from './useGitCompared';
 
 /** Everything a checkout has that `base` had not when it left it, committed or not, as one diff. */
 export function GitCompared(props: {
@@ -20,19 +18,11 @@ export function GitCompared(props: {
   bar: ReactNode;
   onOpenFile?: OpenFile;
 }) {
-  const { target, base } = props;
+  const { base } = props;
   const { look, change } = useDiffLook();
-  const { ignoreSpace } = look;
-  const read = { ...target, base, ignoreSpace };
-  const diff = useCommand('git.diff', { ...read, full: !look.collapse });
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
-  const run = useRun();
-  const stack = useDiffStack(
-    diffFiles(diff.data?.rows ?? []),
-    `checkout:${target.project}:${target.checkout ?? ''}:${base}`,
-  );
+  const compared = useGitCompared(props.target, base, look);
+  const { diff, stack, omitted } = compared;
   const { files } = stack;
-  const omitted = diff.data?.omitted ?? 0;
   return (
     <>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2">
@@ -73,12 +63,10 @@ export function GitCompared(props: {
               stack={stack}
               look={look}
               layout="side-by-side"
-              fontSize={appearance.diffFontSize}
+              fontSize={compared.fontSize}
               onOpenFile={props.onOpenFile}
-              readWhole={async ({ path }) =>
-                (await run('git.diff', { ...read, path, full: true }))?.rows
-              }
-              imageOf={() => ({ ...target, before: diff.data?.mergeBase ?? base })}
+              readWhole={compared.readWhole}
+              imageOf={compared.imageOf}
             >
               {omitted > 0 && (
                 <p className="px-3 py-3 text-xs text-state-waiting">

@@ -65,9 +65,9 @@ export const gitCommands = {
     ],
   ),
   'git.diff': commandWith<
-    At & PatchLook & { path?: string; staged?: boolean; untracked?: boolean; base?: string },
+    At & PatchLook & { paths?: string[]; staged?: boolean; untracked?: boolean; base?: string },
     GitDiff
-  >(({ project, checkout, path, staged, untracked, base, ...look }) => [
+  >(({ project, checkout, paths = [], staged, untracked, base, ...look }) => [
     'git',
     'diff',
     ...at(checkout),
@@ -77,7 +77,7 @@ export const gitCommands = {
     ...lookArgs(look),
     '--',
     project,
-    ...(path ? [path] : []),
+    ...paths,
   ]),
   'git.stage': commandWith<
     { project: string; checkout?: string; path: string; hunk?: HunkPick },
@@ -337,9 +337,9 @@ export const gitCommands = {
     ],
   ),
   'git.compare': commandWith<
-    At & PatchLook & { base: string; head: string; path?: string },
+    At & PatchLook & { base: string; head: string; paths?: string[] },
     GitComparison
-  >(({ project, checkout, base, head, path, ...look }) => [
+  >(({ project, checkout, base, head, paths = [], ...look }) => [
     'git',
     'compare',
     ...at(checkout),
@@ -348,6 +348,6 @@ export const gitCommands = {
     project,
     base,
     head,
-    ...(path ? [path] : []),
+    ...paths,
   ]),
 };

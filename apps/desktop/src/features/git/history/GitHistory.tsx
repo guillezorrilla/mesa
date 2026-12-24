@@ -8,18 +8,19 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { FilterField } from '../changes/FilterField';
 import { DiffViewMenu } from '../diff/look/DiffViewMenu';
 import { useDiffLook } from '../diff/look/useDiffLook';
-import { CommitActionDialog } from './CommitActionDialog';
+import type { OpenFile } from '../diff/stack/DiffStack';
+import { CommitActionDialog } from './actions/CommitActionDialog';
+import { useCommitActions } from './actions/useCommitActions';
 import { CommitList } from './CommitList';
 import { CommitTitle } from './CommitTitle';
 import { CompareForm } from './CompareForm';
 import { FoundCommits } from './FoundCommits';
 import { GitComparison } from './GitComparison';
 import { GitInsight } from './GitInsight';
-import { useCommitActions } from './useCommitActions';
 import { useGitHistory } from './useGitHistory';
 
 /** Git's name for the start of a history, which a first commit is compared with. */
-const START = 'root';
+const START = ':root';
 
 /** The Git tab's History: the drawn commits, searched or not, beside the changes of the one picked. */
 export function GitHistory(props: {
@@ -31,6 +32,7 @@ export function GitHistory(props: {
   /** The commit shown; none: the newest. */
   commit?: GitGraphCommit;
   onCommit: (commit: GitGraphCommit) => void;
+  onOpenFile?: OpenFile;
   onChanged: () => void;
   /** A commit's action stopped on conflicts. */
   onConflicts: () => void;
@@ -145,6 +147,7 @@ export function GitHistory(props: {
             target={target}
             {...refs}
             look={look}
+            onOpenFile={props.onOpenFile}
             apart
             title={
               <h3 className="font-mono text-sm font-medium [overflow-wrap:anywhere]">
@@ -160,6 +163,7 @@ export function GitHistory(props: {
               base={commit.parents[0] ?? START}
               head={commit.oid}
               look={look}
+              onOpenFile={props.onOpenFile}
               title={<CommitTitle commit={commit} menu={menu} />}
             />
           )

@@ -55,7 +55,8 @@ export function useDiffPlace(
     requestAnimationFrame(() => align(to));
   };
   const step = (by: -1 | 1) => {
-    const next = nextStop(stops, place ?? (current && { key: current.key }), by);
+    const order = files.map((file) => file.key);
+    const next = nextStop(stops, place ?? (current && { key: current.key }), by, order);
     if (next) go(next);
   };
 

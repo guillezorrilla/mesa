@@ -12,6 +12,7 @@ export function usePages(
   read: (skip: number) => Promise<CommitPage | undefined>,
 ) {
   const [rest, setRest] = useResetState<CommitPage | undefined>(undefined, from);
+  const [failed, setFailed] = useResetState(false, from);
   const reading = useRef<unknown>(undefined);
   const shown = first?.commits ?? [];
   const known = new Set(shown.map(({ oid }) => oid));
@@ -20,10 +21,12 @@ export function usePages(
   const next = async () => {
     if (reading.current === from) return;
     reading.current = from;
+    setFailed(false);
     const page = await read(shown.length + (rest?.commits.length ?? 0));
     const current = reading.current === from;
     if (current) reading.current = undefined;
-    if (!page || !current) return;
+    if (!current) return;
+    if (!page) return setFailed(true);
     setRest((last) => {
       const have = new Set((last?.commits ?? []).map(({ oid }) => oid));
       return {
@@ -32,5 +35,5 @@ export function usePages(
       };
     });
   };
-  return { commits, more: (rest ?? first)?.more ?? false, next: () => void next() };
+  return { commits, more: (rest ?? first)?.more ?? false, failed, next: () => void next() };
 }

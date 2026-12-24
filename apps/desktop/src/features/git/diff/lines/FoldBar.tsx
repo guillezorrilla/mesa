@@ -1,3 +1,4 @@
+import { counted } from '@mesa/core/browser';
 import { ChevronDown, ChevronsUpDown, ChevronUp } from 'lucide-react';
 
 /** Unchanged lines that are folded, opened with a click; `edge`: at the file's start or end. */
@@ -11,9 +12,7 @@ export function FoldBar(props: { lines: number; edge?: 'top' | 'bottom'; onOpen:
       onClick={props.onOpen}
     >
       <Icon aria-hidden className="size-3.5" />
-      <span>
-        {props.lines} unmodified {props.lines === 1 ? 'line' : 'lines'}
-      </span>
+      <span>{counted(props.lines, 'unmodified line')}</span>
     </button>
   );
 }

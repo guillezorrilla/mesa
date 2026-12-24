@@ -15,6 +15,14 @@ test('next and previous go through the changes of every file, a file with no lin
   expect(stopAt(stops, { key: 'b', change: 0 })).toBe(3);
 });
 
+test('from a folded file the steps go on to the files around it, not to the start', () => {
+  const stops = stopsOf([file('a', 1), file('b', 2), file('d', 1)]);
+  const order = ['a', 'b', 'c', 'd'];
+  expect(nextStop(stops, { key: 'c', change: 0 }, 1, order)).toEqual({ key: 'd', change: 0 });
+  expect(nextStop(stops, { key: 'c' }, -1, order)).toEqual({ key: 'b', change: 1 });
+  expect(nextStop(stopsOf([file('a', 1)]), { key: 'c' }, 1, order)).toBeUndefined();
+});
+
 test('the last item passed is found by asking few of them', () => {
   const items = Array.from({ length: 5000 }, (_, i) => i);
   let asked = 0;

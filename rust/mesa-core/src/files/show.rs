@@ -38,7 +38,7 @@ const BINARIES: [(&str, &str); 14] = [
     ("heic", "image/heic"),
 ];
 
-/// What the file is in the commit `rev` names, or staged with `index`.
+/// What the file is in the commit `rev` names, or staged with `:index`, which can name no branch.
 pub fn show_at(
     checkout: &Value,
     root: &str,
@@ -48,7 +48,7 @@ pub fn show_at(
 ) -> Result<Value, Failure> {
     let path_there = git_path::port::relative_file_path(path.to_owned()).map_err(Failure::usage)?;
     let object = match rev {
-        "index" => format!(":0:{path_there}"),
+        ":index" => format!(":0:{path_there}"),
         rev => {
             let commit = crate::git::command::commit_oid(root, rev)
                 .ok_or_else(|| Failure::internal("git did not answer within 5 s"))?

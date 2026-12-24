@@ -2,7 +2,7 @@ import type { DiffFile } from '../diffFiles';
 
 /**
  * Where the two sides of a changed image are read: the checkout, and the commit each side is at
- * (`index` for what is staged); no `after`: the file as it is on the disk.
+ * (`:index` for what is staged); no `after`: the file as it is on the disk.
  */
 export type ImageSource = {
   project: string;
