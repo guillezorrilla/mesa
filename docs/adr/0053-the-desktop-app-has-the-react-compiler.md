@@ -11,7 +11,7 @@ The phone app has had the React Compiler since it was made (ADR-0027). The deskt
 
 **On, for every component and hook.** `apps/desktop/reactCompiler.ts` adds `babel-plugin-react-compiler` with the preset `@vitejs/plugin-react` ships, run by `@rolldown/plugin-babel`. That plugin stays at 0.2: `@vitejs/plugin-react` 6.1 does not accept 0.3 yet.
 
-**The tests run compiled code too.** The root `vitest.config.ts` uses the same file, so a component that works only without the compiler fails a test rather than a person.
+**The tests run compiled code too.** The root `vitest.config.ts` uses the same file, for every package's tests, so a component that works only without the compiler fails a test rather than a person.
 
 **The clock is read by one hook.** The compiler keeps what a component computed until its props or state change, so a `Date.now()` read while rendering keeps its first answer: about 60 places would have shown "5m ago" for as long as the screen was open. `useNow` reads it, draws again every 10 seconds, and is the one hook marked `'use no memo'` (#1657). `validateNoImpureFunctionsInRender` is on, so a component that reads the clock or a random number while it renders is left as written rather than frozen.
 
@@ -38,8 +38,8 @@ The test suite found the clock, and one fake that changed an object in place and
 
 ## Consequences
 
-- New code has no `useMemo`, `useCallback` or `memo`. The ones already there go area by area; until then they do no harm.
-- What a component reads while rendering must come from props, state, a context or a hook. A module variable, storage or the clock read there is kept at its first answer: read it with `useSyncExternalStore` or `useNow`.
+- New code has no `useMemo`, `useCallback` or `memo`, except for a value an effect depends on (React's own exception) and in a component the compiler skips. The ones already there go area by area; until then they do no harm.
+- What a component reads while rendering must come from props, state, a context or a hook. The clock, the window's size, storage or a module variable read there may be kept at its first answer: read it with `useNow` or `useSyncExternalStore`. Only the clock and random numbers are caught by the compiler's own check.
 - Data changed in place is not seen. An answer from the CLI is always a new object.
 - A build takes about 13 seconds longer. `pnpm dev` compiles a file when it is asked for.
 - To turn it off, remove `reactCompiler()` from the two configs; the code runs the same without it, as long as hand-written memoization is still there or its cost is accepted.
