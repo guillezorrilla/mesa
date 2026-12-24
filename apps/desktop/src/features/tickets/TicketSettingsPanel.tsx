@@ -1,4 +1,5 @@
 import type { ProviderId, TicketDefaults } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -11,8 +12,8 @@ import { useTicketSettings } from './useTicketSettings';
 /**
  * Tasks' settings for one project's ticket sessions: the prompt (its own, or the default all
  * projects share), where a session starts and what it does first, Write notes, Assign to me and
- * Move to In progress; then where the
- * project tracks work, with Change, and anything more its tracker shows there.
+ * Move to In progress; then where the project tracks work, with Change, and anything more its
+ * tracker shows there.
  */
 export function TicketSettingsPanel(props: {
   project: string;
@@ -120,7 +121,7 @@ export function TicketSettingsPanel(props: {
           {tracker ? `Tracks work in ${tracker.name}` : 'No tracker yet'}
           <span className="text-xs text-muted-foreground">
             {tracker
-              ? `${props.following} followed ${tracker.unit}${props.following === 1 ? '' : 's'}`
+              ? counted(props.following, `followed ${tracker.unit}`)
               : 'Its automations and bots read the views of one tracker'}
           </span>
         </span>

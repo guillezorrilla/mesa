@@ -6,8 +6,9 @@ import { useNavigate } from '@/lib/window/useNavigate';
 
 /**
  * The step that closes `gap`, in the flow that has it already: signing in to the Source, the
- * project's pull request setup, or Tasks, whose Saved views says which projects follow each. On GitHub or Bitbucket, a project with no
- * origin is offered to be put there too. None when there is nothing to do here.
+ * project's pull request setup, or Tasks, whose Saved views says which projects follow each. On
+ * GitHub or Bitbucket, a project with no origin is offered to be put there too. None when there is
+ * nothing to do here.
  */
 export function GapAction(props: {
   gap: BotPlaceGap;

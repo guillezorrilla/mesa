@@ -8,8 +8,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { useAct } from '@/lib/calls/useAct';
-import { cn } from '@/lib/utils';
 import { ProjectActionDialog } from './ProjectActionDialog';
+import { ProjectActionItems } from './ProjectActionItems';
 import { useProjectActions } from './useProjectActions';
 
 /** A project's actions menu, opened by its `children` (useProjectActions). */
@@ -31,24 +31,11 @@ export function ProjectActionsMenu(props: {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>{props.children}</DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {menu.places.map((place) => (
-            <DropdownMenuItem key={place.label} disabled={place.disabled} onSelect={place.onSelect}>
-              {place.icon && <place.icon aria-hidden className="size-4" />}
-              {place.label}
-            </DropdownMenuItem>
-          ))}
-          {menu.places.length > 0 && <DropdownMenuSeparator />}
-          {menu.actions.map((action) => (
-            <DropdownMenuItem
-              key={action.label}
-              className={cn(action.destructive && 'text-destructive focus:text-destructive')}
-              disabled={action.disabled}
-              onSelect={action.onSelect}
-            >
-              {action.icon && <action.icon aria-hidden className="size-4" />}
-              {action.label}
-            </DropdownMenuItem>
-          ))}
+          <ProjectActionItems
+            menu={menu}
+            Item={DropdownMenuItem}
+            Separator={DropdownMenuSeparator}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
       <ProjectActionDialog project={props.project} actions={menu} />

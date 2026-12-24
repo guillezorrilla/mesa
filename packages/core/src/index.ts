@@ -37,7 +37,6 @@ export type {
   BotItemDetail,
   BotItems,
   ItemGroup,
-  ItemLink,
   ItemNeed,
 } from './bots/items.js';
 export type { BotProposal, ProposalKind } from './bots/proposals.js';
@@ -56,7 +55,6 @@ export type {
   BotSuggestion,
   BotSuggestions,
   BotTemplate,
-  BotTemplateRule,
   BotTemplates,
 } from './bots/templates.js';
 export type { CheckResult } from './checks/check-text.js';
@@ -67,7 +65,6 @@ export type {
   CompanyFile,
   CompanyPart,
   CompanyPartId,
-  CompanyProduct,
   CompanyScreen,
   CompanyServer,
   CompanySetup,
@@ -322,7 +319,6 @@ export type { TicketDefaults } from './tickets/defaults.js';
 export type { GithubDetail } from './tickets/github-provider.js';
 export type { LinearDetail } from './tickets/linear-provider.js';
 export type { ProviderId, TicketView, ViewInput, ViewQuery } from './tickets/providers.js';
-export type { FollowedView, Ticket } from './tickets/service.js';
 export type { TicketStart } from './tickets/ticket-start.js';
 export type { UpdateChannel } from './update/feeds.js';
 export type {

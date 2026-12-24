@@ -5,7 +5,7 @@ import type { RunsWith } from '@/features/models/modelItems';
 export type OverviewState = ReturnType<typeof useOverviewState>;
 
 /** A goal the composer is filled in with, built from an imported item (Start session). */
-export type ItemDraft = { from: string; title: string; goal: string };
+type ItemDraft = { from: string; title: string; goal: string };
 
 /**
  * The composer's open state, where a session starts, the agent and model picked (the project's own

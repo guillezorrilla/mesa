@@ -27,7 +27,7 @@ export type ProjectRow = {
 };
 
 /** The profile settings a project's mesa.yaml overrides, as written there. */
-export type ProjectOverrides = Pick<
+type ProjectOverrides = Pick<
   Project,
   'worktrees' | 'git' | 'terminal' | 'logs' | 'advisor' | 'check' | 'sharing'
 >;

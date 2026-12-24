@@ -11,13 +11,13 @@ import type {
 import { command, commandWith } from '../spec';
 
 /** What `mesa prs start` answers: the session it opened, or the review of that PR already running. */
-export type ReviewStarted = { session: string; guard: 'deny-rules' | 'prompt' } & (
+type ReviewStarted = { session: string; guard: 'deny-rules' | 'prompt' } & (
   | { existing: true; mode: 'drafts' | 'post' }
   | { existing: false; round: number; mode: SessionReview['mode']; worktree: string; head: string }
 );
 
 /** What `mesa prs merge` answers: the PR, its method and the head it merged, with the receipt. */
-export type PrMerged = {
+type PrMerged = {
   project: string;
   number: number;
   method: MergeMethod;

@@ -1,9 +1,9 @@
 import type { ListedTicket, ProviderId, TrackerTickets } from '@mesa/core';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { rowId } from '@/features/tickets/list/GroupedTickets';
-import { inStatus } from '@/features/tickets/list/inStatus';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
+import { inStatus } from './inStatus';
+import { rowId } from './rowId';
 
 /** The pages read after the first, of one ask: each tracker's state after its last, and their tickets. */
 type Pages = {

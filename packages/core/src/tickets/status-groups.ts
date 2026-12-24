@@ -4,13 +4,13 @@ import type { TicketCategory } from './provider.js';
  * Each status category's name, in the order a ticket list ranks its groups; a name heads a group
  * only for tickets with no status of their own.
  */
-export const CATEGORIES = {
+const CATEGORIES = {
   new: 'To do',
   indeterminate: 'In progress',
   done: 'Done',
 } as const satisfies Record<TicketCategory, string>;
 
-export type StatusGroup<T extends { category: string }> = {
+type StatusGroup<T extends { category: string }> = {
   id: string;
   status: string;
   category: T['category'];

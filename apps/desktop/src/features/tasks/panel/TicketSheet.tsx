@@ -1,7 +1,8 @@
 import type { ListedTicket, ProjectRow } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
-import { ExternalLink, X } from 'lucide-react';
+import { ExternalLink as ExternalLinkIcon, X } from 'lucide-react';
 import { useState } from 'react';
+import { ExternalLink } from '@/components/controls/ExternalLink';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,6 @@ import { ParentLine } from '@/features/tickets/panel/ParentLine';
 import { StatusMenu } from '@/features/tickets/panel/StatusMenu';
 import { TicketAssignees } from '@/features/tickets/panel/TicketAssignees';
 import { useTicketDetail } from '@/features/tickets/panel/useTicketDetail';
-import { StatusLabel } from '@/features/tickets/StatusLabel';
 import { StartChooser } from '@/features/tickets/start/StartChooser';
 import { TrackerIcon } from '@/features/tickets/tracker/TrackerIcon';
 import { TRACKERS } from '@/features/tickets/tracker/trackers';
@@ -53,14 +53,12 @@ export function TicketSheet(props: {
           <span className="truncate text-muted-foreground" title={place}>
             {place}
           </span>
-          <a
+          <ExternalLink
             href={ticket.url}
-            target="_blank"
-            rel="noopener noreferrer"
             className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
-            Open in {tracker.short} <ExternalLink aria-hidden className="size-3.5" />
-          </a>
+            Open in {tracker.short} <ExternalLinkIcon aria-hidden className="size-3.5" />
+          </ExternalLink>
           <IconButton label="Close" icon={X} onClick={props.onClose} />
         </div>
         <ParentLine ticket={ticket} full={full} />
@@ -79,13 +77,7 @@ export function TicketSheet(props: {
           <PriorityBadge priority={ticket.priority} />
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
-          <StatusMenu
-            ticket={ticket}
-            onPick={read.move}
-            className="h-8 max-w-full rounded-full border bg-foreground/4 pr-2.5 pl-2.5 font-medium"
-          >
-            <StatusLabel name={ticket.status} category={ticket.category} color={ticket.color} />
-          </StatusMenu>
+          <StatusMenu ticket={ticket} onPick={read.move} />
           <TicketAssignees read={read} />
           <div className="ml-auto">
             <Button onClick={() => setChoosing(true)}>Start session</Button>

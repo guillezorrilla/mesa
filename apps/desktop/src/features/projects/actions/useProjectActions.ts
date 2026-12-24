@@ -27,8 +27,10 @@ export type ProjectAction = {
 };
 
 /**
- * A project's own actions, for any menu to list: `places`, a terminal session, its context, its settings and the screens
- * narrowed to it, then `actions`, rename its label, pin, hide, reorder, move or unregister it; and the dialog the one it chose opens, for ProjectActionDialog to show.
+ * A project's own actions, for ProjectActionItems to list in any menu: `places`, a terminal session,
+ * its context, its settings and the screens narrowed to it, then `actions`, rename its label, pin,
+ * hide, reorder, move or unregister it; and the dialog the one it chose opens, for
+ * ProjectActionDialog to show.
  */
 export function useProjectActions(props: {
   project: ProjectRow;

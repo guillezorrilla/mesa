@@ -6,6 +6,7 @@ export {
   choose,
   click,
   fill,
+  focusBack,
   goToSessions,
   layoutWidth,
   menuItems,

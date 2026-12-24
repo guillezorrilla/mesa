@@ -1,8 +1,8 @@
-import type { Ticket } from '@mesa/core';
+import type { ListedTicket } from '@mesa/core';
 import { CornerDownRight } from 'lucide-react';
 
 /** A ticket's title in a row, marked when it is a subtask. */
-export function TicketTitle({ ticket }: { ticket: Pick<Ticket, 'summary' | 'parent'> }) {
+export function TicketTitle({ ticket }: { ticket: ListedTicket }) {
   return (
     <>
       {ticket.parent && (

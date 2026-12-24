@@ -56,6 +56,7 @@ export function FollowViewDialog(props: FollowDialogProps) {
       tracker="jira"
       view={view}
       name={name}
+      words={{ query: 'the JQL Mesa sends' }}
       waiting={
         kind === 'jql'
           ? 'Type a query, then click outside it to count its tickets.'

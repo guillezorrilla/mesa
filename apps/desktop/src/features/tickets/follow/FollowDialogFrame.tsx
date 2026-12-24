@@ -18,8 +18,8 @@ export function FollowDialogFrame(
     /** The view picked so far, with its name, when it is complete. */
     view: ViewQuery | undefined;
     name: string;
-    /** How the live count words its items and its query; Jira's when not given. */
-    words?: CountWords;
+    /** How the live count words its query. */
+    words: CountWords;
     waiting: string;
     disabled: boolean;
     onSubmit: () => void;
@@ -55,7 +55,12 @@ export function FollowDialogFrame(
         onHideDone={props.onHideDone}
       />
       {props.view ? (
-        <ViewCount view={props.view} name={props.name} words={props.words} />
+        <ViewCount
+          view={props.view}
+          name={props.name}
+          nouns={TRACKERS[props.tracker].nouns}
+          words={props.words}
+        />
       ) : (
         <Muted role="status">{props.waiting}</Muted>
       )}

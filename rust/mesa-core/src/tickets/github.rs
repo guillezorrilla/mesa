@@ -11,11 +11,14 @@ use crate::cli::output::Failure;
 use crate::sources::calls::{github, github_patch};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
+use crate::tickets::panel::label;
 
 const ISSUES: usize = 100;
 const PAGES: usize = 3;
 const PAGE: usize = 100;
-pub const INSTALL: &str = "https://github.com/apps/mesa-for-tickets/installations/new";
+/// How many rows of a list `pages` reads at most.
+const MOST: usize = 1000;
+const INSTALL: &str = "https://github.com/apps/mesa-for-tickets/installations/new";
 
 fn owner_ok(s: &str) -> bool {
     let b = s.as_bytes();
@@ -37,7 +40,7 @@ pub fn is_repo_name(name: &str) -> bool {
 }
 
 /// `repoOfRemote`: the owner/repo a git remote on github.com names.
-pub fn repo_of_remote(url: &str) -> Option<String> {
+fn repo_of_remote(url: &str) -> Option<String> {
     let url = crate::shared::formats::schema::js_trim(url);
     for (at, _) in url.match_indices("github.com") {
         let rest = &url[at + 10..];
@@ -122,7 +125,7 @@ pub(crate) fn issue_ok(i: &Value) -> bool {
         && nullish(i, "updated_at")
 }
 
-/// `githubPages`: every page of the list at `path`, `rows` of each, up to 1000.
+/// `githubPages`: every page of the list at `path`, `rows` of each, up to MOST.
 pub(super) fn pages(
     s: &Sources,
     path: &str,
@@ -132,7 +135,7 @@ pub(super) fn pages(
 ) -> Got<Vec<Value>> {
     let mut all = Vec::new();
     let mut page = 1;
-    while all.len() < 1000 {
+    while all.len() < MOST {
         let join = if path.contains('?') { '&' } else { '?' };
         let at = format!("{path}{join}per_page={PAGE}&page={page}");
         let body = got!(github(s, &at, what, None, |b| {
@@ -152,7 +155,7 @@ pub(super) fn pages(
         }
         page += 1;
     }
-    all.truncate(1000);
+    all.truncate(MOST);
     Some(Ok(all))
 }
 
@@ -315,7 +318,7 @@ fn form(text: &str) -> String {
 }
 
 /// A repo as a Tracker scope.
-pub(super) fn scope(repo: &Value) -> Value {
+fn scope(repo: &Value) -> Value {
     json!({"id": crate::tickets::scope_id::id_of("github", "", "repo", repo.as_str().unwrap_or_default()), "name": repo})
 }
 
@@ -465,6 +468,13 @@ pub fn github_repos(s: &Sources) -> Got<Vec<Value>> {
     Some(Ok(repos))
 }
 
+/// The repos Mesa can read as Tracker scopes, and whether there are more.
+pub(super) fn scopes(s: &Sources) -> Got<(Vec<Value>, bool)> {
+    let repos = got!(github_repos(s));
+    let found = repos.iter().map(|repo| scope(&repo["fullName"])).collect();
+    Some(Ok((found, repos.len() >= MOST)))
+}
+
 /// `repos`: the repos Mesa can read, `project`'s origin remote's first.
 pub fn repos(s: &Sources, origin: Option<&str>) -> Got<Value> {
     let mut repos = got!(github_repos(s));
@@ -495,13 +505,7 @@ pub fn repo(s: &Sources, repo: &str) -> Got<Value> {
     let open = got!(milestones(s, repo, "open"));
     let labels: Vec<Value> = labels
         .iter()
-        .map(|l| {
-            let mut out = json!({"name": l["name"]});
-            if let Some(c) = l["color"].as_str().filter(|c| !c.is_empty()) {
-                out["color"] = json!(c);
-            }
-            out
-        })
+        .map(|l| label(&l["name"], &l["color"]))
         .collect();
     Some(Ok(
         json!({"repo": repo, "labels": labels, "milestones": open}),
@@ -587,13 +591,7 @@ pub fn show(s: &Sources, key: &str) -> Got<Value> {
         .flatten()
         .map(|l| match l.as_str() {
             Some(name) => json!({"name": name}),
-            None => {
-                let mut out = json!({"name": l["name"]});
-                if let Some(c) = l["color"].as_str().filter(|c| !c.is_empty()) {
-                    out["color"] = json!(c);
-                }
-                out
-            }
+            None => label(&l["name"], &l["color"]),
         })
         .collect();
     out["labels"] = json!(labels);

@@ -5,7 +5,7 @@ import { useRun } from '@/lib/calls/useCommand';
 import type { StartTicket } from './startTicket';
 
 /** What the start chooser starts. */
-export type Chosen = {
+type Chosen = {
   project: string;
   /** Unset is the project's default. */
   agent: Agent | undefined;

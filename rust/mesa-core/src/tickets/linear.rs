@@ -1,8 +1,8 @@
 //! Linear's row of the ticket providers (tickets/linear-provider.ts over sources/linear-teams.ts
 //! and sources/linear-tickets.ts): a view over a team's cycle, a project or a custom view, what it
 //! lists now, the signed-in account, and the teams, cycles, projects and custom views a view
-//! picks from; one issue whole for its panel, and Mesa's two writes to Linear, an issue's assignee
-//! and its state.
+//! picks from; one issue whole for its panel, and Mesa's writes to Linear: an issue's assignee,
+//! its state and a comment on it.
 
 use serde_json::{Map, Value, json};
 
@@ -11,6 +11,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{linear, nullish, text_of};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
+use crate::tickets::panel::label;
 use crate::tickets::scope_id::{self, ScopeId};
 
 /// How many teams, projects or custom views one read lists.
@@ -408,6 +409,13 @@ fn page_ok(p: &Value) -> bool {
         && nullish(info, "endCursor")
 }
 
+/// The cursor of the page after the one `info` ends, when there is one.
+pub(super) fn next_cursor(info: &Value) -> Option<&str> {
+    info["endCursor"]
+        .as_str()
+        .filter(|c| !c.is_empty() && info["hasNextPage"] == true)
+}
+
 /// `linearIssues`: the issues `filter` keeps, in custom view `view` when given, a page
 /// at a time up to TICKETS, and the cursor of what follows them; with `at`, the page after it.
 fn issues(
@@ -448,14 +456,7 @@ fn issues(
             data["issues"].clone()
         };
         found.extend(body["nodes"].as_array()?.iter().cloned());
-        let next = if body["pageInfo"]["hasNextPage"] == true {
-            body["pageInfo"]["endCursor"]
-                .as_str()
-                .filter(|c| !c.is_empty())
-                .map(str::to_owned)
-        } else {
-            None
-        };
+        let next = next_cursor(&body["pageInfo"]).map(str::to_owned);
         if next.is_none() || at.is_some() || found.len() >= TICKETS {
             return Some(Ok((found, next)));
         }
@@ -473,8 +474,14 @@ fn category(state_type: &str) -> &'static str {
 }
 
 /// A team as a Tracker scope.
-pub(super) fn scope(team: &Value) -> Value {
+fn scope(team: &Value) -> Value {
     json!({"id": scope_id::id_of("linear", "", "team", s_of(&team["id"])), "key": team["key"], "name": team["name"]})
+}
+
+/// The workspace's teams as Tracker scopes, and whether there are more.
+pub(super) fn scopes(s: &Sources) -> Got<(Vec<Value>, bool)> {
+    let teams = got!(teams(s));
+    Some(Ok((teams.iter().map(scope).collect(), teams.len() >= LIST)))
 }
 
 /// The scopes in team `scope`, and whether there are more: its current and next cycles, and its
@@ -614,9 +621,7 @@ fn comments_ok(p: &Value) -> bool {
 fn all_comments(s: &Sources, id: &str, first: &Value, what: &str) -> Got<Vec<Value>> {
     let mut comments = first["nodes"].as_array()?.clone();
     let mut page = first["pageInfo"].clone();
-    while page["hasNextPage"] == true
-        && let Some(after) = page["endCursor"].as_str().filter(|c| !c.is_empty())
-    {
+    while let Some(after) = next_cursor(&page) {
         let query = format!(
             "query IssueComments($id: String!, $after: String) {{ issue(id: $id) {{ {COMMENTS} }} }}"
         );
@@ -715,13 +720,7 @@ pub fn show(s: &Sources, key: &str) -> Got<Value> {
     let labels: Vec<Value> = i["labels"]["nodes"]
         .as_array()?
         .iter()
-        .map(|l| {
-            let mut out = json!({"name": l["name"]});
-            if let Some(c) = l["color"].as_str().filter(|c| !c.is_empty()) {
-                out["color"] = json!(c);
-            }
-            out
-        })
+        .map(|l| label(&l["name"], &l["color"]))
         .collect();
     out["labels"] = json!(labels);
     if i["cycle"].is_object() {
@@ -833,20 +832,35 @@ pub fn reachable(s: &Sources, key: &str) -> Got<Value> {
     ))
 }
 
+/// A mutation that answers no more than whether `field` succeeded; `refused` when it did not.
+fn changed(
+    s: &Sources,
+    field: &str,
+    mutation: &str,
+    variables: Value,
+    what: &str,
+    refused: String,
+) -> Got<()> {
+    let data = got!(linear(s, mutation, variables, what, |d| {
+        d[field].is_object() && d[field]["success"].is_boolean()
+    }));
+    if data[field]["success"] != true {
+        return Some(Err(Failure::internal(refused)));
+    }
+    Some(Ok(()))
+}
+
 /// The row's `move_to`: issue `key` moved to the workflow state `to` (of `reachable`).
 pub fn move_to(s: &Sources, key: &str, to: &Value) -> Got<String> {
     let name = s_of(&to["name"]);
-    let data = got!(linear(
+    got!(changed(
         s,
+        "issueUpdate",
         "mutation TicketMove($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) { success } }",
         json!({"id": key, "state": to["id"]}),
         &format!("Moving {key} to {name}"),
-        |d| d["issueUpdate"].is_object() && d["issueUpdate"]["success"].is_boolean()
+        format!("Linear did not move {key} to {name}"),
     ));
-    if data["issueUpdate"]["success"] != true {
-        let message = format!("Linear did not move {key} to {name}");
-        return Some(Err(Failure::internal(message)));
-    }
     Some(Ok(name.to_owned()))
 }
 
@@ -859,17 +873,14 @@ pub fn comment(s: &Sources, key: &str, text: &str) -> Got<()> {
         &format!("Linear issue {key}"),
         |d| d["issue"].is_object() && text_of(&d["issue"], "id")
     ));
-    let data = got!(linear(
+    got!(changed(
         s,
+        "commentCreate",
         "mutation TicketComment($id: String!, $body: String!) { commentCreate(input: { issueId: $id, body: $body }) { success } }",
         json!({"id": found["issue"]["id"], "body": text}),
         &format!("Commenting on {key}"),
-        |d| d["commentCreate"].is_object() && d["commentCreate"]["success"].is_boolean()
+        format!("Linear did not add the comment to {key}"),
     ));
-    if data["commentCreate"]["success"] != true {
-        let message = format!("Linear did not add the comment to {key}");
-        return Some(Err(Failure::internal(message)));
-    }
     Some(Ok(()))
 }
 

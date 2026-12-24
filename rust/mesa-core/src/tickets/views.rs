@@ -1,7 +1,8 @@
 //! tickets/views.ts `ticketViews`: the profile's tickets.yaml (its ticket views, each project's
 //! follows, tracker, ticket prompt and defaults, the project each scope's tickets last started in,
-//! and the Jira fields panels show) read and changed as core does, and the commands that need nothing but it: a file the schema refuses answers
-//! parseWith's issues, and a lock another mesa holds is waited for, then refused.
+//! and the Jira fields panels show) read and changed as core does, and the commands that need
+//! nothing but it: a file the schema refuses answers parseWith's issues, and a lock another mesa
+//! holds is waited for, then refused.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -14,6 +15,8 @@ use crate::shared::formats::schema::{
     self, Bool, Disc, Enum, Items, Pattern, Pipe, PosInt, S, Text, Then, Union, def, list, obj,
     opt, record, refine, text,
 };
+use crate::sources::items::links::is_clickup_id;
+use crate::tickets::github::is_repo_name;
 use crate::tickets::start::TICKET_STARTS;
 
 pub const HEADER: &str = "Mesa ticket views: what each project follows. Managed by mesa tickets.";
@@ -27,7 +30,7 @@ pub const PROVIDERS: [(&str, &str); 4] = [
 ];
 
 /// DEFAULTS: what a project's ticket sessions use until it changes them.
-pub fn defaults_base() -> Value {
+fn defaults_base() -> Value {
     json!({"notes": false, "assign": true, "progress": false, "start": "worktree", "kind": "session"})
 }
 
@@ -51,28 +54,6 @@ fn filled() -> S {
 }
 fn digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
-}
-fn clickup_id(s: &str) -> bool {
-    !s.is_empty()
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-}
-
-/// sources/github.ts `isRepoName`: `^OWNER/REPO$`.
-pub fn is_repo_name(name: &str) -> bool {
-    let Some((owner, repo)) = name.split_once('/') else {
-        return false;
-    };
-    let o = owner.as_bytes();
-    let alnum = |b: &u8| b.is_ascii_alphanumeric();
-    !o.is_empty()
-        && alnum(&o[0])
-        && alnum(&o[o.len() - 1])
-        && o.iter().all(|b| alnum(b) || *b == b'-')
-        && !repo.is_empty()
-        && repo
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
 /// One view of each provider's (JiraViewSchema and the rest), by its `provider`.
@@ -137,13 +118,16 @@ fn view_schema() -> S {
         ("provider", Enum(&["clickup"])),
         (
             "workspace",
-            Pattern(clickup_id, "Invalid string: must match pattern /^[\\w-]+$/"),
+            Pattern(
+                is_clickup_id,
+                "Invalid string: must match pattern /^[\\w-]+$/",
+            ),
         ),
         ("kind", Enum(&["list", "folder", "space", "view"])),
         (
             "id",
             Pattern(
-                clickup_id,
+                is_clickup_id,
                 "a ClickUp id is letters, digits, dashes and underscores",
             ),
         ),

@@ -36,10 +36,7 @@ export function MoveMenu(props: {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="text-destructive focus:text-destructive"
-          onSelect={() => props.onMove('remove')}
-        >
+        <DropdownMenuItem variant="destructive" onSelect={() => props.onMove('remove')}>
           <Trash2 aria-hidden className="text-destructive" /> Remove
         </DropdownMenuItem>
       </DropdownMenuContent>

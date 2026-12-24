@@ -1,7 +1,6 @@
-import type { ListedTicket, Ticket } from '@mesa/core';
+import type { ListedTicket } from '@mesa/core';
 import { groupByStatus } from '@mesa/core/browser';
-import { assigneesOf } from './Assignees';
-import type { TicketGroup } from './GroupedTickets';
+import { assigneesOf } from '@/features/tickets/list/Assignees';
 
 /** What a ticket list groups by, in the order its menu shows them, each with its name. */
 export const GROUPINGS = {
@@ -12,13 +11,13 @@ export const GROUPINGS = {
 } as const;
 export type Grouping = keyof typeof GROUPINGS;
 
-type Grouped = Pick<Ticket, 'status' | 'category' | 'assignee' | 'assignees' | 'provider'> &
-  Partial<Pick<ListedTicket, 'sprint' | 'epic'>>;
+/** Tickets under one heading; `folded` at first. */
+export type TicketRows = { id: string; name: string; folded?: boolean; rows: ListedTicket[] };
 
 const NONE = { assignee: 'Unassigned', sprint: 'No sprint', epic: 'No epic' };
 
 /** The group `ticket` is in; undefined when it has none. A person is one across trackers, by name. */
-function groupOf(by: Exclude<Grouping, 'status'>, ticket: Grouped) {
+function groupOf(by: Exclude<Grouping, 'status'>, ticket: ListedTicket) {
   if (by === 'assignee') {
     const [name] = assigneesOf(ticket);
     return name ? { id: name.toLowerCase(), name } : undefined;
@@ -31,10 +30,7 @@ function groupOf(by: Exclude<Grouping, 'status'>, ticket: Grouped) {
  * The tickets under one heading each: by status as groupByStatus orders them, the done ones folded;
  * else by name, those with none last.
  */
-export function groupTickets<T extends Grouped>(
-  by: Grouping,
-  tickets: readonly T[],
-): TicketGroup<T>[] {
+export function groupTickets(by: Grouping, tickets: readonly ListedTicket[]): TicketRows[] {
   if (by === 'status')
     return groupByStatus(tickets).map(({ id, status, category, rows }) => ({
       id,
@@ -42,8 +38,8 @@ export function groupTickets<T extends Grouped>(
       folded: category === 'done',
       rows,
     }));
-  const groups = new Map<string, TicketGroup<T>>();
-  const none: TicketGroup<T> = { id: '', name: NONE[by], rows: [] };
+  const groups = new Map<string, TicketRows>();
+  const none: TicketRows = { id: '', name: NONE[by], rows: [] };
   for (const ticket of tickets) {
     const of = groupOf(by, ticket);
     const group = of ? (groups.get(of.id) ?? { ...of, rows: [] }) : none;

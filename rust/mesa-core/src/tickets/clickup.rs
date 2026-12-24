@@ -12,8 +12,10 @@ use serde_json::{Map, Value, json};
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{clickup, clickup_post, nullish, text_of};
-use crate::sources::fetch::{Got, Sources, not_connected};
+use crate::sources::fetch::{Got, Sources};
+use crate::sources::items::links::is_clickup_id as is_id;
 use crate::tickets::jira::got;
+use crate::tickets::panel::label;
 use crate::tickets::scope_id::{self, ScopeId};
 
 const KINDS: [&str; 4] = ["list", "folder", "space", "view"];
@@ -24,14 +26,6 @@ const TASK_VIEWS: [&str; 11] = [
     "list", "board", "calendar", "gantt", "table", "timeline", "workload", "box", "map",
     "mind_map", "team",
 ];
-
-/// ClickupViewSchema's ID: `^[\w-]+$`.
-fn is_id(text: &str) -> bool {
-    !text.is_empty()
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-}
 
 fn list_of(v: &Value, item: impl Fn(&Value) -> bool) -> bool {
     v.as_array().is_some_and(|a| a.iter().all(item))
@@ -44,12 +38,12 @@ fn s(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
 
-/// `workspaces`: the connected Workspaces, or not connected.
-fn workspaces(src: &Sources) -> Got<Vec<Value>> {
-    match got!(src.sites("clickup")) {
-        Some(sites) if !sites.is_empty() => Some(Ok(sites)),
-        _ => Some(Err(not_connected("clickup"))),
-    }
+/// What a person is called: their name, else their email.
+fn person_name(person: &Value) -> &str {
+    [&person["username"], &person["email"]]
+        .into_iter()
+        .find_map(|n| n.as_str().filter(|n| !n.is_empty()))
+        .unwrap_or("Someone")
 }
 
 /// The provider's `me`: the signed-in account, read once (`viewer`); callers that share one read
@@ -140,7 +134,7 @@ fn location_of(src: &Sources, input: &Map<String, Value>) -> Got<(String, &'stat
     let workspace = match text("workspace").filter(|w| !w.is_empty()) {
         Some(w) => w.to_owned(),
         None => {
-            let sites = got!(workspaces(src));
+            let sites = got!(src.reached("clickup"));
             match &sites[..] {
                 [only] => s(&only["id"]).to_owned(),
                 _ => {
@@ -398,7 +392,7 @@ pub fn read(src: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
     // A task names its Space by id alone.
     let spaces = match at {
         Some(_) => {
-            let sites = got!(workspaces(src));
+            let sites = got!(src.reached("clickup"));
             match sites.iter().find(|x| x["id"] == workspace) {
                 Some(site) => got!(scopes(src, site)),
                 None => Vec::new(),
@@ -413,11 +407,7 @@ pub fn read(src: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
                 .into_iter()
                 .flatten()
                 .map(|p| {
-                    let name = [&p["username"], &p["email"]]
-                        .into_iter()
-                        .find_map(|n| n.as_str().filter(|n| !n.is_empty()))
-                        .unwrap_or("Someone");
-                    json!({"id": account_id(p), "name": name})
+                    json!({"id": account_id(p), "name": person_name(p)})
                 })
                 .collect();
             let status = &t["status"];
@@ -547,7 +537,7 @@ pub(super) fn scopes_in(src: &Sources, site: &Value, scope: &ScopeId) -> Got<Vec
 /// (`clickupLocations`), archived ones left out.
 pub fn locations(src: &Sources) -> Got<Value> {
     let mut out = Vec::new();
-    for site in got!(workspaces(src)) {
+    for site in got!(src.reached("clickup")) {
         let mut spaces = Vec::new();
         for space in got!(spaces_of(src, &site)) {
             let id = s(&space["id"]);
@@ -570,7 +560,7 @@ pub fn locations(src: &Sources) -> Got<Value> {
 /// Everything level and in each of its Spaces.
 pub fn saved_views(src: &Sources) -> Got<Value> {
     let mut places = Vec::new();
-    for site in got!(workspaces(src)) {
+    for site in got!(src.reached("clickup")) {
         let workspace = site["id"].clone();
         places.push((
             workspace.clone(),
@@ -660,7 +650,7 @@ fn links_of(src: &Sources, key: &str, at: Option<&str>) -> Got<Vec<String>> {
     if let Some(at) = at.filter(|a| !a.is_empty()) {
         return Some(Ok(vec![at.to_owned()]));
     }
-    let sites = got!(workspaces(src));
+    let sites = got!(src.reached("clickup"));
     Some(Ok(sites
         .iter()
         .map(|s| s["id"].as_str().unwrap_or_default().to_owned())
@@ -668,7 +658,7 @@ fn links_of(src: &Sources, key: &str, at: Option<&str>) -> Got<Vec<String>> {
 }
 
 /// `customQuery`: what names a task by its custom id in its Workspace.
-pub(super) fn custom(workspace: &str) -> String {
+fn custom(workspace: &str) -> String {
     if workspace.is_empty() {
         String::new()
     } else {
@@ -676,27 +666,26 @@ pub(super) fn custom(workspace: &str) -> String {
     }
 }
 
-/// `taskPath`.
-fn task_path(key: &str, workspace: &str, query: &[&str]) -> String {
-    let custom = custom(workspace);
-    let all: Vec<&str> = query
-        .iter()
-        .copied()
-        .chain([custom.as_str()])
-        .filter(|q| !q.is_empty())
-        .collect();
-    if all.is_empty() {
-        format!("/v2/task/{key}")
+/// `path` with the parts of `query` that say something.
+fn with_query(path: String, query: &[&str]) -> String {
+    let said: Vec<&str> = query.iter().copied().filter(|q| !q.is_empty()).collect();
+    if said.is_empty() {
+        path
     } else {
-        format!("/v2/task/{key}?{}", all.join("&"))
+        format!("{path}?{}", said.join("&"))
     }
+}
+
+/// `taskPath`: task `key` in `workspace`, with `query`.
+fn task_path(key: &str, workspace: &str, query: &str) -> String {
+    with_query(format!("/v2/task/{key}"), &[query, &custom(workspace)])
 }
 
 /// `task`: task `key` whole from the first Workspace that has it, and that Workspace.
 fn task(src: &Sources, key: &str, at: Option<&str>) -> Got<(Value, String)> {
     let mut missing = None;
     for workspace in got!(links_of(src, key, at)) {
-        let path = task_path(key, &workspace, &["include_markdown_description=true"]);
+        let path = task_path(key, &workspace, "include_markdown_description=true");
         match clickup(src, &path, &format!("ClickUp task {key}"), None, task_ok)? {
             Ok(task) => return Some(Ok((task, workspace))),
             Err(f) if f.code == "not_found" => missing = Some(f),
@@ -706,18 +695,12 @@ fn task(src: &Sources, key: &str, at: Option<&str>) -> Got<(Value, String)> {
     Some(Err(missing?))
 }
 
-/// The path of task `key`'s `part`, with the parts of `query` that say something.
-pub(super) fn part_path(key: &str, part: &str, query: &[String]) -> String {
-    let query: Vec<&str> = query
-        .iter()
-        .map(String::as_str)
-        .filter(|q| !q.is_empty())
-        .collect();
-    if query.is_empty() {
-        format!("/v2/task/{key}/{part}")
-    } else {
-        format!("/v2/task/{key}/{part}?{}", query.join("&"))
-    }
+/// The path of the `part` of task `key` in `workspace`, with `query`.
+pub(super) fn part_path(key: &str, part: &str, workspace: &str, query: &str) -> String {
+    with_query(
+        format!("/v2/task/{key}/{part}"),
+        &[&custom(workspace), query],
+    )
 }
 
 /// `clickupComments`: every comment on a task, oldest first, ClickUp answering 25 at a time,
@@ -727,12 +710,9 @@ pub(super) fn comments(src: &Sources, key: &str, workspace: &str, what: &str) ->
     loop {
         let from = all
             .last()
-            .map(|l| format!("start={}&start_id={}", s(&l["date"]), s(&l["id"])));
-        let query: Vec<String> = [Some(custom(workspace)), from]
-            .into_iter()
-            .flatten()
-            .collect();
-        let path = part_path(key, "comment", &query);
+            .map(|l| format!("start={}&start_id={}", s(&l["date"]), s(&l["id"])))
+            .unwrap_or_default();
+        let path = part_path(key, "comment", workspace, &from);
         let page = got!(clickup(
             src,
             &path,
@@ -774,13 +754,7 @@ fn people(task: &Value) -> Vec<Value> {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|a| {
-            let name = [&a["username"], &a["email"]]
-                .into_iter()
-                .find_map(|n| n.as_str().filter(|n| !n.is_empty()))
-                .unwrap_or("Someone");
-            json!({"name": name, "accountId": account_id(a)})
-        })
+        .map(|a| json!({"name": person_name(a), "accountId": account_id(a)}))
         .collect()
 }
 
@@ -837,13 +811,7 @@ pub fn show(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|t| {
-            let mut out = json!({"name": t["name"]});
-            if let Some(c) = t["tag_bg"].as_str().filter(|c| !c.is_empty()) {
-                out["color"] = json!(c);
-            }
-            out
-        })
+        .map(|t| label(&t["name"], &t["tag_bg"]))
         .collect();
     out["labels"] = json!(labels);
     if let Some(due) = iso(&raw["due_date"])? {
@@ -886,7 +854,7 @@ pub fn show(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
 
 /// The row's `place`: the Workspace `at` names, or the first connected.
 pub fn place(src: &Sources, at: Option<&str>) -> Got<String> {
-    let sites = got!(workspaces(src));
+    let sites = got!(src.reached("clickup"));
     let site = sites
         .iter()
         .find(|x| at.is_some_and(|a| x["id"] == a))
@@ -909,7 +877,7 @@ pub(super) fn workspace_of(src: &Sources, key: &str, at: Option<&str>) -> Got<St
 /// The row's `comment`: `text` as a comment on task `key`.
 pub fn comment(src: &Sources, key: &str, at: Option<&str>, text: &str) -> Got<()> {
     let workspace = got!(workspace_of(src, key, at));
-    let path = part_path(key, "comment", &[custom(&workspace)]);
+    let path = part_path(key, "comment", &workspace, "");
     let body = json!({"comment_text": text, "notify_all": false});
     let body = crate::shared::formats::js_json::compact(&body);
     got!(clickup_post(
@@ -929,7 +897,7 @@ pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     let body = crate::shared::formats::js_json::compact(
         &json!({"assignees": {"add": [crate::shared::formats::js_json::number(id)], "rem": []}}),
     );
-    let path = task_path(key, &workspace, &[]);
+    let path = task_path(key, &workspace, "");
     let after = got!(clickup(
         src,
         &path,
@@ -987,7 +955,7 @@ pub fn move_to(src: &Sources, key: &str, workspace: &str, to: &Value) -> Got<Str
     let body = crate::shared::formats::js_json::compact(&json!({"status": name}));
     let after = got!(clickup(
         src,
-        &task_path(key, workspace, &[]),
+        &task_path(key, workspace, ""),
         &format!("Moving {key} to {name}"),
         Some(&body),
         task_ok
@@ -1050,7 +1018,7 @@ pub fn item(
         Clickup::Task(id, workspace) => (id, workspace.unwrap_or("")),
     };
     let what = format!("ClickUp task {id}");
-    let path = task_path(id, workspace, &["include_markdown_description=true"]);
+    let path = task_path(id, workspace, "include_markdown_description=true");
     let raw = got!(clickup(src, &path, &what, None, |t| {
         t.is_object()
             && text_of(t, "id")

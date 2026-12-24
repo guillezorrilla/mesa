@@ -28,7 +28,7 @@ export function BotMenu({ name, bots }: { name: string; bots: Bots }) {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          className="text-destructive focus:text-destructive"
+          variant="destructive"
           onSelect={() => bots.openDialog({ kind: 'remove', name })}
         >
           <Trash2 aria-hidden className="text-destructive" /> Remove

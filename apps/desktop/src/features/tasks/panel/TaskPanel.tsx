@@ -1,8 +1,8 @@
 import type { ComponentProps } from 'react';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { rowId, ticketRow } from '@/features/tickets/list/GroupedTickets';
 import { useKeptWidth } from '@/lib/window/useKeptWidth';
+import { rowId, ticketRow } from '../list/rowId';
 import { TicketSheet } from './TicketSheet';
 
 /** The width bounds, and what stays in view beside the panel, in pixels. */

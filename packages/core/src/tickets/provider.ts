@@ -1,13 +1,13 @@
-// What every ticket provider (Jira, and the trackers after it) gives Tasks
-// (CONTEXT.md, Ticket view). The rows live in providers.ts; service.ts reads only through them.
+// What every ticket provider (Jira, and the trackers after it) gives Tasks (CONTEXT.md, Ticket
+// view). The rows live in providers.ts.
 
 /**
- * A status's shared category, which the tab groups by: new (to do), indeterminate (in
+ * A status's shared category, which Tasks groups by: new (to do), indeterminate (in
  * progress), or done. Jira's own keys; every provider maps its statuses onto them.
  */
 export type TicketCategory = 'new' | 'indeterminate' | 'done';
 
-/** A ticket as a provider lists it, before the tab adds whose it is and its sessions. */
+/** A ticket as a provider lists it, before Tasks adds whose it is and its sessions. */
 export type ProviderTicket = {
   /** The provider's own id, such as LC-12 or owner/repo#12. */
   key: string;

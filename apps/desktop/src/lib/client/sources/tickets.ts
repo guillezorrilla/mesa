@@ -4,7 +4,6 @@ import type {
   ClickupSavedView,
   ClickupWorkspace,
   Filter,
-  FollowedView,
   GithubDetail,
   GithubRepo,
   JiraField,
@@ -16,8 +15,6 @@ import type {
   LinearTeam,
   ListedTicket,
   ProviderId,
-  SourceId,
-  Ticket,
   TicketActivity,
   TicketDefaults,
   TicketView,
@@ -87,7 +84,7 @@ type OneTicket = { id: string; site?: string | undefined };
 const oneTicket = ({ id, site }: OneTicket) => [...(site ? [`--site=${site}`] : []), '--', id];
 
 /** A status a ticket can move to, in its tracker's words; its color where the tracker has one. */
-export type TicketStatus = { name: string; category: Ticket['category']; color?: string };
+export type TicketStatus = { name: string; category: ListedTicket['category']; color?: string };
 
 /** The commands of the Tasks screen (CONTEXT.md, Ticket view). */
 export const ticketsCommands = {
@@ -97,13 +94,11 @@ export const ticketsCommands = {
       project: string;
       /** The tracker the project tracks work in, null when it has none yet. */
       tracker: ProviderId | null;
-      /** Its source, when it is not connected: connecting lists the views. */
-      connect?: SourceId;
       prompt: string | null;
       projectPrompt: string | null;
       defaults: TicketDefaults;
-      views: FollowedView[];
-      tickets: Ticket[];
+      /** The views it follows. */
+      views: { name: string }[];
     }
   >(({ project }) => ['tickets', '--', project]),
   /** The open tickets of every tracker, a page of each; `after` is one tracker's `next`. */

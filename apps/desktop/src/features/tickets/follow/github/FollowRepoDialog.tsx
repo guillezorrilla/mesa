@@ -50,7 +50,6 @@ export function FollowRepoDialog(props: FollowDialogProps) {
       view={view}
       name={name}
       words={{
-        nouns: 'issues',
         query: 'the request Mesa sends',
         extra: ', pull requests left out',
       }}

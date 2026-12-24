@@ -4,6 +4,7 @@ import { FilesTab } from '@/features/files/FilesTab';
 import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
 import { GitTab } from '@/features/git/GitTab';
 import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
+import type { SessionLocation } from '@/features/sessions/start/useStartSession';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { ProjectTab, WorkspaceView } from '@/lib/window/workspaceView';
@@ -30,11 +31,7 @@ export function ProjectScreen(props: {
   filesDirty: boolean;
   onFilesDirtyChange: (dirty: boolean) => void;
   /** A session at once, in `checkout` (an existing linked worktree) when given. */
-  onNewSession: (
-    project: string,
-    kind: 'main' | 'worktree' | 'terminal',
-    checkout?: string,
-  ) => void;
+  onNewSession: (project: string, kind: SessionLocation, checkout?: string) => void;
   onAgentSettings: () => void;
 }) {
   const { project, view } = props;

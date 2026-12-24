@@ -1,9 +1,9 @@
 import { useDraggable } from '@dnd-kit/core';
 import type { ListedTicket } from '@mesa/core';
 import { Assignees } from '@/features/tickets/list/Assignees';
-import { rowId } from '@/features/tickets/list/GroupedTickets';
 import { cn } from '@/lib/utils';
 import { PriorityBadge } from './PriorityBadge';
+import { rowId } from './rowId';
 import { SessionChip } from './SessionChip';
 import { TicketKey } from './TicketKey';
 

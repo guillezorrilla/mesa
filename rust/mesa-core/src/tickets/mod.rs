@@ -8,6 +8,7 @@ pub mod item;
 pub mod jira;
 pub mod last_project;
 pub mod linear;
+mod panel;
 pub mod remarks;
 mod scope_id;
 pub mod scopes;

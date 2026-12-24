@@ -8,7 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { GROUPINGS, type Grouping } from '@/features/tickets/list/groupTickets';
+import { GROUPINGS, type Grouping } from './list/groupTickets';
 import { LAYOUTS, type Layout } from './scope/useTasksFilter';
 
 /** A filter that is on or off. */

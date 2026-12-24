@@ -24,7 +24,6 @@ export const BotAvatar = memo(function BotAvatar(props: {
   /** 16 beside a title, 24 in the folded group, 32 in a row, 48 in a header, 64 in the picker, 96 in Edit bot. */
   size: 16 | 24 | 32 | 48 | 64 | 96;
   state?: BotState;
-  className?: string;
 }) {
   const { avatar, size, state = 'idle' } = props;
   const { animal, tile } = avatarParts(avatar);
@@ -33,7 +32,7 @@ export const BotAvatar = memo(function BotAvatar(props: {
       data-testid="bot-avatar"
       data-avatar={avatar}
       data-state={state}
-      className={cn('relative inline-block shrink-0', props.className)}
+      className="relative inline-block shrink-0"
       style={{ width: size, height: size }}
     >
       <span

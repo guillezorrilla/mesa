@@ -2,14 +2,15 @@
 //! tickets/jira-provider.ts, sources/jira-tickets.ts, sources/atlassian.ts): the site a call
 //! names, the signed-in account, boards and their sprints, saved filters, fields, and the tickets
 //! a view's JQL finds; one issue whole for its panel (sources/jira.ts `readJiraIssue`), and Mesa's
-//! two writes to Jira, an issue's assignee and its move to another status.
+//! writes to Jira: an issue's assignee, its move to another status and a comment on it.
 
 use serde_json::{Value, json};
 
 use crate::cli::output::Failure;
 use crate::shared::net::http::{Response, encode_uri_component as enc};
-use crate::sources::fetch::{Got, Sources, not_connected};
+use crate::sources::fetch::{Got, Sources};
 use crate::tickets::scope_id::{self, ScopeId};
+use crate::tickets::views;
 
 pub const API: &str = "https://api.atlassian.com";
 const PAGE: usize = 50;
@@ -18,12 +19,16 @@ pub const TICKETS: usize = 100;
 pub(super) fn jira_api(site: &str) -> String {
     format!("{API}/ex/jira/{site}/rest/api/3")
 }
+/// Issue `key` in the API of `site`, by its id.
+pub(super) fn issue_api(site: &str, key: &str) -> String {
+    format!("{}/issue/{}", jira_api(site), enc(key))
+}
 fn agile_api(site: &str) -> String {
     format!("{API}/ex/jira/{site}/rest/agile/1.0")
 }
 
 /// `siteOrigin`: a site's web address, with no trailing slash.
-pub fn site_origin(site: &Value) -> String {
+fn site_origin(site: &Value) -> String {
     site["url"]
         .as_str()
         .unwrap_or_default()
@@ -32,7 +37,7 @@ pub fn site_origin(site: &Value) -> String {
 }
 
 /// `issueUrl`.
-pub fn issue_url(site: &Value, key: &str) -> String {
+fn issue_url(site: &Value, key: &str) -> String {
     format!("{}/browse/{key}", site_origin(site))
 }
 
@@ -136,26 +141,13 @@ macro_rules! got {
 }
 pub(crate) use got;
 
-/// `same`: names compared trimmed and lowercased.
-fn same(a: &str, b: &str) -> bool {
-    crate::tickets::views::same(a, b)
-}
-
-/// `connected`: the Atlassian connection's sites, or not connected.
-pub fn connected(s: &Sources) -> Got<Vec<Value>> {
-    match got!(s.sites("atlassian")) {
-        Some(sites) if !sites.is_empty() => Some(Ok(sites)),
-        _ => Some(Err(not_connected("atlassian"))),
-    }
-}
-
 /// `siteOf`: the site `name` (its name or cloud id), or the one site the connection reaches.
 pub fn site_of(s: &Sources, name: Option<&str>) -> Got<Value> {
-    let sites = got!(connected(s));
+    let sites = got!(s.reached("atlassian"));
     if let Some(name) = name.filter(|n| !n.is_empty()) {
         let found = sites
             .iter()
-            .find(|x| x["id"] == name || x["name"].as_str().is_some_and(|n| same(n, name)));
+            .find(|x| x["id"] == name || x["name"].as_str().is_some_and(|n| views::same(n, name)));
         return Some(found.cloned().ok_or_else(|| {
             Failure::new("not_found", format!("Atlassian reaches no site {name}"))
         }));
@@ -204,6 +196,15 @@ fn to_board(b: &Value) -> Value {
     out
 }
 
+/// The `param` of a query that narrows it to `search`; empty for no words.
+fn searched(param: &str, search: Option<&str>) -> String {
+    search
+        .map(crate::shared::formats::schema::js_trim)
+        .filter(|words| !words.is_empty())
+        .map(|words| format!("&{param}={}", enc(words)))
+        .unwrap_or_default()
+}
+
 /// `boards`: the site's boards whose name holds `search`.
 pub fn boards(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>> {
     let (boards, _) = got!(boards_of(s, site, None, search));
@@ -220,14 +221,7 @@ fn boards_of(
     let project = project
         .map(|id| format!("&projectKeyOrId={}", enc(id)))
         .unwrap_or_default();
-    let words = search
-        .map(crate::shared::formats::schema::js_trim)
-        .unwrap_or_default();
-    let name = if words.is_empty() {
-        String::new()
-    } else {
-        format!("&name={}", enc(words))
-    };
+    let name = searched("name", search);
     let url = format!(
         "{}/board?maxResults={PAGE}{project}{name}",
         agile_api(site["id"].as_str()?)
@@ -353,14 +347,7 @@ fn filter_shape(f: &Value) -> bool {
 
 /// `filters`: the saved filters whose name holds `search`.
 pub fn filters(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>> {
-    let words = search
-        .map(crate::shared::formats::schema::js_trim)
-        .unwrap_or_default();
-    let name = if words.is_empty() {
-        String::new()
-    } else {
-        format!("&filterName={}", enc(words))
-    };
+    let name = searched("filterName", search);
     let url = format!(
         "{}/filter/search?maxResults={PAGE}{name}",
         jira_api(site["id"].as_str()?)
@@ -387,18 +374,24 @@ pub fn filter_name(s: &Sources, site: &Value, id: &str) -> Got<String> {
     Some(Ok(body["name"].as_str()?.to_owned()))
 }
 
-/// `jiraFields`: the site's fields whose name holds `search`, by name.
-pub fn fields(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>> {
+/// Every field of the site, as Jira gives it.
+fn all_fields(s: &Sources, site: &Value) -> Got<Value> {
     let url = format!("{}/field", jira_api(site["id"].as_str()?));
     let response = got!(s.get("atlassian", &url));
     let body = got!(Some(jira_json(response, "Jira fields", |b| {
         b.as_array()
             .is_some_and(|a| a.iter().all(|f| f.is_object() && filter_shape(f)))
     })));
+    Some(Ok(body))
+}
+
+/// `jiraFields`: the site's fields whose name holds `search`, by name.
+pub fn fields(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>> {
+    let all = got!(all_fields(s, site));
     let words = search
         .map(|w| crate::shared::formats::schema::js_trim(w).to_lowercase())
         .unwrap_or_default();
-    let mut found: Vec<Value> = body
+    let mut found: Vec<Value> = all
         .as_array()?
         .iter()
         .filter(|f| {
@@ -422,13 +415,8 @@ const SPRINT_FIELD: &str = "com.pyxis.greenhopper.jira:gh-sprint";
 
 /// The id of `site`'s Sprint field, none on a site without Jira Software.
 pub(super) fn sprint_field(s: &Sources, site: &Value) -> Got<Option<String>> {
-    let url = format!("{}/field", jira_api(site["id"].as_str()?));
-    let response = got!(s.get("atlassian", &url));
-    let body = got!(Some(jira_json(response, "Jira fields", |b| {
-        b.as_array()
-            .is_some_and(|a| a.iter().all(|f| f.is_object() && filter_shape(f)))
-    })));
-    let field = body
+    let all = got!(all_fields(s, site));
+    let field = all
         .as_array()?
         .iter()
         .find(|f| f["schema"]["custom"] == SPRINT_FIELD);
@@ -448,11 +436,7 @@ const PROJECT_PAGES: usize = 5;
 /// `site`'s projects whose name or key holds `search` as Tracker scopes, by key, and whether
 /// there are more.
 pub(super) fn scopes(s: &Sources, site: &Value, search: Option<&str>) -> Got<(Vec<Value>, bool)> {
-    let words = search
-        .map(crate::shared::formats::schema::js_trim)
-        .filter(|w| !w.is_empty())
-        .map(|w| format!("&query={}", enc(w)))
-        .unwrap_or_default();
+    let words = searched("query", search);
     let mut found = Vec::new();
     for page in 0..PROJECT_PAGES {
         let url = format!(
@@ -518,26 +502,15 @@ pub fn search(
         enc(jql)
     );
     let response = got!(s.get("atlassian", &url));
-    let status_ok = |st: &Value| {
-        st.is_object()
-            && is_str(st, "name")
-            && st
-                .get("statusCategory")
-                .is_none_or(|c| c.is_object() && is_str(c, "key"))
-    };
-    let person = |p: &Value| {
-        p.is_null() || (p.is_object() && is_str(p, "displayName") && opt_str(p, "accountId"))
-    };
     let body = got!(Some(jira_json(response, "Jira search", |b| {
         list_of(b, "issues", |i| {
             let f = &i["fields"];
             is_str(i, "key")
                 && f.is_object()
                 && is_str(f, "summary")
-                && f.get("status").is_none_or(status_ok)
-                && f.get("assignee").is_none_or(person)
-                && f.get("priority")
-                    .is_none_or(|p| p.is_null() || (p.is_object() && is_str(p, "name")))
+                && f.get("status").is_none_or(status)
+                && nullish_of(f, "assignee", person)
+                && nullish_of(f, "priority", named)
         }) && b
             .get("nextPageToken")
             .is_none_or(|t| t.is_null() || t.is_string())
@@ -676,7 +649,7 @@ pub(super) fn markdown(html: &Value, url: &str) -> String {
 /// `readJiraIssue`: issue `key` on `site`, every page of its comments followed, its HTML as
 /// Markdown with links resolved against `url`, and the values of `fields`.
 fn read_issue(s: &Sources, site: &Value, key: &str, url: &str, fields: &[Value]) -> Got<Value> {
-    let base = format!("{}/issue/{}", jira_api(site["id"].as_str()?), enc(key));
+    let base = issue_api(site["id"].as_str()?, key);
     let what = format!("Jira issue {key}");
     let body = got!(read_item(
         s,
@@ -792,32 +765,30 @@ pub fn show(s: &Sources, site: &Value, key: &str, fields: &[Value]) -> Got<Value
     Some(Ok(issue))
 }
 
+/// `body` sent to `url`, whose answer says nothing but whether Jira took it.
+fn sent(s: &Sources, method: &str, url: &str, body: &str, what: &str) -> Got<()> {
+    let response = got!(s.fetch("atlassian", method, url, Some(body)));
+    if !response.ok() {
+        got!(Some(jira_json(response, what, |_| true)));
+    }
+    Some(Ok(()))
+}
+
 /// The row's `assign` (`assignIssue`): issue `key` assigned to the signed-in person, whose
-/// name it answers. One of Mesa's two writes to Jira.
+/// name it answers.
 pub fn assign(s: &Sources, site_name: Option<&str>, key: &str) -> Got<String> {
     let site = got!(site_of(s, site_name));
     let me = got!(me(s));
-    let url = format!(
-        "{}/issue/{}/assignee",
-        jira_api(site["id"].as_str()?),
-        enc(key)
-    );
+    let url = format!("{}/assignee", issue_api(site["id"].as_str()?, key));
     let body = crate::shared::formats::js_json::compact(&json!({"accountId": me["id"]}));
-    let response = got!(s.fetch("atlassian", "PUT", &url, Some(&body)));
-    if !response.ok() {
-        got!(Some(jira_json(
-            response,
-            &format!("Assigning {key}"),
-            |_| true
-        )));
-    }
+    got!(sent(s, "PUT", &url, &body, &format!("Assigning {key}")));
     Some(Ok(me["name"].as_str()?.to_owned()))
 }
 
 /// The row's `reachable`: issue `key`'s status, and the ones its workflow lets it move to now.
 pub fn reachable(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
     let site = got!(site_of(s, site_name));
-    let path = format!("{}/issue/{}", jira_api(site["id"].as_str()?), enc(key));
+    let path = issue_api(site["id"].as_str()?, key);
     let url = format!("{path}?fields=status&expand=transitions");
     let response = got!(s.get("atlassian", &url));
     let body = got!(Some(jira_json(
@@ -852,20 +823,15 @@ pub fn reachable(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> 
 pub fn move_to(s: &Sources, site_name: Option<&str>, key: &str, to: &Value) -> Got<String> {
     let site = got!(site_of(s, site_name));
     let name = to["name"].as_str()?;
-    let sent = crate::shared::formats::js_json::compact(&json!({"transition": {"id": to["id"]}}));
-    let url = format!(
-        "{}/issue/{}/transitions",
-        jira_api(site["id"].as_str()?),
-        enc(key)
-    );
-    let response = got!(s.fetch("atlassian", "POST", &url, Some(&sent)));
-    if !response.ok() {
-        got!(Some(jira_json(
-            response,
-            &format!("Moving {key} to {name}"),
-            |_| true
-        )));
-    }
+    let body = crate::shared::formats::js_json::compact(&json!({"transition": {"id": to["id"]}}));
+    let url = format!("{}/transitions", issue_api(site["id"].as_str()?, key));
+    got!(sent(
+        s,
+        "POST",
+        &url,
+        &body,
+        &format!("Moving {key} to {name}")
+    ));
     Some(Ok(name.to_owned()))
 }
 
@@ -890,11 +856,7 @@ pub fn comment(s: &Sources, site_name: Option<&str>, key: &str, text: &str) -> G
         .collect();
     let body = json!({"body": {"type": "doc", "version": 1, "content": paragraphs}});
     let sent = crate::shared::formats::js_json::compact(&body);
-    let url = format!(
-        "{}/issue/{}/comment",
-        jira_api(site["id"].as_str()?),
-        enc(key)
-    );
+    let url = format!("{}/comment", issue_api(site["id"].as_str()?, key));
     let response = got!(s.fetch("atlassian", "POST", &url, Some(&sent)));
     got!(Some(jira_json(
         response,
@@ -915,7 +877,7 @@ pub fn item(
     let site = r.site.as_deref()?;
     let what = format!("Jira issue {}", r.id);
     if let Some(previous) = previous.filter(|p| !p.is_empty()) {
-        let url = format!("{}/issue/{}?fields=updated", jira_api(site), enc(&r.id));
+        let url = format!("{}?fields=updated", issue_api(site, &r.id));
         let current = got!(read_item(s, &url, &what, |b| {
             b["fields"].is_object() && is_str(&b["fields"], "updated")
         }));

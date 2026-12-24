@@ -1,21 +1,11 @@
-import type { ProviderId, SessionState, Ticket } from '@mesa/core';
+import type { ListedTicket, ProviderId } from '@mesa/core';
 import type { TicketDetail } from '@/lib/client/sources/tickets';
 
-/** A session on a ticket; its state is unknown where the list does not say it. */
-export type TicketSession = Ticket['sessions'][number] & {
-  state?: SessionState | null | undefined;
-};
+/** A session on a ticket; its state is null where it did not read. */
+export type TicketSession = ListedTicket['sessions'][number];
 
-/** A ticket as its panel shows it, from a project's list or from every tracker's. */
-export type PanelTicket = Omit<Ticket, 'views' | 'sessions'> & { sessions: TicketSession[] };
-
-/**
- * What a tracker's panel fields get: the listed ticket, its panel read once it arrives (its own
- * provider's), and its sprints.
- */
+/** What a tracker's panel fields get: the listed ticket, and its panel read once it arrives. */
 export type TicketFieldsProps<K extends ProviderId = ProviderId> = {
-  ticket: PanelTicket;
+  ticket: ListedTicket;
   detail: Extract<TicketDetail, { provider: K }> | undefined;
-  /** The sprints it is listed in. */
-  sprints: string[];
 };

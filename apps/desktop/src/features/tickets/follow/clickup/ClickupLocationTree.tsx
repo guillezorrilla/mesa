@@ -1,4 +1,5 @@
 import type { ClickupList, ClickupWorkspace } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { ChevronRight, Folder, List } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
@@ -109,7 +110,6 @@ export function ClickupLocationTree(props: {
     const key = keyOf(node);
     const expanded = node.children.length > 0 && (Boolean(words) || open.has(key));
     const selected = picked !== undefined && keyOf(picked) === key;
-    const count = node.kind === 'list' ? node.tasks : lists(node);
     return (
       <div key={key}>
         <div
@@ -162,7 +162,7 @@ export function ClickupLocationTree(props: {
               <span className="ml-1 text-[11px] text-muted-foreground">{node.kind}</span>
             )}
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              {node.kind === 'list' ? count : `${count} List${count === 1 ? '' : 's'}`}
+              {node.kind === 'list' ? node.tasks : counted(lists(node), 'List')}
             </span>
           </button>
         </div>

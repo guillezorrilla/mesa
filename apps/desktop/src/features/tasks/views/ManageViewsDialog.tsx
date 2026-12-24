@@ -1,4 +1,3 @@
-import type { FollowedView } from '@mesa/core';
 import { Pencil } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import {
@@ -10,20 +9,19 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useRun } from '@/lib/calls/useCommand';
+import type { ListedView } from '@/lib/client/sources/tickets';
 
 /** A view's name being edited: the view, and what its field holds. */
 type Editing = { view: string; text: string };
-
-type NamedView = Pick<FollowedView, 'name' | 'describe'>;
 
 /**
  * The profile's saved views, each with what it reads, `action`, and its name to edit in place:
  * Enter or leaving the field renames it, Esc puts the name back.
  */
-export function ManageViewsDialog<V extends NamedView>(props: {
-  views: readonly V[];
+export function ManageViewsDialog(props: {
+  views: readonly ListedView[];
   /** At a view's right. */
-  action: (view: V) => ReactNode;
+  action: (view: ListedView) => ReactNode;
   onChanged: () => void;
   onRenamed: (from: string, to: string) => void;
   onClose: () => void;

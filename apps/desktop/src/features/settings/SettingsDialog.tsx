@@ -32,13 +32,7 @@ import { SettingsContext } from './useSettings';
 import { WorktreeSettingsPanel } from './worktrees/WorktreeSettingsPanel';
 
 /** Screens the settings window hands off to; it closes first. */
-export type SettingsDestination =
-  | 'doctor'
-  | 'prompts'
-  | 'shortcuts'
-  | 'backup'
-  | 'usage'
-  | 'company';
+type SettingsDestination = 'doctor' | 'prompts' | 'shortcuts' | 'backup' | 'usage' | 'company';
 
 /** The Settings window: the profile, a searchable category tree, and each category's rows. */
 export function SettingsDialog(props: {

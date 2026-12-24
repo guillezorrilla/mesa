@@ -1,13 +1,13 @@
 import type { ListedTicket } from '@mesa/core';
 import { Assignees, assigneesOf } from '@/features/tickets/list/Assignees';
-import { GroupedTickets } from '@/features/tickets/list/GroupedTickets';
-import { type Grouping, groupTickets } from '@/features/tickets/list/groupTickets';
-import { TicketTitle } from '@/features/tickets/list/TicketTitle';
 import { StatusLabel } from '@/features/tickets/StatusLabel';
 import { cn } from '@/lib/utils';
+import { GroupedTickets } from './GroupedTickets';
+import { type Grouping, groupTickets } from './groupTickets';
 import { PriorityBadge } from './PriorityBadge';
 import { SessionChip } from './SessionChip';
 import { TicketKey } from './TicketKey';
+import { TicketTitle } from './TicketTitle';
 
 /** The columns; a narrow list leaves out Priority and the assignee's name. */
 const COLUMNS =
@@ -44,8 +44,6 @@ export function TaskList(props: {
         groups={groupTickets(props.grouping, props.tickets)}
         selected={props.opened}
         onSelect={props.onOpen}
-        onMove={props.opened === undefined ? undefined : props.onOpen}
-        headClassName="h-10 px-5 pt-3 pb-1"
         rowClassName={cn(COLUMNS, 'h-11 border-b border-border/60 text-[13px]')}
       >
         {(ticket) => {

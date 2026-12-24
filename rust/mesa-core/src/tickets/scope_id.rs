@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::tickets::github::is_repo_name;
 use crate::tickets::views;
 
 /// A scope's id, read.
@@ -37,7 +38,7 @@ impl ScopeId {
         };
         let number = |text: &str| text.parse::<u64>().is_ok();
         let (place, kind, id) = match (*tracker, parts.as_slice()) {
-            ("github", _) if views::is_repo_name(own) => ("", "repo", own),
+            ("github", _) if is_repo_name(own) => ("", "repo", own),
             ("github", _) => return None,
             (_, parts) if !parts.iter().all(word) => return None,
             ("jira", [site, id]) if number(id) => (*site, "project", *id),

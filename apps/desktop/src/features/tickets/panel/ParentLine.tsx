@@ -1,11 +1,11 @@
+import type { ListedTicket } from '@mesa/core';
 import { CornerDownRight } from 'lucide-react';
 import { TRACKERS } from '../tracker/trackers';
-import type { PanelTicket } from './ticketFields';
 import type { useTicketDetail } from './useTicketDetail';
 
 /** The task a ticket is a subtask of; nothing when it is none. */
 export function ParentLine(props: {
-  ticket: PanelTicket;
+  ticket: ListedTicket;
   full: ReturnType<typeof useTicketDetail>['full'];
 }) {
   const { full } = props;

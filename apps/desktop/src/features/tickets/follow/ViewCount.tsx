@@ -2,16 +2,21 @@ import type { ViewQuery } from '@mesa/core';
 import { Muted } from '@/components/text/Muted';
 import { useCommand } from '@/lib/calls/useCommand';
 
-/** How a tracker words the count: its items, the query under Advanced, and what it leaves out. */
-export type CountWords = { nouns: string; query: string; extra?: string };
-
-const JIRA: CountWords = { nouns: 'tickets', query: 'the JQL Mesa sends' };
+/** How a tracker words the query under Advanced, and what its count takes in or leaves out. */
+export type CountWords = { query: string; extra?: string };
 
 /** How many tickets `view` lists right now, and the query Mesa sends for it under Advanced. */
-export function ViewCount(props: { view: ViewQuery; name: string; words?: CountWords }) {
+export function ViewCount(props: {
+  view: ViewQuery;
+  name: string;
+  /** What the tracker calls its items. */
+  nouns: string;
+  words: CountWords;
+}) {
   const preview = useCommand('tickets.preview', { view: props.view });
   const data = preview.data;
-  const { nouns, query, extra = '' } = props.words ?? JIRA;
+  const { nouns } = props;
+  const { query, extra = '' } = props.words;
   return (
     <div className="grid gap-2">
       <Muted role="status">
