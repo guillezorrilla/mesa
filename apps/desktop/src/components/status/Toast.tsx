@@ -2,8 +2,8 @@ import { ArrowRight, CircleCheck, type LucideIcon, TriangleAlert, X } from 'luci
 import {
   createContext,
   type ReactNode,
+  use,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -50,6 +50,7 @@ export const CONFIRMATION_MS = 4000;
 export const ABOVE_TOAST = 'in-[body:has([data-testid=toast])]:pb-36';
 
 const ToastContext = createContext<(text: string, tone?: Tone, link?: ToastLink) => void>(() => {});
+const SettledContext = createContext<(text: string) => void>(() => {});
 
 /**
  * Shows toasts by their tone; `useToast()` returns the function that adds one, an alert unless
@@ -85,9 +86,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     },
     [dismiss],
   );
+  const settled = useCallback(
+    (text: string) =>
+      setMessages((all) =>
+        all.some((m) => m.text === text) ? all.filter((m) => m.text !== text) : all,
+      ),
+    [],
+  );
   return (
     <ToastContext value={show}>
-      {children}
+      <SettledContext value={settled}>{children}</SettledContext>
       <div className="fixed right-4 bottom-4 z-50 flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-2">
         {messages.map((m) => (
           <Alert
@@ -141,4 +149,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export const useToast = () => useContext(ToastContext);
+export const useToast = () => use(ToastContext);
+/** Takes the alert of that text away once what it says is mended. */
+export const useSettled = () => use(SettledContext);

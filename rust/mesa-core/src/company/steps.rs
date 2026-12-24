@@ -21,8 +21,31 @@ fn word(done: bool, open: bool) -> &'static str {
     }
 }
 
+/// What is left once the file of these answers was made; none before that.
+pub(super) fn after_file(call: &Call, draft: &Draft) -> Option<String> {
+    let now = answers(call, draft);
+    if draft.made != now {
+        return None;
+    }
+    if let Some(part) = Part::GUIDE.iter().find(|p| !answered(call, draft, **p)) {
+        let id = part.id();
+        return Some(format!(
+            "The file is made. Next: mesa company set {id}, or mesa company later {id}"
+        ));
+    }
+    if !is_checked(call, draft) {
+        return Some(
+            "The file is made. Next: mesa company checked, once you looked it over".into(),
+        );
+    }
+    let left = SENT.iter().find(|to| draft.sent.get(**to) != Some(&now));
+    Some(left.map_or("It is all set up.".into(), |to| {
+        format!("The file is made. Next: mesa company message {to}, then mesa company sent {to}")
+    }))
+}
+
 /// All the answers, to tell whether one changed.
-fn answers(call: &Call, draft: &Draft) -> Value {
+pub(super) fn answers(call: &Call, draft: &Draft) -> Value {
     let mut tree = draft.tree(call, &draft.parts, Secrets::Told).ok();
     // What device management fills in follows the product, which is picked after the look.
     let org = tree.as_mut().and_then(|tree| tree["org"].as_object_mut());

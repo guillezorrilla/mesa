@@ -67,11 +67,13 @@ fn approvals(pull: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// Who approved, for a person to read. Where nobody is named somebody may have approved all the same, so
-/// this says no more than what Mesa found.
-pub fn approval(approver: Option<&str>) -> String {
-    approver.map_or("no approval that Mesa could confirm".to_owned(), |by| {
-        format!("approved by {by}")
-    })
+/// this says no more than what Mesa found. The first version needs no approval.
+pub fn approval(number: u32, approver: Option<&str>) -> String {
+    match approver {
+        Some(by) => format!("approved by {by}"),
+        None if number == 1 => "the first version".to_owned(),
+        None => "no approval that Mesa could confirm".to_owned(),
+    }
 }
 
 impl Place {

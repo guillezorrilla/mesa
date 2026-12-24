@@ -3,9 +3,12 @@
 use serde_json::Value;
 
 use crate::machines::link::plain;
-use crate::profile::moves::words::{counts, ended, list};
+use crate::profile::moves::words::{NOT_ENDED, counts, ended, line, list};
 use crate::shared::formats::js_json::str_of;
 use crate::worktrees::sizes::format_bytes;
+
+/// What a git history holds that goes with a project.
+pub(super) const HISTORY: &str = "all of it goes, with stashes and with staged and old content, and Mesa does not look for keys in it";
 
 fn names(data: &Value, key: &str) -> String {
     let names: Vec<&str> = list(data, key).iter().filter_map(Value::as_str).collect();
@@ -73,13 +76,7 @@ pub(super) fn described(data: &Value) -> String {
             lines.push(title.to_owned());
         }
         for unit in list(data, key) {
-            let (id, title) = (str_of(unit, "key"), str_of(unit, "title"));
-            let name = match id.ends_with(title) {
-                true => id.to_owned(),
-                false => format!("{id}  {title}"),
-            };
-            let why = unit["why"].as_str().map(|why| format!(": {why}"));
-            lines.push(format!("  {name}{}", why.unwrap_or_default()));
+            lines.push(line(unit));
         }
     };
     section(
@@ -87,10 +84,7 @@ pub(super) fn described(data: &Value) -> String {
         "asks",
     );
     section("Goes, and you should know:", "careful");
-    section(
-        "Still running, so they stay; run this again when they ended:",
-        "running",
-    );
+    section(NOT_ENDED, "running");
     section("Stays on this Mac:", "stays");
     section("Is there already, and is not written over:", "clashes");
     lines.push(String::new());
@@ -139,7 +133,7 @@ pub(super) fn used(data: &Value) -> String {
     let on = both(data);
     let mut lines = vec![match on.is_empty() {
         true => format!("{to} is ready: no bot or Automation was on"),
-        false => format!("paused on this Mac and on on {to}: {on}"),
+        false => format!("paused on this Mac, and started on {to}: {on}"),
     }];
     for one in list(data, "failed") {
         lines.push(format!(

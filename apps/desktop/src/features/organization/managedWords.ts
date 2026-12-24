@@ -1,4 +1,5 @@
-import { AGENT_LABELS, type Agent } from '@mesa/core/browser';
+import type { SourceId } from '@mesa/core';
+import { AGENT_LABELS, type Agent, PHONE_PUSH_LABELS, readableName } from '@mesa/core/browser';
 import { listed } from '@/lib/text/listed';
 import type { Company } from './company';
 
@@ -33,6 +34,30 @@ const NAMES: Record<string, string> = {
   'audit.profiles': 'Activity record: profiles',
   'audit.projects': 'Activity record: projects',
   'audit.mac': "Activity record: this Mac's name",
+  'bots.enabled': 'Bots',
+  'slack.enabled': 'Slack',
+  'logs.cloud': 'Logs from Google Cloud',
+  'logs.gcp': 'Logs: Google Cloud projects',
+  'logs.cloudTab': 'Logs: own tab',
+  'logs.mask': 'Logs: hide emails and IP addresses from agents',
+  'logs.prodAsk': 'Logs: production projects agents may read',
+  'logs.askModel': 'Logs: model that answers',
+  'logs.fixProjects': 'Logs: where a fix starts',
+  'phone.pairing': 'Pairing a phone',
+  'phone.push': 'Phone: notifications',
+  'sources.allowed': 'Connections you can use',
+  'run.permissionMode': 'Headless runs: permission mode',
+  'run.allowedTools': 'Headless runs: allowed tools',
+};
+
+/** The names of `sources.allowed`: core's table of sources has their API clients, which the webview does not load. */
+const SOURCES: Record<SourceId | 'web', string> = {
+  atlassian: 'Atlassian',
+  notion: 'Notion',
+  clickup: 'ClickUp',
+  linear: 'Linear',
+  github: 'GitHub',
+  web: 'Public web pages',
 };
 
 /** `sessions.sleepAfterMinutes` as "Sessions: sleep after minutes". */
@@ -55,6 +80,13 @@ export function managedValue(company: Company, key: string): string {
   if (key === 'sharing.store') return value === 'own' ? 'A bucket' : "Mesa's store";
   if (key === 'agents.allowed' || key === 'defaultAgent')
     return list([value].flat().map((agent) => AGENT_LABELS[agent as Agent]));
+  if (key === 'sources.allowed')
+    return list([value].flat().map((source) => SOURCES[source as SourceId | 'web']));
+  if (key === 'phone.push') return PHONE_PUSH_LABELS[value as keyof typeof PHONE_PUSH_LABELS];
+  if (key === 'run.permissionMode') return readableName(String(value));
+  if (key === 'logs.gcp') return list((value as { projects: string[] }).projects);
+  if (key === 'logs.fixProjects')
+    return list([...new Set(Object.values(value as object))]) || 'None';
   if (key === 'update.channel') return value === 'beta' ? 'Beta' : 'Stable';
   if (typeof value === 'boolean') return value ? 'On' : 'Off';
   if (Array.isArray(value)) return value.length ? list(value) : 'None';
