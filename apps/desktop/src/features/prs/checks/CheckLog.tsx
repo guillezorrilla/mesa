@@ -38,7 +38,7 @@ export function CheckLog(props: {
             </Muted>
           )}
           {lines.length ? (
-            <AnsiLines lines={lines} className="max-h-96 w-full overflow-auto border" />
+            <AnsiLines wrap lines={lines} className="max-h-96 w-full overflow-auto border" />
           ) : (
             <Muted size="xs">It printed nothing.</Muted>
           )}

@@ -62,6 +62,7 @@ export function SidePane(props: {
       search: view.search,
       file: own ? side.file : undefined,
       logs: own ? props.logs : undefined,
+      pr: own ? view.pr : undefined,
       suggest: own ? props.suggest : undefined,
       openRun: props.openRun,
       shownRun: own ? props.shownRun : undefined,

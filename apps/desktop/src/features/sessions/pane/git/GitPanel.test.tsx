@@ -14,6 +14,7 @@ import {
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
+import { NavigateContext } from '@/lib/window/useNavigate';
 import { type SessionFiles, SessionFilesContext } from '../files/sessionFiles';
 import { GitPanel } from './GitPanel';
 
@@ -71,15 +72,17 @@ const show = async (over: {
     ...over.answers,
   });
   const byTestId = await renderWithMesa(
-    <SessionFilesContext value={{ open } as unknown as SessionFiles}>
-      <GitPanel
-        session="aaaaaaaa"
-        project="lantern-cove"
-        checkout="/h/reef"
-        pr={over.pr}
-        onChecks={onChecks}
-      />
-    </SessionFilesContext>,
+    <NavigateContext value={vi.fn()}>
+      <SessionFilesContext value={{ open } as unknown as SessionFiles}>
+        <GitPanel
+          session="aaaaaaaa"
+          project="lantern-cove"
+          checkout="/h/reef"
+          pr={over.pr}
+          onChecks={onChecks}
+        />
+      </SessionFilesContext>
+    </NavigateContext>,
     fake.bridge,
   );
   const ran = (...words: string[]) =>
@@ -187,6 +190,12 @@ test('a pull request that could not be made says why and keeps the words', async
   );
   expect(toastTexts(byTestId)).toEqual(['cannot push feat/tide to origin: denied']);
   expect(inForm('Title')?.value).toBe('Tide alarms');
+});
+
+test('a project only on this Mac offers GitHub in place of Create PR', async () => {
+  await show({ answers: { 'prs setup': () => envelope([{ project: 'lantern-cove' }]) } });
+  expect(named('Create PR')).toBeUndefined();
+  expect(text()).toContain('Put it on GitHub');
 });
 
 test('with its pull request open its number goes to Checks, and a clean checkout lists its commits', async () => {

@@ -52,6 +52,7 @@ export function GitColumn(props: {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <BranchBar
+        project={target.project}
         branch={branch}
         changed={changes.length}
         pr={props.pr}

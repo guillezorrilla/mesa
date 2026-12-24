@@ -131,6 +131,8 @@ export function useSidePane(props: {
     shown,
     listed,
     alerts,
+    /** Its branch's open pull request. */
+    pr,
     layout,
     covers,
     /** Shows a panel from the switch or the menu: the keyboard stays where it is. */

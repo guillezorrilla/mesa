@@ -232,10 +232,12 @@ test('the switch lists what the session can show, marks the open ones, and keeps
   expect((labelled('Browser address') as HTMLInputElement).value).toBe('https://reef.test');
 });
 
-test('a session on a branch has Checks, marked while one fails', async () => {
+test('a session on a branch has Checks, marked while one fails, and its pull request in Git', async () => {
   const { bridge: mesa } = fakeBridge({
     'prs checks': () =>
       envelope({ pr: { number: 47, state: 'open' }, state: 'failing', checks: [], comments: [] }),
+    'git status': () => envelope({ branch: 'feat/reef', changes: [], operation: null }),
+    'git branches': () => envelope({ branches: [], remotes: [], default: 'origin/main' }),
   });
   await renderWithMesa(
     <Screen row={{ cwd: '/tmp/reef', gitBranch: 'feat/reef' } as never} />,
@@ -243,6 +245,9 @@ test('a session on a branch has Checks, marked while one fails', async () => {
   );
   await show('files');
   expect(switched()).toContain('Checks, a check fails');
+  // Git has its number, not another Create PR.
+  await click(labelled('Git'));
+  expect(document.querySelector('[aria-label="Session Git"]')?.textContent).toContain('#47');
 });
 
 test('a session with a worker, or with tasks of its own, has a Crew', async () => {

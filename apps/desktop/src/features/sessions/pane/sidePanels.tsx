@@ -51,7 +51,7 @@ type PanelFacts = {
   /** Its Logs stream and actions, while its project shows the Logs panel. */
   logs?: LogsActions;
   /** Its branch's open pull request. */
-  pr?: BranchPr;
+  pr: BranchPr | undefined;
 };
 
 /** What a panel's content is drawn from. */

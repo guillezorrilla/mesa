@@ -1,10 +1,13 @@
 import { counted } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
+import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
+import { useNoOrigin } from '@/features/prs/setup/useNoOrigin';
 import { BranchPicker } from './BranchPicker';
 import type { GitColumnState } from './useGitColumn';
 
 /** The checkout's branch, how far it is from the default one, and its pull request or Create PR. */
 export function BranchBar(props: {
+  project: string;
   branch: GitColumnState['branch'];
   changed: number;
   pr?: number;
@@ -12,7 +15,8 @@ export function BranchBar(props: {
   onChecks: () => void;
   onCreate: () => void;
 }) {
-  const { branch, changed, pr } = props;
+  const { project, branch, changed, pr } = props;
+  const noOrigin = useNoOrigin(project);
   const { name, base, ahead } = branch;
   return (
     <header className="grid grid-cols-[minmax(0,1fr)] gap-1 px-3 pt-3 pb-2">
@@ -28,6 +32,8 @@ export function BranchBar(props: {
             >
               #{pr}
             </Button>
+          ) : noOrigin ? (
+            <PutOnGitHub project={project} shape="button" />
           ) : (
             name &&
             name !== base && (
