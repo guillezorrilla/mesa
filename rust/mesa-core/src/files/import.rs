@@ -49,11 +49,12 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
         return std::os::unix::fs::symlink(std::fs::read_link(from)?, to);
     }
     if !kind.is_dir() {
-        // A file made there since the check is not written over.
-        let mut made = std::fs::File::create_new(to)?;
-        let mut source = std::fs::File::open(from)?;
-        std::io::copy(&mut source, &mut made)?;
-        return made.set_permissions(source.metadata()?.permissions());
+        // Claimed first, so a file made there since the check is not written over.
+        std::fs::File::create_new(to)?;
+        // The system's copy, which keeps what macOS knows of a download.
+        return std::fs::copy(from, to).map(|_| ()).inspect_err(|_| {
+            let _ = std::fs::remove_file(to);
+        });
     }
     std::fs::create_dir(to)?;
     for child in std::fs::read_dir(from)? {
@@ -74,6 +75,8 @@ mod tests {
         std::fs::write(&to, "theirs").unwrap();
         assert!(super::copy(&from, &to).is_err());
         assert_eq!(std::fs::read_to_string(&to).unwrap(), "theirs");
+        assert!(super::copy(&dir.join("gone.csv"), &dir.join("c.csv")).is_err());
+        assert!(!dir.join("c.csv").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

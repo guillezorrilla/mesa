@@ -66,11 +66,27 @@ export function useFileTree(props: { project: string; checkout: string; revision
       } else setMatches({ ...data, filter: wanted });
     }),
   );
-  // Only a change below a closed folder needs these, so a slow repository is read less often for them.
+  // Only a change below a closed folder needs these, so a slow repository is read less often for
+  // them, and once more after the last.
+  const later = useRef<number>(undefined);
   useSessionEvents(() => {
+    if (later.current !== undefined) return;
     const { ended, took } = pace.current;
-    if (performance.now() - ended > took * 10) void refresh();
+    const wait = ended + took * 10 - performance.now();
+    if (wait <= 0) void refresh();
+    else
+      later.current = window.setTimeout(() => {
+        later.current = undefined;
+        void refresh();
+      }, wait);
   });
+  useEffect(
+    () => () => {
+      window.clearTimeout(later.current);
+      later.current = undefined;
+    },
+    [],
+  );
   const asked = JSON.stringify([wanted, folders, props.revision]);
   const read = useRef(asked);
   useEffect(() => {

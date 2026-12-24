@@ -174,12 +174,17 @@ test('Enter in an empty filter opens nothing, since the first row may be a folde
   expect(calls.some((args) => args[1] === 'files' && args[2] === 'read')).toBe(false);
 });
 
-test('the file tree and file search results use the profile tree size', async () => {
-  const { bridge } = fakeBridge({
+test('the file tree and file search results use the profile tree size, and a name opens as what it is', async () => {
+  const { bridge, calls } = fakeBridge({
     config: appearanceConfig({ fileTreeFontSize: 18 }),
     'files list': fileListing(() => [{ path: 'a.md', kind: 'file' }]),
     'files search': () =>
-      envelope({ hits: [{ path: 'a.md', line: 1, preview: 'alpha' }], truncated: false }),
+      envelope({
+        mode: 'name',
+        hits: [{ path: 'a.md', line: 1, preview: 'alpha' }],
+        truncated: false,
+      }),
+    'files show': shownAsText,
   });
   await renderWithMesa(<FilesTab project="lantern-cove" onDirtyChange={() => {}} />, bridge);
   const sizeOf = (selector: string) => {
@@ -200,7 +205,10 @@ test('the file tree and file search results use the profile tree size', async ()
   await click(
     document.querySelector<HTMLButtonElement>('[aria-label="Run file search"]') ?? undefined,
   );
-  expect(sizeOf('[aria-label="File search results"] [data-file-row]')).toBe('18px');
+  const hit = '[aria-label="File search results"] [data-file-row]';
+  expect(sizeOf(hit)).toBe('18px');
+  await click(document.querySelector<HTMLElement>(hit) ?? undefined);
+  expect(calls.some((args) => args[1] === 'files' && args[2] === 'show')).toBe(true);
 });
 
 /** Types `text` over what the editor holds. */
@@ -236,10 +244,14 @@ test('text typed while the tree renames the open file stays, under the new name'
   if (field) field.value = 'b.md';
   await act(async () => field?.form?.requestSubmit());
   const editor = () => byTestId('file-editor-text')[0] as HTMLTextAreaElement;
-  await type(editor(), 'typed meanwhile');
+  const before = editor();
+  before.focus();
+  await type(before, 'typed meanwhile');
   await act(async () => renamed.resolve(envelope({ path: 'b.md', receipt: null })));
   expect(byTestId('files-workspace')[0]?.querySelector('h3[title]')?.textContent).toBe('b.md *');
   expect(editor().value).toBe('typed meanwhile');
+  expect(editor()).toBe(before);
+  expect(document.activeElement).toBe(before);
 });
 
 test('an SVG opens as an image, and switches to its source and back', async () => {

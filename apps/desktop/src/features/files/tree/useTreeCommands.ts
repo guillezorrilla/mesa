@@ -134,7 +134,9 @@ export function useTreeCommands(props: FileTreeProps) {
     void actions.rename(row.path, to, () => {
       setRenaming(undefined);
       tree.moved(row.path, to);
-      seek(to);
+      // Someone who went on typing in the open file keeps the focus there.
+      if (box.current?.contains(document.activeElement)) seek(to);
+      else tree.openTo(to);
     });
   };
   return {

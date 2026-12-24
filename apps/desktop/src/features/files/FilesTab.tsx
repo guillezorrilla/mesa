@@ -111,7 +111,7 @@ export function FilesTab(props: FilesTabProps) {
             {text ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-auto p-3">
                 <FileEditor
-                  key={`${opened.path}:${file.openCount}:${preferences.fontSize}:${preferences.tabSize}:${preferences.wordWrap}:${preferences.vim}`}
+                  key={`${file.openCount}:${preferences.fontSize}:${preferences.tabSize}:${preferences.wordWrap}:${preferences.vim}`}
                   path={opened.path}
                   value={file.draft}
                   initialText={text.text}
