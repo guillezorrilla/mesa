@@ -73,7 +73,7 @@ export function FileArea(props: {
             onCompare={() => tabs.setView(file.id, file.view === 'compare' ? 'edit' : 'compare')}
             onReload={() => void tabs.reload(file.id)}
             onKeep={() => void tabs.keepMine(file.id)}
-            onClose={() => tabs.close([file.id])}
+            onClose={() => void close([file.id])}
           />
           <FileBody tabs={tabs} tab={file} project={project} settings={settings} />
         </>

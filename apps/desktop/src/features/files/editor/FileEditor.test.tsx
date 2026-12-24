@@ -4,6 +4,24 @@ import { expect, test } from 'vitest';
 import { button, click, fakeBridge, renderWithMesa, shownEditor } from '@/lib/testing';
 import { FileEditor } from './FileEditor';
 
+test('mixed line endings are no edit, and stay as they are through one', async () => {
+  const typed: string[] = [];
+  const { bridge } = fakeBridge();
+  await renderWithMesa(
+    <FileEditor
+      path="draft.txt"
+      value={'one\r\ntwo\nthree'}
+      onChange={(text) => typed.push(text)}
+    />,
+    bridge,
+  );
+  const { editor } = await shownEditor();
+  expect(typed).toEqual([]);
+  const range = { startLineNumber: 3, startColumn: 1, endLineNumber: 3, endColumn: 6 };
+  await act(async () => void editor.executeEdits('test', [{ range, text: 'four' }]));
+  expect(typed).toEqual(['one\r\ntwo\nfour']);
+});
+
 test('a page reads what is typed and can put another text there', async () => {
   function Page() {
     const [value, setValue] = useState('first');

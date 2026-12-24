@@ -127,7 +127,7 @@ export function useAppShell() {
     const next = nearestProject(sidebarGroups(sidebarProjects, sessions).visible, name);
     navigate(next ? { kind: 'project', name: next.name } : { kind: 'sessions' });
   };
-  const quit = useCloseGuard(config.data);
+  const quit = useCloseGuard(config.data, workspace.askFirst);
   useVisualAlert(config.data, sessions);
   useAppearance(config.data?.appearance);
   const shortcuts = config.data?.shortcuts ?? DEFAULT_SHORTCUTS;

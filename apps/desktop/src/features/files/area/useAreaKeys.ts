@@ -1,3 +1,4 @@
+import { FIXED_SHORTCUTS } from '@mesa/core/browser';
 import { type RefObject, useEffect, useEffectEvent } from 'react';
 import { pressed } from '@/lib/keyboard/shortcutKeys';
 
@@ -21,9 +22,9 @@ export function useAreaKeys(props: {
     // Alt changes what Z types, so its place on the keyboard says it.
     const wrap = event.code === 'KeyZ' && event.altKey && !event.metaKey && !event.ctrlKey;
     const previous = event.key === 'Tab' && event.ctrlKey && !event.metaKey;
-    const act = pressed(event, 'Mod+S')
+    const act = pressed(event, FIXED_SHORTCUTS.saveFile)
       ? props.onSave
-      : pressed(event, 'Mod+W')
+      : pressed(event, FIXED_SHORTCUTS.closeTab)
         ? props.onClose
         : previous
           ? props.onPrevious

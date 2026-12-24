@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 use super::files::{Refusal, checked_file, line_flag};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, say_data, usage_error};
-use crate::shared::process::Outcome;
 
 const EXTERNAL: &str = "external";
 const MESA: &str = "mesa";
@@ -141,13 +140,8 @@ fn start(argv: &[String], root: &str, file: &str, line: u64) -> Result<(), Refus
         })
         .collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    match crate::shared::process::exec_at(program, &args, 5, None, Some(root)) {
-        Some(Outcome::Done(_)) => Ok(()),
-        Some(Outcome::Missing(why) | Outcome::TimedOut(why) | Outcome::Failed(why)) => {
-            Err(("internal", format!("{program} did not open: {why}")))
-        }
-        None => Err(("internal", format!("{program} did not open"))),
-    }
+    crate::shared::process::start(program, &args, root)
+        .map_err(|why| ("internal", format!("{program} did not open: {why}")))
 }
 
 /// Asks the app to show the file (`parseFileUri` in packages/core/src/files/uri.ts reads the link).

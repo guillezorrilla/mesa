@@ -43,8 +43,10 @@ export function useProjectPage(props: {
   useEffect(() => files.discard, [files]);
   const [documentDirty, setDocumentDirty] = useState(false);
   const dirtyChanged = useEffectEvent((next: boolean) => props.onFilesDirtyChange(next));
-  // Each says so by itself: discarding clears the app's flag while the other may still hold edits.
-  useEffect(() => dirtyChanged(filesHeld || documentDirty), [filesHeld, documentDirty]);
+  // Each says so by itself: discarding clears the app's flag while the other may still hold edits,
+  // and so may this page when the way was to another part of it (`view`).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new view says it again.
+  useEffect(() => dirtyChanged(filesHeld || documentDirty), [filesHeld, documentDirty, view]);
   const { leave, dialog } = useLeaveDocument({
     dirty: documentDirty,
     onDiscard: () => setDocumentDirty(false),

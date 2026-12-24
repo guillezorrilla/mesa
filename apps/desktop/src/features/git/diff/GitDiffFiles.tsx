@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Stat } from '@/components/figures/Stat';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { useKeptWidth } from '@/lib/window/useKeptWidth';
+import type { DiffFile } from './diffFiles';
 import { DiffFileList } from './fileList/DiffFileList';
 import { GitDiffHeader } from './GitDiffHeader';
 import { GitDiffRows, type LineSlots } from './GitDiffRows';
@@ -29,6 +30,8 @@ export function GitDiffFiles(props: {
   /** What shows above the open file's rows, and on each of its lines (GitDiffRows). */
   before?: ReactNode;
   slots?: LineSlots;
+  /** A double click on a file of the list opens the file itself. */
+  onOpenFile?: (file: DiffFile, event: MouseEvent) => void;
   /** What shows under the file list, in its column. */
   listFooter?: ReactNode;
 }) {
@@ -45,7 +48,15 @@ export function GitDiffFiles(props: {
           // The cap holds when the room shrinks after a drag (a narrower panel).
           style={{ width, maxWidth: `calc(100% - ${OPEN_DIFF_MIN}px)` }}
         >
-          <div className="flex min-h-0 w-full flex-col">
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: the file's Open file button is the keyboard's way. */}
+          <div
+            className="flex min-h-0 w-full flex-col"
+            onDoubleClick={(event) => {
+              // The first click opened its diff.
+              if ((event.target as Element).closest('[aria-current]'))
+                props.onOpenFile?.(file, event);
+            }}
+          >
             <DiffFileList
               files={view.files}
               tree={view.tree}

@@ -1,4 +1,3 @@
-import { useCallback } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useRun } from '@/lib/calls/useCommand';
 import type { FileTarget } from './tabs/tab';
@@ -17,18 +16,15 @@ export const wayOf = (event: { metaKey: boolean; shiftKey: boolean }): OpenWay =
 export function useOpenFile() {
   const run = useRun();
   const toast = useToast();
-  return useCallback(
-    async (
-      project: string,
-      target: FileTarget,
-      way: OpenWay,
-      here: (target: FileTarget) => void,
-    ) => {
-      const opened = await run('files.open', { project, ...target, ...way });
-      if (!opened) return;
-      if (opened.error) toast(`${opened.error}. ${target.path} opened in Mesa.`);
-      if (opened.in === 'mesa') here(target);
-    },
-    [run, toast],
-  );
+  return async (
+    project: string,
+    target: FileTarget,
+    way: OpenWay,
+    here: (target: FileTarget) => void,
+  ) => {
+    const opened = await run('files.open', { project, ...target, ...way });
+    if (!opened) return;
+    if (opened.error) toast(`${opened.error}. ${target.path} opened in Mesa.`);
+    if (opened.in === 'mesa') here(target);
+  };
 }

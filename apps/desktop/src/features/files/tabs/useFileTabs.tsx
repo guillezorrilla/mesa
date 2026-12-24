@@ -4,6 +4,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -22,7 +23,11 @@ const PlacesContext = createContext<((place: Place) => FileTabs) | undefined>(un
  * Holds the open files of every place for as long as the app runs, so a project or a session is
  * found again as it was left, and closing the window asks while any of them is not saved.
  */
-export function FileTabsRoot(props: { children: ReactNode }) {
+export function FileTabsRoot(props: {
+  children: ReactNode;
+  /** Whether any file, of any place, has edits that are not on disk. */
+  onUnsaved?: (unsaved: boolean) => void;
+}) {
   const call = useCall();
   const toast = useToast();
   const { settings } = useEditorSettings();
@@ -32,6 +37,8 @@ export function FileTabsRoot(props: { children: ReactNode }) {
   }, [settings.autosave]);
   const [dirty, setDirty] = useState(false);
   useUnloadGuard(dirty);
+  const unsaved = useEffectEvent((next: boolean) => props.onUnsaved?.(next));
+  useEffect(() => unsaved(dirty), [dirty]);
   const [places] = useState(() => new Map<string, FileTabs>());
   const tabsOf = useCallback(
     ({ key, project }: Place) => {

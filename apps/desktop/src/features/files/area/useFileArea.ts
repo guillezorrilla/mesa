@@ -1,6 +1,8 @@
-import { type RefObject, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useToast } from '@/components/status/Toast';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { focusPanelBody } from '@/lib/keyboard/focusPanelBody';
 import { useEditorSettings } from '../editor/useEditorSettings';
 import type { FileTabs } from '../tabs/fileTabs';
 import { type AnyTab, isFile } from '../tabs/tab';
@@ -32,10 +34,21 @@ export function useFileArea(props: {
   const shown = state.tabs.find((tab) => tab.id === state.active);
   const file = isFile(shown) ? shown : undefined;
 
+  // The file shown was only listed until now after a restart, and may have changed while hidden.
+  useEffect(() => {
+    const { active } = tabs.state();
+    if (active) tabs.show(active);
+  }, [tabs]);
+
+  /** Shows another tab and keeps the keyboard in the area, whose next key would else go nowhere. */
+  const move = (change: () => void) => {
+    flushSync(change);
+    focusPanelBody(props.area.current?.parentElement);
+  };
   const close = async (ids: readonly string[]) => {
     const unsaved = await tabs.unsaved(ids);
     if (unsaved.length) setAsked({ kind: 'close', ids });
-    else tabs.close(ids);
+    else move(() => tabs.close(ids));
   };
   const copyPath = async (path: string) => {
     try {
@@ -75,7 +88,7 @@ export function useFileArea(props: {
     onClose: () => shown && void close([shown.id]),
     onPrevious: () => {
       const previous = tabs.previous();
-      if (previous) tabs.show(previous);
+      if (previous) move(() => tabs.show(previous));
     },
     onWrap: () => !saving && void save('wordWrap', !settings.wordWrap),
   });

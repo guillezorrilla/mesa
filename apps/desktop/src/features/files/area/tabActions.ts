@@ -1,3 +1,4 @@
+import { FIXED_SHORTCUTS } from '@mesa/core/browser';
 import type { LucideIcon } from 'lucide-react';
 import {
   Copy,
@@ -43,7 +44,12 @@ export function tabActions(
 ): TabAction[][] {
   const ids = tabs.map((each) => each.id);
   const closing: TabAction[] = [
-    { label: 'Close', icon: X, shortcut: 'Mod+W', run: () => does.close([tab.id]) },
+    {
+      label: 'Close',
+      icon: X,
+      shortcut: FIXED_SHORTCUTS.closeTab,
+      run: () => does.close([tab.id]),
+    },
     {
       label: 'Close others',
       disabled: tabs.length < 2,
@@ -73,7 +79,7 @@ export function tabActions(
       {
         label: settings.wordWrap ? 'Do not wrap lines' : 'Wrap lines',
         icon: WrapText,
-        shortcut: 'Alt+Z',
+        shortcut: FIXED_SHORTCUTS.wrapLines,
         run: () => does.save('wordWrap', !settings.wordWrap),
       },
       {

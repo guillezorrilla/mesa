@@ -104,6 +104,18 @@ fn an_editor_that_fails_leaves_the_file_to_mesa() {
 }
 
 #[test]
+fn an_editor_that_stays_open_is_left_running() {
+    let live = home("sleep 4; echo done > \"$HOME/opened\"\n", true);
+    assert_eq!(open(&live, &["README.md", "--decide"])["in"], "external");
+    assert!(!ran(&live));
+    let start = std::time::Instant::now();
+    while !ran(&live) && start.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(ran(&live));
+}
+
+#[test]
 fn an_image_opens_in_mesa_whatever_the_setting() {
     let live = home(EDITOR, true);
     live.write("code/lantern-cove/shot.PNG", "x");

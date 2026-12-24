@@ -454,7 +454,8 @@ pub(crate) fn change(
             check_revision(path)?;
             crate::shared::state::write_atomic(Path::new(&target), &bytes, mode & 0o7777)
                 .ok_or_else(|| Changed::Refused(("internal", format!("could not write {path}"))))?;
-            let revision = revision_of(path)?;
+            // Of what was written, not of a new read: someone else may have written since.
+            let revision = crate::shared::hash::sha256(&bytes);
             Ok(json!({"checkout": checkout, "path": path, "revision": revision, "action": "write"}))
         }
         "create" => {

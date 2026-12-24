@@ -1,11 +1,11 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useState } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Button } from '@/components/ui/button';
 import { isMarkdown } from '../isMarkdown';
 import { CodeEditor } from './CodeEditor';
-import { modelOf, type TextModel, useMonaco } from './monaco/loadMonaco';
 import { useEditorSettings } from './useEditorSettings';
+import { useTextBuffer } from './useTextBuffer';
 
 /**
  * One text to edit inside a page of its own (an instruction file, a skill), with a Markdown
@@ -22,24 +22,7 @@ export function FileEditor(props: {
   const { path, value } = props;
   const [preview, setPreview] = useState(Boolean(props.readOnly));
   const { settings } = useEditorSettings();
-  const monaco = useMonaco();
-  const [model, setModel] = useState<TextModel>();
-  const text = useEffectEvent(() => value);
-  const changed = useEffectEvent((next: string) => next !== value && props.onChange(next));
-  useEffect(() => {
-    if (!monaco) return;
-    const made = modelOf(monaco, text(), path);
-    made.onDidChangeContent(() => changed(made.getValue()));
-    setModel(made);
-    return () => {
-      setModel(undefined);
-      made.dispose();
-    };
-  }, [monaco, path]);
-  // The page put another text there: Discard, or what it saved.
-  useEffect(() => {
-    if (model && !model.isDisposed() && model.getValue() !== value) model.setValue(value);
-  }, [model, value]);
+  const buffer = useTextBuffer(props);
   const markdown = props.previewToggle !== false && isMarkdown(path);
   return (
     <div className="min-h-0 flex-1 space-y-3">
@@ -72,10 +55,10 @@ export function FileEditor(props: {
         </div>
       ) : (
         <div className="flex h-[60vh] min-h-96 overflow-hidden rounded-md border">
-          {monaco && model ? (
+          {buffer ? (
             <CodeEditor
-              monaco={monaco}
-              model={model}
+              monaco={buffer.monaco}
+              model={buffer.model}
               label={`Edit ${path}`}
               settings={settings}
               readOnly={props.readOnly}

@@ -38,7 +38,8 @@ export function followEdit(
 /** The model's text with each line ending as the file had it. */
 export function textWithEndings(model: editor.ITextModel, endings: LineEndings) {
   const { each, main } = endings;
-  if (!each) return model.getValue();
+  // Not the model's own ending: the file may have another one since it was opened.
+  if (!each) return model.getLinesContent().join(main);
   return model
     .getLinesContent()
     .map((line, index, lines) => (index < lines.length - 1 ? line + (each[index] ?? main) : line))

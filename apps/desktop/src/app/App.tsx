@@ -123,7 +123,7 @@ function AppShell() {
                     </UnreadContext>
                     {/* What was read stays to read while a machine is away; its actions are off. */}
                     <LiveActions>
-                      <FileTabsRoot>
+                      <FileTabsRoot onUnsaved={workspace.setUnsaved}>
                         <WorkspaceMain
                           view={view}
                           project={project}

@@ -9,6 +9,7 @@ import {
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { CONFIRMATION_MS } from '@/components/status/Toast';
+import { areaOf } from '@/features/sessions/pane/useSidePanel';
 import {
   asking,
   busy,
@@ -2942,6 +2943,40 @@ test('palette inserts a saved multiline prompt in the selected session without s
   expect(field.checkVisibility()).toBe(true);
   expect(document.activeElement).toBe(field);
   expect(calls.some((args) => args.includes('send'))).toBe(false);
+});
+
+test('quitting asks first while a file beside a session has edits that are not saved', async () => {
+  let requestClose: ((event: { preventDefault: () => void }) => void) | undefined;
+  let closes = 0;
+  const platform = fakePlatform({
+    lifecycle: {
+      onCloseRequested: async (handler) => {
+        requestClose = handler;
+        return () => {};
+      },
+      close: async () => {
+        closes++;
+      },
+    },
+  });
+  const { bridge } = fakeBridge({
+    config: editorConfig({ autosave: false }),
+    sessions: () => envelope([managedRow('aaaaaaaa')]),
+    'files read': () =>
+      envelope({ path: 'reef.md', text: 'saved', revision: 'a'.repeat(64), lines: 1 }),
+  });
+  const { key } = areaOf('aaaaaaaa', managedRow('aaaaaaaa').project ?? '');
+  localStorage.setItem(
+    key,
+    JSON.stringify({ tabs: [{ path: 'reef.md' }], active: 'file::reef.md' }),
+  );
+  const byTestId = await renderWithMesa(<App />, bridge, platform);
+  await (await shownEditor()).type('edited');
+  await act(async () => requestClose?.({ preventDefault: () => {} }));
+  expect(byTestId('quit-dialog')).toHaveLength(0);
+  expect(closes).toBe(0);
+  await click(byTestId('confirm-file-navigation')[0]);
+  expect(closes).toBe(1);
 });
 
 test('quitting can be cancelled, and a failed close-time backup keeps the app open', async () => {

@@ -205,6 +205,66 @@ test('a file changed on disk under unsaved edits asks, and Keep mine saves over 
   expect(calls.filter((args) => args[2] === 'write').at(-1)).toContain(NEXT);
 });
 
+test('a file the agent gave other line endings keeps those when it is edited next', async () => {
+  let agentWrote = false;
+  const inputs: (string | undefined)[] = [];
+  const { bridge } = fakeBridge({
+    'files list': files('a.md', 'b.md'),
+    'files open': inMesa,
+    'files read': (args) =>
+      agentWrote
+        ? envelope({
+            checkout,
+            path: args.at(-1),
+            text: 'one\r\ntwo\r\n',
+            revision: NEXT,
+            lines: 3,
+          })
+        : holding('one\ntwo\n')(args),
+    'files write': (_, stdin) => {
+      inputs.push(stdin);
+      return envelope({ path: 'a.md', revision: 'c'.repeat(64), receipt: null });
+    },
+  });
+  await renderWithMesa(<Files />, bridge);
+  await click(row('a.md'));
+  await shownEditor();
+  await click(row('b.md'));
+  agentWrote = true;
+  await click(row('a.md'));
+  const { editor } = await shownEditor();
+  const range = { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 4 };
+  await act(async () => void editor.executeEdits('test', [{ range, text: 'uno' }]));
+  await act(async () => editor.focus());
+  await press(document.activeElement, 's', { metaKey: true });
+  expect(inputs).toEqual(['uno\r\ntwo\r\n']);
+});
+
+test('closing a file that is gone from disk asks before its edits go', async () => {
+  let gone = false;
+  const { bridge } = fakeBridge({
+    config: editorConfig({ autosave: false }),
+    'files list': files('a.md', 'b.md'),
+    'files open': inMesa,
+    'files read': (args) => (gone ? failure('no such file', 'not_found') : holding('saved')(args)),
+  });
+  const byTestId = await renderWithMesa(<Files />, bridge);
+  await click(row('b.md'));
+  await shownEditor();
+  await click(row('a.md'));
+  await (await shownEditor()).type('edited');
+  gone = true;
+  await click(row('a.md'));
+  expect(byTestId('file-conflict')).toHaveLength(1);
+  await click(
+    [...(byTestId('file-conflict')[0]?.querySelectorAll('button') ?? [])].find(
+      (each) => each.textContent === 'Close',
+    ),
+  );
+  expect(byTestId('confirm-file-navigation')).toHaveLength(1);
+  expect(tabs()).toHaveLength(2);
+});
+
 test('the open files come back after a restart, without their text kept', async () => {
   const { bridge } = fakeBridge({
     'files list': files('a.md', 'b.md'),

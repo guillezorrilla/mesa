@@ -1,4 +1,5 @@
 import type { ShownFile, WorkspaceFile } from '@mesa/core';
+import { nameOf } from '@/features/git/changes/gitChanges';
 import { readKept, writeKept } from '@/lib/keptValue';
 
 /** A file to open: `checkout` none is the project's own folder. */
@@ -44,7 +45,6 @@ export type TabsState = {
 
 export const isFile = (tab: AnyTab | undefined): tab is FileTab => Boolean(tab && 'path' in tab);
 export const idOf = ({ checkout, path }: FileTarget) => `file:${checkout ?? ''}:${path}`;
-export const nameOf = (path: string) => path.split('/').at(-1) ?? path;
 
 /** What tells `tab` from others with its file name: the nearest folder that differs. */
 export function folderOf(tab: FileTab, tabs: readonly AnyTab[]) {

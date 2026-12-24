@@ -56,12 +56,13 @@ export function createFileTabs(deps: {
       buffer.timer = window.setTimeout(() => void save(id), IDLE_MS);
   };
   /** The buffer takes what is on disk, its edits dropped. */
-  const take = (id: string, file: Pick<WorkspaceFile, 'text' | 'revision'>) => {
+  const take = (id: string, file: WorkspaceFile) => {
     const buffer = buffers.get(id);
     if (!buffer) return;
     takeText(buffer, file.text);
     patch(id, {
       revision: file.revision,
+      readOnly: file.readOnly,
       dirty: false,
       conflict: undefined,
       ...(find(id)?.view === 'compare' ? { view: 'edit' } : {}),

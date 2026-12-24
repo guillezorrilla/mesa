@@ -3,7 +3,7 @@ import { memo } from 'react';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { PROSE } from '@/features/vault/NoteMarkdown';
 import { cn } from '@/lib/utils';
-import { FileLink, isPath } from './FileLink';
+import { FileLink, isPath, PathText } from './FileLink';
 import { FoldedPrompt } from './FoldedPrompt';
 import { MessageTime } from './MessageTime';
 import { mesaPrompt } from './mesaPrompt';
@@ -33,7 +33,9 @@ export const ChatRow = memo(function ChatRow(props: {
       {folded ? (
         <FoldedPrompt summary={folded} text={message.text} />
       ) : message.from === 'you' ? (
-        <div className={YOU}>{message.text}</div>
+        <div className={YOU}>
+          <PathText text={message.text} />
+        </div>
       ) : (
         <div className={cn(PROSE, REPLY)}>
           <MarkdownView

@@ -24,8 +24,12 @@ export function FilesColumn(props: {
   const { written } = useTabsState(tabs);
   const field = useRef<HTMLInputElement>(null);
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
+  // Coming back to the session runs this again: only a new one moves the keyboard.
+  const answered = useRef<object>(undefined);
   useEffect(() => {
-    if (props.asked) field.current?.focus();
+    if (!props.asked || answered.current === props.asked) return;
+    answered.current = props.asked;
+    field.current?.focus();
   }, [props.asked]);
   return (
     <PanelBody label="Session files">

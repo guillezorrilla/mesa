@@ -16,8 +16,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { nameOf } from '@/features/git/changes/gitChanges';
 import { cn } from '@/lib/utils';
-import { type AnyTab, folderOf, isFile, nameOf } from '../tabs/tab';
+import { type AnyTab, folderOf, isFile } from '../tabs/tab';
 import { fileIcon } from '../tree/fileIcon';
 import type { TabAction } from './tabActions';
 

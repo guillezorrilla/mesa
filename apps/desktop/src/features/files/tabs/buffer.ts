@@ -20,11 +20,14 @@ export type Kept = FileBuffer & {
 };
 
 /** A buffer of `file` as it is on disk; `onEdit` runs after every change of its text. */
-export function bufferOf(monaco: Monaco, file: WorkspaceFile, path: string, onEdit: () => void) {
+export function bufferOf(
+  monaco: Monaco,
+  file: Pick<WorkspaceFile, 'text' | 'readOnly'>,
+  path: string,
+  onEdit: () => void,
+) {
   const model = modelOf(monaco, file.text, path, file.readOnly);
   const endings = readEndings(file.text);
-  const { CRLF, LF } = monaco.editor.EndOfLineSequence;
-  model.setEOL(endings.main === '\r\n' ? CRLF : LF);
   const saved = model.getAlternativeVersionId();
   const buffer: Kept = { monaco, model, view: { current: null }, endings, saved };
   model.onDidChangeContent(({ changes }) => {

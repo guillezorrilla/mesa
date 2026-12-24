@@ -1,14 +1,16 @@
 import { counted } from '@mesa/core/browser';
 import { GitBranch, MessageSquarePlus, NotebookPen, RefreshCw } from 'lucide-react';
-import { memo } from 'react';
+import { memo, use } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Stat } from '@/components/figures/Stat';
 import { Muted } from '@/components/text/Muted';
+import { wayOf } from '@/features/files/useOpenFile';
 import { DiffViewToggles } from '@/features/git/diff/DiffViewToggles';
 import { GitDiffFiles } from '@/features/git/diff/GitDiffFiles';
 import { cn } from '@/lib/utils';
 import { GuardrailDialog } from '../dialogs/GuardrailDialog';
 import { PanelBody } from '../pane/PanelBody';
+import { SessionFilesContext } from '../pane/sessionFiles';
 import { DiffBasePicker } from './DiffBasePicker';
 import { NotesListPanel } from './NotesListPanel';
 import { OpenFileButton } from './OpenFileButton';
@@ -31,6 +33,7 @@ export const DiffPanel = memo(function DiffPanel(props: {
   full?: boolean;
 }) {
   const panel = useDiffPanel(props);
+  const sessionFiles = use(SessionFilesContext);
   const { changes, data, files, view, file, notes, lineNotes, showNotes, added, removed } = panel;
   return (
     <PanelBody label="Session changes" onKeyDown={view.walk}>
@@ -116,6 +119,9 @@ export const DiffPanel = memo(function DiffPanel(props: {
           wide={Boolean(props.full)}
           before={lineNotes.before}
           slots={lineNotes.slots}
+          onOpenFile={({ path, status, firstLine: line }, event) => {
+            if (status !== 'D') sessionFiles?.open(props.sessionId, { path, line }, wayOf(event));
+          }}
           listFooter={
             showNotes && (
               <NotesListPanel

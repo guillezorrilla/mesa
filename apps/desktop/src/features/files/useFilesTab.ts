@@ -8,6 +8,9 @@ import { type FileTarget, isFile } from './tabs/tab';
 import { useTabsState } from './tabs/useFileTabs';
 import { type OpenWay, useOpenFile } from './useOpenFile';
 
+/** The links already gone to. */
+const followed = new WeakSet<FileTarget>();
+
 export type FilesTabProps = {
   project: string;
   /** The project's own folder, which a file opened there does not name. */
@@ -33,13 +36,11 @@ export function useFilesTab({ project, root, tabs, target }: FilesTabProps) {
     void tabs.open({ ...to, checkout: own });
   });
   useEffect(() => {
-    if (target) goTo(target);
+    // Each link once: coming back to this tab stays on the file shown last.
+    if (!target || followed.has(target)) return;
+    followed.add(target);
+    goTo(target);
   }, [target]);
-  // The file shown when the screen opens was only listed until now.
-  useEffect(() => {
-    const { active } = tabs.state();
-    if (active) tabs.show(active);
-  }, [tabs]);
   return {
     checkout,
     setCheckout,

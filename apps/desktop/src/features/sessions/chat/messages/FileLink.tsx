@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, use } from 'react';
 import { wayOf } from '@/features/files/useOpenFile';
 import { SessionFilesContext } from '../../pane/sessionFiles';
 
-const PATH = String.raw`(?:~?\/|\.{1,2}\/)?(?:[\w.@+-]+\/)*[\w.@+-]*\.[A-Za-z][\w+-]*(?::\d+(?::\d+)?)?`;
+const PATH = String.raw`(?:~?\/|\.{1,2}\/)?(?:[\w.@+[\]-]+\/)*[\w.@+[\]-]*\.[A-Za-z][\w+-]*(?::\d+(?::\d+)?)?`;
 const WHOLE = new RegExp(`^${PATH}$`);
 const WORD = new RegExp(`(?<=^|\\s)(${PATH})(?=$|[\\s,;])`, 'g');
 

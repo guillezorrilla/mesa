@@ -21,7 +21,7 @@ import {
 } from '@/lib/testing';
 import { SidePane } from './SidePane';
 import { useSidePane } from './useSidePane';
-import { useSidePanel } from './useSidePanel';
+import { areaOf, useSidePanel } from './useSidePanel';
 
 const NO_CREW = { send: () => {}, stop: () => {}, select: () => {}, setupsOf: () => [] };
 const WIDE = window.innerWidth;
@@ -370,6 +370,21 @@ test('a file opens beside the session, stays there while another is selected, an
   await act(async () => select('bbbbbbbb'));
   expect(labelled('File area')?.checkVisibility()).toBe(false);
   await act(async () => select('aaaaaaaa'));
+  expect((await shownEditor()).text()).toBe('# Reef');
+});
+
+test('the file shown beside a session before a restart is read again', async () => {
+  const { key } = areaOf('aaaaaaaa', managedRow('aaaaaaaa').project ?? '');
+  localStorage.setItem(
+    key,
+    JSON.stringify({ tabs: [{ path: 'reef.md' }], active: 'file::reef.md' }),
+  );
+  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
+  const { bridge: mesa } = fakeBridge({
+    'files read': () =>
+      envelope({ checkout, path: 'reef.md', text: '# Reef', revision: 'a'.repeat(64), lines: 1 }),
+  });
+  await renderWithMesa(<Screen />, mesa);
   expect((await shownEditor()).text()).toBe('# Reef');
 });
 

@@ -14,6 +14,7 @@ import { DEFAULT_COMMIT_RECIPE, DEFAULT_PULL_REQUEST_RECIPE } from '../git/recip
 import { CloudViewSchema, GcpLogsSchema } from '../logs/gcp-config.js';
 import { PHONE_PUSH_FIELDS } from '../phone/away.js';
 import {
+  EDITOR_OVERRIDE_FIELDS,
   GIT_OVERRIDE_FIELDS,
   WORKTREE_OVERRIDE_FIELDS,
   withCarryRenamed,
@@ -274,7 +275,7 @@ const ConfigShape = z.strictObject({
     .prefault({}),
   editor: z
     .strictObject({
-      openIn: z.enum(['mesa', 'external']).default('mesa'),
+      openIn: EDITOR_OVERRIDE_FIELDS.openIn.default('mesa'),
       autosave: z.boolean().default(true),
       // Unset, the editor's font is the terminal's.
       fontFamily: z.string().trim().min(1).max(200).optional(),
