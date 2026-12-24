@@ -164,7 +164,7 @@ The hooks fire in `mesa host`'s stream-json mode (SessionStart, UserPromptSubmit
 - **The person keeps the prompt.** The desktop and the phone still show it with Allow and Deny, and the first answer wins: a later one, the coordinator's or the person's, is stale by the prompt id, as before. The `answer` receipt names the coordinator (`by`), the reason, the tool and, for an allow, the guardrail's verdict with its Decision; the worker's record keeps `coordinatorAnswer`, which its crew card shows, and an allow leaves a read notice in the Inbox for the person to review.
 - **The waiting report names the prompt.** A `waiting` Child report carries the tool, its command or path, and, for a Claude Code pane, the prompt id (`claude_permission_id`, the id `mesa prompt` gives, worked out from the hook event alone), so the coordinator can decide without attaching.
 
-Evidence: unit tests in `reports/coordinator.rs` (parent, stranger, setting off, project override, guardrail block and ask) and `reports/delivery.rs` (the waiting line), the app cases in `app_reports.rs`, and the live check on a throwaway profile recorded in #1349's pull request.
+Evidence: unit tests in `reports/coordinator.rs` (parent, stranger, setting off, project override, guardrail block and ask) and `reports/prompt.rs` (the waiting line), the app cases in `app_reports.rs`, and the live check on a throwaway profile recorded in #1349's pull request.
 
 ## Amendment 2026-12-15: a Codex session's rollout ends its turn, its pane ends a wait (#1469)
 

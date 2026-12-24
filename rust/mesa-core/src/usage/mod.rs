@@ -14,3 +14,4 @@ pub mod rewind;
 pub mod service;
 pub mod session_cost;
 pub mod statusline;
+pub mod summary;
