@@ -33,6 +33,8 @@ pub struct Launch<'a> {
     pub session_id: Option<&'a str>,
     /// Continue `session_id`'s conversation rather than start one.
     pub resume: bool,
+    /// The conversation to go on in a copy of; `session_id` is the copy's, when Mesa picks it.
+    pub fork: Option<&'a str>,
     pub args: Vec<String>,
     /// What Antigravity's session starts with that `args` cannot say; the conversation and the
     /// folder are filled in here.
@@ -44,6 +46,8 @@ pub struct Launch<'a> {
 struct Codex {
     cwd: String,
     resume: Option<String>,
+    /// `resume` is the thread to fork.
+    fork: bool,
     requests: u64,
     thread_id: Option<String>,
     turn_id: Option<String>,
@@ -108,6 +112,9 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         ]
         .map(str::to_owned)
         .to_vec();
+        if let Some(source) = launch.fork {
+            args.extend(["--resume", source, "--fork-session"].map(str::to_owned));
+        }
         if let Some(id) = launch.session_id.filter(|s| !s.is_empty()) {
             let flag = if launch.resume {
                 "--resume"
@@ -134,11 +141,14 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         .session_id
         .filter(|_| launch.resume)
         .filter(|s| !s.is_empty())
+        .or(launch.fork)
         .map(str::to_owned);
+    let fork = launch.fork.is_some();
     let acp = (agent == "antigravity").then(|| {
         Mutex::new(Acp::new(Start {
             cwd: cwd.clone(),
             resume: resume.clone(),
+            fork,
             ..launch.acp.clone()
         }))
     });
@@ -146,6 +156,7 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         Mutex::new(Codex {
             cwd,
             resume,
+            fork,
             ..Codex::default()
         })
     });
@@ -232,7 +243,7 @@ impl Runner {
     /// A user message; while a turn runs, Claude queues it, Codex steers the turn with it and
     /// Antigravity's waits here for the turn's end.
     pub fn send(&self, text: &str) {
-        if self.acp(|acp| acp.send(text)) {
+        if self.acp(|acp| acp.send(text, &[])) {
             return;
         }
         match self.codex() {
@@ -275,7 +286,8 @@ impl Runner {
     /// Answers a permission request by its id; `permissions`, Claude's suggestions, make it
     /// "allow always" (the others offer none).
     pub fn allow(&self, request_id: &str, input: &Value, permissions: Option<&Value>) {
-        if self.acp(|acp| acp.answer(request_id, true)) {
+        let always = permissions.is_some_and(|p| p.as_array().is_some_and(|l| !l.is_empty()));
+        if self.acp(|acp| acp.allow(request_id, input, always)) {
             return;
         }
         if let Some(mut c) = self.codex() {
@@ -289,7 +301,7 @@ impl Runner {
     }
 
     pub fn deny(&self, request_id: &str, message: &str) {
-        if self.acp(|acp| acp.answer(request_id, false)) {
+        if self.acp(|acp| acp.deny(request_id)) {
             return;
         }
         if let Some(mut c) = self.codex() {
@@ -475,12 +487,14 @@ impl Runner {
                 if method == "initialize" {
                     self.write(&json!({"method": "initialized"}));
                     let cwd = c.cwd.clone();
+                    let method = match c.fork {
+                        true => "thread/fork",
+                        false => "thread/resume",
+                    };
                     match c.resume.clone() {
-                        Some(thread) => self.request(
-                            c,
-                            "thread/resume",
-                            json!({"threadId": thread, "cwd": cwd}),
-                        ),
+                        Some(thread) => {
+                            self.request(c, method, json!({"threadId": thread, "cwd": cwd}))
+                        }
                         None => self.request(c, "thread/start", json!({"cwd": cwd})),
                     };
                 } else if method == "turn/steer" {

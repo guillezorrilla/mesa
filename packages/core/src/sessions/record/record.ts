@@ -54,6 +54,8 @@ const SessionRecordFields = z.strictObject({
   background: z.literal(true).optional(),
   /** Claude Code's session UUID, or Codex's thread id. */
   agentSessionId: z.string().optional(),
+  /** The conversation a Structured fork starts as a copy of, until it has one of its own. */
+  forkOf: z.string().optional(),
   /**
    * How its agent runs (ADR-0029): `structured`, under `mesa host` in its window; absent or
    * `terminal`, the agent's own TUI.

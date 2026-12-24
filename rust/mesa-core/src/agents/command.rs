@@ -50,7 +50,7 @@ pub fn capabilities(agent: &str) -> serde_json::Value {
     serde_json::json!({
         "verifiedVersion": version,
         "interactive": true, "headless": true, "nativeId": true, "resume": true,
-        "plan": !codex, "goal": true, "background": claude, "fork": both, "adopt": both,
+        "plan": !codex, "goal": true, "background": claude, "fork": true, "adopt": both,
         "history": both, "search": both, "context": true, "addDir": true, "worker": true,
         "nativeState": state,
     })

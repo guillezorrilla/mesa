@@ -153,6 +153,7 @@ pub fn resume(
         "backgroundId",
         "additional",
         "agentSessionId",
+        "forkOf",
         "goal",
         "bot",
         "reads",
@@ -307,7 +308,7 @@ pub fn resume(
 
 /// `resumedView`: `old`'s own view, except a Structured Claude conversation only the terminal can
 /// continue (code_mode::terminal_only), which reopens in Terminal view.
-fn resumed_view(old: &Map<String, Value>) -> Option<&str> {
+pub(super) fn resumed_view(old: &Map<String, Value>) -> Option<&str> {
     let view = old.get("view").and_then(Value::as_str);
     let conversation = old.get("agentSessionId").and_then(Value::as_str);
     let (Some("structured"), Some("claude"), Some(conversation)) =

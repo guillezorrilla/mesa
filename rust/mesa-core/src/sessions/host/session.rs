@@ -172,6 +172,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         _ => None,
     };
     let resume = transcript.is_some() || (!claude && session_id.is_some());
+    // A fork's own conversation is there once it has started.
+    let fork = text("forkOf").filter(|_| !resume);
     let dirs = crate::sessions::start::additional::dirs(&record);
     let deny = crate::bots::advisor::link::deny_again(call, &agent, &record);
     let reads = crate::bots::home::reads::of(&record);
@@ -205,7 +207,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         sessions,
         limits: crate::usage::limits::plan_limits::file(call),
     });
-    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume);
+    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume && fork.is_none());
     // The socket first: a second host is refused before it starts an agent on the conversation.
     let listener = match crate::sessions::host::client::serve(&socket) {
         Ok(listener) => listener,
@@ -222,6 +224,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let launched = crate::agents::runner::Launch {
         session_id,
         resume,
+        fork,
         args,
         acp,
     };

@@ -64,7 +64,7 @@ export const AGENT_CAPABILITIES = {
     plan: true,
     goal: true,
     background: false,
-    fork: false,
+    fork: true,
     adopt: false,
     history: false,
     search: false,
