@@ -53,7 +53,7 @@ fn moved(call: &Call) -> Result<ExitCode, Failure> {
         }
     }
     let profile = crate::profile::context::current(call);
-    crate::shared::locked::with_vault_lock(vault, || {
+    crate::vault::lock::with_vault_lock(vault, || {
         // Every refusal comes before the first move.
         let moves = if away {
             to_archive(vault, &given)?

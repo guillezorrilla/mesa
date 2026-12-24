@@ -59,7 +59,7 @@ pub(crate) fn turn_reports(
     let due = crate::reports::delivery::due_dry(file, events, &records, hold, Some(parent))?;
     // Its prompt is written once claimed: one this port cannot word is the original's.
     if !due.is_empty() {
-        crate::reports::delivery::prompt(&due)?;
+        crate::reports::prompt::prompt(&due)?;
     }
     Some(Some(TurnReports {
         parent: parent.to_owned(),

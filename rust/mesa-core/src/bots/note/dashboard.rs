@@ -75,7 +75,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         return Ok(say_data(call.json, &versions.shown(name), &text));
     };
     let recorded =
-        crate::shared::locked::with_vault_lock(vault, || settle(call, &config, name, keep))??;
+        crate::vault::lock::with_vault_lock(vault, || settle(call, &config, name, keep))??;
     let text = match keep {
         true => format!("kept the draft of {name}'s dashboard"),
         false => format!("discarded the draft of {name}'s dashboard"),

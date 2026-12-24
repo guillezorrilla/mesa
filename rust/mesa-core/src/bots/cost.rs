@@ -117,7 +117,7 @@ impl Costs {
                 own.filter(recent).count() as f64
             }
         };
-        let totals = crate::usage::service::totals(&wake, &[]);
+        let totals = crate::usage::summary::totals(&wake, &[]);
         let tokens = ["input", "output", "cacheRead", "cacheWrite"]
             .iter()
             .filter_map(|key| totals[key].as_f64())

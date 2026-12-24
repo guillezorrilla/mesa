@@ -41,7 +41,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(crate::cli::output::usage_error(json, &message));
     }
     let file = root.join("map.canvas");
-    let saved = crate::vault::daily::vault_lock(root, || {
+    let saved = crate::vault::lock::vault_lock(root, || {
         let sessions = crate::profile::context::path_of(call, "sessions");
         let records = crate::sessions::record::store::readable(Path::new(&sessions))
             .ok_or_else(|| crate::profile::fresh::unlisted(Path::new(&sessions)))?;

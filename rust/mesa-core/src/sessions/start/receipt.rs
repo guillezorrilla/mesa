@@ -177,7 +177,7 @@ pub fn blocked_receipt(call: &Call, o: &Open, decision: &Value, message: &str) -
         actor: None,
         agent: None,
         status: "blocked",
-        decisions: crate::receipts::write::decision_entries(decision),
+        decisions: crate::receipts::decision_entries::decision_entries(decision),
         inputs: Value::Object(open_inputs(o, o.goal.as_ref().map(|_| short.as_str()))),
         outputs: json!({"error": error}),
         cost: None,
@@ -273,7 +273,7 @@ fn kept_receipt(
         agent: agent_named.map(str::to_owned),
         status: "ok",
         decisions: decided.map_or_else(Vec::new, |(d, _)| {
-            crate::receipts::write::decision_entries(d)
+            crate::receipts::decision_entries::decision_entries(d)
         }),
         inputs: Value::Object(inputs(short.as_deref())),
         outputs: Value::Object(outputs),

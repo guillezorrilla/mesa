@@ -8,6 +8,7 @@ pub mod history;
 pub mod kept_git;
 pub mod laid_out;
 pub mod layout;
+pub mod lock;
 pub mod map;
 pub mod mcp;
 pub mod obsidian;

@@ -57,7 +57,7 @@ fn save(call: &Call) -> Result<ExitCode, ExitCode> {
         None => return Err(lost("the vault's path does not resolve")),
     }
     let lock = vault.join(".mesa").join("lock");
-    crate::vault::daily::under_lock(vault, || {
+    crate::vault::lock::under_lock(vault, || {
         Some((|| {
             let previous = existing(vault, &path).ok_or_else(|| lost("the note does not read"))?;
             if let Some((fields, _)) = &previous {

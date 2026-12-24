@@ -86,7 +86,11 @@ fn checked(text: &str, what: &str, max: usize) -> Result<String, Failure> {
 }
 
 fn title(text: &str) -> Result<String, Failure> {
-    checked(&crate::vault::daily::one_line(text), "a title", TITLE_CHARS)
+    checked(
+        &crate::shared::text::one_line::one_line(text),
+        "a title",
+        TITLE_CHARS,
+    )
 }
 
 /// The goal of a worker started on `item`.

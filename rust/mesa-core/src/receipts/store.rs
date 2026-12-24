@@ -304,14 +304,14 @@ pub fn started_ms(started: &str) -> Option<Option<i64>> {
         return Some(None);
     }
     if day < 1
-        || day > crate::vault::daily::days_in(year, month)
+        || day > crate::shared::calendar::days_in(year, month)
         || hour > 23
         || minute > 59
         || second > 59
     {
         return None;
     }
-    let naive = ((crate::vault::daily::days_from_civil(year, month, day) * 24 + hour) * 60
+    let naive = ((crate::shared::calendar::days_from_civil(year, month, day) * 24 + hour) * 60
         + minute)
         * 60_000
         + second * 1000;
