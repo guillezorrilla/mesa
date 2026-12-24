@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { ManagedRow, SharePreview, ShareRow } from '@mesa/core';
+import { useState } from 'react';
 import { expect, test } from 'vitest';
 import { type Company, companyOf } from '@/features/organization/company';
 import {
@@ -302,4 +303,29 @@ test('an end is told in days, then by its hour', () => {
   // A share made a moment ago has all its days, not one less.
   expect(until('2026-12-27T09:59:20.000Z', now)).toBe('in 7 days');
   expect(until('2026-12-20T12:00:00.000Z', now)).toMatch(/^at \d/);
+});
+
+test('another session chosen while it is open is the one that is shared', async () => {
+  const other = managedRow('bbbbbbbb') as ManagedRow;
+  function Switching() {
+    const [shown, setShown] = useState(row);
+    return (
+      <>
+        <button type="button" data-testid="other" onClick={() => setShown(other)} />
+        <ShareDialog row={shown} onChanged={() => {}} onClose={() => {}} />
+      </>
+    );
+  }
+  const { bridge, calls } = fakeBridge({
+    'share list': () => envelope([]),
+    'share store show': () =>
+      envelope({ store: 'mesa', bucket: null, key: false, maxDays: 7, corsRule: null }),
+    share: (args) => (args.includes('--yes') ? envelope({ id: ID, url: URL }) : preview()),
+  });
+  const byTestId = await renderWithMesa(<Switching />, bridge);
+  await click(byTestId('other')[0]);
+  await click(byTestId('share-submit')[0]);
+  expect(calls.filter((args) => args.includes('--yes')).map((args) => args.at(-1))).toEqual([
+    other.id,
+  ]);
 });

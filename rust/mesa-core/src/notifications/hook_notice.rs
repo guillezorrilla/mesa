@@ -21,7 +21,7 @@ pub fn hash20(text: &str) -> String {
 pub fn hook_item(session: &str, e: &Map<String, Value>) -> Option<Option<Value>> {
     let at = e.get("at")?.as_str()?;
     // inbox-items.ts: an event whose time does not parse is no notice.
-    if crate::logs::cloud::query::date_parse(at).is_none() {
+    if crate::logs::cloud::since::date_parse(at).is_none() {
         return Some(None);
     }
     let empty = Map::new();

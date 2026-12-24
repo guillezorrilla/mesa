@@ -1,13 +1,12 @@
-import type { DecisionStatus, ScopedContext, SiteMode } from '@mesa/core';
+import type { SiteMode } from '@mesa/core';
 import { measuredText, shortAgo } from '@mesa/core/browser';
-import { useCallback, useEffect, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
-import { useCall } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
+import { useSessionDecisions } from './useSessionDecisions';
 
 const MODE: Record<SiteMode, string> = {
   automatic: 'Automatic',
@@ -26,27 +25,8 @@ const seconds = (ms: number) => `${ms / 1000} s`;
  */
 export function DecisionAssistancePanel(props: { session: string }) {
   const now = useNow();
-  const call = useCall();
-  const [status, setStatus] = useState<DecisionStatus>();
-  const [error, setError] = useState<string>();
-  const [preview, setPreview] = useState<{ context?: ScopedContext; error?: string }>();
-  const [acting, setActing] = useState(false);
-  const { session } = props;
+  const { status, error, preview, acting, setOn, showPreview } = useSessionDecisions(props.session);
   const openSettings = useOpenSettings();
-
-  const read = useCallback(
-    () =>
-      call('decisions.status', { session }).then((result) => {
-        if (result.ok) {
-          setStatus(result.data);
-          setError(undefined);
-        } else setError(result.error.message);
-      }),
-    [call, session],
-  );
-  useEffect(() => {
-    void read();
-  }, [read]);
 
   if (error) return <p className="text-xs text-destructive">{error}</p>;
   if (!status) return <Muted size="xs">Reading decision assistance...</Muted>;
@@ -71,12 +51,7 @@ export function DecisionAssistancePanel(props: { session: string }) {
           aria-label="Decision assistance for this session"
           checked={!noModel && !status.off}
           disabled={noModel || acting}
-          onCheckedChange={(on) => {
-            setActing(true);
-            void call('decisions.setOff', { session, off: !on })
-              .then((result) => (result.ok ? read() : setError(result.error.message)))
-              .finally(() => setActing(false));
-          }}
+          onCheckedChange={setOn}
         />
       </div>
       <ul className="grid gap-1">
@@ -116,22 +91,7 @@ export function DecisionAssistancePanel(props: { session: string }) {
       )}
       {!noModel && !status.off && (
         <div className="grid gap-1">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={acting}
-            onClick={() => {
-              setActing(true);
-              void call('decisions.context', { session })
-                .then((result) => {
-                  setPreview(
-                    result.ok ? { context: result.data } : { error: result.error.message },
-                  );
-                  return read();
-                })
-                .finally(() => setActing(false));
-            }}
-          >
+          <Button size="sm" variant="outline" disabled={acting} onClick={showPreview}>
             Preview context
           </Button>
           {preview?.error && <p className="text-destructive">{preview.error}</p>}

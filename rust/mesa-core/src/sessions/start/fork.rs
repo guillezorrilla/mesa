@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::claude_rules;
 use crate::agents::command as agents;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -280,9 +281,9 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
             // A share's fork asks before it writes to the vault, as the session it forks does, and
             // one of a bot that only reads has nobody to ask.
             let shared = launch.defaults["mode"] == crate::agents::permission_modes::SHARED;
-            let allow = shell_word(&match shared || agents::only_reads(&launch) {
-                true => agents::claude_allow(&launch),
-                false => agents::claude_mesa_allow(),
+            let allow = shell_word(&match shared || claude_rules::only_reads(&launch) {
+                true => claude_rules::claude_allow(&launch),
+                false => claude_rules::claude_mesa_allow(),
             });
             format!(
                 "claude --resume {} --fork-session{plan}{flags}{deny} {allow}{add_dirs}",
@@ -335,7 +336,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
     outputs.insert("parent".into(), json!(id));
     let new = record["id"].as_str().unwrap_or_default().to_owned();
     let summary = format!("Forked session {id} as {new}");
-    let (receipt, unkept) = crate::sessions::start::open::guardrail_receipt(
+    let (receipt, unkept) = crate::sessions::start::receipt::guardrail_receipt(
         &ctx,
         &record,
         None,

@@ -1,20 +1,18 @@
-import type { WorktreeAction, WorktreePreview, WorktreeRow } from '@mesa/core';
 import { formatBytes, worktreeName } from '@mesa/core/browser';
 import { FolderGit2, Plus } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
-import { said } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useAct } from '@/lib/calls/useAct';
 import type { CommandState } from '@/lib/calls/useCommand';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { CHECKOUT_COLUMNS, type Checkout, CheckoutRow } from './CheckoutRow';
 import { totalBytes } from './finished/totals';
 import { ReviewDialog } from './review/ReviewDialog';
 import { useReview } from './review/useReview';
+import { useWorktreeActions } from './useWorktreeActions';
 import {
   sortedCheckouts,
   useWorktreeSort,
@@ -51,12 +49,6 @@ export function WorktreesSection(props: {
   /** The control for when finished worktrees go by themselves. */
   cleanup?: ReactNode;
 }) {
-  const run = useRun();
-  const { acting, act } = useAct();
-  const [asked, setAsked] = useState<{ tree: WorktreeRow; preview: WorktreePreview }>();
-  const [deleteBranch, setDeleteBranch] = useState(false);
-  // The row an apply is changing, which says so until the list reloads.
-  const [applying, setApplying] = useState<{ path: string; action: WorktreeAction }>();
   // Mounted once the rows have loaded: sizes come after, as du can take seconds.
   const sized = useCommand('worktrees.list', { project: props.project, sizes: true });
   const [sort, setSort] = useWorktreeSort();
@@ -71,52 +63,8 @@ export function WorktreesSection(props: {
   const reload = () => Promise.all([props.worktrees.refresh(), sized.refresh()]);
   const review = useReview(props.project, reload);
   const finished = review.review.scan?.rows.length ?? 0;
-  const ask = (action: WorktreeAction, tree: WorktreeRow) =>
-    act(async () => {
-      const preview = await run('worktrees.preview', {
-        project: props.project,
-        action,
-        path: tree.path,
-      });
-      if (preview) {
-        setDeleteBranch(false);
-        setAsked({ tree, preview });
-      }
-      return undefined;
-    });
-  const apply = (force: boolean) =>
-    act(async () => {
-      if (!asked) return undefined;
-      const { preview, tree } = asked;
-      setAsked(undefined);
-      setApplying({ path: tree.path, action: preview.action });
-      const done = await run('worktrees.apply', {
-        project: props.project,
-        action: preview.action,
-        token: preview.token,
-        path: tree.path,
-        force,
-        deleteBranch: preview.action === 'recycle' && deleteBranch,
-      });
-      await reload();
-      setApplying(undefined);
-      if (!done) return undefined;
-      const what =
-        preview.action === 'recycle'
-          ? `Recycled ${worktreeName(tree)} to ${done.base}${done.fetchFailed ? ' (could not fetch origin first; it may be behind)' : ''}${done.branchKept ? `; kept branch ${done.branch}: ${done.branchKept}` : ''}`
-          : `Removed worktree ${worktreeName(tree)}`;
-      return said(what, done);
-    });
-  const unpin = (tree: WorktreeRow) =>
-    act(async () => {
-      const done = await run('worktrees.pin', {
-        project: props.project,
-        path: tree.path,
-        pinned: false,
-      });
-      await props.worktrees.refresh();
-      return done && said(`Unpinned ${worktreeName(tree)}`);
-    });
+  const actions = useWorktreeActions(props.project, { refresh: props.worktrees.refresh, reload });
+  const { acting, asked, applying } = actions;
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -162,9 +110,9 @@ export function WorktreesSection(props: {
             applying={applying?.path === tree.path ? applying.action : undefined}
             onSession={props.onSession}
             onNewSession={() => props.onNewSession(tree.main ? undefined : tree.path)}
-            onRecycle={() => ask('recycle', tree)}
-            onRemove={() => ask('remove', tree)}
-            onUnpin={() => unpin(tree)}
+            onRecycle={() => actions.ask('recycle', tree)}
+            onRemove={() => actions.ask('remove', tree)}
+            onUnpin={() => actions.unpin(tree)}
           />
         ))}
         <button
@@ -181,10 +129,10 @@ export function WorktreesSection(props: {
           name={worktreeName(asked.tree)}
           preview={asked.preview}
           busy={acting}
-          deleteBranch={deleteBranch}
-          onDeleteBranch={setDeleteBranch}
-          onConfirm={apply}
-          onCancel={() => setAsked(undefined)}
+          deleteBranch={actions.deleteBranch}
+          onDeleteBranch={actions.setDeleteBranch}
+          onConfirm={actions.apply}
+          onCancel={actions.cancel}
         />
       )}
       {review.review.open && (

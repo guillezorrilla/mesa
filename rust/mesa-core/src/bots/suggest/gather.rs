@@ -9,7 +9,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::git::recipes::data_fence;
 use crate::sessions::record::store::{GENERAL_PROJECT, readable};
-use crate::sessions::run::skill::{PIPELINE, SUGGEST_MODEL};
+use crate::sessions::run::headless::{PIPELINE, SUGGEST_MODEL};
 use crate::shared::formats::schema::iso_ms;
 use crate::shared::text::untrusted::short;
 

@@ -82,7 +82,7 @@ fn read_entries(
 ) -> Option<Result<(Vec<Value>, bool), Failed>> {
     let since = match since {
         None => None,
-        Some(s) => match crate::logs::cloud::query::since_time(s, crate::shared::state::now_ms()) {
+        Some(s) => match crate::logs::cloud::since::since_time(s, crate::shared::state::now_ms()) {
             Ok(iso) => Some(crate::shared::formats::schema::iso_ms(&iso)?),
             Err((code, message, _)) => return Some(Err(Failed::Mesa(code, message))),
         },
@@ -102,7 +102,7 @@ fn read_entries(
             (None, _) => true,
             (Some(_), None) => false,
             (Some(at), Some(time)) => {
-                crate::logs::cloud::query::date_parse(time).is_some_and(|t| t >= at)
+                crate::logs::cloud::since::date_parse(time).is_some_and(|t| t >= at)
             }
         };
         if timed && at_least(&entry, level) {
@@ -180,7 +180,7 @@ fn raw_lines(
             let file = if anywhere {
                 name.to_owned()
             } else {
-                if !crate::logs::local::is_log_file_name(name) || name.ends_with(".log") {
+                if !crate::logs::local::files::is_log_file_name(name) || name.ends_with(".log") {
                     return mesa(
                         "usage",
                         format!(
@@ -323,7 +323,7 @@ fn request(call: &Call) -> Option<ExitCode> {
         Ok(entry) => entry,
         Err(code) => return Some(code),
     };
-    let sources = match crate::logs::local::sources(call, &entry) {
+    let sources = match crate::logs::local::sources::sources(call, &entry) {
         Ok(sources) => sources,
         Err(code) => return Some(code),
     };
@@ -369,7 +369,7 @@ fn request(call: &Call) -> Option<ExitCode> {
         let mut stamps = Vec::new();
         for e in &entries {
             stamps.push(match e["time"].as_str().filter(|t| !t.is_empty()) {
-                Some(t) => crate::logs::cloud::query::date_parse(&t.replacen(',', ".", 1)),
+                Some(t) => crate::logs::cloud::since::date_parse(&t.replacen(',', ".", 1)),
                 None => None,
             });
         }

@@ -75,7 +75,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         outputs.insert("worktree".into(), w.clone());
     }
     let summary = format!("Started queued session {id} now");
-    let (receipt, unkept) = crate::sessions::start::open::guardrail_receipt(
+    let (receipt, unkept) = crate::sessions::start::receipt::guardrail_receipt(
         &ctx, &record, None, None, None, &inputs, outputs, summary,
     )?;
     let warning = crate::sessions::start::launch::join_warnings(warning, unkept);

@@ -3,7 +3,7 @@
 use serde_json::{Map, Value};
 
 use crate::bots::asks::settings::{TAGS, name_of};
-use crate::notifications::inbox::automation_item;
+use crate::notifications::items::automation_item;
 
 /// The runs of `ledger` without the earlier ask that `refused` takes the place of: one notice for each
 /// person a bot does not take asks from, however often they ask.

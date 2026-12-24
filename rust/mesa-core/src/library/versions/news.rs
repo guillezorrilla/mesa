@@ -230,7 +230,7 @@ fn tell(call: &Call, id: &str, title: &str, detail: &str) {
     let _ = crate::notifications::inbox::library_notice(
         call,
         &format!("library:{id}"),
-        &crate::notifications::inbox::title(title),
+        &crate::notifications::items::title(title),
         detail,
     );
 }

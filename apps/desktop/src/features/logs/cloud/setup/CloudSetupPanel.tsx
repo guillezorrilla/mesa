@@ -4,6 +4,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { useAct } from '@/lib/calls/useAct';
 import { useOptional } from '@/lib/calls/useCommand';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { CloudEnvPicker } from './CloudEnvPicker';
@@ -23,7 +24,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
   const [picked, setPicked] = useState<string[]>([]);
   const { rows, setRows, suggested, envs } = useEnvRows(picked);
   const [importing, setImporting] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const { acting: saving, act } = useAct();
   const { setup, importMetrics } = useCloudLogsConfig();
   const current = found.data?.current;
   // The first setup starts from gcloud's default project.
@@ -34,13 +35,13 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
   }
   const envCount = Object.keys(envs).length;
   const fix = (found.error?.details as { fix?: string } | undefined)?.fix;
-  const save = async () => {
-    setSaving(true);
-    const saved = await setup(picked, envs);
-    if (saved && importing) await importMetrics(picked);
-    setSaving(false);
-    if (saved) props.onSaved();
-  };
+  const save = () =>
+    act(async () => {
+      const saved = await setup(picked, envs);
+      if (saved && importing) await importMetrics(picked);
+      if (saved) props.onSaved();
+      return undefined;
+    });
   return (
     <section aria-label="Set up Cloud Logs" className="mx-auto grid w-full max-w-3xl gap-8 py-6">
       <header className="grid gap-1">

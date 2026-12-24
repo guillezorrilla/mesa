@@ -1,12 +1,11 @@
 import { Copy } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
-import { useRun } from '@/lib/calls/useCommand';
+import { usePrText } from './usePrText';
 
 /**
  * A pull request's title and body for the checkout's branch, drafted by an agent when it opens
@@ -17,30 +16,11 @@ export function PullRequestTextDialog(props: {
   checkout?: string;
   onClose: () => void;
 }) {
-  const run = useRun();
   const { clipboard } = usePlatform();
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [writing, setWriting] = useState(false);
-  const generate = async () => {
-    setWriting(true);
-    try {
-      const text = await run('git.prText', { project: props.project, checkout: props.checkout });
-      if (!text) return;
-      setTitle(text.title);
-      setBody(text.body);
-    } finally {
-      setWriting(false);
-    }
-  };
-  const generateFirst = useEffectEvent(generate);
-  // Once per opening: StrictMode's second mount must not start a second agent run.
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void generateFirst();
-  }, []);
+  const { title, setTitle, body, setBody, writing, generate } = usePrText({
+    project: props.project,
+    checkout: props.checkout,
+  });
   const copy = (label: string, text: string) => (
     <IconButton
       label={`Copy ${label}`}

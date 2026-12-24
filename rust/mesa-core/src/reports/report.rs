@@ -216,7 +216,7 @@ fn reporting_child(call: &Call) -> Result<Map<String, Value>, Failure> {
         .map(Value::Object)
         .collect();
     let id = child["id"].as_str().unwrap_or_default().to_owned();
-    let parent = crate::sessions::board::look::parent_now(&records, &id).or_else(|| {
+    let parent = crate::sessions::board::successors::parent_now(&records, &id).or_else(|| {
         child
             .get("parent")
             .and_then(Value::as_str)
