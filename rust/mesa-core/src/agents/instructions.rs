@@ -65,7 +65,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         let text = call.values.value("text").unwrap_or_default();
         let revision = call.values.value("revision").unwrap_or_default();
-        let changed = crate::projects::files::change("write", checkout, name, "", text, revision);
+        let changed =
+            crate::projects::files::change("write", checkout, name, "", text, Some(revision));
         return Some(crate::projects::files::changed_answer(
             json,
             changed,

@@ -1320,29 +1320,65 @@ Example: `mesa installs off`
 
 ## files
 
-### `mesa files create <project> <path> [--checkout <string>] [--text <string>]`
+### `mesa files copy <project> <path> [--checkout <string>] [--image]`
+
+Put a file or folder on the clipboard, to paste in another app
+
+- `--checkout <string>`: Select a linked worktree path
+- `--image`: Put an image file's picture there instead
+
+Example: `mesa files copy lantern-cove docs/chart.png --image`
+
+### `mesa files create <project> <path> [--checkout <string>] [--text <string>] [--folder]`
 
 Create a file without replacing an existing one
 
 - `--checkout <string>`: Select a linked worktree path
 - `--text <string>`: Initial UTF-8 text
+- `--folder`: Create a folder instead of a file
 
 Example: `mesa files create lantern-cove notes.md`
 
-### `mesa files delete <project> <path> [--checkout <string>] --revision <string>`
+### `mesa files delete <project> <path> [--checkout <string>] [--revision <string>]`
 
-Delete exactly one current-revision file
+Move a file or folder to the Trash
 
 - `--checkout <string>`: Select a linked worktree path
-- `--revision <string>` (required): Revision from files read
+- `--revision <string>`: Revision from files read; refused when the file changed since
 
-Example: `mesa files delete lantern-cove notes.md --revision <sha256>`
+Example: `mesa files delete lantern-cove notes.md`
+
+### `mesa files import <project> [sources...] [--checkout <string>] [--folder <string>]`
+
+Copy files or folders from this computer into the checkout, replacing nothing
+
+- `--checkout <string>`: Select a linked worktree path
+- `--folder <string>`: The folder of the checkout they go in (default: its top)
+
+Example: `mesa files import lantern-cove ~/Desktop/chart.png --folder docs`
+
+### `mesa files launch <project> <path> [--checkout <string>]`
+
+Open a file in the Mac's default app for its kind; a program is refused
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa files launch lantern-cove docs/harbour-rules.pdf`
 
 ### `mesa files link <session> <target>`
 
 Resolve a managed session terminal file link
 
 Example: `mesa files link aaaaaaaa src/main.ts:42`
+
+### `mesa files list <project> [folders...] [--checkout <string>] [--filter <string>]`
+
+List folders' entries with their git status, or the files whose path holds a text
+
+- `--checkout <string>`: Select a linked worktree path
+- `--filter <string>`: List the files whose path holds this text instead, at most 200
+
+Example: `mesa files list lantern-cove src docs`
 
 ### `mesa files open <project> <path> [--checkout <string>] [--line <string>]`
 
@@ -1362,23 +1398,41 @@ Read a UTF-8 file with its revision
 
 Example: `mesa files read lantern-cove README.md --line 1`
 
-### `mesa files rename <project> <from> <path> [--checkout <string>] --revision <string>`
+### `mesa files rename <project> <from> <path> [--checkout <string>] [--revision <string>]`
 
-Rename a file without replacing another
+Rename a file or folder without replacing another
 
 - `--checkout <string>`: Select a linked worktree path
-- `--revision <string>` (required): Revision from files read
+- `--revision <string>`: Revision from files read; refused when the file changed since
 
-Example: `mesa files rename lantern-cove old.md new.md --revision <sha256>`
+Example: `mesa files rename lantern-cove old.md new.md`
 
-### `mesa files search <project> <query> [--checkout <string>] [--content]`
+### `mesa files reveal <project> <path> [--checkout <string>]`
+
+Show a file or folder in Finder
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa files reveal lantern-cove docs`
+
+### `mesa files search <project> <query> [--checkout <string>] [--content] [--folder <string>]`
 
 Search filenames or UTF-8 file contents
 
 - `--checkout <string>`: Select a linked worktree path
 - `--content`: Search text content instead of names
+- `--folder <string>`: Only in this folder of the checkout
 
 Example: `mesa files search lantern-cove readme`
+
+### `mesa files show <project> <path> [--checkout <string>] [--any-size]`
+
+Say what a file is (text, image or binary), its type and size, with an image's bytes in base64
+
+- `--checkout <string>`: Select a linked worktree path
+- `--any-size`: Give the bytes of an image over 50 MB too
+
+Example: `mesa files show lantern-cove docs/chart.png --json`
 
 ### `mesa files tree <project> [--checkout <string>]`
 

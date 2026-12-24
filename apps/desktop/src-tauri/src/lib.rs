@@ -72,6 +72,7 @@ pub fn run() {
         .manage(awake::Awake::default())
         .manage(terminal::Terms::default())
         .manage(follow::Follows::default())
+        .manage(events::FileWatches::default())
         .manage(machines::Machines::default())
         .manage(updater::Updates::default())
         .setup(move |app| {
@@ -127,6 +128,8 @@ pub fn run() {
             follow::follow_ready,
             follow::follow_write,
             follow::follow_close,
+            events::files_watch,
+            events::files_unwatch,
             notifications::notification_status,
             notifications::notification_request_permission,
             notifications::notification_send,

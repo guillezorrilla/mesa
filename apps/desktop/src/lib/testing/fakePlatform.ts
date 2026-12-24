@@ -132,6 +132,25 @@ export function fakeSessionEvents() {
   };
 }
 
+/** The disk under the file tree: `folders` are those watched now, and `push` plays a change. */
+export function fakeFileWatch() {
+  const watches = new Set<{ folders: string[]; handler: () => void }>();
+  const host: Platform['files'] = {
+    onChanged: async (folders, handler) => {
+      const watch = { folders, handler };
+      watches.add(watch);
+      return () => watches.delete(watch);
+    },
+  };
+  return {
+    host,
+    folders: () => [...watches].flatMap((watch) => watch.folders),
+    push: () => {
+      for (const { handler } of watches) handler();
+    },
+  };
+}
+
 /** Files dropped on the window, handed to every terminal listening. */
 export function fakeFileDrops() {
   const listeners = new Set<(drop: FileDrop) => void>();
@@ -230,6 +249,7 @@ export const fakePlatform = ({
   menu = { onAbout: async () => () => {} },
   fileDrops = fakeFileDrops().host,
   sessions = fakeSessionEvents().host,
+  files = fakeFileWatch().host,
   machines = fakeMachines().host,
 }: {
   folder?: string | null;
@@ -244,6 +264,7 @@ export const fakePlatform = ({
   menu?: Platform['menu'];
   fileDrops?: Platform['fileDrops'];
   sessions?: Platform['sessions'];
+  files?: Platform['files'];
   machines?: MachineHost;
 } = {}): Platform & {
   pasteboard: string[];
@@ -267,6 +288,7 @@ export const fakePlatform = ({
     browser,
     fileDrops,
     sessions,
+    files,
     machines,
     clipboard: { write: async (text) => void pasteboard.push(text) },
     pasteboard,
