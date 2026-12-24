@@ -9,8 +9,6 @@ export type TreeRow = {
   open: boolean;
 };
 
-export const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
-
 /** The folders `path` is in, outermost first. */
 export const ancestors = (path: string) =>
   path

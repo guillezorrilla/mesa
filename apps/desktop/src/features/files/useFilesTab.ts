@@ -1,6 +1,5 @@
-import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { useCommand } from '@/lib/calls/useCommand';
+import { useTextSizes } from '@/lib/calls/useTextSizes';
 import type { FilesPane } from './browse/useFilesPane';
 import type { FileTabs } from './tabs/fileTabs';
 import { type FileTarget, isFile } from './tabs/tab';
@@ -28,7 +27,7 @@ export type FilesTabProps = {
 export function useFilesTab(props: FilesTabProps) {
   const { project, root, checkout, tabs, target } = props;
   const goToInput = useRef<HTMLInputElement>(null);
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
+  const sizes = useTextSizes();
   const state = useTabsState(tabs);
   const shown = state.tabs.find((tab) => tab.id === state.active);
   const openFile = useOpenFile();
@@ -49,7 +48,7 @@ export function useFilesTab(props: FilesTabProps) {
     /** The file shown, when it is one of the checkout the tree is on. */
     file: isFile(shown) && shown.checkout === here ? shown : undefined,
     written: state.written,
-    treeFontSize: appearance.fileTreeFontSize,
+    treeFontSize: sizes.tree,
     open: (file: FileTarget, way: OpenWay = {}) =>
       void openFile(project, { ...file, checkout: here }, way, tabs.open),
     moved: (from: string, to: string | null) => tabs.moved(here, from, to),

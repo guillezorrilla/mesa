@@ -1,10 +1,9 @@
-import { counted, DEFAULT_APPEARANCE } from '@mesa/core/browser';
+import { counted } from '@mesa/core/browser';
 import { ArrowUpDown, Undo2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
-import { useCommand } from '@/lib/calls/useCommand';
 import { GitBranches } from '../branch/GitBranches';
 import { GitStashes } from '../branch/GitStashes';
 import { GitSyncPanel } from '../branch/GitSyncPanel';
@@ -42,7 +41,6 @@ export function GitUncommitted(props: {
   const [panel, setPanel] = useState<'stashes' | 'remote'>();
   const [filter, setFilter] = useState('');
   const [discarding, setDiscarding] = useState<DiscardRequest>();
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const { look, change } = useDiffLook();
   const work = useGitWork(target, git, look);
   const changes = status.data?.changes ?? [];
@@ -108,7 +106,6 @@ export function GitUncommitted(props: {
             files={stack.files}
             tree={tree}
             current={stack.current}
-            fontSize={appearance.fileTreeFontSize}
             acting={acting}
             onShow={stack.pick}
             onOpenFile={onOpenFile}
@@ -153,7 +150,6 @@ export function GitUncommitted(props: {
               stack={stack}
               look={look}
               layout="side-by-side"
-              fontSize={appearance.diffFontSize}
               onOpenFile={onOpenFile}
               readWhole={work.readWhole}
               imageOf={work.imageOf}

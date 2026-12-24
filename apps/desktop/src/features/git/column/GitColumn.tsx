@@ -1,4 +1,3 @@
-import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
 import { GitCompareArrows, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -7,7 +6,6 @@ import { Kbd } from '@/components/text/Kbd';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { PrForm } from '@/features/prs/create/PrForm';
-import { useCommand } from '@/lib/calls/useCommand';
 import { FilterField } from '../changes/FilterField';
 import { GitChangeList } from '../changes/GitChangeList';
 import { GitConflictBanner } from '../changes/GitConflictBanner';
@@ -41,7 +39,6 @@ export function GitColumn(props: {
   const status = git.status.data;
   const [form, setForm] = useState(false);
   const [discarding, setDiscarding] = useState<DiscardRequest>();
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   if (!status)
     return <CenteredState message={git.status.error?.message ?? 'Reading the changes...'} />;
   const conflicted = changes.filter((each) => each.conflicted).length;
@@ -109,7 +106,6 @@ export function GitColumn(props: {
             files={files}
             tree={column.tree}
             current={files.find((file) => file.path === props.shown)}
-            fontSize={appearance.fileTreeFontSize}
             acting={git.acting}
             onShow={open}
             onOpenFile={onOpenFile}

@@ -1,4 +1,4 @@
-import { nameOf } from '@/features/git/changes/gitChanges';
+import { nameOf } from '@/lib/text/path';
 import { drawnAs } from '../drawnAs';
 import { useModelText } from '../rendered/useModelText';
 import { useTextParts } from '../rendered/useTextParts';

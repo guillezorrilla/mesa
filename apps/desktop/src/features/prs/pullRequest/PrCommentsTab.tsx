@@ -4,7 +4,7 @@ import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { folderOf, nameOf } from '@/features/git/changes/gitChanges';
+import { nameOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
 
 type Thread = PrDetail['threads'][number];
@@ -42,7 +42,9 @@ function ThreadCard({
       <header className="flex items-center gap-2 border-b bg-muted/40 px-3 py-2">
         <FileCode2 aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="min-w-0 truncate font-mono text-xs" title={thread.path}>
-          <span className="text-muted-foreground">{folderOf(thread.path)}</span>
+          <span className="text-muted-foreground">
+            {thread.path.slice(0, -nameOf(thread.path).length)}
+          </span>
           <span className="font-medium text-foreground">{nameOf(thread.path)}</span>
           {thread.line && <span className="text-muted-foreground">:{thread.line}</span>}
         </span>

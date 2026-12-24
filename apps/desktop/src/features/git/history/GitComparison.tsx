@@ -69,7 +69,6 @@ export function GitComparison(props: {
               stack={stack}
               look={look}
               layout="side-by-side"
-              fontSize={compared.fontSize}
               onOpenFile={props.onOpenFile}
               readWhole={compared.readWhole}
               imageOf={compared.imageOf}

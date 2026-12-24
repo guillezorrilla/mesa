@@ -4,7 +4,7 @@ import { ExternalLink } from 'lucide-react';
 import { type RefObject, Suspense } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
-import { nameOf } from '@/features/git/changes/gitChanges';
+import { nameOf } from '@/lib/text/path';
 import type { Place } from '../tabs/places';
 import { ImageCanvas } from './ImageCanvas';
 import { MediaViewer, PdfViewer } from './lazyViewers';

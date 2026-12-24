@@ -1,10 +1,9 @@
-import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
 import { use, useRef } from 'react';
 import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTab } from '@/features/files/tabs/tab';
 import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
 import { FileTree } from '@/features/files/tree/FileTree';
-import { useCommand } from '@/lib/calls/useCommand';
+import { useTextSizes } from '@/lib/calls/useTextSizes';
 import { PanelBody } from '../PanelBody';
 import { areaOf } from '../useSidePanel';
 import { SessionFilesContext } from './sessionFiles';
@@ -23,7 +22,7 @@ export function FilesColumn(props: {
   const tabs = useFileTabs(areaOf(session, project));
   const { written } = useTabsState(tabs);
   const field = useRef<HTMLInputElement>(null);
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
+  const sizes = useTextSizes();
   return (
     <PanelBody label="Session files">
       <FileTree
@@ -38,7 +37,7 @@ export function FilesColumn(props: {
         onRestored={() => file && void tabs.reload(file.id)}
         onSearch={props.onSearch}
         inputRef={field}
-        fontSize={appearance.fileTreeFontSize}
+        fontSize={sizes.tree}
       />
     </PanelBody>
   );

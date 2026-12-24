@@ -1,8 +1,7 @@
-import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
 import { use } from 'react';
 import { FileSearch } from '@/features/files/search/FileSearch';
 import type { FileAsked } from '@/features/files/search/useFileSearch';
-import { useCommand } from '@/lib/calls/useCommand';
+import { useTextSizes } from '@/lib/calls/useTextSizes';
 import { PanelBody } from '../PanelBody';
 import { SessionFilesContext } from './sessionFiles';
 
@@ -14,14 +13,14 @@ export function SearchColumn(props: {
   asked?: FileAsked;
 }) {
   const files = use(SessionFilesContext);
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
+  const sizes = useTextSizes();
   return (
     <PanelBody label="Search in files">
       <FileSearch
         project={props.project}
         checkout={props.checkout}
         asked={props.asked}
-        fontSize={appearance.fileTreeFontSize}
+        fontSize={sizes.tree}
         onOpen={(target, way) => files?.open(props.session, target, way)}
       />
     </PanelBody>

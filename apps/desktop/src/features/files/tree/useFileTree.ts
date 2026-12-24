@@ -1,21 +1,15 @@
 import type { FileEntry, FileListing, FileMatches } from '@mesa/core';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { oneAtATime } from '@/lib/calls/oneAtATime';
 import { type CommandError, useLook, useNewFailureAlert } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { useKept } from '@/lib/keptValue';
+import { isIn, parentOf } from '@/lib/text/path';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
+import { useLatest } from '@/lib/useLatest';
 import { useToggleSet } from '@/lib/useToggleSet';
-import {
-  ancestors,
-  foldersOf,
-  parentOf,
-  shownFolders,
-  type TreeRow,
-  treeRows,
-  withJoined,
-} from './treeRows';
+import { ancestors, foldersOf, shownFolders, type TreeRow, treeRows, withJoined } from './treeRows';
 
 /**
  * A checkout's file tree: the entries of its open folders, or with a filter the files that
@@ -41,10 +35,7 @@ export function useFileTree(props: { project: string; checkout: string; revision
   const folders = shownFolders(open);
 
   // What the next read asks for, which may start well after the render that asked.
-  const latest = useRef({ look, alertNew, project, checkout, wanted, folders, join });
-  useLayoutEffect(() => {
-    latest.current = { look, alertNew, project, checkout, wanted, folders, join };
-  });
+  const latest = useLatest({ look, alertNew, project, checkout, wanted, folders, join });
   const pace = useRef({ ended: 0, took: 0 });
   const [refresh] = useState(() =>
     oneAtATime(async () => {
@@ -183,9 +174,7 @@ export function useFileTree(props: { project: string; checkout: string; revision
         (last) =>
           new Set(
             [...last].map((folder) =>
-              folder === from || folder.startsWith(`${from}/`)
-                ? to + folder.slice(from.length)
-                : folder,
+              isIn(folder, from) ? to + folder.slice(from.length) : folder,
             ),
           ),
       ),

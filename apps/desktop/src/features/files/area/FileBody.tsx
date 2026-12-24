@@ -1,4 +1,4 @@
-import { type RefObject, Suspense, useCallback } from 'react';
+import { type RefObject, Suspense } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
 import { useCommand, useLook } from '@/lib/calls/useCommand';
@@ -36,10 +36,7 @@ export function FileBody(props: {
   const { tabs, tab, settings } = props;
   const look = useLook();
   const { id } = tab;
-  useEvery(
-    useCallback(() => tabs.check(id, look), [tabs, id, look]),
-    CHECK_MS,
-  );
+  useEvery(() => tabs.check(id, look), CHECK_MS);
   const buffer = useFileBuffer(tabs, id);
   if (tab.error)
     return (

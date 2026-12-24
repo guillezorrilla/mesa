@@ -2,10 +2,11 @@ import { Folder, FolderOpen } from 'lucide-react';
 import { memo, type Ref } from 'react';
 import { TreeFolderRow } from '@/components/lists/TreeFolderRow';
 import { MarkedText } from '@/components/text/MarkedText';
+import { parentOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
 import { fileIcon } from './fileIcon';
 import { isStaged, statusLook, statusWords } from './fileStatus';
-import { parentOf, type TreeRow } from './treeRows';
+import type { TreeRow } from './treeRows';
 
 const ROW =
   'flex w-full items-center gap-1.5 rounded-md py-1 pr-3 text-left hover:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-selected:bg-state-working/15';

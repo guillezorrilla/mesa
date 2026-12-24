@@ -1,5 +1,5 @@
 import type { ListedNote } from '@mesa/core';
-import { counted, DEFAULT_APPEARANCE, notesPrompt } from '@mesa/core/browser';
+import { counted, notesPrompt } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { type DiffFile, diffFiles, pathsOf } from '@/features/git/diff/diffFiles';
@@ -32,7 +32,6 @@ export function useDiffPanel(props: {
     ignoreSpace,
   });
   const data = changes.data;
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const seenState = useRef<string | undefined>(state);
   const notes = useDiffNotes(sessionId);
   // The notes are read with the diff, so a note whose lines changed shows it. Declared before what
@@ -46,7 +45,7 @@ export function useDiffPanel(props: {
     if (seenState.current !== undefined && state !== seenState.current) readAgain();
     seenState.current = state;
   }, [state]);
-  // Hidden while another session is selected (SidePanels): showing it again reads anew
+  // Hidden while another session is selected (SidePane): showing it again reads anew
   // (useCommand), so a state it missed while hidden needs no read of its own.
   useEffect(
     () => () => {
@@ -90,7 +89,6 @@ export function useDiffPanel(props: {
     stack,
     added: files.reduce((sum, each) => sum + each.added, 0),
     removed: files.reduce((sum, each) => sum + each.removed, 0),
-    fontSize: appearance.diffFontSize,
     /** Where a changed image is before and after: the base, and the disk. */
     imageOf: () => ({ project, checkout, before: data?.mergeBase ?? 'HEAD' }),
     readWhole: async (file: DiffFile) =>

@@ -9,12 +9,13 @@ import {
   useState,
 } from 'react';
 import { useShowGit } from '@/features/git/blame/useShowGit';
+import { isIn, parentOf } from '@/lib/text/path';
 import { moveListFocus } from '../browse/listKeys';
 import { externalName } from '../editor/externalEditor';
 import { useEditorSettings } from '../editor/useEditorSettings';
 import { type OpenWay, wayOf } from '../useOpenFile';
 import type { RowAction } from './FileRowMenu';
-import { parentOf, type TreeRow } from './treeRows';
+import type { TreeRow } from './treeRows';
 import { useFileActions } from './useFileActions';
 import { useFileDrops } from './useFileDrops';
 import { useFileTree } from './useFileTree';
@@ -89,8 +90,7 @@ export function useTreeCommands(props: FileTreeProps) {
     setSeeking(path);
   };
 
-  const unsaved = (path: string) =>
-    Boolean(opened?.dirty && (opened.path === path || opened.path.startsWith(`${path}/`)));
+  const unsaved = (path: string) => Boolean(opened?.dirty && isIn(opened.path, path));
   const open = (row: TreeRow, way?: OpenWay) => {
     if (row.entry.kind === 'directory') tree.toggle(row);
     else if (row.entry.status !== 'deleted') props.onOpen({ path: row.path }, way);

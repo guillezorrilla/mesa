@@ -1,6 +1,7 @@
 import type { FileChange, Result, WorkspaceFile } from '@mesa/core';
 import { type Message, warningOf } from '@/components/status/Toast';
 import type { Call } from '@/lib/calls/useCommand';
+import { isIn } from '@/lib/text/path';
 import { drawnAs } from '../drawnAs';
 import { colourAs } from '../editor/monaco/loadMonaco';
 import { bufferOf, type FileBuffer, type Kept, takeText, textOf } from './buffer';
@@ -164,10 +165,7 @@ export function createFileTabs(deps: {
   const moved = (checkout: string | undefined, from: string, to: string | null) => {
     const inside = list
       .files()
-      .filter(
-        ({ path, ...tab }) =>
-          tab.checkout === checkout && (path === from || path.startsWith(`${from}/`)),
-      );
+      .filter(({ path, ...tab }) => tab.checkout === checkout && isIn(path, from));
     if (to === null) {
       remove(inside.filter((tab) => !tab.dirty).map(({ id }) => id));
       for (const { id, dirty } of inside) if (dirty) void check(id);

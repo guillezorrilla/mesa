@@ -1,5 +1,4 @@
 import type { DiffRow, PrDetail } from '@mesa/core';
-import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
 import { Stat } from '@/components/figures/Stat';
 import { Muted } from '@/components/text/Muted';
 import { diffFiles } from '@/features/git/diff/diffFiles';
@@ -47,7 +46,6 @@ export function PrFilesTab(props: { pr: PrDetail }) {
 }
 
 function PrDiff(props: { rows: DiffRow[]; place: string }) {
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const { look, change } = useDiffLook();
   const stack = useDiffStack(diffFiles(props.rows), props.place);
   return (
@@ -80,7 +78,6 @@ function PrDiff(props: { rows: DiffRow[]; place: string }) {
           // The patch is GitHub's own, read once: neither of these can ask for another.
           look={{ ...look, collapse: true, ignoreSpace: false }}
           layout="inline"
-          fontSize={appearance.diffFontSize}
         />
       </div>
     </div>

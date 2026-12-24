@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, useRef } from 'react';
 import { CountPill } from '@/components/figures/CountPill';
+import { useTextSizes } from '@/lib/calls/useTextSizes';
 import { useToggleSet } from '@/lib/useToggleSet';
 import type { DiffFile } from '../diff/diffFiles';
 import { diffTree } from '../diff/fileList/diffTree';
@@ -20,13 +21,12 @@ export function GitChangeList(
     tree: boolean;
     /** The file in view. */
     current: DiffFile | undefined;
-    /** The profile's file tree text size in px. */
-    fontSize: number;
     /** Enter on a file. */
     onOpenFile?: ((file: DiffFile, event: KeyboardEvent) => void) | undefined;
   },
 ) {
-  const { sections, files, tree, current, fontSize, onOpenFile, ...actions } = props;
+  const { sections, files, tree, current, onOpenFile, ...actions } = props;
+  const { tree: fontSize } = useTextSizes();
   const list = useRef<HTMLElement>(null);
   useShownRow(list, current?.key);
   const [closed, toggle] = useToggleSet();

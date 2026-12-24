@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, use } from 'react';
+import { useRefreshOnStamp } from '@/lib/calls/useRefreshOnStamp';
 import type { CrewActions } from '../../crew/CrewPanel';
 import { useCrew } from '../../crew/useCrew';
-import { useRefreshOnStamp } from '../../useRefreshOnStamp';
 
 /** A coordinator's crew as its chat's cards read it: the Crew panel's read, and its actions. */
 export type CrewChatValue = ReturnType<typeof useCrew> & { actions: CrewActions };

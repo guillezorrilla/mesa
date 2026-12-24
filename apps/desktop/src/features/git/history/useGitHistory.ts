@@ -1,6 +1,7 @@
 import type { GitGraphCommit } from '@mesa/core';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useState } from 'react';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useRefreshOnStamp } from '@/lib/calls/useRefreshOnStamp';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 import { usePages } from './usePages';
 
@@ -26,9 +27,6 @@ export function useGitHistory(target: { project: string; checkout?: string }, re
     void graph.refresh();
     void branches.refresh();
   };
-  const readAgain = useEffectEvent(refresh);
-  useEffect(() => {
-    if (revision) readAgain();
-  }, [revision]);
+  useRefreshOnStamp(revision, refresh);
   return { branch, setBranch, branches, typed, setTyped, search, graph, pages, refresh };
 }

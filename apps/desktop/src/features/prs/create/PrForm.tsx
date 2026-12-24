@@ -148,7 +148,7 @@ export function PrForm(props: {
           about="this branch goes to origin"
           check={ask.check}
           disabled={acting}
-          onConfirm={() => void create(ask.pr, true)}
+          onConfirm={() => void create(ask.what, true)}
           onCancel={cancelAsk}
         />
       )}
