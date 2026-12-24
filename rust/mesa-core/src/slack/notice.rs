@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::notifications::inbox::automation_item;
+use crate::notifications::items::automation_item;
 use crate::shared::formats::schema::iso_ms;
 use crate::shared::local_time::said;
 use crate::slack::listener::mark;
