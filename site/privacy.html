@@ -22,7 +22,7 @@
     <p class="kick">Privacy policy</p>
     <h1>What leaves your Mac, and where it goes.</h1>
     <p>Mesa is a Mac app. Your sessions, settings and notes are files on your Mac. There is no Mesa account, and the app has no usage analytics. This page lists what does go out, to whom, and how to stop it.</p>
-    <p class="policy-date">Last changed on December 22, 2026.</p>
+    <p class="policy-date">Last changed on December 24, 2026.</p>
   </div>
 
   <nav class="policy-index" aria-label="On this page"><a href="#service">Mesa's own service</a><a href="#others">Other services</a><a href="#company">Mesa at a company</a><a href="#mac">On your Mac</a><a href="#iphone">Mesa for iPhone</a><a href="#site">This website</a><a href="#contact">Erasing and contact</a></nav>
@@ -90,16 +90,18 @@
         <li><b>Slack, if you set it up.</b> Mesa gets the messages that mention it, reads the names of people in your workspace and posts answers, through a Slack app of your own.</li>
         <li><b>Google Cloud, if you use Logs.</b> Mesa asks for your logs with your own Google Cloud sign-in.</li>
         <li><b>Storage of your own, if you share there.</b> The sealed copy goes to your storage provider. It stays after the link has ended, until you or a rule of that storage deletes it. To set the storage up, you follow steps or run a command that Mesa gives you, signed in there.</li>
-        <li><b>Homebrew, if you let Mesa install a tool.</b> Mesa runs Homebrew on your Mac, which downloads the tool.</li>
+        <li><b>Homebrew, if you let Mesa install a tool.</b> Mesa runs Homebrew on your Mac, which downloads the tool. On a Linux machine, an agent you sign in to there is downloaded from its maker.</li>
+        <li><b>A Linux machine of yours, if you add one.</b> Your Mac reaches it over SSH, and nothing of that passes through the Broker. What you type goes there, and so does the code you paste to sign an agent in, which Mesa does not keep. If you move your Mac to it, so do the projects, ended conversations, bots, schedules, settings and notes you choose. A project file that looks like it holds keys stays unless you pick it. A key that Mesa finds in a conversation is named before the copy, and goes along unless you leave that conversation out. Your Mac keeps a copy of the machine's notes. Whoever hosts the machine handles what is on it under its own policy.</li>
+        <li><b>Mesa on that machine.</b> It sends what this page says a Mac does, from the machine and with the sign-ins you made there. When it looks for updates it counts as an install of its own; <code>mesa installs off</code>, run there, stops that.</li>
         <li><b>Pages you name.</b> A web page you import or open in Mesa is asked for as in a browser. A share in someone's own storage is fetched from there once you agree to its address.</li>
       </ul>
     </section>
 
     <section id="company">
       <h2>Mesa at a company</h2>
-      <p>A company that manages your Mac can set rules for Mesa, such as which services it may use. These send data somewhere.</p>
+      <p>A company that manages your Mac can set rules for Mesa, such as which services it may use. These send data somewhere. They cover work on the Mac, not on a Linux machine you reach from it.</p>
       <ul>
-        <li><b>Signing in, from the next version.</b> A company can ask you to sign in with its Google, Microsoft or other account. Mesa asks that provider for your identity, email address and name, and nothing else: no mail, files or contacts. It uses them to check that you belong to the company and to name you in the records on your Mac. The sign-in goes between your Mac and the provider, and never to Mesa's service. It is kept in your Mac's Keychain, checked again about every hour you use Mesa, and deleted when you sign out or the provider refuses it.</li>
+        <li><b>Signing in.</b> A company can ask you to sign in with its Google, Microsoft or other account. Mesa asks that provider for your identity, email address and name, and nothing else: no mail, files or contacts. It uses them to check that you belong to the company and to name you in the records on your Mac. The sign-in goes between your Mac and the provider, and never to Mesa's service. It is kept in your Mac's Keychain, checked again about every hour you use Mesa, and deleted when you sign out or the provider refuses it.</li>
         <li><b>The company's record.</b> A company can have Mesa send a record of what was done to a server or storage it chose: who, on which Mac, and what, for the profiles it names. Work done in such a profile before the rule came is in it too. The entry for a sign-in has your email address. It goes to the company and not to us, so ask your company what it keeps.</li>
         <li><b>The company's library.</b> If you join one, or your company's rules join you, Mesa fetches shared skills, bots and notes from the company's repository at GitHub or Bitbucket, and sends what you propose there, such as one of your own notes, with your own sign-in. You see every line before it is sent. If you let someone into the library by work email, Mesa sends that address to GitHub with your sign-in, and GitHub invites them. Your agents can read the company's notes, as they read yours.</li>
       </ul>
@@ -107,7 +109,7 @@
 
     <section id="mac">
       <h2>On your Mac</h2>
-      <p>Settings, session records and receipts are files in the <code>.mesa</code> folder of your home folder. Your notes are plain files in the vault you chose. Tokens for your sources and Slack are in the macOS Keychain. Pages and tickets you import are saved with your notes, with the names of people that are in them.</p>
+      <p>Settings, session records and receipts are files in the <code>.mesa</code> folder of your home folder. Your notes are plain files in the vault you chose. Tokens for your sources and Slack are in the macOS Keychain. On a Linux machine they are files in the <code>.mesa</code> folder there, which only your user can open and which are not encrypted. Pages and tickets you import are saved with your notes, with the names of people that are in them.</p>
     </section>
 
     <section id="iphone">

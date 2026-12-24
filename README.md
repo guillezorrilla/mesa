@@ -45,7 +45,7 @@ Running agents side by side is solved: every agent manager gives you a board of 
 
 ## Bots
 
-New in 1.0. A bot is a named agent that stays: one chat you always come back to, a memory in your vault, and its own workers.
+A bot is a named agent that stays: one chat you always come back to, a memory in your vault, and its own workers.
 
 <p align="center">
   <img src="site/img/09-bots.webp" alt="The bot Scout: its chat explains why main was red, and its panel shows one decision that needs you, the work in progress, planned and closed, and what it spent this week">
@@ -54,7 +54,7 @@ New in 1.0. A bot is a named agent that stays: one chat you always come back to,
 - **Goals it measures.** Give a bot a standing goal with milestones. A Heartbeat or a daily, weekly or monthly check-in wakes it to work toward them.
 - **Asked from anywhere.** Mention it in Slack, label a ticket `bot:<name>`, or start a comment with `@mesa <name>` on a ticket or a pull request (GitHub, Bitbucket, Jira, Linear, ClickUp). It works on your Mac and answers there, and you choose who else may ask.
 - **An Advisor before you.** An Advisor bot answers your sessions' questions and checks their plans and pull requests first. What only you can decide waits for you.
-- **You stay in charge.** A bot proposes changes to its own setup, and you apply, decline or undo them. See what each one costs, set a weekly budget, and pause it at any time.
+- **You stay in charge.** A bot proposes changes to its own setup, and you apply, decline or undo them. A read-only bot answers and changes nothing. See what each one costs, set a weekly budget, and pause it at any time.
 - **Ready to start.** Pick a template (CI failures, Pull request review, Ticket triage and more), or let Mesa suggest bots from the work you repeat. Share one as a file.
 
 ## Mesa for iPhone
@@ -82,9 +82,17 @@ Your Mac keeps doing the work; your phone keeps you in it. Mesa for iPhone is in
 - **Inbox and usage.** Your Mac's notices, and what today, each day and each session cost.
 - **Sealed end to end.** Everything between the phone and your Mac is encrypted, so Mesa's relay carries only boxes it cannot open. On the same Wi-Fi or over Tailscale the phone talks to your Mac directly. No account; the Mac has to be awake.
 
-## Mesa for a company
+## Mesa on a machine
 
-**Coming in the next version of Mesa.**
+New in 1.1. Run Mesa on a Linux machine of your own, and use it from the Mac app over SSH. Its sessions and bots go on day and night, also while your Mac sleeps.
+
+- **Set up step by step.** **Settings > Machines > Add machine** guides you through making one at Google Cloud, AWS, Azure or Hetzner, or takes one you have. You make the machine and pay for it. `mesa machines add`
+- **Move this Mac to it.** Copy your projects, ended sessions, bots, automations, settings and vault. You see what goes before it does, the originals stay on your Mac, and bots start there only when you say so. `mesa machines move`
+- **Its notes on your Mac.** The machine has the vault, and your Mac keeps a copy for reading.
+
+**Tried for real:** a machine at Google Cloud, with Claude Code and Antigravity. **Not tried for real yet:** the steps for AWS, Azure and Hetzner, and Codex on a machine. A company's rules on your Mac do not apply on a machine, and Mesa says so.
+
+## Mesa for a company
 
 Teach one agent, and the whole team has it. Every part is optional, and Mesa is free.
 
@@ -109,6 +117,7 @@ Teach one agent, and the whole team has it. Every part is optional, and Mesa is 
 | --- | --- |
 | **Shared vault** | Project hubs, decisions with confidence, session summaries and a project map, captured as a session goes and read by every agent through the same `mesa-vault` tools. Adds only a few hundred tokens to a session. |
 | **Decision model** (optional) | CLEF (free on Cloudflare, about 1,000 decisions a day) or Jev hands each agent the project note that matters for your prompt, spots a session waiting for you when hooks are silent, and sends an agent back once for proof when it says "done" without it. |
+| **A vault that stays current** | A new decision can replace an earlier one, search shows what holds now, and Tidy up finds replaced and repeated notes for you to archive. `mesa vault tidy` |
 | **Impact** | What Mesa decided for you (a note brought into a prompt, a question the rules missed, a risky command stopped), who decided, how sure, and what happened next. `mesa impact` |
 | **Tickets** | Follow a Jira sprint, Linear cycle, ClickUp list or GitHub repo. **Investigate** finds the root cause with proof and leaves the code as it was; **Start goal** finishes the ticket, proven by tests and checks, then commits on a branch and pushes it. |
 | **PR reviews** | Every GitHub and Bitbucket pull request that needs you, across projects. Review sessions leave drafts only you can see, never approve or merge, and a re-review marks your earlier comments addressed or not. Reply to or resolve a thread, and merge with squash, merge commit or rebase. |
@@ -117,10 +126,12 @@ Teach one agent, and the whole team has it. Every part is optional, and Mesa is 
 | **Crews** | A coordinator plans tasks with dependencies and hands each to a worker in its own worktree, on a cheaper model if you like. Workers report done, failed or blocked, ask questions, and merge back. Each is a card in the coordinator's chat to message, stop or give more work, and decision gates wait for your choice. `mesa worker`, `mesa tasks` |
 | **Git with an agent** | Commit messages and pull request text written for you, a failed pre-commit hook or a merge conflict handed to an agent to fix, and Discard changes. **Put it on GitHub** creates the repository for a project that is only on your Mac. `mesa git message`, `mesa git resolve` |
 | **Terminal or Chat** | Open a session in its own terminal or as a chat, and switch at any time in the same conversation. |
+| **Share a session** | Send a link to a sealed copy, without the keys Mesa recognizes. A colleague reads it in a browser or continues from it in Mesa, and it ends after 7 days unless you choose otherwise. It can go to a bucket of your own instead of Mesa's store, which was not tried with a real provider yet. `mesa share` |
 | **Handoff** | Pass a session to another agent, in the same tool or a different one, with its goal and a note, before its context fills. |
 | **Board** | Every session from every project, working, idle, done or waiting for you, with its branch, pull request, lines changed and last reply. Tile several in a grid; sessions keep running when the app closes. |
 | **Office** | A pixel office with one room per project, where every session is a character that types while it works and waves when it needs you. |
 | **Never lose a session** | Unread sessions turn green until you open them, sessions a restart closed come back on their own, archived ones wait in Archived, and idle ones can sleep to free memory and wake when you return. |
+| **Work apart from personal** | Copy chosen projects, with their notes, sessions and bots, to another profile. You see what goes first, and the originals stay until you remove them. `mesa profile move` |
 | **Bring what you have** | Mesa finds your last 30 days of Claude Code and Codex conversations and adopts them as sessions you can resume. |
 | **Guardrails** | Risky actions are allowed, asked or blocked, and every block is saved as a Receipt with its evidence. |
 | **Automations** | Start a session, ask a bot or run a skill on a schedule in plain words, when a pull request opens, fails a check or gets a review, on a new ticket, a file change or a session state. Each run says what started it. `mesa automations` |
@@ -166,6 +177,12 @@ The `mesa` CLI ships inside the app:
 mkdir -p ~/.local/bin && ln -s /Applications/Mesa.app/Contents/MacOS/mesa ~/.local/bin/mesa
 ```
 
+**On Linux,** there is the `mesa` command without the app, for Ubuntu 22.04 or newer on x86-64 or arm64. `mesa doctor` then says what the machine still needs, and `mesa update install` updates it.
+
+```sh
+curl -fsSL https://github.com/guillezorrilla/mesa/releases/latest/download/install.sh | sh
+```
+
 ## Quick start
 
 ```sh
@@ -196,7 +213,8 @@ The [privacy policy](https://mesaai.dev/privacy) lists what leaves your Mac, whe
 - **Agents run as you,** with your own sign-in. Mesa reads Claude Code's only to ask Anthropic for your plan limits, never stores it, and Settings > Coding Agents > Poll usage turns that off.
 - **The decision model is opt-in.** Without a key, Mesa makes no model call. With CLEF or Jev, it sends short, capped excerpts for each decision; the key stays in the macOS Keychain ([what leaves your Mac](docs/decisions.md#what-text-leaves-your-mac)).
 - **Your phone** gets only what your Mac seals for it. The relay that carries it sees only boxes it cannot read, and on the same Wi-Fi or over Tailscale the phone skips it.
-- **Connections** to Atlassian, Notion, ClickUp, Linear and GitHub keep their tokens in the Keychain. The OAuth broker that hands them over stores and logs nothing ([ADR-0014](docs/adr/0014-oauth-broker-and-keychain-tokens.md)), and you can run your own with `MESA_BROKER_URL`. Slack goes straight from your Mac through an app of your own, with its tokens in the Keychain.
+- **Connections** to Atlassian, Notion, ClickUp, Linear and GitHub keep their tokens in the Keychain. The OAuth broker that hands them over stores and logs nothing ([ADR-0014](docs/adr/0014-oauth-broker-and-keychain-tokens.md)), and you can run your own with `MESA_BROKER_URL`. Slack goes straight from your Mac through an app of your own, with its tokens in the Keychain. On a Linux machine, tokens are files that only your user can open.
+- **A machine of yours** is reached over SSH and never through Mesa's service.
 
 ## Building from source
 
