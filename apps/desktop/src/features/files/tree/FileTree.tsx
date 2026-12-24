@@ -1,6 +1,6 @@
 import type { GitChange } from '@mesa/core';
 import { FIXED_SHORTCUTS, parseFileTarget } from '@mesa/core/browser';
-import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useRef, useState } from 'react';
 import { ReadingBar } from '@/components/status/ReadingBar';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
@@ -58,6 +58,7 @@ export function FileTree(props: {
   const [active, setActive] = useState<string>();
   const [menuPath, setMenuPath] = useState<string>();
   const [renaming, setRenaming] = useState<string>();
+  const renameNext = useRef<string>(undefined);
   const [asking, setAsking] = useState<Asking>();
   // The row to bring into view and focus once the tree shows it.
   const [seeking, setSeeking] = useState<string>();
@@ -66,13 +67,12 @@ export function FileTree(props: {
   const rowAt = (path?: string) => rows.find((row) => row.path === path);
   const element = (path: string) =>
     box.current?.querySelector<HTMLElement>(`[data-file-row="${CSS.escape(path)}"]`);
-  useEffect(() => {
-    if (!seeking || !rows.some((row) => row.path === seeking)) return;
-    const row = box.current?.querySelector<HTMLElement>(`[data-file-row="${CSS.escape(seeking)}"]`);
-    row?.scrollIntoView({ block: 'nearest' });
-    row?.focus({ preventScroll: true });
+  const land = (row: HTMLElement | null) => {
+    if (!row) return;
+    row.scrollIntoView({ block: 'nearest' });
+    row.focus({ preventScroll: true });
     setSeeking(undefined);
-  }, [seeking, rows]);
+  };
   const seek = (path: string) => {
     tree.openTo(path);
     setSeeking(path);
@@ -172,6 +172,7 @@ export function FileTree(props: {
                     const to = inside ? `${inside}/${name}` : name;
                     void actions.rename(row.path, to, () => {
                       setRenaming(undefined);
+                      tree.moved(row.path, to);
                       seek(to);
                     });
                   }}
@@ -183,6 +184,7 @@ export function FileTree(props: {
               ) : (
                 <FileRow
                   key={row.path}
+                  ref={row.path === seeking ? land : undefined}
                   row={row}
                   selected={opened?.path === row.path}
                   tabStop={tabStop === row.path}
@@ -215,9 +217,15 @@ export function FileTree(props: {
           row={rowAt(menuPath)}
           unsaved={menuPath !== undefined && unsaved(menuPath)}
           busy={actions.acting}
-          onAction={(action) => act(action, rowAt(menuPath))}
+          onAction={(action) => {
+            // The open menu keeps the focus, which the name's field needs.
+            if (action === 'rename') renameNext.current = menuPath;
+            else act(action, rowAt(menuPath));
+          }}
           onClosed={() => {
-            if (menuPath && !renaming && !asking) element(menuPath)?.focus();
+            if (renameNext.current) setRenaming(renameNext.current);
+            else if (menuPath && !asking) element(menuPath)?.focus();
+            renameNext.current = undefined;
           }}
         />
       </ContextMenu>

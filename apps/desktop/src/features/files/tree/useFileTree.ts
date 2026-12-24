@@ -1,5 +1,5 @@
 import type { FileEntry, FileListing, FileMatches } from '@mesa/core';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { oneAtATime } from '@/lib/calls/oneAtATime';
 import { type CommandError, useLook, useNewFailureAlert } from '@/lib/calls/useCommand';
@@ -7,7 +7,15 @@ import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { useKept } from '@/lib/keptValue';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 import { useToggleSet } from '@/lib/useToggleSet';
-import { ancestors, foldersOf, parentOf, shownFolders, type TreeRow, treeRows } from './treeRows';
+import {
+  ancestors,
+  foldersOf,
+  parentOf,
+  shownFolders,
+  type TreeRow,
+  treeRows,
+  withJoined,
+} from './treeRows';
 
 /**
  * A checkout's file tree: the entries of its open folders, or with a filter the files whose path
@@ -32,11 +40,14 @@ export function useFileTree(props: { project: string; checkout: string; revision
   const wanted = typed && settled;
   const folders = shownFolders(open);
 
-  const latest = useRef({ look, alertNew, project, checkout, wanted, folders });
-  latest.current = { look, alertNew, project, checkout, wanted, folders };
+  // What the next read asks for, which may start well after the render that asked.
+  const latest = useRef({ look, alertNew, project, checkout, wanted, folders, join });
+  useLayoutEffect(() => {
+    latest.current = { look, alertNew, project, checkout, wanted, folders, join };
+  });
   const [refresh] = useState(() =>
     oneAtATime(async () => {
-      const { look, alertNew, project, checkout, wanted, folders } = latest.current;
+      const { look, alertNew, project, checkout, wanted, folders, join } = latest.current;
       const where = { project, checkout: checkout || undefined };
       const read = wanted
         ? await look('files.find', { ...where, filter: wanted })
@@ -44,8 +55,11 @@ export function useFileTree(props: { project: string; checkout: string; revision
       setError(read.ok ? undefined : read.error);
       alertNew(read.ok ? undefined : read.error, true);
       if (!read.ok) return;
-      if ('folders' in read.data) setListing(read.data);
-      else setMatches({ ...read.data, filter: wanted });
+      const { data } = read;
+      if ('folders' in data) {
+        setListing(data);
+        if (join) setOpen((last) => withJoined(last, data));
+      } else setMatches({ ...data, filter: wanted });
     }),
   );
   useSessionEvents(() => void refresh());
@@ -92,35 +106,15 @@ export function useFileTree(props: { project: string; checkout: string; revision
     };
   }, [watched, files, refresh]);
 
-  // An open folder that now holds one folder alone is joined with it: that one opens too.
-  useEffect(() => {
-    if (!join || !listing) return;
-    const joined = listing.folders
-      .flatMap((folder) => folder.entries)
-      .flatMap((entry) =>
-        entry.joined && open.has(entry.path) ? foldersOf({ entry, path: entry.joined }) : [],
+  const rows = typed
+    ? (matches?.entries ?? []).map(
+        (entry): TreeRow => ({ entry, path: entry.path, name: entry.path, depth: 0, open: false }),
       )
-      .filter((folder) => !open.has(folder));
-    if (joined.length) setOpen((last) => new Set([...last, ...joined]));
-  }, [join, listing, open, setOpen]);
-
-  const rows = useMemo(() => {
-    if (!typed)
-      return treeRows(
+    : treeRows(
         new Map(listing?.folders.map((folder) => [folder.path, folder.entries])),
         open,
         join,
       );
-    return (matches?.entries ?? []).map(
-      (entry): TreeRow => ({
-        entry,
-        path: entry.path,
-        name: entry.path,
-        depth: 0,
-        open: false,
-      }),
-    );
-  }, [typed, matches, listing, open, join]);
   return {
     rows,
     error,
@@ -132,7 +126,10 @@ export function useFileTree(props: { project: string; checkout: string; revision
     filter,
     setFilter,
     join,
-    toggleJoin: () => keepJoin(join ? 'off' : undefined),
+    toggleJoin: () => {
+      keepJoin(join ? 'off' : undefined);
+      if (!join && listing) setOpen((last) => withJoined(last, listing));
+    },
     refresh,
     toggle: (row: TreeRow) =>
       setOpen((last) => {
@@ -145,6 +142,18 @@ export function useFileTree(props: { project: string; checkout: string; revision
       setFilter('');
       setOpen((last) => new Set([...last, ...ancestors(path)]));
     },
+    /** A renamed folder, and those in it, stay open under the new name. */
+    moved: (from: string, to: string) =>
+      setOpen(
+        (last) =>
+          new Set(
+            [...last].map((folder) =>
+              folder === from || folder.startsWith(`${from}/`)
+                ? to + folder.slice(from.length)
+                : folder,
+            ),
+          ),
+      ),
     /** The first file the filter finds, asked for now: Enter does not wait for the typing to settle. */
     first: async (): Promise<FileEntry | undefined> => {
       const found = await look('files.find', {

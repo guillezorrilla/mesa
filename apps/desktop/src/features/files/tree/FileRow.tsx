@@ -1,5 +1,5 @@
 import { Folder, FolderOpen } from 'lucide-react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, Ref } from 'react';
 import { TreeFolderRow } from '@/components/lists/TreeFolderRow';
 import { cn } from '@/lib/utils';
 import { fileIcon } from './fileIcon';
@@ -18,6 +18,7 @@ export const nameIndent = (depth: number) => rowIndent(depth) + 22;
  * status, with the status's letter at its right, in a chip once all of the change is staged.
  */
 export function FileRow(props: {
+  ref?: Ref<HTMLButtonElement>;
   row: TreeRow;
   selected: boolean;
   /** The one row Tab stops at. */
@@ -31,6 +32,7 @@ export function FileRow(props: {
   const words = statusWords(entry);
   const folder = entry.kind === 'directory';
   const button = {
+    ref: props.ref,
     role: 'treeitem',
     'aria-level': depth + 1,
     'aria-selected': props.selected,

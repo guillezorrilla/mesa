@@ -1,6 +1,6 @@
 import { formatBytes } from '@mesa/core/browser';
 import { Maximize, Scan, ZoomIn, ZoomOut } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { fromBase64 } from '@/lib/bridge/bytes';
@@ -26,17 +26,18 @@ export function ImageCanvas(props: {
   children: ReactNode;
 }) {
   const { bytes, type } = props;
-  const [url, setUrl] = useState<string>();
   const [pixels, setPixels] = useState<{ width: number; height: number }>();
   const [failed, setFailed] = useState(false);
   // None is fitted.
   const [zoom, setZoom] = useState<number>();
   const [fitted, setFitted] = useState(1);
-  useEffect(() => {
-    const made = URL.createObjectURL(new Blob([fromBase64(bytes)], { type }));
-    setUrl(made);
-    return () => URL.revokeObjectURL(made);
-  }, [bytes, type]);
+  const draw = useCallback(
+    (image: HTMLImageElement) => {
+      image.src = URL.createObjectURL(new Blob([fromBase64(bytes)], { type }));
+      return () => URL.revokeObjectURL(image.src);
+    },
+    [bytes, type],
+  );
   const scale = zoom ?? fitted;
   const zoomBy = (by: number) => setZoom(Math.min(MAX, Math.max(MIN, scale * by)));
   return (
@@ -69,20 +70,18 @@ export function ImageCanvas(props: {
         <ErrorLine className="p-4">{props.name} could not be drawn as an image.</ErrorLine>
       ) : (
         <div className="grid min-h-0 flex-1 overflow-auto p-4">
-          {url && (
-            <img
-              src={url}
-              alt={props.name}
-              className={`m-auto ${CHECKER} ${zoom === undefined ? 'max-h-full max-w-full object-contain' : 'max-w-none'}`}
-              style={zoom === undefined || !pixels ? undefined : { width: pixels.width * zoom }}
-              onLoad={({ currentTarget: image }) => {
-                const { naturalWidth: width, naturalHeight: height } = image;
-                setPixels({ width, height });
-                if (zoom === undefined && width) setFitted(image.clientWidth / width);
-              }}
-              onError={() => setFailed(true)}
-            />
-          )}
+          <img
+            ref={draw}
+            alt={props.name}
+            className={`m-auto ${CHECKER} ${zoom === undefined ? 'max-h-full max-w-full object-contain' : 'max-w-none'}`}
+            style={zoom === undefined || !pixels ? undefined : { width: pixels.width * zoom }}
+            onLoad={({ currentTarget: image }) => {
+              const { naturalWidth: width, naturalHeight: height } = image;
+              setPixels({ width, height });
+              if (zoom === undefined && width) setFitted(image.clientWidth / width);
+            }}
+            onError={() => setFailed(true)}
+          />
         </div>
       )}
     </div>

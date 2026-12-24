@@ -56,7 +56,8 @@ export function FilesTab(props: {
   const { acting, act } = useAct();
   // Raised by a write from here, so the tree reads again.
   const [writes, setWrites] = useState(0);
-  const [asked, setAsked] = useState<FileAsked>();
+  // What the tree asked Search for; each time counts, so Search starts over on it.
+  const [asked, setAsked] = useState<FileAsked & { times: number }>();
   const file = useOpenFile({
     project: props.project,
     checkout,
@@ -131,7 +132,7 @@ export function FilesTab(props: {
             onOpen={(target) => request({ kind: 'open', ...target })}
             onMoved={(path, to) => void file.moved(path, to)}
             onSearch={(next) => {
-              setAsked(next);
+              setAsked((last) => ({ ...next, times: (last?.times ?? 0) + 1 }));
               focusPane('search');
             }}
             inputRef={goToInput}
@@ -140,7 +141,7 @@ export function FilesTab(props: {
         }
         search={
           <FileSearch
-            key={checkout}
+            key={`${checkout}:${asked?.times}`}
             project={props.project}
             checkout={checkout || undefined}
             asked={asked}

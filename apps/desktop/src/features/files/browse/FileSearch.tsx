@@ -19,40 +19,35 @@ export type FileAsked = { query?: string; folder?: string };
 export function FileSearch(props: {
   project: string;
   checkout?: string;
-  /** Each new one is searched for at once, in the contents; a folder alone waits for the words. */
+  /** What it opens on: a text is searched for at once, in the contents; a folder waits for one. */
   asked?: FileAsked;
   inputRef: RefObject<HTMLInputElement | null>;
   onOpen: (target: { path: string; line: number }) => void;
   /** The profile's file tree text size in px. */
   fontSize: number;
 }) {
-  const [query, setQuery] = useState('');
-  const [mode, setMode] = useState<'name' | 'content'>('name');
-  const [folder, setFolder] = useState('');
+  const { asked } = props;
+  const [query, setQuery] = useState(asked?.query ?? '');
+  const [mode, setMode] = useState<'name' | 'content'>(asked ? 'content' : 'name');
+  const [folder, setFolder] = useState(asked?.folder ?? '');
   const [found, setFound] = useState<Found>();
   const run = useRun();
   const { acting, act } = useAct();
-  const search = (words = query, content = mode === 'content', inside = folder) =>
+  const search = () =>
     act(async () => {
       const result = await run('files.search', {
         project: props.project,
         checkout: props.checkout,
-        query: words,
-        content,
-        folder: inside,
+        query,
+        content: mode === 'content',
+        folder,
       });
       if (result) setFound(result);
     });
-  const take = useEffectEvent((asked: FileAsked) => {
-    setMode('content');
-    setFolder(asked.folder ?? '');
-    if (asked.query === undefined) return;
-    setQuery(asked.query);
-    if (asked.query) void search(asked.query, true, asked.folder ?? '');
+  const searchAsked = useEffectEvent(() => {
+    if (asked?.query) void search();
   });
-  useEffect(() => {
-    if (props.asked) take(props.asked);
-  }, [props.asked]);
+  useEffect(() => searchAsked(), []);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <form

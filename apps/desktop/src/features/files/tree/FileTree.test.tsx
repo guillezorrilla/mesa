@@ -236,6 +236,22 @@ test('the menu acts on the row under it', async () => {
   expect(ran(calls, 'git discard')).toEqual([['--yes', '--', 'lantern-cove', 'a.ts']]);
 });
 
+test('Rename in the menu puts the cursor in the name, and a renamed folder stays open', async () => {
+  const { disk } = await show([folder('src'), { path: 'src/a.ts', kind: 'file' }], {
+    'files rename': (args) => {
+      disk.entries = [folder('lib'), { path: 'lib/a.ts', kind: 'file' }];
+      return answered(args);
+    },
+  });
+  await click(row('src'));
+  await choose('src', 'Rename');
+  const field = document.activeElement as HTMLInputElement;
+  expect(field.getAttribute('aria-label')).toBe('New name of src');
+  await fill(field, 'lib');
+  await act(async () => field.form?.requestSubmit());
+  expect(paths()).toEqual(['lib', 'lib/a.ts']);
+});
+
 test('files dropped on a row are copied into its folder', async () => {
   const { calls, drops } = await show([folder('src'), { path: 'a.ts', kind: 'file' }], {
     'files import': () => envelope({ paths: ['src/chart.png'], receipt: null }),
