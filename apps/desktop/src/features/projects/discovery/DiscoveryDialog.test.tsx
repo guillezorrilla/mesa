@@ -273,7 +273,7 @@ test('Add to Mesa writes started, adopts each ticked folder with progress, then 
   expect(calls.at(-1)).toEqual(discovery('complete'));
   expect(onRegistered).toHaveBeenCalledOnce();
   expect(byTestId('discovery-summary')[0]?.textContent).toBe(
-    '2 projects registered, 2 sessions adopted.bbbbbbbb-0000: transcript unreadable',
+    '2 projects and 2 conversations added.bbbbbbbb-0000: transcript unreadable',
   );
   await click(byTestId('discovery-done')[0]);
   expect(onCancel).toHaveBeenCalledOnce();

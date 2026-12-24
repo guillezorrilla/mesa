@@ -67,14 +67,25 @@ export function useNewFailureAlert(read: string) {
     (error: CommandError | undefined) => {
       const last = alerted.get(client) ?? new Map<string, string>();
       alerted.set(client, last);
-      if (error && !SAID_BY_THE_BAR.includes(error.code) && error.message !== last.get(read))
-        toast(error.message);
+      const said =
+        !error || SAID_BY_THE_BAR.includes(error.code) || (noProfile(error) && !hadProfile(client));
+      if (!said && error.message !== last.get(read)) toast(error.message);
       if (error) last.set(read, error.message);
       else last.delete(read);
     },
     [toast, client, read],
   );
 }
+/**
+ * No profile yet, which the first run or a machine's setup says and takes care of.
+ * shortcut: told by mesa-core's words (profile/config.rs), as its code is any missing thing's; a
+ * code of its own when a second caller needs to know.
+ */
+const noProfile = (error: CommandError) =>
+  error.code === 'not_found' && error.message.endsWith('not found; run mesa init --vault <path>');
+/** Whether a profile was read before: one that goes away while the app is open is news. */
+const hadProfile = (client: Client) =>
+  [...(replies.get(client)?.keys() ?? [])].some((key) => key.startsWith('["config.get"'));
 /** What the bar over the workspace says, once for every read (ManagedBar, SignInBar, MachineBar). */
 const SAID_BY_THE_BAR: readonly CommandError['code'][] = [
   'managed_invalid',
@@ -254,19 +265,19 @@ function useRead<K extends CommandName>(
     [cached, key],
   );
 
-  // A machine that is back may have changed meanwhile, however fresh the reply was.
-  const { back } = usePlace();
-  const readBack = useRef(back);
+  // A machine that is back or was set up further may have changed, however fresh the reply was.
+  const { reads } = usePlace();
+  const lastReads = useRef(reads);
   useEffect(() => {
     const at = repliedAtOf(client).get(key);
-    const same = readBack.current === back;
-    readBack.current = back;
+    const same = lastReads.current === reads;
+    lastReads.current = reads;
     const fresh = same && freshFor > 0 && at !== undefined && Date.now() - at < freshFor;
     if (!fresh) void refresh();
     return () => {
       request.current++;
     };
-  }, [refresh, client, key, freshFor, back]);
+  }, [refresh, client, key, freshFor, reads]);
 
   return {
     data: state.key === key ? state.data : (cached.get(key) as DataOf<K> | undefined),

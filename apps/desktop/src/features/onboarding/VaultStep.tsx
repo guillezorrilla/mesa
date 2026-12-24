@@ -1,7 +1,6 @@
 import { FolderOpen } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { CHOICE_CARD } from '@/components/controls/ChoiceCards';
-import { Muted } from '@/components/text/Muted';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -48,9 +47,6 @@ export function VaultStep(props: {
     });
   return (
     <div className="space-y-4">
-      <Muted>
-        Mesa keeps notes, decisions and receipts as plain Markdown in an Obsidian vault on this Mac.
-      </Muted>
       {!props.obsidian && (
         <Alert data-testid="obsidian-missing">
           <AlertDescription className="space-y-2">

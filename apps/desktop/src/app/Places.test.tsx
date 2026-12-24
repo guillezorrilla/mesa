@@ -266,3 +266,77 @@ test('after a loss, actions and what was said wait until the sessions are read a
   await act(async () => answer?.());
   expect(actionsOff()).toBe(false);
 });
+
+test('a project cloned in the setup of the machine shown is in the sidebar, with its actions on', async () => {
+  let cloned = false;
+  const steps = () => [
+    {
+      id: 'project',
+      title: 'A project',
+      state: cloned ? 'done' : 'todo',
+      line: '',
+      commands: [],
+      canSkip: true,
+      needed: !cloned,
+    },
+  ];
+  const { byTestId, mac, say } = await open(
+    {},
+    { projects: () => envelope(cloned ? PROJECTS : []), sessions: () => envelope([]) },
+    {
+      'machines setup': () =>
+        envelope({ name: 'tide-box', terminal: 'ssh -t tide-box', left: 1, steps: steps() }),
+      '--machine=tide-box projects clone': () => {
+        cloned = true;
+        return envelope({});
+      },
+    },
+  );
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  const sidebar = () => document.querySelector('[data-testid="workspace-sidebar"]')?.textContent;
+  const name = PROJECTS[0]?.label ?? '';
+  expect(sidebar()).not.toContain(name);
+  await click(byTestId('open-settings')[0]);
+  await click(button('Machines'));
+  await click(document.querySelector<HTMLElement>('[aria-label="Setup of tide-box"]') ?? undefined);
+  await fill('setup-project', 'https://example.com/lantern/cove.git');
+  await click(button('Clone it'));
+  expect(mac.calls.some((call) => call.includes('clone'))).toBe(true);
+  expect(sidebar()).toContain(name);
+  expect(byTestId('machine-bar')).toEqual([]);
+});
+
+test('a machine with no vault yet offers its own setup, not the first run of a Mac', async () => {
+  const none = failure('config.yaml not found; run mesa init --vault <path>');
+  const { byTestId, say } = await open(
+    {},
+    { config: () => none, projects: () => none, sessions: () => envelope([]) },
+    { 'machines setup': () => failure('tide-box answers, but SSH does not let you in.') },
+  );
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  expect(byTestId('onboarding')).toEqual([]);
+  expect(document.body.textContent).not.toContain('run mesa init');
+  await click(byTestId('machine-go-on')[0]);
+  expect(byTestId('machine-dialog')[0]?.textContent).toContain('Set up tide-box');
+});
+
+test('the one-time offers of a new profile never open over a machine', async () => {
+  const base = (HEALTHY.config?.([]) as { data: { onboarding?: object } } | undefined)?.data;
+  const fresh = {
+    ...base,
+    onboarding: {
+      ...base?.onboarding,
+      status: 'complete',
+      botsTour: 'pending',
+      phoneBeta: 'pending',
+    },
+  };
+  const { byTestId, say } = await open({}, { config: () => envelope(fresh) });
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  expect(sessions()).toEqual(['bbbbbbbb']);
+  expect(byTestId('bots-tour-dialog')).toEqual([]);
+  expect(byTestId('phone-beta-dialog')).toEqual([]);
+});

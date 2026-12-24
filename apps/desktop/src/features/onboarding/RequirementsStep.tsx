@@ -1,18 +1,21 @@
 import type { DoctorReport } from '@mesa/core';
-import { AGENT_EXECUTABLES } from '@mesa/core/browser';
-import { Check, Plug, RefreshCw } from 'lucide-react';
+import { AGENT_EXECUTABLES, AGENT_LABELS, AGENT_NAMES } from '@mesa/core/browser';
+import { RefreshCw } from 'lucide-react';
 import { warningOf } from '@/components/status/Toast';
-import { Muted } from '@/components/text/Muted';
+import { Working } from '@/components/status/Working';
+import { StepLine } from '@/components/steps/StepLine';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { DoctorChecksPanel } from '@/features/doctor/DoctorChecksPanel';
+import { InstallButton } from '@/features/doctor/InstallButton';
 import { hooksReady } from '@/features/settings/notifications/hookAgents';
 import { useAct } from '@/lib/calls/useAct';
 import { type CommandState, useCommand, useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 
-/** The doctor rows a session needs: tmux and the agents, each named by its executable. */
-const NEEDED: readonly string[] = ['tmux', ...Object.values(AGENT_EXECUTABLES)];
+/** The doctor rows a session needs, by their executable, and what each is called here. */
+const NEEDED: readonly (readonly [check: string, title: string])[] = [
+  ['tmux', 'tmux'],
+  ...AGENT_NAMES.map((agent) => [AGENT_EXECUTABLES[agent], AGENT_LABELS[agent]] as const),
+];
 
 /**
  * What sessions need: tmux and an agent, each installable here, then Mesa's hooks, which the
@@ -27,10 +30,11 @@ export function RequirementsStep(props: {
   const hooks = useCommand('hooks.status');
   const run = useRun();
   const { acting, act } = useAct();
-  const report = doctor.data && {
-    ...doctor.data,
-    checks: doctor.data.checks.filter((check) => NEEDED.includes(check.name)),
-  };
+  const rows = NEEDED.flatMap(([name, title]) => {
+    const check = doctor.data?.checks.find((c) => c.name === name);
+    return check ? [{ check, title }] : [];
+  });
+  const anAgent = rows.some(({ check }) => check.name !== 'tmux' && check.ok);
   const ready = hooksReady(hooks.data);
   const healthy = doctor.data?.healthy ?? false;
   const install = () =>
@@ -42,52 +46,67 @@ export function RequirementsStep(props: {
     });
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <Muted>
-          Sessions run in tmux with Claude Code, Codex or Antigravity. You need tmux and one agent.
-        </Muted>
+      {!doctor.data && doctor.busy && <Working>Looking at what this Mac has.</Working>}
+      <ul className="space-y-3">
+        {rows.map(({ check, title }) => (
+          <StepLine
+            key={check.name}
+            state={check.ok ? 'done' : 'todo'}
+            title={title}
+            line={
+              check.ok
+                ? check.version
+                : check.name !== 'tmux' && anAgent
+                  ? 'Optional. You can add it later.'
+                  : check.hint
+            }
+            action={
+              !check.ok &&
+              check.install && (
+                <InstallButton
+                  name={check.name}
+                  optional={check.name !== 'tmux' && anAgent}
+                  onInstalled={doctor.refresh}
+                />
+              )
+            }
+          />
+        ))}
+        <StepLine
+          state={ready ? 'done' : 'todo'}
+          title="Session hooks"
+          line={
+            !ready &&
+            "Adds status hooks to your agents' settings, so Mesa knows when a session needs you."
+          }
+          action={
+            !ready && (
+              <Button
+                size="sm"
+                data-testid="onboarding-install-hooks"
+                disabled={acting || !hooks.data}
+                onClick={() => void install()}
+              >
+                Install hooks
+              </Button>
+            )
+          }
+        />
+      </ul>
+      <div className="flex items-center justify-end gap-2">
         <Button
-          variant="outline"
-          size="sm"
+          variant="ghost"
+          className="mr-auto -ml-3"
           data-testid="onboarding-recheck"
           disabled={doctor.busy}
           onClick={() => void doctor.refresh()}
         >
-          <RefreshCw aria-hidden className={cn(doctor.busy && 'animate-spin')} />
-          {doctor.busy ? 'Checking...' : 'Recheck'}
+          <RefreshCw
+            aria-hidden
+            className={cn(doctor.busy && 'animate-spin motion-reduce:animate-none')}
+          />
+          {doctor.busy ? 'Checking...' : 'Check again'}
         </Button>
-      </div>
-      <DoctorChecksPanel report={report} onInstalled={doctor.refresh} />
-      <Card>
-        <CardContent className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <p className="flex items-center gap-2 font-medium">
-              <Plug aria-hidden className="size-4" /> Session hooks
-            </p>
-            <Muted>
-              Adds status hooks to your agents' settings so the board knows when a session needs
-              you.
-            </Muted>
-          </div>
-          {ready ? (
-            <span
-              data-testid="hooks-ready"
-              className="flex items-center gap-1 text-sm text-state-idle"
-            >
-              <Check aria-hidden className="size-4" /> Installed
-            </span>
-          ) : (
-            <Button
-              data-testid="onboarding-install-hooks"
-              disabled={acting || !hooks.data}
-              onClick={() => void install()}
-            >
-              Install hooks
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-      <div className="flex items-center justify-end gap-2">
         {healthy && !ready && (
           <Button variant="ghost" data-testid="onboarding-skip-hooks" onClick={props.onNext}>
             Skip for now

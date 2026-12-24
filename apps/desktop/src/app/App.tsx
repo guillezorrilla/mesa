@@ -111,7 +111,7 @@ function AppShell() {
   const [openTab, setOpenTab] = useState<{ tab: SidebarTabId; at: number }>();
   const openSidebarTab = (tab: SidebarTabId) => setOpenTab({ tab, at: Date.now() });
   const profileMenu = useRef<HTMLDetailsElement>(null);
-  const { live } = usePlace();
+  const { live, machine } = usePlace();
   const run = useRun();
   const toast = useToast();
   const { openVault } = useOpenInObsidian();
@@ -148,7 +148,8 @@ function AppShell() {
     failed: (!!config.error && !needsProfileSetup) || !!projects.error,
     setView,
   });
-  const settled = ready && !onboarding && !!projects.data?.length;
+  // The one-time offers are the Mac's: on a machine they would open over its setup.
+  const settled = ready && !onboarding && !machine && !!projects.data?.length;
   const tour = useBotsTour({
     bots,
     config: config.data,
@@ -159,7 +160,8 @@ function AppShell() {
   useDiscoveryOffer({
     config: config.data,
     projects: projects.data,
-    settingUp: onboarding,
+    // A machine's own setup asks for its first project.
+    settingUp: onboarding || !!machine,
     offer: () => setProjectAdd({ kind: 'discover', returnFocus: null }),
   });
   const profileInitialised = async () => {

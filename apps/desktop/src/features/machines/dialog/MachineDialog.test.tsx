@@ -27,6 +27,7 @@ const step = (id: SetupStep['id'], over: Partial<SetupStep> = {}): SetupStep => 
   line: `About the ${id}.`,
   commands: [],
   canSkip: true,
+  needed: id !== 'phone' && !['done', 'skipped'].includes(over.state ?? 'todo'),
   ...over,
 });
 const setupOf = (...steps: SetupStep[]): MachineSetup => ({
@@ -118,9 +119,10 @@ test('a machine is added by the guide once it answers', async () => {
   expect(localStorage.getItem('mesa.machineGuide')).toBeNull();
 });
 
-test('a step is done when the machine shows it, and can be left out', async () => {
+test('a step is done when the machine shows it, can be left out, and the phone is not waited for', async () => {
   let done = false;
-  const { mac, text } = await open(
+  let out = false;
+  const { byTestId, mac, text } = await open(
     { view: 'setup', name: 'tide' },
     {
       'machines setup': () =>
@@ -131,35 +133,110 @@ test('a step is done when the machine shows it, and can be left out', async () =
               commands: ['sudo loginctl'],
               canSkip: false,
             }),
+            step('project', { state: out ? 'skipped' : 'todo' }),
             step('phone', { commands: ['mesa phone pair'] }),
           ),
         ),
     },
   );
-  expect(text()).toContain('ssh -t tide-pool');
-  await click(button('Check'));
-  expect(text()).not.toContain('On');
+  const header = (at: number) =>
+    byTestId('step-section')[at]?.querySelector('button')?.textContent ?? '';
+  // One line to paste, with no terminal to open on the machine first.
+  expect(text()).toContain("ssh -t tide-pool 'sudo loginctl'");
+  await click(button('I ran it, check now'));
+  expect(header(0)).not.toContain('done');
   done = true;
-  await click(button('Check'));
-  expect(text()).toContain('mesa phone pair');
+  await click(button('I ran it, check now'));
+  expect(header(0)).toContain('done');
+  expect(text()).toContain("ssh -t tide-pool 'mesa phone pair'");
+  expect(button('Later')).toBeTruthy();
+  out = true;
   await click(button('Skip'));
-  expect(mac.calls.at(-1)).toEqual(['--json', 'machines', 'setup', '--skip=phone', '--', 'tide']);
+  expect(mac.calls.at(-1)).toEqual(['--json', 'machines', 'setup', '--skip=project', '--', 'tide']);
+  expect(text()).toContain('tide is ready');
+  expect(text()).toContain("ssh -t tide-pool 'mesa phone pair'");
+  expect(button('Done')).toBeTruthy();
 });
 
-test('this Mac is copied from only after a yes', async () => {
+test('one press makes the vault, turns on the restart and copies the notes, each shown as it goes', async () => {
+  const did = new Set<string>();
+  let answer = () => {};
+  const held = new Promise<void>((go) => (answer = go));
+  const does = (id: string) => async () => {
+    if (id === 'restart') await held;
+    did.add(id);
+    return envelope({});
+  };
+  const state = (id: string, needs?: string) =>
+    did.has(id) ? 'done' : needs && !did.has(needs) ? 'waits' : 'todo';
+  const { byTestId, mac, text } = await open(
+    { view: 'setup', name: 'tide' },
+    {
+      'machines setup': () =>
+        envelope(
+          setupOf(
+            step('vault', { state: state('vault'), canSkip: false }),
+            step('restart', { state: state('restart', 'vault') }),
+            step('copy', { state: state('copy', 'vault') }),
+            step('claude'),
+          ),
+        ),
+      'machines vault new': does('vault'),
+      '--machine=tide automations install': does('restart'),
+      'machines vault sync': does('copy'),
+    },
+  );
+  await click(button('Set up'));
+  expect(did).toEqual(new Set(['vault']));
+  expect(text()).toContain('Turning it on');
+  expect(button('Set up')).toBeUndefined();
+  await act(async () => answer());
+  expect(mac.calls.filter((call) => call.includes('send'))).toEqual([]);
+  expect([...did]).toEqual(['vault', 'restart', 'copy']);
+  // The next part opens by itself.
+  const open2 = document.querySelector('button[aria-expanded="true"]');
+  expect(open2?.textContent).toContain('Sign in to an agent');
+  expect(byTestId('step-section')[0]?.querySelector('button')?.textContent).toContain('done');
+});
+
+test('this Mac is copied from only after it was picked, and a failure stops there', async () => {
   const { mac, text } = await open(
     { view: 'setup', name: 'tide' },
     {
-      'machines setup': () => envelope(setupOf(step('vault', { canSkip: false }))),
+      'machines setup': () =>
+        envelope(setupOf(step('vault', { canSkip: false }), step('restart', { state: 'waits' }))),
       'machines vault send': () => failure('tide has a vault already'),
     },
   );
   const sent = () => mac.calls.filter((call) => call.includes('send'));
-  await click(button("Copy this Mac's"));
+  await click(document.querySelector<HTMLElement>('[data-testid="choice-send"]') ?? undefined);
+  expect(text()).toContain('Every note of your vault is copied to tide');
   expect(sent()).toEqual([]);
-  await click(button('Copy my vault'));
+  await click(button('Copy my vault and set up'));
   expect(sent()).toHaveLength(1);
+  expect(mac.calls.some((call) => call.includes('automations'))).toBe(false);
   expect(text()).toContain('tide has a vault already');
+  expect(button('Try again')).toBeTruthy();
+});
+
+test('one signed-in agent is enough, and nothing has to be skipped', async () => {
+  const { text } = await open(
+    { view: 'setup', name: 'tide' },
+    {
+      'machines setup': () =>
+        envelope(
+          setupOf(
+            step('claude', { state: 'done' }),
+            step('codex', { needed: false }),
+            step('project'),
+          ),
+        ),
+    },
+  );
+  expect(text()).toContain('1 of 2 parts done');
+  expect(document.querySelector('button[aria-expanded="true"]')?.textContent).toContain(
+    'Start working',
+  );
 });
 
 test('an agent signs in with the code of its page, which is on no screen and in no call', async () => {

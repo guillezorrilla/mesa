@@ -144,6 +144,18 @@ fn each_step_is_read_off_the_machine() {
     ] {
         assert_eq!(state(&said, id), now, "{id}");
     }
+    // One signed-in agent is enough, and the phone is not waited for.
+    let steps = said["data"]["steps"].as_array().unwrap();
+    let needed: Vec<&Value> = steps
+        .iter()
+        .filter(|step| step["needed"] == true)
+        .map(|step| &step["id"])
+        .collect();
+    for id in ["claude", "antigravity", "codex", "phone", "vault"] {
+        assert!(!needed.contains(&&json!(id)), "{id}: {said}");
+    }
+    assert!(needed.contains(&&json!("project")), "{said}");
+    assert_eq!(said["data"]["left"], needed.len(), "{said}");
     let again = ["machines", "vault", "new", "tide", "--json"];
     assert_eq!(two.mac.said(&again, "", &[])["error"]["code"], "usage");
 }
@@ -204,6 +216,10 @@ fn a_sign_in_opens_the_agents_page_and_keeps_no_code() {
     let two = Two::new();
     claude(&two, "https://claude.ai/oauth/authorize?a=1");
     two.mac.tool("open", "echo \"$1\" >> \"$HOME/opened\"\n");
+    // Plan limits asked for before it signed in wait for a refresh; the sign-in ends that.
+    let held = json!({"claude": {"status": "not-signed-in", "held": true}});
+    let polled = ".mesa/default/usage-polled.json";
+    two.there.write(polled, &held.to_string());
     let mut sign_in = SignIn::start(&two, "claude");
     let page =
         json!({"type": "page", "url": "https://claude.ai/oauth/authorize?a=1", "code": null});
@@ -229,6 +245,7 @@ fn a_sign_in_opens_the_agents_page_and_keeps_no_code() {
         assert_eq!(holding(home, "good#code"), Vec::<PathBuf>::new());
     }
     assert_eq!(state(&two.mac.json(&SETUP, &[]), "claude"), "done");
+    assert!(!two.there.read(polled).contains("held"));
 }
 
 #[test]

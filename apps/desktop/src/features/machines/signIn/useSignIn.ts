@@ -5,14 +5,14 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 /** How a sign-in stands: what the machine said last, or that nothing was asked of it. */
 export type SignInState =
   | { at: 'idle' | 'starting' | 'installing' | 'checking' }
-  | { at: 'page'; code: string | null; again: boolean }
+  | { at: 'page'; url: string; code: string | null; again: boolean }
   | { at: 'failed'; reason: string | null };
 
 /**
  * An agent's sign-in on a machine: `start` runs it, `give` passes on the code the page gave, which is
  * kept nowhere, and `onDone` runs once the machine says it is signed in. It ends with the screen.
  */
-export function useSignIn(machine: string, agent: string, onDone: () => Promise<void>) {
+export function useSignIn(machine: string, agent: string, onDone: () => Promise<unknown>) {
   const { machines, follow } = usePlatform();
   const [state, setState] = useState<SignInState>({ at: 'idle' });
   const open = useRef<{ id?: string; stop?: () => void; over: boolean }>(undefined);
@@ -34,11 +34,15 @@ export function useSignIn(machine: string, agent: string, onDone: () => Promise<
     const mine: NonNullable<typeof open.current> = { over: false };
     open.current = mine;
     setState({ at: 'starting' });
+    let page = '';
     const heard = (text: string) => {
       if (mine.over) return;
       const line = JSON.parse(text) as SignInLine;
-      if (line.type === 'page') setState({ at: 'page', code: line.code, again: false });
-      else if (line.type === 'again') setState({ at: 'page', code: null, again: true });
+      if (line.type === 'page') {
+        page = line.url;
+        setState({ at: 'page', url: page, code: line.code, again: false });
+      } else if (line.type === 'again')
+        setState({ at: 'page', url: page, code: null, again: true });
       else if (line.type !== 'end') setState({ at: line.type });
       else {
         end();

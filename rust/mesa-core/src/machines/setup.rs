@@ -19,9 +19,9 @@ const TOOLS: &str = "sudo apt-get update && sudo apt-get install -y tmux git cur
 const STEPS: [(&str, &str, bool); 11] = [
     ("mesa", "Mesa", false),
     ("tools", "tmux and git", false),
-    ("stay", "Go on after you sign out", false),
+    ("stay", "Keep working after you sign out", false),
     ("vault", "The vault", false),
-    ("restart", "Open sessions again after a restart", true),
+    ("restart", "Sessions come back after a restart", true),
     ("claude", "Claude Code", true),
     ("antigravity", "Antigravity", true),
     ("codex", "Codex", true),
@@ -39,6 +39,8 @@ struct Step {
     line: String,
     /// What a person runs in a terminal on the machine.
     commands: Vec<String>,
+    /// Whether the machine is not ready without it.
+    needed: bool,
 }
 
 impl Step {
@@ -50,6 +52,7 @@ impl Step {
             "line": self.line,
             "commands": self.commands,
             "canSkip": self.can_skip,
+            "needed": self.needed,
         })
     }
 }
@@ -122,7 +125,7 @@ fn mesa(there: Option<&str>, here: &str) -> (bool, String, Vec<String>) {
         ),
         None => (
             false,
-            "The first line puts Mesa in ~/.local/bin. The second lets SSH find it, on a machine that is yours alone.".to_owned(),
+            "This puts Mesa in ~/.local/bin and lets SSH find it, on a machine that is yours alone.".to_owned(),
             vec![
                 format!("curl -fsSL https://github.com/guillezorrilla/mesa/releases/download/v{here}/install.sh | sh"),
                 "sudo ln -s ~/.local/bin/mesa /usr/local/bin/mesa".to_owned(),
@@ -156,7 +159,7 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
         }
         "restart" => {
             let (done, _) = seen.check("restart");
-            let line = "Mesa adds user services to the machine's systemd, which open its sessions again after a restart and run its automations.";
+            let line = "If the machine restarts, your sessions open again and automations go on. Mesa adds itself to the machine's startup services.";
             (
                 done,
                 line.to_owned(),
@@ -165,7 +168,7 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
         }
         "project" => {
             let some = seen.projects.as_array().is_some_and(|all| !all.is_empty());
-            let line = "Give its git address. The machine clones it with its own access to git: a private one needs a key or a sign-in there first. An agent asks once if you trust a new folder: answer in its first session.";
+            let line = "Give its git address. The machine clones it itself, so a private one needs a key or a sign-in there first.";
             (some, line.to_owned(), vec![])
         }
         "copy" => {
@@ -188,10 +191,8 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
             let one = all.and_then(|all| all.iter().find(|a| a["agent"] == agent));
             let is = |key: &str| one.is_some_and(|one| one[key] == true);
             let line = match is("installed") {
-                true => "It is there, and not signed in. The sign-in stays on the machine.",
-                false => {
-                    "It is not there yet: Sign in installs it first. The sign-in stays on the machine."
-                }
+                true => "It is there, and not signed in.",
+                false => "It is not there yet: signing in installs it first.",
             };
             let way = crate::agents::sign_in::ways::way(agent);
             let install = crate::agents::command::binary(agent)
@@ -242,7 +243,17 @@ fn steps(machine: &Machine, seen: Option<&Seen>, here: &str) -> Vec<Step> {
             state,
             line,
             commands: if state == "done" { vec![] } else { commands },
+            // The phone is a person's choice.
+            needed: !["done", "skipped"].contains(&state) && id != "phone",
         });
+    }
+    // One signed-in agent is enough.
+    let agents = ["claude", "antigravity", "codex"];
+    let is_agent = |step: &Step| agents.contains(&step.id);
+    if all.iter().any(|s| is_agent(s) && s.state == "done") {
+        for step in all.iter_mut().filter(|step| is_agent(step)) {
+            step.needed = false;
+        }
     }
     all
 }
@@ -276,10 +287,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         Err(failure) => return Err(failure),
     };
     let all = steps(&machine, seen.as_ref(), here);
-    let left = all
-        .iter()
-        .filter(|step| !["done", "skipped"].contains(&step.state))
-        .count();
+    let left = all.iter().filter(|step| step.needed).count();
     let terminal = format!("ssh -t {}", machine.alias);
     let data = json!({
         "name": machine.name,
@@ -296,7 +304,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             text.extend(ours(step.id, &machine.name).map(|c| format!("        On this Mac: {c}")));
         }
     }
-    if left > 0 {
+    if all.iter().any(|step| !step.commands.is_empty()) {
         text.push(format!("\nRun a machine's commands in {terminal}"));
     }
     Ok(say_data(call.json, &data, &text.join("\n")))

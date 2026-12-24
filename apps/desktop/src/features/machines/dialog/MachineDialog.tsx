@@ -16,11 +16,22 @@ export function MachineDialog(props: PageProps & { view: MachineView; onClose: (
   const { view, onView, onClose } = props;
   return (
     <PlaceContext
-      value={{ ...THIS_MAC, mac: place.mac, known: place.known, refreshKnown: place.refreshKnown }}
+      value={{
+        ...THIS_MAC,
+        mac: place.mac,
+        known: place.known,
+        refreshKnown: place.refreshKnown,
+        changed: place.changed,
+      }}
     >
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent
           data-testid="machine-dialog"
+          // The window itself, not what scrolls in it, whose outline would frame the whole page.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+          }}
           className="flex max-h-[85vh] flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-2xl"
         >
           {view.view === 'start' && <StartPage onView={onView} />}

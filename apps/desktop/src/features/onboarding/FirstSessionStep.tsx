@@ -2,7 +2,6 @@ import type { Agent, DoctorReport, ProjectRow } from '@mesa/core';
 import { AGENT_LABELS, AGENT_NAMES, agentCapabilityReport } from '@mesa/core/browser';
 import { Play } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -40,7 +39,6 @@ export function FirstSessionStep(props: {
     });
   return (
     <div className="space-y-4">
-      <Muted>Start a coding agent in one of your projects. It opens in a live terminal.</Muted>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="onboarding-project">Project</Label>

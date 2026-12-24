@@ -6,7 +6,7 @@ import { usePlace } from '@/lib/place/usePlace';
 type Answer = { ok: true } | { ok: false; error: { message: string } };
 
 /** Runs what does a step, on this Mac's Mesa; then `onDone`, or what went wrong. */
-export function useStep(onDone: () => Promise<void>) {
+export function useStep(onDone: () => Promise<unknown>) {
   const { mac } = usePlace();
   const { acting, act } = useAct();
   const [error, setError] = useState<string>();

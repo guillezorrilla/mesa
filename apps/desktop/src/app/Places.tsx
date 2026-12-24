@@ -28,6 +28,8 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
   const [back, setBack] = useState(0);
   /** The `back` whose sessions were read. */
   const [readBack, setReadBack] = useState(0);
+  /** How many setup steps changed the machine shown. */
+  const [changes, setChanges] = useState(0);
   const [readAt, setReadAt] = useState<number>();
   const [known, setKnown] = useState<MachineList>();
   const [dialog, setDialog] = useState<MachineView>();
@@ -125,15 +127,21 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
     return taken;
   }, []);
 
+  const changed = useCallback((name: string) => {
+    if (name === shown.current) setChanges((count) => count + 1);
+  }, []);
+
   const place = useMemo<Place>(
     () => ({
       machine,
       status,
       live,
       back,
+      reads: back + changes,
       readAt,
       known,
       refreshKnown,
+      changed,
       mac: mac.client,
       show,
       takeTarget,
@@ -144,7 +152,20 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
       add: () => setDialog({ view: 'start' }),
       setup: (name) => setDialog({ view: 'setup', name }),
     }),
-    [machine, status, live, back, readAt, known, refreshKnown, mac, show, takeTarget],
+    [
+      machine,
+      status,
+      live,
+      back,
+      changes,
+      readAt,
+      known,
+      refreshKnown,
+      changed,
+      mac,
+      show,
+      takeTarget,
+    ],
   );
   return (
     <PlaceContext value={place}>

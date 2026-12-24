@@ -14,7 +14,12 @@ const HOMEBREW_INSTALL =
  * Without Homebrew it says so, with brew.sh and Homebrew's own installer to copy into a terminal.
  * Its buttons are never a form's submit, so it can sit inside a dialog.
  */
-export function InstallButton(props: { name: string; onInstalled: () => Promise<void> }) {
+export function InstallButton(props: {
+  name: string;
+  /** Not needed to go on, so its button is a quiet one. */
+  optional?: boolean;
+  onInstalled: () => Promise<void>;
+}) {
   const call = useCall();
   const run = useRun();
   const toast = useToast();
@@ -60,6 +65,7 @@ export function InstallButton(props: { name: string; onInstalled: () => Promise<
     <Button
       type="button"
       size="sm"
+      variant={props.optional ? 'outline' : 'default'}
       data-testid="install-button"
       disabled={state === 'installing'}
       onClick={() => void install()}

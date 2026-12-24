@@ -1,8 +1,8 @@
-import { Check, Loader2, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import type { StartStep } from '@/lib/calls/runSteps';
 import { cn } from '@/lib/utils';
+import { StepMark } from './StepMark';
 
 /**
  * Each step of a start as it runs, then the session it opened, shown on its own (Open session
@@ -38,19 +38,7 @@ export function StartProgress(props: {
               step.state === 'todo' && 'text-muted-foreground',
             )}
           >
-            <span
-              className={cn(
-                'grid size-[18px] place-items-center rounded-full border',
-                step.state === 'done' && 'border-state-idle bg-state-idle text-white',
-                step.state === 'failed' && 'border-state-failed bg-state-failed text-white',
-              )}
-            >
-              {step.state === 'done' && <Check aria-hidden className="size-3" />}
-              {step.state === 'failed' && <X aria-hidden className="size-3" />}
-              {step.state === 'now' && (
-                <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
-              )}
-            </span>
+            <StepMark state={step.state} />
             {step.label}
           </li>
         ))}
