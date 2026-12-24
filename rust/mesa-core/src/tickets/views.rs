@@ -1,6 +1,6 @@
 //! tickets/views.ts `ticketViews`: the profile's tickets.yaml (its ticket views, each project's
-//! follows, tracker, ticket prompt and defaults, and the Jira fields panels show) read and changed
-//! as core does, and the commands that need nothing but it: a file the schema refuses answers
+//! follows, tracker, ticket prompt and defaults, the project each scope's tickets last started in,
+//! and the Jira fields panels show) read and changed as core does, and the commands that need nothing but it: a file the schema refuses answers
 //! parseWith's issues, and a lock another mesa holds is waited for, then refused.
 
 use std::path::PathBuf;
@@ -14,6 +14,7 @@ use crate::shared::formats::schema::{
     self, Bool, Disc, Enum, Items, Pattern, Pipe, PosInt, S, Text, Then, Union, def, list, obj,
     opt, record, refine, text,
 };
+use crate::tickets::start::TICKET_STARTS;
 
 pub const HEADER: &str = "Mesa ticket views: what each project follows. Managed by mesa tickets.";
 
@@ -27,11 +28,11 @@ pub const PROVIDERS: [(&str, &str); 4] = [
 
 /// DEFAULTS: what a project's ticket sessions use until it changes them.
 pub fn defaults_base() -> Value {
-    json!({"notes": false, "assign": true, "progress": false, "start": "worktree"})
+    json!({"notes": false, "assign": true, "progress": false, "start": "worktree", "kind": "session"})
 }
 
 fn empty() -> Value {
-    json!({"views": [], "follows": {}, "trackers": {}, "prompts": {}, "defaults": {}, "fields": []})
+    json!({"views": [], "follows": {}, "trackers": {}, "prompts": {}, "defaults": {}, "lastProjects": {}, "fields": []})
 }
 
 fn name() -> S {
@@ -229,6 +230,7 @@ fn tickets_schema() -> S {
             ("assign", opt(Bool)),
             ("progress", opt(Bool)),
             ("start", opt(Enum(&["worktree", "checkout"]))),
+            ("kind", opt(Enum(&TICKET_STARTS))),
             ("untilDone", opt(Bool)),
         ])),
         |mut set| {
@@ -251,6 +253,7 @@ fn tickets_schema() -> S {
         ("prompt", opt(text())),
         ("prompts", def(record(text()), json!({}))),
         ("defaults", def(record(defaults), json!({}))),
+        ("lastProjects", def(record(text()), json!({}))),
         (
             "fields",
             def(
@@ -572,7 +575,7 @@ pub(super) fn view_at(tickets: &Value, name: &str) -> Option<usize> {
 }
 
 /// `findProject(ctx.open(), name)`, as `project` takes it before a change.
-fn project<'a>(call: &Call, name: &'a str) -> Result<&'a str, ExitCode> {
+pub(super) fn project<'a>(call: &Call, name: &'a str) -> Result<&'a str, ExitCode> {
     crate::profile::config::loaded(call)?;
     crate::projects::registry::registered(call, name).map(|()| name)
 }
@@ -798,6 +801,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if start.is_some_and(|s| s != "worktree" && s != "checkout") {
                 return Some(usage_error(json, "--start is worktree or checkout"));
             }
+            let kind = match crate::sources::imports::kind_of(call)? {
+                Ok(kind) => kind,
+                Err(code) => return Some(code),
+            };
             let mut change = Map::new();
             for flag in ["notes", "assign", "progress"] {
                 match call.values.value(flag) {
@@ -811,6 +818,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             if let Some(start) = start {
                 change.insert("start".into(), json!(start));
+            }
+            if let Some(kind) = kind {
+                change.insert("kind".into(), json!(kind));
             }
             let set = if change.is_empty() {
                 let tickets = match read(call).expect("INFALLIBLE: read always answers") {
@@ -848,10 +858,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "the main checkout"
             };
             let text = format!(
-                "notes {}, assign {}, progress {}, start in {place}",
+                "notes {}, assign {}, progress {}, start in {place} as {}",
                 on("notes"),
                 on("assign"),
-                on("progress")
+                on("progress"),
+                str_of(&data["kind"])
             );
             Some(say_data(json, &data, &text))
         }

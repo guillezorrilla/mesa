@@ -227,6 +227,18 @@ export const ticketsCommands = {
       views: LinearCustomView[];
     }
   >(({ team }) => ['tickets', 'team', '--', team]),
+  /** Says, or with `project` keeps, the project a ticket of `scope` last started in. */
+  'tickets.lastProject': commandWith<
+    { scope: string; project?: string },
+    { scope: string; project: string | null }
+  >(({ scope, project }) => [
+    'tickets',
+    'last-project',
+    '--',
+    scope,
+    ...(project ? [project] : []),
+  ]),
+  /** Changes a project's defaults for a session on a ticket; an empty change only reads them. */
   'tickets.defaults': commandWith<
     { project: string; change: Partial<TicketDefaults> },
     TicketDefaults
@@ -237,6 +249,7 @@ export const ticketsCommands = {
     ...(change.assign === undefined ? [] : ['--assign', change.assign ? 'on' : 'off']),
     ...(change.progress === undefined ? [] : ['--progress', change.progress ? 'on' : 'off']),
     ...(change.start ? ['--start', change.start] : []),
+    ...(change.kind ? ['--as', change.kind] : []),
     '--',
     project,
   ]),

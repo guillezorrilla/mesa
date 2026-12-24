@@ -7,6 +7,7 @@ Flags:
   --assign <string>    Assign the ticket to you when it isn't yours: on or off
   --progress <string>  Move the ticket, while still to do, to its first in-progress status: on or off
   --start <string>     worktree (a new one, on a branch named after the ticket) or checkout
+  --as <string>        What the session does first: session (reads the ticket, then waits), investigate or goal
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

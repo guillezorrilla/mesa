@@ -599,9 +599,22 @@
         "start": {
           "type": "string",
           "description": "worktree (a new one, on a branch named after the ticket) or checkout"
+        },
+        "as": {
+          "type": "string",
+          "description": "What the session does first: session (reads the ticket, then waits), investigate or goal"
         }
       },
       "example": "mesa tickets defaults lantern-cove --start checkout"
+    },
+    {
+      "name": "tickets last-project",
+      "summary": "Show or set the project a session on a ticket of a Jira project, GitHub repo, ClickUp Space or Linear team last started in, by the scope's id",
+      "args": [
+        "scope",
+        "project?"
+      ],
+      "example": "mesa tickets last-project github:tide-co/quay lantern-cove"
     },
     {
       "name": "tickets fields",

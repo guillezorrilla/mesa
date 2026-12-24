@@ -57,6 +57,14 @@ impl ScopeId {
         })
     }
 
+    /// Whether a ticket is in it whatever board, sprint or list it is on.
+    pub(super) fn is_top(&self) -> bool {
+        matches!(
+            (self.tracker, self.kind.as_str()),
+            ("jira", "project") | ("github", "repo") | ("clickup", "space") | ("linear", "team")
+        )
+    }
+
     /// The view that lists its open tickets.
     pub(super) fn view(&self) -> Value {
         let (place, id) = (&self.place, &self.id);

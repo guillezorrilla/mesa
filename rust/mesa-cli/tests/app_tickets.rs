@@ -386,6 +386,54 @@ fn tickets_scopes_in_a_scope_narrow_to_a_teams_sprint_a_cycle_or_a_list() {
 }
 
 #[test]
+fn tickets_last_project_is_kept_for_each_scope_while_it_is_registered() {
+    let live = Live::new();
+    let last = |args: &[&str]| {
+        live.json(
+            &[&["tickets", "last-project"], args, &["--json"]].concat(),
+            &[],
+        )["data"]
+            .clone()
+    };
+    let (jira, repo) = ("jira:site-1/10001", "github:tide-co/quay");
+    assert_eq!(last(&[jira])["project"], Value::Null);
+    let kept = json!({"scope": jira, "project": "lantern-cove"});
+    assert_eq!(last(&[jira, "lantern-cove"]), kept);
+    assert_eq!(last(&[jira]), kept);
+    assert_eq!(last(&[repo])["project"], Value::Null);
+
+    // Nothing is kept for a board, a Linear project or an unknown project.
+    for (args, code) in [
+        (["jira:site-1/board/12", "lantern-cove"], 2),
+        (["linear:team-1/project/p1", "lantern-cove"], 2),
+        ([repo, "no-such-project"], 3),
+    ] {
+        let args = [&["tickets", "last-project"], &args[..], &["--json"]].concat();
+        let (got, out, _) = live.run(&args, "", &[]);
+        assert_eq!(got, Some(code), "{out}");
+    }
+    assert_eq!(last(&[repo])["project"], Value::Null);
+
+    // One the profile no longer has is not picked again.
+    live.write(
+        ".mesa/default/tickets.yaml",
+        &format!("lastProjects:\n  {jira}: gone-cove\n"),
+    );
+    assert_eq!(last(&[jira])["project"], Value::Null);
+}
+
+#[test]
+fn tickets_defaults_keep_how_a_ticket_session_starts() {
+    let live = Live::new();
+    let defaults = ["tickets", "defaults", "lantern-cove", "--json"];
+    let set = live.json(&[&defaults[..], &["--as", "goal"]].concat(), &[]);
+    assert_eq!(set["data"]["kind"], "goal");
+    assert_eq!(live.json(&defaults, &[])["data"], set["data"]);
+    let (code, out, _) = live.run(&[&defaults[..], &["--as", "later"]].concat(), "", &[]);
+    assert_eq!(code, Some(2), "{out}");
+}
+
+#[test]
 fn tickets_move_in_every_tracker_to_a_status_it_can_reach() {
     let live = Live::new();
     let trackers = Trackers::start(&live, None);

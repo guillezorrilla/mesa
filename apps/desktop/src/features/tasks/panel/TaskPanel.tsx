@@ -1,8 +1,10 @@
 import type { ListedTicket, ProjectRow } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { ExternalLink, X } from 'lucide-react';
+import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { TicketFieldsMenu } from '@/features/tickets/jira/TicketFieldsMenu';
 import { rowId, ticketRow } from '@/features/tickets/list/GroupedTickets';
@@ -14,12 +16,12 @@ import { TicketPosts } from '@/features/tickets/panel/TicketPosts';
 import { TicketSessions } from '@/features/tickets/panel/TicketSessions';
 import { useTicketDetail } from '@/features/tickets/panel/useTicketDetail';
 import { StatusLabel } from '@/features/tickets/StatusLabel';
+import { StartChooser } from '@/features/tickets/start/StartChooser';
 import { TrackerIcon } from '@/features/tickets/tracker/TrackerIcon';
 import { fieldsOf, TRACKERS } from '@/features/tickets/tracker/trackers';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { useKeptWidth } from '@/lib/window/useKeptWidth';
 import { PriorityBadge } from '../list/PriorityBadge';
-import { StartFromTicket } from './StartFromTicket';
 
 /** The width bounds, and what stays in view beside the panel, in pixels. */
 const PANEL_WIDTH = { min: 400, max: 1600, initial: 640, step: 32 };
@@ -47,6 +49,7 @@ export function TaskPanel(props: {
   const tracker = TRACKERS[ticket.provider];
   const read = useTicketDetail(ticket, props.onChanged);
   const { full } = read;
+  const [choosing, setChoosing] = useState(false);
   const Fields = fieldsOf(ticket.provider);
   const place = [`in ${scope.name}`, sprint?.name, epic?.name].filter(Boolean).join(', ');
   return (
@@ -117,15 +120,7 @@ export function TaskPanel(props: {
             </StatusMenu>
             <TicketAssignees read={read} />
             <div className="ml-auto">
-              <StartFromTicket
-                ticket={read.start}
-                projects={props.projects}
-                onChanged={() => {
-                  void read.refresh();
-                  props.onChanged();
-                }}
-                onSession={props.onSession}
-              />
+              <Button onClick={() => setChoosing(true)}>Start session</Button>
             </div>
           </div>
         </header>
@@ -150,13 +145,25 @@ export function TaskPanel(props: {
           />
           {full && (
             <CommentBox
-              on={read.start.label}
+              on={tracker.shortKey(ticket.key)}
               draft={rowId(ticket)}
               busy={read.acting}
               onComment={read.comment}
             />
           )}
         </div>
+        {choosing && (
+          <StartChooser
+            projects={props.projects}
+            ticket={{ ...ticket, mine: read.mine, scope: scope.id }}
+            onTried={() => {
+              void read.refresh();
+              props.onChanged();
+            }}
+            onStarted={props.onSession}
+            onClose={() => setChoosing(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

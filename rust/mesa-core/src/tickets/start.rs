@@ -1,6 +1,5 @@
-//! tickets/ticket-start.ts and sources/item-goal.ts: the first prompt of a session started from an
-//! imported item, either the item's goal (`itemGoal`) or a Ticket start's prompt
-//! (`ticketStartPrompt`), with sessions/start/goal-command.ts' `goalCondition`.
+//! The first prompt of a session started from an imported item, either the item's goal or a Ticket
+//! start's prompt.
 
 /// `MAX_GOAL_CONDITION`: the longest /goal condition Claude Code takes.
 pub const MAX_GOAL_CONDITION: usize = 4000;
@@ -79,7 +78,7 @@ fn investigation(project: &str, key: &str) -> String {
     format!("projects/{project}/investigations/{key}.md")
 }
 
-/// `ticketStartPrompt`: `start`'s instructions around the brief, then the person's rules and
+/// `start`'s instructions around the brief, then the person's rules and
 /// `extra`; `None` where the original must build it.
 pub fn prompt(start: &str, t: &Brief, rules: Option<&str>, extra: Option<&str>) -> Option<String> {
     let key = t.key;

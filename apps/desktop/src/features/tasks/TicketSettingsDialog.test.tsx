@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest';
-import { button, click, envelope, fakeBridge, PROJECTS, renderWithMesa } from '@/lib/testing';
+import {
+  button,
+  choose,
+  click,
+  envelope,
+  fakeBridge,
+  PROJECTS,
+  renderWithMesa,
+} from '@/lib/testing';
 import { TicketSettingsDialog } from './TicketSettingsDialog';
 
 const REPO = 'harbor-co/harbor-api';
@@ -12,7 +20,7 @@ const listOf = (tracker: string | null, views: object[]) =>
     tracker,
     prompt: null,
     projectPrompt: null,
-    defaults: { notes: false, assign: true, progress: false, start: 'worktree' },
+    defaults: { notes: false, assign: true, progress: false, start: 'worktree', kind: 'session' },
     views,
     tickets: [],
   });
@@ -37,6 +45,7 @@ test('Ticket settings change where a project tracks work, and say the old views 
         ? listOf('jira', [sprint])
         : listOf('github', [{ name: 'harbor-api', describe: 'x' }]),
     prompts: () => envelope([]),
+    'tickets defaults': () => envelope({}),
     'tickets views': () =>
       envelope([
         { ...sprint, provider: 'jira', following: ['lantern-cove'] },
@@ -68,6 +77,11 @@ test('Ticket settings change where a project tracks work, and say the old views 
   expect(byTestId('ticket-settings')[0]?.textContent).toContain(
     'Tracks work in Jira1 followed viewChange',
   );
+  // What the start chooser does not ask is set here.
+  await choose(document.getElementById('ticket-kind') ?? undefined, 'goal');
+  await click(document.getElementById('ticket-progress') ?? undefined);
+  expect(words(calls)).toContain('tickets defaults --as goal -- lantern-cove');
+  expect(words(calls)).toContain('tickets defaults --progress on -- lantern-cove');
   await click(button('Change'));
   const dialog = () => byTestId('switch-tracker-dialog')[0]?.textContent ?? '';
   expect(dialog()).toContain('Change where lantern-cove tracks work');

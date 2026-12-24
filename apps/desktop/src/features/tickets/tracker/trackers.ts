@@ -40,8 +40,6 @@ type Tracker<K extends ProviderId> = {
   nouns: string;
   /** A ticket's key as the list and the panel show it. */
   shortKey: (key: string) => string;
-  /** A ticket takes several assignees, so Assign to me adds the person beside them. */
-  several: boolean;
   /** Its tickets have an in-progress status a start can move them to (not GitHub's open or closed). */
   progress: boolean;
   /** More under the ticket settings' tracker row. */
@@ -67,7 +65,6 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     inside: 'Board or sprint',
     nouns: 'tickets',
     shortKey: (key) => key,
-    several: false,
     progress: true,
     Follow: FollowViewDialog,
     Fields: JiraTicketFields,
@@ -82,7 +79,6 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     scopes: 'GitHub repos',
     nouns: 'issues',
     shortKey: (key) => key.slice(key.lastIndexOf('#')),
-    several: true,
     progress: false,
     Settings: GithubSettingsRow,
     Follow: FollowRepoDialog,
@@ -99,7 +95,6 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     inside: 'Folder or List',
     nouns: 'tasks',
     shortKey: (key) => key,
-    several: true,
     progress: true,
     Follow: FollowClickupDialog,
     Fields: ClickupTicketFields,
@@ -115,7 +110,6 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     inside: 'Cycle or project',
     nouns: 'issues',
     shortKey: (key) => key,
-    several: false,
     progress: true,
     Follow: FollowLinearDialog,
     Fields: LinearTicketFields,

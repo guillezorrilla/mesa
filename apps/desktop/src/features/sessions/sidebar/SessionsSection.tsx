@@ -173,6 +173,7 @@ export function SessionsSection(props: {
           <ProjectSessionsGroup
             key={project.name}
             project={project}
+            projects={byActivity}
             closed={props.closedProjects.includes(project.name)}
             count={cards.length}
             onToggle={() => props.onToggleProject(project.name)}

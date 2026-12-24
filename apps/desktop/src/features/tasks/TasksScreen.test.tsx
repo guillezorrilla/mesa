@@ -295,17 +295,16 @@ test('Manage views follows a saved view in a project, in its tracker when it had
 });
 
 test('a row opens its ticket over the list, a session starts from it in the project picked, and Escape closes it', async () => {
-  const project = envelope({
-    project: 'basalt',
-    tracker: null,
-    prompt: null,
-    projectPrompt: null,
-    defaults: { notes: false, assign: false, progress: false, start: 'worktree' },
-    views: [],
-    tickets: [],
-  });
-  const { byTestId, went, words, label } = await tasks({
-    'tickets -- basalt': () => project,
+  const { byTestId, went, words } = await tasks({
+    'tickets last-project': () => envelope({ scope: HARBOUR.id, project: null }),
+    'tickets defaults': () =>
+      envelope({
+        notes: false,
+        assign: false,
+        progress: false,
+        start: 'worktree',
+        kind: 'session',
+      }),
     import: () => envelope({ project: 'basalt', items: [], receipt: null }),
     'import goal': () => envelope({ source: 'jira', id: 'HBR-1', title: 'x', goal: 'Fix it' }),
     open: () => envelope({ id: 'bbbbbbbb', project: 'basalt', receipt: null }),
@@ -322,16 +321,22 @@ test('a row opens its ticket over the list, a session starts from it in the proj
 
   await click(byTestId('ticket-row')[2]);
   await click(button('Start session'));
-  await pick(label('Project'), 'basalt');
   // Escape is the dialog's first, then the panel's.
   await press(document.activeElement, 'Escape');
-  expect(byTestId('start-from-ticket')).toHaveLength(0);
+  expect(byTestId('start-chooser')).toHaveLength(0);
   expect(byTestId('task-panel')).toHaveLength(1);
   await click(button('Start session'));
-  await click(byTestId('start-session')[0]);
+  await pick(
+    [...(byTestId('start-chooser')[0]?.querySelectorAll('button') ?? [])].find((row) =>
+      row.textContent?.startsWith('Project'),
+    ),
+    'basalt',
+  );
+  await click(byTestId('start-chosen')[0]);
   expect(words()).toContain(
     'open --from=HBR-1 --exact-goal --no-parent --goal=Fix it --worktree -- basalt',
   );
+  expect(words()).toContain(`tickets last-project -- ${HARBOUR.id} basalt`);
   expect(went).toEqual(['aaaaaaaa', 'bbbbbbbb']);
 
   await click(byTestId('ticket-row')[2]);

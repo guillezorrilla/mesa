@@ -5,6 +5,7 @@ pub mod clickup;
 pub mod github;
 pub mod item;
 pub mod jira;
+pub mod last_project;
 pub mod linear;
 pub mod remarks;
 mod scope_id;
