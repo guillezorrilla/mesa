@@ -21,7 +21,7 @@ A file in Mesa opened in a plain text field, or in a CodeMirror one with Vim key
 
 | Chunk | Before | After |
 | --- | --- | --- |
-| `index`, loaded at start | 3,181.84 kB (gzip 949.85) | 2,711.14 kB (gzip 800.59) |
+| `index`, loaded at start | 3,979.66 kB (gzip 1,256.57) | 3,531.40 kB (gzip 1,115.11) |
 | Monaco, `editor.api` and `setup`, loaded with the first file | none | 4,038.04 kB (gzip 1,036.60) |
 
 The start is smaller because CodeMirror was part of it.
