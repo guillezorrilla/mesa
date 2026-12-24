@@ -246,7 +246,13 @@ fn a_bitbucket_pull_request_shows_its_failing_pipeline_step_by_step() {
 /// An idle session on lantern-cove whose agent is a window that keeps what is typed into it.
 fn listening(live: &Live, id: &str) {
     let typed = live.home.join("typed");
-    let window = live.window(&format!("cat > '{}'", typed.display()));
+    let window = live.window(&format!("exec cat > '{}'", typed.display()));
+    // Until its shell has become the agent, the window reads as a shell and takes no text.
+    until("agent in the window", || {
+        let args = ["-L", "mesa-default", "display-message", "-p", "-t", &window];
+        let ran = live.tmux(&[&args[..], &["#{pane_current_command}"]].concat());
+        ran.stdout.starts_with(b"cat")
+    });
     let tmux = json!({"socket": "mesa-default", "session": "mesa", "window": window});
     live.session(id, json!({"tmux": tmux}));
 }
