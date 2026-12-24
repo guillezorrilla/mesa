@@ -9,15 +9,17 @@ import {
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal as Xterm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react';
 import { fromBase64 } from '@/lib/bridge/bytes';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { oneAtATime } from '@/lib/calls/oneAtATime';
 import { useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
+import { useResetState } from '@/lib/useResetState';
 import { useInterfaceDark } from '@/lib/window/useInterfaceDark';
 import { PhoneHoldChip } from './PhoneHoldChip';
 import { droppedPaths, terminalInputForKey } from './terminalInput';
+import { type TerminalLink, terminalLinks } from './terminalLinks';
 import { wheelForwarder } from './terminalWheel';
 import { useFocusOnEmptyClick } from './useFocusOnEmptyClick';
 
@@ -65,29 +67,29 @@ export function Terminal(props: {
   const refit = useRef<(() => void) | null>(null);
   const takeBack = useRef<(() => void) | null>(null);
   // Taken back here, until the board's next answer says whether a phone holds it again.
-  const [taken, setTaken] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new `held` from the board decides again.
-  useEffect(() => setTaken(false), [props.held]);
+  const [taken, setTaken] = useResetState(false, props.held);
   const held = Boolean(props.held) && !taken;
+  // A ref, as Take back lets go of the size at once, before the next render.
   const heldRef = useRef(held);
-  heldRef.current = held;
-  const onFileLink = useRef(props.onFileLink);
-  onFileLink.current = props.onFileLink;
-  const onWebLink = useRef(props.onWebLink);
-  onWebLink.current = props.onWebLink;
-  const focusRef = useRef(props.focus);
-  focusRef.current = props.focus;
+  useLayoutEffect(() => {
+    heldRef.current = held;
+  }, [held]);
   const preferences = props.preferences ?? DEFAULT_TERMINAL_PREFERENCES;
-  const preferencesRef = useRef(preferences);
-  preferencesRef.current = preferences;
   const dark = useInterfaceDark();
   const colors = props.preferences?.colors;
   const palette = useMemo(
     () => terminalPalette({ theme: preferences.theme, colors }, dark),
     [preferences.theme, colors, dark],
   );
-  const paletteRef = useRef(palette);
-  paletteRef.current = palette;
+  const colorsNow = useEffectEvent(() => xtermColors(palette));
+  const inputFor = useEffectEvent((event: KeyboardEvent, selected: boolean) =>
+    terminalInputForKey(event, preferences, selected),
+  );
+  const scrollSpeed = useEffectEvent(() => preferences.scrollSpeed);
+  const wantsFocus = useEffectEvent(() => props.focus);
+  const follow = useEffectEvent(({ kind, target }: TerminalLink) =>
+    (kind === 'web' ? props.onWebLink : props.onFileLink)?.(props.sessionId, target),
+  );
   const platform = usePlatform();
   const run = useRun();
   const { back } = usePlace();
@@ -100,7 +102,7 @@ export function Terminal(props: {
       fontSize: 13,
       cursorBlink: true,
       macOptionClickForcesSelection: true,
-      ...xtermColors(paletteRef.current),
+      ...colorsNow(),
     });
     xterm.current = term;
     const fit = new FitAddon();
@@ -110,7 +112,7 @@ export function Terminal(props: {
     // displays the same native tmux output through view switches.
     const { terminal, clipboard, fileDrops } = platform;
     term.attachCustomKeyEventHandler((event) => {
-      const input = terminalInputForKey(event, preferencesRef.current, term.hasSelection());
+      const input = inputFor(event, term.hasSelection());
       if (input === null) return true;
       event.preventDefault();
       if (input) term.input(input, true);
@@ -127,7 +129,7 @@ export function Terminal(props: {
         cols: term.cols,
         box: term.element?.querySelector('.xterm-screen')?.getBoundingClientRect(),
       }),
-      speed: () => preferencesRef.current.scrollSpeed,
+      speed: () => scrollSpeed(),
       // Wrapped: the browser's frame functions throw when called off `window`.
       frames: {
         request: (run) => requestAnimationFrame(run),
@@ -167,42 +169,16 @@ export function Terminal(props: {
     const links = term.registerLinkProvider({
       provideLinks(lineNumber, callback) {
         const text = term.buffer.active.getLine(lineNumber - 1)?.translateToString(true) ?? '';
-        const web = [...text.matchAll(/https?:\/\/[^\s<>"'`]+/g)].map((match) => {
-          const target = match[0].replace(/[),.;!?\]}]+$/, '');
-          const start = (match.index ?? 0) + 1;
-          return {
-            text: target,
+        callback(
+          terminalLinks(text).map((link) => ({
+            text: link.target,
             range: {
-              start: { x: start, y: lineNumber },
-              end: { x: start + target.length - 1, y: lineNumber },
+              start: { x: link.at + 1, y: lineNumber },
+              end: { x: link.at + link.target.length, y: lineNumber },
             },
-            activate: () => onWebLink.current?.(props.sessionId, target),
-          };
-        });
-        const matches = [
-          ...text.matchAll(
-            /(?:^|[\s('"`])((?:\/?[\w.@+-]+\/)*[\w.@+-]+\.[\w+-]+:\d+(?::\d+)?)(?=$|[\s),;])/g,
-          ),
-        ];
-        callback([
-          ...web,
-          ...matches.flatMap((match) => {
-            const target = match[1] as string;
-            const start = (match.index ?? 0) + match[0].indexOf(target) + 1;
-            if (web.some((link) => start >= link.range.start.x && start <= link.range.end.x))
-              return [];
-            return [
-              {
-                text: target,
-                range: {
-                  start: { x: start, y: lineNumber },
-                  end: { x: start + target.length - 1, y: lineNumber },
-                },
-                activate: () => onFileLink.current?.(props.sessionId, target),
-              },
-            ];
-          }),
-        ]);
+            activate: () => follow(link),
+          })),
+        );
       },
     });
     term.onData((data) => {
@@ -231,7 +207,7 @@ export function Terminal(props: {
         return terminal.close(id);
       }
       await terminal.ready(id);
-      if (focusRef.current) term.focus();
+      if (wantsFocus()) term.focus();
       await size();
     })().catch((e) => {
       if (!closed)
