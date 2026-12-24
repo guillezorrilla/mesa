@@ -32,6 +32,8 @@ export type FileTreeProps = {
   /** The file open beside it, and whether it has changes not saved. */
   opened?: { path: string; dirty: boolean };
   onOpen: (target: { path: string; line?: number }, way?: OpenWay) => void;
+  /** Shows an HTML file as its page; not offered without it. */
+  onPreview?: (path: string) => void;
   /** A file opens beside a session, not on a page of its own. */
   beside?: boolean;
   /** A file or folder has another path now, or is gone (null). */
@@ -105,6 +107,7 @@ export function useTreeCommands(props: FileTreeProps) {
     const { path, entry } = row;
     if (action === 'open-mesa') open(row, { in: 'mesa' });
     if (action === 'open-external') open(row, { in: 'external' });
+    if (action === 'preview') props.onPreview?.(path);
     if (action === 'stage' || action === 'unstage') void actions.index(action, path);
     if (action === 'discard' && entry.change) setAsking({ kind: 'discard', change: entry.change });
     if (action === 'rename') setRenaming(path);

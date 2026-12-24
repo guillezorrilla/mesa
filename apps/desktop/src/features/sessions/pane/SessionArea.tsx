@@ -46,7 +46,8 @@ export function SessionArea(props: {
         tools={tools}
         onOpenFile={view.findFile}
         onMenu={setMenuOpen}
-        onWebLink={files && ((url) => files.web(url))}
+        onWebLink={files?.web}
+        onPreview={files && ((path) => files.preview(row.id, path))}
         start={props.start}
         end={
           <>

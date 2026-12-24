@@ -1,5 +1,8 @@
+import { Globe } from 'lucide-react';
 import { Fragment, type ReactNode, use } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { TextLink } from '@/components/controls/TextLink';
+import { isHtml } from '@/features/files/isHtml';
 import { wayOf } from '@/features/files/useOpenFile';
 import { SessionFilesContext } from '../../pane/sessionFiles';
 
@@ -14,7 +17,7 @@ export const isPath = (text: string) => WHOLE.test(text);
 export function FileLink(props: { target: string; children: ReactNode }) {
   const files = use(SessionFilesContext);
   if (!files) return props.children;
-  return (
+  const link = (
     <button
       type="button"
       className="rounded-sm text-left underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -22,6 +25,19 @@ export function FileLink(props: { target: string; children: ReactNode }) {
     >
       {props.children}
     </button>
+  );
+  if (!isHtml(props.target)) return link;
+  return (
+    <span className="whitespace-nowrap">
+      {link}
+      <IconButton
+        label={`Open preview of ${props.target}`}
+        icon={Globe}
+        size="icon-xs"
+        className="ml-0.5 size-5 align-[-4px]"
+        onClick={() => void files.previewNamed(props.target)}
+      />
+    </span>
   );
 }
 

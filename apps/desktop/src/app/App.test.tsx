@@ -2961,7 +2961,7 @@ test('quitting asks first while a file beside a session has edits that are not s
     },
   });
   const { bridge } = fakeBridge({
-    config: editorConfig({ autosave: false }),
+    config: editorConfig({ autosave: false, markdown: 'source' }),
     sessions: () => envelope([managedRow('aaaaaaaa')]),
     'files read': () =>
       envelope({ path: 'reef.md', text: 'saved', revision: 'a'.repeat(64), lines: 1 }),

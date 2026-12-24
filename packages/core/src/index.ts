@@ -100,6 +100,7 @@ export type {
   WorkspaceFile,
 } from './files/editor.js';
 export type { FileLink } from './files/link.js';
+export type { FilePreview } from './files/preview.js';
 export type { GitBranchDiff } from './git/branch-diff.js';
 export type { GitBranch, GitBranchAction } from './git/branches.js';
 export type { GitCommit, GitPathAction } from './git/changes.js';

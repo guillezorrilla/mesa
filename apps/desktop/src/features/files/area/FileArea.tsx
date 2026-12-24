@@ -29,8 +29,10 @@ export function FileArea(props: {
   onMenu?: (open: boolean) => void;
   /** Opens a web address beside the files; none leaves it to the system's browser. */
   onWebLink?: (url: string) => void;
+  /** Shows an HTML file as its page; not offered without a browser beside the files. */
+  onPreview?: (path: string) => void;
 }) {
-  const { tabs, project, tools } = props;
+  const { tabs, project, tools, onPreview } = props;
   const area = useRef<HTMLElement>(null);
   const does = useFileArea({
     tabs,
@@ -74,6 +76,7 @@ export function FileArea(props: {
             onOutline={does.toggleOutline}
             onCopyAll={() => does.copyAll(file)}
             onEdit={() => does.editHere(file)}
+            onPreview={onPreview && (() => onPreview(file.path))}
           />
           <ConflictBanner
             tab={file}

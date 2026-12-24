@@ -101,6 +101,10 @@ export function useSessionsScreen(props: SessionsScreenProps) {
     selectedSession: props.selectedSession,
     onSelectSession: props.onSelectSession,
     onWebLink: openWebLink,
+    onPreview: (session, page) => {
+      side.requestPreview(session, page);
+      props.onSelectSession?.(session);
+    },
   });
   const view = useSessionView(selected, props.terminalPreferences?.sessionView ?? 'terminal', act);
   const chat = Boolean(props.selectedSession) && view.view === 'chat';

@@ -22,13 +22,13 @@ import type { Platform } from '@/lib/bridge/platform';
 import { type CrewActions, CrewPanel } from '../crew/CrewPanel';
 import { crewStamp } from '../crew/crewPlan';
 import { DiffPanel } from '../diff/DiffPanel';
-import { BrowserPanel } from '../review/browser/BrowserPanel';
+import { BrowserPanel, type BrowserTarget } from '../review/browser/BrowserPanel';
 import { SharedPanel } from '../share/SharedPanel';
 import { FilesColumn } from './FilesColumn';
 
-/** What a panel was opened on: the page to load, the bot's item. */
+/** What a panel was opened on: the page or the file to show, the bot's item. */
 export type PanelTarget = {
-  browserTarget?: { url: string };
+  browserTarget?: BrowserTarget;
   botTarget?: { item: string };
   /** A new one asks for the field that finds a file. */
   filesTarget?: object;
@@ -211,7 +211,7 @@ const PANELS = [
     shortcut: 'Mod+Shift+B',
     available: ({ row }) => row.managed,
     render: ({ row, target, covered }) => (
-      <BrowserPanel sessionId={row.id} initialUrl={target.browserTarget} covered={covered} />
+      <BrowserPanel sessionId={row.id} target={target.browserTarget} covered={covered} />
     ),
     closed: (session, platform) => void platform.browser.close(session).catch(() => undefined),
   },

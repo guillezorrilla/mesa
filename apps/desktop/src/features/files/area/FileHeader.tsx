@@ -1,8 +1,9 @@
-import { Copy, FileText, GitBranch, Image, ListTree, Pencil } from 'lucide-react';
+import { Copy, FileText, GitBranch, Globe, Image, ListTree, Pencil } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { CutStartText } from '@/components/text/CutStartText';
 import { Button } from '@/components/ui/button';
+import { isHtml } from '../isHtml';
 import { isMarkdown } from '../isMarkdown';
 import type { FileTab, FileView } from '../tabs/tab';
 
@@ -27,6 +28,8 @@ export function FileHeader(props: {
   onCopyAll: () => void;
   /** Edits the source at the place the rendered text is at. */
   onEdit: () => void;
+  /** Shows an HTML file as its page, where there is a browser beside it. */
+  onPreview?: () => void;
 }) {
   const { tab } = props;
   const state = tab.readOnly
@@ -66,6 +69,9 @@ export function FileHeader(props: {
           </span>
         )}
       </div>
+      {props.onPreview && isHtml(tab.path) && (
+        <IconButton label="Open preview" icon={Globe} onClick={props.onPreview} />
+      )}
       {tab.ready && tab.view === 'preview' && (
         <span className="flex shrink-0 items-center">
           <IconButton
