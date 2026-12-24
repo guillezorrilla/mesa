@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Kbd } from '@/components/text/Kbd';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { MentionMenu } from '../../mention/MentionMenu';
@@ -38,6 +39,8 @@ export function ChatComposer(props: {
   image?: SessionImage;
   onPickImage?: () => void;
   onClearImage?: () => void;
+  /** Its agent takes a message sent mid-turn only once the turn ends (Antigravity), which the composer says. */
+  queues?: boolean;
   onSend: (prompt: string, form: HTMLFormElement, image?: SessionImage) => void;
   /** Takes a prompt the chat answers itself (`/model` opens its menu): true when it did, so nothing is sent. */
   onCommand?: (prompt: string) => boolean;
@@ -195,6 +198,11 @@ export function ChatComposer(props: {
           </Button>
         )}
       </div>
+      {props.queues && props.stop?.working && !props.answerAbove && (
+        <Muted size="xs" className="px-2 pt-1">
+          Antigravity takes a message sent now once this turn ends.
+        </Muted>
+      )}
     </form>
   );
 }

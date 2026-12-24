@@ -127,6 +127,59 @@ fn a_structured_session_chats_asks_and_is_interrupted() {
 }
 
 #[test]
+fn a_chat_shows_what_mesa_hosted_once_and_its_transcript_before_that() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Count the boats"],
+    );
+    chat_says(&live, &id, "Counted 3 boats");
+    let now = record(&live, &id)["startedAt"].as_str().unwrap().to_owned();
+    let line = |step: u8, at: &str, kind: &str, more: Value| {
+        let mut line = json!({"step_index": step, "source": "MODEL", "type": kind, "status": "DONE", "created_at": at});
+        line.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        format!("{line}\n")
+    };
+    let hosted = format!("{}Z", now.split('.').next().unwrap().trim_end_matches('Z'));
+    let calls = |command: &str| json!({"tool_calls": [{"name": "run_command", "args": {"CommandLine": command}}]});
+    // An hour that was its terminal's, then the turn Mesa's journal has too.
+    let transcript = [
+        line(
+            0,
+            "2026-01-01T10:00:00Z",
+            "PLANNER_RESPONSE",
+            calls("ls oars"),
+        ),
+        line(
+            1,
+            "2026-01-01T10:00:01Z",
+            "GENERIC",
+            json!({"content": "8 oars"}),
+        ),
+        line(2, &hosted, "PLANNER_RESPONSE", calls("ls boats")),
+        line(3, &hosted, "GENERIC", json!({"content": "3 boats"})),
+        line(
+            4,
+            &hosted,
+            "PLANNER_RESPONSE",
+            json!({"content": "Counted 3 boats"}),
+        ),
+    ];
+    live.write(
+        &format!(".gemini/antigravity-cli/brain/{CONVERSATION}/.system_generated/logs/transcript_full.jsonl"),
+        &transcript.concat(),
+    );
+    let chat = mesa(&live, &["chat", &id], &[]);
+    let said = chat["messages"].as_array().unwrap();
+    assert_eq!(said[0]["steps"][0]["line"], "Bash ls oars", "{chat}");
+    let said = chat.to_string();
+    assert!(!said.contains("ls boats"), "{chat}");
+    assert_eq!(said.matches("Counted 3 boats").count(), 1, "{chat}");
+}
+
+#[test]
 fn a_structured_sessions_model_effort_and_mode_change_while_it_runs() {
     let live = home();
     let id = opened(

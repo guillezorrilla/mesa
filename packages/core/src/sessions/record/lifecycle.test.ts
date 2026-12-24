@@ -9,6 +9,7 @@ import {
   recoverable,
   resumable,
   reviewable,
+  takesImage,
   takesPrompt,
   waitingForInput,
 } from './lifecycle.js';
@@ -109,4 +110,13 @@ test("takesPrompt is the Session actions menu's old prompt-field condition, an u
     !isRun(row) && (row as { kind?: string }).kind !== 'terminal' && !exited(row);
   expect(rows.map(takesPrompt)).toEqual(rows.map(before));
   expect(takesPrompt(foreign({}))).toBe(true);
+});
+
+test('an image goes to Claude Code in any view, and to another agent only under its host', () => {
+  const takes = (fields: object) => takesImage(managed(fields));
+  expect(takes({})).toBe(true);
+  expect(takes({ agent: 'codex', view: 'structured' })).toBe(true);
+  expect(takes({ agent: 'codex' })).toBe(false);
+  expect(takes({ agent: 'antigravity', view: 'terminal' })).toBe(false);
+  expect(takesImage(foreign({}))).toBe(false);
 });

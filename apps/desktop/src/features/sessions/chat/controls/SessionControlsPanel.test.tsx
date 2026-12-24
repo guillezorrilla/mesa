@@ -165,3 +165,28 @@ test("a Codex session's menus: its models by the names it lists, its approval pr
   expect(calls).toContainEqual(['--json', 'sessions', 'mode', '--', 'cccccccc', 'auto']);
   expect(button('Mode')?.textContent).toBe('Auto');
 });
+
+test('usage shows the limits an agent says by itself, and offers Antigravity its /usage', async () => {
+  const codex: SessionControls = {
+    ...controls,
+    agent: 'codex',
+    limits: [{ label: 'Weekly limit', usedPercent: 76 }],
+  };
+  const read = fakeBridge({ 'sessions controls': () => envelope(codex) });
+  await renderWithMesa(<SessionControlsPanel row={row} />, read.bridge);
+  await open(button('Usage'));
+  const card = () => document.querySelector('[data-testid="usage-card"]');
+  expect(card()?.textContent).toContain('Weekly limit');
+  expect(card()?.textContent).toContain('76%');
+  expect(card()?.querySelector('button')).toBeNull();
+
+  const { bridge, calls } = fakeBridge({
+    'sessions controls': () => envelope({ ...controls, agent: 'antigravity' }),
+    send: () => envelope({ sent: true }),
+  });
+  await renderWithMesa(<SessionControlsPanel row={row} />, bridge);
+  await open(button('Usage'));
+  expect(card()?.textContent).toContain('Antigravity answers /usage in the chat.');
+  await act(async () => card()?.querySelector('button')?.click());
+  expect(calls.some((args) => args.includes('/usage'))).toBe(true);
+});

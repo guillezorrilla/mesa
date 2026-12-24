@@ -7,6 +7,7 @@ import {
   asking,
   click,
   envelope,
+  failure,
   fakeBridge,
   fill,
   managedRow,
@@ -413,4 +414,35 @@ test('a prompt the chat cannot answer offers the terminal', async () => {
   );
   await click(byTestId('session-prompt')[0]?.querySelector('button') ?? undefined);
   expect(onTerminal).toHaveBeenCalled();
+});
+
+test('the composer offers an image only where the agent takes one, and says when Antigravity queues', async () => {
+  const { bridge } = fakeBridge({
+    chat: () => envelope(chatOf([])),
+    'sessions controls': () => failure('no host'),
+  });
+  const working = { state: 'working', confidence: 1, at, source: 'hook' } as const;
+  const shows = async (fields: object) => {
+    const row = managedRow('a1b2c3d4', { lastState: working, ...fields });
+    await renderWithMesa(
+      <ChatPanel
+        sessionId="a1b2c3d4"
+        row={row}
+        acting={false}
+        onSend={() => {}}
+        onPickImage={() => {}}
+      />,
+      bridge,
+    );
+    return {
+      image: document.querySelector('[aria-label="Attach image"]') !== null,
+      queues: document.body.textContent?.includes('once this turn ends'),
+    };
+  };
+  expect(await shows({ agent: 'claude' })).toEqual({ image: true, queues: false });
+  expect(await shows({ agent: 'codex' })).toEqual({ image: false, queues: false });
+  expect(await shows({ agent: 'antigravity', view: 'structured' })).toEqual({
+    image: true,
+    queues: true,
+  });
 });

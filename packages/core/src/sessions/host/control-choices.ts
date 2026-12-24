@@ -22,6 +22,7 @@ const EFFORT_LABELS: Record<string, string> = {
   high: 'High',
   xhigh: 'Extra',
   max: 'Max',
+  ultra: 'Ultra',
 };
 
 /** Claude Code's permission modes as Claude Desktop names them, in its order. */
@@ -44,7 +45,10 @@ const ANTIGRAVITY_CHOICES: ControlChoice[] = [
 ];
 const MODE_CHOICES: Record<Agent, readonly ControlChoice[]> = {
   claude: CLAUDE_MODES,
-  codex: CODEX_PRESETS,
+  codex: [
+    ...CODEX_PRESETS,
+    { id: 'plan', label: 'Plan', description: 'Create a plan before making changes' },
+  ],
   antigravity: ANTIGRAVITY_CHOICES,
 };
 
@@ -62,8 +66,11 @@ export const startEfforts = (agent: Agent) =>
 /** What a session's pickers need of its controls (SessionControls). */
 type Controls = {
   agent: Agent;
+  model?: string;
   models: string[];
   efforts: readonly string[];
+  /** The efforts each model takes, where the agent lists them. */
+  modelEfforts?: Record<string, string[]>;
   modes: readonly string[];
   /** The agent's names for its models, from the session's own list; Claude's has none. */
   modelLabels?: Record<string, string>;
@@ -89,7 +96,7 @@ export function modeChoice(agent: Agent, id: string): ControlChoice {
 
 /**
  * A session's pickers: its main models (those Claude `offered`, or another agent's first four), the rest
- * under More models, its efforts and its modes, each with the name a person reads.
+ * under More models, the efforts its model takes and its modes, each with the name a person reads.
  */
 export function controlChoices(controls: Controls, offered?: AgentModels) {
   const named = (id: string) => ({ id, label: modelChoiceLabel(controls, id, offered) });
@@ -99,10 +106,11 @@ export function controlChoices(controls: Controls, offered?: AgentModels) {
       (offered?.models.map(({ id }) => id) ?? controls.models)
     : controls.models.slice(0, 4);
   const more = claude ? CLAUDE_MORE_MODELS : controls.models.slice(4).map(named);
+  const efforts = controls.modelEfforts?.[controls.model ?? ''] ?? controls.efforts;
   return {
     models: main.map(named),
     more,
-    efforts: controls.efforts.map((id) => ({ id, label: effortLabel(id) })),
+    efforts: efforts.map((id) => ({ id, label: effortLabel(id) })),
     modes: controls.modes.map((id) => modeChoice(controls.agent, id)),
   };
 }

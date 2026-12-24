@@ -573,7 +573,7 @@ pub fn fold(
 mod tests {
     use super::*;
 
-    fn lines<'a>(entries: &'a [String]) -> Vec<&'a str> {
+    fn lines(entries: &[String]) -> Vec<&str> {
         entries.iter().map(String::as_str).collect()
     }
 
@@ -647,5 +647,21 @@ mod tests {
         )];
         let items = journal_items(&lines(&entries), "/w", "codex").unwrap();
         assert_eq!(items[0]["text"], "Read it\n\nImage: tide chart.png");
+    }
+
+    #[test]
+    fn a_plan_to_start_on_is_in_its_prompt() {
+        let asked = r#"{"at":"x","event":{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","input":{"plan":"Paint the boat"}}}}"#;
+        let prompt = |line: &str| {
+            crate::sessions::host::structured::journal_prompt(&[line], "s", "claude")
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(prompt(asked)["plan"], "Paint the boat");
+        assert!(
+            prompt(&asked.replace("ExitPlanMode", "Write"))
+                .get("plan")
+                .is_none()
+        );
     }
 }

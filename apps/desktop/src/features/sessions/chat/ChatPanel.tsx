@@ -1,5 +1,5 @@
 import type { Config, SessionImage, TreeRow } from '@mesa/core';
-import { exited, sessionFolder } from '@mesa/core/browser';
+import { exited, sessionFolder, takesImage } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
 import { type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
@@ -109,6 +109,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
   const messages = chat?.messages ?? [];
   /** It goes on from a share, whose conversation comes before its own first message. */
   const shared = Boolean(props.row?.managed && props.row.shareFiles) && !props.run;
+  const codex = props.row?.managed && props.row.agent === 'codex';
   const composer = useRef<HTMLTextAreaElement>(null);
   const interrupt = useInterrupt(props.row);
   const focusComposer = useCallback(() => composer.current?.focus(), []);
@@ -210,9 +211,9 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
             ) : (
               <li className="flex flex-col items-end gap-1 opacity-60">
                 <div className={YOU}>{sending.prompt}</div>
-                {/* Mid-turn the agent takes it once its turn ends. */}
+                {/* Mid-turn Codex takes it at once; the others hold it. */}
                 <Muted size="xs">
-                  {props.row?.lastState.state === 'working' ? 'Queued' : 'Sending'}
+                  {props.row?.lastState.state === 'working' && !codex ? 'Queued' : 'Sending'}
                 </Muted>
               </li>
             ))}
@@ -275,7 +276,8 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
               : undefined
           }
           image={props.image}
-          onPickImage={props.onPickImage}
+          onPickImage={props.row && takesImage(props.row) ? props.onPickImage : undefined}
+          queues={props.row?.managed && props.row.agent === 'antigravity'}
           onClearImage={props.onClearImage}
           onSend={props.onSend}
           stop={{ ...interrupt, onStop: () => void interrupt.stop() }}

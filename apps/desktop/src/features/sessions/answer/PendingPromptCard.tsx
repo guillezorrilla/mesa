@@ -3,19 +3,25 @@ import { promptTitle, typedAnswerHint } from '@mesa/core/browser';
 import { Loader2, MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef } from 'react';
 import { Kbd } from '@/components/text/Kbd';
+import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { PROSE } from '@/features/vault/NoteMarkdown';
 import { numberKey } from '@/lib/keyboard/numberKey';
 import { cn } from '@/lib/utils';
 import { PromptTextField } from './PromptTextField';
 import { usePendingPrompt } from './usePendingPrompt';
+
+/** A plan's box: it scrolls past about half the window. */
+const PLAN =
+  'max-h-[45vh] overflow-y-auto rounded-md border px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
 
 /**
  * The prompt a waiting session asks, as a card above the composer, laid out as orca's (#1222): an
  * icon and what it asks, what it is about, and its options numbered, a question's as tiles with
  * what each means. The card takes the keys when it shows, so a key meant for the composer answers
  * nothing; a number key selects that option and Enter gives it (orca's select, then confirm); the
- * option pressed spins until the answer is in. A typed answer
+ * option pressed spins until the answer is in. A plan to start on reads as Markdown. A typed answer
  * where it takes one, or why Mesa cannot answer it, with a button to the terminal that can
  * (`onTerminal`). `prompt` is the one its chat's follow
  * streamed, else the card reads it.
@@ -88,10 +94,17 @@ export function PendingPromptCard(props: {
           {question ? prompt.summary : promptTitle(prompt)}
         </p>
       </header>
-      {!question && (
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted px-3 py-2 font-mono text-xs">
-          {prompt.summary}
-        </pre>
+      {prompt.plan ? (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a long plan scrolls with the keys too.
+        <section aria-label="Plan" tabIndex={0} className={cn(PROSE, PLAN)}>
+          <MarkdownView text={prompt.plan} gfm />
+        </section>
+      ) : (
+        !question && (
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted px-3 py-2 font-mono text-xs">
+            {prompt.summary}
+          </pre>
+        )
       )}
       <div className={question ? 'grid gap-1.5' : 'flex flex-wrap gap-2'}>
         {prompt.options.map((option, i) =>
