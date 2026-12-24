@@ -7,7 +7,7 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 /**
  * Copies log entries to the person's pasteboard as `copyText` writes them, or a group as its
  * summary, or any text (`put`, with what it is), and says so in a toast; `source` names where they
- * came from. Stable callbacks.
+ * came from.
  */
 export function useCopy(source: string) {
   const toast = useToast();

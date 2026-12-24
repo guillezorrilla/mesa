@@ -1,5 +1,5 @@
 import type { StaleWorktree } from '@mesa/core';
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useClient } from '@/lib/bridge/MesaRoot';
 import { useCall } from '@/lib/calls/useCommand';
@@ -22,12 +22,13 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
   const store = reviewOf(client, project);
   const review = useSyncExternalStore(store.subscribe, store.get);
   const changed = useLatest(onChanged);
+  const sweptAway = useEffectEvent(onChanged);
   const swept = useRef(review.swept);
   useEffect(() => {
     if (swept.current === review.swept) return;
     swept.current = review.swept;
-    void changed.current();
-  }, [review.swept, changed]);
+    void sweptAway();
+  }, [review.swept]);
 
   const actions = useMemo(() => {
     const scan = async () => {

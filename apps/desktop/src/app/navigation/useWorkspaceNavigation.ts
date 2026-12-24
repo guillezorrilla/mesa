@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
 import type { SettingsCategory } from '@/features/settings/categories';
 import type { PrRef } from '@/lib/client/projects/prs';
 import { usePlace } from '@/lib/place/usePlace';
+import { useLatest } from '@/lib/useLatest';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import type { Overlay } from './navigation';
 
@@ -69,12 +70,9 @@ export function useWorkspaceNavigation() {
       guard.current = undefined;
     };
   }, [guard, holds]);
-  const navigateRef = useRef(navigate);
-  useEffect(() => {
-    navigateRef.current = navigate;
-  });
+  const latest = useLatest(navigate);
   /** Stable: always the latest `navigate`, for listeners and work that finishes later. */
-  const navigateLatest = useCallback((next: WorkspaceView) => navigateRef.current(next), []);
+  const navigateLatest = useCallback((next: WorkspaceView) => latest.current(next), [latest]);
   /** Opens Settings on `category`, and Projects on `project`. */
   const openSettings = useCallback((category: SettingsCategory, project?: string) => {
     setSettings({ category, project });

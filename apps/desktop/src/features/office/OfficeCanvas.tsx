@@ -54,8 +54,9 @@ export function OfficeCanvas(props: {
     if (element) markers.current.set(key, element);
     else markers.current.delete(key);
   }, []);
-  const drawMembers = useEffectEvent((ctx: CanvasRenderingContext2D, now: number) =>
-    drawRoom(ctx, plan, members, cast, now),
+  const drawMembers = useEffectEvent(
+    (ctx: CanvasRenderingContext2D, on: typeof plan, now: number) =>
+      drawRoom(ctx, on, members, cast, now),
   );
   const reduced =
     typeof window.matchMedia === 'function' &&
@@ -82,7 +83,7 @@ export function OfficeCanvas(props: {
       if (ctx) {
         ctx.clearRect(0, 0, plan.cols * TILE, plan.rows * TILE);
         if (background) ctx.drawImage(background.canvas, 0, 0);
-        drawMembers(ctx, now);
+        drawMembers(ctx, plan, now);
       }
       for (const actor of cast.values()) {
         const marker = markers.current.get(actor.id);

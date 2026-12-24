@@ -1,9 +1,10 @@
 import type { TreeRow } from '@mesa/core';
 import { wantsName } from '@mesa/core/browser';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { oneAtATime } from '@/lib/calls/oneAtATime';
 import { useCall, useLook, useNewFailureAlert } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { useLatest } from '@/lib/useLatest';
 
 /**
  * Refresh session state when a hook event lands, on the fallback poll (useSessionEvents) and after
@@ -22,10 +23,7 @@ export function useSessions(names = false) {
   const [loaded, setLoaded] = useState(false);
   /** Whether rows show, which one failed look leaves as they are. */
   const shows = useRef(false);
-  const naming = useRef(names);
-  useEffect(() => {
-    naming.current = names;
-  }, [names]);
+  const naming = useLatest(names);
   const look = useMemo(() => {
     // Quietly: a model that fails leaves the rules' state, and the row says why.
     const place = oneAtATime(async () => {
@@ -45,7 +43,7 @@ export function useSessions(names = false) {
       if (naming.current)
         for (const row of rows) if (wantsName(row)) void call('sessions.autoName', { id: row.id });
     });
-  }, [call, read, alertNew]);
+  }, [call, read, alertNew, naming]);
   useSessionEvents(look);
   return { data, loaded, look };
 }

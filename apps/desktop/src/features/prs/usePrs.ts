@@ -23,11 +23,10 @@ export function usePrs(args: { project?: string; all?: boolean } = {}) {
   });
   useEffect(() => {
     const timer = setInterval(() => void refresh(), PRS_EVERY_MS);
-    const focused = () => back();
-    window.addEventListener('focus', focused);
+    window.addEventListener('focus', back);
     return () => {
       clearInterval(timer);
-      window.removeEventListener('focus', focused);
+      window.removeEventListener('focus', back);
     };
   }, [refresh]);
   const toAct = list.data?.prs.filter((pr) => actionable(pr.bucket)).length ?? 0;
