@@ -7,7 +7,6 @@ export const azure: Cloud<'azure'> = {
   id: 'azure',
   name: 'Microsoft Azure',
   user: 'azureuser',
-  fields: ['name'],
   disk: 'Azure encrypts the disk by itself.',
   parts: [
     {

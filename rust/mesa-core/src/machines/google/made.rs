@@ -4,7 +4,6 @@
 use serde_json::{Value, json};
 
 use crate::cli::output::Failure;
-use crate::machines::store::{self, Machine};
 use crate::shared::hash::hex;
 
 /// The part that comes next. Nothing that costs is asked for before `Create`.
@@ -130,11 +129,6 @@ impl Made {
             data["at"] = json!(at.id());
         }
         data
-    }
-
-    /// Writes it down as it is now, in the entry of the machine `name`.
-    pub fn keep(&self, name: &str) -> Result<Machine, Failure> {
-        store::keep_made(name, self)
     }
 }
 

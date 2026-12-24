@@ -50,13 +50,14 @@ pub fn arrive(
         };
         key::answers_with(address, &lines)?;
     }
-    for left in (0..TRIES / 2).rev() {
+    let mut left = TRIES / 2;
+    loop {
         let line = ssh::run("-T", machine, "true");
         let ran = run_line(&line, 60, b"").ok_or_else(Refused::slow)?;
         if ran.ok {
             return Ok(None);
         }
-        let refused = Refused::of(&ran.stderr);
+        let refused = Refused::of(&ran.stderr, &[]);
         if refused.why == "signed-out" {
             return Err(refused);
         }
@@ -72,9 +73,9 @@ pub fn arrive(
         if left == 0 || matches!(cause, Cause::Changed | Cause::Unknown) {
             return Err(Refused::new("no-answer", cause.failure(machine).message));
         }
+        left -= 1;
         pause();
     }
-    Err(Refused::slow())
 }
 
 /// The keys the machine told Google that it answers with, as lines of a `known_hosts`; none when it did not in

@@ -4,14 +4,11 @@
 use serde_json::{Value, json};
 
 use super::gcloud::{self, Gcloud};
-use super::places;
 use super::refused::{BILLING, Refused};
 use super::stand::Stand;
+use super::{places, projects};
 use crate::machines::connect::free_name;
 use crate::machines::store::Machine;
-
-/// The label of a project that Mesa made for a machine.
-const OURS: &str = "machine";
 
 pub fn look(known: &[Machine]) -> Stand {
     let account = match gcloud::account() {
@@ -28,13 +25,16 @@ pub fn look(known: &[Machine]) -> Stand {
         Ok(billing) => billing,
         Err(refused) => return Stand::refused(at(&refused, "billing"), refused, more),
     };
-    let projects = match projects(&google) {
+    let projects = match projects::list(&google) {
         Ok(projects) => projects,
         Err(refused) => return Stand::refused(at(&refused, "choose"), refused, more),
     };
-    let theirs = projects
-        .iter()
-        .filter(|project| project["labels"]["mesa"] != OURS);
+    let ours = projects::made();
+    let theirs = projects.iter().filter(|project| {
+        !ours
+            .iter()
+            .any(|made| project["projectId"] == made.as_str())
+    });
     let theirs: Vec<Value> = theirs
         .map(|project| {
             let id = &project["projectId"];
@@ -94,36 +94,4 @@ pub fn billing(google: &Gcloud) -> Result<Vec<Value>, Refused> {
         return Err(Refused::new(why, message).with(BILLING));
     }
     Ok(open)
-}
-
-fn projects(google: &Gcloud) -> Result<Vec<Value>, Refused> {
-    let mut all = google.list(&["projects", "list"])?;
-    all.retain(|project| {
-        let active = project["lifecycleState"]
-            .as_str()
-            .is_none_or(|state| state == "ACTIVE");
-        active && project["projectId"].is_string()
-    });
-    Ok(all)
-}
-
-/// A project Mesa made for an earlier machine that has none now.
-pub fn empty_project(google: &Gcloud, known: &[Machine]) -> Result<Option<String>, Refused> {
-    for project in projects(google)? {
-        let id = project["projectId"].as_str().unwrap_or_default();
-        let used = known.iter().filter_map(|machine| machine.google.as_ref());
-        if project["labels"]["mesa"] != OURS || used.into_iter().any(|made| made.project == id) {
-            continue;
-        }
-        let of = format!("--project={id}");
-        let empty = match google.list(&["compute", "instances", "list", &of]) {
-            Ok(machines) => machines.is_empty(),
-            // One where nothing was ever turned on.
-            Err(refused) => refused.why == "service-off",
-        };
-        if empty {
-            return Ok(Some(id.to_owned()));
-        }
-    }
-    Ok(None)
 }

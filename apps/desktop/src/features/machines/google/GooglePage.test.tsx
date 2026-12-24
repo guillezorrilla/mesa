@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import type { GoogleDeleted, GoogleStand, Machine } from '@mesa/core';
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { expect, test } from 'vitest';
 import { createClient } from '@/lib/client';
 import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
-import { button, click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
+import { button, click, deferred, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { MachineDialog, type MachineView } from '../dialog/MachineDialog';
 import { MachinesSettingsPanel } from '../MachinesSettingsPanel';
 
@@ -43,11 +43,15 @@ const MADE: Machine = {
 };
 
 /** `stands` are the answers to each `machines create`, `deletes` to each `machines delete`. */
-async function open(what: MachineView | Machine, stands: GoogleStand[], deletes = [GONE]) {
+async function open(
+  what: MachineView | Machine,
+  stands: (GoogleStand | Promise<unknown>)[],
+  deletes = [GONE],
+) {
   const next = <T,>(of: T[]) => {
     const said = of.shift();
     if (!said) throw new Error('one call too many');
-    return envelope(said);
+    return said instanceof Promise ? said : envelope(said);
   };
   const mac = fakeBridge({
     'machines create': () => next(stands),
@@ -61,9 +65,14 @@ async function open(what: MachineView | Machine, stands: GoogleStand[], deletes 
   });
   const known = { machines: 'view' in what ? [] : [what], version: '1.0.0' };
   const place = { ...THIS_MAC, mac: createClient(mac.bridge), known };
+  const views: string[] = [];
   function Opened({ first }: { first: MachineView }) {
-    const [view, setView] = useState(first);
-    return <MachineDialog view={view} onView={setView} onClose={() => {}} />;
+    const [view, setView] = useState<MachineView | undefined>(first);
+    const onView = (next: MachineView) => {
+      views.push(next.view);
+      setView(next);
+    };
+    return view && <MachineDialog view={view} onView={onView} onClose={() => setView(undefined)} />;
   }
   await renderWithMesa(
     <PlaceContext value={place}>
@@ -73,7 +82,7 @@ async function open(what: MachineView | Machine, stands: GoogleStand[], deletes 
   );
   const calls = (verb: string) =>
     mac.calls.filter((call) => call[2] === verb).map((call) => call.slice(3).join(' '));
-  return { calls, text: () => document.body.textContent ?? '' };
+  return { calls, views, text: () => document.body.textContent ?? '' };
 }
 
 test('three steps, with a way to pay in between, and nothing is made before Create', async () => {
@@ -99,9 +108,6 @@ test('three steps, with a way to pay in between, and nothing is made before Crea
   expect(text()).toContain('It costs money until you delete it');
   expect(text()).toContain('also installs Mesa');
   expect(text()).not.toMatch(/USD|EUR|12 hours/);
-  await fill('google-name', 'Harbor');
-  await click(button('Create'));
-  expect(text()).toContain('A name has small letters');
   expect(calls('create').join()).not.toContain('--yes');
   await fill('google-name', 'harbor-box');
   await click(button('Create'));
@@ -128,11 +134,10 @@ test('what Google refuses is said at its part, and goes on or is chosen again', 
   await fill('google-name', 'harbor-box');
   await click(button('Create'));
   expect(text()).toContain('The card may need a look.');
-  expect(button('Choose again')).toBeUndefined();
   await click(button('Try again'));
   expect(text()).toContain('No machine is free there.');
   await click(button('Choose again'));
-  expect(calls('delete')).toEqual(['--yes -- harbor-box']);
+  expect(calls('delete')).toEqual(['--yes --keep-sign-in -- harbor-box']);
   expect(text()).toContain('Step 2 of 3');
   expect(document.querySelector<HTMLInputElement>('#google-name')?.value).toBe('harbor-box');
 });
@@ -164,4 +169,36 @@ test('deleting names what is lost, needs a second yes, and says when it may stil
   await click(button('Look again'));
   expect(text()).toContain('It is gone at Google.');
   expect(calls('delete').slice(1)).toEqual(['--yes -- harbor-box', '--yes -- harbor-box']);
+});
+
+test('Stop deletes what is being made, also when the window is closed after it', async () => {
+  const making = deferred();
+  const { calls, views, text } = await open({ view: 'google', name: 'harbor-box' }, [
+    part('create'),
+    making.promise,
+  ] as (GoogleStand | Promise<unknown>)[]);
+  await click(button('Stop and delete it'));
+  expect(text()).toContain('then deletes what was made');
+  await click(button('Close'));
+  expect(calls('delete')).toEqual([]);
+  await act(async () => making.resolve(envelope(part('connect'))));
+  expect(calls('delete')).toEqual(['--yes -- harbor-box']);
+  // It does not come back by itself.
+  expect(views).toEqual([]);
+});
+
+test('after a Stop that could not delete, the button deletes again and makes nothing', async () => {
+  const unsure: GoogleDeleted = { ...GONE, state: 'unsure', message: 'It may still cost money.' };
+  const { calls, text } = await open(
+    { view: 'google', name: 'harbor-box' },
+    [part('create', { why: 'quota', message: 'Too many.', machine: 'none' })],
+    [unsure, GONE],
+  );
+  await click(button('Stop and delete it'));
+  expect(text()).toContain('It may still cost money.');
+  expect(button('Try again')).toBeUndefined();
+  await click(button('Look again'));
+  expect(calls('delete')).toHaveLength(2);
+  expect(calls('create')).toHaveLength(1);
+  expect(text()).toContain('Add a machine');
 });

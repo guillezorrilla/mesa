@@ -3191,11 +3191,12 @@ Create a machine at Google, with its network closed, and connect it: it signs in
 
 Example: `mesa machines create google --name harbor-box`
 
-### `mesa machines delete <name> [--yes]`
+### `mesa machines delete <name> [--yes] [--keep-sign-in]`
 
 Delete a machine that Mesa created at Google, with its disk and network, and read there that they are gone; first it says what is lost
 
 - `--yes`: Delete it without asking
+- `--keep-sign-in`: Stay signed in to Google also when no machine is left, to create another
 
 Example: `mesa machines delete harbor-box`
 

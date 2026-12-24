@@ -4,18 +4,18 @@
 
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::gcloud::{Gcloud, pause};
+use super::lost::lost;
 use super::made::{At, Made};
 use super::refused::Refused;
-use super::stand::instances_page;
+use super::stand::{instances_page, link_json};
 use super::{network, vm};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::decisions::guardrail::gate::confirm;
 use crate::machines::command::note;
-use crate::machines::link::{self, Link, plain};
 use crate::machines::own::key;
 use crate::machines::store::{self, Machine, Way};
 use crate::machines::vault_copy::Copy;
@@ -30,8 +30,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         )));
     };
     if !call.values.given("yes") {
-        let (mut data, text) = lost(&machine, &made);
-        data["message"] = json!(text);
+        let (data, text) = lost(&machine, &made);
         if call.json {
             return Ok(say_data(true, &data, &text));
         }
@@ -86,7 +85,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         data["why"] = json!(why);
     }
     if let Some((label, url)) = link {
-        data["link"] = json!({"label": label, "url": url});
+        data["link"] = link_json(label, &url);
         text.push_str(&format!("\n{label}: {url}"));
     }
     let code = say_data(call.json, &data, &text);
@@ -94,56 +93,6 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         true => Ok(ExitCode::from(1)),
         false => Ok(code),
     }
-}
-
-/// What is on the machine and nowhere else for all Mesa knows.
-fn lost(machine: &Machine, made: &Made) -> (Value, String) {
-    let name = &machine.name;
-    let mut data = json!({"name": name, "state": "asks"});
-    let mut text = format!(
-        "This deletes {name} and its disk at Google, with everything on it. It then costs nothing more."
-    );
-    if made.at.is_some() {
-        // Nobody worked on it yet.
-        return (data, text);
-    }
-    let there = Link::open(machine).ok().and_then(|mut link| {
-        let mut ask = |args: &[&str]| -> Option<Vec<Value>> {
-            let reply = link.ask(args, String::new).ok()??;
-            match link::read(&reply) {
-                Ok(said) => Some(said.as_array()?.clone()),
-                // One without a profile yet has nothing.
-                Err(failure) => (failure.details?["code"] == "not_found").then(Vec::new),
-            }
-        };
-        Some((ask(&["projects"])?, ask(&["sessions"])?))
-    });
-    let copied = Copy::read(name).is_some_and(|copy| copy.at.is_some() && !copy.stopped());
-    data["notesCopied"] = json!(copied);
-    data["reached"] = json!(there.is_some());
-    let notes = if copied {
-        "Its notes are in the copy on this Mac, as they were when it was last in step."
-    } else {
-        "Its notes are lost too: this Mac has no copy of them."
-    };
-    match there {
-        None => text.push_str(" Mesa could not look at what is on it: work there that you did not bring back is lost."),
-        Some((projects, sessions)) => {
-            let names = projects.iter().filter_map(|project| project["name"].as_str());
-            let names: Vec<String> = names.map(plain).collect();
-            data["projects"] = json!(names);
-            data["sessions"] = json!(sessions.len());
-            if !names.is_empty() {
-                text.push_str(&format!(
-                    " Lost, unless you pushed or brought it back: work in {}.",
-                    names.join(", ")
-                ));
-            }
-            text.push_str(&format!(" Sessions there: {}.", sessions.len()));
-        }
-    }
-    text.push_str(&format!(" {notes}"));
-    (data, text)
 }
 
 /// Deletes all that Mesa made for the machine and reads at Google that it is gone; what is left and free.
@@ -172,7 +121,7 @@ fn gone(name: &str, mut made: Made) -> Result<Option<String>, Refused> {
             seen = true;
             if vm.address.is_some() {
                 made.address = vm.address.clone();
-                made.keep(name)?;
+                store::keep_made(name, &made)?;
             }
         }
         vm::delete(&google, name, &made, &found)?;
@@ -208,11 +157,17 @@ fn forget(call: &Call, machine: &Machine, made: &Made) -> Result<(), Failure> {
     }
     store::remove(&machine.name)?;
     note(call, "machine.deleted", machine);
+    if !call.values.given("keep-sign-in") {
+        sign_out(made)?;
+    }
+    Ok(())
+}
+
+/// Takes the sign-in back when no machine here needs it any more.
+pub fn sign_out(made: &Made) -> Result<(), Failure> {
     let left = store::list()?;
     let mut others = left.iter().filter_map(|machine| machine.google.as_ref());
-    // Whoever stopped before there was a machine may choose again.
-    let chooses = matches!(made.at, Some(At::Network | At::Create));
-    if !chooses && !others.any(|other| other.account == made.account) {
+    if !others.any(|other| other.account == made.account) {
         Gcloud::of(&made.account).sign_out();
     }
     Ok(())

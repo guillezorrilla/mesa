@@ -5833,6 +5833,10 @@
         "yes": {
           "type": "boolean",
           "description": "Delete it without asking"
+        },
+        "keep-sign-in": {
+          "type": "boolean",
+          "description": "Stay signed in to Google also when no machine is left, to create another"
         }
       },
       "example": "mesa machines delete harbor-box"

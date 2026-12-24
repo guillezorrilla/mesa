@@ -12,26 +12,25 @@ export function GooglePage({ name, onView }: PageProps & { name?: string | undef
     done: (made) => onView({ view: 'work', name: made }),
     stopped: () => onView({ view: 'start' }),
   });
-  /** What was typed, which a look at Google in between does not lose. */
-  const [typed, setTyped] = useState<Chosen>();
+  /** What was typed, which a look at Google in between does not lose, and as which account. */
+  const [typed, setTyped] = useState<{ account: string | undefined; chosen: Chosen }>();
   const { stand, choices } = google;
   const back = () => onView({ view: 'start' });
   if (google.name) return <CreatingPage name={google.name} google={google} />;
   if (stand?.at === 'billing') return <BillingPage stand={stand} google={google} onBack={back} />;
-  if (stand?.at === 'choose' && choices)
+  if (stand?.at === 'choose' && choices) {
+    const { account, name: free = '' } = choices;
+    const { name, place, ...theirs } = typed?.chosen ?? { name: free };
     return (
       <ChoosePage
         choices={choices}
-        typed={typed}
+        // Another account has other projects, and other ways to pay.
+        chosen={{ name, place, ...(typed?.account === account && theirs) }}
         google={google}
         onBack={back}
-        onCreate={(chosen) => {
-          setTyped(chosen);
-          google.create(chosen);
-        }}
+        onChange={(chosen) => setTyped({ account, chosen })}
       />
     );
+  }
   return <SignInPage google={google} onBack={back} />;
 }
-
-export type Google = ReturnType<typeof useGoogle>;

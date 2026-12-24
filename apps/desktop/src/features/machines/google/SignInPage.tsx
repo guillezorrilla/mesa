@@ -4,7 +4,7 @@ import { Working } from '@/components/status/Working';
 import { Button } from '@/components/ui/button';
 import { MachinePage } from '../dialog/MachinePage';
 import { OutLink } from '../OutLink';
-import type { Google } from './GooglePage';
+import type { Google } from './useGoogle';
 
 /** Step 1: a sign-in of Mesa's own, in the browser. */
 export function SignInPage({ google, onBack }: { google: Google; onBack: () => void }) {

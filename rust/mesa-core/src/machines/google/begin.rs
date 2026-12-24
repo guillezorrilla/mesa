@@ -9,12 +9,11 @@ use super::made::{At, Made, plain};
 use super::places::PLACES;
 use super::refused::Refused;
 use super::stand::Stand;
-use super::vm;
+use super::{projects, vm};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::machines::own::address::Address;
 use crate::machines::store::{self, Machine, Way};
-use crate::shared::hash::hex;
 
 pub(super) fn begin(call: &Call, given: &Given, known: &[Machine]) -> Result<Stand, Failure> {
     let name = given.name.as_deref();
@@ -63,16 +62,16 @@ pub(super) fn begin(call: &Call, given: &Given, known: &[Machine]) -> Result<Sta
                     )));
                 }
             };
-            let empty = match look::empty_project(&google, known) {
+            let empty = match projects::empty(&google, known) {
                 Ok(empty) => empty,
                 Err(why) => return refused(why),
             };
             let made = empty.is_some();
-            let new = format!(
-                "mesa-machine-{}",
-                hex(&crate::shared::random::bytes::<4>()?)
-            );
-            (empty.unwrap_or(new), Some(billing.to_owned()), made)
+            let project = match empty {
+                Some(project) => project,
+                None => projects::new()?,
+            };
+            (project, Some(billing.to_owned()), made)
         }
     };
     let address = Address::read(&format!(

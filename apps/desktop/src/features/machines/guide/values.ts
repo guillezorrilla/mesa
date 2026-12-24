@@ -1,11 +1,10 @@
-export type Values = { name: string; user: string; ip: string };
-export type Field = keyof Values;
+/** What a person types. */
+export type Typed = { name: string; ip: string };
+export type Field = keyof Typed;
+/** What stands in the steps: the user is the cloud's. */
+export type Values = Typed & { user: string };
 
-export const NO_VALUES: Values = {
-  name: '',
-  user: 'mesa',
-  ip: '',
-};
+export const NOTHING: Typed = { name: '', ip: '' };
 
 /**
  * What is kept of a typed value: only what a name or an address holds. The values go into commands,
@@ -32,5 +31,6 @@ export const waits = (text: string) => PLACEHOLDER.test(text);
 export const fill = (text: string, values: Values) =>
   text.replace(
     new RegExp(PLACEHOLDER, 'g'),
-    (all, field: Field) => clean(field, values[field]) || all,
+    (all, field: keyof Values) =>
+      (field === 'user' ? values.user : clean(field, values[field])) || all,
   );

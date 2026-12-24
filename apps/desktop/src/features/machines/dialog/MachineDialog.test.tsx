@@ -88,7 +88,6 @@ test('the guide opens again where it was left, with all but the address', async 
     cloud: 'hetzner',
     at: 4,
     name: 'tidels',
-    user: 'mesa',
   });
 });
 

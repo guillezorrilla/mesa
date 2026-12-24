@@ -61,13 +61,16 @@ export const machinesCommands = {
     ...(given.yes ? ['--yes'] : []),
   ]),
   /** Deletes one that Mesa made, with `yes`; without it, it says what is lost. */
-  'machines.delete': commandWith<Named & { yes?: boolean }, GoogleDeleted>(({ name, yes }) => [
-    'machines',
-    'delete',
-    ...(yes ? ['--yes'] : []),
-    '--',
-    name,
-  ]),
+  'machines.delete': commandWith<Named & { yes?: boolean; keepSignIn?: boolean }, GoogleDeleted>(
+    ({ name, yes, keepSignIn }) => [
+      'machines',
+      'delete',
+      ...(yes ? ['--yes'] : []),
+      ...(keepSignIn ? ['--keep-sign-in'] : []),
+      '--',
+      name,
+    ],
+  ),
   'machines.test': one<MachineTest>('test'),
   'machines.remove': one<MachineRemoved>('remove'),
   'machines.setup': one<MachineSetup>('setup'),

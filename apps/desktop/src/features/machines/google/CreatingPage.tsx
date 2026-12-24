@@ -7,24 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Trust } from '../connect/Trust';
 import { MachinePage } from '../dialog/MachinePage';
 import { OutLink } from '../OutLink';
-import type { Google } from './GooglePage';
-import { PARTS } from './useGoogle';
-
-/** What another name, place or project gets past. */
-const CHOICES = [
-  'name',
-  'quota',
-  'place-full',
-  'permission',
-  'networks-full',
-  'projects-full',
-  'billing-full',
-  'policy',
-];
+import { type Google, PARTS } from './useGoogle';
 
 /** Step 3: each part as it goes. It stops where Google refuses, or where only the person can say yes. */
 export function CreatingPage({ name, google }: { name: string; google: Google }) {
-  const { stand, error, busy, stopping } = google;
+  const { stand, error, busy, stopping, undeleted } = google;
   const at = PARTS.indexOf(google.part);
   const lines: Record<GooglePart, readonly [title: string, line: string]> = {
     network: ['Close the network', "Only Google's own gateway may reach it."],
@@ -78,16 +65,16 @@ export function CreatingPage({ name, google }: { name: string; google: Google })
                 <>
                   <ErrorLine className="wrap-anywhere">{failed.message}</ErrorLine>
                   <div className="flex flex-wrap gap-2">
-                    {stand?.why === 'signed-out' ? (
+                    {failed.why === 'signed-out' ? (
                       <Button size="sm" onClick={google.signIn}>
                         Sign in to Google
                       </Button>
                     ) : (
-                      <Button size="sm" onClick={() => google.goOn()}>
-                        Try again
+                      <Button size="sm" onClick={() => (undeleted ? google.stop() : google.goOn())}>
+                        {undeleted ? 'Look again' : 'Try again'}
                       </Button>
                     )}
-                    {stand?.why && CHOICES.includes(stand.why) && stand.machine === 'none' && (
+                    {!undeleted && stand?.machine === 'none' && (
                       <Button size="sm" variant="outline" onClick={google.chooseAgain}>
                         Choose again
                       </Button>

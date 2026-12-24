@@ -55,10 +55,14 @@ impl Stand {
             data["why"] = json!(why);
         }
         if let Some((label, url)) = &self.link {
-            data["link"] = json!({"label": label, "url": url});
+            data["link"] = link_json(label, url);
         }
         data
     }
+}
+
+pub fn link_json(label: &str, url: &str) -> Value {
+    json!({"label": label, "url": url})
 }
 
 /// Google's page of a project's machines.

@@ -156,6 +156,9 @@ fn remove(call: &Call) -> Result<ExitCode, Failure> {
         key::forget(address)?;
     }
     store::remove(&machine.name)?;
+    if let Some(made) = &machine.google {
+        super::google::sign_out(made)?;
+    }
     note(call, "machine.removed", &machine);
     let mut data = machine.json();
     let mut text = format!(
@@ -168,7 +171,7 @@ fn remove(call: &Call) -> Result<ExitCode, Failure> {
     }
     if let Some(made) = &machine.google {
         let (label, url) = super::google::instances_page(made);
-        data["link"] = json!({"label": label, "url": url});
+        data["link"] = super::google::link_json(label, &url);
         text.push_str(&format!(
             "\nIt goes on costing money until you delete it at Google: {url}"
         ));

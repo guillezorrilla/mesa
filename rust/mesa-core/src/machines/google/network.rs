@@ -1,11 +1,12 @@
 //! The network of one machine: made for it alone, with one rule that lets in SSH from Google's gateway. So the
 //! networks, rules and machines a project had are not touched, and nothing of theirs reaches this one.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::gcloud::{Gcloud, pause};
 use super::made::Made;
 use super::refused::Refused;
+use crate::machines::store::keep_made;
 
 /// Google's gateway (IAP), by its docs on 2026-12-24.
 const GATEWAY: &str = "35.235.240.0/20";
@@ -39,12 +40,11 @@ fn project(google: &Gcloud, name: &str, made: &mut Made) -> Result<(), Refused> 
                     "create",
                     &id,
                     "--name=Mesa machine",
-                    "--labels=mesa=machine",
                     "--no-enable-cloud-apis",
                 ],
             )?;
             made.project_made = true;
-            made.keep(name)?;
+            keep_made(name, made)?;
         }
         let billing = format!("--billing-account={billing}");
         let linked = google.run(&["billing", "projects", "link", &id, &billing]);
@@ -165,17 +165,24 @@ fn others(rules: &Value, ours: &str) -> Option<Vec<String>> {
                 .any(|let_in| ssh(&let_in[protocol], &let_in["ports"]))
     };
     let mut found = Vec::new();
-    let mut say = |name: &Value, from: &Value| {
-        let from: Vec<String> = all(from)
+    let mut say = |name: &Value, of: &Value, ranges: &str| {
+        let from: Vec<String> = all(&of[ranges])
             .iter()
             .filter_map(|r| Some(r.as_str()?.to_owned()))
             .collect();
-        if from != [GATEWAY] {
+        // A tag, a region or a list of names lets in as well as a range does.
+        let more = of.as_object().is_some_and(|of| {
+            of.iter().any(|(key, value)| {
+                let source = key.starts_with("src") || key.starts_with("source");
+                source && key != ranges && !matches!(value, Value::Null) && *value != json!([])
+            })
+        });
+        if from != [GATEWAY] || more {
             let name = name
                 .as_str()
                 .filter(|name| !name.is_empty())
                 .unwrap_or("a rule");
-            let from = if from.is_empty() {
+            let from = if from.is_empty() || more {
                 "others".to_owned()
             } else {
                 from.join(", ")
@@ -189,7 +196,7 @@ fn others(rules: &Value, ours: &str) -> Option<Vec<String>> {
         .iter()
         .filter(|rule| open(rule, &rule["allowed"], "IPProtocol"))
     {
-        say(&rule["name"], &rule["sourceRanges"]);
+        say(&rule["name"], rule, "sourceRanges");
     }
     for policy in all(&rules["firewallPolicys"]) {
         for rule in all(&policy["rules"]) {
@@ -201,7 +208,7 @@ fn others(rules: &Value, ours: &str) -> Option<Vec<String>> {
             if lets && open(&rule, &rule["match"]["layer4Configs"], "ipProtocol") {
                 let name = [&rule["ruleName"], &policy["shortName"], &policy["name"]];
                 let name = name.into_iter().find(|name| name.is_string());
-                say(name.unwrap_or(&Value::Null), &rule["match"]["srcIpRanges"]);
+                say(name.unwrap_or(&Value::Null), &rule["match"], "srcIpRanges");
             }
         }
     }
@@ -223,8 +230,6 @@ fn ssh(protocol: &Value, ports: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
     #[test]
     fn only_rules_that_let_others_reach_ssh_are_named() {
         let ours = json!({"name": "mesa-1", "direction": "INGRESS", "sourceRanges": [GATEWAY],
@@ -252,6 +257,9 @@ mod tests {
             assert!(said(fine).is_empty());
         }
         assert_eq!(others(&json!([of(Value::Null)]), "mesa-1"), Some(vec![]));
+        let mut tagged = rule("allow", "tcp", json!(["22"]), GATEWAY);
+        tagged["match"]["srcSecureTags"] = json!([{"name": "tagValues/1"}]);
+        assert_eq!(said(tagged), ["reef, from others"]);
         // What is not the rules in effect is not read as closed.
         for unread in [json!({}), json!([]), json!({"firewalls": []})] {
             assert_eq!(others(&unread, "mesa-1"), None);

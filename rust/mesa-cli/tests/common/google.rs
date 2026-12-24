@@ -38,7 +38,7 @@ case "$what" in
   "projects create "*)
     [ -d "$G/projects/$3" ] && no "$2" "Project ID $3 is already in use: already exists"
     mkdir -p "$G/projects/$3"
-    echo "{\"projectId\":\"$3\",\"name\":\"Mesa machine\",\"lifecycleState\":\"ACTIVE\",\"labels\":{\"mesa\":\"machine\"}}" >"$G/projects/$3/project" ;;
+    echo "{\"projectId\":\"$3\",\"name\":\"Mesa machine\",\"lifecycleState\":\"ACTIVE\"}" >"$G/projects/$3/project" ;;
   "services enable "*) [ -d "$p" ] || no services "PERMISSION_DENIED"; touch "$p/on" ;;
   "compute networks create "*) [ -f "$p/network.$4" ] && no "$2" "The resource '$4' already exists"; echo "{\"name\":\"$4\"}" >"$p/network.$4" ;;
   "compute networks subnets create") [ -f "$p/subnet.$5" ] && no "$2" "The resource '$5' already exists"; touch "$p/subnet.$5" ;;
@@ -130,6 +130,7 @@ impl Google {
     pub fn all(&self, more: &[&str]) -> Value {
         loop {
             let said = self.go(more);
+            assert!(said["at"] != "sign-in", "nobody is signed in: {said}");
             if said["at"] == "done" || said.get("why").is_some() || said.get("needs").is_some() {
                 return said;
             }

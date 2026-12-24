@@ -186,7 +186,7 @@ Not: the Mac the app runs on, a worktree, a Phone, a Share.
 
 ## Machine key
 
-The SSH key Mesa makes for one Machine it was given as `user@address`, in `~/.mesa/.machine-keys/<address>/` with the machine's own key; its passphrase is in the Keychain (ADR-0055). It is made after the first sign-in, and `mesa machines remove` deletes it.
+The SSH key Mesa makes for one Machine it was given as `user@address`, in `~/.mesa/.machine-keys/<address>/` with the machine's own key; its passphrase is in the Keychain (ADR-0055). It is made after the first sign-in, or before the machine when Mesa makes that too (Google machine), and `mesa machines remove` and `delete` delete it.
 Not: a key in `~/.ssh`, a provider's API key.
 
 ## Google machine

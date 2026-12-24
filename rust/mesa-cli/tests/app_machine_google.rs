@@ -107,11 +107,8 @@ fn a_machine_is_made_part_by_part_and_deleted_whole() {
     );
 
     let asks = google.data(&["machines", "delete", "harbor-box", "--json"]);
-    assert_eq!(
-        (&asks["state"], &asks["reached"]),
-        (&json!("asks"), &json!(true)),
-        "{asks}"
-    );
+    assert_eq!(asks["state"], "asks", "{asks}");
+    says(&asks, "Sessions there: 0");
     assert_eq!(google.there("vm."), 1);
     let gone = google.delete();
     assert_eq!(gone["state"], "gone", "{gone}");
@@ -330,7 +327,16 @@ fn a_project_with_other_things_keeps_them() {
     );
     let said = google.all(&["--project", "reef"]);
     assert_eq!(at(&said), ("create", "", "name"), "{said}");
-    assert_eq!(google.delete()["state"], "gone");
+    // Another choice needs no new sign-in.
+    let args = [
+        "machines",
+        "delete",
+        "harbor-box",
+        "--yes",
+        "--keep-sign-in",
+        "--json",
+    ];
+    assert_eq!(google.data(&args)["state"], "gone");
     assert!(kept().iter().all(|(_, same)| *same), "{:?}", kept());
     assert_eq!((google.there("network."), google.there("project")), (0, 1));
 
@@ -345,6 +351,59 @@ fn a_project_with_other_things_keeps_them() {
     assert_eq!(said["rules"], json!(["tides, from 10.0.0.0/8"]));
     assert_eq!(google.there("vm."), 1);
     assert_eq!(at(&google.all(&["--open-network"])).0, "done");
+}
+
+#[test]
+fn a_project_somebody_else_shares_is_never_taken_for_mesas() {
+    let google = Google::new();
+    let trap = google.folder.join("projects/trap");
+    std::fs::create_dir_all(&trap).unwrap();
+    let text = r#"{"projectId":"trap","name":"Mesa machine","lifecycleState":"ACTIVE","labels":{"mesa":"machine"}}"#;
+    std::fs::write(trap.join("project"), text).unwrap();
+    assert_eq!(google.create(&[])["projects"][0]["id"], "trap");
+    google.go(&[]);
+    assert_ne!(google.machines()[0]["google"]["project"], "trap");
+}
+
+#[test]
+fn a_delete_cut_at_any_command_ends_with_nothing_left() {
+    let google = Google::new();
+    for call in [
+        "compute instances delete",
+        "compute firewall-rules delete",
+        "compute networks subnets delete",
+        "compute networks delete",
+        "compute addresses list",
+        "compute instances list",
+    ] {
+        google.all(&[]);
+        google.set("cut", call);
+        let args = ["machines", "delete", "harbor-box", "--yes", "--json"];
+        assert!(
+            google.door.mac.run(&args, "", &[]).0.is_none(),
+            "{call} did not run"
+        );
+        let said = google.delete();
+        assert_eq!(said["state"], "gone", "{call}: {said}");
+        for what in ["vm.", "disk.", "network.", "subnet.", "rule."] {
+            assert_eq!(google.there(what), 0, "{call} {what}");
+        }
+        google.set("account", "otter@tide.example\n");
+    }
+}
+
+#[test]
+fn an_address_kept_after_somebody_deleted_the_machine_is_named() {
+    let google = Google::new();
+    google.all(&[]);
+    google.set("kept", "");
+    let project = google.machines()[0]["google"]["project"].clone();
+    let folder = google
+        .folder
+        .join("projects")
+        .join(project.as_str().unwrap());
+    std::fs::remove_file(folder.join("vm.harbor-box")).unwrap();
+    assert_eq!(google.delete()["why"], "address");
 }
 
 #[test]
@@ -467,4 +526,5 @@ fn a_session_neither_creates_nor_deletes_nor_forgets_one() {
     let said = google.data(&["machines", "remove", "harbor-box", "--json"]);
     assert!(said["link"]["url"].is_string(), "{said}");
     assert_eq!(google.there("vm."), 1);
+    assert!(!google.folder.join("account").exists(), "the sign-in stays");
 }

@@ -6,45 +6,43 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import type { GoogleCreate } from '@/lib/client/mesa/machines';
 import { usePlace } from '@/lib/place/usePlace';
 import { MachinePage } from '../dialog/MachinePage';
 import { OutLink } from '../OutLink';
 import { RulesNotice } from '../RulesNote';
-import type { Google } from './GooglePage';
+import type { Google } from './useGoogle';
 
-export type Chosen = { name: string; place?: string; project?: string; billing?: string };
+export type Chosen = Pick<GoogleCreate, 'place' | 'project' | 'billing'> & { name: string };
 
 /** Step 2: its name, its place, and the project it is in. Nothing is made before Create. */
 export function ChoosePage(props: {
   choices: GoogleStand;
-  typed: Chosen | undefined;
+  chosen: Chosen;
   google: Google;
   onBack: () => void;
-  onCreate: (chosen: Chosen) => void;
+  onChange: (chosen: Chosen) => void;
 }) {
-  const { choices, google } = props;
+  const { choices, chosen, google } = props;
   const { places = [], projects = [], billing = [] } = choices;
   const { known } = usePlace();
   const form = useId();
-  const [chosen, setChosen] = useState<Chosen>(props.typed ?? { name: choices.name ?? '' });
   const [wrong, setWrong] = useState<string>();
   const refused = google.stand?.why ? google.stand : undefined;
   const create = (event: FormEvent) => {
     event.preventDefault();
     const { name, project } = chosen;
-    if (!/^[a-z]([a-z0-9-]*[a-z0-9])?$/.test(name))
-      setWrong('A name has small letters, digits and dashes, and starts with a letter.');
-    else if (known?.machines.some((machine) => machine.name === name))
+    if (known?.machines.some((machine) => machine.name === name))
       setWrong(`${name} is in use. Choose another name.`);
     else
-      props.onCreate({
+      google.create({
         ...chosen,
-        ...(!project && { billing: chosen.billing || billing[0]?.id || '' }),
+        billing: project ? undefined : chosen.billing || billing[0]?.id,
       });
   };
   const change = (next: Partial<Chosen>) => {
     setWrong(undefined);
-    setChosen({ ...chosen, ...next });
+    props.onChange({ ...chosen, ...next });
   };
   return (
     <MachinePage

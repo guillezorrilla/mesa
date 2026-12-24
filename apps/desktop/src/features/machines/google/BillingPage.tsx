@@ -6,7 +6,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { MachinePage } from '../dialog/MachinePage';
 import { OutLink } from '../OutLink';
-import type { Google } from './GooglePage';
+import type { Google } from './useGoogle';
 
 /** Signed in, with no way to pay: what to do at Google, and a look again. Mesa never asks for a card. */
 export function BillingPage(props: { stand: GoogleStand; google: Google; onBack: () => void }) {

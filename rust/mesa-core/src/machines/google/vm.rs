@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 use super::gcloud::Gcloud;
-use super::made::{At, Made};
+use super::made::Made;
 use super::refused::Refused;
 use crate::machines::own::address::Address;
 use crate::machines::own::key;
@@ -22,6 +22,8 @@ pub struct Found {
 
 pub struct Vm {
     id: String,
+    /// What it is called now: somebody may have given its name to another.
+    name: String,
     zone: String,
     pub address: Option<String>,
 }
@@ -61,6 +63,7 @@ pub fn find(google: &Gcloud, name: &str, made: &Made) -> Result<Found, Refused> 
         let zone = vm["zone"].as_str().unwrap_or(&made.zone);
         found.vm = Some(Vm {
             id,
+            name: text(&vm["name"]).ok_or_else(Refused::unread)?,
             zone: zone.rsplit('/').next().unwrap_or(zone).to_owned(),
             address: text(&vm["networkInterfaces"][0]["accessConfigs"][0]["natIP"]),
         });
@@ -106,10 +109,11 @@ pub fn create(
             });
         }
     }
-    made.instance = found.vm.map(|vm| vm.id);
+    if let Some(vm) = found.vm {
+        made.instance = Some(vm.id);
+        made.address = vm.address;
+    }
     made.disk = found.disk;
-    made.at = Some(At::Connect);
-    made.keep(name)?;
     Ok(())
 }
 
@@ -166,7 +170,7 @@ pub fn delete(google: &Gcloud, name: &str, made: &Made, found: &Found) -> Result
             "compute",
             "instances",
             "delete",
-            name,
+            &vm.name,
             &zone,
             &of(made),
             "--delete-disks=boot",

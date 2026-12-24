@@ -23,10 +23,12 @@ export function useGoogle(
   const [stand, setStand] = useState<GoogleStand>();
   /** What there was to choose from when Mesa last looked. */
   const [choices, setChoices] = useState<GoogleStand>();
-  const [error, setError] = useState<{ message: string; link?: GoogleLink | undefined }>();
+  const [error, setError] = useState<{ message: string; why?: string; link?: GoogleLink }>();
   /** The one being made. */
   const [name, setName] = useState(first);
   const [stopping, setStopping] = useState(false);
+  /** A stop could not delete what was made: nothing goes on before that is done. */
+  const [undeleted, setUndeleted] = useState(false);
   const stop = useRef(false);
   const left = useRef(false);
 
@@ -43,31 +45,38 @@ export function useGoogle(
     return answer.ok ? answer.data : undefined;
   };
   /** Whether nothing of it is left. */
-  const remove = async (of: string) => {
+  const remove = async (of: string, keepSignIn = false) => {
     setStopping(true);
     setError(undefined);
-    const answer = await askMac(mac, 'machines.delete', { name: of, yes: true });
+    const answer = await askMac(mac, 'machines.delete', {
+      name: of,
+      yes: true,
+      keepSignIn,
+    });
     await refreshKnown();
     stop.current = false;
     setStopping(false);
-    if (answer.ok && answer.data.state === 'gone') return true;
+    const gone = answer.ok && answer.data.state === 'gone';
+    setUndeleted(!gone);
+    if (gone) return true;
     setError(answer.ok ? answer.data : { message: answer.error.message });
     return false;
+  };
+  /** Also when the window was closed after the press; then it does not come back by itself. */
+  const halt = async (of: string) => {
+    if ((await remove(of)) && !left.current) on.stopped();
   };
   const make = async (given: GoogleCreate & { name: string }) => {
     let next = given;
     for (;;) {
-      if (stop.current) {
-        if (await remove(given.name)) on.stopped();
-        return;
-      }
+      if (stop.current) return halt(given.name);
       const said = await ask({ ...next, yes: true });
       await refreshKnown();
+      if (stop.current) continue;
       if (left.current) return;
       if (said) show(said);
       const goesOn = isPart(said?.at);
       if (goesOn) setName(given.name);
-      if (stop.current) continue;
       if (said?.at === 'done') return on.done(given.name);
       if (!goesOn || said?.why || said?.needs) return;
       next = { name: given.name };
@@ -101,6 +110,7 @@ export function useGoogle(
     name,
     busy: acting,
     stopping,
+    undeleted,
     /** The part it is at. */
     part: isPart(stand?.at) ? stand.at : (kept ?? 'network'),
     look,
@@ -114,24 +124,28 @@ export function useGoogle(
     signIn: () =>
       run(async () => {
         const said = await ask({ signIn: true });
-        if (said?.at === 'sign-in') setError(said);
-        else if (said && name) await make({ name });
+        if (!name) return;
+        if (stop.current || (undeleted && said && said.at !== 'sign-in')) await halt(name);
+        else if (said?.at === 'sign-in') setError(said);
+        else if (said) await make({ name });
       }),
     /** Deletes what was made, once the part that runs has ended: nothing is left out of sight. */
     stop: () => {
       stop.current = true;
       setStopping(true);
       run(async () => {
-        if (name && (await remove(name))) on.stopped();
+        if (name) await halt(name);
       });
     },
     /** Takes back what was made, for another choice. */
     chooseAgain: () =>
       run(async () => {
-        if (!name || !(await remove(name))) return;
+        if (!name || !(await remove(name, true))) return;
         setName(undefined);
         const said = choices ?? (await ask({}));
         if (said) show(said);
       }),
   };
 }
+
+export type Google = ReturnType<typeof useGoogle>;

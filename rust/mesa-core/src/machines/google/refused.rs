@@ -1,7 +1,7 @@
 //! What Google, or its `gcloud`, refused, in a person's words and with the page that mends it. Google does not
 //! document most of these texts, so each is known by several, and one nobody knows is shown as it came.
 
-use crate::logs::cloud::gcloud::words;
+use crate::logs::cloud::gcloud::{INSTALL_URL, words};
 
 pub const BILLING: (&str, &str) = (
     "Open Google Billing",
@@ -12,10 +12,7 @@ const QUOTAS: (&str, &str) = (
     "https://console.cloud.google.com/iam-admin/quotas",
 );
 const CONSOLE: (&str, &str) = ("Open Google Cloud", "https://console.cloud.google.com");
-const GET: (&str, &str) = (
-    "Get gcloud",
-    "https://docs.cloud.google.com/sdk/docs/install-sdk",
-);
+const GET: (&str, &str) = ("Get gcloud", INSTALL_URL);
 
 #[derive(Debug)]
 pub struct Refused {
@@ -75,9 +72,15 @@ impl Refused {
         Refused::new("billing", message).with(BILLING)
     }
 
-    /// What `gcloud` said when it failed.
-    pub fn of(said: &str) -> Refused {
-        let low = said.to_lowercase();
+    /// What `gcloud` said when it failed on `args`. A name in it says nothing: a project may be called billing.
+    pub fn of(said: &str, args: &[&str]) -> Refused {
+        let mut low = said.to_lowercase();
+        for name in args.iter().filter_map(|arg| arg.strip_prefix("--project=")) {
+            low = low.replace(&name.to_lowercase(), "");
+        }
+        let named = |word: &&str| !word.starts_with("(gcloud.") && !word.contains("projects/");
+        let low: Vec<&str> = low.split_whitespace().filter(named).collect();
+        let low = low.join(" ");
         let has = |any: &[&str]| any.iter().any(|text| low.contains(text));
         let raw = raw(said);
         // Not "active account" alone: a refusal names the one it was asked as.
@@ -239,8 +242,24 @@ mod tests {
                 "signed-out",
             ),
             ("ERROR: (gcloud.x) low tide", "other"),
+            (
+                "ERROR: (gcloud.compute.networks.create) The resource 'projects/acme-billing/global/networks/quota' already exists",
+                "exists",
+            ),
+            (
+                "ERROR: (gcloud.compute.networks.delete) The network was not found in acme-billing",
+                "missing",
+            ),
+            (
+                "ERROR: (gcloud.billing.accounts.list) The caller does not have permission",
+                "permission",
+            ),
         ] {
-            assert_eq!(Refused::of(said).why, why, "{said}");
+            assert_eq!(
+                Refused::of(said, &["--project=acme-billing"]).why,
+                why,
+                "{said}"
+            );
         }
     }
 

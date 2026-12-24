@@ -83,7 +83,7 @@ pub fn account() -> Result<Option<String>, Refused> {
     let args = ["auth", "list", "--filter=status:ACTIVE", "--format=json"];
     let ran = ran(&args, SECONDS)?;
     if !ran.ok {
-        return Err(Refused::of(&ran.stderr));
+        return Err(Refused::of(&ran.stderr, &args));
     }
     let account = read(&ran)?[0]["account"].as_str().map(str::to_owned);
     Ok(account.filter(|account| super::made::plain(account)))
@@ -112,7 +112,7 @@ impl Gcloud {
         let ran = ran(&[args, &[&self.account]].concat(), SECONDS)?;
         match ran.ok {
             true => Ok(ran),
-            false => Err(Refused::of(&ran.stderr)),
+            false => Err(Refused::of(&ran.stderr, args)),
         }
     }
 

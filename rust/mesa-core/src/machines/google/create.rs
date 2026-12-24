@@ -231,7 +231,7 @@ fn part(
         }
     };
     made.at = next;
-    made.keep(name)?;
+    store::keep_made(name, made)?;
     Ok(match next {
         Some(next) => Stand::part(name, next),
         None => {

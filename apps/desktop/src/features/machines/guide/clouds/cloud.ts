@@ -1,5 +1,4 @@
 import { sshLines } from '../sshLines';
-import type { Field } from '../values';
 
 /** One step. In its texts `<name>` and the other fields stand for the person's values. */
 export type GuideStep = {
@@ -16,9 +15,8 @@ export type Part = { title: string; short: string; steps: GuideStep[] };
 export type Cloud<Id extends string = string> = {
   id: Id;
   name: string;
-  /** The user of its images, when the person does not choose it. */
-  user?: string;
-  fields: Field[];
+  /** The user of its images, or the one the guide makes. */
+  user: string;
   /** What it does with the disk. */
   disk: string;
   parts: Part[];
