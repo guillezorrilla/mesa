@@ -16,10 +16,10 @@ type PaneState = {
   kept: readonly SidePanelId[];
 };
 
-export type Panes = Record<string, PaneState | undefined>;
+type Panes = Record<string, PaneState | undefined>;
 /** The open files and tools of every session that had any, by session. */
-export type Areas = Readonly<Record<string, FileTabs>>;
-export type Targets = Readonly<Record<string, PanelTarget | undefined>>;
+type Areas = Readonly<Record<string, FileTabs>>;
+type Targets = Readonly<Record<string, PanelTarget | undefined>>;
 
 /** `pane` showing `panel`. */
 const showing = (pane: PaneState | undefined, panel: SidePanelId): PaneState => ({

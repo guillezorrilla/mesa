@@ -98,8 +98,6 @@ export function Terminal(props: {
         <TerminalFind
           shown={shown}
           look={{ ...look, fontSize: preferences.fontSize, fontFamily: preferences.fontFamily }}
-          light={look.minimumContrastRatio > 1}
-          background={palette.background}
           onClose={() => {
             setShown(undefined);
             toTerminal();

@@ -21,7 +21,7 @@ export function PreviewPanel(props: {
   const { sessionId } = props;
   const files = use(SessionFilesContext);
   const copy = useCopyText();
-  const preview = usePreview(props);
+  const { surface, ...preview } = usePreview(props);
   const { wants, back } = preview;
   return (
     <PanelBody label="HTML preview">
@@ -64,11 +64,7 @@ export function PreviewPanel(props: {
           }}
         />
       )}
-      <section
-        ref={preview.surface}
-        className="min-h-0 flex-1 bg-background"
-        aria-label="Preview page"
-      />
+      <section ref={surface} className="min-h-0 flex-1 bg-background" aria-label="Preview page" />
     </PanelBody>
   );
 }

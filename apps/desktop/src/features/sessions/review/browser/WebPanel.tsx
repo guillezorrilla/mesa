@@ -21,7 +21,7 @@ export function WebPanel({
   const review = useWebReview(sessionId);
   const [error, setError] = useState('');
   const selection = useBrowserSelection(sessionId, setError);
-  const page = useBrowserPage({
+  const { surface, ...page } = useBrowserPage({
     sessionId,
     initialUrl,
     covered,
@@ -62,11 +62,7 @@ export function WebPanel({
           {selection.probe.title}: {selection.probe.heading}
         </p>
       )}
-      <section
-        ref={page.surface}
-        className="min-h-0 flex-1 bg-background"
-        aria-label="Browser page"
-      />
+      <section ref={surface} className="min-h-0 flex-1 bg-background" aria-label="Browser page" />
       <BrowserAnnotation
         sessionId={sessionId}
         profile={review.profile}

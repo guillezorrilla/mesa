@@ -1,5 +1,5 @@
 import type { CheckedRun, PrChecks } from '@mesa/core';
-import { duration } from '@mesa/core/browser';
+import { duration, PR_CLIS } from '@mesa/core/browser';
 import {
   ChevronDown,
   ChevronRight,
@@ -12,7 +12,6 @@ import {
 import { useId, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { CheckLog } from './CheckLog';
-import { FORGE } from './forge';
 import { PageLink } from './PageLink';
 import type { SendToAgent } from './useSendToAgent';
 
@@ -72,7 +71,7 @@ export function CheckRow(props: {
         {check.url ? (
           <PageLink
             href={check.url}
-            label={`Open ${check.name} on ${check.log || steps.length ? FORGE[provider].name : 'its page'}`}
+            label={`Open ${check.name} on ${check.log || steps.length ? PR_CLIS[provider].name : 'its page'}`}
           />
         ) : (
           <span className="size-8 shrink-0" />

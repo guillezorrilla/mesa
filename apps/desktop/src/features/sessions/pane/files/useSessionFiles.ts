@@ -16,6 +16,7 @@ export function useSessionFiles(props: {
   onWebLink: (session: string, url: string) => void;
   onPreview: (session: string, page: PreviewPage) => void;
 }): SessionFiles {
+  const { selectedSession } = props;
   const call = useCall();
   const openFile = useOpenFile();
   const tabsOf = useFileTabsOf();
@@ -27,7 +28,7 @@ export function useSessionFiles(props: {
     const target = { ...file, checkout: checkoutOf(row) };
     void openFile(project, target, way, (here) => {
       void tabsOf(areaOf(session, project)).open(here);
-      if (session !== props.selectedSession) props.onSelectSession?.(session);
+      if (session !== selectedSession) props.onSelectSession?.(session);
     });
   };
   /** The file `text` names in `session`, if it is there. */
@@ -35,14 +36,14 @@ export function useSessionFiles(props: {
     const found = await call('files.link', { session, target: text });
     return found.ok ? found.data : undefined;
   };
-  const follow: SessionFiles['follow'] = async (text, way, session = props.selectedSession) => {
+  const follow: SessionFiles['follow'] = async (text, way, from) => {
+    const session = from ?? selectedSession;
     const found = session && (await named(session, text));
     if (!found) return;
     const { path, line } = found;
     // Without a line in the text the file opens where it was left.
     open(session, /:\d+/.test(text) ? { path, line } : { path }, way);
   };
-  const { selectedSession } = props;
   const web = (url: string) => selectedSession && props.onWebLink(selectedSession, url);
   const { machine } = usePlace();
   const preview = (session: string, path: string) => {

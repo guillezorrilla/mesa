@@ -12,7 +12,7 @@ import {
   Search,
   Users,
 } from 'lucide-react';
-import { useRef } from 'react';
+import { type ReactNode, useState } from 'react';
 import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
 import { botLabel } from '@/features/bots/botName';
 import { BotPanel } from '@/features/bots/panel/BotPanel';
@@ -27,7 +27,7 @@ import { ChecksColumn } from './checks/ChecksColumn';
 import { FilesColumn } from './files/FilesColumn';
 import { SearchColumn } from './files/SearchColumn';
 import { GitPanel } from './git/GitPanel';
-import type { SidePanel, SidePanelId } from './panelTypes';
+import type { PanelContext, SidePanel, SidePanelId } from './panelTypes';
 
 export const projectOf = (row: TreeRow) =>
   row.managed && row.project !== GENERAL_PROJECT ? row.project : undefined;
@@ -38,17 +38,32 @@ export const branchOf = (row: TreeRow) =>
 
 /** The Logs stream is the selected session's only: another's panel waits on the last it had. */
 function KeptLogs({ logs }: { logs?: LogsActions }) {
-  const last = useRef(logs);
-  if (logs) last.current = logs;
-  return last.current && <LogsPanel logs={last.current} />;
+  const [last, setLast] = useState(logs);
+  if (logs && logs !== last) setLast(logs);
+  return last && <LogsPanel logs={logs ?? last} />;
 }
+
+const hasProject = ({ row }: { row: TreeRow }) => Boolean(projectOf(row));
+/** What draws a panel for a session of a project, given that and the folder it works in. */
+const inProject =
+  (
+    draw: (
+      at: { session: string; project: string; checkout?: string },
+      context: PanelContext,
+    ) => ReactNode,
+  ) =>
+  (context: PanelContext) => {
+    const { row } = context;
+    const project = projectOf(row);
+    return project && draw({ session: row.id, project, checkout: checkoutOf(row) }, context);
+  };
 
 /**
  * Every panel the side pane can show beside a session, in the order of the column's icons
- * (CONTEXT.md, Side pane). A new panel is one entry here: the pane, its switch, its menu, its keys and the shortcuts
- * list read this.
+ * (CONTEXT.md, Side pane). A new panel is one entry here: the pane, its switch, its menu, its keys
+ * and the shortcuts list read this.
  */
-const PANELS = [
+export const SIDE_PANELS: readonly SidePanel[] = [
   {
     id: 'bot',
     label: 'Bot',
@@ -89,21 +104,10 @@ const PANELS = [
     place: 'column',
     icon: Folder,
     shortcut: 'Mod+Shift+E',
-    available: ({ row }) => Boolean(projectOf(row)),
-    render: ({ row, file, search }) => {
-      const project = projectOf(row);
-      return (
-        project && (
-          <FilesColumn
-            session={row.id}
-            project={project}
-            checkout={checkoutOf(row)}
-            file={file}
-            onSearch={search}
-          />
-        )
-      );
-    },
+    available: hasProject,
+    render: inProject((at, { file, search }) => (
+      <FilesColumn {...at} file={file} onSearch={search} />
+    )),
   },
   {
     id: 'search',
@@ -111,20 +115,8 @@ const PANELS = [
     place: 'column',
     icon: Search,
     shortcut: FIXED_SHORTCUTS.findInFiles,
-    available: ({ row }) => Boolean(projectOf(row)),
-    render: ({ row, target }) => {
-      const project = projectOf(row);
-      return (
-        project && (
-          <SearchColumn
-            session={row.id}
-            project={project}
-            checkout={checkoutOf(row)}
-            asked={target.searchTarget}
-          />
-        )
-      );
-    },
+    available: hasProject,
+    render: inProject((at, { target }) => <SearchColumn {...at} asked={target.searchTarget} />),
   },
   {
     id: 'git',
@@ -132,27 +124,20 @@ const PANELS = [
     place: 'column',
     icon: GitBranch,
     shortcut: 'Mod+Shift+G',
-    available: ({ row }) => Boolean(projectOf(row)),
-    render: ({ row, pr, file, show }) => {
-      const project = projectOf(row);
-      return (
-        project && (
-          <GitPanel
-            session={row.id}
-            project={project}
-            checkout={checkoutOf(row)}
-            pr={pr?.number}
-            shown={file?.path}
-            all={
-              diffable(row)
-                ? { shortcut: panelOf('diff').shortcut, show: () => show('diff') }
-                : undefined
-            }
-            onChecks={() => show('checks')}
-          />
-        )
-      );
-    },
+    available: hasProject,
+    render: inProject((at, { row, pr, file, show }) => (
+      <GitPanel
+        {...at}
+        pr={pr?.number}
+        shown={file?.path}
+        all={
+          diffable(row)
+            ? { shortcut: panelOf('diff').shortcut, show: () => show('diff') }
+            : undefined
+        }
+        onChecks={() => show('checks')}
+      />
+    )),
   },
   {
     id: 'diff',
@@ -161,23 +146,19 @@ const PANELS = [
     tab: 'All changes',
     icon: GitCompareArrows,
     shortcut: 'Mod+Shift+D',
-    available: ({ row }) => diffable(row) && Boolean(projectOf(row)),
-    render: ({ row, full }) => {
-      const project = projectOf(row);
-      return (
-        diffable(row) &&
-        project && (
+    available: ({ row }) => diffable(row) && hasProject({ row }),
+    render: inProject(
+      ({ session, ...at }, { row, full }) =>
+        diffable(row) && (
           <DiffPanel
-            sessionId={row.id}
-            project={project}
-            checkout={checkoutOf(row)}
+            sessionId={session}
+            {...at}
             branch={branchOf(row)}
             state={row.lastState.state}
             full={full}
           />
-        )
-      );
-    },
+        ),
+    ),
   },
   {
     id: 'checks',
@@ -185,22 +166,9 @@ const PANELS = [
     place: 'column',
     icon: ListChecks,
     shortcut: 'Mod+Shift+H',
-    available: ({ row, branch }) => Boolean(projectOf(row) && branch),
+    available: ({ row, branch }) => hasProject({ row }) && Boolean(branch),
     alert: ({ pr }) => (pr?.failing ? 'a check fails' : undefined),
-    render: ({ row, branch }) => {
-      const project = projectOf(row);
-      return (
-        project &&
-        branch && (
-          <ChecksColumn
-            session={row.id}
-            project={project}
-            checkout={checkoutOf(row)}
-            branch={branch}
-          />
-        )
-      );
-    },
+    render: inProject((at, { branch }) => branch && <ChecksColumn {...at} branch={branch} />),
   },
   {
     id: 'crew',
@@ -241,8 +209,6 @@ const PANELS = [
     alert: ({ logs }) => (logs?.watch.dot ? 'a new error' : undefined),
     render: ({ logs }) => <KeptLogs logs={logs} />,
   },
-] as const satisfies readonly SidePanel[];
-
-export const SIDE_PANELS: readonly SidePanel[] = PANELS;
+];
 export const panelOf = (id: SidePanelId) =>
   SIDE_PANELS.find((panel) => panel.id === id) as SidePanel;

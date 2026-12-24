@@ -3,9 +3,9 @@ import { clampWidth } from '@/lib/window/useKeptWidth';
 import { useWindowWidth } from '@/lib/window/useWindowWidth';
 
 /** The pane's width bounds beside the session, which always keeps SESSION_MIN pixels. */
-export const PANE_WIDTH = { min: 360, max: 1600, initial: 560, step: 32 };
+const PANE_WIDTH = { min: 360, max: 1600, initial: 560, step: 32 };
 /** The column's while it holds a list of files, which reads well slimmer than a panel. */
-export const LIST_WIDTH = { min: 260, max: 800, initial: 320, step: 32 };
+const LIST_WIDTH = { min: 260, max: 800, initial: 320, step: 32 };
 /** The column's while another panel stands beside the file area, which has what is read. */
 const BESIDE_WIDTH = { ...PANE_WIDTH, initial: PANE_WIDTH.min };
 /** The file area's, between the session and the column. */

@@ -33,7 +33,7 @@ export function DiffPanel(props: {
   const panel = useDiffPanel(props);
   const sessionFiles = use(SessionFilesContext);
   const { changes, data, stack, notes } = panel;
-  const { files, current } = stack;
+  const { files, current, room } = stack;
   const layout = props.full ? 'side-by-side' : 'inline';
   const openFile: OpenFile = ({ path, status, firstLine: line }, event) => {
     if (status !== 'D') sessionFiles?.open(props.sessionId, { path, line }, wayOf(event));
@@ -46,7 +46,7 @@ export function DiffPanel(props: {
         checkout={props.checkout}
         layout={layout}
       />
-      <div ref={stack.room} className="relative flex min-h-0 min-w-0 flex-1">
+      <div ref={room} className="relative flex min-h-0 min-w-0 flex-1">
         {!data ? (
           <Muted className="grid flex-1 place-items-center px-6 text-center">
             {changes.error
