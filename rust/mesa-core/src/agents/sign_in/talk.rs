@@ -1,8 +1,8 @@
 //! What a sign-in says and hears, one line each: JSON for a program, words for a person. The same on the
 //! machine and on the Mac, which passes it on.
-//!   says:  {"type":"installing"}, {"type":"page","url","code"}, {"type":"token","url","scopes"},
-//!          {"type":"choose","names"}, {"type":"again"}, {"type":"checking"}, {"type":"end","ok","reason"}
-//!   hears: {"code":"..."}, which is the token or the name where one of those was asked
+//!   says:  {"type":"installing"}, {"type":"page","url","code"}, {"type":"token","url","scopes","uses"},
+//!          {"type":"choose","names"}, {"type":"again","lacks"}, {"type":"checking"}, {"type":"end","ok","reason"}
+//!   hears: {"code":"..."}, which is the email and the token, or the name, where one of those was asked
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::sync::mpsc::{Receiver, channel};
@@ -18,15 +18,17 @@ pub enum Said {
         url: String,
         code: Option<String>,
     },
-    /// The page where the person makes a token to paste, and what it must allow.
+    /// The page where the person makes a token to paste after their email, what it must allow, and what each
+    /// of those is for.
     Token {
         url: String,
         scopes: Vec<String>,
+        uses: Vec<String>,
     },
     /// One of these is to be chosen.
     Choose(Vec<String>),
-    /// The agent did not take the code and asks again.
-    Again,
+    /// The code is not taken, and another is asked for: with what a token was not allowed to do, when it is that.
+    Again(Option<String>),
     Checking,
     /// Signed in, or why not.
     End(Result<(), Why>),
@@ -48,9 +50,13 @@ pub enum Why {
     Terms,
     /// A file of settings cannot be written.
     Settings,
+    /// The account is one that was signed in already.
+    Same,
+    /// Its program is too old for more than one account.
+    Old,
 }
 
-const WHYS: [(Why, &str); 9] = [
+const WHYS: [(Why, &str); 11] = [
     (Why::Install, "install"),
     (Why::NoPage, "no-page"),
     (Why::Refused, "refused"),
@@ -60,6 +66,8 @@ const WHYS: [(Why, &str); 9] = [
     (Why::Asks, "asks"),
     (Why::Terms, "terms"),
     (Why::Settings, "settings"),
+    (Why::Same, "same"),
+    (Why::Old, "old"),
 ];
 
 impl Why {
@@ -80,6 +88,10 @@ impl Why {
             Why::Asks => "It asks something that Mesa cannot answer.",
             Why::Terms => "Its maker's terms come first: read them, then run this with --agree.",
             Why::Settings => "The machine's settings could not be written.",
+            Why::Same => {
+                "That account was signed in already. Sign in to the other one in your browser first, then try again."
+            }
+            Why::Old => "The gh there is too old for two accounts. Update it, then try again.",
         }
     }
 }
@@ -97,9 +109,11 @@ impl Said {
         match self {
             Said::Installing => json!({"type": "installing"}),
             Said::Page { url, code } => json!({"type": "page", "url": url, "code": code}),
-            Said::Token { url, scopes } => json!({"type": "token", "url": url, "scopes": scopes}),
+            Said::Token { url, scopes, uses } => {
+                json!({"type": "token", "url": url, "scopes": scopes, "uses": uses})
+            }
             Said::Choose(names) => json!({"type": "choose", "names": names}),
-            Said::Again => json!({"type": "again"}),
+            Said::Again(lacks) => json!({"type": "again", "lacks": lacks}),
             Said::Checking => json!({"type": "checking"}),
             Said::End(end) => {
                 json!({"type": "end", "ok": end.is_ok(), "reason": end.err().map(Why::code)})
@@ -119,9 +133,10 @@ impl Said {
             "token" => Said::Token {
                 url: line["url"].as_str()?.to_owned(),
                 scopes: texts(&line["scopes"])?,
+                uses: texts(&line["uses"]).unwrap_or_default(),
             },
             "choose" => Said::Choose(texts(&line["names"])?),
-            "again" => Said::Again,
+            "again" => Said::Again(line["lacks"].as_str().map(str::to_owned)),
             "checking" => Said::Checking,
             "end" if line["ok"] == true => Said::End(Ok(())),
             "end" => {
@@ -144,15 +159,26 @@ impl Said {
                 url,
                 code: Some(code),
             } => format!("Sign in at {url}\nType this code there: {code}"),
-            Said::Token { url, scopes } => format!(
-                "Make a token at {url}\nthat may: {}\nPaste it (it is not shown), then Enter:",
-                scopes.join(", ")
-            ),
+            Said::Token { url, scopes, uses } => {
+                let uses = uses.iter().map(String::as_str).chain(std::iter::repeat(""));
+                let each = scopes.iter().zip(uses);
+                let each: String = each
+                    .map(|(scope, what)| format!("\n  {scope} {what}"))
+                    .collect();
+                format!(
+                    "Make a token at {url}\nthat may:{each}\nType your Atlassian email, a space, and paste the token (it is not shown), then Enter:"
+                )
+            }
             Said::Choose(names) => format!(
                 "Choose one: {}\nType it (it is not shown), then Enter:",
                 names.join(", ")
             ),
-            Said::Again => "That was not accepted. Copy all of it and paste it again:".to_owned(),
+            Said::Again(None) => {
+                "That was not accepted. Copy all of it and paste it again:".to_owned()
+            }
+            Said::Again(Some(lacks)) => {
+                format!("That token may not {lacks}. Make another that may, and paste it:")
+            }
             Said::Checking => "Checking.".to_owned(),
             Said::End(Ok(())) => "Signed in.".to_owned(),
             Said::End(Err(why)) => why.words().to_owned(),
@@ -249,9 +275,11 @@ mod tests {
             Said::Token {
                 url: "https://id.atlassian.com/x".into(),
                 scopes: vec!["read".into()],
+                uses: vec!["to read".into()],
             },
             Said::Choose(vec!["tide".into(), "kelp".into()]),
-            Said::Again,
+            Said::Again(None),
+            Said::Again(Some("read".into())),
             Said::Checking,
             Said::End(Ok(())),
             Said::End(Err(Why::TimedOut)),

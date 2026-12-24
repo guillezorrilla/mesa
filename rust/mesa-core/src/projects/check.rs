@@ -88,7 +88,7 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
     // On lines of its own, so a trailing `# comment` in the command cannot swallow the `)`.
     let line = format!("(\n{command}\n) 2>&1; echo \"{EXIT_MARK}$?\"");
     let args = ["-c".to_owned(), line];
-    let ran = crate::shared::process::run_in("/bin/sh", &args, seconds, &folder, &[]);
+    let ran = crate::shared::process::run_in("/bin/sh", &args, seconds, &folder, &[], &[]);
     let duration_ms = crate::shared::state::now_ms() - started;
     let printed = ran.as_ref().map_or(String::new(), |r| {
         if r.ok {

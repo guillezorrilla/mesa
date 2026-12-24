@@ -41,6 +41,7 @@ pub(super) fn show_github(repo: &str, number: f64) -> Result<PrRead, ReadFailure
     let query = format!("{QUERY}{facts}");
     let (owner, name) = repo_vars(repo);
     let raw = gh_graphql(
+        repo,
         &query,
         &[("owner", owner), ("name", name)],
         &[("number", number)],

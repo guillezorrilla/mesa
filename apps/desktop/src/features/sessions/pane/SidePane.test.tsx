@@ -12,6 +12,7 @@ import {
   fileListing,
   filesFound,
   fill,
+  labelled,
   layoutWidth,
   managedRow,
   pointer,
@@ -92,8 +93,6 @@ const bridge = () =>
     'review responses': () => envelope({ rows: [], reviews: [], truncated: false }),
     'browser clear': () => envelope({ cleared: true }),
   });
-const labelled = (label: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
 const pane = () => labelled('Side pane') as HTMLElement;
 const changes = () => labelled('Session changes') as HTMLElement;
 const show = (panel: Parameters<typeof side.show>[0]) => act(async () => side.show(panel));

@@ -1,4 +1,4 @@
-import type { GoogleLink } from '@mesa/core';
+import type { CloudLink } from '@mesa/core';
 import { ArrowUpRight } from 'lucide-react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { buttonVariants } from '@/components/ui/button';
@@ -8,7 +8,7 @@ export const OutLink = ({
   link,
   size = 'sm',
 }: {
-  link: GoogleLink;
+  link: CloudLink;
   size?: 'xs' | 'sm' | 'default';
 }) => (
   <ExternalLink href={link.url} className={buttonVariants({ size, variant: 'outline' })}>

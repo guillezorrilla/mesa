@@ -84,10 +84,14 @@ fn host_repo(rest: &str) -> Option<(&str, String)> {
 pub fn provider_of(remote: &str) -> Option<(&'static str, String)> {
     let url = remote.trim();
     let (host, repo) = parts(url)?;
-    let provider = match host.to_ascii_lowercase().as_str() {
-        "github.com" => "github",
-        "bitbucket.org" | "ssh.bitbucket.org" => "bitbucket",
-        _ if url
+    let known = |host: &str| match crate::git::remote::one_name(host) {
+        "github.com" => Some("github"),
+        "bitbucket.org" => Some("bitbucket"),
+        _ => None,
+    };
+    let provider = match known(&host.to_ascii_lowercase()) {
+        Some(provider) => provider,
+        None if url
             .get(..5)
             .is_some_and(|s| s.eq_ignore_ascii_case("http:"))
             || url
@@ -96,11 +100,7 @@ pub fn provider_of(remote: &str) -> Option<(&'static str, String)> {
         {
             return None;
         }
-        alias => match crate::git::remote::ssh_host(alias).as_deref() {
-            Some("github.com") => "github",
-            Some("bitbucket.org" | "ssh.bitbucket.org") => "bitbucket",
-            _ => return None,
-        },
+        None => known(&crate::git::remote::ssh_host(host)?)?,
     };
     Some((provider, repo))
 }
@@ -169,9 +169,17 @@ fn providers(call: &Call, only: Option<&str>) -> Result<Providers, ExitCode> {
 
 /// `cliState` of a provider's CLI; one that does not answer in time is unavailable (timeout).
 pub fn probe(provider: &str) -> Value {
+    state_of(provider).unwrap_or_else(|| json!({"state": "unavailable", "reason": "timeout"}))
+}
+
+/// The same, none for one that does not answer in time.
+pub fn state_of(provider: &str) -> Option<Value> {
     let (cli, auth, _, _) = cli_of(provider);
-    crate::shared::programs::cli_state::cli_state(cli, auth)
-        .unwrap_or_else(|| json!({"state": "unavailable", "reason": "timeout"}))
+    let mut state = crate::shared::programs::cli_state::cli_state(cli, auth)?;
+    if state["state"] == "unauthenticated" && crate::code::programs::works(provider) {
+        state["state"] = json!("ready");
+    }
+    Some(state)
 }
 
 pub fn setup(call: &Call) -> Option<ExitCode> {

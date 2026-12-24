@@ -94,7 +94,7 @@ impl Pull {
         let number = crate::shared::formats::js_json::number_text(self.number);
         let files = format!("repos/{}/pulls/{number}/files?per_page=100", self.at.repo);
         let args = ["api", &files, "--jq", ".[].previous_filename // empty"];
-        let listed = gh(&args, "list the files")?;
+        let listed = gh(&self.at.repo, &args, "list the files")?;
         Ok(listed.lines().map(str::to_owned).collect())
     }
 
@@ -147,15 +147,15 @@ impl Pull {
             "--body",
             text,
         ];
-        let made = gh(&args, "comment")?;
+        let made = gh(&self.at.repo, &args, "comment")?;
         let link = made.trim();
         Ok(crate::prs::list::https_url(link).then(|| link.to_owned()))
     }
 }
 
-/// What `gh` prints for `args`, which `what` says in its failure.
-fn gh(args: &[&str], what: &str) -> Result<String, Failure> {
-    let ran = crate::shared::process::run("gh", args, 30);
+/// What `gh` prints for `args` as the account `repo` uses, which `what` says in its failure.
+fn gh(repo: &str, args: &[&str], what: &str) -> Result<String, Failure> {
+    let ran = crate::code::programs::gh(repo, args, 30);
     let ran = ran.ok_or_else(|| Failure::internal("gh did not answer in time"))?;
     if !ran.ok {
         let why = ran.detail().unwrap_or("it failed");

@@ -7,6 +7,7 @@ import {
   failure,
   fakeBridge,
   fill,
+  labelled,
   managedRow,
   menuItems,
   openMore,
@@ -56,8 +57,6 @@ async function sidebar(sessions: TreeRow[], bots: Bot[] = [], names = NAMES, pin
   return renderWithMesa(<App />, bridge);
 }
 
-const byLabel = (label: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
 const labels = (rows: HTMLElement[]) => rows.map((row) => row.getAttribute('aria-label'));
 
 test('Search and the places stay out of the scroll that holds the bots and the projects', async () => {
@@ -79,7 +78,7 @@ test('Search and the places stay out of the scroll that holds the bots and the p
 test('each place opens its screen, from the rows, the rail and More', async () => {
   const byTestId = await sidebar([]);
   for (const collapsed of [false, true]) {
-    if (collapsed) await click(byLabel('Collapse sidebar'));
+    if (collapsed) await click(labelled('Collapse sidebar'));
     await click(byTestId('nav-reviews')[0]);
     expect(byTestId('reviews-screen')[0]?.textContent).toContain('Trim the harbour map tiles');
     expect(byTestId('nav-reviews')[0]?.getAttribute('aria-current')).toBe('page');
@@ -87,7 +86,7 @@ test('each place opens its screen, from the rows, the rail and More', async () =
     expect(document.querySelector('section[aria-label="Logs"]')).not.toBeNull();
     await openMore('doctor');
     expect(byTestId('doctor-panel')).toHaveLength(1);
-    await click(byLabel('More'));
+    await click(labelled('More'));
     expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
       'Vault',
       'Map',
@@ -96,7 +95,7 @@ test('each place opens its screen, from the rows, the rail and More', async () =
       'Doctor',
       'Shortcuts',
     ]);
-    await click(byLabel('More'));
+    await click(labelled('More'));
     await click(byTestId('nav-tasks')[0]);
     expect(byTestId('tasks-screen')).toHaveLength(1);
   }
@@ -126,8 +125,8 @@ test('the rail shows the five most pressing projects, waiting first, and the res
     inState('dddddddd', 'fjord', 'working'),
     inState('eeeeeeee', 'grove', 'failed'),
   ]);
-  await click(byLabel('Collapse sidebar'));
-  expect(document.activeElement).toBe(byLabel('Expand sidebar'));
+  await click(labelled('Collapse sidebar'));
+  expect(document.activeElement).toBe(labelled('Expand sidebar'));
   expect(labels(byTestId('rail-projects'))).toEqual([
     'fjord: 1 needs you',
     'grove: 1 failed',
@@ -151,7 +150,7 @@ test('the rail shows the five most pressing projects, waiting first, and the res
   await click(more);
   const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
   expect(options().map((option) => option.textContent)).toEqual(['BAbasalt', 'CEcedar']);
-  await fill(byLabel('Filter projects') as HTMLInputElement, 'ced');
+  await fill(labelled('Filter projects') as HTMLInputElement, 'ced');
   expect(options().map((option) => option.textContent)).toEqual(['CEcedar']);
   await click(options()[0]);
   expect(byTestId('project-workspace')[0]?.textContent).toContain('/src/cedar');
@@ -162,7 +161,7 @@ test('the rail keeps the bots with their badges, the ones that need the person f
   bots[2] = testBot('three', { paused: { at: '2026-12-15T09:00:00.000Z' } });
   const waiting = inState('aaaaaaaa', 'amber', 'waiting-permission', { bot: 'six', home: true });
   const byTestId = await sidebar([waiting], bots, NAMES.slice(0, 5));
-  await click(byLabel('Collapse sidebar'));
+  await click(labelled('Collapse sidebar'));
   const shown = byTestId('rail-bots');
   expect(shown).toHaveLength(5);
   expect(shown[0]?.getAttribute('aria-label')).toMatch(/^Six: /);
@@ -173,7 +172,7 @@ test('the rail keeps the bots with their badges, the ones that need the person f
   // The filter reads names: every bot's id holds "bot".
   await click(more);
   expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
-  await fill(byLabel('Filter bots') as HTMLInputElement, 'bot');
+  await fill(labelled('Filter bots') as HTMLInputElement, 'bot');
   expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
   expect(byTestId('rail-more-projects')).toHaveLength(0);
 });
@@ -196,7 +195,7 @@ test("a project's arrow folds it, its name opens its page, and its header has it
   await click(byTestId('sidebar-project')[0]);
   expect(byTestId('project-workspace')[0]?.textContent).toContain('/src/amber');
   expect(byTestId('sidebar-project')[0]?.getAttribute('aria-current')).toBe('page');
-  expect(byLabel('New session in amber')).toBeDefined();
-  await click(byLabel('Actions for amber'));
+  expect(labelled('New session in amber')).toBeDefined();
+  await click(labelled('Actions for amber'));
   expect(menuItems().map((item) => item.textContent)).toContain('Pin project');
 });

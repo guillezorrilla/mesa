@@ -1872,6 +1872,11 @@
         "also": {
           "type": "string",
           "description": "The address of a project that is not there yet, whose host is shown too"
+        },
+        "alias": {
+          "type": "string",
+          "multiple": true,
+          "description": "A name of an SSH config elsewhere and the host it leads to, as work=github.com; git here reads it as that host. Repeat it for each"
         }
       },
       "example": "mesa code --json"
@@ -1886,6 +1891,14 @@
         "agree": {
           "type": "boolean",
           "description": "You agree to the terms of the host's program, which bitbucket needs before it is downloaded"
+        },
+        "another": {
+          "type": "boolean",
+          "description": "With github: add another account; the ones there stay"
+        },
+        "atlassian": {
+          "type": "boolean",
+          "description": "With bitbucket: sign in to Atlassian too, for Jira, Confluence, and twg typed by you or an agent"
         }
       },
       "example": "mesa code sign-in github"
@@ -1896,7 +1909,22 @@
       "args": [
         "host"
       ],
+      "flags": {
+        "account": {
+          "type": "string",
+          "description": "With github: only this account; the others stay"
+        }
+      },
       "example": "mesa code sign-out github"
+    },
+    {
+      "name": "code use",
+      "summary": "Choose the GitHub account that a project, or a repository as owner/name, uses on this machine; it is kept when the account can read it",
+      "args": [
+        "project",
+        "account"
+      ],
+      "example": "mesa code use cove kelp"
     },
     {
       "name": "code identity",
@@ -1915,7 +1943,7 @@
     },
     {
       "name": "code credential",
-      "summary": "Answer git, which asks it on stdin, for Bitbucket over https alone; git runs it, not a person",
+      "summary": "Answer git, which asks it on stdin, for GitHub and Bitbucket over https alone; git runs it, not a person",
       "args": [
         "operation"
       ],
@@ -6154,30 +6182,30 @@
     },
     {
       "name": "machines create",
-      "summary": "Create a machine at Google, with its network closed, and connect it: it signs in in your browser, asks before it makes anything, and installs Mesa there. It costs money until you delete it. With --json a run does one part and says the next",
+      "summary": "Create a machine at Google, Amazon or Microsoft (google, aws, azure), with its network closed, and connect it: it signs in in your browser, asks before it makes anything, and installs Mesa there. It costs money until you delete it. With --json a run does one part and says the next",
       "args": [
         "cloud"
       ],
       "flags": {
         "name": {
           "type": "string",
-          "description": "What it is called, in Mesa and at Google; the name of one that was not finished goes on with it"
+          "description": "What it is called, in Mesa and at the cloud; the name of one that was not finished goes on with it"
         },
         "place": {
           "type": "string",
-          "description": "Google's zone it runs in (default: us-central1-a)"
+          "description": "The cloud's id for the place it runs in (default: the first it lists)"
         },
         "project": {
           "type": "string",
-          "description": "A Google project you have (default: a new one, only for this machine)"
+          "description": "For google: a project you have (default: a new one, only for this machine)"
         },
         "billing": {
           "type": "string",
-          "description": "The billing account that pays for a new project, when you have more than one"
+          "description": "Who pays, when you have more than one: a billing account at Google, a subscription at Microsoft"
         },
         "sign-in": {
           "type": "boolean",
-          "description": "Sign in to Google first, also with another account"
+          "description": "Sign in to the cloud first, also with another account"
         },
         "open-network": {
           "type": "boolean",
@@ -6185,7 +6213,7 @@
         },
         "trust": {
           "type": "string",
-          "description": "The fingerprint you say yes to, when Google did not say the machine's own"
+          "description": "The fingerprint you say yes to, when the cloud did not say the machine's own"
         },
         "yes": {
           "type": "boolean",
@@ -6200,7 +6228,7 @@
     },
     {
       "name": "machines delete",
-      "summary": "Delete a machine that Mesa created at Google, with its disk and network, and read there that they are gone; first it says what is lost",
+      "summary": "Delete a machine that Mesa created at a cloud, with its disk and network, and read there that they are gone; first it says what is lost",
       "args": [
         "name"
       ],
@@ -6211,10 +6239,18 @@
         },
         "keep-sign-in": {
           "type": "boolean",
-          "description": "Stay signed in to Google also when no machine is left, to create another"
+          "description": "Stay signed in to the cloud also when no machine is left, to create another"
         }
       },
       "example": "mesa machines delete harbor-box"
+    },
+    {
+      "name": "machines let-in",
+      "summary": "Let this Mac in to a machine Mesa created at Amazon or Microsoft, when the address of either changed; it signs in in your browser when that is needed",
+      "args": [
+        "name"
+      ],
+      "example": "mesa machines let-in harbor-box"
     },
     {
       "name": "machines test",
@@ -6288,9 +6324,25 @@
           "type": "boolean",
           "description": "With --sign-in: you agree to the terms of the host's program, which bitbucket needs"
         },
+        "another": {
+          "type": "boolean",
+          "description": "With --sign-in github: add another account; the ones there stay"
+        },
+        "atlassian": {
+          "type": "boolean",
+          "description": "With --sign-in bitbucket: sign in to Atlassian too, for Jira, Confluence, and twg typed by you or an agent"
+        },
         "sign-out": {
           "type": "string",
           "description": "Take back what Mesa's sign-in to this host set there"
+        },
+        "use": {
+          "type": "string",
+          "description": "The project whose GitHub account to choose, with --account"
+        },
+        "account": {
+          "type": "string",
+          "description": "With --use: the account the project uses; with --sign-out github: only this account"
         },
         "also": {
           "type": "string",

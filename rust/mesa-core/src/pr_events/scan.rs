@@ -157,7 +157,7 @@ pub fn scan(call: &Call) -> Result<(Vec<Value>, Scan), Failure> {
 /// `scanPrEvents`: one `gh pr list` per project, then one `gh pr view` and one `gh api` per
 /// matched open pull request; a call that fails is a problem of its project or pull request.
 fn scan_prs(watches: &[Watch], told: &Told) -> Option<Scan> {
-    let gh = crate::shared::programs::cli_state::cli_state("gh", &["auth", "status"])?;
+    let gh = crate::prs::service::state_of("github")?;
     let mut found = Scan {
         gh,
         events: Vec::new(),
@@ -267,7 +267,7 @@ struct Activity {
 /// `ghJson`: gh's JSON from one call in `cwd`, or why not.
 fn gh_json(cwd: &str, args: &[&str]) -> Option<Result<Value, &'static str>> {
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
-    let ran = crate::shared::process::run_in("gh", &args, 30, cwd, &[])?;
+    let ran = crate::code::programs::gh_in(cwd, &args, 30)?;
     if !ran.ok {
         return Some(Err("failed"));
     }

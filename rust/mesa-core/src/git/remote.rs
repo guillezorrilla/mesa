@@ -28,6 +28,12 @@ pub fn is_host(host: &str) -> bool {
         && (last.starts_with("xn--") || last.bytes().all(|b| b.is_ascii_lowercase()))
 }
 
+/// A name of an SSH config that is safe to hand to a program and to write down.
+pub fn is_alias(name: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
+    (1..=200).contains(&name.len()) && !name.starts_with('-') && name.bytes().all(plain)
+}
+
 fn part_ok(part: &str) -> bool {
     !part.is_empty()
         && !part.starts_with(['-', '.'])
@@ -36,10 +42,11 @@ fn part_ok(part: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-~".contains(&b))
 }
 
-/// A remote as it is written: whether ssh reaches it, its host in small letters, and its path.
+/// A remote as it is written: whether ssh reaches it, its host in small letters and as it is, and its path.
 pub struct Written {
     pub ssh: bool,
     pub host: String,
+    pub name: String,
     pub path: String,
 }
 
@@ -68,23 +75,36 @@ pub fn written(remote: &str) -> Option<Written> {
     Some(Written {
         ssh,
         host: host.to_ascii_lowercase(),
+        name: host.to_owned(),
         path: path.strip_suffix(".git").unwrap_or(path).to_owned(),
     })
 }
 
-/// The one name of the two forges whose ssh answers on another name too.
+/// The two forges, each by its one name, with every name its ssh answers on.
+pub const FORGES: [(&str, &[&str]); 2] = [
+    ("github.com", &["github.com", "ssh.github.com"]),
+    (
+        "bitbucket.org",
+        &["bitbucket.org", "ssh.bitbucket.org", "altssh.bitbucket.org"],
+    ),
+];
+
+/// The one name of a forge whose ssh answers on another name too.
 pub fn one_name(host: &str) -> &str {
-    match host {
-        "ssh.github.com" => "github.com",
-        "ssh.bitbucket.org" | "altssh.bitbucket.org" => "bitbucket.org",
-        host => host,
-    }
+    let mut all = FORGES.iter();
+    all.find(|(_, names)| names.contains(&host))
+        .map_or(host, |(one, _)| one)
 }
 
 /// `host/owner/name` of a git remote; none for a local path or anything that is not plainly one.
 pub fn address_of(remote: &str) -> Option<String> {
-    let Written { ssh, host, path } = written(remote)?;
-    let real = ssh.then(|| ssh_host(&host)).flatten().unwrap_or(host);
+    let Written {
+        ssh,
+        host,
+        name,
+        path,
+    } = written(remote)?;
+    let real = ssh.then(|| ssh_host(&name)).flatten().unwrap_or(host);
     let host = one_name(&real);
     let parts: Vec<&str> = path.split('/').collect();
     let whole = is_host(host) && parts.len() >= 2 && parts.iter().all(|part| part_ok(part));

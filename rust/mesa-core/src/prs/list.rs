@@ -59,7 +59,7 @@ pub fn read(repo: &str) -> Option<Read> {
         format!("name={name}"),
     );
     let args = ["api", "graphql", "-f", &query, "-f", &owner, "-f", &name];
-    let raw = match read_json("gh", &args, 30)? {
+    let raw = match json_of(crate::code::programs::gh(repo, &args, 30)?) {
         Ok(raw) => raw,
         Err(failure) => return Some(Err(failure)),
     };
@@ -67,25 +67,21 @@ pub fn read(repo: &str) -> Option<Read> {
 }
 
 /// `runJson`'s read of one CLI: its stdout as JSON, else `failed` with what it said (execFile's
-/// message when it said nothing) or `invalid-data`. shortcut: `None` past the timeout (core's
-/// `timeout` problem) or for output that is not UTF-8, for the original.
-pub fn read_json(cli: &str, args: &[&str], seconds: u64) -> Option<Result<Value, Failure>> {
-    Some(read_text(cli, args, seconds)?.and_then(
-        |said| match crate::shared::formats::js_json::parse(&said) {
-            Some(Some(raw)) => Ok(raw),
-            _ => Err(("invalid-data", None)),
-        },
-    ))
+/// message when it said nothing) or `invalid-data`.
+pub fn json_of(ran: crate::shared::process::Ran) -> Result<Value, Failure> {
+    match crate::shared::formats::js_json::parse(&text_of(ran)?) {
+        Some(Some(raw)) => Ok(raw),
+        _ => Err(("invalid-data", None)),
+    }
 }
 
-/// One CLI's stdout as it is, else `failed` with what it said; `None` as for `read_json`.
-pub fn read_text(cli: &str, args: &[&str], seconds: u64) -> Option<Result<String, Failure>> {
-    let ran = crate::shared::process::run(cli, args, seconds)?;
-    Some(if ran.ok {
+/// One CLI's stdout as it is, else `failed` with what it said.
+pub fn text_of(ran: crate::shared::process::Ran) -> Result<String, Failure> {
+    if ran.ok {
         Ok(ran.stdout)
     } else {
         Err(("failed", ran.detail().map(str::to_owned)))
-    })
+    }
 }
 
 /// Why a read failed (`failed`, `invalid-data`) and what the CLI said.

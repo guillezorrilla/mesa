@@ -136,8 +136,11 @@ export type MachineHost = {
   onVault: (handler: (machine: string) => void) => Promise<() => void>;
   /** Starts an agent's sign-in there; its lines (`SignInLine`) and codes go as a `follow` of this id. */
   signIn: (machine: string, agent: string) => Promise<string>;
-  /** The same for a code host's; `agree` once the person agreed to the terms of its program. */
-  signInCode: (machine: string, host: string, agree: boolean) => Promise<string>;
+  /**
+   * The same for a code host's; `agree` once the person agreed to the terms of its program. `more` is for one
+   * signed in to: another GitHub account, or Atlassian beside Bitbucket.
+   */
+  signInCode: (machine: string, host: string, agree: boolean, more: boolean) => Promise<string>;
   /** Starts what is left to install there; what it shows and what is typed go as a `terminal` of this id. */
   install: (machine: string, cols: number, rows: number) => Promise<string>;
 };

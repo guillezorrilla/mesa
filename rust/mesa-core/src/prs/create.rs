@@ -179,7 +179,7 @@ fn on_github(at: &Reached, asked: &Asked) -> Result<(u64, String), Failure> {
     if asked.draft {
         args.push("--draft");
     }
-    let Some(ran) = crate::shared::process::run("gh", &args, 60) else {
+    let Some(ran) = crate::code::programs::gh(&at.repo, &args, 60) else {
         return Err(Failure::internal(
             "gh did not answer within 60 s; the pull request may exist",
         ));

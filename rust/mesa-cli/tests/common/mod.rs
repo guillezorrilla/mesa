@@ -19,6 +19,8 @@ pub mod bucket;
 #[allow(dead_code)]
 pub mod cloud;
 #[allow(dead_code)]
+pub mod clouds;
+#[allow(dead_code)]
 pub mod code_hosts;
 #[allow(dead_code)]
 pub mod company;

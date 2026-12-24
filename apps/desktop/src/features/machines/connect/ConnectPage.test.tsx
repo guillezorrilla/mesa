@@ -85,8 +85,9 @@ test('one field takes an address, and the free names of the SSH config are one p
   expect(text()).toContain('tide-pool');
   // It is a machine already.
   expect(text()).not.toContain('north-pier');
-  for (const cloud of ['Google Cloud', 'Amazon Web Services', 'Microsoft Azure', 'Hetzner'])
+  for (const cloud of ['Google Cloud', 'Amazon Web Services', 'Microsoft Azure'])
     expect(text()).toContain(cloud);
+  expect(text()).not.toContain('Hetzner');
   expect(text()).not.toMatch(/USD|EUR/);
   await click(button('Connect'));
   expect(text()).toContain('Write the address first');

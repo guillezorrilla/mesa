@@ -20,7 +20,7 @@ export function CodePage(props: {
   onNext: () => void;
 }) {
   const { name } = props;
-  const { code, error, looking, look, signOut, nameCommits } = useCode(name, props.also);
+  const { code, error, looking, look, signOut, choose, nameCommits } = useCode(name, props.also);
   const hosts = code?.hosts ?? [];
   const left = hosts.some(({ id, state }) => id && state !== 'signed-in');
   const named = code?.identity.name && code.identity.email;
@@ -55,12 +55,18 @@ export function CodePage(props: {
               host.id ? (
                 <CodeHostRow
                   // Signed in or out, the row starts anew: what a sign-in said before is over.
-                  key={`${host.id}:${host.state === 'signed-in'}`}
+                  key={JSON.stringify([
+                    host.id,
+                    host.state === 'signed-in',
+                    host.extra,
+                    host.accounts.map(({ name, ended }) => [name, ended]),
+                  ])}
                   machine={name}
                   terminal={code.terminal}
                   host={host}
                   onDone={look}
-                  onOut={() => signOut(host.id)}
+                  onOut={(account) => signOut(host.id, account)}
+                  onChoose={choose}
                 />
               ) : (
                 <li key={host.host} className="space-y-2 px-4 py-3">

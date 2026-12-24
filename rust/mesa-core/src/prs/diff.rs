@@ -37,7 +37,9 @@ pub fn patch(at: &Reached, number: f64) -> Result<String, Failure> {
         let args = [
             "pr", "diff", "--repo", &at.repo, "--color", "never", "--", &n,
         ];
-        crate::prs::list::read_text("gh", &args, 60).unwrap_or(Err(("timeout", None)))
+        crate::code::programs::gh(&at.repo, &args, 60)
+            .ok_or(("timeout", None))
+            .and_then(crate::prs::list::text_of)
     } else {
         crate::prs::reach::twg(&["bitbucket", "pull-requests", "diff", &n, "--repo", &at.repo])
             .and_then(|raw| {

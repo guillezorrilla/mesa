@@ -200,19 +200,21 @@ pub fn run_line(words: &[String], seconds: u64, input: &[u8]) -> Option<Ran> {
     run_input(words.first()?, &args, seconds, Some(input))
 }
 
-/// `run` in folder `cwd`, with the variables `unset` left out of its environment.
+/// `run` in folder `cwd`, with the variables `unset` left out of its environment and `env` added.
 pub fn run_in(
     program: &str,
     args: &[String],
     seconds: u64,
     cwd: &str,
     unset: &[String],
+    env: &[(&str, &str)],
 ) -> Option<Ran> {
     let mut command = Command::new(self::program(program));
     command.args(args).current_dir(cwd);
     for name in unset {
         command.env_remove(name);
     }
+    command.envs(env.iter().copied());
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     ran(
         launch(&mut command, seconds, None, SIGKILL)?,

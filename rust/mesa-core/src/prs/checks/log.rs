@@ -7,7 +7,7 @@ use serde_json::json;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::prs::list::{Failure as ReadFailure, read_text};
+use crate::prs::list::{Failure as ReadFailure, text_of};
 use crate::prs::reach::{Reached, twg, unwrap};
 
 /// The most lines a log is given with, its last ones.
@@ -70,7 +70,7 @@ fn github(repo: &str, job: &str) -> Result<Log, ReadFailure> {
     let mut said = String::new();
     for part in ["--log-failed", "--log"] {
         let args = ["run", "view", "--repo", repo, "--job", job, part];
-        said = read_text("gh", &args, 120).unwrap_or(Err(("timeout", None)))?;
+        said = text_of(crate::code::programs::gh(repo, &args, 120).ok_or(("timeout", None))?)?;
         if !said.trim().is_empty() {
             break;
         }

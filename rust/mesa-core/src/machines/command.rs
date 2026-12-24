@@ -19,8 +19,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "machines add" => add(call),
         "machines connect" => super::connect::answer(call),
         "machines install" => super::connect::install(call),
-        "machines create" => super::google::create(call),
-        "machines delete" => super::google::delete(call),
+        "machines create" => super::cloud::create(call),
+        "machines delete" => super::cloud::delete(call),
+        "machines let-in" => super::cloud::let_in(call),
         "machines test" => test(call),
         "machines remove" => remove(call),
         "machines hosts" => Ok(hosts(call)),
@@ -81,14 +82,19 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
                 Some(_) => format!("  {}", super::not_applied(&m.name)),
                 None => String::new(),
             };
-            let way = match &m.google {
+            let way = match &m.made {
                 Some(made) if made.at.is_some() => {
                     format!(
-                        "not finished at Google: mesa machines create google --name {} --yes",
+                        "not finished at {}: mesa machines create {} --name {} --yes",
+                        made.cloud().words().short,
+                        made.cloud,
                         m.name
                     )
                 }
-                Some(made) => format!("Google Cloud, {} in {}", made.zone, made.project),
+                Some(made) => {
+                    let name = made.cloud().words().name;
+                    format!("{name}, {} in {}", made.zone, made.project)
+                }
                 None => format!("ssh {}", m.way.by_hand()),
             };
             format!("{}  {way}  profile {}{rules}", m.name, m.profile)
@@ -147,18 +153,18 @@ fn taken_out(machine: &Machine, address: &super::own::address::Address) -> bool 
 
 fn remove(call: &Call) -> Result<ExitCode, Failure> {
     let machine = store::find(call.arg("name"))?;
-    if machine.google.is_some() {
+    if machine.made.is_some() {
         crate::profile::context::person_only("Forgetting a machine that costs money")?;
     }
     let mut left = false;
     if let Way::Own(address) = &machine.way {
-        // The key of one at Google is Google's to give it, and opens nothing without this Mac's half.
-        left = machine.google.is_none() && !taken_out(&machine, address);
+        // The key of one that Mesa made is the cloud's to give it, and opens nothing without this Mac's half.
+        left = machine.made.is_none() && !taken_out(&machine, address);
         key::forget(address)?;
     }
     store::remove(&machine.name)?;
-    if let Some(made) = &machine.google {
-        super::google::sign_out(made)?;
+    if let Some(made) = &machine.made {
+        super::cloud::sign_out(made)?;
     }
     note(call, "machine.removed", &machine);
     let mut data = machine.json();
@@ -170,11 +176,12 @@ fn remove(call: &Call) -> Result<ExitCode, Failure> {
         data["keyLeft"] = json!(true);
         text.push_str("\nMesa's key could not be taken out there. It opens nothing any more, as this Mac has forgotten it. To tidy up, delete the line that ends with \"mesa\" in ~/.ssh/authorized_keys on the machine.");
     }
-    if let Some(made) = &machine.google {
-        let (label, url) = super::google::instances_page(made);
-        data["link"] = super::google::link_json(label, &url);
+    if let Some(made) = &machine.made {
+        let (label, url) = made.cloud().page(made);
+        data["link"] = super::cloud::link_json(label, &url);
         text.push_str(&format!(
-            "\nIt goes on costing money until you delete it at Google: {url}"
+            "\nIt goes on costing money until you delete it at {}: {url}",
+            made.cloud().words().short
         ));
     }
     if let Some(copy) = Copy::read(&machine.name) {

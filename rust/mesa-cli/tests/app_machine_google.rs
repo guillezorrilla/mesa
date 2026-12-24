@@ -7,18 +7,10 @@ mod common;
 
 use std::os::unix::fs::PermissionsExt;
 
+use common::clouds::{at, says};
 use common::door::{OTHER_KEY, PRINT};
 use common::google::{Google, ONE};
 use serde_json::{Value, json};
-
-fn at(said: &Value) -> (&str, &str, &str) {
-    let text = |key: &str| said[key].as_str().unwrap_or_default();
-    (text("at"), text("needs"), text("why"))
-}
-
-fn says(said: &Value, words: &str) {
-    assert!(said["message"].as_str().unwrap().contains(words), "{said}");
-}
 
 #[test]
 fn a_machine_is_made_part_by_part_and_deleted_whole() {
@@ -63,7 +55,7 @@ fn a_machine_is_made_part_by_part_and_deleted_whole() {
         ];
         assert!(reads.iter().any(|read| call.starts_with(read)), "{call}");
     }
-    assert_eq!(google.machines()[0]["google"]["at"], "network");
+    assert_eq!(google.machines()[0]["cloud"]["at"], "network");
 
     let parts: Vec<Value> = (0..4).map(|_| google.go(&[])).collect();
     let ats: Vec<&str> = parts.iter().map(|said| at(said).0).collect();
@@ -91,7 +83,7 @@ fn a_machine_is_made_part_by_part_and_deleted_whole() {
     for costs in ["addresses create", "routers"] {
         assert!(!calls.iter().any(|call| call.contains(costs)), "{costs}");
     }
-    let keeps = google.machines()[0]["google"].clone();
+    let keeps = google.machines()[0]["cloud"].clone();
     assert_eq!(
         (&keeps["instance"], &keeps["disk"]),
         (&json!("71"), &json!("971"))
@@ -126,7 +118,7 @@ fn a_machine_is_made_part_by_part_and_deleted_whole() {
     // The empty project is used again.
     google.set("account", "otter@tide.example\n");
     google.go(&[]);
-    assert_eq!(google.machines()[0]["google"]["project"], keeps["project"]);
+    assert_eq!(google.machines()[0]["cloud"]["project"], keeps["project"]);
 }
 
 #[test]
@@ -165,11 +157,11 @@ fn without_a_way_to_pay_nothing_is_asked_or_made() {
     let said = google.door.mac.said(&args, "", &[]);
     assert_eq!(said["ok"], false, "{said}");
     assert_eq!(at(&google.go(&["--billing", "1"])).0, "network");
-    assert_eq!(google.machines()[0]["google"]["billing"], "1");
+    assert_eq!(google.machines()[0]["cloud"]["billing"], "1");
 
     std::fs::remove_file(google.door.mac.bin.join("gcloud")).unwrap();
     let said = google.create(&[]);
-    assert_eq!(at(&said), ("sign-in", "", "no-gcloud"), "{said}");
+    assert_eq!(at(&said), ("sign-in", "", "no-tool"), "{said}");
 }
 
 #[test]
@@ -267,7 +259,7 @@ fn a_run_cut_at_any_command_goes_on_and_makes_nothing_twice() {
         let cut = (0..5).any(|_| google.door.mac.run(&args, "", &[]).0.is_none());
         assert!(cut, "{call}");
         let kept = &google.machines()[0];
-        assert!(kept["google"]["mark"].is_string(), "{call}: {kept}");
+        assert!(kept["cloud"]["mark"].is_string(), "{call}: {kept}");
         let said = google.all(&[]);
         assert_eq!(at(&said).0, "done", "{call}: {said}");
         let there = ["project", "network.", "vm.", "disk."].map(|what| google.there(what));
@@ -362,7 +354,7 @@ fn a_project_somebody_else_shares_is_never_taken_for_mesas() {
     std::fs::write(trap.join("project"), text).unwrap();
     assert_eq!(google.create(&[])["projects"][0]["id"], "trap");
     google.go(&[]);
-    assert_ne!(google.machines()[0]["google"]["project"], "trap");
+    assert_ne!(google.machines()[0]["cloud"]["project"], "trap");
 }
 
 #[test]
@@ -414,7 +406,7 @@ fn an_address_kept_after_somebody_deleted_the_machine_is_named() {
     let google = Google::new();
     google.all(&[]);
     google.set("kept", "");
-    let project = google.machines()[0]["google"]["project"].clone();
+    let project = google.machines()[0]["cloud"]["project"].clone();
     let folder = google
         .folder
         .join("projects")
@@ -465,11 +457,11 @@ fn a_machine_that_may_still_cost_is_not_forgotten() {
 fn only_what_has_mesas_mark_is_deleted() {
     let google = Google::new();
     google.all(&[]);
-    let mark = google.machines()[0]["google"]["mark"]
+    let mark = google.machines()[0]["cloud"]["mark"]
         .as_str()
         .unwrap()
         .to_owned();
-    let project = google.machines()[0]["google"]["project"]
+    let project = google.machines()[0]["cloud"]["project"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -487,6 +479,15 @@ fn only_what_has_mesas_mark_is_deleted() {
         "{said}"
     );
     assert_eq!(google.there("vm."), 1);
+}
+
+#[test]
+fn one_behind_the_gateway_has_no_address_to_let_in() {
+    let google = Google::new();
+    google.all(&[]);
+    let args = ["machines", "let-in", "harbor-box", "--json"];
+    let said = google.door.mac.said(&args, "", &[]);
+    assert_eq!(said["error"]["code"], "not_let_in", "{said}");
 }
 
 #[test]

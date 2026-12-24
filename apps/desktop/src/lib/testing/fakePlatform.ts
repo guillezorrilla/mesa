@@ -192,8 +192,9 @@ export function fakeMachines(first: MachineStatus = { state: 'connecting', versi
       calls.push(`sign in ${agent} on ${machine}`);
       return 'sign-in';
     },
-    signInCode: async (machine, host, agree) => {
-      calls.push(`sign in to ${host} on ${machine}${agree ? ', terms agreed' : ''}`);
+    signInCode: async (machine, host, agree, more) => {
+      const how = `${agree ? ', terms agreed' : ''}${more ? ', one more' : ''}`;
+      calls.push(`sign in to ${host} on ${machine}${how}`);
       return 'sign-in';
     },
     install: async (machine) => {

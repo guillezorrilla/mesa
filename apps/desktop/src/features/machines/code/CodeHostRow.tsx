@@ -1,16 +1,14 @@
 import type { CodeHost } from '@mesa/core';
 import { CircleCheck } from 'lucide-react';
-import { Fragment, useActionState } from 'react';
+import { Fragment } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
-import { ErrorLine } from '@/components/status/ErrorLine';
-import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { RemoteCommand } from '../signIn/RemoteCommand';
-import { SignInAsks } from '../signIn/SignInAsks';
-import { BUSY, reasonOf } from '../signIn/signInWords';
 import { useSignIn } from '../signIn/useSignIn';
+import { CodeAccounts } from './CodeAccounts';
 import { CodeProjects } from './CodeProjects';
+import { HostSignIn } from './HostSignIn';
+import { SignOut } from './SignOut';
 
 type Known = Exclude<CodeHost, { id: null }>;
 
@@ -28,21 +26,29 @@ export function CodeHostRow(props: {
   host: Known;
   /** Reads the machine again, and ends once it did. */
   onDone: () => Promise<unknown>;
-  /** Signs it out, and says why when it could not. */
-  onOut: () => Promise<string | undefined>;
+  /** Signs it out, of one account where there are more, and says why when it could not. */
+  onOut: (account?: string) => Promise<string | undefined>;
+  /** Has a project use an account, and says why when it cannot. */
+  onChoose: (project: string, account: string) => Promise<string | undefined>;
 }) {
-  const { machine, host } = props;
+  const { machine, terminal, host } = props;
   const terms = host.installed ? [] : host.terms;
   const { state, start, give } = useSignIn(
-    (machines) => machines.signInCode(machine, host.id, terms.length > 0),
+    (machines) => machines.signInCode(machine, host.id, terms.length > 0, false),
     props.onDone,
   );
-  const [failed, signOut, leaving] = useActionState(() => props.onOut(), undefined);
+  /** For one signed in to: another GitHub account, or Atlassian beside Bitbucket. */
+  const more = useSignIn(
+    (machines) => machines.signInCode(machine, host.id, false, true),
+    props.onDone,
+  );
   const done = host.state === 'signed-in';
   const resting = state.at === 'idle' || state.at === 'failed';
-  const busy = BUSY[state.at];
+  const moreRests = more.state.at === 'idle' || more.state.at === 'failed';
+  const several = host.accounts.length > 1 ? host.accounts : undefined;
+  const onAdd = done && host.id === 'github' && moreRests ? more.start : undefined;
   /** There is an account to leave, whether or not all of it works. */
-  const account = resting && ['signed-in', 'ended', 'unfinished'].includes(host.state);
+  const account = resting && moreRests && ['signed-in', 'ended', 'unfinished'].includes(host.state);
   const label = terms.length
     ? 'Agree and sign in'
     : state.at === 'failed'
@@ -57,7 +63,9 @@ export function CodeHostRow(props: {
         {done && (
           <p className="flex min-w-0 items-center gap-1.5 text-sm text-state-idle">
             <CircleCheck aria-hidden className="size-4 shrink-0" />
-            <span className="truncate">Signed in{host.account && ` as ${host.account}`}</span>
+            <span className="truncate">
+              Signed in{!several && host.account && ` as ${host.account}`}
+            </span>
           </p>
         )}
         {!done && resting && (
@@ -71,8 +79,7 @@ export function CodeHostRow(props: {
           {LINES[host.state] && <p className="text-sm">{LINES[host.state]}</p>}
           {host.id === 'bitbucket' && (
             <Muted size="xs">
-              Two steps: you sign in to Atlassian, which covers Jira and Confluence too, and then
-              make one token for Bitbucket.
+              You make one token and paste it here with your email. It is for git and pull requests.
             </Muted>
           )}
           {terms.length > 0 && (
@@ -89,42 +96,63 @@ export function CodeHostRow(props: {
           )}
         </>
       )}
-      {!done && <SignInAsks state={state} onGive={give} />}
-      {!done && busy && <Working>{busy}</Working>}
-      {!done && state.at === 'failed' && (
-        <>
-          <ErrorLine>{reasonOf(state.reason)}</ErrorLine>
-          {state.reason !== 'checksum' && (
-            <>
-              <Muted>
-                Try again. Or run this in Terminal on this Mac, and then sign in here, which does
-                the rest:
-              </Muted>
-              <RemoteCommand
-                machine={machine}
-                terminal={props.terminal}
-                commands={[state.reason === 'install' ? host.install : host.command]}
-              />
-            </>
+      {!done && (
+        <HostSignIn
+          state={state}
+          onGive={give}
+          machine={machine}
+          terminal={terminal}
+          byHand={host}
+        />
+      )}
+      {done && several && (
+        <CodeAccounts machine={machine} accounts={several} onAdd={onAdd} onOut={props.onOut} />
+      )}
+      <CodeProjects
+        host={host}
+        machine={machine}
+        accounts={several}
+        onChoose={props.onChoose}
+        onAdd={onAdd}
+      />
+      {done && host.extra === false && (
+        <div className="flex items-center justify-between gap-3">
+          <Muted size="xs">
+            Optional: a sign-in to Atlassian adds Jira, Confluence, and twg typed by you or an
+            agent.
+          </Muted>
+          {moreRests && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              aria-label="Sign in to Atlassian"
+              onClick={more.start}
+            >
+              Sign in
+            </Button>
           )}
-        </>
+        </div>
       )}
-      <CodeProjects host={host} machine={machine} />
+      {done && host.extra && (
+        <Muted size="xs">
+          Signed in to Atlassian too, for Jira, Confluence, and twg typed by you or an agent.
+        </Muted>
+      )}
+      {done && (
+        <HostSignIn state={more.state} onGive={more.give} machine={machine} terminal={terminal} />
+      )}
       {account && (
-        <form action={signOut} className="flex items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
           <ExternalLink href={host.manage}>Limit or take back the access</ExternalLink>
-          <Button
-            type="submit"
-            size="sm"
-            variant="ghost"
-            disabled={leaving}
-            aria-label={`Sign out of ${host.name}`}
-          >
-            {leaving ? 'Signing out' : 'Sign out'}
-          </Button>
-        </form>
+          {!several && <SignOut of={host.name} onOut={() => props.onOut()} />}
+          {onAdd && !host.projects.some(({ why }) => why === 'no-access') && (
+            <Button size="sm" variant="ghost" onClick={onAdd}>
+              Add another account
+            </Button>
+          )}
+        </div>
       )}
-      <ErrorLine>{failed}</ErrorLine>
     </li>
   );
 }

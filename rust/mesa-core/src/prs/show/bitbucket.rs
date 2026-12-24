@@ -13,10 +13,10 @@ use crate::prs::reach::twg;
 pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
     let n = crate::shared::formats::js_json::number_text(number);
     // Read together in core: every read runs before any is judged.
-    let who = twg(&["whoami"]);
+    let who = crate::prs::bitbucket::me(repo);
     let got = whole(repo, &n);
     let stat = twg(&["bitbucket", "pull-requests", "diffstat", &n, "--repo", repo]);
-    let me = crate::prs::bitbucket::me_of(&who?).ok_or(("invalid-data", None))?;
+    let me = who?;
     let raw = got?;
     let files = diffstat(&stat?).ok_or(("invalid-data", None))?;
     bitbucket_read(&raw, &me, files).ok_or(("invalid-data", None))

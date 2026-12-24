@@ -122,8 +122,7 @@ fn with_pull_requests(
     let mut ready: Option<bool> = None;
     let mut gh_ready = || {
         *ready.get_or_insert_with(|| {
-            crate::shared::programs::cli_state::cli_state("gh", &["auth", "status"])
-                .is_some_and(|s| s["state"] == "ready")
+            crate::prs::service::state_of("github").is_some_and(|s| s["state"] == "ready")
         })
     };
     let stale: Vec<String> = branches

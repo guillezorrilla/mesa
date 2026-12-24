@@ -13,18 +13,27 @@ pub const BATCH: usize = 25;
 /// `twg`: one call, 60 s, its JSON answer.
 pub fn twg(args: &[&str]) -> Option<Result<Value, Failure>> {
     let all: Vec<&str> = args.iter().chain(&JSON_OUT).copied().collect();
-    crate::prs::list::read_json("twg", &all, 60)
+    crate::code::programs::twg(&all, 60).map(crate::prs::list::json_of)
+}
+
+/// Who I am in `repo`: the account of the token Mesa keeps on a machine, else the one twg is signed in to.
+pub fn me(repo: &str) -> Result<String, Failure> {
+    if let Some(me) = crate::code::bitbucket::me(repo) {
+        return Ok(me);
+    }
+    let who = twg(&["whoami"]).unwrap_or(Err(("timeout", None)))?;
+    me_of(&who).ok_or(("invalid-data", None))
 }
 
 /// The account id of `twg whoami`'s answer.
-pub fn me_of(whoami: &Value) -> Option<String> {
+fn me_of(whoami: &Value) -> Option<String> {
     whoami["data"]["accountId"].as_str().map(str::to_owned)
 }
 
 /// `readBitbucket`: who I am and the repo's open PRs (50 at most), read in batches of 25.
 pub fn read(repo: &str) -> Option<Read> {
-    // whoami and the query run together in core, so both run before either is judged.
-    let who = twg(&["whoami"])?;
+    // Both run before either is judged.
+    let who = me(repo);
     let query = [
         "bitbucket",
         "pull-requests",
@@ -38,10 +47,8 @@ pub fn read(repo: &str) -> Option<Read> {
     ];
     let open = twg(&query)?;
     let me = match who {
-        Ok(raw) => match me_of(&raw) {
-            Some(me) => me,
-            None => return Some(Err(("invalid-data", None))),
-        },
+        Ok(me) => me,
+        Err(("timeout", _)) => return None,
         Err(failure) => return Some(Err(failure)),
     };
     let ids = match open.map(|raw| open_ids(&raw)) {

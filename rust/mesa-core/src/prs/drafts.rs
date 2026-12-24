@@ -203,6 +203,7 @@ fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str, ReadFailure> {
 pub(crate) fn pending_of(repo: &str, number: f64) -> Result<(String, Option<Value>), ReadFailure> {
     let (owner, name) = repo_vars(repo);
     let raw = gh_graphql(
+        repo,
         PENDING,
         &[("owner", owner), ("name", name)],
         &[("number", number)],
@@ -248,7 +249,7 @@ fn draft_github(repo: &str, number: f64, input: &DraftInput) -> Result<Value, Re
             if is_summary {
                 vars.push(("body", input.text));
             }
-            let raw = gh_graphql(START, &vars, &[])?;
+            let raw = gh_graphql(repo, START, &vars, &[])?;
             (
                 at(&raw, &["addPullRequestReview", "pullRequestReview"])?.clone(),
                 true,
@@ -258,6 +259,7 @@ fn draft_github(repo: &str, number: f64, input: &DraftInput) -> Result<Value, Re
     let id = text(&review, "id")?.to_owned();
     if let Some((path, line)) = inline {
         let raw = gh_graphql(
+            repo,
             INLINE,
             &[("review", &id), ("path", path), ("body", input.text)],
             &[("line", line)],
@@ -271,6 +273,7 @@ fn draft_github(repo: &str, number: f64, input: &DraftInput) -> Result<Value, Re
     }
     if let Some(to) = input.reply_to {
         let raw = gh_graphql(
+            repo,
             REPLY,
             &[("review", &id), ("thread", to), ("body", input.text)],
             &[],
@@ -288,7 +291,7 @@ fn draft_github(repo: &str, number: f64, input: &DraftInput) -> Result<Value, Re
         return Err(("failed", Some(why.into())));
     }
     let body = format!("{body}\n\n{}", input.text);
-    let raw = gh_graphql(SUMMARY, &[("review", &id), ("body", &body)], &[])?;
+    let raw = gh_graphql(repo, SUMMARY, &[("review", &id), ("body", &body)], &[])?;
     summary(at(&raw, &["updatePullRequestReview", "pullRequestReview"])?)
 }
 
@@ -392,13 +395,13 @@ fn discard_github(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> 
         ));
     }
     let Some(review) = review else {
-        let raw = gh_graphql(DELETE_COMMENT, &[("id", id)], &[])?;
+        let raw = gh_graphql(repo, DELETE_COMMENT, &[("id", id)], &[])?;
         at(&raw, &["deletePullRequestReviewComment"])?
             .as_object()
             .ok_or(("invalid-data", None))?;
         return Ok(());
     };
-    let raw = gh_graphql(SUMMARY, &[("review", review), ("body", "")], &[])?;
+    let raw = gh_graphql(repo, SUMMARY, &[("review", review), ("body", "")], &[])?;
     let left = at(
         &raw,
         &[
@@ -409,7 +412,7 @@ fn discard_github(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> 
         ],
     )?;
     if left.as_f64() == Some(0.0) {
-        let raw = gh_graphql(DELETE_EMPTY, &[("review", review)], &[])?;
+        let raw = gh_graphql(repo, DELETE_EMPTY, &[("review", review)], &[])?;
         raw.get("data")
             .and_then(|d| d.get("deletePullRequestReview"))
             .ok_or(("invalid-data", None))?;

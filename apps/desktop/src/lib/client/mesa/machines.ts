@@ -1,7 +1,8 @@
 import type {
+  CloudDeleted,
+  CloudId,
+  CloudStand,
   CommitName,
-  GoogleDeleted,
-  GoogleStand,
   MachineCode,
   MachineConnect,
   MachineList,
@@ -14,7 +15,8 @@ import { command, commandWith, commandWithStdin } from '../spec';
 
 type Named = { name: string };
 
-export type GoogleCreate = {
+export type CloudCreate = {
+  cloud: CloudId;
   name?: string | undefined;
   place?: string | undefined;
   /** One the person has; a new one without it. */
@@ -52,11 +54,11 @@ export const machinesCommands = {
     ],
     ({ password }) => (password ? `${password}\n` : ''),
   ),
-  /** Creates one at Google, a part each time with `yes`; without it, it only looks. */
-  'machines.create': commandWith<GoogleCreate, GoogleStand>((given) => [
+  /** Creates one at a cloud, a part each time with `yes`; without it, it only looks. */
+  'machines.create': commandWith<CloudCreate, CloudStand>((given) => [
     'machines',
     'create',
-    'google',
+    given.cloud,
     ...(['name', 'place', 'project', 'billing', 'trust'] as const).flatMap((flag) =>
       given[flag] ? [`--${flag}=${given[flag]}`] : [],
     ),
@@ -66,7 +68,7 @@ export const machinesCommands = {
     ...(given.goOn ? ['--go-on'] : []),
   ]),
   /** Deletes one that Mesa made, with `yes`; without it, it says what is lost. */
-  'machines.delete': commandWith<Named & { yes?: boolean; keepSignIn?: boolean }, GoogleDeleted>(
+  'machines.delete': commandWith<Named & { yes?: boolean; keepSignIn?: boolean }, CloudDeleted>(
     ({ name, yes, keepSignIn }) => [
       'machines',
       'delete',
@@ -76,6 +78,8 @@ export const machinesCommands = {
       name,
     ],
   ),
+  /** Lets this Mac in again, when its address or the machine's changed; signs in first when that is needed. */
+  'machines.letIn': one<{ name: string; message: string }>('let-in'),
   'machines.test': one<MachineTest>('test'),
   'machines.remove': one<MachineRemoved>('remove'),
   'machines.setup': one<MachineSetup>('setup'),
@@ -83,10 +87,27 @@ export const machinesCommands = {
   'machines.code': commandWith<Named & { also?: string | undefined }, MachineCode>(
     ({ name, also }) => ['machines', 'code', ...(also ? [`--also=${also}`] : []), '--', name],
   ),
-  'machines.code.out': commandWith<Named & { host: string }, { host: string }>(({ name, host }) => [
+  /** With `account`, that one of several alone. */
+  'machines.code.out': commandWith<
+    Named & { host: string; account?: string | undefined },
+    { host: string }
+  >(({ name, host, account }) => [
     'machines',
     'code',
     `--sign-out=${host}`,
+    ...(account ? [`--account=${account}`] : []),
+    '--',
+    name,
+  ]),
+  /** Chooses the account a project uses; one that cannot read it is refused. */
+  'machines.code.use': commandWith<
+    Named & { project: string; account: string },
+    { project: string; account: string }
+  >(({ name, project, account }) => [
+    'machines',
+    'code',
+    `--use=${project}`,
+    `--account=${account}`,
     '--',
     name,
   ]),
