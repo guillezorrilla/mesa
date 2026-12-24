@@ -32,7 +32,7 @@ const inState = (id: string, name: string, state: SessionState, extra: Partial<T
     ...(extra as object),
   });
 
-async function sidebar(sessions: TreeRow[], bots: Bot[] = [], names = NAMES) {
+async function sidebar(sessions: TreeRow[], bots: Bot[] = [], names = NAMES, pinned?: string) {
   // An invented PR on an invented project, which asks for my review.
   const pr: PrRow = {
     project: 'amber',
@@ -47,7 +47,7 @@ async function sidebar(sessions: TreeRow[], bots: Bot[] = [], names = NAMES) {
     since: { lastWord: null, commits: 0, replies: 0, resolved: 0, threads: 0 },
   };
   const { bridge } = fakeBridge({
-    projects: () => envelope(names.map(project)),
+    projects: () => envelope(names.map((name) => ({ ...project(name), pinned: name === pinned }))),
     sessions: () => envelope(sessions),
     'bots list': () => envelope(bots),
     'prs show': () => failure('no such pull request'),
@@ -176,6 +176,14 @@ test('the rail keeps the bots with their badges, the ones that need the person f
   await fill(byLabel('Filter bots') as HTMLInputElement, 'bot');
   expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
   expect(byTestId('rail-more-projects')).toHaveLength(0);
+});
+
+test('a pinned project has a pin beside its name', async () => {
+  const byTestId = await sidebar([], [], NAMES, 'cedar');
+  const pins = byTestId('sidebar-project').map((row) =>
+    row.querySelector('[aria-label="Pinned"]') ? row.textContent : undefined,
+  );
+  expect(pins.filter(Boolean)).toEqual(['cedar']);
 });
 
 test("a project's arrow folds it, its name opens its page, and its header has its actions and +", async () => {

@@ -52,10 +52,7 @@ export function SavedViews(props: {
             <ChevronDown aria-hidden className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          className="max-h-(--radix-dropdown-menu-content-available-height) w-72 overflow-y-auto"
-        >
+        <DropdownMenuContent align="start" className="w-72">
           <ChoiceMenuItem checked={!filter.view} onSelect={filter.leaveView}>
             No saved view
           </ChoiceMenuItem>

@@ -2,11 +2,14 @@ import type { ProjectRow, TreeRow } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { useCallback, useRef, useState } from 'react';
 import { useToast, warningOf } from '@/components/status/Toast';
-import { useRun } from '@/lib/calls/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 
-/** Where a new session runs: the project's main checkout, a new worktree, or a plain terminal. */
-export type SessionLocation = 'main' | 'worktree' | 'terminal';
+/**
+ * Where a new session runs: the project's main checkout, a new worktree, a plain terminal, or
+ * `own`, a new worktree where the project can have one and its folder where it cannot.
+ */
+export type SessionLocation = 'main' | 'worktree' | 'terminal' | 'own';
 
 /** What a child start says: a child's news comes back to its parent (CONTEXT.md, Child report). */
 export const CHILD_START_HINT = 'Its news comes back to this session as child reports';
@@ -38,7 +41,7 @@ export function useStartSession(props: {
   navigateLatest: (view: WorkspaceView) => void;
 }) {
   const { view, sessions, projects, navigate, navigateLatest } = props;
-  const run = useRun();
+  const call = useCall();
   const toast = useToast();
   const [starting, setStarting] = useState<string[]>([]);
   const inFlight = useRef(new Set<string>());
@@ -65,14 +68,25 @@ export function useStartSession(props: {
       inFlight.current.add(request);
       setStarting((current) => [...current, key]);
       try {
-        const opened = await run('sessions.open', {
-          ...(project ? { project } : { general: true }),
-          parent: preset.parent,
-          terminal: preset.location === 'terminal' || undefined,
-          worktree: preset.location === 'worktree' || undefined,
-          checkout: preset.checkout,
-        });
-        if (!opened) return;
+        const open = (location = preset.location) =>
+          call('sessions.open', {
+            ...(project ? { project } : { general: true }),
+            parent: preset.parent,
+            terminal: location === 'terminal' || undefined,
+            worktree: location === 'worktree' || location === 'own' || undefined,
+            checkout: preset.checkout,
+          });
+        let result = await open();
+        if (!result.ok && result.error.code === 'usage' && preset.location === 'own' && project) {
+          // Refused as the project is no Git repository, or for another reason, which is said.
+          const git = await call('git.status', { project });
+          if (!git.ok && git.error.code === 'usage') result = await open('main');
+        }
+        if (!result.ok) {
+          toast(result.error.message);
+          return;
+        }
+        const opened = result.data;
         // No confirmation, as the session shows; a warning (hooks to trust) still says so.
         const warning = warningOf(opened);
         if (warning) toast(warning.text, warning.tone);
@@ -82,7 +96,7 @@ export function useStartSession(props: {
         setStarting((current) => current.filter((_, i) => i !== current.indexOf(key)));
       }
     },
-    [view, sessions, projects, run, navigate, navigateLatest, toast],
+    [view, sessions, projects, call, navigate, navigateLatest, toast],
   );
   return { starting, requestNewSession };
 }

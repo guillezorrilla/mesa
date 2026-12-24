@@ -21,7 +21,7 @@ export function DropdownMenuContent({
         data-slot="dropdown-menu-content"
         sideOffset={4}
         className={cn(
-          'z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg',
+          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg',
           className,
         )}
         {...props}
@@ -125,7 +125,7 @@ export function DropdownMenuSubContent({
         data-slot="dropdown-menu-sub-content"
         sideOffset={6}
         className={cn(
-          'z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg',
+          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg',
           className,
         )}
         {...props}

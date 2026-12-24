@@ -2511,30 +2511,67 @@ test('a plain terminal opens in Sessions without coding-agent send or handoff co
   expect(byTestId('session-handoff')).toHaveLength(0);
 });
 
-test("a project's + opens the start chooser on it, and its actions start a terminal session", async () => {
+/** Picks `item` in the menu the button named `menu` opens. */
+async function pickIn(menu: string, item: string) {
+  await click(document.querySelector<HTMLElement>(`[aria-label="${menu}"]`) ?? undefined);
+  await click(menuItems().find((each) => each.textContent === item));
+}
+/** What each `mesa open` of `calls` was given. */
+const opened = (calls: string[][]) =>
+  calls.filter((args) => args[1] === 'open').map((args) => args.slice(2));
+
+test("a project's + starts a session in its own worktree or a terminal at once, and opens the start chooser", async () => {
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
-    open: () => envelope(managedRow('term0001', { kind: 'terminal', agent: 'terminal' })),
+    open: (args) =>
+      envelope(
+        managedRow(
+          'bbbbbbbb',
+          args.includes('--terminal') ? { kind: 'terminal', agent: 'terminal' } : {},
+        ),
+      ),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const labelled = (label: string) =>
-    document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
-  await click(labelled('New session in lantern-cove'));
+  const plus = 'New session in lantern-cove';
+  await pickIn(plus, 'New session with options...');
   expect(byTestId('start-chooser')[0]?.textContent).toContain('lantern-cove');
-  expect(calls.some((args) => args[1] === 'open')).toBe(false);
   await click(button('Cancel'));
   expect(byTestId('start-chooser')).toHaveLength(0);
-  await click(labelled('Actions for lantern-cove'));
-  await click(menuItems().find((item) => item.textContent === 'New terminal session'));
-  expect(calls).toContainEqual([
-    '--json',
-    'open',
-    '--no-parent',
-    '--terminal',
-    '--',
-    'lantern-cove',
-  ]);
+  expect(opened(calls)).toEqual([]);
+  await pickIn(plus, 'New session');
+  expect(byTestId('start-chooser')).toHaveLength(0);
   expect(byTestId('selected-session')).toHaveLength(1);
+  const terminal = ['--no-parent', '--terminal', '--', 'lantern-cove'];
+  await pickIn(plus, 'New terminal');
+  await pickIn('Actions for lantern-cove', 'New terminal session');
+  expect(opened(calls)).toEqual([
+    ['--no-parent', '--worktree', '--', 'lantern-cove'],
+    terminal,
+    terminal,
+  ]);
+});
+
+test("a project's + starts in the folder of one that is no Git repository, and says any other refusal", async () => {
+  let git = failure('/src/lantern-cove is not the top folder of a Git repository', 'usage');
+  const { bridge, calls } = fakeBridge({
+    projects: () => envelope(PROJECTS),
+    'git status': () => git,
+    open: (args) =>
+      args.includes('--worktree')
+        ? failure('lantern-cove cannot have a worktree', 'usage')
+        : envelope(managedRow('bbbbbbbb')),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  const start = () => pickIn('New session in lantern-cove', 'New session');
+  const refused = ['--no-parent', '--worktree', '--', 'lantern-cove'];
+  await start();
+  expect(opened(calls)).toEqual([refused, ['--no-parent', '--', 'lantern-cove']]);
+  expect(byTestId('selected-session')).toHaveLength(1);
+  expect(document.body.textContent).not.toContain('cannot have a worktree');
+  git = failure('Git did not answer', 'internal');
+  await start();
+  expect(opened(calls)).toHaveLength(3);
+  expect(document.body.textContent).toContain('lantern-cove cannot have a worktree');
 });
 
 test('global New session offers General without a registered project', async () => {

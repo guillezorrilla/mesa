@@ -1,5 +1,5 @@
 import type { ProjectRow } from '@mesa/core';
-import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, MoreHorizontal, Pin } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { CountPill } from '@/components/figures/CountPill';
@@ -11,7 +11,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { nameColor } from '@/lib/text/nameColor';
 import { cn } from '@/lib/utils';
-import { NewSessionButton } from '../start/NewSessionButton';
+import { ProjectNewSessionMenu } from '../start/ProjectNewSessionMenu';
 import { StartingSessions } from '../start/StartingSessions';
 import type { SessionLocation } from '../start/useStartSession';
 
@@ -20,7 +20,7 @@ import type { SessionLocation } from '../start/useStartSession';
  * actions and + show on hover (right-click has the actions too). A busy project (sessions open or
  * starting) reads bright with its most pressing state and its count, its cards hung from a rail in
  * the project's own color, and its header stays in view while its cards scroll; an empty one stays
- * quiet. While one of its cards is dragged, the rail tints to show where it can go.
+ * quiet, and a pinned one has a pin. While one of its cards is dragged, the rail tints to show where it can go.
  */
 export function ProjectSessionsGroup(props: {
   project: ProjectRow;
@@ -45,7 +45,8 @@ export function ProjectSessionsGroup(props: {
   const { acting, act } = useAct();
   const startingHere = (props.starting ?? []).includes(project.name);
   const busy = count > 0 || startingHere;
-  const onTerminal = () => props.onNewSession?.(project.name, 'terminal');
+  const onStart = (kind: SessionLocation) => props.onNewSession?.(project.name, kind);
+  const onTerminal = () => onStart('terminal');
   const Chevron = closed ? ChevronRight : ChevronDown;
   return (
     <div
@@ -90,6 +91,11 @@ export function ProjectSessionsGroup(props: {
             >
               {project.label}
             </span>
+            {project.pinned && (
+              <span role="img" aria-label="Pinned" title="Pinned" className="shrink-0">
+                <Pin aria-hidden className="size-3 text-muted-foreground" />
+              </span>
+            )}
             {urgency && <ProjectStateDot urgency={urgency} />}
           </button>
         </ProjectContextMenu>
@@ -116,7 +122,7 @@ export function ProjectSessionsGroup(props: {
                 size="icon-xs"
               />
             </ProjectActionsMenu>
-            <NewSessionButton project={project} projects={props.projects} />
+            <ProjectNewSessionMenu project={project} projects={props.projects} onStart={onStart} />
           </LiveActions>
         </span>
       </div>
