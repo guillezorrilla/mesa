@@ -6,8 +6,11 @@ mod follow;
 mod gate;
 mod install_location;
 mod machines;
+mod main_only;
 mod menu;
 mod notifications;
+mod offline;
+mod preview;
 mod profile;
 mod server;
 mod shell_path;
@@ -31,15 +34,27 @@ async fn run_mesa(
     limit_ms: Option<u64>,
 ) -> Result<Value, String> {
     // Off the main thread so a slow command never freezes the window.
-    tauri::async_runtime::spawn_blocking(move || match machine {
-        Some(machine) => {
-            app.state::<machines::Machines>()
-                .run(&machine, &args, stdin.as_deref(), limit_ms)
-        }
-        None => server::run(&args, stdin.as_deref(), limit_ms),
+    tauri::async_runtime::spawn_blocking(move || {
+        mesa_on(&app, machine, &args, stdin.as_deref(), limit_ms)
     })
     .await
     .map_err(|e| format!("run_mesa task failed: {e}"))?
+}
+
+/// `mesa <args>` on `machine` when one is given, else here.
+fn mesa_on<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    machine: Option<String>,
+    args: &[String],
+    stdin: Option<&str>,
+    limit_ms: Option<u64>,
+) -> Result<Value, String> {
+    match machine {
+        Some(machine) => app
+            .state::<machines::Machines>()
+            .run(&machine, args, stdin, limit_ms),
+        None => server::run(args, stdin, limit_ms),
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -75,6 +90,8 @@ pub fn run() {
         .manage(events::FileWatches::default())
         .manage(machines::Machines::default())
         .manage(updater::Updates::default())
+        .manage(preview::Previews::default())
+        .register_asynchronous_uri_scheme_protocol(preview::SCHEME, preview::serve)
         .setup(move |app| {
             menu::install(app)?;
             install_location::warn(app.handle());
@@ -110,7 +127,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(main_only::main_only(tauri::generate_handler![
             run_mesa,
             machines::machine_show,
             machines::machine_connect,
@@ -154,8 +171,11 @@ pub fn run() {
             updater::update_later,
             updater::update_install,
             updater::update_open_page,
-            updater::update_quit
-        ])
+            updater::update_quit,
+            preview::preview_open,
+            preview::preview_allow,
+            preview::preview_state
+        ]))
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {

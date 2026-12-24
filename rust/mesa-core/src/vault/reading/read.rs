@@ -170,9 +170,19 @@ fn preview(
 ) -> Option<Map<String, Value>> {
     match kind {
         "attachment" => {
-            return Some(unsupported(
-                "Mesa does not preview images, audio, video, or PDFs",
-            ));
+            let Some((mime, bytes)) = crate::files::show::image(file) else {
+                return Some(unsupported(
+                    "Mesa previews only images of up to 50 MB here, not audio, video, or PDFs",
+                ));
+            };
+            let mut m = Map::new();
+            m.insert("preview".into(), json!("image"));
+            m.insert("type".into(), json!(mime));
+            m.insert(
+                "bytes".into(),
+                json!(crate::shared::formats::base64url::standard(&bytes)),
+            );
+            return Some(m);
         }
         "other" => {
             return Some(unsupported(
@@ -479,6 +489,7 @@ pub fn read_text(read: &Map<String, Value>) -> String {
                     .map(|l| format!("  {l}")),
             );
         }
+        "image" => lines.push(format!("an image, {}", s("type"))),
         "canvas" => {
             lines.push(format!("{} nodes, {} edges", read["nodes"], read["edges"]));
             for t in list(&read["texts"]) {

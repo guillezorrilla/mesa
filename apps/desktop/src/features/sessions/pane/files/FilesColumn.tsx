@@ -33,6 +33,7 @@ export function FilesColumn(props: {
         revision={written}
         opened={file}
         onOpen={(target, way) => files?.open(session, target, way)}
+        onPreview={(path) => files?.preview(session, path)}
         onMoved={(from, to) => tabs.moved(checkout, from, to)}
         onRestored={() => file && void tabs.reload(file.id)}
         onSearch={props.onSearch}

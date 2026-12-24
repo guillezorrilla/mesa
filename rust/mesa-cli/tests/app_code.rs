@@ -1,4 +1,4 @@
-//! The app cases of what a machine's projects need of their hosts (ADR-0056), and of the programs put there.
+//! The app cases of what a machine's projects need of their hosts (ADR-0057), and of the programs put there.
 #![cfg(debug_assertions)]
 
 #[allow(dead_code)]

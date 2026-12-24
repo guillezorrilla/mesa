@@ -1,4 +1,4 @@
-# ADR-0056: A machine has a sign-in of its own to GitHub and Bitbucket, and plain git uses it
+# ADR-0057: A machine has a sign-in of its own to GitHub and Bitbucket, and plain git uses it
 
 Status: accepted, amends ADR-0050 (what is signed in to from the Mac)
 Date: 2026-12-24

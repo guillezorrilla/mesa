@@ -1,5 +1,5 @@
 //! The hosts the projects of a Linux machine have their code at, and the machine's own sign-in to each
-//! (ADR-0056): plain git in every shell there, and the host's own program for pull requests.
+//! (ADR-0057): plain git in every shell there, and the host's own program for pull requests.
 
 mod account;
 pub mod command;

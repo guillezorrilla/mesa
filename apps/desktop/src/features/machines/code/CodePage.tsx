@@ -10,7 +10,7 @@ import { CodeProjects } from './CodeProjects';
 import { CommitNameForm } from './CommitNameForm';
 import { useCode } from './useCode';
 
-/** Connect your code: a machine's own sign-in to each host its projects use (ADR-0056). */
+/** Connect your code: a machine's own sign-in to each host its projects use (ADR-0057). */
 export function CodePage(props: {
   name: string;
   /** The address of a project that is not there yet. */

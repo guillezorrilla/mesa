@@ -1,4 +1,4 @@
-//! The app cases of a machine's sign-in to GitHub and Bitbucket (ADR-0056), over stand-ins for SSH, both
+//! The app cases of a machine's sign-in to GitHub and Bitbucket (ADR-0057), over stand-ins for SSH, both
 //! hosts and their programs.
 #![cfg(debug_assertions)]
 

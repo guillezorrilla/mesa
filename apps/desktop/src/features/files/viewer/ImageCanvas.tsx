@@ -1,9 +1,9 @@
 import { formatBytes } from '@mesa/core/browser';
 import { Maximize, Scan, ZoomIn, ZoomOut } from 'lucide-react';
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
-import { fromBase64 } from '@/lib/bridge/bytes';
+import { BytesImage } from './BytesImage';
 
 const STEP = 1.25;
 const MIN = 0.05;
@@ -12,10 +12,7 @@ const MAX = 16;
 const CHECKER =
   'bg-[repeating-conic-gradient(var(--muted)_0_25%,var(--background)_0_50%)] bg-size-[16px_16px]';
 
-/**
- * An image fitted to the space, or at a zoom, over a checker. It is drawn by an `<img>`, where an
- * SVG's scripts never run and what it links to is never fetched.
- */
+/** An image fitted to the space, or at a zoom, over a checker. */
 export function ImageCanvas(props: {
   name: string;
   type: string;
@@ -25,19 +22,11 @@ export function ImageCanvas(props: {
   /** The buttons at the end of its bar. */
   children: ReactNode;
 }) {
-  const { bytes, type } = props;
   const [pixels, setPixels] = useState<{ width: number; height: number }>();
   const [failed, setFailed] = useState(false);
   // None is fitted.
   const [zoom, setZoom] = useState<number>();
   const [fitted, setFitted] = useState(1);
-  const draw = useCallback(
-    (image: HTMLImageElement) => {
-      image.src = URL.createObjectURL(new Blob([fromBase64(bytes)], { type }));
-      return () => URL.revokeObjectURL(image.src);
-    },
-    [bytes, type],
-  );
   const scale = zoom ?? fitted;
   const zoomBy = (by: number) => setZoom(Math.min(MAX, Math.max(MIN, scale * by)));
   return (
@@ -72,8 +61,9 @@ export function ImageCanvas(props: {
         <div
           className={`grid min-h-0 flex-1 overflow-auto p-4 ${zoom === undefined ? 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]' : ''}`}
         >
-          <img
-            ref={draw}
+          <BytesImage
+            bytes={props.bytes}
+            type={props.type}
             alt={props.name}
             className={`m-auto ${CHECKER} ${zoom === undefined ? 'max-h-full max-w-full object-contain' : 'max-w-none'}`}
             style={zoom === undefined || !pixels ? undefined : { width: pixels.width * zoom }}

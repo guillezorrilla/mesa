@@ -229,6 +229,13 @@ export const fakePlatform = ({
     owner: async () => ({ pid: 42, socket: '/tmp/mesa-browser-42.sock' }),
     open: async () => 'browser-test',
     navigate: async () => {},
+    preview: async () => {},
+    allow: async () => {},
+    previewState: async () => {
+      throw new Error('the preview is closed');
+    },
+    onPreviewPage: async () => () => {},
+    onWants: async () => () => {},
     bounds: async () => {},
     hide: async () => {},
     show: async () => {},

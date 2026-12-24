@@ -1,5 +1,5 @@
 //! `mesa machines code`: the hosts a machine's projects have their code at, asked of it and signed in to
-//! from here (ADR-0056). What this Mac adds is only shown: the name and email its git has, and which host
+//! from here (ADR-0057). What this Mac adds is only shown: the name and email its git has, and which host
 //! a name of its own SSH config stands for.
 
 use std::process::ExitCode;

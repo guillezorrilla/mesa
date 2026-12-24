@@ -8,6 +8,8 @@ use tauri::{
     Webview, WebviewBuilder, WebviewUrl,
 };
 
+use crate::preview::Previews;
+
 #[derive(Clone, Serialize)]
 struct BrowserLoad {
     session: String,
@@ -56,7 +58,7 @@ pub fn serve_selection(app: &AppHandle) -> std::io::Result<()> {
     Ok(())
 }
 
-fn label(session: &str) -> Result<String, String> {
+pub(crate) fn label(session: &str) -> Result<String, String> {
     if session.len() != 8
         || !session
             .bytes()
@@ -79,7 +81,7 @@ fn address(input: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-fn bounds(x: f64, y: f64, width: f64, height: f64) -> Result<Rect, String> {
+pub(crate) fn bounds(x: f64, y: f64, width: f64, height: f64) -> Result<Rect, String> {
     if ![x, y, width, height].iter().all(|value| value.is_finite())
         || x < 0.0
         || y < 0.0
@@ -119,6 +121,12 @@ pub fn browser_open(
     let label = label(&session)?;
     let url = address(&url)?;
     let rect = bounds(x, y, width, height)?;
+    // A preview's view stays a preview's: a web page gets one of its own.
+    if app.state::<Previews>().end(&label) {
+        if let Some(view) = app.get_webview(&label) {
+            view.close().map_err(|error| error.to_string())?;
+        }
+    }
     if let Some(view) = app.get_webview(&label) {
         view.set_bounds(rect).map_err(|error| error.to_string())?;
         view.navigate(url).map_err(|error| error.to_string())?;
@@ -154,9 +162,11 @@ pub fn browser_open(
 
 #[tauri::command]
 pub fn browser_navigate(app: AppHandle, session: String, url: String) -> Result<(), String> {
-    let view = app
-        .get_webview(&label(&session)?)
-        .ok_or("browser is closed")?;
+    let label = label(&session)?;
+    if app.state::<Previews>().has(&label) {
+        return Err("a preview opens no web page".into());
+    }
+    let view = app.get_webview(&label).ok_or("browser is closed")?;
     view.navigate(address(&url)?)
         .map_err(|error| error.to_string())
 }
@@ -196,7 +206,9 @@ pub fn browser_show(app: AppHandle, session: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn browser_close(app: AppHandle, session: String) -> Result<(), String> {
-    if let Some(view) = app.get_webview(&label(&session)?) {
+    let label = label(&session)?;
+    app.state::<Previews>().end(&label);
+    if let Some(view) = app.get_webview(&label) {
         view.close().map_err(|error| error.to_string())?;
     }
     Ok(())

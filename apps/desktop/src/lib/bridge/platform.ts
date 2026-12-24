@@ -53,11 +53,28 @@ export type FileDrop = { paths: string[]; x: number; y: number };
 
 export type BrowserBounds = { x: number; y: number; width: number; height: number };
 export type BrowserProbe = { url: string; title: string; heading: string };
+/** An HTML file of a checkout, on a machine when its project is there. */
+export type PreviewPage = { machine?: string; project: string; checkout?: string; path: string };
+/** What the page of a preview wants, for the person to decide: a folder's files, or a web address. */
+export type PreviewWants = { kind: 'folder' | 'link'; value: string };
 export type BrowserSelection = { url: string; title: string; selector: string; text: string };
 /** Native child WKWebView; the remote page has no Mesa command capability. */
 export type BrowserHost = {
   owner: () => Promise<{ pid: number; socket: string }>;
   open: (sessionId: string, url: string, bounds: BrowserBounds) => Promise<string>;
+  /** Shows a file in the session's view, sandboxed (docs/adr/0056), in place of what was there. */
+  preview: (sessionId: string, page: PreviewPage, bounds: BrowserBounds) => Promise<void>;
+  /** Lets the preview load the files of a folder it asked for, and loads it again. */
+  allow: (sessionId: string, folder: string) => Promise<void>;
+  /** The page the preview is on now, and the folders it asked for that are not allowed. */
+  previewState: (sessionId: string) => Promise<{ path: string; asked: string[] }>;
+  /** The preview went on to another of its pages. */
+  onPreviewPage: (
+    listener: (event: { session: string; path: string }) => void,
+  ) => Promise<() => void>;
+  onWants: (
+    listener: (event: { session: string; wants: PreviewWants }) => void,
+  ) => Promise<() => void>;
   navigate: (sessionId: string, url: string) => Promise<void>;
   bounds: (sessionId: string, bounds: BrowserBounds) => Promise<void>;
   /** Hides the view, page and history kept, while its panel is hidden. */

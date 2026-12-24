@@ -1446,6 +1446,16 @@ Open a file where the project opens its files: in Mesa, or in your own editor (e
 
 Example: `mesa files open lantern-cove README.md --line 1`
 
+### `mesa files preview <project> <path> [--checkout <string>] [--asset <string>] [--allow <string>]`
+
+Say what an HTML page shown beside a session may load, or give it one file with --asset
+
+- `--checkout <string>`: Select a linked worktree path
+- `--asset <string>`: A file of the checkout the page asks for: its type and bytes in base64, or the folder to allow first
+- `--allow <string>`: A folder outside the page's own whose files it may load; repeatable
+
+Example: `mesa files preview lantern-cove docs/report.html --asset docs/report.css --json`
+
 ### `mesa files read <project> <path> [--checkout <string>] [--line <string>] [--head] [--known <string>]`
 
 Read a UTF-8 file with its revision
