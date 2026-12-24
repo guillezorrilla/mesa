@@ -220,11 +220,11 @@ test('the switch lists what the session can show, marks the open ones, and keeps
   await renderWithMesa(<Screen />, bridge().bridge);
   await show('diff');
   // No worker and no Logs stream here, so neither is listed.
-  expect(switched()).toEqual(['Files', 'Search', 'Diff*', 'Browser']);
+  expect(switched()).toEqual(['Files', 'Search', 'Git', 'Diff*', 'Browser']);
   await press(changes(), 'j');
   const opened = document.querySelector('section[aria-label="notes.txt"]');
   await click(labelled('Browser'));
-  expect(switched()).toEqual(['Files', 'Search', 'Diff', 'Browser*']);
+  expect(switched()).toEqual(['Files', 'Search', 'Git', 'Diff', 'Browser*']);
   await fill(labelled('Browser address') as HTMLInputElement, 'https://reef.test');
   await click(labelled('Diff'));
   expect(document.querySelector('section[aria-label="notes.txt"]')).toBe(opened);
@@ -234,7 +234,8 @@ test('the switch lists what the session can show, marks the open ones, and keeps
 
 test('a session on a branch has Checks, marked while one fails', async () => {
   const { bridge: mesa } = fakeBridge({
-    'prs checks': () => envelope({ pr: null, state: 'failing', checks: [], comments: [] }),
+    'prs checks': () =>
+      envelope({ pr: { number: 47, state: 'open' }, state: 'failing', checks: [], comments: [] }),
   });
   await renderWithMesa(
     <Screen row={{ cwd: '/tmp/reef', gitBranch: 'feat/reef' } as never} />,
@@ -354,6 +355,7 @@ test('the menu lists the panels with their keys and moves the pane to the other 
   expect(items().map((item) => item.textContent?.replace(/[^ -~]/g, ''))).toEqual([
     'FilesE',
     'SearchF',
+    'GitG',
     'DiffD',
     'BrowserB',
     'Back to the sessionJ',

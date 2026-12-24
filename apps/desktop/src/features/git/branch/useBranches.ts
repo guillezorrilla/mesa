@@ -40,6 +40,14 @@ export function useBranches(target: { project: string; checkout?: string }, onCh
       await changed();
       return warningOf(result);
     });
+  /** Makes `branch` from where the checkout is, and moves it there. */
+  const start = (branch: string) =>
+    act(async () => {
+      const made = await run('git.branchCreate', { ...target, name: branch });
+      const moved = made && (await run('git.branchCheckout', { ...target, name: branch }));
+      await changed();
+      return warningOf(moved || made || undefined);
+    });
   return {
     branches,
     name,
@@ -51,6 +59,7 @@ export function useBranches(target: { project: string; checkout?: string }, onCh
     setDeleteName,
     acting,
     create,
+    start,
     change,
   };
 }

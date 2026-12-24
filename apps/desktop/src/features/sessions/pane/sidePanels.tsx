@@ -3,6 +3,7 @@ import { diffable, FIXED_SHORTCUTS, GENERAL_PROJECT, sessionFolder } from '@mesa
 import {
   Bot as BotIcon,
   Folder,
+  GitBranch,
   GitCompareArrows,
   Globe,
   Link2,
@@ -21,6 +22,7 @@ import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTab } from '@/features/files/tabs/tab';
 import { LogsPanel } from '@/features/logs/local/LogsPanel';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
+import type { BranchPr } from '@/features/prs/checks/useBranchPr';
 import type { Platform } from '@/lib/bridge/platform';
 import { type CrewActions, CrewPanel } from '../crew/CrewPanel';
 import { crewStamp } from '../crew/crewPlan';
@@ -30,6 +32,7 @@ import { SharedPanel } from '../share/SharedPanel';
 import { ChecksColumn } from './checks/ChecksColumn';
 import { FilesColumn } from './files/FilesColumn';
 import { SearchColumn } from './files/SearchColumn';
+import { GitPanel } from './git/GitPanel';
 
 /** What a panel was opened on: the page or the file to show, the bot's item, what to search for. */
 export type PanelTarget = {
@@ -47,12 +50,12 @@ type PanelFacts = {
   bot?: Bot;
   /** Its Logs stream and actions, while its project shows the Logs panel. */
   logs?: LogsActions;
-  /** A check fails on its branch's pull request. */
-  checksFail?: boolean;
+  /** Its branch's open pull request. */
+  pr?: BranchPr;
 };
 
 /** What a panel's content is drawn from. */
-export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot' | 'checksFail'> & {
+export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
   rows?: readonly TreeRow[];
   target: PanelTarget;
   /** The Crew panel's Send and Stop. */
@@ -191,6 +194,34 @@ const PANELS = [
     },
   },
   {
+    id: 'git',
+    label: 'Git',
+    place: 'column',
+    icon: GitBranch,
+    shortcut: 'Mod+Shift+G',
+    available: ({ row }) => Boolean(projectOf(row)),
+    render: ({ row, pr, file, show }) => {
+      const project = projectOf(row);
+      return (
+        project && (
+          <GitPanel
+            session={row.id}
+            project={project}
+            checkout={checkoutOf(row)}
+            pr={pr?.number}
+            shown={file?.path}
+            all={
+              diffable(row)
+                ? { shortcut: panelOf('diff').shortcut, show: () => show('diff') }
+                : undefined
+            }
+            onChecks={() => show('checks')}
+          />
+        )
+      );
+    },
+  },
+  {
     id: 'diff',
     label: 'Diff',
     place: 'area',
@@ -222,12 +253,20 @@ const PANELS = [
     icon: ListChecks,
     shortcut: 'Mod+Shift+H',
     available: ({ row }) => Boolean(projectOf(row) && branchOf(row)),
-    alert: ({ checksFail }) => (checksFail ? 'a check fails' : undefined),
+    alert: ({ pr }) => (pr?.failing ? 'a check fails' : undefined),
     render: ({ row }) => {
       const project = projectOf(row);
       const branch = branchOf(row);
       return (
-        project && branch && <ChecksColumn session={row.id} project={project} branch={branch} />
+        project &&
+        branch && (
+          <ChecksColumn
+            session={row.id}
+            project={project}
+            checkout={checkoutOf(row)}
+            branch={branch}
+          />
+        )
       );
     },
   },
@@ -277,6 +316,7 @@ export type SidePanelId =
   | 'shared'
   | 'files'
   | 'search'
+  | 'git'
   | 'diff'
   | 'checks'
   | 'crew'

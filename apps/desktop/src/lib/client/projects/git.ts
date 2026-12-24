@@ -166,7 +166,14 @@ export const gitCommands = {
   ),
   'git.branches': commandWith<
     { project: string; checkout?: string },
-    { checkout: Checkout; branches: GitBranch[]; remotes: string[]; default?: string | null }
+    {
+      checkout: Checkout;
+      branches: GitBranch[];
+      remotes: string[];
+      default?: string | null;
+      /** The commits it has that the default branch lacks. */
+      ahead?: number | null;
+    }
   >(({ project, checkout }) => [
     'git',
     'branches',

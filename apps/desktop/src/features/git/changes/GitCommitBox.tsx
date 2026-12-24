@@ -1,8 +1,8 @@
 import { Archive, Check, Sparkles } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
-import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { ReplaceMessageDialog } from './ReplaceMessageDialog';
 import { useCommitMessage } from './useCommitMessage';
 
 /**
@@ -69,12 +69,8 @@ export function GitCommitBox(props: {
       </form>
       {/* Outside the form: a submit inside the dialog must never reach Commit. */}
       {replacing !== undefined && (
-        <ActionDialog
-          testId="replace-commit-message"
-          title="Replace your commit message?"
-          description="The agent wrote a new message. Replacing loses the one you typed."
-          submit={{ label: 'Replace', testId: 'replace-commit-message-submit', disabled: false }}
-          onSubmit={() => {
+        <ReplaceMessageDialog
+          onReplace={() => {
             setMessage(replacing);
             setReplacing(undefined);
           }}

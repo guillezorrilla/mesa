@@ -1,4 +1,5 @@
 import { Copy } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Input } from '@/components/ui/input';
@@ -21,6 +22,14 @@ export function PullRequestTextDialog(props: {
     project: props.project,
     checkout: props.checkout,
   });
+  const generateFirst = useEffectEvent(generate);
+  // Once per opening: StrictMode's second mount must not start a second agent run.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void generateFirst();
+  }, []);
   const copy = (label: string, text: string) => (
     <IconButton
       label={`Copy ${label}`}

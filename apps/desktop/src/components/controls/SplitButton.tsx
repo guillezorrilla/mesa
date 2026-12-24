@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu';
 
@@ -13,6 +14,10 @@ export function SplitButton(props: {
   size?: ComponentProps<typeof Button>['size'];
   variant?: 'default' | 'outline';
   disabled?: boolean;
+  /** Only the usual thing is off; the menu still opens. */
+  blocked?: boolean;
+  /** As wide as its place. */
+  wide?: boolean;
   testId?: string;
   menuTestId?: string;
 }) {
@@ -22,8 +27,8 @@ export function SplitButton(props: {
       <Button
         size={size}
         variant={variant}
-        className="rounded-r-none"
-        disabled={props.disabled}
+        className={cn('rounded-r-none', props.wide && 'min-w-0 flex-1')}
+        disabled={props.disabled || props.blocked}
         data-testid={props.testId}
         onClick={props.onClick}
       >

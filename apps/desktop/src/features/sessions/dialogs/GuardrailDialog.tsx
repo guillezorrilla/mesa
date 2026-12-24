@@ -1,6 +1,6 @@
 import type { GuardrailCheck } from '@mesa/core';
 import { percent, upperFirst } from '@mesa/core/browser';
-import { Play, Send } from 'lucide-react';
+import { GitPullRequest, Play, Send } from 'lucide-react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** What the guardrail answered when it stopped a command (`guardrail_blocked`); else undefined. */
@@ -12,6 +12,7 @@ const ACTIONS = {
   send: { label: 'Send anyway', icon: Send },
   run: { label: 'Run anyway', icon: Play },
   start: { label: 'Start anyway', icon: Play },
+  create: { label: 'Create anyway', icon: GitPullRequest },
 };
 
 /**

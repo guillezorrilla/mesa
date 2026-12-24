@@ -1,16 +1,17 @@
-import { use } from 'react';
+import { use, useState } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Button } from '@/components/ui/button';
 import { Checks } from '@/features/prs/checks/Checks';
 import { useChecks } from '@/features/prs/checks/useChecks';
+import { PrForm } from '@/features/prs/create/PrForm';
 import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
 import { useNoOrigin } from '@/features/prs/setup/useNoOrigin';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { SessionFilesContext } from '../files/sessionFiles';
 import { PanelBody } from '../PanelBody';
 
-type Of = { session: string; project: string; branch: string };
+type Of = { session: string; project: string; checkout?: string; branch: string };
 
 /** The pull request of the session's branch: its checks and comments, or the way to have one. */
 export function ChecksColumn(props: Of) {
@@ -29,7 +30,8 @@ export function ChecksColumn(props: Of) {
   );
 }
 
-function BranchChecks({ session, project, branch }: Of) {
+function BranchChecks({ session, project, checkout, branch }: Of) {
+  const [form, setForm] = useState(false);
   const { data, error, busy, refresh } = useChecks(project, branch);
   const files = use(SessionFilesContext);
   const navigate = useNavigate();
@@ -50,8 +52,32 @@ function BranchChecks({ session, project, branch }: Of) {
     ) : (
       <CenteredState message="Reading the pull request..." />
     );
+  if (!data.pr && form)
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto pt-3">
+        <PrForm
+          project={project}
+          checkout={checkout}
+          branch={branch}
+          onClose={() => setForm(false)}
+          onMade={() => {
+            setForm(false);
+            void refresh();
+          }}
+        />
+      </div>
+    );
   if (!data.pr)
-    return <CenteredState message="No pull request yet. Its checks and comments show here." />;
+    return (
+      <CenteredState
+        message="No pull request yet. Its checks and comments show here."
+        action={
+          <Button size="sm" onClick={() => setForm(true)}>
+            Create PR
+          </Button>
+        }
+      />
+    );
   return (
     <Checks
       session={session}

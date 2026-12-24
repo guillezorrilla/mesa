@@ -43,5 +43,16 @@ export type PrChecks = {
   comments: PrComment[];
 };
 
+/** A pull request just made (`mesa prs create`). */
+export type PrCreated = {
+  project: string;
+  provider: 'github' | 'bitbucket';
+  number: number;
+  url: string;
+  branch: string;
+  base: string;
+  draft: boolean;
+};
+
 /** The end of one check's log (`mesa prs log`), and how many lines it has in all. */
 export type CheckLog = { lines: string[]; total: number };
