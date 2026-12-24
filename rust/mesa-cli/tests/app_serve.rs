@@ -85,3 +85,41 @@ fn serve_answers_over_its_command_socket() {
     assert!(serve.wait().unwrap().success());
     assert!(!socket.exists());
 }
+
+/// SSH can keep a dead connection open for hours. A caller that says how often it writes and then does not
+/// is gone: the server ends though its stdin is open.
+#[test]
+fn a_caller_that_fell_silent_ends_the_server() {
+    let live = Live::new();
+    let mut serve = Command::new(env!("CARGO_BIN_EXE_mesa"))
+        .arg("serve")
+        .current_dir(&live.cwd)
+        .env_clear()
+        .envs(live.env())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = serve.stdin.take().unwrap();
+    writeln!(stdin, r#"{{"id":1,"events":true,"quiet":3}}"#).unwrap();
+    // An empty line now and then keeps it.
+    for _ in 0..5 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        writeln!(stdin).unwrap();
+    }
+    // So does a line that takes longer than that to arrive.
+    write!(stdin, r#"{{"id":2,"args":["#).unwrap();
+    for _ in 0..5 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        write!(stdin, " ").unwrap();
+    }
+    writeln!(stdin, r#""--version"]}}"#).unwrap();
+    assert!(serve.try_wait().unwrap().is_none());
+    let silent = std::time::Instant::now();
+    while serve.try_wait().unwrap().is_none() {
+        assert!(silent.elapsed().as_secs() < 30, "it still serves");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(!live.home.join(".mesa/default/run/serve.sock").exists());
+}

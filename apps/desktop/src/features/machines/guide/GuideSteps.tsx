@@ -1,10 +1,11 @@
 import { ArrowUpRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { ChoiceCards } from '@/components/controls/ChoiceCards';
 import { CopyField } from '@/components/controls/CopyField';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Muted } from '@/components/text/Muted';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import type { GuideStep } from './clouds/cloud';
 import { fill, type Values, waits } from './values';
 
@@ -18,6 +19,8 @@ export function GuideSteps(props: {
   check: ReactNode;
 }) {
   const { values } = props;
+  const commandsOf = (step: GuideStep) =>
+    step.commands?.map((command) => fill(command, values)) ?? [];
   return (
     <ol className="space-y-5">
       {props.steps.map((step, index) => (
@@ -37,9 +40,10 @@ export function GuideSteps(props: {
             )
           }
         >
-          {step.commands
-            ?.map((command) => fill(command, values))
-            .map((command) =>
+          {step.limit ? (
+            <Limited commands={commandsOf(step)} limit={step.limit} />
+          ) : (
+            commandsOf(step).map((command) =>
               waits(command) ? (
                 <Muted key={command} size="xs">
                   Give the address first.
@@ -47,8 +51,8 @@ export function GuideSteps(props: {
               ) : (
                 <Command key={command} value={command} />
               ),
-            )}
-          {step.trial && <Trial flags={step.trial} />}
+            )
+          )}
           {step.ask && props.ask}
           {step.check && props.check}
         </NumberedStep>
@@ -62,26 +66,37 @@ export const Command = ({ value }: { value: string }) => (
   <CopyField multiline={value.length > 60 || value.includes('\n')} value={value} />
 );
 
-function Trial({ flags }: { flags: string }) {
-  const [open, setOpen] = useState(false);
+/** The command that makes a machine, once it is chosen how long that one may cost money. */
+function Limited({ commands, limit }: { commands: readonly string[]; limit: string }) {
+  const [runs, setRuns] = useState<'limited' | 'kept'>();
   return (
     <>
-      <Button
-        size="xs"
-        variant="ghost"
-        className="w-fit"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        Only trying it out?
-      </Button>
-      {open && (
-        <div className="space-y-1">
-          <Muted size="xs">
-            Add this at the end, and the machine deletes itself after 12 hours of running:
-          </Muted>
-          <CopyField multiline value={flags} />
-        </div>
+      <ChoiceCards
+        label="How long it runs"
+        value={runs}
+        choices={[
+          [
+            'limited',
+            'Delete it after 12 hours',
+            'To try it out. After 12 hours of running it deletes itself, with everything on it.',
+          ],
+          [
+            'kept',
+            'Keep it until I delete it',
+            'It costs money every hour until then, also when you do not use it.',
+          ],
+        ]}
+        onChange={setRuns}
+      />
+      {runs ? (
+        commands.map((command) => (
+          <Command
+            key={command}
+            value={runs === 'limited' ? `${command} \\\n  ${limit}` : command}
+          />
+        ))
+      ) : (
+        <Muted size="xs">Choose one, and the command shows here.</Muted>
       )}
     </>
   );

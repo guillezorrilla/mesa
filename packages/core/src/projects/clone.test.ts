@@ -12,7 +12,12 @@ test('repository URLs and Mesa links validate before any checkout', () => {
     slug: 'one',
   });
   expect(repositoryUrl('git@example.com:team/one.git').slug).toBe('one');
+  expect(repositoryUrl('tide_1@example.com:team/one.git').slug).toBe('one');
+  expect(repositoryUrl('ssh://tide@example.com/team/one.git').slug).toBe('one');
   for (const input of [
+    'ssh://-oProxyCommand=x@example.com/repo',
+    '-oProxyCommand=x@example.com:repo',
+    'https://tide@example.com/repo',
     'file:///tmp/repo',
     'http://example.com/repo',
     'https://user:secret@example.com/repo',

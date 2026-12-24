@@ -4,9 +4,10 @@
 //! so nothing it starts sees them: the mode (`stdio`, or `socket` for a call a `mesa` start
 //! forwarded), a file for what is not output (the call handed back, or the argv its caller
 //! becomes), and a forwarded caller's start. Its stdin is a socket the server answers on: one
-//! line asks for the caller's stdin, which comes back whole (ADR-0032's `{"stdin":true}`).
+//! line asks for the caller's stdin (ADR-0032's `{"stdin":true}`), which comes back as a line with its
+//! length in bytes, then whole.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -76,11 +77,21 @@ pub fn stdin() -> Option<Option<Vec<u8>>> {
     let ask = || {
         let mut socket = UnixStream::from(std::io::stdin().as_fd().try_clone_to_owned().ok()?);
         socket.write_all(ASK).ok()?;
-        let mut input = Vec::new();
-        socket.read_to_end(&mut input).ok()?;
-        Some(input)
+        given(socket)
     };
     Some(ask())
+}
+
+/// What the server gives, by its length: macOS now and then never tells a reader that waits on a socket
+/// that the other end was shut down.
+fn given(socket: impl Read) -> Option<Vec<u8>> {
+    let mut socket = BufReader::new(socket);
+    let mut length = String::new();
+    socket.read_line(&mut length).ok()?;
+    let length = length.trim_end().parse().ok()?;
+    let mut input = Vec::new();
+    socket.take(length).read_to_end(&mut input).ok()?;
+    (input.len() as u64 == length).then_some(input)
 }
 
 /// runCli's refusal under the server, after a command's arguments and required flags check: a
@@ -114,4 +125,21 @@ pub fn refusal(name: &str, given: impl Fn(&str) -> bool, json: bool) -> Option<E
     }
     let message = format!("mesa serve: {name} serves; run it as its own process");
     serves.then(|| crate::cli::output::usage_error(json, &message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_input_ends_by_its_length() {
+        let (mut server, call) = UnixStream::pair().unwrap();
+        // It stays open: a reader that waits for its end would wait for good.
+        server.write_all(b"6\ntwo\nli").unwrap();
+        assert_eq!(given(call).unwrap(), b"two\nli");
+        assert_eq!(given(&b"0\n"[..]).unwrap(), b"");
+        // A server that ended in between gave no input.
+        assert!(given(&b"6\ntwo"[..]).is_none());
+        assert!(given(&b""[..]).is_none());
+    }
 }

@@ -30,7 +30,7 @@ export const google: Cloud<'google'> = {
         },
         {
           title: 'Create a budget',
-          line: 'In Billing: Budgets & alerts, Create budget, with emails at 50, 90 and 100%. It only warns and stops nothing, and costs can show more than a day late.',
+          line: 'In Billing: Budgets & caps, Create budget, with emails at 50, 90 and 100%. Neither a budget nor a spend cap stops a machine, and costs can show more than a day late.',
         },
         {
           title: 'Link the project <project> to billing',
@@ -79,7 +79,7 @@ export const google: Cloud<'google'> = {
           commands: [
             `${GCLOUD} compute instances create <name> --project=<project> --zone=<zone> --machine-type=e2-medium \\\n  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \\\n  --boot-disk-size=30GB --boot-disk-type=pd-balanced --boot-disk-auto-delete \\\n  --no-service-account --no-scopes`,
           ],
-          trial: '--max-run-duration=12h --instance-termination-action=DELETE',
+          limit: '--max-run-duration=12h --instance-termination-action=DELETE',
         },
         {
           title: 'Make a key for it',

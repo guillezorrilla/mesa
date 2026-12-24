@@ -1,10 +1,13 @@
-//! The vault in a move to a machine: it goes whole, the way `mesa machines vault send` copies it, and is
-//! noted here note by note, so taking the move back leaves what changed there.
+//! The vault in a move to a machine: it goes whole, the way `mesa machines vault send` copies it, or note by
+//! note into one that is there and that nobody used, as an undo leaves it. It is noted here note by note, so taking the move back leaves what changed there.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use super::again::Before;
 use crate::cli::output::Failure;
 use crate::profile::moves::item::{Shelf, Unit};
+use crate::profile::moves::plan::Step;
 use crate::profile::moves::side::Side;
 
 /// The unit that is the vault.
@@ -40,6 +43,38 @@ pub(super) fn unit(from: &Side) -> Result<Unit, Failure> {
         }
     }
     Ok(unit)
+}
+
+/// The steps of `unit` in a vault that is there: each note that it lacks goes, and what Mesa laid out makes
+/// room for the Mac's, with the prints of those. What a person changed there stays.
+pub(super) fn filled(
+    unit: &Unit,
+    prints: &[Option<String>],
+    before: &Before,
+    as_made: &BTreeMap<String, String>,
+) -> (Vec<Step>, Vec<(Shelf, String)>) {
+    let mut over = Vec::new();
+    let steps = unit.items.iter().zip(prints).map(|(item, print)| {
+        let sent = before.get(&item.shelf);
+        let Some(print) = print else {
+            // One that came whole was removed there.
+            return match sent.is_some_and(|k| k.checked) {
+                true => Step::Left,
+                false => Step::Place,
+            };
+        };
+        let made = matches!(&item.shelf, Shelf::Vault(rel) if as_made.get(rel) == Some(print));
+        let sent = sent.is_some_and(|k| k.becomes == *print || k.over.contains(print));
+        match (*print == item.becomes, made || sent) {
+            (true, _) => Step::There,
+            (_, true) => {
+                over.push((item.shelf.clone(), print.clone()));
+                Step::Renew
+            }
+            _ => Step::Left,
+        }
+    });
+    (steps.collect(), over)
 }
 
 /// After its notes were removed on the machine: the profile there keeps an empty vault, and with

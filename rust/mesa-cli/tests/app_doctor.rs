@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::case;
+use common::{Live, case};
 
 #[test]
 fn doctor_fix_json() {
@@ -27,6 +27,20 @@ fn doctor_install_unknown_json() {
 #[test]
 fn doctor_json() {
     case("doctor-json", &["doctor", "--json"], 3);
+}
+
+/// Only an agent that is on this computer is to have hooks.
+#[test]
+fn only_an_agent_that_is_there_needs_hooks() {
+    let live = Live::new();
+    // One that does not answer is there all the same.
+    live.tool("codex", "echo broken >&2; exit 1");
+    let (_, out, _) = live.run(&["doctor", "--json"], "", &[]);
+    let said: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let found = said.to_string();
+    assert!(found.contains("claude is not installed"), "{found}");
+    assert!(!found.contains("codex is not installed"), "{found}");
+    assert!(found.contains("mesa hooks install"), "{found}");
 }
 
 #[test]

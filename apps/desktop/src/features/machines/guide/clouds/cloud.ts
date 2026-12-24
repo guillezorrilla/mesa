@@ -7,8 +7,8 @@ export type GuideStep = {
   line?: string;
   open?: readonly [label: string, url: string];
   commands?: string[];
-  /** To add to the command of a machine that is only tried out. */
-  trial?: string;
+  /** Makes a machine that costs money: how long it runs is chosen before the command shows, and this ends the command of one that deletes itself after 12 hours. */
+  limit?: string;
   /** Asks for the machine's address. */
   ask?: 'ip';
   /** Tries the connection. */

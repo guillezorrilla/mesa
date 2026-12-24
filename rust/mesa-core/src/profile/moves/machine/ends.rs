@@ -7,13 +7,14 @@ use serde_json::{Value, json};
 
 use super::there::There;
 use super::vault;
-use super::wire::{Ask, Gone, Left};
+use super::wire::{Ask, Gone, Left, Seen};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::machines::store;
 use crate::profile::moves::ends::ended;
 use crate::profile::moves::item::Shelf;
 use crate::profile::moves::journal::{self, End, Journal};
+use crate::profile::moves::shelves::lists::List;
 use crate::profile::moves::side::Side;
 
 /// The move to the machine `name`, or that there is none.
@@ -24,6 +25,23 @@ pub(super) fn found(from: &Side, name: &str) -> Result<Journal, Failure> {
             format!("nothing of this Mac was moved to {name}"),
         )
     })
+}
+
+/// Whether the machine is another one than `journal` went to, under the same name: nothing of it is there.
+/// Nothing is placed before there is a profile.
+pub(super) fn made_again(journal: &Journal, seen: &Seen) -> bool {
+    let marked = journal.machine.as_ref().is_some_and(|own| own.marked);
+    seen.vault.is_none() || marked && !seen.came
+}
+
+/// Refuses to go on with a move whose undo was cut off.
+pub(super) fn not_undoing(journal: &Journal, name: &str) -> Result<(), Failure> {
+    match &journal.machine {
+        Some(own) if own.undoing => Err(Failure::usage(format!(
+            "taking this move back was cut off: run mesa machines moves undo {name} again first"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 /// `units` in an order where each comes before the ones it needs.
@@ -63,6 +81,13 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
         let mut journal = found(&from, name)?;
         let own = journal.machine.clone().unwrap_or_default();
         let mut there = There::open(&machine)?;
+        let seen = there.ask(&Ask::Look {
+            folders: Vec::new(),
+            id: Some(journal.id.clone()),
+        })?;
+        if made_again(&journal, &seen) {
+            journal.kept.clear();
+        }
         let mut units: BTreeMap<&str, Vec<(Shelf, Vec<String>)>> = BTreeMap::new();
         for kept in journal.kept.iter().filter(|k| k.ours) {
             // A later run that was cut off did not get to all of them.
@@ -85,9 +110,14 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
             .map(|k| (k.unit.as_str(), k.title.as_str()))
             .collect();
         let title = |unit: &str| titles.get(unit).copied().unwrap_or(unit).to_owned();
+        let mut undoing = journal.clone();
         let (mut removed, mut stays) = (0, Vec::new());
         let mut kept: Vec<String> = Vec::new();
         let mut notes: Option<Vec<Shelf>> = None;
+        if let Some(own) = &mut undoing.machine {
+            own.undoing = true;
+            undoing.save(&from)?;
+        }
         for unit in ordered(units.keys().copied().collect(), &own.needs) {
             let on = |stay: &&String| {
                 own.needs
@@ -117,18 +147,29 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
             }
         }
         drop(titles);
-        // One that stays, as a person changed it there, is not left on: it may be turned on again here.
-        for (kind, off, names) in own.on.iter().flat_map(|on| {
-            [
-                ("bot", ["bots", "pause"], &on.bots),
-                ("automation", ["automations", "disable"], &on.automations),
-            ]
-        }) {
-            let stay = |name: &&String| {
-                let key = format!("{kind}:{name}");
-                kept.iter().any(|unit| unit.eq_ignore_ascii_case(&key))
-            };
-            for name in names.iter().filter(stay) {
+        // One that stays, as a person changed it there, is not left on: it may be turned on again here. Nor is
+        // one the machine had as it is here. A bot's own Automations are part of its unit.
+        let entry = |list, name: &str| Shelf::List(list, name.to_lowercase());
+        let stays_there = |list, name: &str| {
+            let shelf = entry(list, name);
+            let mut all = journal.kept.iter();
+            all.any(|k| k.shelf == shelf && (!k.ours || kept.contains(&k.unit)))
+        };
+        let mut left = own.on.clone().unwrap_or_default();
+        left.bots.retain(|name| stays_there(List::Bots, name));
+        left.automations
+            .retain(|name| stays_there(List::Automations, name));
+        // What went can be copied again later.
+        journal.kept.retain(|k| {
+            let of = own.needs.get(&k.unit).and_then(|needs| needs.first());
+            let of = of.filter(|_| k.unit.starts_with("file:"));
+            kept.contains(&k.unit) || of.is_some_and(|of| kept.contains(of))
+        });
+        for (off, names) in [
+            (["bots", "pause"], &left.bots),
+            (["automations", "disable"], &left.automations),
+        ] {
+            for name in names {
                 let said = there.run(&[off[0], off[1], "--", name], String::new())?;
                 // One that was removed there is off.
                 let gone = said["items"][0]["error"]["code"] == "not_found";
@@ -139,14 +180,22 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
                 }
             }
         }
-        // What went can be copied again later.
-        journal.kept.retain(|k| {
-            let of = own.needs.get(&k.unit).and_then(|needs| needs.first());
-            let of = of.filter(|_| k.unit.starts_with("file:"));
-            kept.contains(&k.unit) || of.is_some_and(|of| kept.contains(of))
-        });
+        if let Some(own) = &mut journal.machine {
+            own.undoing = false;
+            // What went is not to be started there again.
+            own.waits.bots.retain(|name| left.bots.contains(name));
+            own.waits
+                .automations
+                .retain(|name| left.automations.contains(name));
+            own.on = own.on.take().map(|_| left);
+            own.starts
+                .retain(|(shelf, _)| journal.kept.iter().any(|k| k.shelf == *shelf));
+        }
         // A new vault's own notes are in the place of those that went.
         if let Some(notes) = notes {
+            if let Some(own) = &mut journal.machine {
+                own.fills = true;
+            }
             journal
                 .kept
                 .retain(|k| k.unit != vault::UNIT || notes.contains(&k.shelf));

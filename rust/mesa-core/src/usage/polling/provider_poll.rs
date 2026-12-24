@@ -2,7 +2,7 @@
 //! (usage/claude_poll.rs, usage/polling/codex_account.rs) on orca's schedule, kept in the profile's
 //! `usage-polled.json` apart from what sessions report, so switching polling off drops them and
 //! keeps the sessions'. A failed read keeps the last numbers and backs off; a sign-in failure
-//! waits for a refresh.
+//! waits for a refresh or a new sign-in.
 
 use std::path::{Path, PathBuf};
 
@@ -78,6 +78,23 @@ fn after(old: Option<&Value>, result: Result<Value, NoReading>, now: i64) -> Val
     }
 }
 
+/// Whether `agent`, which was signed out when `state` was tried, signed in since: its program wrote its
+/// sign-in, which is not read here.
+fn signed_in_since(agent: &str, state: &Value) -> bool {
+    let at = match agent {
+        "claude" => crate::usage::claude_poll::signed_in_at(),
+        "codex" => {
+            let home = crate::profile::context::home();
+            let codex = crate::hooks::codex::home(Path::new(&home));
+            crate::sessions::native::history::mtime_ms(&codex.join("auth.json"))
+        }
+        _ => None,
+    };
+    let tried = state["triedAt"].as_str();
+    let tried = tried.and_then(crate::shared::formats::schema::iso_ms);
+    at.is_some_and(|at| tried.is_none_or(|tried| at > tried))
+}
+
 /// Why `state` is not polled now without a refresh, if it is not.
 fn not_due(state: Option<&Value>, now: i64) -> Option<&'static str> {
     let state = state?;
@@ -112,7 +129,13 @@ pub fn switched_on(config: &Value, file: &Path, found: &[&str]) -> Vec<&'static 
 /// `agent` polled now when `forced` (a refresh), else when due; what happened.
 pub fn poll(file: &Path, agent: &str, forced: bool) -> Value {
     let now = now_ms();
-    if !forced && let Some(why) = not_due(read_object(file).get(agent), now) {
+    let all = read_object(file);
+    let state = all.get(agent);
+    let again = || state.is_some_and(|s| s["held"] == true && signed_in_since(agent, s));
+    if !forced
+        && let Some(why) = not_due(state, now)
+        && !again()
+    {
         return outcome(agent, Some(why));
     }
     let result = match agent {

@@ -28,7 +28,8 @@ pub(super) struct Again {
     pub held: bool,
     /// A merge or rebase that ended here and is still open there.
     pub open: bool,
-    /// A fetched branch or a tag that does not go, as an older one there is in its way.
+    /// A fetched branch or a tag that does not go as a file, as an older one there is in its way. Where git had
+    /// packed it, it goes in that file.
     pub old: bool,
 }
 

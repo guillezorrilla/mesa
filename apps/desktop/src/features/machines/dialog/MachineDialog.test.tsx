@@ -72,11 +72,35 @@ test('the guide puts what a person typed in each command, as nothing a shell rea
   expect(text()).toContain('compute firewall-rules delete default-allow-ssh');
   expect(text()).toContain('--project=lanterncove');
   await next();
+  // It costs money, so how long it runs is chosen before there is a command to paste.
+  expect(text()).not.toContain('instances create');
+  const pick = (id: string) =>
+    click(document.querySelector<HTMLElement>(`[data-testid="choice-${id}"]`) ?? undefined);
+  await pick('kept');
   expect(text()).toContain('instances create tide-boxrmx --project=lanterncove');
-  // Only the name is kept.
-  const kept = Object.values({ ...localStorage }).join();
-  expect(kept).toContain('tide-boxrmx');
-  expect(kept).not.toContain('lanterncove');
+  expect(text()).not.toContain('--max-run-duration');
+  await pick('limited');
+  expect(text()).toMatch(
+    /--no-scopes \\\n {2}--max-run-duration=12h --instance-termination-action=DELETE/,
+  );
+});
+
+test('the guide opens again where it was left, with all but the address', async () => {
+  localStorage.setItem(
+    'mesa.machineGuide',
+    JSON.stringify({ cloud: 'google', at: 3, name: 'tide', project: 'lantern-cove; ls' }),
+  );
+  const { text } = await open({ view: 'guide' });
+  expect(text()).toContain('--project=lantern-covels');
+  await click(button('Next'));
+  expect(JSON.parse(localStorage.getItem('mesa.machineGuide') ?? '')).toEqual({
+    cloud: 'google',
+    at: 4,
+    name: 'tide',
+    project: 'lantern-covels',
+    zone: 'us-central1-a',
+    user: 'mesa',
+  });
 });
 
 test('every cloud closes the network before the machine is made, and ends with how to delete it', async () => {
@@ -105,9 +129,11 @@ test('a machine is added by the guide once it answers', async () => {
   );
   // The address was not kept, so it is asked for before the page that was left.
   expect(text()).toContain('A few details');
+  expect(text()).toContain('Mesa does not keep the address');
   await fill('guide-ip', '203.0.113.10');
   await next();
   expect(text()).toContain('HostName 203.0.113.10');
+  expect(JSON.stringify({ ...localStorage })).not.toContain('203.0.113.10');
   await click(button('Check the connection'));
   expect(text()).toContain('SSH does not answer.');
   expect(button('Add tide')?.disabled).toBe(true);
@@ -143,6 +169,7 @@ test('a step is done when the machine shows it, can be left out, and the phone i
     byTestId('step-section')[at]?.querySelector('button')?.textContent ?? '';
   // One line to paste, with no terminal to open on the machine first.
   expect(text()).toContain("ssh -t tide-pool 'sudo loginctl'");
+  expect(text()).toContain('Is that window still signed in to tide? Type exit there first');
   await click(button('I ran it, check now'));
   expect(header(0)).not.toContain('done');
   done = true;

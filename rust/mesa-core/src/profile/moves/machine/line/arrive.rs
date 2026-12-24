@@ -29,10 +29,20 @@ pub(in crate::profile::moves::machine) fn answer(call: &Call) -> Result<ExitCode
         .map_err(|e| Failure::usage(format!("mesa machines move on a Mac asks this: {e}")))?;
     let side = || Side::here(call);
     let done = match ask {
-        Ask::Look { folders } => json!(look(call, &folders)?),
+        Ask::Look { folders, id } => json!(look(call, &folders, id.as_deref())?),
         Ask::Prints { shelves } => json!(prints(&Side::bare(call)?, &shelves)?),
         Ask::Selves { shelves } => json!(selves(&Side::bare(call)?, &shelves)?),
-        Ask::Hold { sessions, receipts } => hold(&side()?, sessions, receipts)?,
+        Ask::Hold {
+            id,
+            sessions,
+            receipts,
+        } => {
+            let side = side()?;
+            files::make_folder(&side.root.join("moves"), 0o700)?;
+            let mark = kept_as(&side, &id, "came")?;
+            crate::shared::state::written(&mark, b"", 0o600)?;
+            hold(&side, sessions, receipts)?
+        }
         Ask::Part { name, first, data } => part(&side()?, &name, first, &data)?,
         Ask::Held { name } => json!(held(&side()?, &name)?),
         Ask::Place { items } => place(&side()?, items)?,
@@ -42,7 +52,7 @@ pub(in crate::profile::moves::machine) fn answer(call: &Call) -> Result<ExitCode
     Ok(say_data(call.json, &done, "done"))
 }
 
-fn look(call: &Call, folders: &[String]) -> Result<Seen, Failure> {
+fn look(call: &Call, folders: &[String], id: Option<&str>) -> Result<Seen, Failure> {
     let home = context::home();
     let filled = |rel: &&String| {
         let path = Path::new(&home).join(rel);
@@ -75,6 +85,14 @@ fn look(call: &Call, folders: &[String]) -> Result<Seen, Failure> {
     }
     let side = Side::here(call)?;
     seen.vault = Some(side.vault.display().to_string());
+    seen.came = id.is_some_and(|id| kept_as(&side, id, "came").is_ok_and(|mark| mark.exists()));
+    seen.unused = crate::vault::layout::unused(&side.vault);
+    let mut shelves = Shelves::of(&side);
+    for name in crate::vault::layout::as_made(&side.vault) {
+        if let Some(print) = shelves.print(&Shelf::Vault(name.to_owned()))? {
+            seen.as_made.insert(name.to_owned(), print);
+        }
+    }
     let projects = lists::all(&side, List::Registry)?.into_values();
     seen.projects = projects
         .map(|p| json!({"name": p["name"], "path": p["path"]}))
@@ -138,9 +156,13 @@ fn hold(side: &Side, sessions: BTreeMap<String, String>, receipts: bool) -> Resu
 
 /// Where a file that comes in parts waits.
 fn aside(side: &Side, name: &str) -> Result<PathBuf, Failure> {
+    kept_as(side, name, "part")
+}
+
+fn kept_as(side: &Side, name: &str, kind: &str) -> Result<PathBuf, Failure> {
     let plain = !name.is_empty() && name.bytes().all(|b| b.is_ascii_hexdigit());
     match plain {
-        true => Ok(side.root.join("moves").join(format!("{name}.part"))),
+        true => Ok(side.root.join("moves").join(format!("{name}.{kind}"))),
         false => Err(Failure::usage("a part has a name of its own")),
     }
 }

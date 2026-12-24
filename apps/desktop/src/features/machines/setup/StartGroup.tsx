@@ -6,8 +6,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Command } from '../guide/GuideSteps';
-import { remoteLine } from './ReadyGroup';
+import { RemoteCommand } from './RemoteCommand';
 import type { GroupProps } from './SetupGroup';
 import { SkipButton } from './SkipButton';
 import { useStep } from './useStep';
@@ -40,7 +39,7 @@ export function StartGroup({ machine, steps, terminal, looking, onLook, onMove }
           )}
           {step.state === 'todo' && step.id === 'phone' && (
             <>
-              <Command value={remoteLine(terminal, step.commands)} />
+              <RemoteCommand machine={machine} terminal={terminal} commands={step.commands} />
               <Button
                 size="sm"
                 variant="outline"

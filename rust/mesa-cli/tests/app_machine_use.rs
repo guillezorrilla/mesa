@@ -46,6 +46,14 @@ fn what_was_on_here_is_on_there_and_paused_here() {
     // What ended since can go later, and what is on there stays on.
     go(&two, &[]);
     assert_eq!(on(&two.there), ["harbor-check", "nightly", "scout"]);
+    // What a person turned off there stays off, also when they go over again.
+    two.there.json(&["bots", "pause", "scout", "--json"], &[]);
+    two.there
+        .json(&["automations", "disable", "nightly", "--json"], &[]);
+    go(&two, &[]);
+    let data = two.mac.json(&USE, &[])["data"].clone();
+    assert_eq!(data["bots"], json!([]));
+    assert_eq!(on(&two.there), ["harbor-check"]);
 }
 
 #[test]
@@ -82,6 +90,21 @@ fn undo_leaves_off_there_what_a_person_changed() {
         "{data}"
     );
     assert_eq!(on(&two.there), Vec::<String>::new());
+}
+
+#[test]
+fn undo_ends_when_a_person_removed_a_bot_there() {
+    let two = copied();
+    two.mac.json(&USE, &[]);
+    let gone = ["bots", "remove", "scout", "--stop", "--json"];
+    two.there.json(&gone, &[]);
+    let gone = ["automations", "remove", "nightly", "--json"];
+    two.there.json(&gone, &[]);
+    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+    two.mac.json(&undo, &[]);
+    assert_eq!(on(&two.there), Vec::<String>::new());
+    // And the next copy is not in its way.
+    go(&two, &[]);
 }
 
 #[test]
@@ -211,4 +234,32 @@ fn a_copy_that_is_not_whole_is_not_gone_over_to() {
     let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
     let said = two.mac.said(&USE, "", &[]);
     assert!(message(&said).contains("was cut off"), "{said}");
+}
+
+#[test]
+fn what_was_on_starts_on_a_machine_that_was_made_again() {
+    let two = copied();
+    two.mac.json(&USE, &[]);
+    for gone in [".mesa/default", "vault", "code", ".claude"] {
+        std::fs::remove_dir_all(two.there.home.join(gone)).unwrap();
+    }
+    go(&two, &[]);
+    assert_eq!(on(&two.there), Vec::<String>::new());
+    two.mac.json(&USE, &[]);
+    assert_eq!(on(&two.there), ["harbor-check", "nightly", "scout"]);
+}
+
+#[test]
+fn undo_leaves_off_what_the_machine_had_as_it_is_here() {
+    let two = copied();
+    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+    let rules = ".mesa/default/automations.yaml";
+    let had = two.there.read(rules);
+    two.mac.json(&undo, &[]);
+    two.there.write(rules, &had);
+    go(&two, &[]);
+    two.mac.json(&USE, &[]);
+    assert!(on(&two.there).contains(&"nightly".to_owned()));
+    two.mac.json(&undo, &[]);
+    assert_eq!(on(&two.there), Vec::<String>::new());
 }

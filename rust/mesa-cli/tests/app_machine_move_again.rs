@@ -9,7 +9,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use common::bots::{chat, hook, inside, with_claude};
-use common::machine_moves::{ended, go, key, odd, two, why, worktree};
+use common::machine_moves::{PASSWORD, ended, go, key, odd, two, why, worktree};
 use common::machines::Two;
 use common::message;
 use common::moves::keys;
@@ -238,6 +238,9 @@ fn a_key_is_asked_about_wherever_it_hides() {
     let with = prompts.replace("Trim the lamp", &format!("Trim with {} the lamp", key()));
     two.mac.write(".mesa/default/prompts.json", &with);
 
+    let large = std::fs::File::create(odd.join("film.bin")).unwrap();
+    large.set_len(17 << 20).unwrap();
+
     let data = go(&two, &[]);
     assert!(!two.mac.home.join("ran").exists());
     assert_eq!(
@@ -251,6 +254,7 @@ fn a_key_is_asked_about_wherever_it_hides() {
         project.contains("old.json: a GitHub token is in it, and it is in the git history"),
         "{project}"
     );
+    assert!(project.contains("film.bin: larger than 16 MB"), "{project}");
     assert!(why(&data, "asks", "file:odd/private/a/.env").contains("looks like"));
     let there = common::machine_moves::odd(&two.there);
     for left in [
@@ -269,6 +273,45 @@ fn a_key_is_asked_about_wherever_it_hides() {
     let careful = data["careful"].to_string();
     assert!(careful.contains("prompt:trim"), "{careful}");
     assert!(!data.to_string().contains(&key()));
+}
+
+#[test]
+fn a_git_folder_that_is_no_utf_8_goes_without_its_sign_in() {
+    let two = two();
+    let config = odd(&two.mac).join(".git/config");
+    let mut bytes = std::fs::read(&config).unwrap();
+    bytes.extend(b"[user]\n\tname = Jos\xe9\n[http]\n\textraheader = invented-1\n");
+    std::fs::write(&config, bytes).unwrap();
+    go(&two, &[]);
+    let there = common::machine_moves::odd(&two.there).join(".git/config");
+    let there = std::fs::read(there).unwrap();
+    assert!(there.windows(4).any(|w| w == b"Jos\xe9"), "{there:?}");
+    let there = String::from_utf8_lossy(&there).into_owned();
+    assert!(
+        !there.contains(PASSWORD) && !there.contains("invented"),
+        "{there}"
+    );
+}
+
+#[test]
+fn two_projects_that_would_share_a_folder_do_not_mix() {
+    let two = two();
+    // One in the home folder and one outside it, which gets a folder of its name there.
+    let outside = two.mac.home.parent().unwrap().join("reef");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("outside.txt"), "outside\n").unwrap();
+    two.mac.write("reef/inside.txt", "inside\n");
+    let mut registry = two.mac.read(".mesa/default/registry.yaml");
+    for (name, path) in [("reef-a", two.mac.home.join("reef")), ("reef-b", outside)] {
+        registry += &format!("  - name: {name}\n    path: \"{}\"\n", path.display());
+    }
+    two.mac.write(".mesa/default/registry.yaml", &registry);
+    for _ in 0..2 {
+        let data = go(&two, &[]);
+        assert_eq!(keys(&data, "clashes"), ["project:reef-b"]);
+        assert!(two.there.home.join("reef/inside.txt").exists());
+        assert!(!two.there.home.join("reef/outside.txt").exists());
+    }
 }
 
 #[test]

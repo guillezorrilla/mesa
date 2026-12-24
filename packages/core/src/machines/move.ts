@@ -44,6 +44,8 @@ export type MachineMove = {
   connect: string[];
   /** The person went over to the machine. */
   used: boolean;
+  /** Taking it back was cut off, and is to be done again before anything else. */
+  undoing?: boolean;
   /** Set while a process copies: the part on its way (`vault`, `session`, `project:<name>`, `settings`) and the bytes. */
   progress: { at: string; done: number; all: number } | null;
 };

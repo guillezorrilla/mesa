@@ -74,6 +74,11 @@ impl Gathered<'_> {
         for (rel, kind) in taken.found {
             self.careful(unit, &format!("{rel}: {kind}"));
         }
+        if !taken.large.is_empty() {
+            let some = super::arrive::some(&taken.large);
+            let why = "larger than 16 MB, so Mesa did not look for keys in it";
+            self.careful(unit, &format!("{some}: {why}"));
+        }
         for (rel, item, why) in taken.asks {
             let title = format!("{of}/{rel}");
             let mut asked = Unit::new("file", &title, &title);
@@ -303,7 +308,7 @@ impl Gathered<'_> {
             }
             if again.old {
                 say(format!(
-                    "a fetched branch or a tag in it does not go, as {machine} has an older one in its place: git fetch --prune there brings it"
+                    "a fetched branch or a tag in it may be missing on {machine}, as an older one there has its place: git fetch --prune there puts that right"
                 ));
             }
             if again.open {

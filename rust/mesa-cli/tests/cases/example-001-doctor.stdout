@@ -10,18 +10,18 @@ ok    config keys                             [..]/.mesa/default/config.yaml
 ok    decisions                      rules    rules only
 ok    vault                                   [..]/vault
 ok    session records
-warn  claude hooks                            [..]/.claude/settings.json  not installed: run `mesa hooks install`
+ok    claude hooks                            [..]/.claude/settings.json  claude is not installed
 ok    tmux hooks                              no server on mesa-default yet
-warn  codex hooks SessionStart                [..]/.codex/hooks.json  not installed: run `mesa hooks install`
-warn  codex hooks UserPromptSubmit            [..]/.codex/hooks.json  not installed: run `mesa hooks install`
-warn  codex hooks PermissionRequest           [..]/.codex/hooks.json  not installed: run `mesa hooks install`
-warn  codex hooks PostToolUse                 [..]/.codex/hooks.json  not installed: run `mesa hooks install`
-warn  codex hooks Interrupt                   [..]/.codex/hooks.json  not installed: run `mesa hooks install`
-warn  codex hooks SubagentStart               [..]/.codex/hooks.json  not installed: run `mesa hooks install`
-warn  codex hooks SubagentStop                [..]/.codex/hooks.json  not installed: run `mesa hooks install`
-warn  codex hooks Stop                        [..]/.codex/hooks.json  not installed: run `mesa hooks install`
-warn  codex hooks SessionEnd                  [..]/.codex/hooks.json  not installed: run `mesa hooks install`
-warn  antigravity hooks                       [..]/.gemini/config/hooks.json  not installed: run `mesa hooks install`
+ok    codex hooks SessionStart                [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks UserPromptSubmit            [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks PermissionRequest           [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks PostToolUse                 [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks Interrupt                   [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks SubagentStart               [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks SubagentStop                [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks Stop                        [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks SessionEnd                  [..]/.codex/hooks.json  codex is not installed
+ok    antigravity hooks                       [..]/.gemini/config/hooks.json  antigravity is not installed
 ok    antigravity mcp                         [..]/.gemini/config/mcp_config.json
 ok    tmux servers
 ok    managed
