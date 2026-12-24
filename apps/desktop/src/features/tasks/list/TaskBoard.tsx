@@ -38,8 +38,6 @@ export function TaskBoard(props: {
   grouping: Grouping;
   opened: string | undefined;
   onOpen: (ticket: ListedTicket) => void;
-  /** A card was picked up. */
-  onHold: () => void;
   onMove: (ticket: ListedTicket, to: TicketStatus) => void;
 }) {
   const call = useCall();
@@ -59,7 +57,6 @@ export function TaskBoard(props: {
     const ticket = find(id);
     if (!ticket) return;
     setHeld({ id });
-    props.onHold();
     const read = await call('tickets.statuses', { id: ticket.id, site: ticket.site });
     // One that did not read is said by the move itself.
     if (read.ok) setHeld((now) => (now?.id === id ? { id, statuses: read.data.statuses } : now));

@@ -1,9 +1,9 @@
 import type { ListedTicket, ProjectRow, TreeRow } from '@mesa/core';
 import { reportedState } from '@mesa/core/browser';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
-import { rowId, ticketRow } from '@/features/tickets/list/GroupedTickets';
+import { rowId } from '@/features/tickets/list/GroupedTickets';
 import { inStatus } from '@/features/tickets/list/inStatus';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
@@ -15,7 +15,6 @@ import { TaskList } from './list/TaskList';
 import { neverConnected, TrackerNotices } from './list/TrackerNotices';
 import { useAllTickets } from './list/useAllTickets';
 import { TaskPanel } from './panel/TaskPanel';
-import { useEscape } from './panel/useEscape';
 import { useTasksFilter } from './scope/useTasksFilter';
 import { TasksBar } from './TasksBar';
 import { TasksHeader } from './TasksHeader';
@@ -23,8 +22,8 @@ import { SavedViews } from './views/SavedViews';
 
 /**
  * Tasks (CONTEXT.md): the open tickets of every tracker, narrowed to a tracker, a scope in it and
- * what that holds, or a saved view, and grouped, in a list or on a board. A ticket opens over the right half, where a
- * session starts from it; Escape closes it.
+ * what that holds, or a saved view, and grouped, in a list or on a board. A ticket opens in a sheet over it, where a
+ * session starts from it.
  */
 export function TasksScreen(props: {
   projects: readonly ProjectRow[];
@@ -76,11 +75,6 @@ export function TasksScreen(props: {
   const shown = opened && (all.find((ticket) => rowId(ticket) === rowId(opened)) ?? opened);
 
   const openedId = opened && rowId(opened);
-  const close = useCallback(() => {
-    setOpened(undefined);
-    ticketRow(openedId)?.focus();
-  }, [openedId]);
-  useEscape(opened !== undefined, close);
 
   // The card shows where it was dropped at once, and goes back when its tracker refuses.
   const moving = useRef(new Set<string>());
@@ -159,8 +153,6 @@ export function TasksScreen(props: {
             grouping={filter.grouping}
             opened={openedId}
             onOpen={setOpened}
-            // The open ticket would cover the columns to drop on.
-            onHold={() => setOpened(undefined)}
             onMove={(ticket, to) => void move(ticket, to)}
           />
         ) : tickets.length > 0 ? (
@@ -198,8 +190,12 @@ export function TasksScreen(props: {
             // One the list no longer has shows its move too.
             setOpened((now) => now && inStatus([now], shown, to)[0]);
           }}
-          onSession={props.onSession}
-          onClose={close}
+          onSession={(id) => {
+            // The sheet would stay over the session.
+            setOpened(undefined);
+            props.onSession(id);
+          }}
+          onClose={() => setOpened(undefined)}
         />
       )}
     </section>

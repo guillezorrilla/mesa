@@ -294,7 +294,7 @@ test('Manage views follows a saved view in a project, in its tracker when it had
   expect(words()).toContain('tickets views remove -- Late tides');
 });
 
-test('a row opens its ticket beside the list, a session starts from it in the project picked, and Escape closes it', async () => {
+test('a row opens its ticket over the list, a session starts from it in the project picked, and Escape closes it', async () => {
   const project = envelope({
     project: 'basalt',
     tracker: null,
@@ -318,7 +318,9 @@ test('a row opens its ticket beside the list, a session starts from it in the pr
   expect(byTestId('ticket-session')[0]?.textContent).toBe('lantern-coveneeds youOpen session');
   await click(button('Open session'));
   expect(went).toEqual(['aaaaaaaa']);
+  expect(byTestId('task-panel')).toHaveLength(0);
 
+  await click(byTestId('ticket-row')[2]);
   await click(button('Start session'));
   await pick(label('Project'), 'basalt');
   // Escape is the dialog's first, then the panel's.
@@ -332,8 +334,8 @@ test('a row opens its ticket beside the list, a session starts from it in the pr
   );
   expect(went).toEqual(['aaaaaaaa', 'bbbbbbbb']);
 
+  await click(byTestId('ticket-row')[2]);
   await press(document.activeElement, 'Escape');
-  await press(document.body, 'Escape');
   expect(byTestId('task-panel')).toHaveLength(0);
 });
 
