@@ -1,5 +1,9 @@
 import { act } from 'react';
+import { beforeAll } from 'vitest';
 import { loadMonaco } from '@/features/files/editor/monaco/loadMonaco';
+
+// Monaco is some thousand modules to compile on a cold machine, too many for one test's time.
+beforeAll(async () => void (await loadMonaco()), 120_000);
 
 /** The one code editor shown, once Monaco is there. */
 export async function shownEditor() {

@@ -14,8 +14,8 @@ import {
   fill,
   press,
   renderWithMesa,
-  shownEditor,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 
 import { FilesTab } from './FilesTab';
 import type { FileTarget } from './tabs/tab';

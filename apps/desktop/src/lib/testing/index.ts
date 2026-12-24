@@ -21,7 +21,6 @@ export {
   toasts,
   toastTexts,
 } from './dom';
-export { shownEditor } from './editor';
 export { fakeBridge } from './fakeBridge';
 export {
   fakeFileDrops,

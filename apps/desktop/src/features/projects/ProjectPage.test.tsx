@@ -10,8 +10,8 @@ import {
   PROJECTS,
   radio,
   renderWithMesa,
-  shownEditor,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 
 const [COVE] = PROJECTS as [ProjectRow];
 const find = (selector: string) => document.querySelector<HTMLElement>(selector) ?? undefined;

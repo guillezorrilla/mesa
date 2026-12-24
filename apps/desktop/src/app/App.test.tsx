@@ -39,10 +39,10 @@ import {
   report,
   searchFor,
   sessionAction,
-  shownEditor,
   toasts,
   toastTexts,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 import { App } from './App';
 
 /** Opens the open project's tab `name`. */

@@ -12,9 +12,9 @@ import {
   fakePlatform,
   PROJECTS,
   renderWithMesa,
-  shownEditor,
   toastTexts,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 import { App } from '../App';
 
 const lookups = (calls: string[][]) => calls.filter((args) => args[1] === 'show');

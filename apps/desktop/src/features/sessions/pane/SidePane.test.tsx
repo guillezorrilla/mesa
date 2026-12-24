@@ -17,8 +17,8 @@ import {
   press,
   renderWithMesa,
   sessionDiff,
-  shownEditor,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 import { SidePane } from './SidePane';
 import { useSidePane } from './useSidePane';
 import { areaOf, useSidePanel } from './useSidePanel';

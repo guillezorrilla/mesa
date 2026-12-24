@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { expect, test } from 'vitest';
-import { button, click, fakeBridge, renderWithMesa, shownEditor } from '@/lib/testing';
+import { button, click, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 import { FileEditor } from './FileEditor';
 
 test('mixed line endings are no edit, and stay as they are through one', async () => {
