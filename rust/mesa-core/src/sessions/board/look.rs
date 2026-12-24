@@ -20,7 +20,7 @@ use crate::sessions::board::successors::parents_now;
 use crate::sessions::window::tmux::Failed;
 
 const RECENT_MS: i64 = 24 * 60 * 60 * 1000;
-pub(super) const FRESH_MS: i64 = 60_000;
+const FRESH_MS: i64 = 60_000;
 /// How old the kept listing may be when `claude agents` does not answer.
 const STALE_MS: i64 = 10 * FRESH_MS;
 use crate::sessions::record::store::GENERAL_PROJECT as GENERAL;

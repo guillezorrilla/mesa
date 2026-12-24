@@ -12,6 +12,7 @@ pub mod look;
 pub mod pull_requests;
 pub mod readings;
 pub mod successors;
+pub mod table;
 pub mod tree;
 
 /// What session `r`'s own agent record says in place of the state hook event `e` gave: Codex's

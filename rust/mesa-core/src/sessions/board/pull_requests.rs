@@ -6,7 +6,6 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::sessions::board::faro::ms;
-use crate::sessions::board::look::FRESH_MS;
 use crate::sessions::start::launch::GENERAL;
 
 /// sessionBranch: the branch a Mesa session works on.
@@ -49,6 +48,8 @@ pub(super) fn pull_requests(
     }
 }
 
+/// How old a project's list may be before gh is asked again (pull-requests.ts FRESH_MS).
+const FRESH_MS: i64 = 60_000;
 /// How long a pull request cache entry is kept at all (pull-requests.ts KEEP_MS).
 const KEEP_MS: i64 = 24 * 60 * 60_000;
 

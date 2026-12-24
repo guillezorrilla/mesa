@@ -7,8 +7,10 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
-use crate::tickets::views::*;
-use crate::tickets::views::{described, list_mut, record_mut, str_of};
+use crate::tickets::views::{
+    checked_view, defaults_of, described, list_mut, not_found_view, project, provider_name,
+    provider_of, read, read_views, record_mut, same, str_of, tracker_of, update, view_at,
+};
 
 /// The commands over tickets.yaml alone.
 pub fn answer(call: &Call) -> Option<ExitCode> {

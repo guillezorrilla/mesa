@@ -339,7 +339,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 };
                 let text = if !rows.is_empty() {
                     // Every row boardLook gives has its id and state as strings.
-                    crate::sessions::board::tree::text(&rows, archived).unwrap_or_default()
+                    crate::sessions::board::table::text(&rows, archived).unwrap_or_default()
                 } else if archived {
                     "no archived sessions".into()
                 } else {
