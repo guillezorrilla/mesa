@@ -1,7 +1,7 @@
 import type { Bot, TreeRow } from '@mesa/core';
 import { exited } from '@mesa/core/browser';
 import { Play } from 'lucide-react';
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, use, useMemo, useState } from 'react';
 import { useToast, warningOf } from '@/components/status/Toast';
 import { botsOff } from '@/features/organization/company';
 import { useCommand, useOptional, useRun } from '@/lib/calls/useCommand';
@@ -111,7 +111,7 @@ export type Bots = ReturnType<typeof useBots>;
 
 /** The app's one read of the bots; none outside the app, where nothing shows a bot. */
 export const BotsContext = createContext<Bots | undefined>(undefined);
-export const useBotsContext = () => useContext(BotsContext);
+export const useBotsContext = () => use(BotsContext);
 
 /**
  * The sessions the Projects group lists: every one but a bot's, unless that bot shows its own

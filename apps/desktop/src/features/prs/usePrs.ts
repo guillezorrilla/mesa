@@ -1,5 +1,5 @@
 import { actionable } from '@mesa/core/browser';
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, use, useEffect, useRef } from 'react';
 import { useOptional } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
 
@@ -42,4 +42,4 @@ export type Prs = ReturnType<typeof usePrs>;
 export const PrsContext = createContext<Prs | undefined>(undefined);
 
 /** The app's list, when App provides it. */
-export const useSharedPrs = () => useContext(PrsContext);
+export const useSharedPrs = () => use(PrsContext);

@@ -1,8 +1,8 @@
 import type { Result } from '@mesa/core';
 import {
   createContext,
+  use,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -221,9 +221,9 @@ function useRead<K extends CommandName>(
   const client = useClient();
   const cached = repliesOf(client);
   // By value: a caller passes a fresh object each render.
-  const key = JSON.stringify([name, args, useContext(CommandScope)]);
+  const key = JSON.stringify([name, args, use(CommandScope)]);
   const alertNew = useNewFailureAlert(key);
-  const freshFor = useContext(FreshFor);
+  const freshFor = use(FreshFor);
   const currentKey = useRef(key);
   useLayoutEffect(() => {
     currentKey.current = key;
