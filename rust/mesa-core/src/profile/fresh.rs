@@ -178,6 +178,7 @@ fn listed(rule: &Value) -> String {
         "skill" => format!("run skill {}", s("skill")),
         "send" => format!("message session {}", s("session")),
         "open" => "open a session".to_owned(),
+        "ask" => format!("ask {}", s("bot")),
         _ => "refresh sources".to_owned(),
     };
     let agent = Some(s("agent"))

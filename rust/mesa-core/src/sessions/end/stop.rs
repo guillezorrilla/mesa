@@ -48,6 +48,10 @@ pub fn quit_agent(
         r["tmux"]["window"].as_str().unwrap_or_default(),
     );
     let first = found_window(call, r)?;
+    // Before the end is written as Mesa's, after which only what is kept here says the mode.
+    if let Some(record) = r.as_object() {
+        crate::sessions::host::mode_kept::keep_from_screen(call, record);
+    }
     if let Some(job) = r["backgroundId"].as_str() {
         crate::agents::claude::background::stopped(job)?;
         if first.is_some() {
@@ -62,11 +66,6 @@ pub fn quit_agent(
         return Ok("gone");
     };
     let agent = r["agent"].as_str().unwrap_or_default();
-    if first["dead"] != true
-        && let Some(record) = r.as_object()
-    {
-        crate::sessions::host::mode_kept::keep_from_screen(call, record);
-    }
     if !force && first["dead"] != true && agent != "terminal" {
         // askToQuit: Escape first, as it dismisses a pending prompt the quit's Enter would answer.
         crate::sessions::window::tmux::on_window(&socket, target, "send-keys", &["Escape"])?;
@@ -93,7 +92,9 @@ pub fn quit_agent(
             "killed"
         });
     }
-    let last = found_window(call, r)?;
+    // A wake during the wait opened a window of the same name, which is not this agent's.
+    let last = found_window(call, r)?
+        .filter(|w| w["panePid"].is_null() || w["panePid"] == first["panePid"]);
     if last.is_some() {
         // killIfThere: a window gone since is the goal.
         match crate::sessions::window::tmux::on_window(&socket, target, "kill-window", &[]) {
@@ -257,10 +258,14 @@ pub fn stop_live(
         let ended = current.get("endedAt").cloned();
         let mut patch: crate::sessions::record::store::Patch =
             if matches!(state, "done" | "failed" | "stopped") {
-                vec![(
-                    "endedAt",
-                    Some(ended.unwrap_or_else(|| current["lastState"]["at"].clone())),
-                )]
+                // tmux's hook may have told of the exit first; the end is Mesa's all the same.
+                let mut last = current["lastState"].clone();
+                last["source"] = json!("mesa");
+                let at = last["at"].clone();
+                vec![
+                    ("endedAt", Some(ended.unwrap_or(at))),
+                    ("lastState", Some(last)),
+                ]
             } else {
                 vec![
                     ("endedAt", Some(ended.unwrap_or_else(|| json!(at)))),

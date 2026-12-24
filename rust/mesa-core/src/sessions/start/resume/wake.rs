@@ -121,11 +121,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     let codex_untrusted = crate::sessions::start::open::codex_untrusted(ctx, &agent)?;
     let session = found["tmux"]["session"].as_str()?.to_owned();
     let window = found["tmux"]["window"].as_str()?.to_owned();
-    let crate::sessions::window::tmux::Listed::Rows(rows) =
-        crate::sessions::window::tmux::list_windows(&ctx.socket, Some(&session))?
-    else {
-        return None;
-    };
+    crate::sessions::window::tmux::windows(&ctx.socket, Some(&session)).ok()?;
     let sessions = Path::new(&ctx.sessions);
     let mut claimed = false;
     // A bot's mode may have changed while it slept, so its record alone says.
@@ -159,14 +155,8 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     if !claimed {
         return not_asleep();
     }
-    // Claimed, so no other wake is opening it: a pane the sleep left dead gives way.
-    if rows
-        .iter()
-        .any(|w| w["window"] == window.as_str() && w["dead"] == true)
-    {
-        let target = format!("={session}:={window}");
-        let _ = crate::sessions::window::tmux::call(&ctx.socket, &["kill-window", "-t", &target]);
-    }
+    // Claimed, so no other wake is opening it: what the sleep left, or is still ending, gives way.
+    clear(call, ctx, &id, (&session, &window), text("view"));
     let reads = crate::bots::home::reads::of(&found);
     let launch = agents::Launch {
         defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &record),
@@ -215,6 +205,32 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         }
     })
 }
+
+/// Closes every window of the sleeping session `id`, by index as they may share the name; a Chat's
+/// host is first asked to stop, as a new one is refused while it runs.
+fn clear(call: &Call, ctx: &Ctx, id: &str, (session, window): (&str, &str), view: Option<&str>) {
+    use crate::sessions::window::tmux;
+    if view == Some("structured") {
+        let hosts = crate::profile::context::path_of(call, "hosts");
+        let socket = Path::new(&hosts).join(format!("{id}.sock"));
+        let mut waited = 0;
+        while crate::sessions::host::client::ask(&socket, r#"{"type":"stop"}"#).is_some()
+            && waited < HOST_WAIT_MS
+        {
+            std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
+            waited += POLL_MS;
+        }
+    }
+    let rows = tmux::windows(&ctx.socket, Some(session)).unwrap_or_default();
+    // From the last, as a server that renumbers moves only those after the one closed.
+    for row in rows.iter().rev().filter(|w| w["window"] == window) {
+        let target = format!("={session}:{}", row["index"]);
+        let _ = tmux::call(&ctx.socket, &["kill-window", "-t", &target]);
+    }
+}
+
+/// How long a sleeping Chat's host has to stop before the wake goes on.
+const HOST_WAIT_MS: u64 = 5000;
 
 /// A woken record and its start's warning.
 pub type Woke = (Map<String, Value>, Option<String>);

@@ -65,6 +65,8 @@ fn a_due_run_asks_the_bot_in_its_home_and_waits_while_it_works() {
     let live = with_claude();
     scheduled(&live);
     add(&live, RULE);
+    let (_, listed, _) = live.run(&["automations", "list"], "", &[]);
+    assert!(listed.to_lowercase().contains("ask scout"), "{listed}");
     let done = tick(&live)[0].clone();
     assert_eq!(done["status"], "done", "{done}");
     assert_eq!(done["result"]["home"], "started");

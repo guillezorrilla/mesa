@@ -55,9 +55,8 @@ fn in_terminal(call: &Call, record: &Map<String, Value>, id: &str) -> Option<Str
         let screen = crate::sessions::answer::pending::capture(&socket, target, FOOTER);
         return Some(on_screen(&screen.unwrap_or_default()).to_owned());
     }
-    let state = &r["lastState"];
     let ended_by_mesa =
-        !r["sleeping"].is_null() || state["state"] == "done" && state["source"] == "mesa";
+        !r["sleeping"].is_null() || !r["endedAt"].is_null() && r["lastState"]["source"] == "mesa";
     if ended_by_mesa && !r["agentMode"].is_null() {
         return None;
     }
@@ -73,7 +72,8 @@ fn in_terminal(call: &Call, record: &Map<String, Value>, id: &str) -> Option<Str
         })
 }
 
-/// Keeps the mode of the Claude Code in `record`'s terminal, which Mesa is about to end.
+/// Keeps the mode of the Claude Code in `record`'s terminal, which Mesa is about to end, or finds
+/// gone as it does.
 pub(crate) fn keep_from_screen(call: &Call, record: &Map<String, Value>) {
     let text = |key: &str| record.get(key).and_then(Value::as_str);
     if text("agent") != Some("claude") || text("view") == Some("structured") {
