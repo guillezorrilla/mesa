@@ -1,10 +1,14 @@
 import type {
+  CheckLog,
   MergeMethod,
+  PrChecks,
+  PrCreated,
   PrDetail,
   PrList,
   PrPatch,
   PrSetupRow,
   Recorded,
+  ReviewDelivery,
   ReviewVoice,
   SessionReview,
 } from '@mesa/core';
@@ -57,6 +61,56 @@ export const prsCommands = {
     'diff',
     '--',
     project,
+    String(number),
+  ]),
+  /** A branch's pull request, its checks and every comment on it (the Checks panel). */
+  'prs.checks': commandWith<{ project: string; branch: string }, PrChecks>(
+    ({ project, branch }) => ['prs', 'checks', `--branch=${branch}`, '--', project],
+  ),
+  /** Pushes a checkout's branch and opens a pull request from it; `yes` after a guardrail's ask. */
+  'prs.create': commandWith<
+    {
+      project: string;
+      checkout?: string;
+      title: string;
+      body: string;
+      base: string;
+      draft: boolean;
+      yes?: boolean;
+    },
+    PrCreated & Pick<Recorded<unknown>, 'receipt' | 'warning'>
+  >(({ project, checkout, title, body, base, draft, yes }) => [
+    'prs',
+    'create',
+    ...(checkout ? ['--checkout', checkout] : []),
+    `--title=${title}`,
+    `--body=${body}`,
+    `--base=${base}`,
+    ...(draft ? ['--draft'] : []),
+    ...(yes ? ['--yes'] : []),
+    '--',
+    project,
+  ]),
+  /** The end of one check's log, by the `log` prs.checks gives it. */
+  'prs.log': commandWith<{ project: string; log: string }, CheckLog>(({ project, log }) => [
+    'prs',
+    'log',
+    '--',
+    project,
+    log,
+  ]),
+  /** Sends a session's agent a comment, or a check's log to fix; core reads it again and fences it. */
+  'prs.send': commandWith<
+    { session: string; number: number; yes?: boolean } & ({ comment: string } | { log: string }),
+    ReviewDelivery
+  >(({ session, number, yes, ...what }) => [
+    'prs',
+    'send',
+    '--no-from',
+    'log' in what ? `--log=${what.log}` : `--comment=${what.comment}`,
+    ...(yes ? ['--yes'] : []),
+    '--',
+    session,
     String(number),
   ]),
   /**

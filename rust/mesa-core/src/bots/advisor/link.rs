@@ -10,7 +10,14 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
 /// What an advisor never does: its verdict is all it has.
-const NEVER: &[&str] = &["git push", "merge", "prs merge", "prs publish", "prs start"];
+const NEVER: &[&str] = &[
+    "git push",
+    "merge",
+    "prs create",
+    "prs merge",
+    "prs publish",
+    "prs start",
+];
 
 /// Whether `bot` is an advisor: it has a limit of lines it signs off by itself.
 pub(crate) fn is_advisor(bot: &Value) -> bool {

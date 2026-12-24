@@ -4921,6 +4921,92 @@
       "example": "mesa prs diff lantern-cove 482"
     },
     {
+      "name": "prs checks",
+      "summary": "Show a branch's pull request, or one by its number: its state, each check with where its log is, and every comment on it",
+      "args": [
+        "project",
+        "number?"
+      ],
+      "flags": {
+        "branch": {
+          "type": "string",
+          "description": "The branch, in place of a number: its open pull request, else its newest"
+        }
+      },
+      "example": "mesa prs checks lantern-cove --branch feat/tide"
+    },
+    {
+      "name": "prs log",
+      "summary": "Print the end of one check's log: a GitHub Actions job's failed steps (all of it when none failed), or a Bitbucket pipeline step's",
+      "args": [
+        "project",
+        "log"
+      ],
+      "example": "mesa prs log lantern-cove 90210"
+    },
+    {
+      "name": "prs send",
+      "summary": "Send a session's agent one comment on a pull request of its project, or a check's log to fix, read again from the provider and quoted as untrusted text, through the guardrail",
+      "args": [
+        "session",
+        "number"
+      ],
+      "flags": {
+        "comment": {
+          "type": "string",
+          "description": "The comment's id (mesa prs checks)"
+        },
+        "log": {
+          "type": "string",
+          "description": "A check's log in place of a comment (mesa prs checks)"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send past a guardrail ask after confirmation"
+        },
+        "no-from": {
+          "type": "boolean",
+          "description": "Send as a person, not another Mesa session"
+        }
+      },
+      "example": "mesa prs send a1b2c3d4 482 --comment PRRT_1"
+    },
+    {
+      "name": "prs create",
+      "summary": "Push a checkout's branch to origin and open a pull request from it on GitHub (gh) or Bitbucket (twg), through the guardrail; changes not committed stay out",
+      "args": [
+        "project"
+      ],
+      "flags": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "description": "Its title"
+        },
+        "body": {
+          "type": "string",
+          "description": "Its description, in Markdown"
+        },
+        "base": {
+          "type": "string",
+          "description": "The branch it goes into (default: the project's default branch)"
+        },
+        "draft": {
+          "type": "boolean",
+          "description": "Open it as a draft"
+        },
+        "checkout": {
+          "type": "string",
+          "description": "Registered checkout path (default: main checkout)"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Go on past a guardrail ask after confirmation"
+        }
+      },
+      "example": "mesa prs create lantern-cove --title \"Tide alarms\" --draft"
+    },
+    {
       "name": "prs draft",
       "summary": "Leave one pending draft comment on a pull request, seen only by you until you submit the review on GitHub or Bitbucket; Mesa never submits; in a project session, the number alone",
       "args": [

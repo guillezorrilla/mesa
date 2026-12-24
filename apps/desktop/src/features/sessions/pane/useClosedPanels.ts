@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
-import type { SidePanel } from './sidePanels';
+import type { SidePanel } from './panelTypes';
 
 /** A panel kept mounted for a session, shown or hidden. */
 type MountedPanel = { session: string; panel: SidePanel };

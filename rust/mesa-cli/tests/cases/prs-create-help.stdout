@@ -1,0 +1,17 @@
+Usage: mesa prs create <project> --title <string> [flags]
+
+Push a checkout's branch to origin and open a pull request from it on GitHub (gh) or Bitbucket (twg), through the guardrail; changes not committed stay out
+
+Flags:
+  --title <string>     Its title
+  --body <string>      Its description, in Markdown
+  --base <string>      The branch it goes into (default: the project's default branch)
+  --draft              Open it as a draft
+  --checkout <string>  Registered checkout path (default: main checkout)
+  --yes                Go on past a guardrail ask after confirmation
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

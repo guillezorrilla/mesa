@@ -70,7 +70,7 @@ export function useRun() {
 export type CommandError = Extract<Result<unknown>, { ok: false }>['error'];
 
 /** What a busy Mac may answer once and not the next time. */
-const PASSING: readonly CommandError['code'][] = ['internal', 'locked'];
+export const PASSING: readonly CommandError['code'][] = ['internal', 'locked'];
 /** How many looks in a row fail so before it is told while an earlier answer shows. */
 const GOES_ON = 3;
 

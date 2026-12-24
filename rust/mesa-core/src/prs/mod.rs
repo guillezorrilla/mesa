@@ -2,6 +2,8 @@
 
 pub mod accounts;
 pub mod bitbucket;
+pub mod checks;
+pub mod create;
 pub mod diff;
 pub mod drafts;
 pub mod list;

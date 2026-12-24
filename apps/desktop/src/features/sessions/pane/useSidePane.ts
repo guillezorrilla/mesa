@@ -5,14 +5,20 @@ import { selectedText } from '@/features/files/editor/monaco/loadMonaco';
 import { type FileRequest, useQuickOpen } from '@/features/files/quick/useQuickOpen';
 import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTarget } from '@/features/files/tabs/tab';
+import { useCheckoutBranch } from '@/features/git/branch/useCheckoutBranch';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
+import { useBranchPr } from '@/features/prs/checks/useBranchPr';
 import { useShortcutKeys } from '@/lib/keyboard/useShortcutKeys';
 import { usePaneFocus } from './keyboard/usePaneFocus';
-import { panelOf, projectOf, SIDE_PANELS, type SidePanelId } from './sidePanels';
+import type { SidePanelId } from './panelTypes';
+import { branchOf, checkoutOf, panelOf, projectOf, SIDE_PANELS } from './sidePanels';
 import { useCoordinates } from './useCoordinates';
 import { usePaneLayout } from './usePaneLayout';
 import { useSelfOpening } from './useSelfOpening';
 import type { useSidePanel } from './useSidePanel';
+
+/** The panels a slim column is enough for. */
+const LISTS: readonly SidePanelId[] = ['files', 'search', 'git', 'checks'];
 
 /**
  * The selected session's side pane (CONTEXT.md, Side pane): the panels it can show, where the pane
@@ -33,15 +39,19 @@ export function useSidePane(props: {
   const { row, side, logs } = props;
   const coordinates = useCoordinates(row?.id, row?.lastState.state);
   const bot = useBotsContext()?.ofSession(row?.id);
-  const facts = row && { row, coordinates, bot, logs };
+  const project = row && projectOf(row);
+  const live = useCheckoutBranch(project, row && checkoutOf(row), side.open);
+  const branch = live ?? (row && branchOf(row));
+  const pr = useBranchPr(project, branch, side.open === 'checks');
+  const facts = row && { row, coordinates, bot, logs, branch, pr };
   // A chat has the shared conversation in it: the panel waits for the terminal.
   const inChat = (panel?: SidePanelId) => Boolean(props.chat) && panel === 'shared';
   const column = row && !inChat(side.open) ? side.open : undefined;
   const area = Boolean(row) && side.area;
-  const layout = usePaneLayout(row && projectOf(row), {
+  const layout = usePaneLayout(project, {
     area,
     column: Boolean(column),
-    list: column === 'files' || column === 'search',
+    list: column !== undefined && LISTS.includes(column),
   });
   // A slim window shows one of the two: what is read, until it is put away.
   const open = layout.slim && area ? undefined : column;
@@ -129,6 +139,9 @@ export function useSidePane(props: {
     shown,
     listed,
     alerts,
+    /** The branch its checkout is on, and that branch's open pull request. */
+    branch,
+    pr,
     layout,
     covers,
     /** Shows a panel from the switch or the menu: the keyboard stays where it is. */
