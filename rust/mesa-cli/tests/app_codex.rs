@@ -25,7 +25,7 @@ while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/^{"id":"\([^"]*\)".*/\1/p')
   case "$id" in
     initialize*) printf '{"id":"%s","result":{}}\n' "$id" ;;
-    thread/start*|thread/resume*) printf '{"id":"%s","result":{"thread":{"id":"01a27c19-5f92-7100-adb6-05484cabc3f9"},"model":"gpt-9-tern","reasoningEffort":"low","approvalPolicy":"on-request","sandbox":{"type":"workspaceWrite"}}}\n' "$id" ;;
+    thread/start*|thread/resume*|thread/fork*) printf '{"id":"%s","result":{"thread":{"id":"01a27c19-5f92-7100-adb6-05484cabc3f9"},"model":"gpt-9-tern","reasoningEffort":"low","approvalPolicy":"on-request","sandbox":{"type":"workspaceWrite"}}}\n' "$id" ;;
     model/list*) printf '{"id":"%s","result":{"data":[{"id":"gpt-9-tern","displayName":"Tern","isDefault":true,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"max"}]},{"id":"gpt-9-gull","displayName":"Gull","defaultReasoningEffort":"high","supportedReasoningEfforts":[{"reasoningEffort":"high"}]}]}}\n' "$id" ;;
     account/rateLimits/read*) printf '{"id":"%s","result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":70,"windowDurationMins":300}}}}\n' "$id" ;;
     review/start*) echo '{"method":"turn/started","params":{"turn":{"id":"t1"}}}'; say 'Reviewed the harbour'; end ;;
@@ -39,6 +39,12 @@ while IFS= read -r line; do
         *access*) ask 4 item/permissions/requestApproval '{"itemId":"p1","reason":"Read the tides","permissions":{"network":{"enabled":true}}}' ;;
         *crew*) ask 5 item/tool/requestUserInput '{"itemId":"q2","questions":[{"id":"cook","header":"Cook","question":"Who cooks?","options":[{"label":"Ana"},{"label":"Bo"}]},{"id":"mate","header":"Mate","question":"Who steers?","options":[{"label":"Cy"},{"label":"Di"}]}]}' ;;
         *cargo*) item '{"type":"agentMessage","id":"async-2","text":"Cargo?","delivery":"async","questions":[{"title":"Which cargo?","options":["Salt","Rope"]},{"title":"Which hold?","options":["Fore","Aft"]}]}'; end ;;
+        *clash*)
+          log="$HOME/.mesa/default/sessions/events/$MESA_SESSION_ID.jsonl"
+          mkdir -p "$(dirname "$log")"
+          printf '{"at":"%s","agent":"codex","event":"PermissionRequest","mesaSessionId":"%s","agentSessionId":"t","payload":{"tool_name":"Bash"}}\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$MESA_SESSION_ID" >> "$log"
+          ask 6 item/commandExecution/requestApproval '{"itemId":"c3","command":"rm oars.txt"}'
+          ask 7 item/tool/requestUserInput '{"itemId":"q3","questions":[{"id":"oar","header":"Oar","question":"Which oar?","options":[{"label":"Left"},{"label":"Right"}]}]}' ;;
         *strange*) ask 3 item/tool/call '{}' ;;
         *) say "Counted 3 boats"; end ;;
       esac ;;
@@ -47,7 +53,7 @@ while IFS= read -r line; do
         '{"id":'*)
           asked=$(printf '%s' "$line" | sed -n 's/^{"id":\([0-9]*\).*/\1/p')
           printf '{"method":"serverRequest/resolved","params":{"requestId":%s}}\n' "$asked"
-          say "Answered"; end ;;
+          [ "$asked" = 7 ] || { say "Answered"; end; } ;;
       esac ;;
   esac
 done
@@ -219,6 +225,68 @@ fn what_no_codex_hook_says_it_waits_on_needs_you_until_answered() {
 }
 
 #[test]
+fn an_approval_still_waits_when_a_question_beside_it_is_answered() {
+    let live = home();
+    let id = opened(&live, "structured");
+    mesa(&live, &["send", &id, "a clash of two"], &[]);
+    asked(&live, &id, "Which oar?");
+    reads(&live, &id, "waiting-question");
+    mesa(&live, &["answer", &id, "1"], &[]);
+    once(&live, &format!("sent-{id}"), "\"Left\"");
+    asked(&live, &id, "rm oars.txt");
+    // Long enough for what the host would log.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let shown = mesa(&live, &["show", &id], &[]);
+    let state = shown["lastState"]["state"].as_str().unwrap();
+    assert!(state.starts_with("waiting-"), "{state}");
+    mesa(&live, &["answer", &id, "allow"], &[]);
+    reads(&live, &id, "working");
+}
+
+#[test]
+fn an_interrupt_takes_back_what_it_asked_in_a_message() {
+    let live = home();
+    let id = opened(&live, "structured");
+    mesa(&live, &["send", &id, "and the berth"], &[]);
+    reads(&live, &id, "waiting-question");
+    mesa(&live, &["interrupt", &id], &[]);
+    reads(&live, &id, "idle");
+    let prompt = live.run(&["prompt", &id, "--json"], "", &[]).1;
+    assert!(!prompt.contains("Which berth?"), "{prompt}");
+}
+
+/// Codex's own file of the conversation the fake opens, which a fork needs.
+fn rollout(live: &Live) {
+    let day = live.home.join(".codex/sessions/2026/12/01");
+    std::fs::create_dir_all(&day).unwrap();
+    let name = "rollout-2026-12-01T10-00-00-01a27c19-5f92-7100-adb6-05484cabc3f9.jsonl";
+    std::fs::write(day.join(name), "").unwrap();
+}
+
+#[test]
+fn a_resume_and_a_fork_go_on_in_its_plan_mode_and_preset() {
+    let live = home();
+    rollout(&live);
+    let id = opened(&live, "structured");
+    for mode in ["read-only", "plan"] {
+        mesa(&live, &["sessions", "mode", &id, mode], &[]);
+    }
+    let fork = mesa(&live, &["fork", &id], &[]);
+    mesa(&live, &["stop", &id], &[]);
+    let resumed = mesa(&live, &["resume", &id], &[]);
+    for new in [fork, resumed] {
+        let new = new["id"].as_str().unwrap();
+        until(&live, &["sessions", "controls", new], |c| {
+            c["mode"] == "plan" && c["defaultMode"] == "auto"
+        });
+        mesa(&live, &["send", new, "Go on with it"], &[]);
+        let turn = last_turn(&live, new, "Go on with it");
+        assert_eq!(turn["collaborationMode"]["mode"], "plan", "{turn}");
+        assert_eq!(turn["sandboxPolicy"]["type"], "readOnly", "{turn}");
+    }
+}
+
+#[test]
 fn several_questions_are_asked_one_by_one_and_answered_together() {
     let live = home();
     let id = opened(&live, "structured");
@@ -349,11 +417,17 @@ fn it_takes_images_and_the_commands_it_has() {
 #[test]
 fn its_shell_knows_the_session_in_either_view() {
     let live = home();
+    let config = "[shell_environment_policy]\ninclude_only = [\"PATH\"]\n";
+    std::fs::create_dir_all(live.home.join(".codex")).unwrap();
+    std::fs::write(live.home.join(".codex/config.toml"), config).unwrap();
     for view in ["structured", "terminal"] {
         let id = opened(&live, view);
         let argv = once(&live, &format!("argv-{id}"), "MESA_PROFILE");
         let set = format!("shell_environment_policy.set.MESA_SESSION_ID=\"{id}\"");
         assert!(argv.contains(&set), "{argv}");
+        let only =
+            r#"shell_environment_policy.include_only=["PATH","MESA_SESSION_ID","MESA_PROFILE"]"#;
+        assert!(argv.contains(only), "{argv}");
         if view == "terminal" {
             assert_eq!(record(&live, &id)["view"], Value::Null);
             let (code, why) = refused(&live, &["image", "preview", &id, "tide.png"], &[]);

@@ -15,7 +15,7 @@ pub(super) struct Log {
     journal: PathBuf,
     secrets: Vec<String>,
     codex: bool,
-    /// Codex's requests logged and not answered yet.
+    /// Codex's requests not answered yet, those its own hook says included.
     asking: Vec<String>,
     /// Codex asked in a message this turn.
     in_message: bool,
@@ -54,11 +54,10 @@ impl Log {
 
     fn saw_codex(&mut self, raw: &Value) {
         if let Some(id) = requests::id(raw) {
-            if !requests::hooked(raw)
-                && let Some(requests::Asked::Card(card)) = requests::read(raw)
-            {
+            if let Some(requests::Asked::Card(card)) = requests::read(raw) {
                 self.asking.push(id);
                 match card.tool {
+                    _ if requests::hooked(raw) => {}
                     // Its words where a reader of the event looks for a tool's.
                     Some(tool) => self.waiting(tool, json!({"command": card.about})),
                     None => self.waiting("AskUserQuestion", json!({"questions": card.questions})),
@@ -69,9 +68,9 @@ impl Log {
         match raw["method"].as_str().unwrap_or_default() {
             "serverRequest/resolved" => {
                 let id = super::client::js_string(&raw["params"]["requestId"]);
-                let before = self.asking.len();
                 self.asking.retain(|asked| *asked != id);
-                if self.asking.len() < before && self.asking.is_empty() {
+                // Another one still waits on the person.
+                if self.asking.is_empty() {
                     self.answered("PostToolUse");
                 }
             }
@@ -102,18 +101,30 @@ impl Log {
         );
     }
 
+    /// The person stopped the agent, which drops what it asked in a message; its turn may be over, and
+    /// then nothing else says so.
+    pub fn interrupted(&mut self) {
+        self.answered("Interrupt");
+    }
+
     /// Logs `event` when the session still reads as waiting on what this logged.
     fn answered(&mut self, event: &str) {
-        if std::mem::take(&mut self.waits) && self.last_is("PermissionRequest") {
+        // One of its agent's hook names the agent's own session.
+        let ours = |e: &Map<String, Value>| {
+            e["event"] == "PermissionRequest" && !e.contains_key("agentSessionId")
+        };
+        if std::mem::take(&mut self.waits) && self.last().is_some_and(|e| ours(&e)) {
             self.add(event, json!({}));
         }
     }
 
     /// Whether the last event is `event`.
     fn last_is(&self, event: &str) -> bool {
-        crate::hooks::events::read_tail(&self.events, &self.id, Some(64 * 1024))
-            .and_then(|events| events.last().map(|e| e["event"] == event))
-            .unwrap_or(false)
+        self.last().is_some_and(|e| e["event"] == event)
+    }
+
+    fn last(&self) -> Option<Map<String, Value>> {
+        crate::hooks::events::read_tail(&self.events, &self.id, Some(64 * 1024))?.pop()
     }
 
     fn add(&self, event: &str, payload: Value) {

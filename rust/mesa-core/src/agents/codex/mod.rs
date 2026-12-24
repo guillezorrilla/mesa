@@ -3,26 +3,54 @@
 
 pub(crate) mod requests;
 
+use std::path::Path;
+
 use serde_json::{Value, json};
 
 /// Mesa's own variables for the shell Codex runs, on a command line in the session's window, which
 /// has both: a person's [shell_environment_policy] may keep them from it, and what they set there
 /// stays. Quoted for TOML, where an id of digits alone would be a number.
-/// shortcut: their include_only still drops both, as Codex applies it last; add them there if asked.
-pub(crate) const SHELL_IDENTITY: &str = concat!(
+const SHELL_IDENTITY: &str = concat!(
     r#" -c "shell_environment_policy.set.MESA_SESSION_ID=\"$MESA_SESSION_ID\"""#,
     r#" -c "shell_environment_policy.set.MESA_PROFILE=\"$MESA_PROFILE\"""#,
 );
 
-/// SHELL_IDENTITY as argv words, for the app-server of session `id`.
+/// The person's `include_only` with Mesa's variables in it, as Codex applies it after what is set;
+/// none when they have none.
+/// shortcut: only the user's config.toml is read; read a project's .codex/config.toml if one sets it.
+fn included() -> Option<String> {
+    let home = crate::hooks::codex::home(Path::new(&crate::profile::context::home()));
+    let text = std::fs::read_to_string(home.join("config.toml")).ok()?;
+    include_only(&crate::shared::formats::toml::parse(&text)?)
+}
+
+fn include_only(config: &Value) -> Option<String> {
+    let mut names = config["shell_environment_policy"]["include_only"]
+        .as_array()
+        .filter(|names| !names.is_empty())?
+        .clone();
+    names.extend(["MESA_SESSION_ID", "MESA_PROFILE"].map(Value::from));
+    let names = crate::shared::formats::js_json::compact(&json!(names));
+    Some(format!("shell_environment_policy.include_only={names}"))
+}
+
+/// Mesa's variables for the shell of a Codex in a terminal, as words of its command line.
+pub(crate) fn terminal_identity() -> String {
+    let included =
+        included().map(|set| format!(" -c {}", crate::shared::process::shell_word(&set)));
+    format!("{SHELL_IDENTITY}{}", included.unwrap_or_default())
+}
+
+/// The same as argv words, for the app-server of session `id`.
 pub(crate) fn shell_identity(id: &str, profile: &str) -> Vec<String> {
     [("MESA_SESSION_ID", id), ("MESA_PROFILE", profile)]
         .into_iter()
-        .flat_map(|(name, value)| {
+        .map(|(name, value)| {
             let value = crate::shared::formats::js_json::compact(&json!(value));
-            let set = format!("shell_environment_policy.set.{name}={value}");
-            ["-c".to_owned(), set]
+            format!("shell_environment_policy.set.{name}={value}")
         })
+        .chain(included())
+        .flat_map(|set| ["-c".to_owned(), set])
         .collect()
 }
 
@@ -47,6 +75,18 @@ pub(crate) fn command(text: &str) -> Option<(&'static str, Value)> {
     }
 }
 
+/// Whether `method` opens the thread the session is on.
+pub(crate) fn opens_thread(method: &str) -> bool {
+    ["thread/start", "thread/resume", "thread/fork"].contains(&method)
+}
+
+/// What Mesa itself says in the chat, as a message item of Codex's own.
+pub(crate) fn said(id: &str, text: &str) -> String {
+    let item = json!({"type": "agentMessage", "id": id, "text": text});
+    let said = json!({"method": "item/completed", "params": {"item": item}});
+    crate::shared::formats::js_json::compact(&said)
+}
+
 /// Whether `method` starts a turn, which a refusal of it ends.
 pub(crate) fn starts_turn(method: &str) -> bool {
     ["turn/start", "thread/compact/start", "review/start"].contains(&method)
@@ -65,6 +105,16 @@ mod tests {
         let (_, params) = command("/review the tide table").unwrap();
         assert_eq!(params["target"]["instructions"], "the tide table");
         assert!(command("/reviews").is_none() && command("look at /review").is_none());
+    }
+
+    #[test]
+    fn what_a_person_includes_only_gets_mesas_names() {
+        let config = json!({"shell_environment_policy": {"include_only": ["PATH", "TIDE_*"]}});
+        assert_eq!(
+            include_only(&config).unwrap(),
+            r#"shell_environment_policy.include_only=["PATH","TIDE_*","MESA_SESSION_ID","MESA_PROFILE"]"#
+        );
+        assert!(include_only(&json!({"shell_environment_policy": {}})).is_none());
     }
 
     #[test]

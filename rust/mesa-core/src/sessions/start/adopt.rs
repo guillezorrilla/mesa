@@ -261,7 +261,7 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
     } else {
         format!(
             "codex --no-daemon{}{flags} resume {} -C {}",
-            crate::agents::codex::SHELL_IDENTITY,
+            crate::agents::codex::terminal_identity(),
             crate::shared::process::shell_word(id),
             crate::shared::process::shell_word(&cwd)
         )

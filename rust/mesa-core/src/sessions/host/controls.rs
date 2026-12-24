@@ -450,10 +450,12 @@ fn codex_event(
             let preset = CODEX_PRESETS
                 .iter()
                 .find(|p| Some(p.1) == policy && Some(p.2) == sandbox);
-            if let Some(preset) = preset
-                && c.get("mode").is_none()
-            {
-                set_mode(c, preset.0);
+            if let Some(preset) = preset {
+                if c.get("mode").is_none() {
+                    set_mode(c, preset.0);
+                }
+                // What it was given before its thread opened is not what it started in.
+                c.insert("defaultMode".into(), json!(preset.0));
             }
         }
         "model/list" => {

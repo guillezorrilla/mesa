@@ -89,6 +89,16 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         let message = format!("session {id} has no native conversation ID to fork");
         return Err(Failure::new("not_found", message));
     };
+    // Codex writes a thread down at its first message.
+    if agent == "codex"
+        && structured
+        && crate::usage::readers::transcript("codex", &native).is_some_and(|file| file.is_none())
+    {
+        let message = format!(
+            "session {id}'s Codex conversation has no message yet, so there is nothing to fork; start another with mesa open"
+        );
+        return Err(Failure::new("usage", message));
+    }
     let others: Vec<Value> = source
         .get("additional")
         .and_then(Value::as_array)
@@ -282,7 +292,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
             let at = crate::sessions::start::launch::folder_of(r, dir.as_deref()).ok()?;
             format!(
                 "codex --no-daemon{}{flags} fork {} -C {}{add_dirs}",
-                crate::agents::codex::SHELL_IDENTITY,
+                crate::agents::codex::terminal_identity(),
                 shell_word(&native),
                 shell_word(&at)
             )

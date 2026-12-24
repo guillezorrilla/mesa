@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::agents::codex::SHELL_IDENTITY;
+use crate::agents::codex::terminal_identity;
 use crate::agents::permission_modes::AUTO_REVIEW;
 use crate::agents::unasked::Unasked;
 use crate::shared::process::shell_word;
@@ -578,7 +578,8 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
             )
         }
         "codex" => format!(
-            "codex --no-daemon{SHELL_IDENTITY}{}{}{}",
+            "codex --no-daemon{}{}{}{}",
+            terminal_identity(),
             flags(None),
             add_dirs(agent, s.dirs),
             s.goal
@@ -665,7 +666,8 @@ pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String
             )
         }
         "codex" => format!(
-            "codex --no-daemon{SHELL_IDENTITY}{} resume {} -C {}{}",
+            "codex --no-daemon{}{} resume {} -C {}{}",
+            terminal_identity(),
             flag_words(agent, launch, None, r.dirs),
             shell_word(r.conversation),
             shell_word(r.folder),

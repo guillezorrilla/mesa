@@ -26,6 +26,8 @@ struct Status {
     /// The turn's Codex `rateLimits` snapshots: one that ends on a limit of the plan or of its
     /// model marks the session `limited`.
     limits: crate::usage::limits::codex_turn::CodexTurn,
+    /// What the host logs as its agent's hooks do not say it.
+    unhooked: Option<super::unhooked::Log>,
 }
 
 /// Where the host writes: the session's journal and record, and the profile's Plan limits.
@@ -113,17 +115,6 @@ fn images_of(request: &Value) -> Vec<String> {
     let images = request["images"].as_array().into_iter().flatten();
     let paths = images.filter_map(Value::as_str);
     paths.map(str::to_owned).collect()
-}
-
-/// Whether the journal `text` of a Codex says it plans; none when it never did.
-fn planned(text: &str) -> Option<bool> {
-    let modes: Vec<bool> = journal_lines(text)
-        .into_iter()
-        .filter_map(crate::shared::formats::js_json::parse_lossy)
-        .filter(|e| e["sent"]["type"] == "mode")
-        .map(|e| e["sent"]["mode"] == "plan")
-        .collect();
-    modes.contains(&true).then(|| modes.last() == Some(&true))
 }
 
 /// setup-session.ts `notedGoal`: the goal with the note naming its Setup session.
@@ -246,6 +237,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         busy: false,
         recorded: session_id.map(str::to_owned),
         limits: Default::default(),
+        unhooked: (agent != "claude").then(|| super::unhooked::Log::new(call, id, &agent, &config)),
     }));
     let launched = crate::agents::runner::Launch {
         session_id,
@@ -255,8 +247,12 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         acp,
     };
     let runner = crate::agents::runner::start(&agent, &launched);
-    if let Some(plans) = read_journal(&session.journal).as_deref().and_then(planned) {
-        runner.set_planning(plans);
+    if agent == "codex" {
+        let (modes, carried) = super::codex_modes::Modes::of(call, &record);
+        for mode in modes.given().into_iter().filter(|_| carried) {
+            session.journal("sent", json!({"type": "mode", "mode": mode}));
+        }
+        modes.give(&runner);
     }
     {
         let mut s = lock(&status);
@@ -268,8 +264,6 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         }
         show(&s);
     }
-    let mut unhooked = (agent != "claude")
-        .then(|| crate::sessions::host::unhooked::Log::new(call, id, &agent, &config));
     let (on_status, on_session, watched) = (status.clone(), session.clone(), agent.clone());
     let exited = runner.watch(move |line, signal| {
         let mut s = lock(&on_status);
@@ -279,7 +273,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             _ => json!(line),
         };
         on_session.journal("event", raw.clone());
-        if let Some(log) = &mut unhooked {
+        if let Some(log) = &mut s.unhooked {
             log.saw(&raw);
         }
         crate::usage::limits::plan_limits::observe(
@@ -337,7 +331,12 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                         send(&mut s, &on_session, &on_runner, why, &[]);
                     }
                 }
-                "interrupt" => on_runner.interrupt(),
+                "interrupt" => {
+                    if let Some(log) = &mut s.unhooked {
+                        log.interrupted();
+                    }
+                    on_runner.interrupt()
+                }
                 "model" => {
                     if let Some(model) = text("model") {
                         s.model = model.to_owned();
