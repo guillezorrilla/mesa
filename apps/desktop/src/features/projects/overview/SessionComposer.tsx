@@ -163,7 +163,7 @@ export function SessionComposer(props: {
       >
         <div className="min-h-0 overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 pt-3">
-            <div className="w-60 max-w-full">
+            <div className="w-fit max-w-full">
               <ModelField
                 id="project-agent"
                 label="Agent"

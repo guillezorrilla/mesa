@@ -42,7 +42,7 @@ export function SettingsTab(props: {
     onToggle: () => props.leave(() => setOpen(open === id ? undefined : id)),
   });
   return (
-    <div data-testid="project-settings" className="max-w-4xl space-y-2">
+    <div data-testid="project-settings" className="space-y-2">
       <SettingsFold
         {...part('skills')}
         icon={Sparkles}
