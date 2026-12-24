@@ -25,7 +25,6 @@ export function DiffFileList(props: {
     <DiffFileRow
       file={file}
       current={file.key === current?.key}
-      withFolder={indent === undefined}
       indent={indent}
       notes={notesOn?.(file.path)}
       onShow={onShow}

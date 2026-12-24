@@ -2,13 +2,12 @@ import type { DiffRow, PrDetail } from '@mesa/core';
 import { Stat } from '@/components/figures/Stat';
 import { Muted } from '@/components/text/Muted';
 import { diffFiles } from '@/features/git/diff/diffFiles';
-import { DiffFileList } from '@/features/git/diff/fileList/DiffFileList';
 import { DiffViewMenu } from '@/features/git/diff/look/DiffViewMenu';
 import { useDiffLook } from '@/features/git/diff/look/useDiffLook';
-import { DiffListColumn } from '@/features/git/diff/stack/DiffListColumn';
 import { DiffStack } from '@/features/git/diff/stack/DiffStack';
 import { DiffSteps } from '@/features/git/diff/stack/DiffSteps';
-import { ListToggle, TreeToggle } from '@/features/git/diff/stack/ListToggles';
+import { ListToggle } from '@/features/git/diff/stack/ListToggles';
+import { StackFileList } from '@/features/git/diff/stack/StackFileList';
 import { useDiffStack } from '@/features/git/diff/stack/useDiffStack';
 import { useCommand } from '@/lib/calls/useCommand';
 
@@ -48,6 +47,7 @@ export function PrFilesTab(props: { pr: PrDetail }) {
 function PrDiff(props: { rows: DiffRow[]; place: string }) {
   const { look, change } = useDiffLook();
   const stack = useDiffStack(diffFiles(props.rows), props.place);
+  const { room } = stack;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside.
     <div onKeyDown={stack.onKeyDown} className="space-y-2 pt-2">
@@ -57,22 +57,10 @@ function PrDiff(props: { rows: DiffRow[]; place: string }) {
         <DiffViewMenu look={look} layout="inline" onChange={change} fixed />
       </div>
       <div
-        ref={stack.room}
+        ref={room}
         className="relative flex h-[70vh] min-h-80 overflow-hidden rounded-md border bg-card"
       >
-        {stack.listShown && (
-          <DiffListColumn over={stack.narrow}>
-            <div className="flex shrink-0 justify-end border-b p-1">
-              <TreeToggle tree={Boolean(stack.tree)} onToggle={stack.toggleTree} />
-            </div>
-            <DiffFileList
-              files={stack.files}
-              tree={stack.tree}
-              current={stack.current}
-              onShow={stack.pick}
-            />
-          </DiffListColumn>
-        )}
+        <StackFileList stack={stack} />
         <DiffStack
           stack={stack}
           // The patch is GitHub's own, read once: neither of these can ask for another.

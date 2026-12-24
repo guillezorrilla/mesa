@@ -1,6 +1,6 @@
 import type { DiffRow } from '@mesa/core';
 
-export type PatchFile = { path: string; rows: DiffRow[] };
+type PatchFile = { path: string; rows: DiffRow[] };
 
 /** A whole-commit patch cut at each `diff --git` header, one entry per file. */
 export function patchFiles(rows: DiffRow[]): PatchFile[] {

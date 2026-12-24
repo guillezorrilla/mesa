@@ -1,51 +1,33 @@
-import { useState } from 'react';
+import { useCommand } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
 import { useBranches } from '../branch/useBranches';
 import { gitSections } from '../changes/gitChanges';
-import { listOrder } from '../changes/listOrder';
+import { useChangeList } from '../changes/useChangeList';
 import { useGitChanges } from '../changes/useGitChanges';
-import { useGitWork } from '../changes/useGitWork';
-import { workFiles } from '../changes/workFiles';
-import type { DiffFile } from '../diff/diffFiles';
-import { useListMode } from '../diff/fileList/useListMode';
-import { useDiffLook } from '../diff/look/useDiffLook';
 
 /** The agent writes meanwhile, so what shows is read again. */
 const EVERY_MS = 10_000;
 
 /** A checkout's branch and uncommitted changes as the Git column lists them, with what acts on them. */
 export function useGitColumn(target: { project: string; checkout?: string }) {
-  const [filter, setFilter] = useState('');
-  const { look } = useDiffLook();
-  const branch = useBranches(target, () => void git.changed());
-  const listed = branch.branches;
+  const listed = useCommand('git.branches', target);
   const git = useGitChanges(target, () => void listed.refresh());
-  const work = useGitWork(target, git, look);
-  const [tree, toggleTree] = useListMode();
+  const branch = useBranches(target, listed, () => void git.changed());
+  const list = useChangeList(target, git);
   useEvery(git.changed, EVERY_MS);
   const status = git.status.data;
-  const changes = status?.changes ?? [];
-  const sections = gitSections(changes, filter);
-  const files: DiffFile[] = workFiles(
-    listOrder(sections, tree),
-    work.patches ?? { staged: [], unstaged: [] },
-  );
+  const all = gitSections(list.changes, '');
   const name = status?.branch ?? undefined;
   const base = listed.data?.default?.replace(/^origin\//, '');
   const current = listed.data?.branches.find((each) => each.current);
   return {
     git,
-    changes,
-    staged: gitSections(changes, '').find(({ title }) => title === 'Staged')?.entries ?? [],
-    unstaged: gitSections(changes, '').find(({ title }) => title === 'Changes')?.entries ?? [],
-    sections,
-    files,
-    filter,
-    setFilter,
-    tree,
-    toggleTree,
+    ...list,
+    staged: all.find(({ title }) => title === 'Staged')?.entries ?? [],
+    unstaged: all.find(({ title }) => title === 'Changes')?.entries ?? [],
     branch: {
       ...branch,
+      branches: listed,
       name,
       /** What it goes into; none without a default branch. */
       base,

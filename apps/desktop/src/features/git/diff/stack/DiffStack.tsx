@@ -31,7 +31,7 @@ export function DiffStack(props: {
   children?: ReactNode;
 }) {
   const { stack, look, renderFile = plain, imageOf, hunksOf } = props;
-  const { files, folded, isViewed, wanted } = stack;
+  const { files, folded, isViewed, wanted, scroller } = stack;
   const { diff: fontSize } = useTextSizes();
   usePlaceSpy(stack);
   const layout = stack.twoColumns ? (look.layout ?? props.layout) : 'inline';
@@ -44,7 +44,7 @@ export function DiffStack(props: {
   }
   return (
     <div
-      ref={stack.scroller}
+      ref={scroller}
       data-scroller
       className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
     >

@@ -25,11 +25,13 @@ export function useViewed(place: string) {
     isViewed: (file: DiffFile) => mine[file.key] === file.mark,
     setViewed: (file: DiffFile, viewed: boolean) => {
       // Read again: another diff may have kept one of its own since.
-      const { [place]: last = {}, ...others } = read(readKept(KEY));
-      const next = { ...last };
+      const all = read(readKept(KEY));
+      const next = { ...all[place] };
       if (viewed) next[file.key] = file.mark;
       else delete next[file.key];
-      const places = Object.entries({ ...others, [place]: next }).slice(-PLACES);
+      // The place used last goes last, as the first ones are dropped.
+      delete all[place];
+      const places = [...Object.entries(all), [place, next]].slice(-PLACES);
       keep(JSON.stringify(Object.fromEntries(places)));
     },
   };

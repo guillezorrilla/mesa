@@ -2,12 +2,11 @@ import { counted } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
 import { Stat } from '@/components/figures/Stat';
 import { Muted } from '@/components/text/Muted';
-import { DiffFileList } from '../diff/fileList/DiffFileList';
 import type { DiffLook } from '../diff/look/diffLook';
-import { DiffListColumn } from '../diff/stack/DiffListColumn';
 import { DiffStack, type OpenFile } from '../diff/stack/DiffStack';
 import { DiffSteps } from '../diff/stack/DiffSteps';
-import { ListToggle, TreeToggle } from '../diff/stack/ListToggles';
+import { ListToggle } from '../diff/stack/ListToggles';
+import { StackFileList } from '../diff/stack/StackFileList';
 import { useGitComparison } from './useGitComparison';
 
 /** What one commit changed, or what lies between two refs, as one diff under `title`. */
@@ -26,7 +25,7 @@ export function GitComparison(props: {
   const { look } = props;
   const compared = useGitComparison(props.target, props, look);
   const { data, stack } = compared;
-  const { files } = stack;
+  const { files, room } = stack;
   return (
     <section
       aria-label="Git comparison"
@@ -48,23 +47,10 @@ export function GitComparison(props: {
           <ListToggle stack={stack} />
         </div>
       </header>
-      <div ref={stack.room} className="relative flex min-h-0 min-w-0 flex-1">
+      <div ref={room} className="relative flex min-h-0 min-w-0 flex-1">
         {files.length ? (
           <>
-            {stack.listShown && (
-              <DiffListColumn over={stack.narrow}>
-                <div className="flex shrink-0 justify-end border-b p-1">
-                  <TreeToggle tree={Boolean(stack.tree)} onToggle={stack.toggleTree} />
-                </div>
-                <DiffFileList
-                  files={files}
-                  tree={stack.tree}
-                  current={stack.current}
-                  onShow={stack.pick}
-                  onOpenFile={props.onOpenFile}
-                />
-              </DiffListColumn>
-            )}
+            <StackFileList stack={stack} onOpenFile={props.onOpenFile} />
             <DiffStack
               stack={stack}
               look={look}

@@ -22,7 +22,7 @@ export function GitCompared(props: {
   const { look, change } = useDiffLook();
   const compared = useGitCompared(props.target, base, look);
   const { diff, stack, omitted } = compared;
-  const { files } = stack;
+  const { files, room } = stack;
   return (
     <>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2">
@@ -54,7 +54,7 @@ export function GitCompared(props: {
           />
         </ListPane>
         <section
-          ref={stack.room}
+          ref={room}
           className="flex min-w-0 flex-1 flex-col bg-background"
           aria-label="Git diff"
         >

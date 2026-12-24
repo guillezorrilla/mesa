@@ -10,12 +10,12 @@ const ROOM = HEADER + 28;
 
 /**
  * Where a person is in a diff of many files that scrolls as one: the file at the top of the
- * scroller (`scroller`), the change stepped to, and the ways to go to another. `folded` files are
+ * scroller (`scrollerRef`), the change stepped to, and the ways to go to another. `folded` files are
  * passed over by the steps, and opened by `unfold` when gone to by name.
  */
 export function useDiffPlace(
   files: DiffFile[],
-  scroller: RefObject<HTMLElement | null>,
+  scrollerRef: RefObject<HTMLElement | null>,
   folded: (file: DiffFile) => boolean,
   unfold: (file: DiffFile) => void,
 ) {
@@ -27,10 +27,10 @@ export function useDiffPlace(
   const stops = stopsOf(files.filter((file) => !folded(file)));
   const current = files.find((file) => file.key === place?.key) ?? files[0];
   const sections = () => [
-    ...(scroller.current?.querySelectorAll<HTMLElement>('[data-diff-file]') ?? []),
+    ...(scrollerRef.current?.querySelectorAll<HTMLElement>('[data-diff-file]') ?? []),
   ];
   const align = (to: DiffPlace) => {
-    const at = scroller.current;
+    const at = scrollerRef.current;
     const section = sections().find((each) => each.dataset.diffFile === to.key);
     if (!at || !section || !jumping.current) return;
     // A line's cells are in the grid, not in its own element, which has no box.
@@ -62,7 +62,7 @@ export function useDiffPlace(
 
   /** The person scrolled: the file at the top, and the last change passed in it, are where they are. */
   const scrolled = () => {
-    const at = scroller.current;
+    const at = scrollerRef.current;
     if (!at || jumping.current) return;
     const top = at.getBoundingClientRect().top;
     const topOf = (each: Element | null) => each?.getBoundingClientRect().top ?? 0;

@@ -17,7 +17,7 @@ const WAYS = [
   ['swipe', 'Swipe'],
   ['onion', 'Onion skin'],
 ] as const;
-export type ImageWay = (typeof WAYS)[number][0];
+type ImageWay = (typeof WAYS)[number][0];
 
 /** A changed image: both sides, beside or over each other, or the one side an added or removed one has. */
 export function ImageChange(props: { file: DiffFile; source: ImageSource }) {

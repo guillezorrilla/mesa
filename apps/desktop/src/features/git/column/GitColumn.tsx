@@ -41,7 +41,6 @@ export function GitColumn(props: {
   const [discarding, setDiscarding] = useState<DiscardRequest>();
   if (!status)
     return <CenteredState message={git.status.error?.message ?? 'Reading the changes...'} />;
-  const conflicted = changes.filter((each) => each.conflicted).length;
   const open = (key: string) => {
     const file = files.find((each) => each.key === key);
     if (file) onOpenFile(file);
@@ -57,9 +56,7 @@ export function GitColumn(props: {
         onChecks={props.onChecks}
         onCreate={() => setForm(true)}
       />
-      {status.operation && conflicted > 0 && (
-        <GitConflictBanner target={target} operation={status.operation} conflicted={conflicted} />
-      )}
+      <GitConflictBanner target={target} status={status} />
       {form && branch.name ? (
         <PrForm
           {...target}

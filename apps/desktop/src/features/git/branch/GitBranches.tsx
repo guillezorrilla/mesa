@@ -4,23 +4,20 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useCommand } from '@/lib/calls/useCommand';
 import { useBranches } from './useBranches';
 
 /** The Git footer: a folded count of local branches that opens onto their guarded actions. */
 export function GitBranches(props: { project: string; checkout?: string; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
-  const {
-    branches,
-    name,
-    setName,
-    base,
-    setBase,
-    deleteName,
-    setDeleteName,
-    acting,
-    create,
-    change,
-  } = useBranches({ project: props.project, checkout: props.checkout }, props.onChanged);
+  const [name, setName] = useState('');
+  const [base, setBase] = useState('');
+  // The branch whose delete asks to be confirmed.
+  const [deleteName, setDeleteName] = useState<string>();
+  const target = { project: props.project, checkout: props.checkout };
+  const branches = useCommand('git.branches', target);
+  const { acting, create, change } = useBranches(target, branches, props.onChanged);
+  const stopDelete = () => setDeleteName(undefined);
   return (
     <section aria-label="Local branches" className="shrink-0 border-t bg-card">
       <button
@@ -48,7 +45,10 @@ export function GitBranches(props: { project: string; checkout?: string; onChang
             className="flex flex-wrap gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              void create();
+              void create(name, base, () => {
+                setName('');
+                setBase('');
+              });
             }}
           >
             <Input
@@ -90,7 +90,7 @@ export function GitBranches(props: { project: string; checkout?: string; onChang
                     size="sm"
                     variant="outline"
                     disabled={acting || Boolean(branch.checkedOutAt)}
-                    onClick={() => void change('checkout', branch.name)}
+                    onClick={() => void change('checkout', branch.name, stopDelete)}
                   >
                     Checkout
                   </Button>
@@ -119,8 +119,8 @@ export function GitBranches(props: { project: string; checkout?: string; onChang
                 disabled: acting,
                 variant: 'destructive',
               }}
-              onSubmit={() => void change('delete', deleteName)}
-              onCancel={() => setDeleteName(undefined)}
+              onSubmit={() => void change('delete', deleteName, stopDelete)}
+              onCancel={stopDelete}
             >
               <p className="font-mono text-sm">{deleteName}</p>
             </ActionDialog>

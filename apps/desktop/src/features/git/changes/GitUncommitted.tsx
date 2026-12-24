@@ -7,9 +7,7 @@ import { Muted } from '@/components/text/Muted';
 import { GitBranches } from '../branch/GitBranches';
 import { GitStashes } from '../branch/GitStashes';
 import { GitSyncPanel } from '../branch/GitSyncPanel';
-import { useListMode } from '../diff/fileList/useListMode';
 import { DiffViewMenu } from '../diff/look/DiffViewMenu';
-import { useDiffLook } from '../diff/look/useDiffLook';
 import { DiffStack, type OpenFile } from '../diff/stack/DiffStack';
 import { DiffSteps } from '../diff/stack/DiffSteps';
 import { TreeToggle } from '../diff/stack/ListToggles';
@@ -19,11 +17,8 @@ import { GitChangeList } from './GitChangeList';
 import { GitCommitBox } from './GitCommitBox';
 import { GitConflictBanner } from './GitConflictBanner';
 import { type DiscardRequest, GitDiscardDialog } from './GitDiscardDialog';
-import { gitSections } from './gitChanges';
-import { listOrder } from './listOrder';
+import { useChangeList } from './useChangeList';
 import type { useGitChanges } from './useGitChanges';
-import { useGitWork } from './useGitWork';
-import { workFiles } from './workFiles';
 
 /**
  * A checkout's uncommitted changes: the staged and the other files beside one diff of them all,
@@ -39,19 +34,13 @@ export function GitUncommitted(props: {
   const { target, git, onOpenFile } = props;
   const { status, acting, changed } = git;
   const [panel, setPanel] = useState<'stashes' | 'remote'>();
-  const [filter, setFilter] = useState('');
   const [discarding, setDiscarding] = useState<DiscardRequest>();
-  const { look, change } = useDiffLook();
-  const work = useGitWork(target, git, look);
-  const changes = status.data?.changes ?? [];
-  const conflicted = changes.filter((each) => each.conflicted).length;
-  const sections = gitSections(changes, filter);
-  const [tree, toggleTree] = useListMode();
-  // The list and the diff show the files in one order, which is the list's.
-  const files = workFiles(listOrder(sections, tree), work.patches ?? { staged: [], unstaged: [] });
-  const stack = useDiffStack(files, `checkout:${target.project}:${target.checkout ?? ''}`, {
+  const list = useChangeList(target, git);
+  const { look, work, tree, changes, sections } = list;
+  const stack = useDiffStack(list.files, `checkout:${target.project}:${target.checkout ?? ''}`, {
     ordered: true,
   });
+  const { room } = stack;
   const togglePanel = (name: 'stashes' | 'remote') => setPanel(panel === name ? undefined : name);
   return (
     <>
@@ -62,7 +51,7 @@ export function GitUncommitted(props: {
           <DiffViewMenu
             look={look}
             layout="side-by-side"
-            onChange={change}
+            onChange={list.changeLook}
             onRefresh={() => void changed()}
           />
           <IconButton
@@ -73,13 +62,7 @@ export function GitUncommitted(props: {
           />
         </span>
       </div>
-      {status.data?.operation && conflicted > 0 && (
-        <GitConflictBanner
-          target={target}
-          operation={status.data.operation}
-          conflicted={conflicted}
-        />
-      )}
+      <GitConflictBanner target={target} status={status.data} />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div className="flex min-h-0 flex-1" onKeyDown={stack.onKeyDown}>
         <ListPane label="Git changes" ownScroll className="bg-card">
@@ -87,10 +70,10 @@ export function GitUncommitted(props: {
             <FilterField
               label="Filter files"
               placeholder="Filter changes"
-              value={filter}
-              onChange={setFilter}
+              value={list.filter}
+              onChange={list.setFilter}
             />
-            <TreeToggle tree={tree} onToggle={toggleTree} />
+            <TreeToggle tree={tree} onToggle={list.toggleTree} />
             <IconButton
               label="Discard all"
               icon={Undo2}
@@ -124,7 +107,7 @@ export function GitUncommitted(props: {
           />
         </ListPane>
         <section
-          ref={stack.room}
+          ref={room}
           className="flex min-w-0 flex-1 flex-col bg-background"
           aria-label="Git diff"
         >
