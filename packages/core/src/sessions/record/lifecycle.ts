@@ -4,7 +4,7 @@ import type { SessionRecord } from './record.js';
 import { FINAL_STATES, WAITING_STATES } from './states.js';
 
 // Where a session is in its life (CONTEXT.md, Session): over, exited, queued, active, waiting,
-// resumable, recoverable, interrupted, and whether Review reads it (reviewable). Pure, importing
+// resumable, recoverable, interrupted, and whether its transcript is read (reviewable). Pure, importing
 // only pure modules, so the app bundles it (`@mesa/core/browser`).
 
 /** Its agent is through: stopped, or seen done or failed. A queue waits for this (CONTEXT.md, Queued session). */
@@ -35,7 +35,7 @@ export const activeSession = (s: SessionRow) => s.managed && (!exited(s) || queu
 export const waitingForInput = (s: SessionRow) =>
   activeSession(s) && WAITING_STATES.has(s.lastState.state);
 /**
- * A Mesa session with an interactive agent, whose transcript Review and the chat read; a plain
+ * A Mesa session with an interactive agent, whose transcript Chat and Message actions read; a plain
  * terminal shows only itself.
  */
 export const reviewable = (s: SessionRow): s is ManagedRow =>

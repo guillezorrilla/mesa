@@ -52,13 +52,3 @@ export type SessionResponses = {
   truncated: boolean;
   unavailable?: string;
 };
-
-export type ResponseReviewPreview = {
-  id: string;
-  target: string;
-  source: string;
-  revision: string;
-  passage: string;
-  comment: string;
-  prompt: string;
-};

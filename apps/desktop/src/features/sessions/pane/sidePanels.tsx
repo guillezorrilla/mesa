@@ -1,12 +1,11 @@
-import type { Bot, NativeResponse, TreeRow } from '@mesa/core';
-import { diffable, GENERAL_PROJECT, reviewable, sessionFolder } from '@mesa/core/browser';
+import type { Bot, TreeRow } from '@mesa/core';
+import { diffable, GENERAL_PROJECT, sessionFolder } from '@mesa/core/browser';
 import {
   Bot as BotIcon,
   GitCompareArrows,
   Globe,
   Link2,
   type LucideIcon,
-  MessageSquareQuote,
   ScrollText,
   Users,
 } from 'lucide-react';
@@ -22,12 +21,10 @@ import { type CrewActions, CrewPanel } from '../crew/CrewPanel';
 import { crewStamp } from '../crew/crewPlan';
 import { DiffPanel } from '../diff/DiffPanel';
 import { BrowserPanel } from '../review/browser/BrowserPanel';
-import { RepliesPanel } from '../review/RepliesPanel';
 import { SharedPanel } from '../share/SharedPanel';
 
-/** What a panel was opened on: the reply to review, the page to load, the bot's item. */
+/** What a panel was opened on: the page to load, the bot's item. */
 export type PanelTarget = {
-  reviewResponse?: NativeResponse;
   browserTarget?: { url: string };
   botTarget?: { item: string };
 };
@@ -169,22 +166,6 @@ const PANELS = [
     ),
   },
   {
-    id: 'review',
-    label: 'Replies',
-    icon: MessageSquareQuote,
-    shortcut: 'Mod+Shift+R',
-    available: ({ row }) => reviewable(row),
-    render: ({ row, target }) => (
-      <RepliesPanel
-        key={target.reviewResponse?.source ?? ''}
-        sessionId={row.id}
-        initialResponse={target.reviewResponse}
-        project={projectOf(row)}
-        checkout={checkoutOf(row)}
-      />
-    ),
-  },
-  {
     id: 'browser',
     label: 'Browser',
     icon: Globe,
@@ -206,7 +187,7 @@ const PANELS = [
   },
 ] as const satisfies readonly (Entry & { id: SidePanelId })[];
 
-export type SidePanelId = 'bot' | 'shared' | 'diff' | 'crew' | 'review' | 'browser' | 'logs';
+export type SidePanelId = 'bot' | 'shared' | 'diff' | 'crew' | 'browser' | 'logs';
 export type SidePanel = Entry & { id: SidePanelId };
 export const SIDE_PANELS: readonly SidePanel[] = PANELS;
 /** A panel as the switch and the menu list it, by its own name and picture. */

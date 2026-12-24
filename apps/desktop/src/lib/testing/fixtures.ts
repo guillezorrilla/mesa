@@ -126,11 +126,7 @@ export const deadPane = managedRow('ffffffff', {
 });
 
 /** One of session aaaaaaaa's replies as `mesa review responses` lists it, its source `source` x64. */
-export const nativeResponse = (
-  text: string,
-  source: string,
-  extra: Partial<NativeResponse> = {},
-): NativeResponse => ({
+export const nativeResponse = (text: string, source: string): NativeResponse => ({
   profile: 'default',
   session: 'aaaaaaaa',
   agent: 'claude',
@@ -140,7 +136,6 @@ export const nativeResponse = (
   text,
   blocks: [],
   truncated: false,
-  ...extra,
 });
 
 /** An Impact report (`mesa impact --json`) with nothing in it unless `extra` says so. */

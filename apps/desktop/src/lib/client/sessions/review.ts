@@ -1,41 +1,14 @@
 import type {
   BrowserAnnotationInput,
   BrowserAnnotationPreview,
-  ChangeReview,
-  ChangeReviewInput,
-  ChangeReviewPreview,
   ListedNote,
   NotesSent,
-  ResponseReviewPreview,
   ReviewDelivery,
   ReviewNote,
   SessionResponses,
 } from '@mesa/core';
 import { commandWith } from '../spec';
 
-type ReviewSelection = {
-  id: string;
-  profile: string;
-  source: string;
-  revision: string;
-  start: number;
-  end: number;
-  comment: string;
-};
-const reviewFlags = (selection: ReviewSelection) => [
-  '--source',
-  selection.source,
-  '--revision',
-  selection.revision,
-  '--selection-profile',
-  selection.profile,
-  '--start',
-  String(selection.start),
-  '--end',
-  String(selection.end),
-  `--comment=${selection.comment}`,
-];
-type ChangeSelection = ChangeReviewInput & { id: string };
 type BrowserSelection = BrowserAnnotationInput & { id: string };
 const browserSelectionFlags = (selection: Omit<BrowserSelection, 'comment'>) => [
   `--url=${selection.url}`,
@@ -48,21 +21,7 @@ const browserFlags = (selection: BrowserSelection) => [
   ...browserSelectionFlags(selection),
   `--comment=${selection.comment}`,
 ];
-const changeFlags = (selection: ChangeSelection) => [
-  `--path=${selection.path}`,
-  ...(selection.staged ? ['--staged'] : []),
-  '--source',
-  selection.source,
-  '--revision',
-  selection.revision,
-  '--selection-profile',
-  selection.profile,
-  '--hunk',
-  String(selection.hunk),
-  `--comment=${selection.comment}`,
-];
-
-/** Review commands: a response, a change, or a page in the browser panel, sent to a session. */
+/** Review commands: a session's replies, its diff's notes, and a page in the browser panel sent to it. */
 export const reviewCommands = {
   'browser.external': commandWith<{ url: string }, { url: string; opened: true }>(({ url }) => [
     'browser',
@@ -76,34 +35,6 @@ export const reviewCommands = {
     '--',
     id,
   ]),
-  'review.changes': commandWith<{ id: string; path: string; staged?: boolean }, ChangeReview>(
-    ({ id, path, staged }) => [
-      'review',
-      'changes',
-      ...(staged ? ['--staged'] : []),
-      '--',
-      id,
-      path,
-    ],
-  ),
-  'review.changePreview': commandWith<ChangeSelection, ChangeReviewPreview>((selection) => [
-    'review',
-    'change-preview',
-    ...changeFlags(selection),
-    '--',
-    selection.id,
-  ]),
-  'review.changeSend': commandWith<ChangeSelection & { yes?: boolean }, ReviewDelivery>(
-    (selection) => [
-      'review',
-      'change-send',
-      '--no-from',
-      ...changeFlags(selection),
-      ...(selection.yes ? ['--yes'] : []),
-      '--',
-      selection.id,
-    ],
-  ),
   'browser.annotatePreview': commandWith<BrowserSelection, BrowserAnnotationPreview>(
     (selection) => ['browser', 'annotate-preview', ...browserFlags(selection), '--', selection.id],
   ),
@@ -139,22 +70,6 @@ export const reviewCommands = {
     selection.source,
     '--revision',
     selection.revision,
-    ...(selection.yes ? ['--yes'] : []),
-    '--',
-    selection.id,
-  ]),
-  'review.preview': commandWith<ReviewSelection, ResponseReviewPreview>((selection) => [
-    'review',
-    'preview',
-    ...reviewFlags(selection),
-    '--',
-    selection.id,
-  ]),
-  'review.send': commandWith<ReviewSelection & { yes?: boolean }, ReviewDelivery>((selection) => [
-    'review',
-    'send',
-    '--no-from',
-    ...reviewFlags(selection),
     ...(selection.yes ? ['--yes'] : []),
     '--',
     selection.id,

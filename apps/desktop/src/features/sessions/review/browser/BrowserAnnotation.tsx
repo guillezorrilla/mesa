@@ -9,7 +9,7 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 import type { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import { GuardrailDialog, guardrailOf } from '../../dialogs/GuardrailDialog';
-import { reviewOutcome } from '../reviewOutcome';
+import { reviewOutcome } from '../../diff/reviewOutcome';
 import type { BrowserSelectionState } from './useBrowserSelection';
 
 /**
