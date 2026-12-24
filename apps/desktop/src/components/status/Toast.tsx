@@ -1,13 +1,5 @@
 import { ArrowRight, CircleCheck, type LucideIcon, TriangleAlert, X } from 'lucide-react';
-import {
-  createContext,
-  type ReactNode,
-  use,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { createContext, type ReactNode, use, useCallback, useRef, useState } from 'react';
 import { usePlace } from '@/lib/place/usePlace';
 import { useWords } from '@/lib/place/words';
 import { Alert } from '../ui/alert';
@@ -62,9 +54,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const words = useWords();
   // What failed while a machine was away is over once it is back.
   const { live } = usePlace();
-  useEffect(() => {
-    if (live) setMessages((all) => (all.length ? [] : all));
-  }, [live]);
+  const [lastLive, setLastLive] = useState(live);
+  if (live !== lastLive) {
+    setLastLive(live);
+    if (live) setMessages([]);
+  }
   const dismiss = useCallback(
     (id: number) => setMessages((all) => all.filter((m) => m.id !== id)),
     [],

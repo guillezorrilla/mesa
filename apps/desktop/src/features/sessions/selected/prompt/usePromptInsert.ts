@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { useResetState } from '@/lib/useResetState';
 
 /**
  * Puts text at the cursor of the selected session's prompt field: a saved prompt picked beside it,
@@ -10,7 +11,8 @@ export function usePromptInsert(
   selectedId: string | undefined,
 ) {
   const promptField = useRef<HTMLTextAreaElement>(null);
-  const [boxOpen, setBoxOpen] = useState(false);
+  // Another session starts with it closed.
+  const [boxOpen, setBoxOpen] = useResetState(false, selectedId);
   const handledPromptInsert = useRef<typeof request>(undefined);
   const insertPrompt = useCallback((text: string) => {
     const field = promptField.current;
@@ -28,13 +30,11 @@ export function usePromptInsert(
     [insertPrompt],
   );
   /** Opens the message box the field sits in. */
-  const showPrompt = useCallback(() => setBoxOpen(true), []);
+  const showPrompt = useCallback(() => setBoxOpen(true), [setBoxOpen]);
   // A closed box's field takes no focus: it gets it once the box shows.
   useEffect(() => {
     if (boxOpen) promptField.current?.focus();
   }, [boxOpen]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another session starts with it closed.
-  useEffect(() => setBoxOpen(false), [selectedId]);
   useEffect(() => {
     if (!request || request === handledPromptInsert.current || request.session !== selectedId)
       return;
