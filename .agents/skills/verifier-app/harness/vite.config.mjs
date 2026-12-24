@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+// The app's own aliases, by where this is copied to (SKILL.md, step 3).
+import own from '../../vite.config.ts';
 import { fake } from './fakes.mjs';
 
 const app = fileURLToPath(new URL('../..', import.meta.url));
@@ -102,6 +104,7 @@ export default defineConfig({
       },
     },
   ],
-  resolve: { alias: { '@': `${app}src` } },
+  resolve: own.resolve,
+  worker: own.worker,
   server: { port: 1461, strictPort: true, fs: { allow: [app, `${app}../..`] } },
 });

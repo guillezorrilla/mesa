@@ -33,6 +33,7 @@ export { DECISION_SITES, type DecisionSite } from './decisions/sites.js';
 export type { SystemOneProvider } from './decisions/systemone.js';
 export { FEEDBACK_MAX } from './feedback/send.js';
 export { parseFileTarget } from './files/file-target.js';
+export { parseFileUri } from './files/uri.js';
 export { hunkRange } from './git/hunk-range.js';
 export { answeredBy, foldedText, type Moment, type SessionImpact } from './impact/report.js';
 export { daysSince, relativeAgo, shortAgo, timeAgo } from './lib/ago.js';

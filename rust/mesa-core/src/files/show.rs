@@ -50,19 +50,7 @@ pub fn show(checkout: &Value, root: &str, path: &str, any_size: bool) -> Result<
         .take(SNIFFED)
         .read_to_end(&mut bytes)
         .map_err(failed)?;
-    let extension = path.rsplit('.').next().unwrap_or_default().to_lowercase();
-    let known = |types: &[(&str, &'static str)]| {
-        let found = types.iter().find(|(e, _)| *e == extension);
-        found.map(|(_, mime)| *mime)
-    };
-    let (kind, mime) = match known(&IMAGES) {
-        Some(mime) => ("image", mime),
-        None if is_text(&bytes) => ("text", "text/plain"),
-        None => (
-            "binary",
-            known(&BINARIES).unwrap_or("application/octet-stream"),
-        ),
-    };
+    let (kind, mime) = kind_of(path, &bytes);
     let mut shown =
         json!({"checkout": checkout, "path": path, "kind": kind, "type": mime, "size": size});
     if kind == "image" && (any_size || size <= MAX_IMAGE) {
@@ -70,6 +58,31 @@ pub fn show(checkout: &Value, root: &str, path: &str, any_size: bool) -> Result<
         shown["bytes"] = json!(crate::shared::formats::base64url::standard(&bytes));
     }
     Ok(shown)
+}
+
+/// What a file is and its type, by its name and how it `starts`.
+fn kind_of(path: &str, starts: &[u8]) -> (&'static str, &'static str) {
+    let extension = path.rsplit('.').next().unwrap_or_default().to_lowercase();
+    let known = |types: &[(&str, &'static str)]| {
+        let found = types.iter().find(|(e, _)| *e == extension);
+        found.map(|(_, mime)| *mime)
+    };
+    match known(&IMAGES) {
+        Some(mime) => ("image", mime),
+        None if is_text(starts) => ("text", "text/plain"),
+        None => (
+            "binary",
+            known(&BINARIES).unwrap_or("application/octet-stream"),
+        ),
+    }
+}
+
+/// Whether `file` is an image or another binary, which Mesa's viewer shows; not when unreadable.
+pub fn is_viewed(file: &str) -> bool {
+    let mut starts = Vec::new();
+    std::fs::File::open(file)
+        .and_then(|open| open.take(SNIFFED).read_to_end(&mut starts))
+        .is_ok_and(|_| kind_of(file, &starts).0 != "text")
 }
 
 /// No NUL, and UTF-8 but for a character the sniffing cut.

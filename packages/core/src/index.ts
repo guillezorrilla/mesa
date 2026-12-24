@@ -91,7 +91,14 @@ export type {
   FileStatus,
   ShownFile,
 } from './files/browse.js';
-export type { FileChange, WorkspaceFile } from './files/editor.js';
+export type {
+  FileChange,
+  FileHead,
+  FileLook,
+  FileOpened,
+  FoundEditor,
+  WorkspaceFile,
+} from './files/editor.js';
 export type { FileLink } from './files/link.js';
 export type { GitBranchDiff } from './git/branch-diff.js';
 export type { GitBranch, GitBranchAction } from './git/branches.js';

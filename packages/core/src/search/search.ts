@@ -34,6 +34,7 @@ export type CommandId =
   | 'help'
   | 'new-session'
   | 'new-bot'
+  | 'open-file'
   | 'share-session'
   | 'switch-session'
   | 'shortcuts'
@@ -105,6 +106,14 @@ function commands(shortcuts: Shortcuts, canStart: boolean, canShare: boolean): S
       id: 'new-bot',
       label: 'New bot',
       detail: 'Make a named agent you can keep',
+    },
+    {
+      kind: 'action',
+      id: 'open-file',
+      label: 'Open file',
+      detail: canShare ? 'Read and edit a file beside this session' : 'Open a session first',
+      shortcut: FIXED_SHORTCUTS.goToFile,
+      ...(canShare ? {} : { disabled: true }),
     },
     {
       kind: 'action',
@@ -203,7 +212,7 @@ type SearchOptions = {
   prompts?: readonly SavedPrompt[];
   /** The profile's keys, shown on the hits they trigger. */
   shortcuts?: Shortcuts;
-  /** A session is in view, for Share session. */
+  /** A session is in view, for Share session and Open file. */
   canShare?: boolean;
   /** Only session hits: the session switcher. */
   sessionsOnly?: boolean;

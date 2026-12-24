@@ -20,6 +20,12 @@ export const PROJECT = [
   ['Find in files', FIXED_SHORTCUTS.findInFiles],
   ['Start session from the goal box', FIXED_SHORTCUTS.startSession],
 ] as const;
+export const FILE_AREA = [
+  ['Save the file', FIXED_SHORTCUTS.saveFile],
+  ['Close the tab', FIXED_SHORTCUTS.closeTab],
+  ['Go to the tab shown before', FIXED_SHORTCUTS.previousTab],
+  ['Wrap long lines, or not', FIXED_SHORTCUTS.wrapLines],
+] as const;
 export const SIDE_PANE: (readonly [string, string])[] = [
   ...SIDE_PANELS.map(({ label, shortcut }) => [`Open ${label}`, shortcut] as const),
   ['Move between the session and the pane', FIXED_SHORTCUTS.focusPane],
@@ -31,5 +37,6 @@ export const FIXED: (readonly [string, string])[] = [
   ['Send feedback', FIXED_SHORTCUTS.sendFeedback],
   ['Switch session between Terminal and Chat', FIXED_SHORTCUTS.toggleChat],
   ...PROJECT,
+  ...FILE_AREA,
   ...SIDE_PANE,
 ];

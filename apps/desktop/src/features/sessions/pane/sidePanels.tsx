@@ -2,6 +2,7 @@ import type { Bot, TreeRow } from '@mesa/core';
 import { diffable, GENERAL_PROJECT, sessionFolder } from '@mesa/core/browser';
 import {
   Bot as BotIcon,
+  Folder,
   GitCompareArrows,
   Globe,
   Link2,
@@ -14,6 +15,7 @@ import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
 import { botLabel } from '@/features/bots/botName';
 import { BotPanel } from '@/features/bots/panel/BotPanel';
 import type { OpenRun } from '@/features/bots/panel/ChatsTab';
+import type { FileTab } from '@/features/files/tabs/tab';
 import { LogsPanel } from '@/features/logs/local/LogsPanel';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
 import type { Platform } from '@/lib/bridge/platform';
@@ -22,11 +24,14 @@ import { crewStamp } from '../crew/crewPlan';
 import { DiffPanel } from '../diff/DiffPanel';
 import { BrowserPanel } from '../review/browser/BrowserPanel';
 import { SharedPanel } from '../share/SharedPanel';
+import { FilesColumn } from './FilesColumn';
 
 /** What a panel was opened on: the page to load, the bot's item. */
 export type PanelTarget = {
   browserTarget?: { url: string };
   botTarget?: { item: string };
+  /** A new one asks for the field that finds a file. */
+  filesTarget?: object;
 };
 
 /** What says whether a session can show a panel. */
@@ -54,6 +59,8 @@ export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
   shownRun?: string;
   /** Shows another panel of the same session. */
   show: (panel: SidePanelId) => void;
+  /** The file its area shows. */
+  file?: FileTab;
   /** The pane is over the whole session area. */
   full: boolean;
   /** A menu of the pane is open over the content, which a native view would hide. */
@@ -63,6 +70,9 @@ export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
 type Entry = {
   id: string;
   label: string;
+  /** Where it shows: in the column, or as a tab of the file area under the name `tab`. */
+  place: 'column' | 'area';
+  tab?: string;
   icon: LucideIcon;
   shortcut: string;
   /** Its name and picture when they are the session's own. */
@@ -75,10 +85,11 @@ type Entry = {
   closed?: (session: string, platform: Platform) => void;
 };
 
-const projectOf = (row: TreeRow) =>
+export const projectOf = (row: TreeRow) =>
   row.managed && row.project !== GENERAL_PROJECT ? row.project : undefined;
-const checkoutOf = (row: TreeRow) => (row.managed ? sessionFolder(row) : undefined);
-const branchOf = (row: TreeRow) =>
+/** The folder a session works in, none for its project's own. */
+export const checkoutOf = (row: TreeRow) => (row.managed ? sessionFolder(row) : undefined);
+export const branchOf = (row: TreeRow) =>
   row.managed ? (row.cwd ? row.gitBranch || undefined : row.worktree?.branch) : undefined;
 
 /** The Logs stream is the selected session's only: another's panel waits on the last it had. */
@@ -89,14 +100,15 @@ function KeptLogs({ logs }: { logs?: LogsActions }) {
 }
 
 /**
- * Every panel the side pane can show beside a session, in the switch's order (CONTEXT.md, Side
- * pane). A new panel is one entry here: the pane, its switch, its menu, its keys and the shortcuts
+ * Every panel the side pane can show beside a session, in the order of the column's icons
+ * (CONTEXT.md, Side pane). A new panel is one entry here: the pane, its switch, its menu, its keys and the shortcuts
  * list read this.
  */
 const PANELS = [
   {
     id: 'bot',
     label: 'Bot',
+    place: 'column',
     icon: BotIcon,
     shortcut: 'Mod+Shift+O',
     face: ({ bot }) =>
@@ -116,6 +128,7 @@ const PANELS = [
   {
     id: 'shared',
     label: 'Shared',
+    place: 'column',
     icon: Link2,
     shortcut: 'Mod+Shift+S',
     available: ({ row }) => row.managed && Boolean(row.shareFiles),
@@ -127,8 +140,32 @@ const PANELS = [
     ),
   },
   {
+    id: 'files',
+    label: 'Files',
+    place: 'column',
+    icon: Folder,
+    shortcut: 'Mod+Shift+E',
+    available: ({ row }) => Boolean(projectOf(row)),
+    render: ({ row, target, file }) => {
+      const project = projectOf(row);
+      return (
+        project && (
+          <FilesColumn
+            session={row.id}
+            project={project}
+            checkout={checkoutOf(row)}
+            file={file}
+            asked={target.filesTarget}
+          />
+        )
+      );
+    },
+  },
+  {
     id: 'diff',
     label: 'Diff',
+    place: 'area',
+    tab: 'All changes',
     icon: GitCompareArrows,
     shortcut: 'Mod+Shift+D',
     available: ({ row }) => diffable(row) && Boolean(projectOf(row)),
@@ -152,6 +189,7 @@ const PANELS = [
   {
     id: 'crew',
     label: 'Crew',
+    place: 'column',
     icon: Users,
     shortcut: 'Mod+Shift+C',
     available: ({ row, coordinates }) => row.managed && (row.children.length > 0 || coordinates),
@@ -168,6 +206,7 @@ const PANELS = [
   {
     id: 'browser',
     label: 'Browser',
+    place: 'area',
     icon: Globe,
     shortcut: 'Mod+Shift+B',
     available: ({ row }) => row.managed,
@@ -179,6 +218,7 @@ const PANELS = [
   {
     id: 'logs',
     label: 'Logs',
+    place: 'column',
     icon: ScrollText,
     shortcut: 'Mod+Shift+L',
     available: ({ logs }) => Boolean(logs),
@@ -187,8 +227,10 @@ const PANELS = [
   },
 ] as const satisfies readonly (Entry & { id: SidePanelId })[];
 
-export type SidePanelId = 'bot' | 'shared' | 'diff' | 'crew' | 'browser' | 'logs';
+export type SidePanelId = 'bot' | 'shared' | 'files' | 'diff' | 'crew' | 'browser' | 'logs';
 export type SidePanel = Entry & { id: SidePanelId };
 export const SIDE_PANELS: readonly SidePanel[] = PANELS;
+export const panelOf = (id: SidePanelId) =>
+  SIDE_PANELS.find((panel) => panel.id === id) as SidePanel;
 /** A panel as the switch and the menu list it, by its own name and picture. */
 export type ListedPanel = SidePanel & { picture?: ReactNode };

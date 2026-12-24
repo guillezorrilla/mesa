@@ -4,13 +4,18 @@ import { useToast } from '@/components/status/Toast';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
+import { useLatest } from '@/lib/useLatest';
 
 /**
  * Guards closing the window once the config has loaded: asks first when the profile warns before
  * quitting, and takes a backup first when it backs up on close. `quitOpen` shows the question;
  * `confirmQuit` and `cancelQuit` answer it.
  */
-export function useCloseGuard(config: Config | undefined) {
+export function useCloseGuard(
+  config: Config | undefined,
+  /** Asks about unsaved files before it goes on; undefined while there are none. */
+  askFirst?: (go: () => void) => void,
+) {
   const { lifecycle } = usePlatform();
   const run = useRun();
   const toast = useToast();
@@ -39,6 +44,7 @@ export function useCloseGuard(config: Config | undefined) {
       closing.current = false;
     }
   }, [config?.application?.backupOnClose, lifecycle, live, run, toast]);
+  const latestAsk = useLatest(askFirst);
   useEffect(() => {
     if (!config) return;
     let active = true;
@@ -48,7 +54,8 @@ export function useCloseGuard(config: Config | undefined) {
         if (approvedClose.current) return;
         event.preventDefault();
         cancelClose.current = false;
-        if (config?.application?.warnBeforeQuit ?? true) setQuitOpen(true);
+        if (latestAsk.current) latestAsk.current(() => void finishQuit());
+        else if (config?.application?.warnBeforeQuit ?? true) setQuitOpen(true);
         else void finishQuit();
       })
       .then((unlisten) => {
@@ -59,7 +66,7 @@ export function useCloseGuard(config: Config | undefined) {
       active = false;
       stop?.();
     };
-  }, [config?.application?.warnBeforeQuit, config, lifecycle, finishQuit]);
+  }, [config?.application?.warnBeforeQuit, config, lifecycle, finishQuit, latestAsk]);
   return {
     quitOpen,
     /** True while a close is under way. */
