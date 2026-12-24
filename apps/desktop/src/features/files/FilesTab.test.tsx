@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import type { Config } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import {
@@ -7,6 +6,7 @@ import {
   button,
   click,
   deferred,
+  editorConfig,
   envelope,
   failure,
   fakeBridge,
@@ -56,11 +56,6 @@ const active = () =>
   document
     .querySelector('[aria-label="Open files"] [role=tab][aria-selected=true]')
     ?.getAttribute('aria-label');
-
-const editorConfig = (editor: Partial<Config['editor']>) => () => {
-  const { data } = appearanceConfig({})() as { data: Config };
-  return envelope({ ...data, editor: { ...data.editor, ...editor } });
-};
 
 beforeEach(() => localStorage.clear());
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { DEFAULT_SHORTCUTS } from '@mesa/core/browser';
+import { DEFAULT_SHORTCUTS, DEFAULT_TERMINAL_PREFERENCES } from '@mesa/core/browser';
 import { expect, test } from 'vitest';
 import { App } from '@/app/App';
 import {
@@ -55,7 +55,8 @@ test('a row triggered by a key shows it, rebound keys included', async () => {
     <App />,
     fakeBridge({
       projects: () => envelope(PROJECTS),
-      config: () => envelope({ defaultAgent: 'claude', shortcuts }),
+      config: () =>
+        envelope({ defaultAgent: 'claude', shortcuts, terminal: DEFAULT_TERMINAL_PREFERENCES }),
     }).bridge,
   );
   await pressKey({ key: 'k', metaKey: true });

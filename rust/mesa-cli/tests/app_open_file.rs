@@ -2,6 +2,8 @@
 //! binary in the fixture home.
 #![cfg(debug_assertions)]
 
+// Only common::Live: the recorded cases' half of the harness goes unused here.
+#[allow(dead_code)]
 mod common;
 
 use common::{Live, message};

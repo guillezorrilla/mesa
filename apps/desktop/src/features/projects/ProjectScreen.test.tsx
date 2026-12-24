@@ -14,6 +14,7 @@ import {
   testBot,
 } from '@/lib/testing';
 import { BotsContext, useBots } from '../bots/useBots';
+import { FileTabsRoot } from '../files/tabs/useFileTabs';
 import { SessionComposer } from './overview/SessionComposer';
 import { useOverviewState } from './overview/useOverviewState';
 import { ProjectScreen } from './ProjectScreen';
@@ -34,16 +35,18 @@ const GOAL = 'Work on the imported Jira issue LC-12: Fix the tide alarm\nSource:
 /** The project screen on PROJECT, with no sessions, over `bridge`. */
 const renderScreen = (bridge: ReturnType<typeof fakeBridge>['bridge']) =>
   renderWithMesa(
-    <ProjectScreen
-      project={PROJECT}
-      sessions={[]}
-      onSession={() => undefined}
-      onChanged={() => undefined}
-      onUnregistered={() => undefined}
-      onFilesDirtyChange={() => undefined}
-      onNewSession={() => undefined}
-      onAgentSettings={() => undefined}
-    />,
+    <FileTabsRoot>
+      <ProjectScreen
+        project={PROJECT}
+        sessions={[]}
+        onSession={() => undefined}
+        onChanged={() => undefined}
+        onUnregistered={() => undefined}
+        onFilesDirtyChange={() => undefined}
+        onNewSession={() => undefined}
+        onAgentSettings={() => undefined}
+      />
+    </FileTabsRoot>,
     bridge,
   );
 
@@ -201,19 +204,21 @@ test('the Overview lists a session where the project is additional, marked from 
   } as const;
   const { bridge } = fakeBridge({ 'worktrees list': () => envelope([]) });
   const byTestId = await renderWithMesa(
-    <ProjectScreen
-      project={TIDE_POOL}
-      sessions={[
-        managedRow('aaaaaaaa', placed),
-        managedRow('bbbbbbbb', { ...placed, alive: false, lastState: ended }),
-      ]}
-      onSession={() => undefined}
-      onChanged={() => undefined}
-      onUnregistered={() => undefined}
-      onFilesDirtyChange={() => undefined}
-      onNewSession={() => undefined}
-      onAgentSettings={() => undefined}
-    />,
+    <FileTabsRoot>
+      <ProjectScreen
+        project={TIDE_POOL}
+        sessions={[
+          managedRow('aaaaaaaa', placed),
+          managedRow('bbbbbbbb', { ...placed, alive: false, lastState: ended }),
+        ]}
+        onSession={() => undefined}
+        onChanged={() => undefined}
+        onUnregistered={() => undefined}
+        onFilesDirtyChange={() => undefined}
+        onNewSession={() => undefined}
+        onAgentSettings={() => undefined}
+      />
+    </FileTabsRoot>,
     bridge,
   );
   expect(byTestId('project-active-session')).toHaveLength(1);

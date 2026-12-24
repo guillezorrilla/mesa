@@ -64,6 +64,8 @@ const AGENT_MODELS: AgentModelsReport = {
 
 /** A healthy, initialised profile with no projects: each test overrides what it varies. */
 export const HEALTHY: Record<string, (args: string[]) => unknown> = {
+  'files open': (args) => envelope({ path: args.at(-1), in: 'mesa', opened: false }),
+  'files editors': () => envelope({ editors: [] }),
   'agents models': () => envelope(AGENT_MODELS),
   'review notes': () => envelope([]),
   tasks: () => envelope({ tasks: [] }),
@@ -349,6 +351,12 @@ export const appearanceConfig = (appearance: Partial<Config['appearance']>) => (
   const healthy = HEALTHY.config?.([]) as { data: Config };
   const data = healthy.data;
   return envelope({ ...data, appearance: { ...data.appearance, ...appearance } });
+};
+
+/** The healthy config with these editor settings. */
+export const editorConfig = (editor: Partial<Config['editor']>) => () => {
+  const { data } = appearanceConfig({})() as { data: Config };
+  return envelope({ ...data, editor: { ...data.editor, ...editor } });
 };
 
 /** A `profile list` row: an idle profile with its own vault, as the others are unless told. */

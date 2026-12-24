@@ -16,6 +16,7 @@ import {
   choose,
   click,
   deferred,
+  editorConfig,
   envelope,
   failure,
   fakeBridge,
@@ -36,6 +37,7 @@ import {
   report,
   searchFor,
   sessionAction,
+  shownEditor,
   toasts,
   toastTexts,
 } from '@/lib/testing';
@@ -424,15 +426,9 @@ test('project Skills and Instructions in Settings preview and save only through 
       ...(byTestId('skills-workspace')[0]?.querySelectorAll<HTMLButtonElement>('button') ?? []),
     ].find((b) => b.textContent?.trim() === 'Edit'),
   );
-  expect((byTestId('file-editor-text')[0] as HTMLTextAreaElement).value).toBe('# Sunset map\n');
-  await act(async () => {
-    const editor = byTestId('file-editor-text')[0] as HTMLTextAreaElement;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-      editor,
-      '# Updated map\n',
-    );
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const skill = await shownEditor();
+  expect(skill.text()).toBe('# Sunset map\n');
+  await skill.type('# Updated map\n');
   await click(
     [
       ...(byTestId('skills-workspace')[0]?.querySelectorAll<HTMLButtonElement>('button') ?? []),
@@ -460,7 +456,7 @@ test('project Skills and Instructions in Settings preview and save only through 
         []),
     ].find((b) => b.textContent?.includes('AGENTS.md')),
   );
-  expect((byTestId('file-editor-text')[0] as HTMLTextAreaElement).value).toBe('# Instructions\n');
+  expect((await shownEditor()).text()).toBe('# Instructions\n');
   expect(calls).toContainEqual([
     '--json',
     'instructions',
@@ -992,17 +988,19 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
         ],
         truncated: false,
       }),
-    'files read': () =>
+    'files read': (args) =>
       envelope({
         checkout,
         path: 'docs/guide.md',
-        text,
         revision,
-        lines: text.split('\n').length,
-        targetLine: 2,
+        ...(args.includes(revision)
+          ? { unchanged: true }
+          : { text, lines: text.split('\n').length }),
       }),
-    'files write': (args) => {
-      text = (args.find((arg) => arg.startsWith('--text=')) ?? '').slice(7);
+    // Saved by hand, so the edit is still unsaved when the page is left.
+    config: editorConfig({ autosave: false }),
+    'files write': (_, stdin) => {
+      text = stdin ?? '';
       revision = 'b'.repeat(64);
       return envelope({
         checkout,
@@ -1041,27 +1039,18 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
       (button) => button.textContent === 'guide.md',
     ),
   );
-  expect((byTestId('file-editor-text')[0] as HTMLTextAreaElement).value).toBe(text);
-  await act(async () => {
-    const editor = byTestId('file-editor-text')[0] as HTMLTextAreaElement;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-      editor,
-      '# Edited\n<script>alert(1)</script>\n![remote](https://example.com/track.png)',
-    );
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const guide = await shownEditor();
+  expect(guide.text()).toBe(text);
+  await guide.type('# Edited\n<script>alert(1)</script>\n![remote](https://example.com/track.png)');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent === 'git',
     ),
   );
-  expect(byTestId('file-leave-dialog')).toHaveLength(1);
-  await click(
-    [
-      ...document.querySelectorAll<HTMLButtonElement>('[data-testid="file-leave-dialog"] button'),
-    ].find((button) => button.textContent === 'Cancel'),
-  );
-  expect(byTestId('files-workspace')).toHaveLength(1);
+  // Another tab of the project keeps the edit, so it does not ask.
+  expect(byTestId('file-leave-dialog')).toHaveLength(0);
+  await openTab('files');
+  expect((await shownEditor()).text()).toContain('# Edited');
   await click(byTestId('project-sort')[0]);
   await click(
     [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
@@ -1098,8 +1087,8 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
     ),
   ).toBe(true);
   expect(text).toContain('# Edited');
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Close"]') ?? undefined);
-  expect(byTestId('file-editor-text')).toHaveLength(0);
+  await click(document.querySelector<HTMLElement>('[aria-label="Close guide.md"]') ?? undefined);
+  expect(document.querySelector('[aria-label="Open files"] [role="tab"]')).toBeNull();
 });
 
 test('project Files tab searches, jumps to an exact line, and exposes checked file mutations', async () => {
@@ -1198,7 +1187,7 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
       '[aria-label="File search results"] button:nth-child(2)',
     ) ?? undefined,
   );
-  expect((byTestId('file-editor-text')[0] as HTMLTextAreaElement).selectionStart).toBe(6);
+  expect((await shownEditor()).line()).toBe(2);
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
       (button) => button.textContent === 'Files',
@@ -1216,25 +1205,29 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
   expect(
     calls.some(
       (args) =>
-        args[1] === 'files' && args[2] === 'read' && args.includes('--line') && args.includes('2'),
+        args[1] === 'files' && args[2] === 'open' && args.includes('--line') && args.includes('2'),
     ),
   ).toBe(true);
+  const tabMenu = async (label: string) => {
+    await click(document.querySelector<HTMLElement>('[aria-label="Tab menu"]') ?? undefined);
+    await click(menuItems().find((item) => item.textContent === label));
+  };
   await click(document.querySelector<HTMLButtonElement>('[aria-label="Create file"]') ?? undefined);
   (document.querySelector('#new-file-path') as HTMLInputElement).value = 'docs/new.md';
   await click(byTestId('confirm-file-create')[0]);
   expect(files.has('docs/new.md')).toBe(true);
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Rename"]') ?? undefined);
+  await tabMenu('Rename');
   (document.querySelector('#rename-file-path') as HTMLInputElement).value = 'docs/renamed.md';
   await click(byTestId('confirm-file-rename')[0]);
   expect(files.has('docs/renamed.md')).toBe(true);
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Delete"]') ?? undefined);
+  await tabMenu('Delete');
   await click(
     [
       ...document.querySelectorAll<HTMLButtonElement>('[data-testid="file-delete-dialog"] button'),
     ].find((button) => button.textContent === 'Cancel'),
   );
   expect(files.has('docs/renamed.md')).toBe(true);
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Delete"]') ?? undefined);
+  await tabMenu('Delete');
   await click(byTestId('confirm-file-delete')[0]);
   expect(files.has('docs/renamed.md')).toBe(false);
 });
@@ -2376,7 +2369,12 @@ test('global New session offers General without a registered project', async () 
   const generalRow = managedRow('gener001', { project: '__mesa_general__', cwd: '/h' });
   const { bridge, calls } = fakeBridge({
     projects: () => envelope([]),
-    config: () => envelope({ defaultAgent: 'codex', shortcuts: DEFAULT_SHORTCUTS }),
+    config: () =>
+      envelope({
+        defaultAgent: 'codex',
+        shortcuts: DEFAULT_SHORTCUTS,
+        terminal: DEFAULT_TERMINAL_PREFERENCES,
+      }),
     sessions: () => envelope([generalRow]),
     open: () =>
       envelope({

@@ -47,6 +47,6 @@ export {
   sessionDiff,
   TWO_FILE_DIFF,
 } from './fixtures';
-export { appearanceConfig, profileRow } from './healthy';
+export { appearanceConfig, editorConfig, profileRow } from './healthy';
 export { renderWithMesa } from './renderWithMesa';
 export { deferred, envelope, failure, guardrailStopped } from './replies';
