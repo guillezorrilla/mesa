@@ -1,8 +1,8 @@
 import type { ChatItem } from '@mesa/core';
 import type { ReactNode } from 'react';
 import { MarkdownView } from '@/components/text/MarkdownView';
+import { READING } from '@/components/text/prose';
 import { decoded, isWeb } from '@/features/files/fileHref';
-import { PROSE } from '@/features/vault/NoteMarkdown';
 import { cn } from '@/lib/utils';
 import { ChatImage } from './ChatImage';
 import { FileLink, isPath, PathText, WebLink } from './FileLink';
@@ -14,9 +14,6 @@ import { StepRun } from './StepRun';
 /** The person's message: a plain bubble on the right (a prompt still sending reads the same). */
 export const YOU =
   'max-w-[min(85%,48rem)] whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2.5 text-[15px] leading-6';
-/** The agent's replies: the vault's prose a step larger for reading at length, with tables and code chips. */
-const REPLY =
-  'w-full text-[15px] text-foreground/85 leading-6 [&_strong]:font-semibold [&_strong]:text-foreground [&_li]:marker:text-muted-foreground [&_:not(pre)>code]:box-decoration-clone [&_:not(pre)>code]:rounded-md [&_:not(pre)>code]:border [&_:not(pre)>code]:bg-muted/60 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:text-[13px] [&_:not(pre)>code]:text-foreground [&_pre_code]:text-[13px] [&_h1]:mt-6 [&_h2]:mt-6 [&_h3]:mt-5 [&_li]:mt-1 [&_table]:w-full [&_tbody_tr:last-child]:border-0 [&_td]:py-2 [&_td]:pr-6 [&_td]:align-top [&_th]:py-2 [&_th]:pr-6 [&_th]:text-left [&_th]:font-medium [&_th]:whitespace-nowrap [&_tr]:border-b';
 
 const link = (href: string, children: ReactNode) =>
   isPath(href) ? (
@@ -50,7 +47,7 @@ export function ChatRow(props: { message: ChatItem; onCopyCode: (code: string) =
           <PathText text={message.text} />
         </div>
       ) : (
-        <div className={cn(PROSE, REPLY)}>
+        <div className={READING}>
           <MarkdownView
             text={message.text}
             onCopyCode={props.onCopyCode}

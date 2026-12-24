@@ -1,10 +1,11 @@
 import type { TreeRow } from '@mesa/core';
 import { PanelLeft, PanelRight, X } from 'lucide-react';
-import { Activity, type ReactNode, useState } from 'react';
+import { Activity, type ReactNode, use, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { FileArea } from '@/features/files/area/FileArea';
 import type { FileTabs } from '@/features/files/tabs/fileTabs';
 import { useTabsState } from '@/features/files/tabs/useFileTabs';
+import { SessionFilesContext } from './sessionFiles';
 import { branchOf, type PanelContext, projectOf, SIDE_PANELS } from './sidePanels';
 import { useClosedPanels } from './useClosedPanels';
 import type { SidePaneView } from './useSidePane';
@@ -23,6 +24,7 @@ export function SessionArea(props: {
   const { row, view, context } = props;
   const { tabs } = useTabsState(props.tabs);
   const [menuOpen, setMenuOpen] = useState(false);
+  const files = use(SessionFilesContext);
   const open = SIDE_PANELS.filter((panel) => tabs.some((tab) => tab.id === panel.id));
   useClosedPanels(open.map((panel) => ({ session: row.id, panel })));
   const tools = Object.fromEntries(
@@ -44,6 +46,7 @@ export function SessionArea(props: {
         tools={tools}
         onOpenFile={view.findFile}
         onMenu={setMenuOpen}
+        onWebLink={files && ((url) => files.web(url))}
         start={props.start}
         end={
           <>

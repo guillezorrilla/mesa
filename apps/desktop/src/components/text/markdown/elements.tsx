@@ -1,19 +1,20 @@
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import type { Components } from 'react-markdown';
 import { Quote } from './Callout';
 import { CodeBlock } from './CodeBlock';
 import { placeOf, useMarkdownParts } from './markdownParts';
 
+/** What a caller drew for an element, which says nothing of its place, with that place around it. */
+function Placed({ of, children }: { of: object; children: ReactNode }) {
+  const place = placeOf(of);
+  return place['data-from'] === undefined ? children : <span {...place}>{children}</span>;
+}
+
 function Link(props: ComponentProps<'a'>) {
   const { link } = useMarkdownParts();
   const { href, children } = props;
-  return (
-    (href !== undefined && link?.(href, children)) || (
-      <span className="underline" {...placeOf(props)}>
-        {children}
-      </span>
-    )
-  );
+  const drawn = href !== undefined && link?.(href, children);
+  return <Placed of={props}>{drawn || <span className="underline">{children}</span>}</Placed>;
 }
 
 /** A picture the caller has; any other is a link to it, and nothing of it is fetched. */
@@ -21,7 +22,13 @@ function Picture(props: ComponentProps<'img'>) {
   const { image } = useMarkdownParts();
   const { src, alt = '' } = props;
   if (typeof src !== 'string' || !src) return alt;
-  return image?.(src, alt) || <Link href={src}>{alt || src}</Link>;
+  const drawn = image?.(src, alt);
+  if (drawn) return <Placed of={props}>{drawn}</Placed>;
+  return (
+    <Link {...placeOf(props)} href={src}>
+      {alt || src}
+    </Link>
+  );
 }
 
 function Code(props: ComponentProps<'code'>) {

@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, use } from 'react';
+import { TextLink } from '@/components/controls/TextLink';
 import { wayOf } from '@/features/files/useOpenFile';
 import { SessionFilesContext } from '../../pane/sessionFiles';
 
@@ -29,14 +30,9 @@ export function WebLink(props: { url: string; children: ReactNode }) {
   const files = use(SessionFilesContext);
   if (!files) return <span className="underline">{props.children}</span>;
   return (
-    <button
-      type="button"
-      title={props.url}
-      className="rounded-sm text-left text-primary underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      onClick={() => files.web(props.url)}
-    >
+    <TextLink href={props.url} onOpen={() => files.web(props.url)}>
       {props.children}
-    </button>
+    </TextLink>
   );
 }
 

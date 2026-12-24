@@ -19,6 +19,8 @@ export function CodeEditor(props: {
   monaco: Monaco;
   model: TextModel;
   view?: RefObject<ViewState | null>;
+  /** The line to show first, once: where the file's rendered text was. */
+  top?: RefObject<number | undefined>;
   label: string;
   settings: EditorSettings;
   readOnly?: boolean;
@@ -36,7 +38,7 @@ export function CodeEditor(props: {
   const create = useEffectEvent((parent: HTMLElement) =>
     monaco.editor.create(parent, { ...options, model }),
   );
-  const { view } = props;
+  const { view, top } = props;
   const blurred = useEffectEvent(() => props.onBlur?.());
   // biome-ignore lint/correctness/useExhaustiveDependencies: each file makes a new editor.
   useEffect(() => {
@@ -44,6 +46,8 @@ export function CodeEditor(props: {
     const created = create(host.current);
     editor.current = created;
     if (view?.current) created.restoreViewState(view.current);
+    if (top?.current) created.setScrollTop(created.getTopForLineNumber(top.current));
+    if (top) top.current = undefined;
     const blur = created.onDidBlurEditorWidget(blurred);
     return () => {
       if (view) view.current = created.saveViewState();
@@ -51,7 +55,7 @@ export function CodeEditor(props: {
       blur.dispose();
       created.dispose();
     };
-  }, [monaco, model, view]);
+  }, [monaco, model, view, top]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the options are what these make.
   useEffect(() => {
     editor.current?.updateOptions(options);

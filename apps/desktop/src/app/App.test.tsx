@@ -995,7 +995,7 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
           : { text, lines: text.split('\n').length }),
       }),
     // Saved by hand, so the edit is still unsaved when the page is left.
-    config: editorConfig({ autosave: false }),
+    config: editorConfig({ autosave: false, markdown: 'source' }),
     'files write': (_, stdin) => {
       text = stdin ?? '';
       revision = 'b'.repeat(64);
@@ -1068,7 +1068,7 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
   expect(byTestId('files-workspace')).toHaveLength(1);
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent === 'Preview',
+      (button) => button.textContent === 'Rendered',
     ),
   );
   expect(byTestId('markdown-preview')[0]?.querySelector('h1')?.textContent).toBe('Edited');

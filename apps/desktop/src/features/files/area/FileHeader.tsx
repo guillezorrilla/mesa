@@ -1,4 +1,4 @@
-import { Copy, GitBranch, Image } from 'lucide-react';
+import { Copy, FileText, GitBranch, Image, ListTree, Pencil } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { CutStartText } from '@/components/text/CutStartText';
@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button';
 import { isMarkdown } from '../isMarkdown';
 import type { FileTab, FileView } from '../tabs/tab';
 
-const EDIT = ['edit', 'Edit'] as const;
-const PREVIEW = ['preview', 'Preview'] as const;
 const CHANGES = ['changes', 'Changes'] as const;
+const TEXT = [['edit', 'Edit'], CHANGES] as const;
+const MARKDOWN = [['preview', 'Rendered'], ['edit', 'Source'], CHANGES] as const;
 
 /** The one line under the tabs: where the file is, how it shows, and whether it is saved. */
 export function FileHeader(props: {
@@ -21,6 +21,12 @@ export function FileHeader(props: {
   onSave: () => void;
   /** Draws an SVG open as its text again. */
   onImage: () => void;
+  /** Whether the headings show beside a Markdown file's text. */
+  outline: boolean;
+  onOutline: () => void;
+  onCopyAll: () => void;
+  /** Edits the source at the place the rendered text is at. */
+  onEdit: () => void;
 }) {
   const { tab } = props;
   const state = tab.readOnly
@@ -60,10 +66,22 @@ export function FileHeader(props: {
           </span>
         )}
       </div>
+      {tab.ready && tab.view === 'preview' && (
+        <span className="flex shrink-0 items-center">
+          <IconButton
+            label="Outline"
+            icon={ListTree}
+            active={props.outline}
+            onClick={props.onOutline}
+          />
+          <IconButton label="Copy all" icon={FileText} onClick={props.onCopyAll} />
+          <IconButton label="Edit" icon={Pencil} onClick={props.onEdit} />
+        </span>
+      )}
       {tab.ready && (
         <SegmentedControl<FileView>
           label="Show the file as"
-          options={isMarkdown(tab.path) ? [EDIT, PREVIEW, CHANGES] : [EDIT, CHANGES]}
+          options={isMarkdown(tab.path) ? MARKDOWN : TEXT}
           value={tab.view}
           onChange={props.onView}
         />

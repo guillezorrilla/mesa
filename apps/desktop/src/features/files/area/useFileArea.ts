@@ -1,15 +1,21 @@
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useToast } from '@/components/status/Toast';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useKept } from '@/lib/keptValue';
 import { focusPanelBody } from '@/lib/keyboard/focusPanelBody';
 import { useEditorSettings } from '../editor/useEditorSettings';
+import { isMarkdown } from '../isMarkdown';
+import type { Rendered } from '../rendered/RenderedFile';
 import type { FileTabs } from '../tabs/fileTabs';
-import { type AnyTab, isFile } from '../tabs/tab';
+import { type AnyTab, type FileTab, type FileView, isFile } from '../tabs/tab';
 import { useTabsState } from '../tabs/useFileTabs';
 import { useOpenFile } from '../useOpenFile';
 import { tabActions } from './tabActions';
 import { useAreaKeys } from './useAreaKeys';
+
+/** A Markdown file's views, in the order its key goes through them. */
+const VIEWS: readonly FileView[] = ['preview', 'edit', 'changes'];
 
 /** What the area asks before it does it. */
 export type AreaAsked =
@@ -33,6 +39,9 @@ export function useFileArea(props: {
   const openFile = useOpenFile();
   const shown = state.tabs.find((tab) => tab.id === state.active);
   const file = isFile(shown) ? shown : undefined;
+  const rendered = settings.markdown === 'rendered';
+  const [outline, keepOutline] = useKept('mesa.files.outline');
+  const text = useRef<Rendered>(null);
 
   // The file shown was only listed until now after a restart, and may have changed while hidden.
   useEffect(() => {
@@ -50,20 +59,22 @@ export function useFileArea(props: {
     if (unsaved.length) setAsked({ kind: 'close', ids });
     else move(() => tabs.close(ids));
   };
-  const copyPath = async (path: string) => {
+  const copy = async (copied: string, what: string) => {
     try {
-      await clipboard.write(path);
-      toast('Copied the path', 'confirmation');
+      await clipboard.write(copied);
+      toast(`Copied ${what}`, 'confirmation');
     } catch (error) {
-      toast(`Could not copy the path: ${String(error)}`);
+      toast(`Could not copy ${what}: ${String(error)}`);
     }
   };
+  const copyPath = (path: string) => copy(path, 'the path');
   const menuOf = (tab: AnyTab) =>
     tabActions(tab, state.tabs, settings, {
       close: (ids) => void close(ids),
-      setView: (view) => {
+      showChanges: (on) => {
         tabs.show(tab.id);
-        tabs.setView(tab.id, view);
+        const first = isFile(tab) && isMarkdown(tab.path) && !tab.dirty && rendered;
+        tabs.setView(tab.id, on ? 'changes' : first ? 'preview' : 'edit');
       },
       openOutside: () => {
         if (!isFile(tab)) return;
@@ -91,6 +102,35 @@ export function useFileArea(props: {
       if (previous) move(() => tabs.show(previous));
     },
     onWrap: () => !saving && void save('wordWrap', !settings.wordWrap),
+    onNextView:
+      file?.ready && isMarkdown(file.path)
+        ? () => {
+            const next = VIEWS[(VIEWS.indexOf(file.view) + 1) % VIEWS.length] ?? 'edit';
+            move(() => tabs.setView(file.id, next));
+          }
+        : undefined,
+    onFind: file?.ready && file.view === 'preview' ? () => text.current?.find() : undefined,
   });
-  return { state, shown, file, settings, asked, setAsked, close, copyPath, menuOf };
+  return {
+    state,
+    shown,
+    file,
+    settings,
+    asked,
+    setAsked,
+    close,
+    copy,
+    copyPath,
+    menuOf,
+    /** The rendered text shown, for its find. */
+    text,
+    outline: outline === 'open',
+    toggleOutline: () => keepOutline(outline === 'open' ? undefined : 'open'),
+    /** The source of `file`, at the line its rendered text is at. */
+    editHere: ({ id }: FileTab) => tabs.edit(id, tabs.buffer(id)?.top.current),
+    copyAll: ({ id }: FileTab) => {
+      const all = tabs.buffer(id)?.model.getValue();
+      if (all !== undefined) void copy(all, 'the whole file');
+    },
+  };
 }

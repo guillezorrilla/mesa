@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { MarkdownView } from '@/components/text/MarkdownView';
+import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
-import { PROSE } from '@/features/vault/NoteMarkdown';
 import { cn } from '@/lib/utils';
 import { isMarkdown } from '../isMarkdown';
 import { CodeEditor } from './CodeEditor';

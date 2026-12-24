@@ -25,6 +25,8 @@ export const FILE_AREA = [
   ['Close the tab', FIXED_SHORTCUTS.closeTab],
   ['Go to the tab shown before', FIXED_SHORTCUTS.previousTab],
   ['Wrap long lines, or not', FIXED_SHORTCUTS.wrapLines],
+  ['Show Markdown rendered, its source or its changes', FIXED_SHORTCUTS.nextView],
+  ['Find in the text', FIXED_SHORTCUTS.findInText],
 ] as const;
 export const SIDE_PANE: (readonly [string, string])[] = [
   ...SIDE_PANELS.map(({ label, shortcut }) => [`Open ${label}`, shortcut] as const),
