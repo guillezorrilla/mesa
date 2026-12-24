@@ -10,6 +10,7 @@ import { useCall, useOptional } from '@/lib/calls/useCommand';
 import type { CloudAsked, CloudFilters } from '@/lib/client/projects/logs';
 import { useLatest } from '@/lib/useLatest';
 import { clampWidth, type WidthBounds } from '@/lib/window/useKeptWidth';
+import { useWindowWidth } from '@/lib/window/useWindowWidth';
 import { ClaudePanel } from '../ask/ClaudePanel';
 import { useCloudCopy } from '../entries/useCloudCopy';
 import { useOlderEntries } from '../entries/useOlderEntries';
@@ -66,9 +67,10 @@ export function CloudExplorerPanel(props: {
   const [focus, setFocus] = useState<string>();
   const [claude, setClaude] = useLogsKept('explorer.claude', true);
   const [claudeKept, keepClaude] = useLogsKept('claude.width', CLAUDE_WIDTH.initial);
+  const half = Math.round(useWindowWidth() / 2);
   const claudeBounds = {
     ...CLAUDE_WIDTH,
-    max: Math.max(CLAUDE_WIDTH.min, Math.round(window.innerWidth / 2)),
+    max: Math.max(CLAUDE_WIDTH.min, half),
   };
   const claudeWidth = clampWidth(claudeBounds, claudeKept);
   const [draft, setDraft] = useState(props.draft);
