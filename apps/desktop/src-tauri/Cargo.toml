@@ -30,7 +30,8 @@ block2 = "0.6.2"
 objc2 = "0.6.4"
 objc2-foundation = "0.3.2"
 objc2-user-notifications = "0.3.2"
-tauri-plugin-updater = "2"
+# Without `zip`, which only its Windows installer reads.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-plugin-window-state = "2"
 tokio = { version = "1", features = ["time"] }
 notify = "8"
