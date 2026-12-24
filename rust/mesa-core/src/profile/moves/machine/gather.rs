@@ -301,6 +301,11 @@ impl Gathered<'_> {
                     "a branch in it does not go, as a worktree on {machine} is on that branch and does not go along"
                 ));
             }
+            if again.old {
+                say(format!(
+                    "a fetched branch or a tag in it does not go, as {machine} has an older one in its place: git fetch --prune there brings it"
+                ));
+            }
             if again.open {
                 say(format!(
                     "a merge or rebase that ended on this Mac is still open on {machine}: end it there with git merge --quit or git rebase --quit"

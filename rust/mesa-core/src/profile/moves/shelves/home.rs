@@ -13,6 +13,8 @@ use crate::profile::moves::side::Side;
 /// The print of a folder, and how the one of a link starts.
 pub(in crate::profile::moves) const FOLDER: &str = "folder";
 pub(in crate::profile::moves) const LINK: &str = "link:";
+/// The print of what is none of these, or of a path that goes through a file.
+pub(in crate::profile::moves) const OTHER: &str = "no file";
 /// How the print of a file that can be run ends.
 pub(in crate::profile::moves) const RUNS: &str = "+x";
 
@@ -21,7 +23,7 @@ pub(in crate::profile::moves) fn print(path: &Path) -> Result<Option<String>, Fa
     let meta = match std::fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         // A file is where one of its folders would be: not free, and not what came either.
-        Err(e) if e.kind() == ErrorKind::NotADirectory => return Ok(Some("no file".into())),
+        Err(e) if e.kind() == ErrorKind::NotADirectory => return Ok(Some(OTHER.into())),
         Err(e) => return Err(io(&e, "stat", path)),
         Ok(meta) => meta,
     };
@@ -33,7 +35,7 @@ pub(in crate::profile::moves) fn print(path: &Path) -> Result<Option<String>, Fa
         return Ok(Some(FOLDER.into()));
     }
     if !meta.is_file() {
-        return Ok(Some("no file".into()));
+        return Ok(Some(OTHER.into()));
     }
     Ok(Some(hashed(path)? + runs(&meta)))
 }

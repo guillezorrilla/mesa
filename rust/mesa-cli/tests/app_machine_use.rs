@@ -137,6 +137,27 @@ fn undo_removes_what_was_started_there_before_the_connection_dropped() {
 }
 
 #[test]
+fn undo_keeps_what_a_person_changed_before_going_over_was_done() {
+    let two = copied();
+    for lines in 0..30 {
+        two.mode(&format!("lost{lines}"));
+        assert_eq!(two.mac.said(&USE, "", &[])["ok"], false);
+        if on(&two.there).iter().any(|name| name == "scout") {
+            break;
+        }
+    }
+    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    let bots = two.there.read(".mesa/default/bots.yaml");
+    let bots = bots.replace("avatar: frog-blue", "avatar: frog-pink");
+    two.there.write(".mesa/default/bots.yaml", &bots);
+    two.mac.json(&USE, &[]);
+    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+    let stays = two.mac.json(&undo, &[])["data"]["stays"].to_string();
+    assert!(stays.contains("bot:scout"), "{stays}");
+    assert_eq!(on(&two.there), Vec::<String>::new());
+}
+
+#[test]
 fn nothing_is_on_in_both_when_the_connection_drops() {
     let two = copied();
     two.mode("refuse");

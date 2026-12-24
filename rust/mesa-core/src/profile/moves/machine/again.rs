@@ -7,6 +7,7 @@ use super::arrive::passing;
 use crate::profile::moves::item::{Item, Shelf, Unit};
 use crate::profile::moves::journal::Kept;
 use crate::profile::moves::plan::{Step, step};
+use crate::profile::moves::shelves::home;
 use crate::shared::hash::sha256;
 
 pub(super) type Before<'a> = BTreeMap<&'a Shelf, &'a Kept>;
@@ -27,6 +28,8 @@ pub(super) struct Again {
     pub held: bool,
     /// A merge or rebase that ended here and is still open there.
     pub open: bool,
+    /// A fetched branch or a tag that does not go, as an older one there is in its way.
+    pub old: bool,
 }
 
 /// What an earlier run sent of `item`, whole or not.
@@ -58,12 +61,23 @@ pub(super) fn ended<'a>(unit: &Unit, before: &Before<'a>) -> Vec<&'a Shelf> {
         .collect()
 }
 
+/// Whether what is there is in the way of `item`: git had a fetched branch or a tag `a` where it has `a/b`
+/// by now, or the other way round. A branch of the person's own is none: a folder may be on it.
+fn in_the_way(item: &Item, there: Option<&String>) -> bool {
+    let of = matches!(&item.shelf, Shelf::Home(path) if path.split_once("/.git/").is_some_and(|(_, rel)| {
+        let rel = rel.strip_prefix("logs/").unwrap_or(rel);
+        rel.starts_with("refs/") && !rel.starts_with("refs/heads/")
+    }));
+    of && item.becomes != home::FOLDER
+        && there.is_some_and(|there| there == home::FOLDER || there == home::OTHER)
+}
+
 /// Whether `unit` was gone on with there since a copy of it was checked. `worktrees` are the ones the
 /// machine has, by their folder in the repository.
 fn used(unit: &Unit, there: &[Option<String>], before: &Before, worktrees: &Worktrees) -> bool {
     let all = || {
         let all = unit.items.iter().zip(there);
-        all.filter(|(item, _)| !looked_at(&item.shelf))
+        all.filter(|(item, there)| !looked_at(&item.shelf) && !in_the_way(item, there.as_ref()))
     };
     let was = |item: &Item| sent(item, before).is_some_and(|sent| sent.checked);
     if !["project", "worktree"].contains(&unit.kind) || !all().any(|(item, _)| was(item)) {
@@ -193,6 +207,10 @@ fn copied(
     let mut again = Again::default();
     for (item, there) in unit.items.iter().zip(there) {
         let step = match (sent(item, before), there) {
+            (_, there) if in_the_way(item, there.as_ref()) => {
+                again.old = true;
+                Some(Step::Left)
+            }
             // It was removed there.
             (Some(sent), None) if sent.checked => Some(Step::Left),
             (Some(sent), Some(print)) if looked_at(&item.shelf) && *print != item.becomes => {
@@ -450,6 +468,30 @@ mod tests {
         let again = beside(&project[..3], &[KELP], &on("made"));
         assert_eq!(again[0].steps[1..], [LEFT, LEFT]);
         assert!(again[1].clash.is_some());
+    }
+
+    #[test]
+    fn an_older_fetched_branch_in_the_way_does_not_stop_a_project() {
+        let project = [
+            ("tide/a.txt", "1", true, "2", "1"),
+            (
+                "tide/.git/refs/remotes/origin/kelp/two",
+                "",
+                false,
+                "1",
+                home::OTHER,
+            ),
+            (
+                "tide/.git/refs/remotes/origin/reef",
+                "",
+                false,
+                "1",
+                home::FOLDER,
+            ),
+        ];
+        let again = &of(&project, &[])[0];
+        assert_eq!(again.steps, [Step::Renew, LEFT, LEFT]);
+        assert!(again.old && !again.behind && again.clash.is_none());
     }
 
     #[test]

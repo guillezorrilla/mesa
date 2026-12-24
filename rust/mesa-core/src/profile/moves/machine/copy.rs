@@ -124,7 +124,8 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     sending.flush()?;
     drop(sending);
     check(&mut plan.there, &journal, &items)?;
-    let there: BTreeSet<&Shelf> = items.iter().map(|(item, ..)| &item.shelf).collect();
+    let there = items.iter().filter(|(_, step, _)| *step != Step::Left);
+    let there: BTreeSet<&Shelf> = there.map(|(item, ..)| &item.shelf).collect();
     for kept in journal.kept.iter_mut().filter(|k| there.contains(&k.shelf)) {
         kept.checked = true;
         kept.over.clear();

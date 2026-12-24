@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::ends::found;
 use super::there::There;
+use super::wire::Ask;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::machines::store;
@@ -64,16 +65,23 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         ]
         .concat();
         let before = there.prints(&shelves)?;
+        let selves = |there: &mut There| -> Result<Vec<Option<String>>, Failure> {
+            there.ask(&Ask::Selves {
+                shelves: shelves.clone(),
+            })
+        };
+        let came_as = selves(&mut there)?;
         own.on = Some(On {
             bots: ever.bots.union(&all.bots).cloned().collect(),
             automations: ever.automations.union(&all.automations).cloned().collect(),
         });
-        for (shelf, print) in shelves.iter().zip(before) {
+        for ((shelf, print), own_print) in shelves.iter().zip(before).zip(came_as) {
             let came = journal.kept.iter().find(|k| k.shelf == *shelf);
             if came.is_some_and(|k| print.as_ref() == Some(&k.becomes))
-                && !own.starts.contains(shelf)
+                && !own.starts.iter().any(|(s, _)| s == shelf)
+                && let Some(own_print) = own_print
             {
-                own.starts.push(shelf.clone());
+                own.starts.push((shelf.clone(), own_print));
             }
         }
         own.waits = all.clone();
@@ -125,6 +133,8 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
                 ),
             )
         })?;
+        // Before the journal forgets what it was to start: when this is lost, the same is done again.
+        let after = there.prints(&shelves)?.into_iter().zip(selves(&mut there)?);
         own.used = failed.is_empty();
         let fails = |name: &String| failed.iter().any(|f| f["name"] == json!(name));
         own.waits.bots.retain(|name| fails(name));
@@ -135,13 +145,12 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         let starts = std::mem::take(&mut own.starts);
         journal.machine = Some(own);
         // That they are on there is this move's doing, so taking it back removes them too.
-        let after = there.prints(&shelves).unwrap_or_default();
         let mut here = Shelves::of(&side);
-        for (shelf, after) in shelves
-            .iter()
-            .zip(after)
-            .filter(|(s, _)| starts.contains(s))
-        {
+        for (shelf, (after, now)) in shelves.iter().zip(after) {
+            let as_it_came = |(s, came): &(Shelf, String)| s == shelf && now.as_ref() == Some(came);
+            if !starts.iter().any(as_it_came) {
+                continue;
+            }
             let kept = journal.kept.iter_mut().find(|k| k.shelf == *shelf);
             if let (Some(kept), Some(after)) = (kept, after) {
                 kept.becomes = after;

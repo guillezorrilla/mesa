@@ -31,6 +31,7 @@ pub(in crate::profile::moves::machine) fn answer(call: &Call) -> Result<ExitCode
     let done = match ask {
         Ask::Look { folders } => json!(look(call, &folders)?),
         Ask::Prints { shelves } => json!(prints(&Side::bare(call)?, &shelves)?),
+        Ask::Selves { shelves } => json!(selves(&Side::bare(call)?, &shelves)?),
         Ask::Hold { sessions, receipts } => hold(&side()?, sessions, receipts)?,
         Ask::Part { name, first, data } => part(&side()?, &name, first, &data)?,
         Ask::Held { name } => json!(held(&side()?, &name)?),
@@ -98,6 +99,23 @@ fn free(home: &Path) -> Result<u64, Failure> {
 fn prints(side: &Side, all: &[Shelf]) -> Result<Vec<Option<String>>, Failure> {
     let mut shelves = Shelves::of(side);
     all.iter().map(|shelf| shelves.print(shelf)).collect()
+}
+
+/// The print of each entry without whether it is on.
+fn selves(side: &Side, all: &[Shelf]) -> Result<Vec<Option<String>>, Failure> {
+    let print = |shelf: &Shelf| {
+        let Shelf::List(list, key) = shelf else {
+            return Ok(None);
+        };
+        let entry = lists::all(side, *list)?.remove(key);
+        Ok(entry.map(|mut entry| {
+            if let Some(own) = entry.as_object_mut() {
+                own.retain(|key, _| !["paused", "enabled"].contains(&key.as_str()));
+            }
+            lists::print(*list, &entry)
+        }))
+    };
+    all.iter().map(print).collect()
 }
 
 fn hold(side: &Side, sessions: BTreeMap<String, String>, receipts: bool) -> Result<Value, Failure> {

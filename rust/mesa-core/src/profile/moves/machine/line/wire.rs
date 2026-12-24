@@ -19,6 +19,10 @@ pub(in crate::profile::moves::machine) enum Ask {
     Prints {
         shelves: Vec<Shelf>,
     },
+    /// The print of each bot or Automation without whether it is on, null when it is not there.
+    Selves {
+        shelves: Vec<Shelf>,
+    },
     /// The records that are about to arrive stay out of the Audit log there.
     Hold {
         sessions: BTreeMap<String, String>,

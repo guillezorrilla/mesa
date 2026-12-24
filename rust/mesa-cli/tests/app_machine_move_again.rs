@@ -146,6 +146,20 @@ fn a_later_copy_brings_what_git_packed_and_is_not_stopped_by_a_new_name() {
     let at = |dir: &Path| git(dir, &["rev-parse", "origin/main", "main"]);
     assert_eq!(at(&here), at(&there));
     assert!(why(&data, "careful", "project:odd").contains("still open on tide"));
+    // What is fetched has a name now that goes through the one before.
+    git(&here, &["update-ref", "-d", "refs/remotes/origin/main"]);
+    git(
+        &here,
+        &["update-ref", "refs/remotes/origin/main/two", "main"],
+    );
+    std::fs::write(here.join("mesa.yaml"), "name: odd\n# here\n").unwrap();
+    let data = go(&two, &[]);
+    assert!(why(&data, "careful", "project:odd").contains("git fetch --prune"));
+    assert!(
+        two.there
+            .read("code/two words; touch x/mesa.yaml")
+            .contains("here")
+    );
     // A folder takes the place of a file that went.
     std::fs::remove_file(here.join("run.sh")).unwrap();
     std::fs::create_dir(here.join("run.sh")).unwrap();
