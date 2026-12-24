@@ -261,6 +261,148 @@ fn tickets_show_says_who_opened_it_and_when() {
     }
 }
 
+/// Each change as its text output says it, less when.
+fn told(page: &Value) -> Vec<String> {
+    let changes = page["changes"].as_array().unwrap();
+    let of = |c: &Value| {
+        format!(
+            "{}: {}",
+            c["by"].as_str().unwrap_or("-"),
+            c["text"].as_str().unwrap()
+        )
+    };
+    changes.iter().map(of).collect()
+}
+
+#[test]
+fn tickets_activity_of_jira_newest_first_and_the_page_before() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    let page = trackers.json(&live, &["tickets", "activity", "HBR-1"]);
+    let said = told(&page);
+    assert_eq!(
+        said[..6],
+        [
+            "Rowan Tide: moved it from To Do to In Review",
+            "Rowan Tide: assigned it to Mira Keel",
+            "Rowan Tide: changed the sprint from Tide 6 to Tide 7",
+            "Rowan Tide: added the label tide and removed the label pier",
+            // Data is no words, and Jira's own Rank is left out.
+            "Rowan Tide: changed the Berth plan",
+            "Rowan Tide: changed the title from Tide work to Tide work 49",
+        ]
+    );
+    let first = json!({"id": "h51.0", "at": "2026-12-01T10:51:00.000Z", "by": "Rowan Tide",
+        "kind": "status", "from": "To Do", "to": "In Review", "text": "moved it from To Do to In Review"});
+    assert_eq!(page["changes"][0], first);
+    assert_eq!(page["next"], "2");
+    let older = trackers.json(
+        &live,
+        &["tickets", "activity", "jira:HBR-1", "--after", "2"],
+    );
+    let last = "Rowan Tide: changed the priority from Low to High";
+    assert_eq!(told(&older).last().unwrap(), last);
+    assert_eq!(
+        [&json!(told(&older).len()), &older["next"]],
+        [&json!(2), &Value::Null]
+    );
+}
+
+#[test]
+fn tickets_activity_of_github_with_its_pull_request_and_an_unknown_event_left_out() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    let id = "github:tide-co/quay#12";
+    let page = trackers.json(&live, &["tickets", "activity", id]);
+    let said = [
+        "rowan-tide: closed it as not planned",
+        "rowan-tide: mentioned it in the pull request",
+        "rowan-tide: assigned it to mira-keel",
+    ];
+    assert_eq!(told(&page), said);
+    let pull = json!({"title": "Longer lock", "url": "https://github.com/tide-co/quay/pull/14"});
+    assert_eq!(page["changes"][1]["link"], pull);
+    // The page before has only a comment, so the one before that is read too.
+    let older = trackers.json(&live, &["tickets", "activity", id, "--after", "2"]);
+    assert_eq!(told(&older), ["rowan-tide: added the label late"]);
+    assert_eq!(older["next"], Value::Null);
+}
+
+#[test]
+fn tickets_activity_of_linear_and_the_page_after_its_cursor() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    let page = trackers.json(&live, &["tickets", "activity", "linear:FRN-27"]);
+    let said = [
+        "Mira Keel: moved it from Backlog to Doing",
+        "Mira Keel: set the priority to High",
+        "Mira Keel: added the label docs",
+        "Mira Keel: set the cycle to Cycle 9",
+        "GitHub: linked",
+    ];
+    assert_eq!(told(&page), said);
+    assert_eq!(page["changes"][4]["link"]["title"], "Longer lock");
+    let next = page["next"].as_str().unwrap();
+    let older = trackers.json(
+        &live,
+        &["tickets", "activity", "linear:FRN-27", "--after", next],
+    );
+    assert_eq!(
+        told(&older),
+        ["Rowan Tide: changed the title from Changes to Changelog page"]
+    );
+    assert_eq!(older["next"], Value::Null);
+}
+
+#[test]
+fn tickets_activity_of_clickup_is_its_time_in_each_status() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    let page = trackers.json(&live, &["tickets", "activity", "clickup:8a7f"]);
+    assert_eq!(
+        told(&page),
+        ["-: In doing for 2d 3h so far", "-: In to do for 59m"]
+    );
+    assert!(page["note"].as_str().unwrap().contains("not who moved it"));
+    let base = [("MESA_TEST_BASE_URL", trackers.base.as_str())];
+    let (code, out, _) = live.run(&["tickets", "activity", "clickup:8a7f"], "", &base);
+    assert_eq!(code, Some(0));
+    assert!(
+        out.starts_with("2025-12-03T09:00:00.000Z In doing for 2d 3h so far\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn tickets_activity_that_fails_says_so() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, Some("/changelog"));
+    let base = [("MESA_TEST_BASE_URL", trackers.base.as_str())];
+    let run = |args: &[&str]| {
+        let (code, out, _) = live.run(
+            &[&["tickets", "activity"], args, &["--json"]].concat(),
+            "",
+            &base,
+        );
+        assert_ne!(code, Some(0), "{out}");
+        message(&serde_json::from_str(&out).unwrap()).to_owned()
+    };
+    assert_eq!(
+        run(&["HBR-1"]),
+        "Jira issue HBR-1's history answered HTTP 500"
+    );
+    assert!(run(&["HBR-1", "--after", "x"]).contains("--after takes the next"));
+}
+
+#[test]
+fn tickets_activity_help() {
+    case(
+        "tickets-activity-help",
+        &["tickets", "activity", "--help"],
+        0,
+    );
+}
+
 #[test]
 fn tickets_scopes_of_every_tracker() {
     let live = Live::new();
@@ -470,6 +612,7 @@ fn tickets_move_in_every_tracker_to_a_status_it_can_reach() {
             "shipped",
             r#"{"status":"shipped"}"#,
         ),
+        ("clickup:8a7f", "Todo", "to do", r#"{"status":"to do"}"#),
         ("linear:FRN-27", "Doing", "Doing", r#""state":"s2""#),
     ] {
         trackers.asked();

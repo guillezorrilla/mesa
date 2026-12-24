@@ -9,7 +9,7 @@ import {
 } from '@dnd-kit/core';
 import type { ListedTicket } from '@mesa/core';
 import { groupByStatus, statusGroupId } from '@mesa/core/browser';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { rowId } from '@/features/tickets/list/GroupedTickets';
 import { type Grouping, groupTickets } from '@/features/tickets/list/groupTickets';
 import { useCall } from '@/lib/calls/useCommand';
@@ -19,7 +19,10 @@ import { BoardColumn, type Column } from './BoardColumn';
 
 const idOf = ({ name, category }: TicketStatus) => statusGroupId(name, category);
 
-/** The tickets' columns; by status, each says the status a card dropped on it moves to. */
+/**
+ * The tickets' columns; by status, each has the status it shows. A card dropped on it moves to its
+ * own tracker's status of that group: Linear's Todo in the column Jira's To Do names.
+ */
 function columnsOf(by: Grouping, tickets: readonly ListedTicket[]): Column[] {
   if (by !== 'status') return groupTickets(by, tickets);
   return groupByStatus(tickets).map(({ id, status, category, rows }) => {
@@ -38,10 +41,13 @@ export function TaskBoard(props: {
   grouping: Grouping;
   opened: string | undefined;
   onOpen: (ticket: ListedTicket) => void;
-  onMove: (ticket: ListedTicket, to: TicketStatus) => void;
+  /** To the column's status, and to `own`, the one its tracker has for it, once that is read. */
+  onMove: (ticket: ListedTicket, to: TicketStatus, own: Promise<TicketStatus>) => void;
 }) {
   const call = useCall();
   const [held, setHeld] = useState<{ id: string; statuses?: TicketStatus[] }>();
+  // A card can be dropped before its statuses are read.
+  const reading = useRef<Promise<TicketStatus[] | undefined>>(undefined);
   // A press that moves less than this still opens the card.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const columns = columnsOf(props.grouping, props.tickets);
@@ -57,15 +63,23 @@ export function TaskBoard(props: {
     const ticket = find(id);
     if (!ticket) return;
     setHeld({ id });
-    const read = await call('tickets.statuses', { id: ticket.id, site: ticket.site });
+    reading.current = call('tickets.statuses', { id: ticket.id, site: ticket.site }).then((read) =>
+      read.ok ? read.data.statuses : undefined,
+    );
+    const statuses = await reading.current;
     // One that did not read is said by the move itself.
-    if (read.ok) setHeld((now) => (now?.id === id ? { id, statuses: read.data.statuses } : now));
+    if (statuses) setHeld((now) => (now?.id === id ? { id, statuses } : now));
   };
   const drop = ({ active, over }: DragEndEvent) => {
     setHeld(undefined);
     const ticket = find(active.id);
     const column = [...columns, ...others].find(({ id }) => id === over?.id);
-    if (ticket && column?.to && !column.rows.includes(ticket)) props.onMove(ticket, column.to);
+    const to = column?.to;
+    if (!ticket || !to || column.rows.includes(ticket)) return;
+    const own = Promise.resolve(reading.current).then(
+      (statuses) => statuses?.find((status) => idOf(status) === column.id) ?? to,
+    );
+    props.onMove(ticket, to, own);
   };
   return (
     <DndContext

@@ -72,6 +72,7 @@ test("a GitHub issue's panel shows its assignees, labels, milestone and repo, an
   });
   const byTestId = await renderWithMesa(
     <TaskPanel
+      open
       ticket={TICKET}
       room={0}
       projects={[]}

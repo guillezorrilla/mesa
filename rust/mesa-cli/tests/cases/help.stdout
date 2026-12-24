@@ -28,6 +28,7 @@ Commands:
   tickets show <key>                         Show one ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key: its fields, description, comments and sessions
   tickets assign <key>                       Assign a ticket to you, by id or Jira key
   tickets progress <key>                     Move a ticket still to do to its tracker's first in-progress status, by id or Jira key; one already started or done, or a GitHub issue, stays
+  tickets activity <key>                     Show what changed on a ticket, by id or Jira key: who, when and what, newest first, a page at a time; for ClickUp, its time in each status
   tickets statuses <key>                     List the statuses a ticket can move to now, by id or Jira key
   tickets move <key> <status>                Move a ticket to one of its tracker's statuses, by id or Jira key; mesa tickets statuses lists them
   tickets comment <key> <text>               Add a comment to a ticket, by id or Jira key, as you

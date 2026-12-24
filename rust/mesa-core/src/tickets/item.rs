@@ -1,4 +1,4 @@
-//! tickets/ticket.ts `ticketActions` and the CLI's tickets show, assign, progress, statuses, move and comment
+//! tickets/ticket.ts `ticketActions` and the CLI's tickets show, activity, assign, progress, statuses, move and comment
 //! (commands/tickets/ticket.ts): one ticket by its id (jira:LC-12, github:owner/repo#12,
 //! clickup:DOCK-112, linear:ENG-123) or a bare Jira key, its panel read through its provider's
 //! row, assigned to the person, or moved to another status, each write with a receipt. Each provider's reads and writes are its own module's.
@@ -68,6 +68,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let at = call.values.value("site");
     if call.name == "tickets show" {
         return show(call, &src, provider, &key, at);
+    }
+    if call.name == "tickets activity" {
+        return crate::tickets::activity::answer(call, &src, provider, &key);
     }
     if call.name == "tickets statuses" {
         let found = or_fail!(json, reachable(&src, provider, &key, at));
@@ -240,6 +243,7 @@ fn progress(src: &Sources, provider: &str, key: &str, at: Option<&str>) -> Got<V
 }
 
 /// `move`: the ticket moved to the status named `name`, whatever its case; one already there stays.
+/// Another tracker's spelling, To Do for Todo, does where only one status has it.
 fn move_named(
     src: &Sources,
     provider: &str,
@@ -253,7 +257,14 @@ fn move_named(
         return moved(src, provider, key, at, &from, None);
     }
     let to = from["to"].as_array()?;
-    if let Some(next) = to.iter().find(|to| same(&to["name"])) {
+    // As packages/core's statusGroupId joins them.
+    let bare = |name: &str| {
+        let parts = name.split(|c: char| c.is_whitespace() || c == '-' || c == '_');
+        parts.collect::<String>().to_lowercase()
+    };
+    let mut spelled = to.iter().filter(|to| bare(s(&to["name"])) == bare(name));
+    let only = spelled.next().filter(|_| spelled.next().is_none());
+    if let Some(next) = to.iter().find(|to| same(&to["name"])).or(only) {
         return moved(src, provider, key, at, &from, Some(next));
     }
     let can: Vec<&str> = to.iter().map(|to| s(&to["name"])).collect();

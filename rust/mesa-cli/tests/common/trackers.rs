@@ -33,9 +33,116 @@ fn github_issue(number: u64) -> Value {
         "repository": {"full_name": "tide-co/quay"}, "updated_at": "2026-12-01T10:00:00Z"})
 }
 
+/// What changed on the fakes' tickets, or none for another path.
+fn history(path: &str, query: &str) -> Option<Value> {
+    let has = |part: &str| path.contains(part);
+    let after = |part: &str| -> u64 {
+        path.split_once(part)
+            .unwrap()
+            .1
+            .split('&')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    Some(if has("/issue/HBR-1/changelog") {
+        // 52 entries, oldest first, no more than 30 at a time.
+        let item = |field: &str, from: &str, to: &str| json!({"field": field, "fromString": from, "toString": to});
+        let entry = |n: u64| {
+            let items = match n {
+                0 => json!([item("priority", "Low", "High")]),
+                50 => json!([
+                    item("Rank", "", "Ranked higher"),
+                    item("labels", "late pier", "late tide"),
+                    item("Berth plan", "", r#"{"berth":{"id":4}}"#)
+                ]),
+                51 => json!([
+                    item("status", "To Do", "In Review"),
+                    item("assignee", "", "Mira Keel"),
+                    item("Sprint", "Tide 6", "Tide 7")
+                ]),
+                _ => json!([item("summary", "Tide work", &format!("Tide work {n}"))]),
+            };
+            json!({"id": format!("h{n}"), "author": {"displayName": "Rowan Tide"},
+                "created": format!("2026-12-01T10:{n:02}:00.000+0000"), "items": items})
+        };
+        let (start, count) = (after("startAt="), after("maxResults=").min(30));
+        let values: Vec<Value> = (start..(start + count).min(52)).map(entry).collect();
+        json!({"startAt": start, "maxResults": 30, "total": 52, "values": values})
+    } else if has("/issues/12/timeline") {
+        let at = |event: &str, minute: u64, mut more: Value| {
+            more["event"] = json!(event);
+            more["actor"] = json!({"login": "rowan-tide"});
+            more["created_at"] = json!(format!("2026-12-0{}T10:{minute:02}:00Z", after("&page=")));
+            more
+        };
+        let pull = json!({"issue": {"number": 14, "title": "Longer lock", "pull_request": {},
+            "html_url": "https://github.com/tide-co/quay/pull/14"}});
+        match after("&page=") {
+            1 => json!([at("labeled", 1, json!({"label": {"name": "late"}}))]),
+            // Nothing in it but what the conversation shows.
+            2 => json!([at("commented", 1, json!({"body": "Seen"}))]),
+            _ => json!([
+                at("assigned", 1, json!({"assignee": {"login": "mira-keel"}})),
+                at(
+                    "cross-referenced",
+                    2,
+                    json!({"source": {"type": "issue", "issue": pull["issue"]}})
+                ),
+                at("subscribed", 3, json!({})),
+                at("tide_turned", 4, json!({"tide": {"id": 1}})),
+                at("closed", 5, json!({"state_reason": "not_planned"}))
+            ]),
+        }
+    } else if has("/v2/task/8a7f/time_in_status") {
+        let time = |status: &str, minutes: u64, since: &str| json!({"status": status, "total_time": {"by_minute": minutes, "since": since}});
+        json!({"current_status": time("doing", 3060, "1764752400000"),
+            "status_history": [time("to do", 59, "1764493200000"), time("doing", 3060, "1764752400000")]})
+    } else if query.contains("query TicketHistory") {
+        let entry = |id: &str, mut more: Value| {
+            more["id"] = json!(id);
+            more["createdAt"] = json!("2026-12-01T10:00:00.000Z");
+            more
+        };
+        let page = |nodes: Value, info: Value| json!({"data": {"issue": {"history": {"nodes": nodes, "pageInfo": info}}}});
+        if query.contains(r#""after":"c1""#) {
+            page(
+                json!([entry(
+                    "e3",
+                    json!({"actor": {"name": "Rowan Tide"}, "fromTitle": "Changes", "toTitle": "Changelog page"})
+                )]),
+                json!({"hasNextPage": false, "endCursor": "c2"}),
+            )
+        } else {
+            page(
+                json!([
+                    entry(
+                        "e1",
+                        json!({"actor": {"name": "Mira Keel"}, "fromState": {"name": "Backlog"}, "toState": {"name": "Doing"},
+                    "fromPriority": 0, "toPriority": 2, "toCycle": {"number": 9}, "addedLabels": [{"name": "docs"}]})
+                    ),
+                    entry(
+                        "e2",
+                        json!({"botActor": {"name": "GitHub"}, "attachment": {"title": "Longer lock",
+                    "url": "https://github.com/tide-co/quay/pull/14"}})
+                    ),
+                    entry("e4", json!({"toSlaType": "all"}))
+                ]),
+                json!({"hasNextPage": true, "endCursor": "c1"}),
+            )
+        }
+    } else {
+        return None;
+    })
+}
+
 /// The answer to `path` (its host first, its query last) or, for Linear, to `query`.
 fn answer(path: &str, query: &str) -> Option<Value> {
     let has = |part: &str| path.contains(part);
+    if let Some(history) = history(path, query) {
+        return Some(history);
+    }
     Some(if has("/me") {
         json!({"account_id": "me-1", "name": "Mira Keel"})
     } else if has("/rest/api/3/field") {
@@ -127,6 +234,8 @@ fn answer(path: &str, query: &str) -> Option<Value> {
     } else if has("/v2/task/8a7f") {
         let status = if query.contains("shipped") {
             "shipped"
+        } else if query.contains(r#"{"status":"to do"}"#) {
+            "to do"
         } else {
             "doing"
         };
@@ -188,6 +297,10 @@ impl Trackers {
             if broken.is_some_and(|part| path.contains(part)) {
                 return Some((500, json, b"{}".to_vec()));
             }
+            // GitHub counts the pages of a list in its Link header, on every page but the last.
+            let pages = path.contains("/timeline?") && !path.ends_with("&page=3");
+            let link = "Link: <https://api.github.com/x?per_page=100&page=2>; rel=\"next\", <https://api.github.com/x?per_page=100&page=3>; rel=\"last\"\r\n";
+            let json = if pages { json + link } else { json };
             Some((200, json, answer(&path, &query)?.to_string().into_bytes()))
         });
         for (source, id) in [

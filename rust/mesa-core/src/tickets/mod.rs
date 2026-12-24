@@ -1,6 +1,7 @@
 //! Tickets: the providers (Jira, GitHub, Linear, ClickUp), views, items and starts from a ticket.
 
 pub mod across;
+mod activity;
 pub mod clickup;
 pub mod github;
 pub mod item;

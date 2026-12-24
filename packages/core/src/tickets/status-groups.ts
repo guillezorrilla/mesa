@@ -17,9 +17,12 @@ export type StatusGroup<T extends { category: string }> = {
   rows: T[];
 };
 
-/** The id of the group a status heads, whatever its name's case. */
+/**
+ * The id of the group a status heads, however a tracker writes its name: Jira's To Do and Linear's
+ * Todo are one.
+ */
 export const statusGroupId = (status: string, category: string) =>
-  `${category}:${status.toLowerCase()}`;
+  `${category}:${status.toLowerCase().replace(/[\s_-]+/g, '')}`;
 
 const RANK = Object.keys(CATEGORIES);
 /** A category this version does not know ranks after the known ones. */
@@ -44,6 +47,8 @@ export function groupByStatus<T extends { status: string; category: string }>(
     const id = statusGroupId(status, category);
     const group: StatusGroup<T> = groups.get(id) ?? { id, status, category, rows: [] };
     groups.set(id, group);
+    // Of its spellings the first by code point, To Do before Todo, whichever ticket comes first.
+    if (status < group.status) group.status = status;
     group.rows.push(ticket);
   }
   return [...groups.values()].sort(

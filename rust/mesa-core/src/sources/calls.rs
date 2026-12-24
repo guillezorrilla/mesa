@@ -87,6 +87,40 @@ fn github_sent(
     body: Option<&str>,
     shape: impl Fn(&Value) -> bool,
 ) -> Got<Value> {
+    let response = got!(github_answer(s, method, path, what, body));
+    Some(read_json(response, what, shape))
+}
+
+/// The list at `path`, and the number of its last page, or of the one after when GitHub does not
+/// count them; none on the last.
+pub fn github_listed(s: &Sources, path: &str, what: &str) -> Got<(Value, Option<u64>)> {
+    let response = got!(github_answer(s, "GET", path, what, None));
+    let links = response.header("link").unwrap_or_default();
+    let further = page_in(&links, "last").or_else(|| page_in(&links, "next"));
+    let body = got!(Some(read_json(response, what, Value::is_array)));
+    Some(Ok((body, further)))
+}
+
+/// The `page` of the `rel` address in a Link header.
+fn page_in(links: &str, rel: &str) -> Option<u64> {
+    let named = format!("rel=\"{rel}\"");
+    let link = links.split(',').find(|link| link.contains(&named))?;
+    let url = link.split_once('<')?.1.split_once('>')?.0;
+    let mut query = url.split_once('?')?.1.split('&');
+    query
+        .find_map(|part| part.strip_prefix("page="))?
+        .parse()
+        .ok()
+}
+
+/// GitHub's answer, one that is missing said so.
+fn github_answer(
+    s: &Sources,
+    method: &str,
+    path: &str,
+    what: &str,
+    body: Option<&str>,
+) -> Got<crate::shared::net::http::Response> {
     let url = format!("{GITHUB_API}{path}");
     let mut headers = vec![
         ("accept", "application/vnd.github+json"),
@@ -111,7 +145,7 @@ fn github_sent(
         );
         return Some(Err(Failure::new("not_found", message)));
     }
-    Some(read_json(response, what, shape))
+    Some(Ok(response))
 }
 
 /// `clickupCall`: a GET, or a PUT of `put`.

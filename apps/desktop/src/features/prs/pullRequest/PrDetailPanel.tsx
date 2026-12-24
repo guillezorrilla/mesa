@@ -1,6 +1,7 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
 import { commentPlace } from '@mesa/core/browser';
 import { useState } from 'react';
+import { TabLine } from '@/components/controls/TabLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { PrCommentsTab } from './PrCommentsTab';
@@ -35,28 +36,26 @@ export function PrDetailPanel(props: {
     setChosen(name);
     props.onTab?.(name);
   };
-  const tabs: [DetailTab, string, number][] = [
-    ['comments', 'Your comments', pr.threads.length],
-    ['drafts', 'Drafts', pr.drafts.length],
-    ['files', 'Files', pr.files.length],
-  ];
+  const counted = (label: string, n: number) => (
+    <>
+      {label}
+      <span className="ml-1.5 text-muted-foreground tabular-nums">{n}</span>
+    </>
+  );
+  const tabs = [
+    ['comments', counted('Your comments', pr.threads.length)],
+    ['drafts', counted('Drafts', pr.drafts.length)],
+    ['files', counted('Files', pr.files.length)],
+  ] as const;
   return (
     <div className="space-y-1">
-      <div role="tablist" aria-label="Pull request detail" className="flex gap-6 border-b">
-        {tabs.map(([name, label, n]) => (
-          <button
-            key={name}
-            type="button"
-            role="tab"
-            aria-selected={tab === name}
-            className="-mb-px whitespace-nowrap border-b-2 border-transparent pb-2.5 text-muted-foreground text-sm hover:text-foreground aria-selected:border-foreground aria-selected:font-medium aria-selected:text-foreground"
-            onClick={() => choose(name)}
-          >
-            {label}
-            <span className="ml-1.5 text-muted-foreground tabular-nums">{n}</span>
-          </button>
-        ))}
-      </div>
+      <TabLine
+        label="Pull request detail"
+        tabs={tabs}
+        value={tab}
+        onChange={choose}
+        className="border-b"
+      />
       <div role="tabpanel" data-testid={`pr-tab-${tab}`}>
         {tab === 'comments' && <PrCommentsTab threads={pr.threads} onResolve={props.onResolve} />}
         {tab === 'drafts' &&

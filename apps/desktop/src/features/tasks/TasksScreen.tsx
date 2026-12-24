@@ -39,6 +39,12 @@ export function TasksScreen(props: {
   const [mine, setMine] = useState(false);
   const [query, setQuery] = useState('');
   const [opened, setOpened] = useState<ListedTicket>();
+  // Apart from the ticket, which stays while its sheet animates out.
+  const [open, setOpen] = useState(false);
+  const show = (ticket: ListedTicket) => {
+    setOpened(ticket);
+    setOpen(true);
+  };
   const list = useAllTickets({
     ...(tracker ? { tracker } : {}),
     ...(scope ? { scope: scope.id } : {}),
@@ -75,16 +81,19 @@ export function TasksScreen(props: {
   const shown = opened && (all.find((ticket) => rowId(ticket) === rowId(opened)) ?? opened);
 
   const openedId = opened && rowId(opened);
+  const selected = open ? openedId : undefined;
 
   // The card shows where it was dropped at once, and goes back when its tracker refuses.
   const moving = useRef(new Set<string>());
-  const move = async (ticket: ListedTicket, to: TicketStatus) => {
+  const move = async (ticket: ListedTicket, to: TicketStatus, own: Promise<TicketStatus>) => {
     const { id, site, status: name, category, color } = ticket;
     // One move of a ticket at a time, so the first's answer never undoes the second.
     if (moving.current.has(rowId(ticket))) return;
     moving.current.add(rowId(ticket));
     list.place(ticket, to);
-    if (!(await run('tickets.move', { id, site, status: to.name })))
+    const next = await own;
+    list.place(ticket, next);
+    if (!(await run('tickets.move', { id, site, status: next.name })))
       list.place(ticket, { name, category, ...(color ? { color } : {}) });
     moving.current.delete(rowId(ticket));
   };
@@ -151,17 +160,12 @@ export function TasksScreen(props: {
           <TaskBoard
             tickets={tickets}
             grouping={filter.grouping}
-            opened={openedId}
-            onOpen={setOpened}
-            onMove={(ticket, to) => void move(ticket, to)}
+            opened={selected}
+            onOpen={show}
+            onMove={(ticket, to, own) => void move(ticket, to, own)}
           />
         ) : tickets.length > 0 ? (
-          <TaskList
-            tickets={tickets}
-            grouping={filter.grouping}
-            opened={openedId}
-            onOpen={setOpened}
-          />
+          <TaskList tickets={tickets} grouping={filter.grouping} opened={selected} onOpen={show} />
         ) : list.trackers ? (
           <Muted className="border-t px-5 py-10 text-center">{empty}</Muted>
         ) : list.error ? (
@@ -181,6 +185,7 @@ export function TasksScreen(props: {
       {shown && (
         <TaskPanel
           key={openedId}
+          open={open}
           ticket={shown}
           room={room}
           projects={projects}
@@ -192,10 +197,10 @@ export function TasksScreen(props: {
           }}
           onSession={(id) => {
             // The sheet would stay over the session.
-            setOpened(undefined);
+            setOpen(false);
             props.onSession(id);
           }}
-          onClose={() => setOpened(undefined)}
+          onClose={() => setOpen(false)}
         />
       )}
     </section>

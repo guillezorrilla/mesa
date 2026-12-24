@@ -460,3 +460,66 @@ test('a comment written on the open ticket is added to it, and one its tracker r
   );
   expect(box()?.value).toBe('');
 });
+
+test("a card dropped on a column two trackers share moves to its own tracker's status, also before its statuses are read", async () => {
+  let answer = () => {};
+  const { byTestId, words } = await tasks({
+    tickets: () =>
+      envelope({
+        trackers: [entry('jira'), entry('linear')],
+        tickets: [
+          ticket('jira', 'HBR-2', 'Berth list drops the last row'),
+          ticket('linear', 'FRN-27', 'Changelog page', {
+            status: 'In Progress',
+            category: 'indeterminate',
+          }),
+        ],
+      }),
+    'tickets statuses': () =>
+      new Promise((done) => {
+        answer = () =>
+          done(
+            envelope({
+              key: 'FRN-27',
+              status: 'In Progress',
+              statuses: [{ name: 'Todo', category: 'new' }],
+            }),
+          );
+      }),
+    'tickets move': () => envelope({ key: 'FRN-27', moved: true, status: 'Todo', receipt: null }),
+  });
+  await click(radio('Board'));
+  const columns = () =>
+    byTestId('board-column').map((column) => [
+      column.getAttribute('aria-label'),
+      column.querySelectorAll('[data-ticket]').length,
+    ]);
+  expect(columns()).toEqual([
+    ['To Do', 1],
+    ['In Progress', 1],
+  ]);
+  const card = byTestId('board-card').find((each) => each.dataset.ticket === 'linear:FRN-27');
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const at = byTestId('board-column').findIndex((column) => column.contains(this));
+    return new DOMRect(Math.max(at, 0) * 100, 0, 100, 400);
+  };
+  try {
+    await pointer(card as HTMLElement, 'pointerdown', { clientX: 150, clientY: 50 });
+    for (const clientX of [140, 60, 50])
+      await pointer(document, 'pointermove', { clientX, clientY: 50 });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 50));
+    });
+    await pointer(document, 'pointermove', { clientX: 52, clientY: 50 });
+    await pointer(document, 'pointerup', { clientX: 52, clientY: 50 });
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = rect;
+  }
+  // The card is there at once; the move waits for its tracker's own name.
+  expect(columns()).toEqual([['To Do', 2]]);
+  expect(words().filter((line) => line.startsWith('tickets move'))).toEqual([]);
+  await act(async () => answer());
+  expect(words()).toContain('tickets move -- linear:FRN-27 Todo');
+  expect(columns()).toEqual([['To Do', 2]]);
+});

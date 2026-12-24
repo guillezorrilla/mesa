@@ -68,17 +68,21 @@ fn cycle_ok(c: &Value) -> bool {
         && text_of(c, "endsAt")
 }
 
-/// `toCycle`: Cycle 42 when it has no name.
-fn to_cycle(c: &Value) -> Value {
-    let name = c["name"].as_str().filter(|n| !n.is_empty()).map_or_else(
+/// Cycle 42 when it has no name.
+pub(super) fn cycle_name(c: &Value) -> String {
+    let named = c["name"].as_str().filter(|n| !n.is_empty());
+    named.map_or_else(
         || {
-            let n =
-                crate::shared::formats::js_json::number(c["number"].as_f64().unwrap_or_default());
-            format!("Cycle {n}")
+            let n = c["number"].as_f64().unwrap_or_default();
+            format!("Cycle {}", crate::shared::formats::js_json::number(n))
         },
         str::to_owned,
-    );
-    json!({"id": c["id"], "name": name, "startsAt": c["startsAt"], "endsAt": c["endsAt"]})
+    )
+}
+
+/// `toCycle`.
+fn to_cycle(c: &Value) -> Value {
+    json!({"id": c["id"], "name": cycle_name(c), "startsAt": c["startsAt"], "endsAt": c["endsAt"]})
 }
 
 fn cycles_ok(team: &Value) -> bool {
@@ -937,15 +941,7 @@ pub fn item(
                 return Some(Ok(None));
             }
             let comments = got!(all_comments(s, &id, &raw["comments"], &what));
-            let cycle = raw["cycle"].is_object().then(|| {
-                match raw["cycle"]["name"].as_str().filter(|n| !n.is_empty()) {
-                    Some(n) => n.to_owned(),
-                    None => format!(
-                        "Cycle {}",
-                        crate::shared::formats::js_json::compact(&raw["cycle"]["number"])
-                    ),
-                }
-            });
+            let cycle = raw["cycle"].is_object().then(|| cycle_name(&raw["cycle"]));
             let estimate = raw["estimate"].as_f64().map(|n| {
                 crate::shared::formats::js_json::compact(&crate::shared::formats::js_json::number(
                     n,
