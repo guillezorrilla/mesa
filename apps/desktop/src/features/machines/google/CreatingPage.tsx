@@ -42,7 +42,8 @@ export function CreatingPage({ name, google }: { name: string; google: Google })
               {stopping ? 'Stopping' : at > 0 ? 'Stop and delete it' : 'Stop'}
             </Button>
             <DialogClose asChild>
-              <Button>Close</Button>
+              {/* What it asks or could not do has the main button. */}
+              <Button variant={busy ? 'default' : 'outline'}>Close</Button>
             </DialogClose>
           </div>
         </>
