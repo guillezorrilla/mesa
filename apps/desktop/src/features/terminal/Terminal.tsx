@@ -56,7 +56,7 @@ export function Terminal(props: {
   const find = async () => {
     const all = await run('sessions.scrollback', { id: sessionId });
     // A full-screen program that has the mouse has a find of its own.
-    if (all && !all.mouse) setShown({ ...all, rows: xterm.current?.rows ?? 24 });
+    if (all && !all.mouse) setShown(all);
   };
   const { host, xterm, takeBack } = useXterm({
     sessionId,

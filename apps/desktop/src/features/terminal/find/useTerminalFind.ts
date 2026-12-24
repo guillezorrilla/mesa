@@ -1,9 +1,10 @@
+import { FitAddon } from '@xterm/addon-fit';
 import { type ISearchResultChangeEvent, SearchAddon } from '@xterm/addon-search';
 import { type ITerminalOptions, Terminal as Xterm } from '@xterm/xterm';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 /** What a terminal has shown (`mesa scrollback`), in the columns it was shown in. */
-export type Shown = { text: string; columns: number; rows: number };
+export type Shown = { text: string; columns: number };
 
 /** More matches than this are not marked, and count as "1,000+". */
 const MOST = 1000;
@@ -49,12 +50,16 @@ export function useTerminalFind(props: {
   const [flags, setFlags] = useState({ case: false, regex: false });
   const [at, setAt] = useState<ISearchResultChangeEvent>();
   const look = useEffectEvent(() => props.look);
+  const light = useEffectEvent(() => props.light);
   useEffect(() => {
     if (!host.current) return;
+    const { theme, ...text } = look();
+    const { active } = MARKS[light() ? 'light' : 'dark'];
     const term = new Xterm({
-      ...look(),
+      ...text,
+      // The match shown is selected too, and the selection is drawn over its mark.
+      theme: { ...theme, selectionBackground: active, selectionInactiveBackground: active },
       cols: shown.columns,
-      rows: shown.rows,
       scrollback: ROWS,
       convertEol: true,
       disableStdin: true,
@@ -64,7 +69,14 @@ export function useTerminalFind(props: {
     const search = new SearchAddon({ highlightLimit: MOST });
     term.loadAddon(search);
     search.onDidChangeResults(setAt);
+    const fit = new FitAddon();
+    term.loadAddon(fit);
     term.open(host.current);
+    // Its height follows the box, but not its columns: the text keeps the lines it was shown in.
+    const fitRows = () => term.resize(shown.columns, fit.proposeDimensions()?.rows || term.rows);
+    fitRows();
+    const box = new ResizeObserver(fitRows);
+    box.observe(host.current);
     let closed = false;
     // Without a cursor: nothing is typed here.
     term.write(`${shown.text}\x1b[?25l`, () => {
@@ -73,6 +85,7 @@ export function useTerminalFind(props: {
     reader.current = { term, search };
     return () => {
       closed = true;
+      box.disconnect();
       reader.current = null;
       setReady(false);
       term.dispose();

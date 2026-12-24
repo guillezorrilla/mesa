@@ -29,7 +29,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - feedback
 - phone: beta, pair, push, push-test, serve, status, unpair
 - installs
-- files: copy, create, delete, editors, import, launch, link, list, open, read, rename, reveal, search, show, tree, write
+- files: copy, create, delete, editors, find, import, launch, link, list, open, read, rename, reveal, search, show, tree, write
 - fork
 - force-start
 - goal
@@ -88,6 +88,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - type
 - keys
 - panel
+- scrollback
 - sessions: view, controls, config, model, mode, continue-limited
 - audit: export, status, include, key, verify
 - company: parts, set, check, preview, file, later, checked, message, sent, team, key, welcome
