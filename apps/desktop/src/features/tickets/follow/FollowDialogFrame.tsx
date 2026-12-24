@@ -8,17 +8,13 @@ import { FollowToggles } from './FollowToggles';
 import { type CountWords, ViewCount } from './ViewCount';
 
 /**
- * The frame every tracker's Follow dialog shares: its icon and title, the tracker's own picker
- * (children), Only mine and Hide done, and the live count of what the view would list, or
- * `waiting` until there is a view to count. With no project it makes a saved view, and says so.
+ * The frame every tracker's Follow dialog shares, which makes a saved view: its icon and title, the
+ * tracker's own picker (children), Only mine and Hide done, and the live count of what the view
+ * would list, or `waiting` until there is a view to count.
  */
 export function FollowDialogFrame(
   props: {
     tracker: ProviderId;
-    /** The project that follows the view; none when it is only saved. */
-    project: string | undefined;
-    title: string;
-    description: string;
     /** The view picked so far, with its name, when it is complete. */
     view: ViewQuery | undefined;
     name: string;
@@ -31,7 +27,6 @@ export function FollowDialogFrame(
     children: ReactNode;
   } & ComponentProps<typeof FollowToggles>,
 ) {
-  const { project } = props;
   return (
     <ActionDialog
       testId="follow-view-dialog"
@@ -39,14 +34,12 @@ export function FollowDialogFrame(
       title={
         <span className="flex items-center gap-2">
           <TrackerIcon tracker={props.tracker} />
-          {project ? props.title : `New ${TRACKERS[props.tracker].short} view`}
+          New {TRACKERS[props.tracker].short} view
         </span>
       }
-      description={
-        project ? props.description : 'Saved for Tasks, and for any project that follows it.'
-      }
+      description="Saved for Tasks. Manage views says which projects follow it, for their automations and bots."
       submit={{
-        label: project ? 'Follow' : 'Save view',
+        label: 'Save view',
         testId: 'confirm-follow-view',
         disabled: props.disabled,
       }}

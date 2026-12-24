@@ -60,13 +60,16 @@ export const worktreesCommands = {
     project,
     ...(path ? [path] : []),
   ]),
-  /** The finished worktrees, each with why and what removing it frees. */
-  'worktrees.stale': commandWith<{ project: string }, StaleWorktrees>(({ project }) => [
-    'worktrees',
-    'stale',
-    '--',
-    project,
-  ]),
+  /** The finished worktrees, those `idle` days or more when given, each with why and what removing it frees. */
+  'worktrees.stale': commandWith<{ project: string; idle?: number }, StaleWorktrees>(
+    ({ project, idle }) => [
+      'worktrees',
+      'stale',
+      ...(idle === undefined ? [] : [`--idle=${idle}`]),
+      '--',
+      project,
+    ],
+  ),
   /** One token for the finished worktrees among `paths`. */
   'worktrees.previewStale': commandWith<{ project: string; paths: string[] }, StalePreview>(
     ({ project, paths }) => [

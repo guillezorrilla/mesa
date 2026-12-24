@@ -56,7 +56,7 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
       if (!kept.ok) return toast(kept.error.message);
       store.set({ scan: without(store.get().scan, [row]) });
       void changed.current();
-      toast(`Pinned ${row.branch}: Cleanup leaves it out until you unpin its card`, 'confirmation');
+      toast(`Pinned ${row.branch}: Cleanup leaves it out until you unpin it`, 'confirmation');
     };
 
     const remove = async (rows: readonly StaleWorktree[], lost: number) => {

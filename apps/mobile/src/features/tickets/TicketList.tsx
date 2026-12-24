@@ -17,7 +17,7 @@ import { inView, viewChoices } from './ticketViews';
 const capitalized = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
 
 /**
- * The tickets read, as the Mac app's Tickets tab lists them: the followed views as chips (the
+ * The tickets of the views a project follows: the views as chips (the
  * picked one kept per project), then the tickets grouped by status, done groups folded at first,
  * under `header` and any view that failed; a tap opens one.
  */

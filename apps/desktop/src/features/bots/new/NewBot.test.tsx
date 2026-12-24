@@ -226,7 +226,7 @@ test('the way to connect a missing need leaves New bot for it', async () => {
   expect(dialog()?.textContent).toContain('lantern-cove follows no ticket view');
   await click(button('Follow a ticket view'));
   expect(byTestId('new-bot-dialog')).toHaveLength(0);
-  expect(views).toEqual([{ kind: 'project', name: 'lantern-cove' }]);
+  expect(views).toEqual([{ kind: 'tasks' }]);
 });
 
 test('a look at the sessions says what it reads and costs, then lists the bots it found to open and create', async () => {

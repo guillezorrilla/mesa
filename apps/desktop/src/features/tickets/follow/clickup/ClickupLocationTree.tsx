@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { useToggleSet } from '@/lib/useToggleSet';
 import { cn } from '@/lib/utils';
-import { clickupHex } from '../../clickup/ClickupStatus';
+import { clickupHex } from '../../clickup/clickupHex';
 
 /** A List, Folder or Space a ClickUp view follows, with what the view is named after and where it is. */
 export type ClickupLocation = {

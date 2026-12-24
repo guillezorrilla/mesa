@@ -13,7 +13,6 @@ import {
 } from '@/lib/testing';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import { AutomationsScreen } from './AutomationsScreen';
-import { AutomationsTab } from './AutomationsTab';
 
 const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -382,7 +381,7 @@ test('a project tab lists only its rules as sentences, warns while the scheduler
     },
     projects: () => envelope(PROJECTS.map((p) => ({ ...p, exists: true }))),
   });
-  const byTestId = await renderWithMesa(<AutomationsTab project="tide" />, bridge);
+  const byTestId = await renderWithMesa(<AutomationsScreen opened={{ project: 'tide' }} />, bridge);
   const text = () => document.body.textContent ?? '';
   expect(text()).toContain('Weekdays at 09:00, run skill standup, asks first');
   expect(text()).toContain('Last run failed');

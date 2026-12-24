@@ -14,8 +14,8 @@ import {
 import { liveReviews } from '../reviewSessions';
 import { PrSetupScreen } from '../setup/PrSetupScreen';
 import { PRS_EVERY_MS, PRS_STALE_MS, usePrs } from '../usePrs';
+import { ProjectReviews } from './ProjectReviews';
 import { ReviewsSection } from './ReviewsSection';
-import { ReviewsTab } from './ReviewsTab';
 
 // Invented projects and people: storefront on GitHub, atlas-api on Bitbucket, pos-bridge without twg.
 
@@ -179,11 +179,11 @@ test("By status groups the buckets, names each row's project, and is kept for th
   expect(radio('By status')?.getAttribute('aria-checked')).toBe('true');
 });
 
-const ProjectReviews = () => (
-  <ReviewsTab project="storefront" onSetup={() => undefined} onOpen={() => undefined} />
+const Storefront = () => (
+  <ProjectReviews project="storefront" onSetup={() => undefined} onOpen={() => undefined} />
 );
 
-test("a project's Reviews tab reads that project's PRs; All open PRs adds the ones not for me", async () => {
+test("Reviews on one project reads that project's PRs; All open PRs adds the ones not for me", async () => {
   const { bridge, calls } = fakeBridge({
     prs: (args: string[]) =>
       envelope({
@@ -195,12 +195,12 @@ test("a project's Reviews tab reads that project's PRs; All open PRs adds the on
         quiet: [],
       } satisfies PrList),
   });
-  const byTestId = await renderWithMesa(<ProjectReviews />, bridge);
+  const byTestId = await renderWithMesa(<Storefront />, bridge);
   expect(calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup')).toEqual([
     ['--json', 'prs', '--project', 'storefront'],
   ]);
   expect(groupTitles()).toEqual(['Needs your review', 'Waiting on the author']);
-  expect(byTestId('reviews-tab')[0]?.textContent).toContain('All open PRs');
+  expect(byTestId('project-reviews')[0]?.textContent).toContain('All open PRs');
 
   await click(document.querySelector<HTMLButtonElement>('#reviews-all') ?? undefined);
   expect(calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup').at(-1)).toEqual([
@@ -213,7 +213,7 @@ test("a project's Reviews tab reads that project's PRs; All open PRs adds the on
   expect(groupTitles()).toEqual(['Needs your review', 'Not for you']);
 
   // Kept for the next visit, and across a restart.
-  await renderWithMesa(<ProjectReviews />, bridge);
+  await renderWithMesa(<Storefront />, bridge);
   expect(calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup').at(-1)).toContain('--all');
   expect(document.querySelector('#reviews-all')?.getAttribute('aria-checked')).toBe('true');
 });
@@ -222,7 +222,7 @@ test('the list reads itself every 15 minutes, and on coming back once it is 2 mi
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: NOW });
   try {
     const { bridge, calls } = fakeBridge({ prs: () => envelope(LIST) });
-    await renderWithMesa(<ProjectReviews />, bridge);
+    await renderWithMesa(<Storefront />, bridge);
     const reads = () => calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup').length;
     expect(reads()).toBe(1);
     const focus = () => act(async () => void window.dispatchEvent(new Event('focus')));

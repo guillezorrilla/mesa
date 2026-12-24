@@ -29,7 +29,7 @@ export type PrMerged = {
 /** One pull request: its project and number. */
 export type PrRef = { project: string; number: number };
 
-/** The Reviews tab's commands (CONTEXT.md, PR review). */
+/** The Reviews screen's commands (CONTEXT.md, PR review). */
 export const prsCommands = {
   /** The open PRs that need me, every project's or `project`'s; `all` adds the ones not for me. */
   prs: commandWith<{ project?: string; all?: boolean }, PrList>(({ project, all }) => [

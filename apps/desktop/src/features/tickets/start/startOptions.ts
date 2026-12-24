@@ -1,7 +1,7 @@
 import type { ProviderId } from '@mesa/core';
 import { type TicketDefaults, ticketBranch } from '@mesa/core/browser';
 
-/** The ticket a session starts from, as the Tickets tab shows it. */
+/** The ticket a session starts from, as Tasks shows it. */
 export type StartTicket = {
   /** Its key in its tracker (LC-12, owner/repo#12), which imports and names its branch. */
   key: string;

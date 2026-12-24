@@ -1,6 +1,7 @@
 import type { Config, SkillInventoryRow, WorkspaceFile } from '@mesa/core';
 import { ArrowLeft, Eye, Pencil, Save } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { ListPane } from '@/components/layout/ListPane';
 import { warningOf } from '@/components/status/Toast';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
@@ -119,23 +120,25 @@ export function SkillPanel(props: {
       </div>
       <div className="flex min-h-[30rem] overflow-hidden rounded-lg border bg-card/40">
         {files.length > 1 && (
-          <nav aria-label="Skill files" className="w-56 shrink-0 space-y-0.5 border-r bg-card p-2">
-            {files.map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-current={name === file || undefined}
-                disabled={dirty}
-                className={cn(
-                  'block w-full truncate rounded-md px-2.5 py-1.5 text-left font-mono text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-50',
-                  name === file && 'bg-accent text-foreground hover:bg-accent',
-                )}
-                onClick={() => void open(name)}
-              >
-                {name}
-              </button>
-            ))}
-          </nav>
+          <ListPane label="Skill files" className="bg-card p-2">
+            <nav aria-label="Skill files" className="space-y-0.5">
+              {files.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-current={name === file || undefined}
+                  disabled={dirty}
+                  className={cn(
+                    'block w-full truncate rounded-md px-2.5 py-1.5 text-left font-mono text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-50',
+                    name === file && 'bg-accent text-foreground hover:bg-accent',
+                  )}
+                  onClick={() => void open(name)}
+                >
+                  {name}
+                </button>
+              ))}
+            </nav>
+          </ListPane>
         )}
         <div className="min-w-0 flex-1 space-y-4 p-6">
           <header className="flex gap-3">

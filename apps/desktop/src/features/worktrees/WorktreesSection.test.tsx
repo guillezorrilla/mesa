@@ -40,7 +40,7 @@ function Section() {
 }
 
 const cardNames = () =>
-  [...document.querySelectorAll('[data-testid="worktree-card"] .font-mono[title]')].map(
+  [...document.querySelectorAll('[data-testid="worktree-row"] .font-mono[title]')].map(
     (name) => name.textContent,
   );
 const sortMenu = () => document.querySelector<HTMLSelectElement>('[aria-label="Sort worktrees"]');

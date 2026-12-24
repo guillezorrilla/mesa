@@ -9,6 +9,7 @@ import type { CommandState } from '@/lib/calls/useCommand';
 import { useRun } from '@/lib/calls/useCommand';
 import type { DataOf } from '@/lib/client';
 import { ActiveSessions } from './ActiveSessions';
+import { ProjectCleanupField } from './ProjectCleanupField';
 import { QuickSession } from './QuickSession';
 import { RecentSessions } from './RecentSessions';
 import { SessionComposer, type SessionStartInput } from './SessionComposer';
@@ -16,7 +17,7 @@ import type { OverviewState } from './useOverviewState';
 
 /**
  * The project's Overview tab: start a session, and its sessions (those where it is additional too)
- * and worktrees. Its vault and its context have their own tabs.
+ * and worktrees.
  */
 export function OverviewTab(props: {
   project: ProjectRow;
@@ -35,6 +36,8 @@ export function OverviewTab(props: {
   ) => void;
   /** Shows the changes in a worktree, in the Git tab. */
   onChanges: (checkout: string) => void;
+  /** The project's own settings changed. */
+  onChanged: () => void;
 }) {
   const { project, worktrees, acting } = props;
   const run = useRun();
@@ -82,6 +85,7 @@ export function OverviewTab(props: {
           onNewSession={(checkout) => props.onNewSession(project.name, 'main', checkout)}
           onNewWorktree={() => props.onNewSession(project.name, 'worktree')}
           onChanges={props.onChanges}
+          cleanup={<ProjectCleanupField project={project} onChanged={props.onChanged} />}
         />
       )}
       <RecentSessions

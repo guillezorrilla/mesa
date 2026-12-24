@@ -88,7 +88,7 @@ const oneTicket = ({ id, site }: OneTicket) => [...(site ? [`--site=${site}`] : 
 /** A status a ticket can move to, in its tracker's words; its color where the tracker has one. */
 export type TicketStatus = { name: string; category: Ticket['category']; color?: string };
 
-/** The commands of the Tasks screen and the Tickets tab (CONTEXT.md, Ticket view). */
+/** The commands of the Tasks screen (CONTEXT.md, Ticket view). */
 export const ticketsCommands = {
   'tickets.list': commandWith<
     { project: string },
@@ -200,11 +200,8 @@ export const ticketsCommands = {
     { project: string; tracker?: ProviderId },
     { project: string; tracker: ProviderId | null }
   >(({ project, tracker }) => ['tickets', 'tracker', '--', project, ...(tracker ? [tracker] : [])]),
-  /** The GitHub repos a view can follow, `project`'s remote first, and where to give access to more. */
-  'tickets.repos': commandWith<
-    { project?: string | undefined },
-    { repos: (GithubRepo & { origin: boolean })[]; install: string }
-  >(({ project }) => ['tickets', 'repos', ...(project ? ['--project', project] : [])]),
+  /** The GitHub repos a view can follow, and where to give access to more. */
+  'tickets.repos': command<{ repos: GithubRepo[]; install: string }>('tickets', 'repos'),
   /** A GitHub repo's labels and open milestones. */
   'tickets.repo': commandWith<
     { repo: string },

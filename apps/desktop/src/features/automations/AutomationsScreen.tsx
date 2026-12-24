@@ -1,6 +1,8 @@
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
+import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
@@ -8,10 +10,14 @@ import { AutomationRulesPanel } from './rules/AutomationRulesPanel';
 import { AutomationRunsPanel } from './runs/AutomationRunsPanel';
 import { useAutomations } from './useAutomations';
 
-/** Profile rules, explicit installation, approvals and run history. */
-export function AutomationsScreen() {
+/** Profile rules, or one project's, explicit installation, approvals and run history. */
+export function AutomationsScreen(props: {
+  /** The view that opened it, on one project when it names one. */
+  opened?: { project?: string };
+}) {
+  const [project, setProject] = useProjectFilter(props.opened);
   const automations = useAutomations();
-  const { scheduler, refresh } = automations;
+  const { rules, scheduler, refresh } = automations;
   // A run moves on its own (a tick queues it, starts it, ends it), so its row follows while shown.
   useSessionEvents(refresh);
   const run = useRun();
@@ -21,8 +27,17 @@ export function AutomationsScreen() {
       <PageHeader
         title="Automations"
         description="Optional profile rules. They run once the scheduler is installed."
-      />
-      <AutomationRulesPanel automations={automations} />
+      >
+        <div className="max-w-full">
+          <ProjectFilterField
+            id="automations-project"
+            names={(rules.data ?? []).map((rule) => rule.project)}
+            value={project}
+            onChange={setProject}
+          />
+        </div>
+      </PageHeader>
+      <AutomationRulesPanel automations={automations} project={project || undefined} />
       {scheduler.error && (
         <p role="alert" className="text-destructive">
           {scheduler.error.message}
@@ -31,7 +46,7 @@ export function AutomationsScreen() {
       {scheduler.data && (
         <>
           <AutomationRunsPanel
-            runs={scheduler.data.runs}
+            runs={scheduler.data.runs.filter((r) => !project || r.rule.project === project)}
             acting={acting}
             onAction={(action, id) =>
               void act(async () => {

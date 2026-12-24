@@ -139,7 +139,7 @@ test('a place with one of its two ready says what the other needs, and opens it'
   expect(named('How to ask on GitHub')?.querySelectorAll('li')).toHaveLength(1);
   expect(document.body.textContent).toContain(`Not tickets yet: ${reason}.`);
   await click(button('Follow a view'));
-  expect(views).toEqual([{ kind: 'project', name: 'lantern-cove', tab: 'tickets' }]);
+  expect(views).toEqual([{ kind: 'tasks' }]);
 });
 
 test('GitHub, for a project with no origin, offers to put it there', async () => {

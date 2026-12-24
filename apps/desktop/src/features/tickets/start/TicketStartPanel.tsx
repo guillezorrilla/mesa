@@ -10,7 +10,7 @@ import { useStartTicket } from './useStartTicket';
 /**
  * Starting a session on one ticket, under it: each Ticket start button starts at once with the
  * project's defaults, Options opens the sheet to change them, and the steps show as they run. A
- * change in the sheet is saved as the project's default (the gear's settings), so every ticket
+ * change in the sheet is saved as the project's default (Tasks' ticket settings), so every ticket
  * after this one starts the same way.
  */
 export function TicketStartPanel(props: {

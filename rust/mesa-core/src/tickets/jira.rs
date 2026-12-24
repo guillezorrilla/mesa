@@ -1,4 +1,4 @@
-//! The Atlassian connection as the Tickets tab reads Jira (tickets/jira-access.ts,
+//! The Atlassian connection as Tasks reads Jira (tickets/jira-access.ts,
 //! tickets/jira-provider.ts, sources/jira-tickets.ts, sources/atlassian.ts): the site a call
 //! names, the signed-in account, boards and their sprints, saved filters, fields, and the tickets
 //! a view's JQL finds; one issue whole for its panel (sources/jira.ts `readJiraIssue`), and Mesa's

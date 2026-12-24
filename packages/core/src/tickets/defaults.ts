@@ -1,7 +1,4 @@
-// A project's defaults for a session started from a ticket (CONTEXT.md, Tickets tab). Pure, so
-// the app shows the same ones before tickets.yaml is read.
-
-/** What each start on a ticket uses until the sheet changes it. */
+/** A project's defaults for a session started from a ticket (CONTEXT.md, Ticket start): what each start uses until the sheet changes it. */
 export type TicketDefaults = {
   /** Write notes before the session starts. */
   notes: boolean;
@@ -11,15 +8,4 @@ export type TicketDefaults = {
   progress: boolean;
   /** Start in a new worktree on a branch named after the ticket, or in the main checkout. */
   start: 'worktree' | 'checkout';
-};
-
-/**
- * What a project gets until it changes them: assigning and a worktree on; notes off, as they slow
- * the start; moving to in progress off, as it changes the tracker for the whole team.
- */
-export const DEFAULTS: TicketDefaults = {
-  notes: false,
-  assign: true,
-  progress: false,
-  start: 'worktree',
 };

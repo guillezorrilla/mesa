@@ -8,12 +8,12 @@ import { RepoFilters } from './RepoFilters';
 import { RepoPicker } from './RepoPicker';
 
 /**
- * GitHub's Follow dialog, "Follow a repo": the repo (this project's remote first, or one just
- * given access to), then optional label and milestone filters, with Only issues assigned to me,
- * Hide closed issues, and the live count. The followed repo is a view named after the repo.
+ * GitHub's Follow dialog: the repo (the first, or one just given access to), then optional label
+ * and milestone filters, with Only issues assigned to me, Hide closed issues, and the live count.
+ * The view is named after the repo.
  */
 export function FollowRepoDialog(props: FollowDialogProps) {
-  const access = useRepoAccess(props.project);
+  const access = useRepoAccess();
   const [picked, setPicked] = useState<string>();
   const [labels, setLabels] = useState<string[]>([]);
   const [milestone, setMilestone] = useState<string>();
@@ -40,7 +40,6 @@ export function FollowRepoDialog(props: FollowDialogProps) {
       }
     : undefined;
   const { view, name, acting, follow, toggles } = useFollowView(
-    props.project,
     props.onFollowed,
     query,
     repo?.split('/')[1] ?? 'repo',
@@ -48,9 +47,6 @@ export function FollowRepoDialog(props: FollowDialogProps) {
   return (
     <FollowDialogFrame
       tracker="github"
-      project={props.project}
-      title="Follow a repo"
-      description="Its issues show up in this tab. Pull requests are left out."
       view={view}
       name={name}
       words={{
@@ -62,7 +58,7 @@ export function FollowRepoDialog(props: FollowDialogProps) {
       labels={{ mine: 'Only issues assigned to me', hideDone: 'Hide closed issues' }}
       {...toggles}
       disabled={acting || !view}
-      onSubmit={() => follow()}
+      onSubmit={follow}
       onCancel={props.onCancel}
     >
       <RepoPicker access={access} repo={repo} onPick={pick} />

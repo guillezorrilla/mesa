@@ -45,6 +45,8 @@ export function SettingsDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   category?: SettingsCategory;
+  /** The project Projects opens on. */
+  project?: string;
   doctor?: DoctorReport;
   doctorBusy: boolean;
   onRecheck: () => void;
@@ -124,7 +126,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
       sessions: <SessionSettingsPanel onSavedPrompts={() => go('prompts')} />,
       terminal: <TerminalEditorSettingsPanel onShortcuts={() => go('shortcuts')} />,
       git: <WorktreeSettingsPanel />,
-      projects: <ProjectSettingsPanel onChanged={props.onChanged} />,
+      projects: <ProjectSettingsPanel project={props.project} onChanged={props.onChanged} />,
       notifications: <NotificationSettingsPanel />,
       agents: <AgentSettingsPanel doctor={props.doctor} />,
       connections: <ConnectionSettingsPanel />,

@@ -2,7 +2,6 @@ import type { ViewQuery } from '@mesa/core';
 import { useState } from 'react';
 import { CHOICE_CARD } from '@/components/controls/ChoiceCards';
 import { Muted } from '@/components/text/Muted';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -21,9 +20,8 @@ const KINDS: readonly [Kind, string, string][] = [
 ];
 
 /**
- * Follow a ticket view: one the profile defines already (another project's board, say), or a
- * new one picked by what it reads, with Only mine and Hide done, a live count of its tickets,
- * and the JQL Mesa sends under Advanced. A new view takes the name typed, else one after what it
+ * A new Jira view, picked by what it reads, with Only mine and Hide done, a live count of its
+ * tickets, and the JQL Mesa sends under Advanced. It takes the name typed, else one after what it
  * reads.
  */
 export function FollowViewDialog(props: FollowDialogProps) {
@@ -46,21 +44,16 @@ export function FollowViewDialog(props: FollowDialogProps) {
         ? (picked?.name ?? 'Saved filter')
         : `${picked?.name ?? 'Board'} ${kind === 'next' ? 'next sprint' : 'sprint'}`;
   const { views, view, name, suggested, acting, follow, toggles } = useFollowView(
-    props.project,
     props.onFollowed,
     query,
     base,
     typedName,
   );
-  const others = (views ?? []).filter((v) => !props.following.includes(v.name));
-  // A typed name another view has is refused before Follow, not after.
+  // A typed name another view has is refused before it is saved, not after.
   const taken = (views ?? []).find((v) => v.name.toLowerCase() === name.toLowerCase())?.name;
   return (
     <FollowDialogFrame
       tracker="jira"
-      project={props.project}
-      title="Follow a Jira view"
-      description="Its tickets show up in this tab and stay current as sprints change."
       view={view}
       name={name}
       waiting={
@@ -71,29 +64,9 @@ export function FollowViewDialog(props: FollowDialogProps) {
       labels={{ mine: 'Only my tickets', hideDone: 'Hide done tickets' }}
       {...toggles}
       disabled={acting || !view || taken !== undefined}
-      onSubmit={() => follow()}
+      onSubmit={follow}
       onCancel={props.onCancel}
     >
-      {props.project && others.length > 0 && (
-        <div className="grid gap-2">
-          <span className="text-xs text-muted-foreground">Views you already have</span>
-          <div className="flex flex-wrap gap-2">
-            {others.map((v) => (
-              <Button
-                key={v.name}
-                type="button"
-                variant="outline"
-                size="sm"
-                title={v.describe}
-                disabled={acting}
-                onClick={() => follow(v.name)}
-              >
-                {v.name}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
       <fieldset className="grid grid-cols-2 gap-2">
         <legend className="sr-only">What to follow</legend>
         {KINDS.map(([value, label, hint]) => (
@@ -141,8 +114,7 @@ export function FollowViewDialog(props: FollowDialogProps) {
         />
         {taken !== undefined && (
           <Muted id="view-name-taken" size="xs" className="text-destructive">
-            You already have a view named {taken}.{' '}
-            {props.project ? 'Follow it above, or pick another name.' : 'Pick another name.'}
+            You already have a view named {taken}. Pick another name.
           </Muted>
         )}
       </div>

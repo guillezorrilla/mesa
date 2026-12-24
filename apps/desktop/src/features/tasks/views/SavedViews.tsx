@@ -93,7 +93,6 @@ export function SavedViews(props: {
       </DropdownMenu>
       {making && Make && (
         <Make
-          following={[]}
           onFollowed={(name) => {
             setDialog(undefined);
             filter.pickView(name, making);

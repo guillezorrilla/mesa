@@ -73,7 +73,7 @@ Tried on 2026-10-02 against a company Atlassian site whose admin does not block 
 
 Where an org admin blocks unapproved third-party apps (Atlassian Administration > Security > User security > App access rules, or user-installed app settings), Atlassian refuses the consent itself or asks the user to request approval, so no code reaches the broker and `mesa sources connect` ends with the callback's error and stores nothing. The admin approves "Mesa" in Atlassian Administration, after which the same one-click Connect works. This blocked case was not tried live (no such site was available).
 
-## What the Tickets tab reads
+## What Tasks reads
 
 `mesa tickets` (CONTEXT.md, Ticket view) makes only GETs through the same authorized fetch:
 

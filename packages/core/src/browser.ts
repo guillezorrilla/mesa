@@ -169,7 +169,7 @@ export { GUIDELINES } from './skills/guidelines.js';
 export { DESCENDANTS_CAP } from './sources/browse.js';
 export { describeSource } from './sources/describe.js';
 export { NOTES_MAX_ITEMS } from './sources/notes-limit.js';
-export { DEFAULTS, type TicketDefaults } from './tickets/defaults.js';
+export type { TicketDefaults } from './tickets/defaults.js';
 export { groupByStatus, type StatusGroup, statusGroupId } from './tickets/status-groups.js';
 export {
   TICKET_STARTS,
