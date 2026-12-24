@@ -20,3 +20,24 @@ test('tickets group by status name: to do first, done last, a nameless one under
     ['Odd', 'G'],
   ]);
 });
+
+test('one status that trackers write apart is one group, named the same whichever ticket comes first', () => {
+  const t = (status: string, category: string) => ({ status, category });
+  const tickets = [
+    t('Todo', 'new'),
+    t('To Do', 'new'),
+    t('Open', 'new'),
+    t('in-progress', 'indeterminate'),
+    t('In Progress', 'indeterminate'),
+    t('in_progress', 'indeterminate'),
+    t('To Do', 'later'),
+  ];
+  const named = (of: typeof tickets) => groupByStatus(of).map((g) => [g.status, g.rows.length]);
+  expect(named(tickets)).toEqual([
+    ['Open', 1],
+    ['To Do', 2],
+    ['In Progress', 3],
+    ['To Do', 1],
+  ]);
+  expect(named([...tickets].reverse())).toEqual(named(tickets));
+});

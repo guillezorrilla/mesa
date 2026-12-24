@@ -316,6 +316,7 @@ export type {
   TrackerScopes,
   TrackerTickets,
 } from './tickets/across.js';
+export type { TicketActivity, TicketChange } from './tickets/activity.js';
 export type { ClickupDetail } from './tickets/clickup-provider.js';
 export type { TicketDefaults } from './tickets/defaults.js';
 export type { GithubDetail } from './tickets/github-provider.js';

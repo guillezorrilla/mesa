@@ -70,6 +70,7 @@ test("a Linear issue's panel shows its fields and assigns the person", async () 
   });
   const byTestId = await renderWithMesa(
     <TaskPanel
+      open
       ticket={TICKET}
       room={0}
       projects={[]}

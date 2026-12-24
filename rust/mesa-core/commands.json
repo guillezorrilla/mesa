@@ -290,6 +290,24 @@
       "example": "mesa tickets progress linear:HAR-12"
     },
     {
+      "name": "tickets activity",
+      "summary": "Show what changed on a ticket, by id or Jira key: who, when and what, newest first, a page at a time; for ClickUp, its time in each status",
+      "args": [
+        "key"
+      ],
+      "flags": {
+        "site": {
+          "type": "string",
+          "description": "The Atlassian site, when the connection reaches several"
+        },
+        "after": {
+          "type": "string",
+          "description": "The page of older changes, by the next the last page gave"
+        }
+      },
+      "example": "mesa tickets activity LC-12"
+    },
+    {
       "name": "tickets statuses",
       "summary": "List the statuses a ticket can move to now, by id or Jira key",
       "args": [

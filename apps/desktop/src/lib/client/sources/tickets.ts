@@ -18,6 +18,7 @@ import type {
   ProviderId,
   SourceId,
   Ticket,
+  TicketActivity,
   TicketDefaults,
   TicketView,
   TrackerScopes,
@@ -175,6 +176,15 @@ export const ticketsCommands = {
     'show',
     ...oneTicket(ticket),
   ]),
+  /** What changed on a ticket, newest first; `after` is a page's `next`. */
+  'tickets.activity': commandWith<OneTicket & { after?: string }, TicketActivity>(
+    ({ after, ...ticket }) => [
+      'tickets',
+      'activity',
+      ...(after ? [`--after=${after}`] : []),
+      ...oneTicket(ticket),
+    ],
+  ),
   'tickets.assign': commandWith<OneTicket, Recorded<{ key: string; assignee: string }>>(
     (ticket) => ['tickets', 'assign', ...oneTicket(ticket)],
   ),

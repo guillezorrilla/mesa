@@ -5,7 +5,7 @@ import { StatusLabel } from '@/features/tickets/StatusLabel';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { cn } from '@/lib/utils';
 
-/** One of the board's columns; `to` is the status a card dropped on it moves to. */
+/** One of the board's columns; `to` is its status, which a card dropped on it moves to. */
 export type Column = { id: string; name: string; rows: ListedTicket[]; to?: TicketStatus };
 
 /** A column's name and count over its cards, tinted while a card is over it. */

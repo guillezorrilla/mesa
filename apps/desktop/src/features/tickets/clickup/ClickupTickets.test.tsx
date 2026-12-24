@@ -99,6 +99,7 @@ test("a ClickUp task's panel shows its assignees, priority, tags, due date, List
   });
   const byTestId = await renderWithMesa(
     <TaskPanel
+      open
       ticket={TICKET}
       room={0}
       projects={[]}

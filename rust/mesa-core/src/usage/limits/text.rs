@@ -2,15 +2,7 @@
 
 use serde_json::Value;
 
-/// `2h 10m`, `3d 4h`, `5m`: how long `secs` is, to the minute.
-fn in_words(secs: i64) -> String {
-    let (d, h, m) = (secs / 86_400, secs / 3600 % 24, secs / 60 % 60);
-    match (d, h) {
-        (0, 0) => format!("{m}m"),
-        (0, _) => format!("{h}h {m}m"),
-        _ => format!("{d}d {h}h"),
-    }
-}
+use crate::shared::text::duration::in_words;
 
 /// One agent's line: its limits, or why it has none.
 pub fn line(e: &Value) -> String {
@@ -91,6 +83,5 @@ mod tests {
             line(&kept),
             "Codex: Weekly limit (Tide) 30% (from an earlier read) (from a session); reset since: 5-hour"
         );
-        assert_eq!(in_words(3 * 86_400 + 4 * 3600 + 59), "3d 4h");
     }
 }

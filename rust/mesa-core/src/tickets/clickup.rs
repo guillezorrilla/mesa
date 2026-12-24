@@ -668,7 +668,7 @@ fn links_of(src: &Sources, key: &str, at: Option<&str>) -> Got<Vec<String>> {
 }
 
 /// `customQuery`: what names a task by its custom id in its Workspace.
-fn custom(workspace: &str) -> String {
+pub(super) fn custom(workspace: &str) -> String {
     if workspace.is_empty() {
         String::new()
     } else {
@@ -706,17 +706,17 @@ fn task(src: &Sources, key: &str, at: Option<&str>) -> Got<(Value, String)> {
     Some(Err(missing?))
 }
 
-/// The path of task `key`'s comments, with the parts of `query` that say something.
-fn comment_path(key: &str, query: &[String]) -> String {
+/// The path of task `key`'s `part`, with the parts of `query` that say something.
+pub(super) fn part_path(key: &str, part: &str, query: &[String]) -> String {
     let query: Vec<&str> = query
         .iter()
         .map(String::as_str)
         .filter(|q| !q.is_empty())
         .collect();
     if query.is_empty() {
-        format!("/v2/task/{key}/comment")
+        format!("/v2/task/{key}/{part}")
     } else {
-        format!("/v2/task/{key}/comment?{}", query.join("&"))
+        format!("/v2/task/{key}/{part}?{}", query.join("&"))
     }
 }
 
@@ -732,7 +732,7 @@ pub(super) fn comments(src: &Sources, key: &str, workspace: &str, what: &str) ->
             .into_iter()
             .flatten()
             .collect();
-        let path = comment_path(key, &query);
+        let path = part_path(key, "comment", &query);
         let page = got!(clickup(
             src,
             &path,
@@ -898,7 +898,7 @@ pub fn place(src: &Sources, at: Option<&str>) -> Got<String> {
 }
 
 /// The Workspace task `key` is in; empty for a task's own id, which needs none.
-fn workspace_of(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
+pub(super) fn workspace_of(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     let links = got!(links_of(src, key, at));
     Some(Ok(match links.as_slice() {
         [one] => one.clone(),
@@ -909,7 +909,7 @@ fn workspace_of(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
 /// The row's `comment`: `text` as a comment on task `key`.
 pub fn comment(src: &Sources, key: &str, at: Option<&str>, text: &str) -> Got<()> {
     let workspace = got!(workspace_of(src, key, at));
-    let path = comment_path(key, &[custom(&workspace)]);
+    let path = part_path(key, "comment", &[custom(&workspace)]);
     let body = json!({"comment_text": text, "notify_all": false});
     let body = crate::shared::formats::js_json::compact(&body);
     got!(clickup_post(
