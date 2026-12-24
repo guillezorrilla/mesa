@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { MachineMove, MachineMovePlan, MachineSetup } from '@mesa/core';
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createClient } from '@/lib/client';
 import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
@@ -310,4 +310,19 @@ test('a copy that could not be looked up is not taken for none', async () => {
 test('two things that are asked about never share a tick', () => {
   const keys = ['file:my app/.env', 'file:my_app/.env', 'file:my-app/.env', 'file:my_20_app/.env'];
   expect(new Set(keys.map(idOf)).size).toBe(keys.length);
+});
+
+test('a check that was stopped copies nothing when it ends', async () => {
+  let end = () => {};
+  const { text, sent } = await open({
+    'machines move': () =>
+      new Promise((resolve) => {
+        end = () => resolve(envelope({ ...plan, asks: [] }));
+      }),
+  });
+  await click(button('Copy everything'));
+  await click(button('Stop'));
+  await act(async () => end());
+  expect(sent('--yes')).toEqual([]);
+  expect(text()).toContain('Bring your work');
 });

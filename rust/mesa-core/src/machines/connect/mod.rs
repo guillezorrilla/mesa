@@ -126,7 +126,18 @@ fn said(call: &Call, stand: &Stand) -> ExitCode {
     }
 }
 
-/// Goes on until something stops it. The machine is on the list from when it lets Mesa in.
+/// Puts the machine on the list, once.
+fn list(call: &Call, machine: &Machine, stored: &mut bool) -> Result<(), Failure> {
+    if !*stored {
+        store::add(machine)?;
+        note(call, "machine.added", machine);
+        *stored = true;
+    }
+    Ok(())
+}
+
+/// Goes on until something stops it. The machine is on the list from when it lets Mesa in, or may have been
+/// left a key: what this Mac keeps of it can then be removed.
 fn go<'a>(
     call: &Call,
     machine: &'a Machine,
@@ -135,8 +146,12 @@ fn go<'a>(
 ) -> Result<Stand<'a>, Failure> {
     let stand = |stop| Stand { machine, stop };
     let mut opened = match &machine.way {
-        Way::Own(address) if !key::is_there(address) => None,
-        _ => Some(Link::open(machine)),
+        Way::Own(address) if !key::is_there(address)? => None,
+        Way::Own(_) => {
+            list(call, machine, stored)?;
+            Some(Link::open(machine))
+        }
+        Way::Alias(_) => Some(Link::open(machine)),
     };
     if let Way::Own(address) = &machine.way {
         let denied = |failure: &Failure| {
@@ -148,7 +163,11 @@ fn go<'a>(
             Some(opened) => !opened.as_ref().is_err_and(denied),
         };
         if !signs_in {
-            if let Some(stop) = enter::enter(machine, address, given)? {
+            let stop = enter::enter(machine, address, given)?;
+            if key::is_there(address)? {
+                list(call, machine, stored)?;
+            }
+            if let Some(stop) = stop {
                 return Ok(stand(Some(stop)));
             }
             opened = Some(Link::open(machine));
@@ -159,11 +178,7 @@ fn go<'a>(
         Err(failure) if Stop::installs(&failure) => None,
         Err(failure) => return Ok(stand(Some(Stop::of(failure)))),
     };
-    if !*stored {
-        store::add(machine)?;
-        note(call, "machine.added", machine);
-        *stored = true;
-    }
+    list(call, machine, stored)?;
     Ok(stand(install::left(machine, link)?))
 }
 

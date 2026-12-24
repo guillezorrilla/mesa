@@ -107,7 +107,7 @@ test('every cloud closes the network before the machine is made, and ends with h
     expect(names.indexOf('Network')).toBeLessThan(names.indexOf('Machine'));
     expect(names.at(-1)).toBe('Connect');
     expect(JSON.stringify(cloud)).not.toMatch(/USD|EUR|max-run-duration/);
-    expect(cloud.remove?.at(-1)?.title).toBe('See that nothing is left that costs');
+    expect(cloud.remove.at(-1)?.title).toBe('See that nothing is left that costs');
   }
 });
 

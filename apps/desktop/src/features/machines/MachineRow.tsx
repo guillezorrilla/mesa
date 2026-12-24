@@ -1,4 +1,4 @@
-import type { Machine, MachineRemoved, MachineTest } from '@mesa/core';
+import type { Machine, MachineRemoved } from '@mesa/core';
 import { MoreHorizontal, Server } from 'lucide-react';
 import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -11,12 +11,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SettingRow } from '@/features/settings/SettingRow';
-import { useAct } from '@/lib/calls/useAct';
 import type { Place } from '@/lib/place/usePlace';
-import { askMac } from './askMac';
 import { MachineState } from './MachineState';
 import { RulesNote } from './RulesNote';
 import { TestResult } from './TestResult';
+import { useMachineActs } from './useMachineActs';
 import { VaultCopyNote } from './VaultCopyNote';
 
 const wayOf = ({ address, alias, name }: Machine) =>
@@ -35,40 +34,14 @@ export function MachineRow(props: {
 }) {
   const { machine, place } = props;
   const { name } = machine;
-  const { mac } = place;
-  const { acting, act } = useAct();
+  const { acting, doing, tried, ...acts } = useMachineActs(name, place, props.onRemoved);
   const [asking, setAsking] = useState(false);
-  const [doing, setDoing] = useState<'test' | 'copy' | 'remove'>();
-  const [tried, setTried] = useState<{ test?: MachineTest; error?: string }>();
   const shown = place.machine === name;
-  const does = (what: NonNullable<typeof doing>, run: () => Promise<void>) =>
-    void act(async () => {
-      setAsking(what === 'remove');
-      setTried(undefined);
-      setDoing(what);
-      await run();
-      setDoing(undefined);
-      return undefined;
-    });
-  const test = () =>
-    does('test', async () => {
-      const answer = await askMac(mac, 'machines.test', { name });
-      setTried(answer.ok ? { test: answer.data } : { error: answer.error.message });
-    });
-  const keepNotes = () =>
-    does('copy', async () => {
-      const synced = await askMac(mac, 'machines.vault.sync', { name });
-      if (!synced.ok) setTried({ error: synced.error.message });
-      await place.refreshKnown();
-    });
-  const remove = () =>
-    does('remove', async () => {
-      const gone = await askMac(mac, 'machines.remove', { name });
-      if (!gone.ok) return setTried({ error: gone.error.message });
-      if (shown) place.show();
-      props.onRemoved(gone.data);
-      await place.refreshKnown();
-    });
+  /** Another act takes the question away. */
+  const act = (run: () => void) => () => {
+    setAsking(false);
+    run();
+  };
   const opens = (open: (name: string) => void) => () => {
     props.onOpen();
     open(name);
@@ -131,9 +104,9 @@ export function MachineRow(props: {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={opens(place.work)}>Agents and your work</DropdownMenuItem>
-              <DropdownMenuItem onSelect={test}>Test the connection</DropdownMenuItem>
+              <DropdownMenuItem onSelect={act(acts.test)}>Test the connection</DropdownMenuItem>
               {!machine.copy && (
-                <DropdownMenuItem onSelect={keepNotes}>
+                <DropdownMenuItem onSelect={act(acts.keepNotes)}>
                   Keep a copy of its notes here
                 </DropdownMenuItem>
               )}
@@ -160,7 +133,7 @@ export function MachineRow(props: {
                 its notes here. One at a cloud goes on costing until you delete it there.
               </p>
               <div className="flex gap-2">
-                <Button size="sm" variant="destructive" disabled={acting} onClick={remove}>
+                <Button size="sm" variant="destructive" disabled={acting} onClick={acts.remove}>
                   {doing === 'remove' ? 'Removing' : 'Remove from Mesa'}
                 </Button>
                 <Button

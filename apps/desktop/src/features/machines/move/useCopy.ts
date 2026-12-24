@@ -1,5 +1,5 @@
 import type { MachineMovePlan } from '@mesa/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
 import { askMac } from '../askMac';
@@ -24,14 +24,19 @@ export function useCopy(props: {
   const [state, setState] = useState<CopyState>();
   /** The choice it copies. */
   const [choice, setChoice] = useState<MachineMoveChoice>();
+  /** Counts the starts and stops: a check that was stopped meanwhile leads to nothing. */
+  const turn = useRef(0);
   const send = async (whole: MachineMoveChoice, plan: MachineMovePlan, take: string[]) => {
     setState({ at: 'copy', plan, take });
     if (await copy({ ...whole, take })) onCopied();
   };
   const start = async (whole: MachineMoveChoice) => {
+    turn.current += 1;
+    const mine = turn.current;
     setChoice(whole);
     setState({ at: 'check' });
     const answer = await askMac(mac, 'machines.moves.plan', { name, ...whole, take: [] });
+    if (mine !== turn.current) return;
     const stop = (message: string) => setState({ at: 'stopped', message });
     if (!answer.ok) return stop(answer.error.message);
     const plan = answer.data;
@@ -58,6 +63,9 @@ export function useCopy(props: {
       if (state?.at === 'copy') void send(choice, state.plan, state.take);
       else void start(choice);
     },
-    leave: () => setState(undefined),
+    leave: () => {
+      turn.current += 1;
+      setState(undefined);
+    },
   };
 }

@@ -203,6 +203,10 @@ fn what_is_in_the_way_is_said_with_its_cause() {
         let said = door.sign_in(PASSWORD);
         assert_eq!(at(&said), ("install", "", why), "{said}");
     }
+    // The connection that asks what runs there is the one that drops.
+    door.set("system", "");
+    let said = door.sign_in(PASSWORD);
+    assert_eq!(at(&said), ("reach", "", "no-answer"), "{said}");
     for bad in [
         "203.0.113.10",
         "-oProxyCommand=x",
@@ -224,6 +228,9 @@ fn a_try_that_was_cut_off_goes_on_with_the_same_key() {
     assert_eq!(at(&said).0, "reach", "{said}");
     let line = door.authorized();
     assert_eq!(line.lines().count(), 1, "{line}");
+    // It is on the list already, so what is kept of it can be removed.
+    let list = door.mac.json(&["machines", "--json"], &[]);
+    assert_eq!(list["data"]["machines"][0]["name"], "tide", "{list}");
     door.set("mode", "");
     // No password this time: the key that was left there lets it in.
     let said = door.connect(&[], "");
@@ -268,4 +275,31 @@ fn a_name_of_the_ssh_config_connects_without_a_question() {
     let in_a_session = [("MESA_SESSION_ID", "ab12cd34")];
     let refused = door.mac.said(&connect, "", &in_a_session);
     assert_eq!(refused["error"]["code"], "usage", "{refused}");
+}
+
+#[test]
+fn a_key_that_cannot_be_put_there_is_not_a_wrong_password() {
+    let door = Door::new();
+    door.there
+        .write(".ssh", "a file where the folder should be");
+    let said = door.sign_in(PASSWORD);
+    assert_eq!(at(&said), ("sign-in", "", "stopped"), "{said}");
+    // The password's own words are not in the way when the machine says these.
+    door.there
+        .tool("touch", "echo 'touch: Permission denied' >&2; exit 1\n");
+    std::fs::remove_file(door.there.home.join(".ssh")).unwrap();
+    let said = door.sign_in(PASSWORD);
+    assert_eq!(at(&said), ("sign-in", "", "stopped"), "{said}");
+}
+
+#[test]
+fn a_key_known_of_the_host_holds_on_another_port_of_it() {
+    let door = Door::new();
+    door.set("theirs", "");
+    let known = format!("tide.example {KEY}\n");
+    door.mac.write(".ssh/known_hosts", &known);
+    let to = "tide@tide.example:2222";
+    let said = door.mac.json(&["machines", "connect", to, "--json"], &[]);
+    assert_eq!(at(&said["data"]), ("install", "install", ""), "{said}");
+    assert_eq!(door.mac.read(".ssh/known_hosts"), known);
 }

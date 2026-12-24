@@ -64,7 +64,7 @@ test('removing says that the machine stays, and what could not be tidied up ther
   await click(button('Remove'));
   await click(button('Remove from Mesa'));
   expect(mac.calls).toContainEqual(['--json', 'machines', 'remove', '--', 'cove']);
-  expect(text()).toContain("cove did not answer, so the line of Mesa's key is still there.");
+  expect(text()).toContain("The line of Mesa's key could not be taken out on cove.");
 });
 
 test('a copy of its notes is offered, and the undo only where something was copied', async () => {

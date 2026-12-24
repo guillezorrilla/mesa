@@ -9,6 +9,7 @@ use crate::cli::output::Failure;
 use crate::machines::link::Link;
 use crate::machines::setup::{self, Seen};
 use crate::machines::store::{self, Machine};
+use crate::machines::unreached::Cause;
 use crate::machines::{ssh, vault};
 use crate::shared::process::{become_argv, run_line};
 use crate::worktrees::sizes::format_bytes;
@@ -52,6 +53,11 @@ fn cannot(machine: &Machine) -> Result<Option<Stop>, Failure> {
     let line = ssh::run("-T", machine, LOOK);
     let ran = run_line(&line, 60, b"")
         .ok_or_else(|| Failure::internal(format!("{} did not answer", machine.name)))?;
+    // How `ssh` itself ends: nobody was asked.
+    if ran.code == Some(255) {
+        let cause = Cause::of(ran.code, &ran.stderr);
+        return Ok(Some(Stop::of(cause.failure(machine))));
+    }
     let (system, free) = read(&ran.stdout);
     let name = &machine.name;
     let ubuntu = system.strip_prefix("ubuntu ").and_then(|v| v.parse().ok());

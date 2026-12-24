@@ -11,7 +11,7 @@ import { useAct } from '@/lib/calls/useAct';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
 import { askMac } from '../askMac';
-import { MoveGroup } from './MoveGroup';
+import { RowGroup } from '../dialog/RowGroup';
 import { MoveRow } from './MoveRow';
 import { connectLine } from './moveText';
 
@@ -45,13 +45,13 @@ export function StaysNotes({ name, choice }: { name: string; choice: MachineMove
         {formatBytes(plan.bytes)} to copy, {formatBytes(plan.free)} free on {name}
       </Muted>
       {plan.careful.length > 0 && (
-        <MoveGroup title="Goes, and good to know">
+        <RowGroup title="Goes, and good to know">
           {plan.careful.map(({ key, title, why }) => (
             <MoveRow key={`${key} ${why}`} title={title} line={`${upperFirst(why)}.`} />
           ))}
-        </MoveGroup>
+        </RowGroup>
       )}
-      <MoveGroup title="Stays on this Mac">
+      <RowGroup title="Stays on this Mac">
         {plan.asks.map(({ key, title, why }) => (
           <MoveRow
             key={key}
@@ -73,7 +73,7 @@ export function StaysNotes({ name, choice }: { name: string; choice: MachineMove
           <MoveRow title="Notes" line={`${name} has a vault of its own, in ${plan.vault.at}.`} />
         )}
         <MoveRow title="Keys and sign-ins" line={connectLine(name, plan.connect)} />
-      </MoveGroup>
+      </RowGroup>
       <MoveList name="Also stays" items={plan.stays} />
       {plan.notes.map((note) => (
         <Muted key={note} size="xs">

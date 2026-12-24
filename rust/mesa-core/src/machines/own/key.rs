@@ -29,13 +29,13 @@ pub fn known_hosts(address: &Address) -> PathBuf {
     folder(address).join("known_hosts")
 }
 
-pub fn passphrase(address: &Address) -> Option<String> {
-    keychain::answered(keychain::get(SERVICE, &address.to_string())).ok()?
+pub fn passphrase(address: &Address) -> Result<Option<String>, Failure> {
+    keychain::answered(keychain::get(SERVICE, &address.to_string())).map_err(Failure::internal)
 }
 
 /// Whether there is a key that can be used, as an earlier try leaves it.
-pub fn is_there(address: &Address) -> bool {
-    file(address).exists() && known_hosts(address).exists() && passphrase(address).is_some()
+pub fn is_there(address: &Address) -> Result<bool, Failure> {
+    Ok(file(address).exists() && known_hosts(address).exists() && passphrase(address)?.is_some())
 }
 
 /// Makes the key, to be used with a machine that answers with `known`, the lines of a `known_hosts`.
@@ -97,14 +97,15 @@ pub fn theirs() -> PathBuf {
 /// The keys the person's own `known_hosts` has for `address`, as lines of one of Mesa's.
 pub fn known_to_them(address: &Address, theirs: &Path) -> Option<String> {
     let name = address.known_as();
+    // `ssh` takes the key it has of the host for one on another port of it too.
+    listed(&name, &name, theirs).or_else(|| listed(&address.host, &name, theirs))
+}
+
+/// The keys `theirs` has under `host`, as lines that give them to `name`.
+fn listed(host: &str, name: &str, theirs: &Path) -> Option<String> {
     let file = theirs.to_string_lossy();
-    let found = run_input_env(
-        "/usr/bin/ssh-keygen",
-        &["-F", &name, "-f", &file],
-        30,
-        b"",
-        &[],
-    )?;
+    let args = ["-F", host, "-f", &file];
+    let found = run_input_env("/usr/bin/ssh-keygen", &args, 30, b"", &[])?;
     let lines = found.stdout.lines();
     // A `#` line is ssh-keygen's own, and an `@` one revokes a key or names an authority's.
     let keys = lines.filter(|line| !line.starts_with(['#', '@']));

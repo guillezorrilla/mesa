@@ -32,7 +32,8 @@ export function ConnectPage(props: {
   const stateOf = (index: number): StepState => {
     if (index !== at) return index < at ? 'done' : 'todo';
     if (works) return 'now';
-    return stand?.needs ? 'asks' : stand || error ? 'failed' : 'now';
+    if (error) return 'failed';
+    return stand?.needs ? 'asks' : stand ? 'failed' : 'now';
   };
   const lines: Record<(typeof STEPS)[number], readonly [title: string, done?: string]> = {
     reach: [`Reach ${to.split('@').at(-1)}`],
@@ -93,7 +94,7 @@ export function ConnectPage(props: {
               {step === 'install' && index === at && stand?.command && (
                 <Install
                   stand={stand}
-                  waits={!works}
+                  waits={state === 'asks'}
                   again={install.run > 0}
                   onRun={() => setInstall({ run: install.run + 1, open: true })}
                 >

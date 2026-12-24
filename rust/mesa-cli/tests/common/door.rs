@@ -47,6 +47,8 @@ esac
 [ "$to" = tide-pool ] || {
   [ "$config" = /dev/null ] || end 'a config was read'
   has=$(cat "$known" "$theirs" 2>/dev/null | grep -F "$name ")
+  # Of another port it takes the key it has of the host, when that is the one.
+  [ -n "$has" ] || has=$(cat "$known" "$theirs" 2>/dev/null | grep -xF "$host $(door key)")
   if [ -z "$has" ]; then
     [ "$strict" = accept-new ] || end 'Host key verification failed.'
     echo "$name $(door key)" >> "$known"
@@ -69,7 +71,7 @@ esac
   [ -n "$in" ] || end "$to: Permission denied ($(door ways))."
 }
 [ -z "$empty" ] || exec </dev/null
-case "$last" in *os-release*) door system; exit 0 ;; esac
+case "$last" in *os-release*) [ -s "$HOME/door.system" ] || end 'Connection reset by peer'; door system; exit 0 ;; esac
 cd "@CWD@" && /usr/bin/env -i@ENV@ /bin/sh -c "$last"
 code=$?
 [ "$(door mode)" = cut ] && [ -n "$empty" ] && end 'Connection reset by peer'

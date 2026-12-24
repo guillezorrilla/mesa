@@ -84,7 +84,7 @@ export function GuidePage({ cloud: id, onView }: PageProps & { cloud: CloudId })
         <>
           {last && !removing && <RulesNotice company={known?.company} />}
           <div className="flex items-center justify-between gap-2">
-            {given && cloud.remove && !removing ? (
+            {given && !removing ? (
               <Button variant="link" className="px-0" onClick={() => remove(true)}>
                 How to delete it
               </Button>
@@ -132,18 +132,14 @@ export function GuidePage({ cloud: id, onView }: PageProps & { cloud: CloudId })
         <>
           <div className="space-y-1">
             {heading('A few details')}
-            <Muted>
-              {asking && !values.ip && cloud.fields.includes('ip')
-                ? 'Mesa does not keep the address. Give it again, and you go on where you were.'
-                : 'Mesa puts them in every step for you. They stay on this Mac.'}
-            </Muted>
+            <Muted>Mesa puts them in every step for you. They stay on this Mac.</Muted>
           </div>
           {cloud.fields.map(field)}
           <Muted>It costs money every hour until you delete it, also when you do not use it.</Muted>
           <GoodToKnow disk={cloud.disk} />
         </>
       )}
-      {removing && cloud.remove && (
+      {removing && (
         <section className="space-y-4">
           {heading('To delete it later')}
           {steps(cloud.remove, 0)}

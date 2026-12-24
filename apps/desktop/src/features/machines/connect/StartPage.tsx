@@ -1,40 +1,29 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePlace } from '@/lib/place/usePlace';
-import { GoRow, GoRows } from '../dialog/GoRows';
+import { GoRow } from '../dialog/GoRow';
 import type { PageProps } from '../dialog/MachineDialog';
 import { MachinePage } from '../dialog/MachinePage';
+import { RowGroup } from '../dialog/RowGroup';
 import { CLOUDS } from '../guide/clouds';
 import { keptDraft } from '../guide/draft';
 import { RulesNotice } from '../RulesNote';
-
-const EXAMPLE = 'for example ubuntu@203.0.113.10.';
+import { useFreeHosts } from './useFreeHosts';
 
 /** Add machine: one field for a machine the person has, the names of their SSH config, and the clouds. */
 export function StartPage({ onView }: PageProps) {
-  const { mac, known } = usePlace();
+  const { known } = usePlace();
+  const free = useFreeHosts();
   const field = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
-  const [hosts, setHosts] = useState<string[]>([]);
-  useEffect(() => {
-    // Without the names the field is still there, and takes one.
-    void mac
-      ?.call('machines.hosts')
-      .catch(() => undefined)
-      .then((read) => read?.ok && setHosts(read.data));
-  }, [mac]);
-  const taken = known?.machines.map(({ alias }) => alias) ?? [];
-  const free = hosts.filter((host) => !taken.includes(host));
   const kept = keptDraft();
   const connect = (event: FormEvent) => {
     event.preventDefault();
     const to = field.current?.value.trim();
-    if (!to) setError(`Write the address first, ${EXAMPLE}`);
-    else if (!to.includes('@') && !hosts.includes(to))
-      setError(`Write it as user@address, ${EXAMPLE}`);
+    if (!to) setError('Write the address first, for example ubuntu@203.0.113.10.');
     else onView({ view: 'connect', to });
   };
   return (
@@ -65,13 +54,13 @@ export function StartPage({ onView }: PageProps) {
         <RulesNotice company={known?.company} />
       </form>
       {free.length > 0 && (
-        <GoRows title="From your SSH config">
+        <RowGroup title="From your SSH config">
           {free.map((name) => (
             <GoRow key={name} title={name} onGo={() => onView({ view: 'connect', to: name })} />
           ))}
-        </GoRows>
+        </RowGroup>
       )}
-      <GoRows title="Or create a new one">
+      <RowGroup title="Or create a new one">
         {CLOUDS.map(({ id, name }) => (
           <GoRow
             key={id}
@@ -84,7 +73,7 @@ export function StartPage({ onView }: PageProps) {
             onGo={() => onView({ view: 'guide', cloud: id })}
           />
         ))}
-      </GoRows>
+      </RowGroup>
     </MachinePage>
   );
 }

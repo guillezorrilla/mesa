@@ -45,7 +45,7 @@ impl Drop for Scratch {
 pub fn enter(machine: &Machine, address: &Address, given: &Given) -> Result<Option<Stop>, Failure> {
     let scratch = Scratch::new()?;
     // A key an earlier try made is used again, with the machine's own key as it was said yes to then.
-    let fresh = !key::is_there(address);
+    let fresh = !key::is_there(address)?;
     let mut lines = String::new();
     let known = match fresh {
         false => key::known_hosts(address),
@@ -72,7 +72,7 @@ pub fn enter(machine: &Machine, address: &Address, given: &Given) -> Result<Opti
         None => {
             let ran = first(First::Keys, "true")?;
             if !ran.ok {
-                return Ok(Some(not_in(machine, First::Keys, &ran)));
+                return Ok(Some(not_in(machine, address, First::Keys, &ran)));
             }
             First::Keys
         }
@@ -88,7 +88,7 @@ pub fn enter(machine: &Machine, address: &Address, given: &Given) -> Result<Opti
     if fresh && !matches!(cause(&ran), Cause::Silent | Cause::Stopped) {
         key::forget(address)?;
     }
-    Ok(Some(not_in(machine, who, &ran)))
+    Ok(Some(not_in(machine, address, who, &ran)))
 }
 
 fn run(line: &[String], input: &[u8]) -> Result<Ran, Failure> {
@@ -161,7 +161,7 @@ fn stopped(machine: &Machine, cause: Cause) -> Stop {
 }
 
 /// Why `who` did not get in, or what it takes to.
-fn not_in(machine: &Machine, who: First, ran: &Ran) -> Stop {
+fn not_in(machine: &Machine, address: &Address, who: First, ran: &Ran) -> Stop {
     let cause = cause(ran);
     // The ways in it named: `Permission denied (publickey,password).`
     let ways = ran.stderr.rsplit_once("Permission denied (");
@@ -170,10 +170,7 @@ fn not_in(machine: &Machine, who: First, ran: &Ran) -> Stop {
         ways.split(',').any(|way| way == "password")
     });
     match (cause, who) {
-        (Cause::Changed | Cause::Unknown, _) => match &machine.way {
-            crate::machines::store::Way::Own(address) => other_key(address),
-            crate::machines::store::Way::Alias(_) => stopped(machine, cause),
-        },
+        (Cause::Changed | Cause::Unknown, _) => other_key(address),
         (Cause::Denied, _) if !password => Stop::failed(
             At::SignIn,
             "no-password",
@@ -197,7 +194,7 @@ fn not_in(machine: &Machine, who: First, ran: &Ran) -> Stop {
             At::SignIn,
             "stopped",
             format!(
-                "{} let you in, but Mesa's key could not be put in ~/.ssh/authorized_keys there. Is there room on it?",
+                "{} let you in, but Mesa's key could not be put in ~/.ssh/authorized_keys there. Is there room on it, and is that file yours?",
                 machine.name
             ),
         ),

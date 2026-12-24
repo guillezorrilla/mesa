@@ -64,7 +64,7 @@ fn secret(what: &str, question: &str) -> Option<String> {
     let (kind, address) = what.split_once(' ')?;
     let address = Address::read(address)?;
     match kind {
-        "key" if question == key_question(&address) => key::passphrase(&address),
+        "key" if question == key_question(&address) => key::passphrase(&address).ok().flatten(),
         "password" if question == password_question(&address) => line(),
         _ => None,
     }

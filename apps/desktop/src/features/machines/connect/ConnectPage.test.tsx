@@ -90,9 +90,6 @@ test('one field takes an address, and the free names of the SSH config are one p
   expect(text()).not.toMatch(/USD|EUR/);
   await click(button('Connect'));
   expect(text()).toContain('Write the address first');
-  await fill('machine-to', 'somewhere');
-  await click(button('Connect'));
-  expect(text()).toContain('Write it as user@address');
   expect(sent()).toEqual([]);
   await fill('machine-to', ` ssh -p 2222 ${TO} `);
   await click(button('Connect'));
@@ -185,4 +182,19 @@ test('the install shows its command and runs in the window after a press, up to 
   await act(async () => terms.exit('install'));
   expect(sent()).toHaveLength(3);
   expect(text()).toContain('my-machine is connected');
+});
+
+test('what breaks while Mesa waits for the password is said, and Try again asks for it again', async () => {
+  const { text } = await open(
+    { view: 'connect', to: TO },
+    PASSWORD,
+    'the Keychain is locked',
+    PASSWORD,
+  );
+  await fill(password()?.id ?? '', 'low tide');
+  await click(button('Sign in'));
+  expect(text()).toContain('the Keychain is locked');
+  expect(password()).toBeNull();
+  await click(button('Try again'));
+  expect(password()).toBeTruthy();
 });

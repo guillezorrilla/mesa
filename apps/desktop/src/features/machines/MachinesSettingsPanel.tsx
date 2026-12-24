@@ -60,9 +60,9 @@ export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
         >
           {keyLeft && (
             <Muted role="status">
-              {keyLeft} did not answer, so the line of Mesa's key is still there. It opens nothing
-              any more, as this Mac has forgotten the key. To tidy up, delete the line that ends
-              with "mesa" in ~/.ssh/authorized_keys on the machine.
+              The line of Mesa's key could not be taken out on {keyLeft}. It opens nothing any more,
+              as this Mac has forgotten the key. To tidy up, delete the line that ends with "mesa"
+              in ~/.ssh/authorized_keys on the machine.
             </Muted>
           )}
         </SettingRow>

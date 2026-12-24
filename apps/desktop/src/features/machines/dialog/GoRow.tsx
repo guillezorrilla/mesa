@@ -1,17 +1,7 @@
 import { ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { Muted } from '@/components/text/Muted';
 
-/** A titled box of rows that each lead on. */
-export function GoRows({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="space-y-2">
-      <h3 className="font-medium text-sm">{title}</h3>
-      <div className="divide-y overflow-hidden rounded-lg border">{children}</div>
-    </section>
-  );
-}
-
+/** A row that leads on. */
 export function GoRow(props: {
   title: string;
   line?: string | undefined;

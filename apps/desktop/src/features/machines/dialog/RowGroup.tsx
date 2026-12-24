@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 /** A titled box of rows. */
-export function MoveGroup(props: { title: string; children: ReactNode }) {
+export function RowGroup(props: { title: string; children: ReactNode }) {
   return (
     <section aria-label={props.title} className="space-y-2">
       <h3 className="font-medium text-sm">{props.title}</h3>

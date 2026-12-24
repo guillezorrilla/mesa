@@ -35,10 +35,11 @@ impl Cause {
             Cause::Unknown
         } else if code == Some(127) || has("mesa: command not found") {
             Cause::NoMesa
+        } else if code != Some(255) {
+            // It was let in: a "Permission denied" is then of a command there.
+            Cause::Stopped
         } else if has("Permission denied") || has("Too many authentication failures") {
             Cause::Denied
-        } else if code != Some(255) {
-            Cause::Stopped
         } else if has("Connection refused") {
             Cause::Refused
         } else if has("Could not resolve hostname") {
