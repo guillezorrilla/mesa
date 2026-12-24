@@ -183,7 +183,7 @@ function Install(props: {
 }
 
 const Code = ({ children }: { children: ReactNode }) => (
-  <pre className="select-text whitespace-pre-wrap break-all rounded-md bg-muted px-3 py-2 font-mono text-xs">
+  <pre className="select-text whitespace-pre-wrap wrap-anywhere rounded-md bg-muted px-3 py-2 font-mono text-xs">
     {children}
   </pre>
 );

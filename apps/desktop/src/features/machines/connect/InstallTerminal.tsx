@@ -19,7 +19,12 @@ export function InstallTerminal(props: { machine: string; onExit: () => void }) 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const term = new Xterm({ fontSize: 12, cursorBlink: true, ...colors() });
+    const term = new Xterm({
+      fontFamily: DEFAULT_TERMINAL_PREFERENCES.fontFamily,
+      fontSize: 12,
+      cursorBlink: true,
+      ...colors(),
+    });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
