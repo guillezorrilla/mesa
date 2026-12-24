@@ -1,14 +1,14 @@
 import type { SetupStep } from '@mesa/core';
+import { CircleCheck } from 'lucide-react';
 import { type FormEvent, useId, useRef } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
-import { StepLine } from '@/components/steps/StepLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { RemoteCommand } from '../setup/RemoteCommand';
+import { RemoteCommand } from './RemoteCommand';
 import { type SignInState, useSignIn } from './useSignIn';
 
 const REASONS: Record<string, string> = {
@@ -41,13 +41,15 @@ export function AgentRow(props: {
   const resting = state.at === 'idle' || state.at === 'failed';
   const busy = BUSY[state.at];
   return (
-    <StepLine
-      state={done ? 'done' : resting ? 'todo' : 'now'}
-      title={step.title}
-      line={!done && state.at === 'idle' && step.line}
-      action={
-        !done &&
-        resting && (
+    <li className="space-y-2 px-4 py-3">
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <p className="text-sm">{step.title}</p>
+        {done && (
+          <p className="flex items-center gap-1.5 text-sm text-state-idle">
+            <CircleCheck aria-hidden className="size-4" /> Signed in
+          </p>
+        )}
+        {!done && resting && (
           <Button
             size="sm"
             variant="outline"
@@ -56,9 +58,8 @@ export function AgentRow(props: {
           >
             {state.at === 'failed' ? 'Try again' : 'Sign in'}
           </Button>
-        )
-      }
-    >
+        )}
+      </div>
       {!done && state.at === 'page' && <SignInPage page={state} onCode={give} />}
       {!done && state.at === 'failed' && (
         <>
@@ -76,7 +77,7 @@ export function AgentRow(props: {
         </>
       )}
       {!done && busy && <Working>{busy}</Working>}
-    </StepLine>
+    </li>
   );
 }
 

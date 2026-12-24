@@ -11,7 +11,7 @@ export function AgentRows(props: {
   onDone: () => Promise<unknown>;
 }) {
   return (
-    <ul className="space-y-4">
+    <ul className="divide-y overflow-hidden rounded-lg border">
       {props.steps.map((step) => (
         <AgentRow
           key={step.id}

@@ -203,12 +203,36 @@ pub async fn term_open(
     let argv = tauri::async_runtime::spawn_blocking(argv)
         .await
         .map_err(|e| e.to_string())??;
+    open(app, &terms, &argv, cols, rows)
+}
+
+/// Opens a terminal on what is left to install on `machine` (`mesa machines install`), which the person said
+/// yes to. The page names the machine and never the command; what is typed goes there and is not read here.
+#[tauri::command]
+pub async fn install_open(
+    app: AppHandle,
+    terms: State<'_, Terms>,
+    machine: String,
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
+    open(app, &terms, &machines::install(&machine)?, cols, rows)
+}
+
+/// Runs `argv` in a new terminal, whose id is given back.
+fn open(
+    app: AppHandle,
+    terms: &Terms,
+    argv: &[String],
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
     let id = format!("t{}", terms.next.fetch_add(1, Ordering::Relaxed) + 1);
     let gate = Arc::new(Mutex::new(Gate::<Vec<u8>>::default()));
     let (data, exit) = (format!("term://data/{id}"), format!("term://exit/{id}"));
     let (out, done, held, ended, gone) = (app.clone(), app, gate.clone(), gate.clone(), id.clone());
     let term = spawn(
-        &argv,
+        argv,
         cols,
         rows,
         move |chunk| {

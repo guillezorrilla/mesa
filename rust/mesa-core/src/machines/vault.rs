@@ -1,6 +1,6 @@
 //! `mesa machines vault`: the vault of a machine, which lives there (ADR-0050). `new` makes one, `send`
 //! copies this Mac's there, `sync` keeps a copy of it here to read (vault_copy.rs), and `open` opens that. All of it is git
-//! over the machine's own SSH alias, with no other service between.
+//! over the machine's own SSH, with no other service between.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -8,6 +8,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use super::link;
+use super::setup::Seen;
 use super::store::{self, Machine};
 use super::vault_copy::{self, Copy};
 use crate::cli::dispatch::Call;
@@ -20,7 +21,7 @@ pub(super) struct There {
     place: String,
     /// Nothing is at `place`.
     free: bool,
-    /// What git reaches the history by: the alias and the path.
+    /// What git reaches the history by: where `ssh` goes and the path.
     pub address: String,
 }
 
@@ -37,7 +38,7 @@ impl There {
             vault: said["vault"].as_str().map(link::plain),
             place: path("place")?,
             free: said["free"] == true,
-            address: format!("{}:{}", machine.alias, path("repository")?),
+            address: format!("{}:{}", machine.way.for_git(), path("repository")?),
         })
     }
 
@@ -82,7 +83,23 @@ fn started(machine: &Machine) {
     let _ = link::data(machine, &["config", "set", "onboarding.status", "complete"]);
 }
 
+/// Sets up what brings work back after a restart. What was done before it stays done without it, and the next
+/// connect tries again.
+pub(crate) fn services(machine: &Machine) {
+    if !machine.skipped.iter().any(|step| step == "restart") {
+        let _ = link::data(machine, &["automations", "install"]);
+    }
+}
+
+/// Sets the services up on a machine that has a vault and lost them, or never got them.
+pub(super) fn healed(machine: &Machine, seen: &Seen) {
+    if seen.check("vault").0 && !seen.check("restart").0 {
+        services(machine);
+    }
+}
+
 fn made(call: &Call, machine: &Machine, vault: &str) -> Result<ExitCode, Failure> {
+    services(machine);
     let text = format!("{} has its vault at {vault} now", machine.name);
     Ok(say_data(call.json, &json!({"vault": vault}), &text))
 }
@@ -136,7 +153,7 @@ pub(crate) fn copied(call: &Call, machine: &Machine) -> Result<String, Failure> 
     let folder = vault_copy::folder_of(&machine.name);
     let sent = folder.join("sent.git");
     vault_copy::locked(&folder, || {
-        let git = KeptGit::open(&sent, Path::new(&vault), Some(super::ssh::for_git()))?;
+        let git = KeptGit::open(&sent, Path::new(&vault), Some(super::ssh::for_git(machine)))?;
         git.keep(true)?;
         // The machine has no vault, so what an earlier try left there is no one's.
         git.run(&[

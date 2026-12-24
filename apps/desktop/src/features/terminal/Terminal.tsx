@@ -13,10 +13,10 @@ import type { FoundLink } from './links/linkProvider';
 import { PhoneHoldChip } from './PhoneHoldChip';
 import type { Point } from './rightClicks';
 import { TerminalMenuItems } from './TerminalMenuItems';
-import { xtermColors } from './terminalColors';
 import { useFocusOnEmptyClick } from './useFocusOnEmptyClick';
 import { useTerminalActions } from './useTerminalActions';
 import { useXterm } from './useXterm';
+import { xtermColors } from './xtermColors';
 
 /**
  * One session's tmux window in the app (useXterm), with its find bar and its menus: a link's on a

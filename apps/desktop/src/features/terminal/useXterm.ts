@@ -12,9 +12,9 @@ import { usePlace } from '@/lib/place/usePlace';
 import { type FoundLink, linkProvider } from './links/linkProvider';
 import { osc52Text } from './osc52';
 import { type Point, takeRightClicks } from './rightClicks';
-import { xtermColors } from './terminalColors';
 import { droppedPaths, terminalInputForKey } from './terminalInput';
 import { wheelForwarder } from './terminalWheel';
+import { xtermColors } from './xtermColors';
 
 /**
  * xterm.js 6 over the Rust pty of one session's tmux window (ADR-0007, SP-3), in the box of the
