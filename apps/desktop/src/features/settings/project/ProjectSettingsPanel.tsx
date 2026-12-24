@@ -1,42 +1,21 @@
-import type { ProjectRow } from '@mesa/core';
 import { currentTerminalTheme, TERMINAL_PALETTE_CHOICES } from '@mesa/core/browser';
-import {
-  FolderGit2,
-  GitBranch,
-  Palette,
-  Play,
-  RefreshCw,
-  ScrollText,
-  ShieldAlert,
-  Trash2,
-} from 'lucide-react';
-import { useState } from 'react';
-import { warningOf } from '@/components/status/Toast';
-import { Button } from '@/components/ui/button';
+import { FolderGit2, Palette, ScrollText } from 'lucide-react';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
-import { useAct } from '@/lib/calls/useAct';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { label, options } from '../controls/options';
-import { orInherit } from '../controls/orInherit';
-import { TextField } from '../controls/TextField';
-import { commaList } from '../controls/textLists';
-import { Held } from '../Held';
 import { SettingRow } from '../SettingRow';
 import { SettingSection } from '../SettingSection';
 import { useSettings } from '../useSettings';
 import { AdvisorSection } from './AdvisorSection';
-import { ApproveScriptsDialog, type PendingScripts } from './ApproveScriptsDialog';
+import { ApproveScriptsDialog } from './ApproveScriptsDialog';
 import { CheckRow } from './CheckRow';
 import { ProjectFilesSection } from './ProjectFilesSection';
 import { profileValue } from './profileValue';
 import { RecipeRow } from './RecipeRow';
-import { ScriptRow } from './ScriptRow';
-
-type Worktrees = NonNullable<ProjectRow['overrides']['worktrees']>;
-
-const branch = (text: string) => ({ value: text.trim() || undefined });
+import { ScriptsSection } from './ScriptsSection';
+import { useProjectOverrides } from './useProjectOverrides';
+import { WorktreesSection } from './WorktreesSection';
 
 /**
  * One project's overrides of the profile's worktree settings, git text recipes and terminal theme, saved in its
@@ -49,31 +28,10 @@ export function ProjectSettingsPanel(props: {
   onChanged: () => void;
 }) {
   const { config } = useSettings();
-  const projects = useCommand('projects.list');
-  const run = useRun();
-  const { acting, act } = useAct();
-  const [chosen, setChosen] = useState(props.project);
-  const project =
-    projects.data?.find((row) => row.name === chosen && row.exists) ??
-    projects.data?.find((row) => row.exists);
-  const worktrees: Worktrees = project?.overrides.worktrees ?? {};
-  const profile = config.worktrees;
-  const save = (path: string, value: unknown) =>
-    void act(async () => {
-      if (!project) return undefined;
-      const saved = await run('projects.set', { name: project.name, path, value });
-      if (!saved) return undefined;
-      await projects.refresh();
-      props.onChanged();
-      // A setup written as one command string (#1033) stays until dismissed.
-      return warningOf(saved);
-    });
+  const overrides = useProjectOverrides(props);
+  const { project, acting, save, reviewing } = overrides;
   const themes = options(TERMINAL_PALETTE_CHOICES);
   const theme = project?.overrides.terminal?.theme;
-  const pending = Object.entries(project?.unapproved ?? {}) as PendingScripts;
-  // The scripts the dialog shows, frozen when it opens: their fingerprints are what trust approves,
-  // so a mesa.yaml that changes meanwhile is refused rather than approved unseen.
-  const [reviewing, setReviewing] = useState<PendingScripts>();
   return (
     <>
       <SettingSection
@@ -91,10 +49,10 @@ export function ProjectSettingsPanel(props: {
               <ProjectField
                 id="project-settings-project"
                 framed
-                projects={projects.data}
+                projects={overrides.projects}
                 value={project?.name ?? ''}
                 disabled={acting}
-                onChange={setChosen}
+                onChange={overrides.choose}
               />
             </div>
           }
@@ -161,93 +119,12 @@ export function ProjectSettingsPanel(props: {
               }
             />
           </SettingSection>
-          <SettingSection
-            id="project-worktrees"
-            title="Worktrees"
-            description="What this project's new worktrees start with; an empty field uses the profile's"
-          >
-            <SettingRow
-              icon={GitBranch}
-              title="Default base branch"
-              description={profileValue(profile.base, 'the current branch')}
-              keywords="project base branch"
-              htmlFor="project-worktree-base"
-              control={
-                <Held
-                  id="project-worktree-base"
-                  path="worktrees.base"
-                  value={profile.base ?? 'Empty'}
-                >
-                  <TextField
-                    id="project-worktree-base"
-                    value={worktrees.base ?? ''}
-                    placeholder={profile.base ?? 'e.g. main'}
-                    parse={branch}
-                    onSave={(value) => save('worktrees.base', value)}
-                  />
-                </Held>
-              }
-            />
-            <SettingRow
-              icon={RefreshCw}
-              title="Fetch before creating worktree"
-              description={profileValue(profile.fetch, 'off')}
-              keywords="project fetch"
-              htmlFor="project-worktree-fetch"
-              control={
-                <Held
-                  id="project-worktree-fetch"
-                  path="worktrees.fetch"
-                  value={profile.fetch ? 'On' : 'Off'}
-                >
-                  <NativeSelect
-                    id="project-worktree-fetch"
-                    className="min-w-40"
-                    value={worktrees.fetch === undefined ? '' : String(worktrees.fetch)}
-                    disabled={acting}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      save('worktrees.fetch', value ? value === 'true' : undefined);
-                    }}
-                  >
-                    <NativeSelectOption value="">Use profile setting</NativeSelectOption>
-                    <NativeSelectOption value="true">On</NativeSelectOption>
-                    <NativeSelectOption value="false">Off</NativeSelectOption>
-                  </NativeSelect>
-                </Held>
-              }
-            />
-            <SettingRow
-              title="Carry ignored files and folders"
-              description={profileValue(profile.carry, 'none')}
-              keywords="project carry ignored"
-              htmlFor="project-worktree-carry"
-              control={
-                <TextField
-                  id="project-worktree-carry"
-                  value={worktrees.carry?.join(', ') ?? ''}
-                  placeholder="e.g. node_modules, .env"
-                  parse={orInherit(commaList)}
-                  onSave={(value) => save('worktrees.carry', value)}
-                />
-              }
-            />
-            <SettingRow
-              title="Sparse checkout directories"
-              description={profileValue(profile.sparseDirectories, 'everything')}
-              keywords="project sparse"
-              htmlFor="project-worktree-sparse"
-              control={
-                <TextField
-                  id="project-worktree-sparse"
-                  value={worktrees.sparseDirectories?.join(', ') ?? ''}
-                  placeholder="e.g. apps/web, packages"
-                  parse={orInherit(commaList)}
-                  onSave={(value) => save('worktrees.sparseDirectories', value)}
-                />
-              }
-            />
-          </SettingSection>
+          <WorktreesSection
+            project={project}
+            profile={config.worktrees}
+            disabled={acting}
+            onSave={save}
+          />
           <SettingSection
             id="project-git-text"
             title="Git text"
@@ -280,65 +157,21 @@ export function ProjectSettingsPanel(props: {
           >
             <CheckRow value={project.overrides.check} onSave={(value) => save('check', value)} />
           </SettingSection>
-          <SettingSection
-            id="project-scripts"
-            title="Scripts"
-            description="This project's worktree setup and teardown, run only once this profile approves them"
-          >
-            {pending.length > 0 && (
-              <SettingRow
-                icon={ShieldAlert}
-                tone="danger"
-                title="Scripts waiting for approval"
-                description="This project's mesa.yaml names commands this profile has not approved. Mesa refuses to run them until you approve them."
-                keywords="project approve trust"
-                control={
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={acting}
-                    onClick={() => setReviewing(pending)}
-                  >
-                    Review
-                  </Button>
-                }
-              />
-            )}
-            <ScriptRow
-              script="setup"
-              title="Bootstrap script"
-              icon={Play}
-              value={worktrees.setup}
-              profile={profile.setup}
-              acting={acting}
-              onSave={(value) => save('worktrees.setup', value)}
-            />
-            <ScriptRow
-              script="teardown"
-              title="Teardown script"
-              icon={Trash2}
-              value={worktrees.teardown}
-              profile={profile.teardown}
-              acting={acting}
-              onSave={(value) => save('worktrees.teardown', value)}
-            />
-          </SettingSection>
+          <ScriptsSection
+            project={project}
+            profile={config.worktrees}
+            disabled={acting}
+            onSave={save}
+            pending={overrides.pending}
+            onReview={overrides.review}
+          />
           {reviewing && (
             <ApproveScriptsDialog
               project={project.name}
               scripts={reviewing}
               busy={acting}
-              onCancel={() => setReviewing(undefined)}
-              onApprove={() =>
-                void act(async () => {
-                  const expect = reviewing.map(([, script]) => script.fingerprint);
-                  // A refusal (the file changed) toasts; either way the list shows what waits now.
-                  await run('projects.trust', { name: project.name, expect });
-                  setReviewing(undefined);
-                  await projects.refresh();
-                  return undefined;
-                })
-              }
+              onCancel={overrides.cancelReview}
+              onApprove={overrides.approve}
             />
           )}
         </div>

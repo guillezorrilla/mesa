@@ -7,7 +7,8 @@ import { useEvery } from '@/lib/time/useEvery';
 import { CodeEditor } from '../editor/CodeEditor';
 import { CompareEditor } from '../editor/CompareEditor';
 import type { EditorSettings } from '../editor/useEditorSettings';
-import type { FileBuffer, FileTabs } from '../tabs/fileTabs';
+import type { FileBuffer } from '../tabs/buffer';
+import type { FileTabs } from '../tabs/fileTabs';
 import type { FileTab } from '../tabs/tab';
 import { FileViewer } from '../viewer/FileViewer';
 

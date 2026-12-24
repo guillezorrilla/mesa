@@ -1,163 +1,36 @@
-import type { Config, GridGroup, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
-import { diffable, setupSessionsOf } from '@mesa/core/browser';
+import { diffable } from '@mesa/core/browser';
 import { ArrowLeft } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { ChatTabsBar } from '@/features/bots/activity/ChatTabsBar';
 import { OpenItemContext } from '@/features/bots/activity/openItem';
-import { useChatTabs } from '@/features/bots/activity/useChatTabs';
 import { SlackTip } from '@/features/bots/panel/connectors/slack/SlackTip';
-import { useSessionLogs } from '@/features/logs/local/useSessionLogs';
 import { companyOf } from '@/features/organization/company';
-import type { ProjectAddRequest } from '@/features/projects/add/AddProjectMenu';
-import { type CommandError, useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { PromptCard } from './answer/PromptCard';
-import { useWakeShown } from './awake/useWakeShown';
 import { ChatPanel } from './chat/ChatPanel';
-import type { FillComposer } from './chat/composer/ChatComposer';
 import { ChatTip } from './chat/view/ChatTip';
 import { SwitchViewDialog } from './chat/view/SwitchViewDialog';
-import { useSessionView } from './chat/view/useSessionView';
-import type { CrewActions } from './crew/CrewPanel';
 import { crewStamp } from './crew/crewPlan';
-import { type OpenDialog, SessionDialogs } from './dialogs/SessionDialogs';
-import { useDialogRequest } from './dialogs/useDialogRequest';
+import { SessionDialogs } from './dialogs/SessionDialogs';
 import { GridToolbar } from './grid/GridToolbar';
-import { useGrid } from './grid/useGrid';
 import { SidePane } from './pane/SidePane';
-import { SessionFilesContext, useSessionFiles } from './pane/sessionFiles';
-import { projectOf } from './pane/sidePanels';
-import { useSidePane } from './pane/useSidePane';
-import { useSidePanel } from './pane/useSidePanel';
+import { SessionFilesContext } from './pane/sessionFiles';
 import { SessionStart } from './SessionStart';
-import { usePromptInsert } from './selected/prompt/usePromptInsert';
-import { useSessionPrompt } from './selected/prompt/useSessionPrompt';
 import { SelectedSessionBar } from './selected/SelectedSessionBar';
 import { SessionActionsMenu } from './selected/SessionActionsMenu';
 import { SessionRecovery } from './selected/SessionRecovery';
-import { type SharingRules, sharingOff } from './share/shareWords';
+import { sharingOff } from './share/shareWords';
 import { TerminalTiles } from './terminals/TerminalTiles';
-import { useTerminalPanels } from './terminals/useTerminalPanels';
-import { useLookForSelected } from './useLookForSelected';
-import { useSelectionVersion } from './useSelectionVersion';
-import { useSessionAct } from './useSessionAct';
-import { useSessionCommands } from './useSessionCommands';
-import { useSessions } from './useSessions';
+import { type SessionsScreenProps, useSessionsScreen } from './useSessionsScreen';
 
 /** The session composer, selected session, and terminal grid share persistent terminal clients. */
-export function SessionsScreen(
-  props: {
-    selectedSession?: string;
-    onAddProject?: (request: ProjectAddRequest) => void;
-    projects?: readonly ProjectRow[];
-    projectsError?: CommandError;
-    onRetryProjects?: () => void;
-    /** Reads the projects again, after the Logs panel hides itself for one. */
-    onProjectsChanged?: () => void;
-    onRowsChange?: (rows: TreeRow[]) => void;
-    /** Called once the first look has answered, rows or a failure. */
-    onLoaded?: () => void;
-    /** Whether a session no one has named is named by itself. */
-    names?: boolean;
-    onSessions?: () => void;
-    onProject?: (project: string) => void;
-    archiveSessionRequest?: { count: number; ids: string[] };
-    dependencySessionRequest?: { count: number; ids: string[] };
-    shareSessionRequest?: { count: number; ids: string[] };
-    terminalPreferences?: Config['terminal'];
-    sharing?: SharingRules;
-    savedPrompts?: readonly SavedPrompt[];
-    promptInsertRequest?: { session: string; text: string };
-    onSelectSession?: (id: string) => void;
-    /** A new one asks for the field that finds a file of the selected session. */
-    findFileRequest?: object;
-    gridMode?: boolean;
-    gridGroups?: GridGroup[];
-    onGridGroupsChanged?: () => void;
-  } = {},
-) {
-  const { data, loaded, look } = useSessions(props.names);
-  useEffect(() => {
-    if (data) props.onRowsChange?.(data);
-  }, [data, props.onRowsChange]);
-  useEffect(() => {
-    if (loaded) props.onLoaded?.();
-  }, [loaded, props.onLoaded]);
-  const [dialog, setDialog] = useState<OpenDialog>();
-  const looked = useLookForSelected(props.selectedSession, data, look);
-  useDialogRequest(props.archiveSessionRequest, data, 'archive', setDialog);
-  useDialogRequest(props.dependencySessionRequest, data, 'dependency', setDialog);
-  useDialogRequest(props.shareSessionRequest, data, 'share', setDialog);
-  const close = () => setDialog(undefined);
-  const run = useRun();
-  const panels = useTerminalPanels(data, props.selectedSession, props.gridMode);
-  const selected = data?.find((row) => row.id === props.selectedSession);
-  const insert = usePromptInsert(props.promptInsertRequest, selected?.id);
-  const selectionVersion = useSelectionVersion(props.selectedSession);
-  const { acting, act, once } = useSessionAct(look);
-  const prompt = useSessionPrompt({
-    act,
-    selectedSession: props.selectedSession,
-    selectionVersion,
-    openDialog: setDialog,
-    closeDialog: close,
-  });
-  const side = useSidePanel(props.selectedSession, selected && (projectOf(selected) ?? ''));
-  const files = useSessionFiles({
-    rows: data,
-    selectedSession: props.selectedSession,
-    onSelectSession: props.onSelectSession,
-  });
-  const view = useSessionView(selected, props.terminalPreferences?.sessionView ?? 'terminal', act);
-  const chat = Boolean(props.selectedSession) && view.view === 'chat';
-  const commands = useSessionCommands({
-    act,
-    once,
-    look,
-    closeDialog: close,
-    rows: data,
-    selectedSession: props.selectedSession,
-    selectionVersion,
-    onSelectSession: props.onSelectSession,
-    onSessions: props.onSessions,
-  });
-  useWakeShown(selected, commands.wake);
-  const logs = useSessionLogs({
-    row: selected,
-    projects: props.projects,
-    open: side.open === 'logs',
-    prompt: { put: insert.putPrompt, show: insert.showPrompt },
-    openSession: commands.open,
-    onHidden: () => {
-      side.close();
-      props.onProjectsChanged?.();
-    },
-  });
-  const pane = useSidePane({ row: selected, side, logs, chat });
-  const findFile = useEffectEvent(() => pane.findFile?.());
-  useEffect(() => {
-    if (props.findFileRequest) findFile();
-  }, [props.findFileRequest]);
-  // No terminal or chat to sit beside (queued, ended, no window): the pane fills under the bar.
-  const fill =
-    (Boolean(pane.open) || pane.area) &&
-    !chat &&
-    !panels.liveRows.some((row) => row.id === props.selectedSession);
-  const grid = useGrid({ panels, act, onGroupsChanged: props.onGridGroupsChanged });
-  /** What the Crew panel and a coordinator's chat cards do to a worker. */
-  const crew: CrewActions = {
-    send: (id, text, form) => prompt.send(id, text, form),
-    stop: commands.stop,
-    select: (id) => props.onSelectSession?.(id),
-    setupsOf: (id) => setupSessionsOf(data ?? [], id),
-  };
-
-  const composer = useRef<FillComposer>(null);
-  const tabs = useChatTabs(props.selectedSession);
-  const emptyStart = !props.selectedSession && !props.gridMode;
+export function SessionsScreen(props: SessionsScreenProps = {}) {
+  const screen = useSessionsScreen(props);
+  const { data, look, selected, acting, dialog, setDialog, commands, prompt, insert } = screen;
+  const { view, chat, composer, tabs, crew, panels, grid, side, pane, fill, files } = screen;
+  const { logs, looked, emptyStart } = screen;
   return (
     <SessionFilesContext value={files}>
       <section
@@ -271,7 +144,7 @@ export function SessionsScreen(
             company={companyOf(props.sharing)}
             onShared={() => void look()}
             onSend={prompt.send}
-            onClose={close}
+            onClose={screen.closeDialog}
           />
           {props.selectedSession ? (
             <SessionRecovery
@@ -337,14 +210,7 @@ export function SessionsScreen(
               projects={props.projects}
               acting={acting}
               onFileLink={(session, target, way) => void files.follow(target, way, session)}
-              onWebLink={(session, url) => {
-                if (props.terminalPreferences?.webLinks === 'default') {
-                  void run('browser.external', { url });
-                  return;
-                }
-                side.requestBrowser(session, url);
-                props.onSelectSession?.(session);
-              }}
+              onWebLink={screen.openWebLink}
               onOpenTerminal={commands.openTerminal}
             />
           </div>
@@ -357,11 +223,7 @@ export function SessionsScreen(
           crew={crew}
           logs={logs}
           shownRun={tabs.shown?.id}
-          openRun={(session, run) => {
-            tabs.open(session, run);
-            if (session !== props.selectedSession) props.onSelectSession?.(session);
-            else if (!chat) view.choose('chat');
-          }}
+          openRun={screen.openRun}
           suggest={chat ? (text) => composer.current?.(text) ?? false : undefined}
           fill={fill}
         />

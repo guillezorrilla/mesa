@@ -1,47 +1,13 @@
 import type { FileChange, Result, WorkspaceFile } from '@mesa/core';
-import type { RefObject } from 'react';
 import { type Message, warningOf } from '@/components/status/Toast';
 import type { Call } from '@/lib/calls/useCommand';
-import {
-  colourAs,
-  loadMonaco,
-  type Monaco,
-  modelOf,
-  type TextModel,
-  type ViewState,
-} from '../editor/monaco/loadMonaco';
-import { followEdit, type LineEndings, readEndings, textWithEndings } from './lineEndings';
-import { replaceText } from './replaceText';
-import {
-  type AnyTab,
-  type FileTab,
-  type FileTarget,
-  type FileView,
-  idOf,
-  isFile,
-  keepTabs,
-  restoredTabs,
-  type TabsState,
-} from './tab';
+import { colourAs, loadMonaco } from '../editor/monaco/loadMonaco';
+import { bufferOf, type FileBuffer, type Kept, takeText, textOf } from './buffer';
+import { type FileTab, type FileTarget, type FileView, idOf } from './tab';
+import { createTabList } from './tabList';
 
-/** The most file tabs at once: past it the saved one looked at longest ago closes. */
-const MOST_TABS = 20;
 /** How long after the last key a file saves by itself. */
 const IDLE_MS = 1000;
-
-/** What outlives a tab's drawing: its text with its undo, its cursor and its scroll. */
-export type FileBuffer = {
-  monaco: Monaco;
-  model: TextModel;
-  view: RefObject<ViewState | null>;
-};
-type Kept = FileBuffer & {
-  endings: LineEndings;
-  /** The model's version that is on disk. */
-  saved: number;
-  timer?: number;
-  writing?: Promise<void>;
-};
 
 /**
  * The open files of one place (a project's Files tab, or a session) and what is done to them:
@@ -58,28 +24,8 @@ export function createFileTabs(deps: {
   const { key, project, call, tell } = deps;
   const buffers = new Map<string, Kept>();
   const reading = new Map<string, Promise<void>>();
-  const listeners = new Set<() => void>();
-  let state = restoredTabs(key);
-  /** Every tab, the one shown last first. */
-  let recent = state.tabs.map((tab) => tab.id);
-  if (state.active) recent = [state.active, ...recent.filter((id) => id !== state.active)];
-
-  const set = (next: TabsState) => {
-    state = next;
-    keepTabs(key, next);
-    for (const listener of listeners) listener();
-  };
-  const find = (id: string | undefined) => {
-    const tab = state.tabs.find((each) => each.id === id);
-    return isFile(tab) ? tab : undefined;
-  };
-  const patch = (id: string, change: Partial<FileTab>) =>
-    set({
-      ...state,
-      tabs: state.tabs.map((tab) => (tab.id === id && isFile(tab) ? { ...tab, ...change } : tab)),
-    });
-  const at = ({ checkout, path }: FileTarget) =>
-    state.tabs.filter(isFile).find((tab) => tab.path === path && tab.checkout === checkout);
+  const list = createTabList(key);
+  const { find, patch, state } = list;
   const place = (tab: FileTab) => ({ project, checkout: tab.checkout, path: tab.path });
   const failed = (result: Result<unknown>) => {
     if (!result.ok) tell({ text: result.error.message, tone: 'alert' });
@@ -94,19 +40,9 @@ export function createFileTabs(deps: {
   };
   const remove = (ids: readonly string[]) => {
     ids.forEach(drop);
-    recent = recent.filter((id) => !ids.includes(id));
-    const tabs = state.tabs.filter((tab) => !ids.includes(tab.id));
-    const active = tabs.some((tab) => tab.id === state.active) ? state.active : recent[0];
-    set({ ...state, tabs, active });
+    list.remove(ids);
+    const { active } = state();
     if (active) void read(active);
-  };
-  const add = (tab: AnyTab) => {
-    recent = [tab.id, ...recent];
-    set({ ...state, tabs: [...state.tabs, tab], active: tab.id, hidden: undefined });
-  };
-  const show = (id: string) => {
-    recent = [id, ...recent.filter((each) => each !== id)];
-    if (state.active !== id || state.hidden) set({ ...state, active: id, hidden: undefined });
   };
 
   const edited = (id: string) => {
@@ -123,10 +59,7 @@ export function createFileTabs(deps: {
   const take = (id: string, file: Pick<WorkspaceFile, 'text' | 'revision'>) => {
     const buffer = buffers.get(id);
     if (!buffer) return;
-    replaceText(buffer.model, file.text);
-    buffer.endings = readEndings(file.text);
-    buffer.saved = buffer.model.getAlternativeVersionId();
-    window.clearTimeout(buffer.timer);
+    takeText(buffer, file.text);
     patch(id, {
       revision: file.revision,
       dirty: false,
@@ -169,23 +102,11 @@ export function createFileTabs(deps: {
       patch(id, { error: `The editor did not load: ${monaco}` });
       return;
     }
-    const { text, readOnly, revision } = result.data;
-    const model = modelOf(monaco, text, tab.path, readOnly);
-    const endings = readEndings(text);
-    const { CRLF, LF } = monaco.editor.EndOfLineSequence;
-    model.setEOL(endings.main === '\r\n' ? CRLF : LF);
-    const buffer: Kept = {
-      monaco,
-      model,
-      view: { current: null },
-      endings,
-      saved: model.getAlternativeVersionId(),
-    };
-    buffers.set(id, buffer);
-    model.onDidChangeContent(({ changes }) => {
-      followEdit(buffer.endings, changes);
-      edited(id);
-    });
+    buffers.set(
+      id,
+      bufferOf(monaco, result.data, tab.path, () => edited(id)),
+    );
+    const { readOnly, revision } = result.data;
     patch(id, { ready: true, readOnly, revision, error: undefined });
   };
   /** Reads a tab's file for the first time; one gone since the last run just closes. */
@@ -216,8 +137,7 @@ export function createFileTabs(deps: {
     if (file.unchanged) {
       // Back after it was gone.
       if (now.conflict && !now.conflict.disk) patch(id, { conflict: undefined });
-    } else if (!now.dirty || file.text === textWithEndings(buffer.model, buffer.endings))
-      take(id, file);
+    } else if (!now.dirty || file.text === textOf(buffer)) take(id, file);
     else patch(id, { conflict: { disk: { text: file.text, revision: file.revision } } });
   };
 
@@ -230,7 +150,7 @@ export function createFileTabs(deps: {
     if (buffer.writing) return buffer.writing.then(() => save(id));
     if (!tab.dirty) return Promise.resolve();
     const version = buffer.model.getAlternativeVersionId();
-    const text = textWithEndings(buffer.model, buffer.endings);
+    const text = textOf(buffer);
     const { revision } = tab;
     const run = async () => {
       patch(id, { saving: true });
@@ -242,7 +162,7 @@ export function createFileTabs(deps: {
         patch(id, { revision: result.data.revision ?? revision });
         edited(id);
         tell(warningOf(result.data));
-        set({ ...state, written: state.written + 1 });
+        list.wrote();
       } else if (result.error.code === 'locked' || result.error.code === 'not_found')
         await check(id);
       // Not tried again by itself: the next key does.
@@ -260,20 +180,18 @@ export function createFileTabs(deps: {
       return undefined;
     }
     tell(warningOf(result.data));
-    set({ ...state, written: state.written + 1 });
+    list.wrote();
     return result.data;
   };
 
   /** Edits that no save by itself is coming for. */
   const held = () =>
-    state.tabs
-      .filter(isFile)
-      .filter((tab) => tab.dirty && (!deps.autosave() || Boolean(tab.conflict)));
+    list.files().filter((tab) => tab.dirty && (!deps.autosave() || Boolean(tab.conflict)));
 
   /** `from`, a file or a folder, is at `to` now, or gone. What was typed in it stays. */
   const moved = (checkout: string | undefined, from: string, to: string | null) => {
-    const inside = state.tabs
-      .filter(isFile)
+    const inside = list
+      .files()
       .filter(
         ({ path, ...tab }) =>
           tab.checkout === checkout && (path === from || path.startsWith(`${from}/`)),
@@ -292,22 +210,22 @@ export function createFileTabs(deps: {
   };
 
   const open = async (target: FileTarget) => {
-    const open = at(target);
+    const open = list.at(target);
     let id = open?.id ?? idOf(target);
     const jump = target.line ? { line: target.line } : undefined;
+    // A line of an SVG is a line of its text.
+    const source = Boolean(jump) && /\.svg$/i.test(target.path);
     if (open) {
       if (jump) patch(id, { jump, view: 'edit' });
-      show(id);
+      if (source && open.viewed) patch(id, { source, viewed: undefined });
+      list.show(id);
       void check(id);
     } else {
       // A renamed file's tab keeps the id of the path it had.
       while (find(id)) id += '+';
-      const spare = [...recent].reverse().find((each) => {
-        const tab = find(each);
-        return tab && !tab.dirty && !tab.conflict;
-      });
-      if (state.tabs.filter(isFile).length >= MOST_TABS && spare) remove([spare]);
-      add({
+      const spare = list.spare();
+      if (spare) remove([spare]);
+      list.add({
         id,
         path: target.path,
         checkout: target.checkout,
@@ -316,32 +234,28 @@ export function createFileTabs(deps: {
         dirty: false,
         saving: false,
         jump,
+        source,
       });
     }
     await read(id, true);
   };
 
   return {
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    state: () => state,
+    subscribe: list.subscribe,
+    state,
     buffer: (id: string): FileBuffer | undefined => buffers.get(id),
     open,
     /** Shows a tool's tab, opened when it is not. */
     openTool: (id: string) =>
-      state.tabs.some((tab) => tab.id === id) ? show(id) : add({ id, tool: true }),
+      state().tabs.some((tab) => tab.id === id) ? list.show(id) : list.add({ id, tool: true }),
     show: (id: string) => {
-      show(id);
+      list.show(id);
       void read(id).then(() => check(id));
     },
     /** Puts the area away as it is, to come back to. */
-    hide: () => set({ ...state, hidden: true }),
+    hide: list.hide,
     /** The tab shown before this one. */
-    previous: () => recent[1],
+    previous: list.previous,
     close: remove,
     /** Those of `ids` whose edits closing would lose, once they had the chance to save. */
     unsaved: async (ids: readonly string[]) => {

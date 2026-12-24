@@ -11,6 +11,7 @@ import {
   failure,
   fakeBridge,
   fileListing,
+  fill,
   press,
   renderWithMesa,
   shownEditor,
@@ -387,5 +388,11 @@ test('an SVG opens as an image, and switches to its source and back', async () =
   expect((await shownEditor()).text()).toBe('<svg/>');
   await click(labelled('Show the image'));
   expect(document.querySelector('img[alt="chart.svg"]')).not.toBeNull();
+  // A line of it is a line of its text.
+  await fill(document.querySelector<HTMLInputElement>('[type=search]'), 'chart.svg:1');
+  await act(async () =>
+    document.querySelector<HTMLInputElement>('[type=search]')?.form?.requestSubmit(),
+  );
+  expect((await shownEditor()).text()).toBe('<svg/>');
   expect(tabs()).toEqual(['chart.svg']);
 });
