@@ -21,6 +21,9 @@ function runsOf(rows: readonly DiffRow[], side: 'old' | 'new') {
   return runs;
 }
 
+/** How long colouring may hold the window at a time, in milliseconds: half a frame. */
+const SLICE = 8;
+
 /**
  * Both sides of a file's diff in the editor's own colours, by the language of `path`.
  * shortcut: a hunk that starts inside a block comment or a long string reads as code until it
@@ -34,16 +37,29 @@ export async function diffColours(
   const language = languageOf(monaco, path);
   // A language's rules load on first use, and tokenize gives none until they are there.
   await monaco.editor.colorize('', language, {});
-  const side = (which: 'old' | 'new') => {
+  const { TokenizationRegistry } = await import('monaco-editor/editor/common/languages');
+  const rules = TokenizationRegistry.get(language);
+  let began = performance.now();
+  const side = async (which: 'old' | 'new') => {
     const lines = new Map<number, Ink[]>();
-    for (const run of runsOf(rows, which))
-      monaco.editor.tokenize(run.text.join('\n'), language).forEach((tokens, i) => {
+    if (!rules) return lines;
+    for (const run of runsOf(rows, which)) {
+      let state = rules.getInitialState();
+      for (const [i, text] of run.text.entries()) {
+        // A long file is coloured in slices, so scrolling goes on meanwhile.
+        if (performance.now() - began > SLICE) {
+          await new Promise((next) => setTimeout(next));
+          began = performance.now();
+        }
+        const { tokens, endState } = rules.tokenize(text, true, state);
+        state = endState;
         lines.set(
           run.first + i,
           tokens.map(({ offset, type }) => ({ from: offset, ...inkOf(type) })),
         );
-      });
+      }
+    }
     return lines;
   };
-  return { old: side('old'), new: side('new') };
+  return { old: await side('old'), new: await side('new') };
 }

@@ -6,15 +6,27 @@ export type TextModel = import('monaco-editor/editor').editor.ITextModel;
 export type ViewState = import('monaco-editor/editor').editor.ICodeEditorViewState;
 
 let loading: Promise<Monaco> | undefined;
+let loaded: Monaco | undefined;
 
 /** Monaco, loaded when the first file opens and never at the app's start. */
 export function loadMonaco(): Promise<Monaco> {
-  loading ??= import('./setup').then(({ monaco }) => monaco);
+  loading ??= import('./setup').then(({ monaco }) => {
+    loaded = monaco;
+    return monaco;
+  });
   // A failed load is tried again by the next file.
   loading.catch(() => {
     loading = undefined;
   });
   return loading;
+}
+
+/** What is selected in the editor that has the keyboard, when it is part of one line. */
+export function selectedText() {
+  const editor = loaded?.editor.getEditors().find((each) => each.hasTextFocus());
+  const selection = editor?.getSelection();
+  if (!selection || selection.startLineNumber !== selection.endLineNumber) return undefined;
+  return editor?.getModel()?.getValueInRange(selection) || undefined;
 }
 
 /** Monaco once it is loaded. */

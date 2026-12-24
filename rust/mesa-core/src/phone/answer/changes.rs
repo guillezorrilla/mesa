@@ -14,6 +14,8 @@ use crate::phone::answer::{command, run};
 
 /// kept-diffs.ts DIFF_KEPT_MS: how long a diff read serves the pages after it.
 const DIFF_KEPT_MS: i64 = 60_000;
+/// The lines of a text search the phone shows.
+const PHONE_HITS: usize = 100;
 /// The largest image the phone is sent.
 const IMAGE_BYTES: usize = 400 * 1024;
 /// patch-files.ts: lines and bytes a page holds at most, and a line's longest.
@@ -75,20 +77,25 @@ pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
             json!({"entries": entries, "truncated": t["truncated"]})
         }),
         "search" => {
-            let words: &[&str] = if asked["mode"] == "content" {
-                &["files", "search", "--content"]
+            let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+            let query = [text("query")];
+            let hits = if asked["mode"] == "content" {
+                git(call, id, &["files", "search"], &query).map(|found| {
+                    let files = list(&found["files"]);
+                    let hits = files.iter().flat_map(|file| {
+                        let hits = list(&file["hits"]).into_iter();
+                        hits.map(|hit| json!({"path": file["path"], "line": hit["line"], "preview": hit["text"]}))
+                    });
+                    hits.take(PHONE_HITS).collect::<Vec<Value>>()
+                })
             } else {
-                &["files", "search"]
+                git(call, id, &["files", "find"], &query).map(|found| {
+                    let hits = list(&found["hits"]).into_iter();
+                    hits.map(|hit| json!({"path": hit["path"], "line": found.get("line").unwrap_or(&json!(1)), "preview": hit["path"]}))
+                        .collect()
+                })
             };
-            git(call, id, words, &[text("query")]).map(|s| {
-                let hits: Vec<Value> = s["hits"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|h| json!({"path": h["path"], "line": h["line"], "preview": h["preview"]}))
-                    .collect();
-                json!({"hits": hits})
-            })
+            hits.map(|hits| json!({"hits": hits}))
         }
         "file" => preview_file(call, id, text("path")),
         _ => return None,

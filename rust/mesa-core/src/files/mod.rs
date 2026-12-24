@@ -1,7 +1,8 @@
 //! A checkout's files as a person goes through them: a folder's entries with their git status, a
-//! file's kind, files copied in, and what the Mac does with one. Reading and changing one file is
+//! file's kind, files copied in, finding one by name or by its text, and what the Mac does with one. Reading and changing one file is
 //! projects/files.rs.
 
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -9,12 +10,27 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
+mod find;
 mod import;
 mod list;
 mod mac;
 mod marks;
+mod search;
 pub(crate) mod show;
 pub(crate) mod trash;
+
+/// The files opened last in each project, among the `kept` ones.
+const RECENT: &str = "recent.json";
+
+/// Where the profile keeps what finding a file and searching write down for themselves.
+fn kept(call: &Call) -> PathBuf {
+    Path::new(&crate::profile::context::path_of(call, "root")).join("files")
+}
+
+/// A person opened `path` in `project`: of two files that fit as well, it now comes first.
+pub(crate) fn opened(call: &Call, project: &str, path: &str) {
+    find::recent::opened(&kept(call).join(RECENT), project, path);
+}
 
 pub fn answer(call: &Call) -> ExitCode {
     run(call).unwrap_or_else(|failure| failure.answer(call.json))
@@ -35,7 +51,8 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let mut data = json!({"checkout": checkout, "gitDir": git_dir});
             let lines = match call.values.value("filter") {
                 Some(filter) => {
-                    let (entries, truncated) = list::matching(&root, &marks, filter)?;
+                    let recents = find::recent::of(&kept(call).join(RECENT), call.arg("project"));
+                    let (entries, truncated) = list::matching(&root, &marks, filter, &recents)?;
                     let lines = list::lines(&entries);
                     data["entries"] = json!(entries);
                     data["truncated"] = json!(truncated);
@@ -58,6 +75,8 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             };
             Ok(say_data(call.json, &data, &text))
         }
+        "files find" => find::find(call, &checkout, &root),
+        "files search" => search::search(call, &checkout, &root),
         "files show" => {
             let any_size = call.values.given("any-size");
             let shown = match call.values.value("rev") {

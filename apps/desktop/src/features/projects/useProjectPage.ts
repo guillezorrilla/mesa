@@ -1,13 +1,14 @@
 import type { ProjectRow } from '@mesa/core';
 import { useEffect, useEffectEvent, useState } from 'react';
-import type { FileTarget } from '@/features/files/tabs/tab';
-import { useFilesHeld, useFileTabs } from '@/features/files/tabs/useFileTabs';
+import type { FileRequest } from '@/features/files/quick/useQuickOpen';
+import { useFilesHeld } from '@/features/files/tabs/useFileTabs';
 import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { ProjectTab, WorkspaceView } from '@/lib/window/workspaceView';
 import { useOverviewState } from './overview/useOverviewState';
 import { useLeaveDocument } from './useLeaveDocument';
+import { useProjectFiles } from './useProjectFiles';
 
 /** The project page's state: its tab, what is unsaved on it, and what its tabs share. */
 export function useProjectPage(props: {
@@ -16,6 +17,7 @@ export function useProjectPage(props: {
   lastTab?: ProjectTab;
   onTabChange?: (tab: ProjectTab) => void;
   onFilesDirtyChange: (dirty: boolean) => void;
+  fileRequest?: FileRequest;
 }) {
   const { project, view } = props;
   const [tab, setTab] = useState<ProjectTab>(
@@ -23,13 +25,10 @@ export function useProjectPage(props: {
   );
   // Counts the arrivals on a tab: Settings starts over on each, without an edit just discarded.
   const [arrivals, setArrivals] = useState(0);
-  // A file the Git tab asked for.
-  const [fileAsked, setFileAsked] = useState<FileTarget>();
   // Each new view goes to the tab or the file it names.
   const [arrivedBy, setArrivedBy] = useState(view);
   if (view !== arrivedBy) {
     setArrivedBy(view);
-    setFileAsked(undefined);
     if (view?.file) setTab('files');
     else if (view?.tab) {
       setTab(view.tab);
@@ -38,27 +37,41 @@ export function useProjectPage(props: {
   }
   const tabChanged = useEffectEvent((next: ProjectTab) => props.onTabChange?.(next));
   useEffect(() => tabChanged(tab), [tab]);
+  const [gitRevision, setGitRevision] = useState(0);
+  // The worktree the Git tab was opened on from the Overview.
+  const [gitCheckout, setGitCheckout] = useState<string>();
+  const [documentDirty, setDocumentDirty] = useState(false);
+  const { leave, dialog } = useLeaveDocument({
+    dirty: documentDirty,
+    onDiscard: () => setDocumentDirty(false),
+  });
+  /** Goes to `next`, once an unsaved document may be left. */
+  const changeTab = (next: ProjectTab, then?: () => void) => {
+    if (next === tab) return then?.();
+    leave(() => {
+      setGitCheckout(undefined);
+      setTab(next);
+      then?.();
+    });
+  };
   // The open files are the page's own: they keep their text while another tab shows, so only a
   // document of Settings asks before the tab changes, and leaving the page asks for both.
-  const files = useFileTabs({ key: `mesa.files.${project.name}`, project: project.name });
-  const filesHeld = useFilesHeld(files);
+  const files = useProjectFiles({
+    project: project.name,
+    request: props.fileRequest,
+    toFiles: (then) => changeTab('files', then),
+  });
+  const { tabs } = files;
+  const filesHeld = useFilesHeld(tabs);
   // The page only goes with edits held once the person chose to lose them.
-  useEffect(() => files.discard, [files]);
-  const [documentDirty, setDocumentDirty] = useState(false);
+  useEffect(() => tabs.discard, [tabs]);
   const dirtyChanged = useEffectEvent((next: boolean) => props.onFilesDirtyChange(next));
   // Each says so by itself: discarding clears the app's flag while the other may still hold edits,
   // and so may this page when the way was to another part of it (`view`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new view says it again.
   useEffect(() => dirtyChanged(filesHeld || documentDirty), [filesHeld, documentDirty, view]);
-  const { leave, dialog } = useLeaveDocument({
-    dirty: documentDirty,
-    onDiscard: () => setDocumentDirty(false),
-  });
   const overview = useOverviewState();
   const worktrees = useCommand('worktrees.list', { project: project.name });
-  const [gitRevision, setGitRevision] = useState(0);
-  // The worktree the Git tab was opened on from the Overview.
-  const [gitCheckout, setGitCheckout] = useState<string>();
   const gitChanges = useGitChangeCount(project.name, gitRevision);
   const { acting, act } = useAct();
   const run = useRun();
@@ -73,18 +86,9 @@ export function useProjectPage(props: {
     });
   return {
     tab,
-    /** Goes to `next`, once an unsaved document may be left. */
-    changeTab: (next: ProjectTab) => {
-      if (next === tab) return;
-      leave(() => {
-        setGitCheckout(undefined);
-        setTab(next);
-      });
-    },
+    changeTab,
     arrivals,
     files,
-    /** The file the Files tab goes to: the last one asked for here, or by the view. */
-    file: fileAsked ?? view?.file,
     setDocumentDirty,
     leave,
     dialog,
@@ -97,11 +101,6 @@ export function useProjectPage(props: {
     showChanges: (checkout?: string) => {
       setGitCheckout(checkout);
       setTab('git');
-    },
-    /** Opens a file of a checkout in the Files tab, from the Git tab. */
-    openFile: (file: FileTarget) => {
-      setFileAsked(file);
-      setTab('files');
     },
     acting,
     act,

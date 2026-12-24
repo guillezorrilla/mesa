@@ -5,6 +5,7 @@ import { IconButton } from '@/components/controls/IconButton';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { SessionQuickOpen } from './files/SessionQuickOpen';
 import { PaneMenu } from './PaneMenu';
 import { PaneSwitch } from './PaneSwitch';
 import { SessionArea } from './SessionArea';
@@ -37,7 +38,8 @@ export function SidePane(props: {
   const { layout, covers, open, area } = view;
   const [menuOpen, setMenuOpen] = useState(false);
   const beside = !covers && !props.fill;
-  const rowOf = (id: string) => rows?.find((each) => each.id === id);
+  const rowOf = (id?: string) => rows?.find((each) => each.id === id);
+  const selected = rowOf(selectedSession);
   const mounted = Object.entries(side.panes).flatMap(([id, pane]) => {
     const row = rowOf(id);
     if (!row || !pane) return [];
@@ -57,6 +59,7 @@ export function SidePane(props: {
       target: side.targets[row.id] ?? {},
       crew: props.crew,
       show: view.pick,
+      search: view.search,
       file: own ? side.file : undefined,
       logs: own ? props.logs : undefined,
       suggest: own ? props.suggest : undefined,
@@ -105,6 +108,9 @@ export function SidePane(props: {
             : undefined
       }
     >
+      {view.quickOpen.open && selected && (
+        <SessionQuickOpen row={selected} onClose={view.quickOpen.close} />
+      )}
       <div
         data-part="area"
         // It gives way before the column does, each down to its slimmest.

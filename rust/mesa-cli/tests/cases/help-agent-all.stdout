@@ -1356,6 +1356,15 @@ List the code editors found on this machine, each with the editor.external that 
 
 Example: `mesa files editors`
 
+### `mesa files find <project> <query> [--checkout <string>] [--skip-ignored]`
+
+Find files by a few letters of their path, best first, each with the letters that matched; name:42 carries the line
+
+- `--checkout <string>`: Select a linked worktree path
+- `--skip-ignored`: Leave out the files git ignores, which come last
+
+Example: `mesa files find lantern-cove comp/btn`
+
 ### `mesa files import <project> [sources...] [--checkout <string>] [--folder <string>]`
 
 Copy files or folders from this computer into the checkout, replacing nothing
@@ -1381,10 +1390,10 @@ Example: `mesa files link aaaaaaaa src/main.ts:42`
 
 ### `mesa files list <project> [folders...] [--checkout <string>] [--filter <string>]`
 
-List folders' entries with their git status, or the files whose path holds a text
+List folders' entries with their git status, or the files whose path fits a few letters
 
 - `--checkout <string>`: Select a linked worktree path
-- `--filter <string>`: List the files whose path holds this text instead, at most 200
+- `--filter <string>`: List the files whose path fits these letters instead, best first, at most 200
 
 Example: `mesa files list lantern-cove src docs`
 
@@ -1428,15 +1437,19 @@ Show a file or folder in Finder
 
 Example: `mesa files reveal lantern-cove docs`
 
-### `mesa files search <project> <query> [--checkout <string>] [--content] [--folder <string>]`
+### `mesa files search <project> <query> [--checkout <string>] [--regex] [--case] [--word] [--in <string>] [--not <string>] [--latest <string>]`
 
-Search filenames or UTF-8 file contents
+Search the text of the files git knows or would add, whatever their size: each hit's file, line, column and text, 2,000 lines at most
 
 - `--checkout <string>`: Select a linked worktree path
-- `--content`: Search text content instead of names
-- `--folder <string>`: Only in this folder of the checkout
+- `--regex`: The query is an extended regular expression
+- `--case`: Match upper and lower case as written
+- `--word`: Match whole words only
+- `--in <string>`: Only in this folder, file or glob; several with commas between, and ! before one to leave out
+- `--not <string>`: Leave out this folder, file or glob; several with commas between
+- `--latest <string>`: A name of your own: the search still running under it ends
 
-Example: `mesa files search lantern-cove readme`
+Example: `mesa files search lantern-cove 'lamp\(' --regex --in src`
 
 ### `mesa files show <project> <path> [--checkout <string>] [--any-size] [--rev <string>]`
 
@@ -3371,6 +3384,17 @@ Example: `mesa keys a1b2c3d4 C-c Up Enter`
 Show what a slash command sent to a session shows in its pane now: the agent's panel, or the output under the command; --json keeps its colours
 
 Example: `mesa panel a1b2c3d4 /usage`
+
+## scrollback
+
+### `mesa scrollback <session> [--lines <string>] [--plain]`
+
+Show what a session's terminal has shown, its history and its screen; --json keeps its colours, and says how wide the terminal is and whether a program in it has the mouse
+
+- `--lines <string>`: Only the last lines, this many
+- `--plain`: Leave the colours out of --json too
+
+Example: `mesa scrollback a1b2c3d4 --lines 200 --plain`
 
 ## sessions
 

@@ -88,6 +88,27 @@ impl Marks {
     }
 }
 
+/// Each status and its letter.
+const LETTERS: [(&str, char); 6] = [
+    ("modified", 'M'),
+    ("added", 'A'),
+    ("untracked", 'U'),
+    ("deleted", 'D'),
+    ("conflicted", '!'),
+    ("ignored", 'i'),
+];
+
+/// `status`'s letter, a space for a file with none.
+pub fn letter_of(status: &str) -> char {
+    let found = LETTERS.iter().find(|(name, _)| *name == status);
+    found.map_or(' ', |(_, letter)| *letter)
+}
+
+pub fn status_named(letter: char) -> Option<&'static str> {
+    let found = LETTERS.iter().find(|(_, own)| *own == letter);
+    found.map(|(name, _)| *name)
+}
+
 /// A change in one word; a rename or a copy is the new path added.
 pub fn status_of(change: &Value) -> &'static str {
     let column = |name: &str| change[name].as_str().unwrap_or(" ").to_owned();

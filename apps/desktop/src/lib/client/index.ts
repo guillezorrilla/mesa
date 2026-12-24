@@ -40,6 +40,7 @@ import { sessionsCommands } from './sessions/sessions';
 import { shareCommands } from './sessions/share';
 import { slashCommandsCommands } from './sessions/slash';
 import { tasksCommands } from './sessions/tasks';
+import { terminalCommands } from './sessions/terminal';
 import { importsCommands } from './sources/imports';
 import { sourcesCommands } from './sources/sources';
 import { ticketsCommands } from './sources/tickets';
@@ -101,6 +102,7 @@ const COMMANDS = {
   ...settingsCommands,
   ...notificationsCommands,
   ...tasksCommands,
+  ...terminalCommands,
   ...gatesCommands,
   ...doctorCommands,
   ...feedbackCommands,

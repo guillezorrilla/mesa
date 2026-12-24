@@ -18,7 +18,7 @@ import {
   sessionDiff,
   toastTexts,
 } from '@/lib/testing';
-import { SessionFilesContext } from '../pane/sessionFiles';
+import { SessionFilesContext } from '../pane/files/sessionFiles';
 import { DiffPanel } from './DiffPanel';
 
 const diff = (data: object) => () => sessionDiff(data);
