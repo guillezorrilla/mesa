@@ -369,6 +369,18 @@ fn claude_is_polled_with_its_own_login_and_the_token_goes_nowhere_else() {
 }
 
 #[test]
+fn a_first_sign_in_to_claude_is_polled_without_a_refresh() {
+    let live = common::Live::new();
+    claude_provider(&live, "200 OK", CLAUDE_USAGE);
+    live.tool("security", "exit 44");
+    assert_eq!(limits(&live, &["--poll"])[0]["status"], "not-signed-in");
+    limits(&live, &["--poll"]);
+    assert!(!live.home.join("curl-urls").exists());
+    claude_provider(&live, "200 OK", CLAUDE_USAGE);
+    assert_eq!(limits(&live, &["--poll"])[0]["source"], "poll");
+}
+
+#[test]
 fn polling_off_sends_nothing_and_keeps_only_what_sessions_report() {
     let live = common::Live::new();
     claude_provider(&live, "200 OK", CLAUDE_USAGE);
@@ -409,6 +421,11 @@ fn a_401_reads_not_signed_in_and_waits_for_a_refresh_and_a_failure_backs_off() {
     assert_eq!(live.read("curl-urls").lines().count(), 1);
     limits(&live, &["--refresh"]);
     assert_eq!(live.read("curl-urls").lines().count(), 2);
+    // A sign-in in any terminal ends the wait, once.
+    live.write(".claude/.credentials.json", "{}");
+    limits(&live, &["--poll"]);
+    limits(&live, &["--poll"]);
+    assert_eq!(live.read("curl-urls").lines().count(), 3);
     // A server error backs off past the 5 minutes, keeping what the session reported.
     claude_provider(&live, "500 Internal Server Error", "{}");
     live.write(
@@ -428,7 +445,7 @@ fn a_401_reads_not_signed_in_and_waits_for_a_refresh_and_a_failure_backs_off() {
         skipped["data"]["refreshed"][0]["reason"],
         "backing off after a failed read"
     );
-    assert_eq!(live.read("curl-urls").lines().count(), 3);
+    assert_eq!(live.read("curl-urls").lines().count(), 4);
 }
 
 /// Every way a poll fails leaves the token out of the output, the files and curl's arguments.

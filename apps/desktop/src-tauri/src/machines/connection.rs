@@ -52,6 +52,8 @@ pub struct Timing {
     pub retries: [Duration; 4],
     /// How often the clock and the network are looked at.
     pub look: Duration,
+    /// How often a line is written, so that Mesa there knows the Mac is still here.
+    pub beat: Duration,
     /// For an answer after a wake or on another network.
     pub ping: Duration,
     /// For the whole of one try: SSH gives up on the network after 20 s.
@@ -68,10 +70,15 @@ pub const TIMING: Timing = Timing {
         Duration::from_secs(15),
     ],
     look: Duration::from_secs(2),
+    beat: Duration::from_secs(15),
     ping: Duration::from_secs(3),
     try_for: Duration::from_secs(60),
     resend: Duration::from_secs(15),
 };
+
+/// Mesa there ends after this many seconds without a line (rust/mesa-core/src/serve/changes.rs). Far more
+/// than a beat: macOS can hold a hidden app's threads back.
+const QUIET: u64 = 180;
 
 /// What comes back for a request; the channel closed without an answer is a request that was sent
 /// and lost.
@@ -365,7 +372,7 @@ impl Connection {
                         state: Phase::Connected,
                         version: Some(version),
                     };
-                    self.queue(s, &mut json!({"events": true}));
+                    self.queue(s, &mut json!({"events": true, "quiet": QUIET}));
                 });
             }
             self.answer(id, said);
@@ -431,6 +438,7 @@ impl Connection {
     /// may be dead for a while without a sign, and what waits need not wait on.
     fn watch(&self) {
         let mut seen = network::Seen::now();
+        let mut beat = Instant::now();
         loop {
             std::thread::sleep(self.timing.look);
             {
@@ -442,6 +450,12 @@ impl Connection {
                 let since = state.link.as_ref().map(|l| l.since.elapsed());
                 if !connected && since.is_some_and(|since| since > self.timing.try_for) {
                     end(&mut state);
+                }
+                if connected && beat.elapsed() >= self.timing.beat {
+                    beat = Instant::now();
+                    if let Some(lines) = state.link.as_ref().and_then(|l| l.lines.as_ref()) {
+                        let _ = lines.send((0, String::new()));
+                    }
                 }
             }
             if seen.changed() {

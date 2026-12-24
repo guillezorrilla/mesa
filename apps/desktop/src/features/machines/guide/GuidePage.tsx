@@ -178,7 +178,11 @@ export function GuidePage({ onView }: PageProps) {
         <>
           <div className="space-y-1">
             {heading('A few details')}
-            <Muted>Mesa puts them in every step for you, and keeps only the name.</Muted>
+            <Muted>
+              {asking
+                ? 'Mesa does not keep the address. Give it again, and you go on where you were.'
+                : 'Mesa puts them in every step for you. They stay on this Mac.'}
+            </Muted>
           </div>
           {cloud.fields.map(field)}
           {cloud.cost && <CostBox name={cloud.name} cost={cloud.cost} />}

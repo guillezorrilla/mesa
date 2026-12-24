@@ -46,6 +46,14 @@ fn what_was_on_here_is_on_there_and_paused_here() {
     // What ended since can go later, and what is on there stays on.
     go(&two, &[]);
     assert_eq!(on(&two.there), ["harbor-check", "nightly", "scout"]);
+    // What a person turned off there stays off, also when they go over again.
+    two.there.json(&["bots", "pause", "scout", "--json"], &[]);
+    two.there
+        .json(&["automations", "disable", "nightly", "--json"], &[]);
+    go(&two, &[]);
+    let data = two.mac.json(&USE, &[])["data"].clone();
+    assert_eq!(data["bots"], json!([]));
+    assert_eq!(on(&two.there), ["harbor-check"]);
 }
 
 #[test]

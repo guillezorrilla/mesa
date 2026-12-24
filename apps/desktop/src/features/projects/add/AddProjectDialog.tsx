@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
 
 export function AddProjectDialog(props: {
   onCancel: () => void;
@@ -17,6 +18,7 @@ export function AddProjectDialog(props: {
   const [path, setPath] = useState('');
   const [name, setName] = useState('');
   const { pickFolder } = usePlatform();
+  const { machine } = usePlace();
   const { acting, act } = useAct();
   const run = useRun();
   return (
@@ -28,7 +30,11 @@ export function AddProjectDialog(props: {
           Add project
         </span>
       }
-      description="Choose a local project folder."
+      description={
+        machine
+          ? `Give the path of a project folder that is on ${machine}.`
+          : 'Choose a local project folder.'
+      }
       submit={{
         label: (
           <>
@@ -67,22 +73,25 @@ export function AddProjectDialog(props: {
             disabled={acting}
             onChange={(event) => setPath(event.target.value)}
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Choose project folder"
-            disabled={acting}
-            onClick={() =>
-              void act(async () => {
-                const chosen = await pickFolder();
-                if (chosen) setPath(chosen);
-                return undefined;
-              })
-            }
-          >
-            <FolderOpen aria-hidden />
-          </Button>
+          {/* The Mac's picker sees only the Mac. */}
+          {!machine && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Choose project folder"
+              disabled={acting}
+              onClick={() =>
+                void act(async () => {
+                  const chosen = await pickFolder();
+                  if (chosen) setPath(chosen);
+                  return undefined;
+                })
+              }
+            >
+              <FolderOpen aria-hidden />
+            </Button>
+          )}
         </div>
       </div>
       <div className="space-y-2">

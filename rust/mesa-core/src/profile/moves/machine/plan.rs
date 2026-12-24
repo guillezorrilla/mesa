@@ -21,7 +21,7 @@ use crate::profile::moves::names::Names;
 use crate::profile::moves::plan::Step;
 use crate::profile::moves::shelves::lists::{self, List};
 use crate::profile::moves::side::Side;
-use crate::profile::moves::sort::{Look, Sorted};
+use crate::profile::moves::sort::{Look, Project, Sorted};
 
 /// What the person can leave out as a whole.
 pub(super) const PARTS: [&str; 3] = ["vault", "settings", "sessions"];
@@ -34,6 +34,8 @@ pub(super) enum Vault {
     /// The person left it out.
     Out,
     Goes,
+    /// Note by note, into the vault that is there.
+    Fills,
     /// An earlier run of this move sent it.
     Went,
     /// The machine has one of its own, there.
@@ -104,7 +106,10 @@ impl Plan {
 
         let kept = journal.iter().flat_map(|j| &j.kept).filter(|k| k.ours);
         let ours: BTreeSet<&str> = kept.map(|k| k.unit.as_str()).collect();
+        let fills = journal.as_ref().and_then(|j| j.machine.as_ref());
+        let fills = fills.is_some_and(|own| own.fills);
         let vault = match &seen.vault {
+            Some(_) if with("vault") && (fills || seen.unused) => Vault::Fills,
             _ if ours.contains(vault::UNIT) && seen.vault.is_some() => Vault::Went,
             Some(own) => Vault::Own(crate::machines::link::plain(own)),
             None if with("vault") => Vault::Goes,
@@ -117,7 +122,7 @@ impl Plan {
         };
         // A bot's notes go with it where the vault does not.
         let items = match vault {
-            Vault::Goes | Vault::Went => Vec::new(),
+            Vault::Goes | Vault::Fills | Vault::Went => Vec::new(),
             _ => kinds::notes::inventory(&from)?,
         };
         let names = Names::new(&BTreeSet::new(), &[]);
@@ -167,10 +172,20 @@ impl Plan {
         all.sessions(&records.0, &mut chats)?;
         all.related()?;
         all.taken(&take, journal.as_ref().map_or(&[], |j| &j.take))?;
-        for project in &projects {
-            let key = format!("project:{}", project.name);
+        let key_of = |project: &Project| format!("project:{}", project.name);
+        let went = |project: &&Project| ours.contains(key_of(project).as_str());
+        // Two that would be in one folder there: the one that went before has it, else the first.
+        let mut places: BTreeMap<String, &str> = BTreeMap::new();
+        let (before, new): (Vec<&Project>, Vec<&Project>) = projects.iter().partition(went);
+        for project in before.into_iter().chain(new) {
+            let key = key_of(project);
+            let other = map.path(&project.path).and_then(|to| {
+                let other = *places.entry(to).or_insert(&project.name);
+                (other != project.name)
+                    .then(|| format!("{other} would be in the same folder there"))
+            });
             if !ours.contains(key.as_str())
-                && let Some(why) = clash(project, &map, &seen)
+                && let Some(why) = clash(project, &map, &seen).or(other)
                 && let Some(at) = all.sorted.goes.iter().position(|u| u.key() == key)
             {
                 let unit = all.sorted.goes.remove(at);
@@ -218,11 +233,22 @@ impl Plan {
             ..
         } = all;
         let looked = found.iter().flat_map(|again| again.looked.clone());
-        let looked = looked.collect();
+        let mut looked: Vec<(Shelf, String)> = looked.collect();
         let mut steps: Vec<Vec<Step>> = found.into_iter().map(|again| again.steps).collect();
         if vault == Vault::Goes {
             let unit = vault::unit(&from)?;
             steps.push(vec![Step::Place; unit.items.len()]);
+            sorted.goes.push(unit);
+        }
+        if vault == Vault::Fills {
+            let unit = vault::unit(&from)?;
+            let shelves: Vec<Shelf> = unit.items.iter().map(|i| i.shelf.clone()).collect();
+            let kept = journal.iter().flat_map(|j| &j.kept).filter(|k| k.ours);
+            let kept: Before = kept.map(|kept| (&kept.shelf, kept)).collect();
+            let prints = there.prints(&shelves)?;
+            let (own, over) = vault::filled(&unit, &prints, &kept, &seen.as_made);
+            steps.push(own);
+            looked.extend(over);
             sorted.goes.push(unit);
         }
         let mut connect: Vec<String> = crate::profile::profiles::signed_in(&from.name)
@@ -292,7 +318,7 @@ impl Plan {
         let listed = crate::profile::moves::sort::listed;
         let vault = match &self.vault {
             Vault::Out => json!({"state": "out"}),
-            Vault::Goes => json!({"state": "goes"}),
+            Vault::Goes | Vault::Fills => json!({"state": "goes"}),
             Vault::Went => json!({"state": "there"}),
             Vault::Own(at) => json!({"state": "own", "at": at}),
         };

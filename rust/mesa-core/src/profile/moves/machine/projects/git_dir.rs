@@ -209,7 +209,8 @@ fn named(taken: &mut Taken, root: &Root, rel: &str) -> Result<(), Failure> {
     let mut hosts = Vec::new();
     let mut secret = None;
     let item = changed(&path, to, |bytes| {
-        let text = std::str::from_utf8(bytes).ok()?;
+        // One that is no UTF-8 is read all the same: a sign-in may be in it.
+        let text = &String::from_utf8_lossy(bytes);
         if settings {
             let (next, found) = config(text, root);
             hosts = found;

@@ -8,7 +8,9 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::ExitCode;
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -16,6 +18,9 @@ use crate::cli::dispatch::Call;
 use crate::serve::call::{Asked, Input, Outcome};
 use crate::serve::changes::watch;
 use crate::serve::open::Open;
+
+/// How long the calls of a caller that fell silent get to end.
+const LAST: Duration = Duration::from_secs(10 * 60);
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let socket = crate::profile::context::path(call, "commandSocket")?;
@@ -36,8 +41,26 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let mut calls = Vec::new();
     let open = Open::default();
-    let mut lines = Lines::new(std::io::stdin().lock());
-    while let Some(line) = lines.next_line() {
+    let (give, given) = channel();
+    std::thread::spawn(move || {
+        let mut lines = Lines::new(std::io::stdin().lock());
+        while let Some(line) = lines.next_line() {
+            if give.send(line).is_err() {
+                return;
+            }
+        }
+    });
+    let mut quiet = None;
+    let mut silent = false;
+    loop {
+        let line = match quiet {
+            None => given.recv().ok(),
+            Some(limit) => given
+                .recv_timeout(limit)
+                .inspect_err(|e| silent = *e == std::sync::mpsc::RecvTimeoutError::Timeout)
+                .ok(),
+        };
+        let Some(line) = line else { break };
         if crate::shared::formats::schema::js_trim(&line).is_empty() {
             continue;
         }
@@ -55,8 +78,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             args,
             stdin,
             wants,
+            quiet: limit,
         } = request;
         if wants == Wants::Events {
+            quiet = limit;
             let sessions = crate::profile::context::path_of(call, "sessions");
             let events = server.clone();
             watch(sessions.into(), move || {
@@ -117,7 +142,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }));
     }
     open.close();
-    for call in calls {
+    // What a silent caller does not read may hold a call's reply for good.
+    let last = Instant::now() + LAST;
+    while silent && Instant::now() < last && calls.iter().any(|call| !call.is_finished()) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    for call in calls
+        .into_iter()
+        .filter(|call| !silent || call.is_finished())
+    {
         let _ = call.join();
     }
     if let Some(listening) = listening {
@@ -166,6 +199,8 @@ struct Request {
     args: Option<Vec<String>>,
     stdin: String,
     wants: Wants,
+    /// How long without a line means that the caller is gone (serve/changes.rs).
+    quiet: Option<Duration>,
 }
 
 /// What a caller with this stream alone asks for (serve/open.rs).
@@ -185,6 +220,7 @@ fn parse_request(line: &str) -> Option<Request> {
         args: None,
         stdin: String::new(),
         wants: Wants::Answer,
+        quiet: None,
     };
     let Some(value) = crate::shared::formats::js_json::parse(line)? else {
         return Some(none(Value::Null));
@@ -218,7 +254,12 @@ fn parse_request(line: &str) -> Option<Request> {
         () => Wants::Answer,
     };
     if wants == Wants::Events {
-        return Some(Request { wants, ..none(id) });
+        let quiet = map.get("quiet").and_then(Value::as_u64);
+        return Some(Request {
+            wants,
+            quiet: quiet.map(Duration::from_secs),
+            ..none(id)
+        });
     }
     Some(match (args, stdin) {
         (Some(args), Some(stdin)) => Request {
@@ -226,6 +267,7 @@ fn parse_request(line: &str) -> Option<Request> {
             args: Some(args),
             stdin,
             wants,
+            quiet: None,
         },
         _ => none(id),
     })

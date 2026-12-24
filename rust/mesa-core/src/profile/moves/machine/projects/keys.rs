@@ -9,7 +9,7 @@ use crate::git::command::git_within;
 
 /// The largest file that is read for keys.
 /// shortcut: a key in a larger one is not named, read it in parts if people keep keys in those.
-const READ: u64 = 16 << 20;
+pub(super) const READ: u64 = 16 << 20;
 /// How long git gets for one answer.
 const SECONDS: u64 = 120;
 

@@ -38,6 +38,8 @@ pub(in crate::profile::moves::machine) struct Taken {
     pub stays: Vec<(String, String)>,
     /// What goes though it may hold a key, with the kind.
     pub found: Vec<(String, String)>,
+    /// The files that go and are too large to look for keys in.
+    pub large: Vec<String>,
     /// The hosts its git remotes are on.
     pub hosts: BTreeSet<String>,
 }
@@ -123,6 +125,9 @@ impl Taken {
             return Ok(());
         };
         let Some(why) = keys::found(&path, rel) else {
+            if meta.len() > keys::READ {
+                self.large.push(rel.to_owned());
+            }
             self.items.push(item);
             return Ok(());
         };

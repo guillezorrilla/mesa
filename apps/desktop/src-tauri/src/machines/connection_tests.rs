@@ -22,6 +22,7 @@ mode=$(cat "$1/mode")
 while read -r line; do
   id=$(printf '%s' "$line" | sed 's/.*"id":\([0-9]*\).*/\1/')
   case "$line" in
+    '') echo beat >> "$1/beats"; continue ;;
     *--version*) data='"1.2.3"'; [ -f "$1/dead" ] && continue ;;
     *'"events"'*) echo '{"event":"sessions"}'; echo '{"event":"vault"}'; continue ;;
     *'"follow"'*) printf '{"id":%s,"line":"{}"}\n' "$id"; continue ;;
@@ -70,6 +71,7 @@ impl Fake {
             Timing {
                 retries: [ms(50), ms(50), ms(50), Duration::from_secs(600)],
                 look: ms(100),
+                beat: ms(100),
                 ping: ms(300),
                 try_for,
                 resend: Duration::from_secs(5),
@@ -136,6 +138,13 @@ fn calls_wait_for_the_first_connection_and_share_it() {
             .iter()
             .all(|news| told.contains(&(*news).to_owned()))
     });
+}
+
+#[test]
+fn a_machine_hears_that_the_mac_is_still_here() {
+    let fake = Fake::new("ok");
+    fake.until("two beats", || fake.count("beats") >= 2);
+    assert_eq!(fake.call()["ok"], true);
 }
 
 #[test]

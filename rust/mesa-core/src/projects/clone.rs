@@ -45,7 +45,7 @@ pub(crate) fn repository_url(input: &str) -> Result<(String, String), &'static s
             || parsed.password().is_some_and(|p| !p.is_empty())
             || parsed.query().is_some_and(|q| !q.is_empty())
             || parsed.fragment().is_some_and(|f| !f.is_empty())
-            || (!user.is_empty() && !(scheme == "ssh" && user == "git"))
+            || (!user.is_empty() && !(scheme == "ssh" && is_user(user)))
         {
             return Err("repository URL must be HTTPS or SSH without credentials or query");
         }
@@ -59,10 +59,18 @@ pub(crate) fn repository_url(input: &str) -> Result<(String, String), &'static s
     Ok((source, slug))
 }
 
-/// `/^git@[A-Za-z0-9.-]+:[^\s]+$/`: the path after the colon of an scp-like SSH address.
+/// `/^\w[\w.-]*$/`: a user of an SSH address, never an option of ssh.
+fn is_user(user: &str) -> bool {
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    user.bytes().next().is_some_and(word) && user.bytes().all(|b| word(b) || b == b'.' || b == b'-')
+}
+
+/// `/^\w[\w.-]*@[A-Za-z0-9.-]+:[^\s]+$/`: the path after the colon of an scp-like SSH address.
 fn scp_path(source: &str) -> Option<&str> {
-    let (host, rest) = source.strip_prefix("git@")?.split_once(':')?;
-    let host_ok = !host.is_empty()
+    let (user, rest) = source.split_once('@')?;
+    let (host, rest) = rest.split_once(':')?;
+    let host_ok = is_user(user)
+        && !host.is_empty()
         && host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
@@ -225,7 +233,17 @@ mod tests {
             ok("mesa://clone?url=ssh%3A%2F%2Fgit%40h%2Fa%2Fb").as_deref(),
             Ok("b")
         );
-        assert!(ok("https://u:p@h/x").is_err() && ok("ssh://bob@h/x").is_err());
+        assert_eq!(ok("ssh://bob@h/x").as_deref(), Ok("x"));
+        assert_eq!(ok("tide_1@h.test:team/x.git").as_deref(), Ok("x"));
+        for bad in [
+            "https://u:p@h/x",
+            "https://bob@h/x",
+            "ssh://bob:p@h/x",
+            "ssh://-oProxyCommand=x@h/x",
+            "-oProxyCommand=x@h:x",
+        ] {
+            assert!(ok(bad).is_err(), "{bad}");
+        }
         assert_eq!(
             ok("https://h/%E0%A4%A"),
             Err("repository URL has an invalid path")

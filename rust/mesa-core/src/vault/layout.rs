@@ -24,6 +24,8 @@ const LAYOUT: [(&str, bool); 8] = [
     ("receipts", false),
     ("daily", false),
 ];
+/// The end of log.md's first line.
+const MADE: &str = " vault initialised by mesa\n";
 const TEMPLATE: &str = include_str!("../../../../packages/core/templates/vault-AGENTS.md");
 const INDEX: &str =
     "# Index\n\nOne line per note in `wiki/` and `projects/`: a link and a summary.\n";
@@ -35,6 +37,43 @@ fn missing(vault: &Path) -> Vec<(&'static str, bool)> {
             .is_ok_and(|m| if *file { m.is_file() } else { m.is_dir() })
     };
     LAYOUT.into_iter().filter(|i| !present(i)).collect()
+}
+
+/// Whether nothing is at `vault` but the layout as it was made: no one used that vault yet.
+pub fn unused(vault: &Path) -> bool {
+    let mut left = vec![vault.to_path_buf()];
+    while let Some(folder) = left.pop() {
+        let Ok(all) = std::fs::read_dir(&folder) else {
+            return false;
+        };
+        for entry in all {
+            let Ok(entry) = entry else { return false };
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => left.push(entry.path()),
+                Ok(_)
+                    if folder == vault
+                        && as_made(vault).iter().any(|n| entry.file_name() == *n) => {}
+                _ => return false,
+            }
+        }
+    }
+    true
+}
+
+/// The files of the layout that are at `vault` as they were made.
+pub fn as_made(vault: &Path) -> Vec<&'static str> {
+    let made = |name: &str| {
+        std::fs::read_to_string(vault.join(name)).is_ok_and(|text| match name {
+            "log.md" => text.lines().count() == 1 && text.ends_with(MADE),
+            "AGENTS.md" => text == TEMPLATE,
+            _ => text == INDEX,
+        })
+    };
+    let files = LAYOUT.into_iter().filter(|(_, file)| *file);
+    files
+        .map(|(name, _)| name)
+        .filter(|name| made(name))
+        .collect()
 }
 
 /// `acceptsMesaWrites`: a path that is not there takes them too.
@@ -81,7 +120,7 @@ pub fn initialised(vault: &Path, force: bool) -> Result<Vec<&'static str>, Failu
         let target = vault.join(name);
         let made = if file {
             let text = match name {
-                "log.md" => format!("- {now} vault initialised by mesa\n"),
+                "log.md" => format!("- {now}{MADE}"),
                 "AGENTS.md" => TEMPLATE.to_owned(),
                 _ => INDEX.to_owned(),
             };

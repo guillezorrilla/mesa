@@ -419,6 +419,31 @@ fn undo_removes_what_came_and_leaves_what_changed_there() {
     }
     let said = two.mac.said(&UNDO, "", &[]);
     assert_eq!(said["error"]["code"], "not_found");
+
+    // All of it can go again, the vault too.
+    go(&two, &[]);
+    for file in ["vault/wiki/Boat list.md", "vault/index.md", "vault/log.md"] {
+        assert_eq!(two.there.read(file), two.mac.read(file), "{file}");
+    }
+}
+
+#[test]
+fn a_vault_that_was_taken_back_in_part_is_filled_again() {
+    let two = two();
+    go(&two, &[]);
+    two.there.write("vault/wiki/Lamp oil.md", "changed there\n");
+    two.mac.json(&UNDO, &[]);
+    assert!(!two.there.home.join("vault/wiki/Boat list.md").exists());
+    let data = go(&two, &[]);
+    assert_eq!(data["vault"]["state"], "goes", "{data}");
+    for file in ["vault/wiki/Boat list.md", "vault/index.md"] {
+        assert_eq!(two.there.read(file), two.mac.read(file), "{file}");
+    }
+    assert_eq!(two.there.read("vault/wiki/Lamp oil.md"), "changed there\n");
+    // It is whole now: a note that is removed there stays removed.
+    std::fs::remove_file(two.there.home.join("vault/wiki/Boat list.md")).unwrap();
+    assert_eq!(go(&two, &[])["vault"]["state"], "there");
+    assert!(!two.there.home.join("vault/wiki/Boat list.md").exists());
 }
 
 #[test]

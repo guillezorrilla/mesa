@@ -8,8 +8,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Command } from '../guide/GuideSteps';
-import { remoteLine } from '../setup/ReadyGroup';
+import { RemoteCommand } from '../setup/RemoteCommand';
 import { type SignInState, useSignIn } from './useSignIn';
 
 const REASONS: Record<string, string> = {
@@ -67,7 +66,11 @@ export function AgentRow(props: {
           {step.commands.length > 0 && (
             <>
               <Muted>Try again, or run this in Terminal on this Mac:</Muted>
-              <Command value={remoteLine(props.terminal, step.commands)} />
+              <RemoteCommand
+                machine={props.machine}
+                terminal={props.terminal}
+                commands={step.commands}
+              />
             </>
           )}
         </>

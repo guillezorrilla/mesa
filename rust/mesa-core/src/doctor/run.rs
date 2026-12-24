@@ -235,10 +235,26 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     });
     let home_dir = Path::new(&home);
     rest.extend(crate::library::versions::take::doctor(&root));
-    rest.push(claude_hooks(home_dir, me).unwrap_or_else(|| unread("claude hooks")));
+    // An agent that is not on this computer needs no hooks.
+    let there = |program: &str| {
+        let there = |c: &Value| c["name"] == program && c["ok"] == true;
+        checks.iter().any(there)
+    };
+    let (claude, codex, antigravity) = (there("claude"), there("codex"), there("agy"));
+    let hooks_of = |agent: &str, there: bool, mut rows: Vec<Value>| {
+        for row in rows.iter_mut().filter(|_| !there) {
+            row["ok"] = json!(true);
+            row["hint"] = json!(format!("{agent} is not installed"));
+        }
+        rows
+    };
+    let rows = claude_hooks(home_dir, me).unwrap_or_else(|| unread("claude hooks"));
+    rest.extend(hooks_of("claude", claude, vec![rows]));
     rest.push(tmux_hook.unwrap_or_else(|| unread("tmux hooks")));
-    rest.extend(codex_hooks(home_dir, me).unwrap_or_else(|| vec![unread("codex hooks")]));
-    rest.push(antigravity_hooks(home_dir, me).unwrap_or_else(|| unread("antigravity hooks")));
+    let rows = codex_hooks(home_dir, me).unwrap_or_else(|| vec![unread("codex hooks")]);
+    rest.extend(hooks_of("codex", codex, rows));
+    let rows = antigravity_hooks(home_dir, me).unwrap_or_else(|| unread("antigravity hooks"));
+    rest.extend(hooks_of("antigravity", antigravity, vec![rows]));
     rest.push(antigravity_mcp(home_dir).unwrap_or_else(|| unread("antigravity mcp")));
     let daemon = format!("{codex_home}/app-server-control/app-server-control.sock");
     if Path::new(&daemon).exists() {

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
+import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
 import {
   click,
   deferred,
@@ -39,6 +40,19 @@ test('Add accepts a typed path and optional name, and registers only on confirma
   ]);
   expect(onRegistered).toHaveBeenCalledOnce();
   expect(onCancel).toHaveBeenCalledOnce();
+});
+
+test('on a machine Add asks for a path there, and has no picker of this Mac', async () => {
+  const byTestId = await renderWithMesa(
+    <PlaceContext value={{ ...THIS_MAC, machine: 'tide' }}>
+      <AddProjectDialog onCancel={() => {}} onRegistered={async () => {}} />
+    </PlaceContext>,
+    fakeBridge().bridge,
+  );
+  expect(byTestId('add-project-dialog')[0]?.textContent).toContain(
+    'project folder that is on tide',
+  );
+  expect(button('Choose project folder')).toBeUndefined();
 });
 
 test('a cancelled folder picker leaves the path alone, and cancellation never registers', async () => {

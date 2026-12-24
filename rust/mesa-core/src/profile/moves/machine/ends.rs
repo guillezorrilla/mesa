@@ -143,6 +143,9 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
         });
         // A new vault's own notes are in the place of those that went.
         if let Some(notes) = notes {
+            if let Some(own) = &mut journal.machine {
+                own.fills = true;
+            }
             journal
                 .kept
                 .retain(|k| k.unit != vault::UNIT || notes.contains(&k.shelf));

@@ -47,6 +47,8 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     }
     let mut own = journal.machine.take().unwrap_or_default();
     let held = own.held;
+    let fills = plan.vault == Vault::Fills;
+    own.fills |= fills;
     own.without.clone_from(&plan.without);
     own.connect.clone_from(&plan.connect);
     own.needs.extend(std::mem::take(&mut plan.needs));
@@ -72,7 +74,9 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         }
         _ => {}
     }
-    notes(&plan.from, &mut plan.there, &mut journal)?;
+    if !fills {
+        notes(&plan.from, &mut plan.there, &mut journal)?;
+    }
     journal.save(&plan.from)?;
     let sessions = plan.sorted.goes.iter().zip(&plan.steps);
     let sessions = sessions
@@ -81,7 +85,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     let hold = Ask::Hold {
         sessions: sessions.collect(),
         // The run that sent the vault may have been cut off before this.
-        receipts: matches!(plan.vault, Vault::Goes | Vault::Went) && !held,
+        receipts: matches!(plan.vault, Vault::Goes | Vault::Fills | Vault::Went) && !held,
     };
     let _: Value = plan.there.ask(&hold)?;
     if let Some(own) = &mut journal.machine {
@@ -99,7 +103,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     // What names a thing goes after it: the records, then the lists, the projects last of all.
     let mut items: Vec<(&Item, Step, String)> = Vec::new();
     for (unit, steps) in plan.sorted.goes.iter().zip(&plan.steps) {
-        if unit.key() != vault::UNIT {
+        if fills || unit.key() != vault::UNIT {
             for (item, step) in unit.items.iter().zip(steps) {
                 items.push((item, *step, phase(unit, item)));
             }
@@ -123,6 +127,14 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     }
     sending.flush()?;
     drop(sending);
+    if fills {
+        // Those that came one by one were not there at the first.
+        let receipts = Ask::Hold {
+            sessions: BTreeMap::new(),
+            receipts: true,
+        };
+        let _: Value = plan.there.ask(&receipts)?;
+    }
     check(&mut plan.there, &journal, &items)?;
     let there: BTreeSet<&Shelf> = items.iter().map(|(item, ..)| &item.shelf).collect();
     for kept in journal.kept.iter_mut().filter(|k| there.contains(&k.shelf)) {
@@ -136,6 +148,9 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     let _: Value = plan.there.ask(&Ask::Settle {
         projects: came.collect(),
     })?;
+    if let Some(own) = journal.machine.as_mut().filter(|_| fills) {
+        own.fills = false;
+    }
     journal.state = State::Copied;
     journal.save(&plan.from)?;
     Ok(journal)
@@ -144,6 +159,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
 /// What the person sees on its way while `item` of `unit` is.
 fn phase(unit: &Unit, item: &Item) -> String {
     match (unit.kind, &item.shelf) {
+        ("vault", _) => "vault".to_owned(),
         ("project", Shelf::Home(_)) => unit.key(),
         ("file", _) => format!("project:{}", unit.id.split('/').next().unwrap_or_default()),
         ("session" | "worktree", Shelf::Home(_)) => "session".to_owned(),

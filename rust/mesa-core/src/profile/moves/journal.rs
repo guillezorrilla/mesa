@@ -79,8 +79,12 @@ pub(super) struct OnMachine {
     pub folders: BTreeMap<String, Vec<String>>,
     /// The bots and Automations that were on here when the person went over to the machine.
     pub on: Option<On>,
+    /// The ones of those that are not known to have started there yet.
+    pub waits: On,
     /// All of those are on there.
     pub used: bool,
+    /// Notes are missing there that an undo or a copy that was cut off left out: they go one by one.
+    pub fills: bool,
     /// The machine keeps the receipts that came with the vault out of its Audit log.
     pub held: bool,
 }

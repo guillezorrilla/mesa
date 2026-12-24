@@ -32,6 +32,20 @@ fn token_in(text: &str) -> Option<String> {
     (!token.is_empty()).then(|| token.to_owned())
 }
 
+/// Whether Claude Code has a sign-in on this computer, good or not.
+pub fn has_sign_in() -> bool {
+    token().is_some()
+}
+
+/// Claude Code's credentials file, which it has where there is no Keychain.
+pub fn credentials() -> String {
+    let dir = std::env::var("CLAUDE_CONFIG_DIR")
+        .ok()
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| format!("{}/.claude", std::env::var("HOME").unwrap_or_default()));
+    format!("{dir}/.credentials.json")
+}
+
 /// Claude Code's access token: its Keychain item through /usr/bin/security (the program Claude
 /// Code writes it with, so no prompt), else `.credentials.json` in its config folder.
 fn token() -> Option<String> {
@@ -42,11 +56,7 @@ fn token() -> Option<String> {
     {
         return Some(token);
     }
-    let dir = std::env::var("CLAUDE_CONFIG_DIR")
-        .ok()
-        .filter(|d| !d.is_empty())
-        .unwrap_or_else(|| format!("{}/.claude", std::env::var("HOME").unwrap_or_default()));
-    token_in(&std::fs::read_to_string(format!("{dir}/.credentials.json")).ok()?)
+    token_in(&std::fs::read_to_string(credentials()).ok()?)
 }
 
 /// A window `{utilization, resets_at}` as a limit.
