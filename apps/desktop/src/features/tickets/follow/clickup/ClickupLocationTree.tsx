@@ -1,4 +1,4 @@
-import type { ClickupList, ClickupWorkspace } from '@mesa/core';
+import type { ClickupWorkspace } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { ChevronRight, Folder, List } from 'lucide-react';
 import { useState } from 'react';
@@ -6,97 +6,16 @@ import { Input } from '@/components/ui/input';
 import { useToggleSet } from '@/lib/useToggleSet';
 import { cn } from '@/lib/utils';
 import { clickupHex } from '../../clickup/clickupHex';
-
-/** A List, Folder or Space a ClickUp view follows, with what the view is named after and where it is. */
-export type ClickupLocation = {
-  workspace: string;
-  kind: 'list' | 'folder' | 'space';
-  id: string;
-  name: string;
-};
-
-type Node = ClickupLocation & {
-  children: Node[];
-  tasks?: number;
-  color?: string;
-  /** How many Lists it holds, before a search narrows its children. */
-  lists?: number;
-};
-
-/** The workspaces as one tree of Spaces, Folders and Lists. */
-const nodesOf = (workspaces: readonly ClickupWorkspace[]) =>
-  workspaces.map((w) => ({
-    name: w.name,
-    nodes: w.spaces.map(
-      (s): Node => ({
-        workspace: w.id,
-        kind: 'space',
-        id: s.id,
-        name: s.name,
-        ...(s.color ? { color: s.color } : {}),
-        children: [
-          ...s.folders.map(
-            (f): Node => ({
-              workspace: w.id,
-              kind: 'folder',
-              id: f.id,
-              name: f.name,
-              children: f.lists.map((l) => listNode(w.id, l)),
-            }),
-          ),
-          ...s.lists.map((l) => listNode(w.id, l)),
-        ],
-      }),
-    ),
-  }));
-const listNode = (workspace: string, l: ClickupList): Node => ({
-  workspace,
-  kind: 'list',
-  id: l.id,
-  name: l.name,
-  children: [],
-  ...(l.tasks === undefined ? {} : { tasks: l.tasks }),
-});
-const lists = (node: Node): number =>
-  node.lists ?? (node.kind === 'list' ? 1 : node.children.reduce((sum, c) => sum + lists(c), 0));
-const keyOf = (node: Pick<Node, 'kind' | 'id'>) => `${node.kind}:${node.id}`;
-const locationOf = ({ workspace, kind, id, name }: Node): ClickupLocation => ({
-  workspace,
-  kind,
-  id,
-  name,
-});
-
-/** `nodes` holding a name with `words`, each with the path down to it; every node when none. */
-function matching(nodes: Node[], words: string): Node[] {
-  if (!words) return nodes;
-  return nodes.flatMap((node) => {
-    if (node.name.toLowerCase().includes(words)) return [node];
-    const children = matching(node.children, words);
-    return children.length ? [{ ...node, children, lists: lists(node) }] : [];
-  });
-}
-
-/** The first List in `nodes`, and the Space and Folder above it, which the tree opens on. */
-function firstList(nodes: Node[], above: Node[] = []): Node[] | undefined {
-  for (const node of nodes) {
-    if (node.kind === 'list') return [...above, node];
-    const found = firstList(node.children, [...above, node]);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-const firstPath = (trees: ReturnType<typeof nodesOf>) =>
-  firstList(trees.flatMap((t) => t.nodes)) ?? [];
-
-/** The List the Follow dialog starts on: the first one of the workspaces. */
-export function firstLocation(
-  workspaces: readonly ClickupWorkspace[],
-): ClickupLocation | undefined {
-  const first = firstPath(nodesOf(workspaces)).at(-1);
-  return first && locationOf(first);
-}
+import {
+  type ClickupLocation,
+  firstPath,
+  keyOf,
+  lists,
+  locationOf,
+  matching,
+  type Node,
+  nodesOf,
+} from './clickupLocations';
 
 /**
  * ClickUp's Follow dialog Location step: each Workspace's Spaces, Folders and Lists as a tree

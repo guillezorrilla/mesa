@@ -4,19 +4,9 @@ import { useCommand } from '@/lib/calls/useCommand';
 /** Where giving Mesa access to more repos stands. */
 type AccessStatus =
   | { step: 'idle' }
-  | { step: 'waiting' }
+  | { step: 'waiting'; before: string[] }
   | { step: 'added'; repos: string[] }
   | { step: 'none' };
-
-function statusOf(
-  asked: { before: string[]; checked: boolean } | undefined,
-  names: string[],
-): AccessStatus {
-  if (!asked) return { step: 'idle' };
-  if (!asked.checked) return { step: 'waiting' };
-  const added = names.filter((name) => !asked.before.includes(name));
-  return added.length ? { step: 'added', repos: added } : { step: 'none' };
-}
 
 /**
  * The repos Mesa's GitHub App can read, and giving it access to more:
@@ -25,25 +15,34 @@ function statusOf(
  */
 export function useRepoAccess() {
   const repos = useCommand('tickets.repos');
-  /** The repos there were as the person left for GitHub, and whether they were read again since. */
-  const [asked, setAsked] = useState<{ before: string[]; checked: boolean }>();
+  const [status, setStatus] = useState<AccessStatus>({ step: 'idle' });
+  // Read again since the person came back.
+  const [checked, setChecked] = useState(false);
   const names = (repos.data?.repos ?? []).map((r) => r.fullName);
-  const waiting = asked !== undefined && !asked.checked;
+  const waiting = status.step === 'waiting';
   const { refresh } = repos;
 
   useEffect(() => {
     if (!waiting) return;
-    const back = () =>
-      void refresh().then(() => setAsked((last) => last && { ...last, checked: true }));
+    const back = () => void refresh().then(() => setChecked(true));
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, [waiting, refresh]);
 
+  // The last read of the check says it once: a later read of the list changes nothing.
+  if (checked && !repos.busy) {
+    setChecked(false);
+    if (status.step === 'waiting') {
+      const added = names.filter((name) => !status.before.includes(name));
+      setStatus(added.length ? { step: 'added', repos: added } : { step: 'none' });
+    }
+  }
+
   return {
     repos: repos.data?.repos,
     install: repos.data?.install,
-    status: statusOf(asked, names),
+    status,
     /** The person is giving Mesa access on GitHub: what it reads now is what it read before. */
-    start: () => setAsked({ before: names, checked: false }),
+    start: () => setStatus({ step: 'waiting', before: names }),
   };
 }
