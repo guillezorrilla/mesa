@@ -101,7 +101,7 @@ test('GitHub signs in with a code to type in the browser, and its projects are r
   host = github({ state: 'signed-in', account: 'ada', projects: [project('reef', 'github.com')] });
   await say({ type: 'end', ok: true });
   expect(text()).toContain('Signed in as ada');
-  expect(text()).toContain('Git gets to reef');
+  expect(text()).toContain('Git can read reef');
   await click(button('Done'));
   expect(onClose).toHaveBeenCalled();
 });

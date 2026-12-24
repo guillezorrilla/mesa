@@ -12,7 +12,7 @@ export function CodeProjects({ host, machine }: { host: CodeHost; machine: strin
     <div className="space-y-1.5">
       {works.length > 0 && (
         <Muted size="xs" className="break-words">
-          Git gets to {named(works)}
+          Git can read {named(works)}
         </Muted>
       )}
       {waits.length > 0 && (
