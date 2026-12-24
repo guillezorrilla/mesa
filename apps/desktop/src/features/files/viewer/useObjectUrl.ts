@@ -7,16 +7,16 @@ export type Content = { type: string } & (
   | { text: string; bytes?: undefined }
 );
 
-/** Gives `element` the content as its source, under an address of this window alone. */
+/** Gives `elementRef` the content as its source, under an address of this window alone. */
 export function useObjectUrl(
-  element: RefObject<{ src: string } | null>,
+  elementRef: RefObject<{ src: string } | null>,
   { type, bytes, text }: Content,
 ) {
   useEffect(() => {
-    const shown = element.current;
+    const shown = elementRef.current;
     if (!shown) return;
     const url = URL.createObjectURL(new Blob([text ?? fromBase64(bytes ?? '')], { type }));
     shown.src = url;
     return () => URL.revokeObjectURL(url);
-  }, [element, type, bytes, text]);
+  }, [elementRef, type, bytes, text]);
 }

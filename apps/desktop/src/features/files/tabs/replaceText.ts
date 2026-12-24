@@ -10,7 +10,7 @@ const whole = (text: string, at: number) => {
 };
 
 /** What differs between two texts: `from` to `to` in `before` becomes `text`. */
-export function changedPart(before: string, after: string) {
+function changedPart(before: string, after: string) {
   const most = Math.min(before.length, after.length);
   let from = 0;
   while (from < most && before[from] === after[from]) from++;

@@ -1,3 +1,4 @@
+import type { FileAt } from '@/features/git/blame/useBlame';
 import type { Call } from '@/lib/calls/useCommand';
 import type { FileTab } from './tab';
 import type { createTabList } from './tabList';
@@ -6,7 +7,7 @@ import type { createTabList } from './tabList';
 export async function redrawImage(
   { find, patch }: Pick<ReturnType<typeof createTabList>, 'find' | 'patch'>,
   tab: FileTab,
-  place: { project: string; checkout?: string; path: string },
+  place: FileAt,
   look: Call,
 ) {
   const { id, viewed, anySize } = tab;

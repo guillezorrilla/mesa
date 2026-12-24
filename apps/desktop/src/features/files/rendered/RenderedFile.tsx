@@ -34,7 +34,7 @@ export function RenderedFile(props: {
   /** Opens a web address where the setting says; none leaves it to the system's browser. */
   onWebLink?: (url: string) => void;
 }) {
-  const { tabs, tab, buffer, project, onCopy, onWebLink } = props;
+  const { ref, tabs, tab, buffer, project, onCopy, onWebLink } = props;
   const { id, checkout } = tab;
   const text = useModelText(buffer.model);
   const scroller = useRef<HTMLDivElement>(null);
@@ -42,7 +42,7 @@ export function RenderedFile(props: {
   const find = useFind(article);
   const outline = useOutline(scroller, article, text);
   const keepPlace = usePlaceKept({ scroller, article, text, buffer });
-  useImperativeHandle(props.ref, () => ({ find: find.show }));
+  useImperativeHandle(ref, () => ({ find: find.show }));
 
   // Opened from the keyboard, it takes it, as the editor does.
   const takeKeyboard = useEffectEvent(() => {

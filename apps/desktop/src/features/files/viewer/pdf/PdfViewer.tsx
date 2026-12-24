@@ -27,7 +27,7 @@ export function PdfViewer(props: {
   const read = usePdf(props.bytes);
   const pdf = read?.pdf;
   const zoom = useZoom({ file: props.file, size: pdf?.size, fit: fitWidth, place: props.place });
-  const { scale } = zoom;
+  const { sheet, scale } = zoom;
   const count = pdf?.sizes.length ?? 0;
   return (
     <>
@@ -43,7 +43,7 @@ export function PdfViewer(props: {
       <ZoomPane zoom={zoom} label={props.name} className="bg-muted/40 [scrollbar-gutter:stable]">
         {pdf ? (
           <div
-            ref={zoom.sheet}
+            ref={sheet}
             className="mx-auto flex w-max flex-col items-center"
             style={{ gap: GAP * scale, padding: GAP * scale }}
           >

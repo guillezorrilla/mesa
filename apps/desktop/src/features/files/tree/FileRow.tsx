@@ -11,7 +11,7 @@ import type { TreeRow } from './treeRows';
 const ROW =
   'flex w-full items-center gap-1.5 rounded-md py-1 pr-3 text-left hover:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-selected:bg-state-working/15';
 const INDENT = 14;
-export const rowIndent = (depth: number) => depth * INDENT + 8;
+const rowIndent = (depth: number) => depth * INDENT + 8;
 /** Past the chevron a folder has: 16 px and its gap. */
 export const nameIndent = (depth: number) => rowIndent(depth) + 22;
 
@@ -27,19 +27,19 @@ export const FileRow = memo(function FileRow(props: {
   /** The one row Tab stops at. */
   tabStop: boolean;
 }) {
-  const { entry, path, name, depth, open } = props.row;
+  const { ref, row, selected, tabStop } = props;
+  const { entry, path, name, depth, open } = row;
   const look = statusLook(entry);
   const words = statusWords(entry);
   const folder = entry.kind === 'directory';
   const button = {
-    ref: props.ref,
     role: 'treeitem',
     'aria-level': depth + 1,
-    'aria-selected': props.selected,
+    'aria-selected': selected,
     'data-file-row': path,
     // Where a file dropped on this row goes.
     'data-folder': folder ? path : parentOf(path),
-    tabIndex: props.tabStop ? 0 : -1,
+    tabIndex: tabStop ? 0 : -1,
     title: words ? `${path} (${words})` : path,
   };
   if (folder)
@@ -59,6 +59,7 @@ export const FileRow = memo(function FileRow(props: {
           )
         }
         className={cn(ROW, look?.tone)}
+        ref={ref}
         {...button}
       />
     );
@@ -68,6 +69,7 @@ export const FileRow = memo(function FileRow(props: {
       type="button"
       className={cn(ROW, look?.tone)}
       style={{ paddingLeft: nameIndent(depth) }}
+      ref={ref}
       {...button}
     >
       <Icon aria-hidden className={cn('size-3.5 shrink-0', tone)} />

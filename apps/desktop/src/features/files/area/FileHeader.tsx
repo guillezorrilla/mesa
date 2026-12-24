@@ -36,7 +36,7 @@ export function FileHeader(props: {
   /** Shows an HTML file as its page, where there is a browser beside it. */
   onPreview?: () => void;
 }) {
-  const { tab } = props;
+  const { tab, controls } = props;
   const drawn = drawnAs(tab.path);
   const blamed = tab.ready && tab.view === 'edit' && !tab.dirty;
   const state = tab.readOnly
@@ -87,7 +87,7 @@ export function FileHeader(props: {
           {props.onPreview && isHtml(tab.path) && (
             <IconButton label="Open preview" icon={Globe} onClick={props.onPreview} />
           )}
-          <span ref={props.controls} className="flex shrink-0 items-center gap-0.5 empty:hidden" />
+          <span ref={controls} className="flex shrink-0 items-center gap-0.5 empty:hidden" />
           {tab.ready && tab.view === 'rendered' && drawn === 'markdown' && (
             <span className="flex shrink-0 items-center">
               <IconButton

@@ -8,7 +8,7 @@ import { bufferOf, type FileBuffer, type Kept, takeText, textOf } from './buffer
 import { createFileRead } from './fileRead';
 import { createPlaces } from './places';
 import { redrawImage } from './redrawImage';
-import { type FileTab, type FileTarget, type FileView, idOf } from './tab';
+import { type FileTab, type FileTarget, type FileView, idOf, newTab } from './tab';
 import { createTabList } from './tabList';
 
 /** How long after the last key a file saves by itself. */
@@ -200,16 +200,7 @@ export function createFileTabs(deps: {
       while (find(id)) id += '+';
       const spare = list.spare();
       if (spare) remove([spare]);
-      list.add({
-        id,
-        path: target.path,
-        checkout: target.checkout,
-        view: 'edit',
-        ready: false,
-        dirty: false,
-        saving: false,
-        jump,
-      });
+      list.add({ ...newTab(target), id, jump });
     }
     await read(id, true);
   };

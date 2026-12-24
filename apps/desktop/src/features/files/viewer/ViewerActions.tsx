@@ -1,9 +1,10 @@
 import { ClipboardCopy, ExternalLink, FolderSearch } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
-import { type FileThere, useViewerActions } from './useViewerActions';
+import type { FileAt } from '@/features/git/blame/useBlame';
+import { useViewerActions } from './useViewerActions';
 
 /** What the Mac does with a file that is drawn, beside its viewer's own controls. */
-export function ViewerActions(props: { file: FileThere; copies?: boolean; launches?: boolean }) {
+export function ViewerActions(props: { file: FileAt; copies?: boolean; launches?: boolean }) {
   const { away, copyImage, reveal, launch } = useViewerActions(props.file);
   return (
     <>

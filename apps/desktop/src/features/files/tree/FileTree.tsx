@@ -18,7 +18,8 @@ import { type FileTreeProps, useTreeCommands } from './useTreeCommands';
  */
 export function FileTree(props: FileTreeProps) {
   const commands = useTreeCommands(props);
-  const { tree, acting, menu, renaming } = commands;
+  const { box, tree, acting, menu, renaming } = commands;
+  const { inputRef } = props;
   const { rows } = tree;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Cmd+F from anywhere in the pane.
@@ -27,12 +28,12 @@ export function FileTree(props: FileTreeProps) {
       onKeyDown={(event) => {
         if (!pressed(event, FIXED_SHORTCUTS.filterFiles)) return;
         event.preventDefault();
-        props.inputRef.current?.select();
+        inputRef.current?.select();
       }}
     >
       <FileTreeBar
         tree={tree}
-        inputRef={props.inputRef}
+        inputRef={inputRef}
         busy={acting}
         onReveal={commands.onReveal}
         onCreate={() => commands.act('new-file')}
@@ -42,7 +43,7 @@ export function FileTree(props: FileTreeProps) {
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div
-            ref={commands.box}
+            ref={box}
             {...commands.list}
             role="tree"
             aria-label="File tree"

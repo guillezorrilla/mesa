@@ -3,7 +3,7 @@ import { type RefObject, useLayoutEffect, useState } from 'react';
 export type Heading = { text: string; level: number; element: HTMLElement };
 
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
-export const headingsOf = (article: HTMLElement): Heading[] =>
+const headingsOf = (article: HTMLElement): Heading[] =>
   [...article.querySelectorAll<HTMLElement>(HEADINGS)].map((element) => ({
     element,
     level: Number(element.tagName.slice(1)),

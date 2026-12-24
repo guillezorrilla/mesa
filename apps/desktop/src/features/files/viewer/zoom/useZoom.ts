@@ -2,7 +2,7 @@ import { type RefObject, useLayoutEffect, useRef } from 'react';
 import { useKept } from '@/lib/keptValue';
 import { useElementSize } from '@/lib/window/useElementSize';
 import type { Place } from '../../tabs/places';
-import { placeIn, scrollToPlace } from '../scrollPlace';
+import { keepPlace, scrollToPlace } from '../scrollPlace';
 import { useZoomInput } from './useZoomInput';
 
 export const STEP = 1.25;
@@ -78,9 +78,7 @@ export function useZoom(props: {
     scale,
     fitting: free === undefined,
     zoomTo,
-    onScroll: () => {
-      if (scroller.current) place.current = placeIn(scroller.current) ?? place.current;
-    },
+    onScroll: () => keepPlace(scroller, place),
   };
 }
 export type Zoom = ReturnType<typeof useZoom>;
