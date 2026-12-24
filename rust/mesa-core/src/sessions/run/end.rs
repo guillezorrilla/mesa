@@ -83,7 +83,7 @@ pub fn wait_and_say(
         "{said}: session {}, agent session {}, {}{price}",
         r["session"].as_str().unwrap_or_default(),
         shown("agentSessionId").unwrap_or_default(),
-        crate::sessions::board::look::duration(seconds)
+        crate::sessions::board::tree::duration(seconds)
     );
     let output = shown("output").unwrap_or_default();
     let mut text = if output.is_empty() {

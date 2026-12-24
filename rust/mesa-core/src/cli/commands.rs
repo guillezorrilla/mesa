@@ -333,13 +333,13 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     Err(failure) => return Some(failure.answer(json)),
                 };
                 let rows = if call.values.given("tree") {
-                    crate::sessions::board::look::tree(rows)
+                    crate::sessions::board::tree::tree(rows)
                 } else {
                     rows
                 };
                 let text = if !rows.is_empty() {
                     // Every row boardLook gives has its id and state as strings.
-                    crate::sessions::board::look::text(&rows, archived).unwrap_or_default()
+                    crate::sessions::board::tree::text(&rows, archived).unwrap_or_default()
                 } else if archived {
                     "no archived sessions".into()
                 } else {

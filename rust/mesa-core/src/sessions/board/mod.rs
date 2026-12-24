@@ -4,10 +4,15 @@ pub mod antigravity;
 pub mod claude;
 pub mod codex;
 pub mod crew;
+pub mod crew_news;
 pub mod faro;
+pub mod line_counts;
 pub mod list;
 pub mod look;
+pub mod pull_requests;
 pub mod readings;
+pub mod successors;
+pub mod tree;
 
 /// What session `r`'s own agent record says in place of the state hook event `e` gave: Codex's
 /// rollout and pane, Antigravity's pane, or a Claude turn interrupted since.

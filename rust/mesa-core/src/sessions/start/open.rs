@@ -94,7 +94,7 @@ fn depth(ctx: &Ctx, id: &str) -> Option<usize> {
         return Some(0);
     }
     let now: std::collections::HashMap<String, Option<String>> =
-        crate::sessions::board::look::parents_now(&records)
+        crate::sessions::board::successors::parents_now(&records)
             .into_iter()
             .collect();
     let up_of = |id: &str| now.get(id).cloned().flatten();
