@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { CountPill } from '@/components/figures/CountPill';
+import { ListPane } from '@/components/layout/ListPane';
 import { said, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { CheckoutPicker } from '@/features/worktrees/CheckoutPicker';
@@ -200,7 +201,7 @@ export function GitTab(props: {
             />
           )}
           <div className="flex min-h-0 flex-1">
-            <aside className="flex w-72 shrink-0 flex-col border-r bg-card">
+            <ListPane label="Git changes" ownScroll className="bg-card">
               <div className="flex items-center gap-1 border-b p-2">
                 <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-background px-2.5 py-1.5">
                   <Search aria-hidden className="size-4 text-muted-foreground" />
@@ -248,7 +249,7 @@ export function GitTab(props: {
                 onCommit={commit}
                 onGenerate={async () => (await run('git.message', target))?.message}
               />
-            </aside>
+            </ListPane>
             <section className="flex min-w-0 flex-1 flex-col" aria-label="Git diff">
               {panel && (
                 <div className="shrink-0 border-b p-3">

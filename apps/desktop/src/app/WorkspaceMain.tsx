@@ -55,6 +55,9 @@ export function WorkspaceMain(props: {
   onSessionsLoaded: () => void;
   filesDirty: boolean;
   onFilesDirtyChange: (dirty: boolean) => void;
+  /** The project Reviews is narrowed to, empty for all. */
+  reviewsProject: string;
+  onReviewsProject: (project: string) => void;
   /** Each pull request's detail tab last picked, by project#number. */
   prTabs?: Record<string, string>;
   onPrTab?: (key: string, tab: string) => void;
@@ -175,7 +178,13 @@ export function WorkspaceMain(props: {
         />
       </div>
       {isReviews(view) && (
-        <ReviewsScreen view={view} onView={navigate} sessions={props.sessions}>
+        <ReviewsScreen
+          view={view}
+          onView={navigate}
+          project={props.reviewsProject}
+          onProject={props.onReviewsProject}
+          sessions={props.sessions}
+        >
           {view.kind === 'prs-setup' && (
             <PrSetupScreen
               key={view.project}

@@ -4,6 +4,7 @@ import { beforeEach, expect, test } from 'vitest';
 import {
   click,
   envelope,
+  failure,
   fakeBridge,
   fill,
   managedRow,
@@ -49,6 +50,7 @@ async function sidebar(sessions: TreeRow[], bots: Bot[] = [], names = NAMES) {
     projects: () => envelope(names.map(project)),
     sessions: () => envelope(sessions),
     'bots list': () => envelope(bots),
+    'prs show': () => failure('no such pull request'),
     prs: () => envelope({ prs: [pr], blocked: [], problems: [], quiet: [] } satisfies PrList),
   });
   return renderWithMesa(<App />, bridge);
@@ -98,6 +100,22 @@ test('each place opens its screen, from the rows, the rail and More', async () =
     await click(byTestId('nav-tasks')[0]);
     expect(byTestId('tasks-screen')).toHaveLength(1);
   }
+});
+
+test('Reviews opened from a project stays on it past a pull request, until the sidebar opens the list', async () => {
+  const byTestId = await sidebar([]);
+  const narrowed = () => document.querySelector<HTMLSelectElement>('#reviews-project')?.value;
+  await click(byTestId('sidebar-project')[0]);
+  await click(byTestId('project-reviews-link')[0]);
+  expect(narrowed()).toBe('amber');
+  await click(byTestId('pr-row')[0]);
+  await click(byTestId('nav-tasks')[0]);
+  // Back on the pull request, its list as it was.
+  await click(byTestId('nav-reviews')[0]);
+  expect(byTestId('pr-row')[0]?.getAttribute('aria-current')).toBe('page');
+  expect(narrowed()).toBe('amber');
+  await click(byTestId('nav-reviews')[0]);
+  expect(narrowed()).toBe('');
 });
 
 test('the rail shows the five most pressing projects, waiting first, and the rest behind +N', async () => {

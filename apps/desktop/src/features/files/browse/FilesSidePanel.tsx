@@ -1,5 +1,6 @@
 import { PanelLeft, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { ListPane } from '@/components/layout/ListPane';
 
 const PANES = [
   ['files', 'Files', PanelLeft],
@@ -13,7 +14,7 @@ export function FilesSidePanel(props: {
   children: ReactNode;
 }) {
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-r bg-card">
+    <ListPane label="Project files" ownScroll className="bg-card">
       <div className="flex shrink-0 border-b" role="tablist">
         {PANES.map(([name, label, Icon]) => (
           <button
@@ -30,6 +31,6 @@ export function FilesSidePanel(props: {
         ))}
       </div>
       {props.children}
-    </aside>
+    </ListPane>
   );
 }

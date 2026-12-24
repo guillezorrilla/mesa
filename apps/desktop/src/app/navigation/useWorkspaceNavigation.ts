@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
 import type { SettingsCategory } from '@/features/settings/categories';
 import type { PrRef } from '@/lib/client/projects/prs';
 import { usePlace } from '@/lib/place/usePlace';
@@ -21,6 +22,10 @@ export function useWorkspaceNavigation() {
   useEffect(() => {
     if (view.kind === 'pr') setLastPr({ project: view.project, number: view.number });
   }, [view]);
+  // The project Reviews is narrowed to, kept while a pull request or another screen shows.
+  const [reviewsProject, setReviewsProject] = useProjectFilter(
+    view.kind === 'reviews' ? view : undefined,
+  );
   // Each pull request's detail tab last picked, by project#number, while the app runs.
   const [prTabs, setPrTabs] = useState<Record<string, string>>({});
   const setPrTab = useCallback(
@@ -104,6 +109,8 @@ export function useWorkspaceNavigation() {
     /** Stays on the project, keeping its unsaved file edits. */
     cancelPending: () => setLeave(undefined),
     lastPr,
+    reviewsProject,
+    setReviewsProject,
     prTabs,
     setPrTab,
   };

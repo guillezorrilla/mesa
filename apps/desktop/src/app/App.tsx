@@ -389,6 +389,8 @@ function AppShell() {
                         onSessionsLoaded={onSessionsLoaded}
                         filesDirty={workspace.filesDirty}
                         onFilesDirtyChange={workspace.setFilesDirty}
+                        reviewsProject={workspace.reviewsProject}
+                        onReviewsProject={workspace.setReviewsProject}
                         prTabs={workspace.prTabs}
                         onPrTab={workspace.setPrTab}
                         onNewSession={requestNewSession}

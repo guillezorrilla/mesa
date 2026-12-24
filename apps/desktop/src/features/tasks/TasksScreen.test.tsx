@@ -15,6 +15,7 @@ import {
   press,
   radio,
   renderWithMesa,
+  toastTexts,
 } from '@/lib/testing';
 import { TasksScreen } from './TasksScreen';
 
@@ -292,6 +293,19 @@ test('Manage views follows a saved view in a project, in its tracker when it had
   expect(words()).not.toContain('tickets views remove -- Late tides');
   await click(button('Remove, also from 1 project'));
   expect(words()).toContain('tickets views remove -- Late tides');
+});
+
+test("a view of another tracker than the project's says what to click, not a command", async () => {
+  const { byTestId, words } = await tasks({
+    'tickets tracker': () => envelope({ project: 'lantern-cove', tracker: 'linear' }),
+  });
+  await click(byTestId('saved-views')[0]);
+  await click(menuItems().find((item) => item.textContent === 'Manage views'));
+  await pick(button('Followed by 1 project'), 'lantern-cove');
+  expect(toastTexts(byTestId)).toEqual([
+    'lantern-cove tracks work in Linear, and Late tides is a Jira view. To follow it, open Ticket settings in Tasks, pick lantern-cove and click Change.',
+  ]);
+  expect(words().filter((line) => line.startsWith('tickets follow'))).toEqual([]);
 });
 
 test('a row opens its ticket over the list, a session starts from it in the project picked, and Escape closes it', async () => {

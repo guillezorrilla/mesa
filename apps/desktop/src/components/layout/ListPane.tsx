@@ -11,7 +11,13 @@ const PICKED_MIN = 360;
  * The list at the left of a screen or a box, on its own scroll, beside what is picked in it. Its
  * edge resizes it, and each `label` keeps its own width.
  */
-export function ListPane(props: { label: string; className?: string; children: ReactNode }) {
+export function ListPane(props: {
+  label: string;
+  className?: string;
+  /** The children stack to the edges and scroll on their own, as under a header that stays. */
+  ownScroll?: boolean;
+  children: ReactNode;
+}) {
   const [width, setWidth] = useKeptWidth(
     `mesa.${props.label.toLowerCase().replaceAll(' ', '-')}.list.width`,
     LIST_WIDTH,
@@ -25,7 +31,10 @@ export function ListPane(props: { label: string; className?: string; children: R
     >
       <div
         className={cn(
-          'min-w-0 flex-1 overflow-y-auto p-3 [scrollbar-gutter:stable]',
+          'min-w-0 flex-1',
+          props.ownScroll
+            ? 'flex flex-col overflow-hidden'
+            : 'overflow-y-auto p-3 [scrollbar-gutter:stable]',
           props.className,
         )}
       >
