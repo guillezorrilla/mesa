@@ -23,7 +23,7 @@ const DEFAULT_EDITOR: Config['editor'] = {
 };
 
 /** Installed skills are browsed here, one page per skill; their invocation stays in the terminal. */
-export function SkillsTab(props: {
+export function SkillsPanel(props: {
   project: string;
   onDirtyChange: (dirty: boolean) => void;
   onAgentSettings: () => void;

@@ -9,7 +9,7 @@ import { TRACKERS } from './tracker/trackers';
 import { useTicketSettings } from './useTicketSettings';
 
 /**
- * Tasks' and the gear's settings for this project's ticket sessions: the prompt (its own, or the default
+ * Tasks' settings for one project's ticket sessions: the prompt (its own, or the default
  * all projects share), Write notes, Assign to me, and where a session starts; then where the
  * project tracks work, with Change, and anything more its tracker shows there.
  */
@@ -105,7 +105,7 @@ export function TicketSettingsPanel(props: {
           {tracker ? 'Change' : 'Choose'}
         </Button>
       </div>
-      {tracker?.Settings && <tracker.Settings project={props.project} />}
+      {tracker?.Settings && <tracker.Settings />}
     </div>
   );
 }

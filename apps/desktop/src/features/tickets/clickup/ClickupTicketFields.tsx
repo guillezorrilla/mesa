@@ -2,7 +2,7 @@ import { Flag } from 'lucide-react';
 import { Fragment } from 'react';
 import { FieldRow } from '../panel/FieldRow';
 import type { TicketFieldsProps } from '../panel/ticketFields';
-import { clickupHex } from './ClickupStatus';
+import { clickupHex } from './clickupHex';
 
 const none = <span className="text-muted-foreground">None</span>;
 

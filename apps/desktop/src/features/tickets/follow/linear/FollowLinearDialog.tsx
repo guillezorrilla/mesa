@@ -8,7 +8,7 @@ import { LinearTargets, type LinearWhat, type Picked } from './LinearTargets';
 import { TeamChips } from './TeamChips';
 
 /**
- * Linear's Follow dialog, "Follow Linear issues": the team (its first until another is picked),
+ * Linear's Follow dialog: the team (its first until another is picked),
  * then what to follow in it, its current or next cycle, a project or a saved view, with Only
  * issues assigned to me, Hide completed and canceled, and the live count. A cycle view is named
  * after the team, the others after what they follow.
@@ -29,18 +29,10 @@ export function FollowLinearDialog(props: FollowDialogProps) {
     what === 'cycle'
       ? `${team?.name ?? 'Team'} ${cycle === 'next' ? 'next cycle' : 'cycle'}`
       : (picked?.name ?? 'Linear view');
-  const { view, name, acting, follow, toggles } = useFollowView(
-    props.project,
-    props.onFollowed,
-    query,
-    base,
-  );
+  const { view, name, acting, follow, toggles } = useFollowView(props.onFollowed, query, base);
   return (
     <FollowDialogFrame
       tracker="linear"
-      project={props.project}
-      title="Follow Linear issues"
-      description="They show up in this tab and stay current as cycles change."
       view={view}
       name={name}
       words={{ nouns: 'issues', query: 'the filter Mesa sends' }}
@@ -48,7 +40,7 @@ export function FollowLinearDialog(props: FollowDialogProps) {
       labels={{ mine: 'Only issues assigned to me', hideDone: 'Hide completed and canceled' }}
       {...toggles}
       disabled={acting || !view}
-      onSubmit={() => follow()}
+      onSubmit={follow}
       onCancel={props.onCancel}
     >
       <TeamChips

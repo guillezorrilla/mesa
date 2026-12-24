@@ -1,9 +1,19 @@
 import type { ProjectRow } from '@mesa/core';
-import { ArrowDown, ArrowUp, FolderInput, type LucideIcon } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  FolderInput,
+  Library,
+  type LucideIcon,
+  Settings,
+} from 'lucide-react';
 import { useState } from 'react';
 import { warningOf } from '@/components/status/Toast';
+import { COMMAND_ICONS } from '@/features/search/hitIcon';
 import type { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { useNavigate } from '@/lib/window/useNavigate';
 
 export type ProjectAction = {
   label: string;
@@ -14,8 +24,8 @@ export type ProjectAction = {
 };
 
 /**
- * A project's own actions, rename its label, pin, hide, reorder, move or unregister it, for any menu
- * to list, and the dialog the one it chose opens, for ProjectActionDialog to show.
+ * A project's own actions, for any menu to list: `places`, its context, its settings and the screens
+ * narrowed to it, then `actions`, rename its label, pin, hide, reorder, move or unregister it; and the dialog the one it chose opens, for ProjectActionDialog to show.
  */
 export function useProjectActions(props: {
   project: ProjectRow;
@@ -49,6 +59,37 @@ export function useProjectActions(props: {
       props.onUnregistered();
       return warningOf(removed);
     });
+  const navigate = useNavigate();
+  const { name } = project;
+  const places: ProjectAction[] = navigate
+    ? [
+        {
+          label: 'Add context',
+          icon: BookOpen,
+          onSelect: () => navigate({ kind: 'project', name, tab: 'import' }),
+        },
+        {
+          label: 'Reviews',
+          icon: COMMAND_ICONS.reviews,
+          onSelect: () => navigate({ kind: 'reviews', project: name }),
+        },
+        {
+          label: 'Vault',
+          icon: Library,
+          onSelect: () => navigate({ kind: 'vault', project: name }),
+        },
+        {
+          label: 'Automations',
+          icon: COMMAND_ICONS.automations,
+          onSelect: () => navigate({ kind: 'automations', project: name }),
+        },
+        {
+          label: 'Project settings',
+          icon: Settings,
+          onSelect: () => navigate({ kind: 'project', name, tab: 'settings' }),
+        },
+      ]
+    : [];
   const actions: ProjectAction[] = [
     { label: 'Rename display label', onSelect: () => setDialog('label') },
     {
@@ -81,6 +122,7 @@ export function useProjectActions(props: {
     { label: 'Unregister project', destructive: true, onSelect: () => setDialog('unregister') },
   ];
   return {
+    places,
     actions,
     dialog,
     busy: acting,

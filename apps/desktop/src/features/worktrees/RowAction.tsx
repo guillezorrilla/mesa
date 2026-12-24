@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
-/** One of a card's hover actions; its click stays off the card. */
-export function CardAction(props: {
+/** One of a row's hover actions; its click stays off the row. */
+export function RowAction(props: {
   label: string;
   disabled: boolean;
   onClick: () => void;
@@ -14,7 +14,7 @@ export function CardAction(props: {
       title={props.label}
       disabled={props.disabled}
       onClick={(event) => {
-        // The card's own click would start or open a session too.
+        // The row's own click would start or open a session too.
         event.stopPropagation();
         props.onClick();
       }}

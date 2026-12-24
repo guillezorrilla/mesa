@@ -14,7 +14,7 @@ const MODES = [
 ] as const;
 
 /**
- * ClickUp's Follow dialog, "Follow ClickUp tasks": a Location (a List, or every List in a Folder
+ * ClickUp's Follow dialog: a Location (a List, or every List in a Folder
  * or Space, from the Space > Folder > List tree) or a saved view, with Only tasks assigned to me,
  * Hide closed tasks, and the live count, subtasks included. The view is named after what it follows.
  */
@@ -33,7 +33,6 @@ export function FollowClickupDialog(props: FollowDialogProps) {
     ...picked.at,
   };
   const { view, name, acting, follow, toggles } = useFollowView(
-    props.project,
     props.onFollowed,
     query,
     picked?.name ?? 'ClickUp',
@@ -41,9 +40,6 @@ export function FollowClickupDialog(props: FollowDialogProps) {
   return (
     <FollowDialogFrame
       tracker="clickup"
-      project={props.project}
-      title="Follow ClickUp tasks"
-      description="They show up in this tab, subtasks included."
       view={view}
       name={name}
       words={{ nouns: 'tasks', query: 'the request Mesa sends', extra: ', subtasks included' }}
@@ -51,7 +47,7 @@ export function FollowClickupDialog(props: FollowDialogProps) {
       labels={{ mine: 'Only tasks assigned to me', hideDone: 'Hide closed tasks' }}
       {...toggles}
       disabled={acting || !view}
-      onSubmit={() => follow()}
+      onSubmit={follow}
       onCancel={props.onCancel}
     >
       <SegmentedControl

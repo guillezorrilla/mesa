@@ -1,13 +1,44 @@
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+import { useKeptWidth } from '@/lib/window/useKeptWidth';
+import { ResizeHandle } from './ResizeHandle';
 
-/** The list at a screen's left, on its own scroll, beside what is picked in it. */
-export function ListPane(props: { label: string; children: ReactNode }) {
+const LIST_WIDTH = { min: 220, max: 560, initial: 288, step: 16 };
+/** What stays for what is picked in the list, in pixels. */
+const PICKED_MIN = 360;
+
+/**
+ * The list at the left of a screen or a box, on its own scroll, beside what is picked in it. Its
+ * edge resizes it, and each `label` keeps its own width.
+ */
+export function ListPane(props: { label: string; className?: string; children: ReactNode }) {
+  const [width, setWidth] = useKeptWidth(
+    `mesa.${props.label.toLowerCase().replaceAll(' ', '-')}.list.width`,
+    LIST_WIDTH,
+  );
   return (
     <section
       aria-label={props.label}
-      className="w-72 shrink-0 overflow-y-auto border-r p-3 [scrollbar-gutter:stable]"
+      className="relative flex shrink-0 border-r"
+      // The cap holds when the window shrinks after a drag.
+      style={{ width, maxWidth: `calc(100% - ${PICKED_MIN}px)` }}
     >
-      {props.children}
+      <div
+        className={cn(
+          'min-w-0 flex-1 overflow-y-auto p-3 [scrollbar-gutter:stable]',
+          props.className,
+        )}
+      >
+        {props.children}
+      </div>
+      <ResizeHandle
+        label={`Resize ${props.label} list`}
+        edge="right"
+        width={width}
+        bounds={LIST_WIDTH}
+        keep={PICKED_MIN}
+        onWidth={setWidth}
+      />
     </section>
   );
 }

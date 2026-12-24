@@ -6,7 +6,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { LibraryAlerts } from '../LibraryAlerts';
 
-/** The company's Skills in the Skills tab, the switched-off ones too. */
+/** The company's Skills in a project's Settings, the switched-off ones too. */
 export function CompanySkillsPanel(props: {
   library: JoinedLibrary;
   rows: readonly SkillInventoryRow[];

@@ -6,7 +6,7 @@ export function UnsavedFilesDialog(props: { onDiscard: () => void; onCancel: () 
     <ActionDialog
       testId="file-navigation-dialog"
       title="Discard unsaved file changes?"
-      description="Save or discard the open file before leaving this project."
+      description="Save or discard the open file before leaving it."
       submit={{
         label: 'Discard changes',
         testId: 'confirm-file-navigation',

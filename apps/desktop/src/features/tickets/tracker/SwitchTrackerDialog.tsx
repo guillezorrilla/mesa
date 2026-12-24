@@ -12,7 +12,7 @@ import { TRACKER_IDS, TRACKERS } from './trackers';
 const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
 /**
- * Choosing or changing where a project tracks work, behind the gear: the trackers, the current one marked
+ * Choosing or changing where a project tracks work, from Tasks' ticket settings: the trackers, the current one marked
  * Now, and what happens: the old views stay saved and unlisted, switching back restores them, and
  * sessions already started keep running.
  */
@@ -76,7 +76,7 @@ export function SwitchTrackerDialog(props: {
               <span className="grid flex-1">
                 {TRACKERS[tracker].name}
                 <span className="text-xs text-muted-foreground">
-                  {now || connected(tracker) ? 'Connected' : "Not connected: you'll sign in next"}
+                  {now || connected(tracker) ? 'Connected' : 'Not connected: sign in from Tasks'}
                 </span>
               </span>
               {now && (
@@ -100,7 +100,7 @@ export function SwitchTrackerDialog(props: {
             {props.project} stops following them and follows {next.short} instead
             {m
               ? `, starting with the ${count(m, `${next.short} ${next.unit}`)} you followed before.`
-              : "; you'll pick what to follow next."}
+              : '; pick what it follows under Saved views in Tasks.'}
           </p>
           <p>
             <b className="font-medium">To go back,</b> choose {from.name} here again: its{' '}

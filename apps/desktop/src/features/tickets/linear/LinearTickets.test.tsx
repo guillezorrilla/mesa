@@ -1,43 +1,31 @@
 // @vitest-environment happy-dom
-import type { Ticket } from '@mesa/core';
+import type { ListedTicket } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
+import { TaskPanel } from '@/features/tasks/panel/TaskPanel';
 import { click, envelope, failure, fakeBridge, renderWithMesa } from '@/lib/testing';
-import { TicketsTab } from '../TicketsTab';
+import { FollowLinearDialog } from '../follow/linear/FollowLinearDialog';
 
-const cycleView = {
-  name: 'Harbour cycle',
-  describe: 'Harbour, current cycle, assigned to me',
-  sprints: ['Cycle 4'],
-};
 const HARBOUR = { id: 'team-har', key: 'HAR', name: 'Harbour', color: '#5e6ad2' };
 const PIER = { id: 'team-pier', key: 'PIER', name: 'Pier' };
 
 /** The start of a day where the test runs: Linear's cycles turn at the team's midnight. */
 const midnight = (month: number, day: number) => new Date(2026, month - 1, day).toISOString();
 
-const issue = (key: string, summary: string, extra: Partial<Ticket> = {}): Ticket => ({
-  id: `linear:${key}`,
+const TICKET: ListedTicket = {
+  id: 'linear:HAR-21',
   provider: 'linear',
-  key,
-  summary,
+  key: 'HAR-21',
+  summary: 'Berth map flickers when a booking changes',
   status: 'Todo',
   category: 'new',
-  url: `https://linear.app/lantern-cove/issue/${key}`,
+  priority: 'Urgent',
+  url: 'https://linear.app/lantern-cove/issue/HAR-21',
   mine: false,
-  views: ['Harbour cycle'],
+  scope: { id: 'linear:team-har', key: 'HAR', name: 'Harbour' },
+  sprint: null,
+  epic: null,
   sessions: [],
-  ...extra,
-});
-const listOf = (tickets: Ticket[], views = [cycleView]) =>
-  envelope({
-    project: 'lantern-cove',
-    tracker: 'linear',
-    prompt: null,
-    projectPrompt: null,
-    defaults: { notes: false, assign: true, progress: false, start: 'worktree' },
-    views,
-    tickets,
-  });
+};
 const shown = envelope({
   id: 'linear:HAR-21',
   provider: 'linear',
@@ -75,56 +63,38 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-test('a Linear project lists issues by state type, and the panel shows its fields and assigns the person', async () => {
+test("a Linear issue's panel shows its fields and assigns the person", async () => {
   const { bridge, calls } = fakeBridge({
-    tickets: () =>
-      listOf([
-        issue('HAR-21', 'Berth map flickers when a booking changes', { priority: 'Urgent' }),
-        issue('HAR-12', 'Page the harbor master once', {
-          status: 'In Progress',
-          category: 'indeterminate',
-          assignee: 'Rowan Tide',
-          assigneeId: 'user-1',
-          mine: true,
-        }),
-        issue('HAR-9', 'Retire the old importer', { status: 'Canceled', category: 'done' }),
-      ]),
     'tickets show': () => shown,
     'tickets assign': () => envelope({ key: 'HAR-21', assignee: 'Rowan Tide', receipt: null }),
-    prompts: () => envelope([]),
   });
   const byTestId = await renderWithMesa(
-    <TicketsTab project="lantern-cove" onSession={() => {}} />,
+    <TaskPanel
+      ticket={TICKET}
+      room={0}
+      projects={[]}
+      onChanged={() => {}}
+      onSession={() => {}}
+      onClose={() => {}}
+    />,
     bridge,
   );
-  const groups = [...document.querySelectorAll('[role="listbox"] [aria-expanded]')].map(
-    (g) => g.textContent,
-  );
-  expect(groups).toEqual(['Todo1', 'In Progress1', 'Canceled1']);
-  expect(byTestId('view-switcher')[0]?.textContent).toContain('Harbour cycle');
-
-  await click(byTestId('ticket-row').find((row) => row.textContent?.includes('HAR-21')));
-  const panel = byTestId('ticket-panel')[0];
+  const panel = byTestId('task-panel')[0];
   expect(words(calls)).toContain('tickets show -- linear:HAR-21');
   // The tracker icon sits by the identifier.
   expect(panel?.querySelector('svg + .font-mono')?.textContent).toBe('HAR-21');
-  expect(panel?.textContent).toContain('HAR-21Open in Linear');
   expect(panel?.textContent).toContain(
-    'StatusTodoAssignee?UnassignedAssign to mePriorityUrgentLabelsBugCycleCycle 4Oct 6 to Oct 19Estimate2 pointsProjectDashboard polish',
+    'PriorityUrgentLabelsBugCycleCycle 4Oct 6 to Oct 19Estimate2 pointsProjectDashboard polish',
   );
+  expect(panel?.textContent).toContain('?UnassignedAssign to me');
   expect(panel?.textContent).toContain('Patch only the berth that changed.');
   expect(panel?.textContent).toContain('Repro: book berth 12.');
   await click(button('Assign to me'));
   expect(words(calls)).toContain('tickets assign -- linear:HAR-21');
-  expect(byTestId('start-summary')[0]?.textContent).toBe(
-    'Runs in a new worktree on har-21-berth-map-flickers-when-a-booking-changes',
-  );
 });
 
-test('Follow Linear issues picks a team, then its cycle, a project or a saved view, with a live count', async () => {
+test('a Linear view picks a team, then its cycle, a project or a saved view, with a live count', async () => {
   const { bridge, calls } = fakeBridge({
-    tickets: () => listOf([], []),
-    prompts: () => envelope([]),
     'tickets views': () => envelope([]),
     'tickets teams': () => envelope([HARBOUR, PIER]),
     'tickets team': (args) => {
@@ -161,17 +131,14 @@ test('Follow Linear issues picks a team, then its cycle, a project or a saved vi
         sprints: ['Cycle 4'],
       }),
     'tickets views add': () => envelope({ name: 'Mooring alerts', describe: 'x' }),
-    'tickets follow': () => envelope({ project: 'lantern-cove', following: ['Mooring alerts'] }),
   });
   const byTestId = await renderWithMesa(
-    <TicketsTab project="lantern-cove" onSession={() => {}} />,
+    <FollowLinearDialog onFollowed={() => {}} onCancel={() => {}} />,
     bridge,
   );
-  expect(byTestId('tickets-tab')[0]?.textContent).toContain('Pick the Linear issues to show here');
-  await click(button('Follow Linear issues'));
   const dialog = () => byTestId('follow-view-dialog')[0]?.textContent ?? '';
   expect(dialog()).toContain(
-    'Follow Linear issuesThey show up in this tab and stay current as cycles change.',
+    'New Linear viewSaved for Tasks. Manage views says which projects follow it',
   );
   // 1 Team: the first is picked; 2 What to follow: its current cycle, with dates.
   expect(byTestId('linear-teams')[0]?.textContent).toBe('HARHarbourPIERPier');
@@ -203,21 +170,16 @@ test('Follow Linear issues picks a team, then its cycle, a project or a saved vi
   expect(words(calls)).toContain('tickets preview --provider linear --view v1 --everyone');
   await click(button('Project'));
   await click(byTestId('confirm-follow-view')[0]);
-  expect(
-    words(calls).filter((w) => w.startsWith('tickets views add') || w.startsWith('tickets follow')),
-  ).toEqual([
+  expect(words(calls)).toContain(
     'tickets views add --provider linear --linear-project p1 --everyone -- Mooring alerts',
-    'tickets follow -- lantern-cove Mooring alerts',
-  ]);
+  );
 });
 
-test("Follow Linear issues says why teams or a team's work did not read, and Connect or Try again reads them", async () => {
+test("a Linear view says why teams or a team's work did not read, and Connect or Try again reads them", async () => {
   let connected = false;
   let workFails = true;
   const linear = { id: 'linear', label: 'Linear', connected, status: 'disconnected' };
   const { bridge, calls } = fakeBridge({
-    tickets: () => listOf([], []),
-    prompts: () => envelope([]),
     'tickets views': () => envelope([]),
     'tickets teams': () =>
       connected
@@ -242,10 +204,9 @@ test("Follow Linear issues says why teams or a team's work did not read, and Con
     },
   });
   const byTestId = await renderWithMesa(
-    <TicketsTab project="lantern-cove" onSession={() => {}} />,
+    <FollowLinearDialog onFollowed={() => {}} onCancel={() => {}} />,
     bridge,
   );
-  await click(button('Follow Linear issues'));
   expect(byTestId('source-error')[0]?.textContent).toContain('Linear is not connected');
   await click(button('Connect'));
   expect(words(calls)).toContain('sources connect linear');

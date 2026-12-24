@@ -1,8 +1,8 @@
 import type { WorktreeAction } from '@mesa/core';
-import type { Card } from './WorktreeCard';
+import type { Checkout } from './CheckoutRow';
 
-/** What a card's status line says, by state: an apply running, a session in it, its changes, or clean. */
-export function statusOf(tree: Card, applying?: WorktreeAction) {
+/** What a row's status says, by state: an apply running, a session in it, its changes, or clean. */
+export function statusOf(tree: Checkout, applying?: WorktreeAction) {
   if (applying) return applying === 'remove' ? 'Removing...' : 'Recycling...';
   const held = tree.holders[0];
   if (held) return held.name ?? held.state;

@@ -18,8 +18,8 @@ test('a view is renamed by editing its name; an empty name or Esc puts it back',
   });
   const byTestId = await renderWithMesa(
     <ManageViewsDialog
-      project="lantern-cove"
       views={views}
+      action={() => null}
       onChanged={() => changed++}
       onRenamed={(from, to) => renamed.push([from, to])}
       onClose={() => {}}

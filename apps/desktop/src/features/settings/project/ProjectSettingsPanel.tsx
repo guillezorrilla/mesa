@@ -42,12 +42,16 @@ const branch = (text: string) => ({ value: text.trim() || undefined });
  * mesa.yaml through `mesa projects set`; each row names the profile value it otherwise inherits.
  * Scripts its mesa.yaml names that this profile has not approved are shown, exactly, for approval.
  */
-export function ProjectSettingsPanel(props: { onChanged: () => void }) {
+export function ProjectSettingsPanel(props: {
+  /** The project it opens on. */
+  project?: string;
+  onChanged: () => void;
+}) {
   const { config } = useSettings();
   const projects = useCommand('projects.list');
   const run = useRun();
   const { acting, act } = useAct();
-  const [chosen, setChosen] = useState<string>();
+  const [chosen, setChosen] = useState(props.project);
   const project =
     projects.data?.find((row) => row.name === chosen && row.exists) ??
     projects.data?.find((row) => row.exists);

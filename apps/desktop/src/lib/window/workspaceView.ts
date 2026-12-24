@@ -4,6 +4,9 @@ import type { PrRef } from '../client/projects/prs';
 /** The Logs tab's modes: error groups first, then entries, then a conversation. */
 export type CloudMode = 'errors' | 'explorer';
 
+/** A project page's tabs; `import` is the one named Context. */
+export type ProjectTab = 'overview' | 'import' | 'git' | 'files' | 'settings';
+
 export type WorkspaceView =
   | {
       kind:
@@ -17,7 +20,6 @@ export type WorkspaceView =
         | 'preferences'
         | 'prompts'
         | 'backup'
-        | 'automations'
         | 'onboarding'
         | 'company'
         | 'map'
@@ -26,16 +28,18 @@ export type WorkspaceView =
         | 'inbox';
     }
   | { kind: 'daily' }
-  /** Every project's pull requests, with none picked. */
-  | { kind: 'reviews' }
+  /** The rules and runs of every project, or of one. */
+  | { kind: 'automations'; project?: string }
+  /** Every project's pull requests, or one's, with none picked. */
+  | { kind: 'reviews'; project?: string }
   /** Impact for the profile, one project, or with one session's card first and open. */
   | { kind: 'impact'; project?: string; session?: string }
-  /** The Vault screen, searching `query` or with the item at `path` selected, when given. */
-  | { kind: 'vault'; query?: string; path?: string }
+  /** The Vault screen, searching `query`, with the item at `path` selected, or on `project`'s, when given. */
+  | { kind: 'vault'; query?: string; path?: string; project?: string }
   | {
       kind: 'project';
       name: string;
-      tab?: 'tickets';
+      tab?: ProjectTab;
       file?: { checkout: string; path: string; line: number };
     }
   | { kind: 'session'; id: string }

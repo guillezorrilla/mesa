@@ -11,7 +11,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 
 /** Existing provider instruction files, edited only through the same checked file path as Files. */
-export function InstructionsTab(props: {
+export function InstructionsPanel(props: {
   project: string;
   onDirtyChange: (dirty: boolean) => void;
 }) {

@@ -1,12 +1,12 @@
 # GitHub
 
-Mesa connects to GitHub as a GitHub App, Mesa for Tickets (`mesa-for-tickets`), through its broker (ADR-0014). `mesa sources connect github`, or Connect in Settings > Connections (or in a project's Tickets tab), opens GitHub's sign-in in the default browser; the token goes in the macOS Keychain. GitHub Issues is a tracker (CONTEXT.md, Tracker): a project's Tickets tab lists, shows, assigns and starts sessions from the issues of the repos it follows. Mesa's three writes to GitHub are adding the signed-in person as an assignee (Assign to me), closing or reopening an issue (`mesa tickets move`), and commenting on one (`mesa tickets comment`), each with a receipt.
+Mesa connects to GitHub as a GitHub App, Mesa for Tickets (`mesa-for-tickets`), through its broker (ADR-0014). `mesa sources connect github`, or Connect in Settings > Connections (or in Tasks), opens GitHub's sign-in in the default browser; the token goes in the macOS Keychain. GitHub Issues is a tracker (CONTEXT.md, Tracker): Tasks lists, shows, assigns and starts sessions from the issues of the repos it follows. Mesa's three writes to GitHub are adding the signed-in person as an assignee (Assign to me), closing or reopening an issue (`mesa tickets move`), and commenting on one (`mesa tickets comment`), each with a receipt.
 
 ## Permissions
 
 A GitHub App has no OAuth scopes: what its user tokens can do is set on the app. Mesa for Tickets asks for Issues read and write, and the Metadata read every app has. A token acts as the person, and reaches only the repos the app is installed on (on each org or account, all repos or picked ones) that the person can see. The authorize URL is `https://github.com/login/oauth/authorize` with `client_id`, `redirect_uri`, and `state`, and nothing else.
 
-Installing is separate from signing in. Once signed in, Mesa reads the repos it reaches live (`GET /user/installations?per_page=100`, then `GET /user/installations/<id>/repositories?per_page=100` for each, page by page), so installing on a new repo needs no reconnect. When a sign-in reaches no repo, the Tickets tab's tracker choice sends the person to the app's installation page, `https://github.com/apps/mesa-for-tickets/installations/new`, and the Follow dialog's "Give Mesa access on GitHub" and the gear's "Manage access" open the same page; coming back to the window reads the repos again.
+Installing is separate from signing in. Once signed in, Mesa reads the repos it reaches live (`GET /user/installations?per_page=100`, then `GET /user/installations/<id>/repositories?per_page=100` for each, page by page), so installing on a new repo needs no reconnect. When a sign-in reaches no repo, Tasks sends the person to the app's installation page, `https://github.com/apps/mesa-for-tickets/installations/new`, and the Follow dialog's "Give Mesa access on GitHub" and the gear's "Manage access" open the same page; coming back to the window reads the repos again.
 
 ## Token lifetime and refresh
 
@@ -14,7 +14,7 @@ From [Generating a user access token for a GitHub App](https://docs.github.com/e
 
 GitHub answers a refused grant with HTTP 200 and an `error`: `bad_verification_code` for a code, `bad_refresh_token` for a used or expired refresh token. The broker passes it back as is, and Mesa reads either as refused: a sign-in says to try again, a refresh marks the connection needs-reconnect.
 
-## What the Tickets tab reads
+## What Tasks reads
 
 What a project follows in GitHub is a repo: each followed repo is a Ticket view (`mesa tickets views add --provider github`), named after the repo, of one repo's issues narrowed by labels (every one), one milestone (or none), whose (only the person's, by default) and whether closed ones show. `--repo owner/repo` names it, or `--project` takes the project's origin remote on github.com (`git remote get-url origin`, https or ssh). A milestone is given by its title, its number, or `none`, and kept by number with its title.
 
@@ -29,7 +29,7 @@ A ticket's key is `owner/repo#123`, its id `github:owner/repo#123`; the list and
 
 ## What an import reads
 
-`mesa import <link>` (CONTEXT.md, Import), with GitHub connected, takes an issue, as `https://github.com/<owner>/<repo>/issues/<number>` or its key `owner/repo#123`. Snapshots go to `raw/github/<owner>/<repo>/<number>/`, titled `owner/repo#123: <title>`, with the state, assignees, labels, milestone, author, created and updated times, the body, and every comment. Its revision is `updated_at`, which a new comment moves too. Without GitHub connected, a github.com link imports as a public web page, as before; any other github.com page always does. Start session from a GitHub issue in the Tickets tab imports it this way, and the session's record keeps `from: {source: github, id: owner/repo/123}`, which its Live dot matches.
+`mesa import <link>` (CONTEXT.md, Import), with GitHub connected, takes an issue, as `https://github.com/<owner>/<repo>/issues/<number>` or its key `owner/repo#123`. Snapshots go to `raw/github/<owner>/<repo>/<number>/`, titled `owner/repo#123: <title>`, with the state, assignees, labels, milestone, author, created and updated times, the body, and every comment. Its revision is `updated_at`, which a new comment moves too. Without GitHub connected, a github.com link imports as a public web page, as before; any other github.com page always does. Start session from a GitHub issue in Tasks imports it this way, and the session's record keeps `from: {source: github, id: owner/repo/123}`, which its session chip matches.
 
 ## What a browse reads
 
@@ -37,7 +37,7 @@ A ticket's key is `owner/repo#123`, its id `github:owner/repo#123`; the list and
 
 ## Rate limits
 
-A user token of a GitHub App gets 5,000 REST requests an hour. The tab reads one request per followed repo, the panel two (the issue and its comments), and the Follow dialog's live count one per change.
+A user token of a GitHub App gets 5,000 REST requests an hour. Reading a project's views takes one request per followed repo, the panel two (the issue and its comments), and the Follow dialog's live count one per change.
 
 ## Callback route
 

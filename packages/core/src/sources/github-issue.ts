@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const person = z.object({ id: z.number(), login: z.string() });
 
-/** An issue as GitHub's REST API answers it, with what the Tickets tab and an import read. */
+/** An issue as GitHub's REST API answers it, with what Tasks and an import read. */
 export const githubIssueSchema = z.object({
   number: z.number(),
   title: z.string(),

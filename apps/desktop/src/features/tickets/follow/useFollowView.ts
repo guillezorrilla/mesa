@@ -7,13 +7,10 @@ import { freeName } from './freeName';
 /**
  * What every tracker's Follow dialog does with the view its picker builds (`query`, undefined
  * until complete): Only mine (off at first, so every ticket shows) and Hide done (on at first) on
- * top of it, its name (`typed`, else `base` made free among the profile's views), and Follow,
- * which adds the view and follows it in `project` (or follows view `existing` as it is), then
- * `onFollowed` with its name; with no project the view is only added. `toggles` are the frame's
- * toggle props.
+ * top of it, its name (`typed`, else `base` made free among the profile's views), and Save view,
+ * which adds it, then `onFollowed` with its name. `toggles` are the frame's toggle props.
  */
 export function useFollowView(
-  project: string | undefined,
   onFollowed: (view: string) => void,
   query: ViewQuery | undefined,
   base: string,
@@ -34,12 +31,10 @@ export function useFollowView(
     (views.data ?? []).map((v) => v.name),
   );
   const name = typed.trim() || suggested;
-  const follow = (existing?: string) =>
+  const follow = () =>
     void act(async () => {
-      const target =
-        existing ?? (view && (await run('tickets.viewsAdd', { view: { ...view, name } }))?.name);
-      if (target && (!project || (await run('tickets.follow', { project, view: target }))))
-        onFollowed(target);
+      const added = view && (await run('tickets.viewsAdd', { view: { ...view, name } }));
+      if (added) onFollowed(added.name);
       return undefined;
     });
   return {

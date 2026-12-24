@@ -36,7 +36,7 @@ function useFix(props: FixProps) {
   if (!need.connect)
     return {
       label: 'Follow a ticket view',
-      go: leave(() => bots.openView({ kind: 'project', name: project })),
+      go: leave(() => bots.openView({ kind: 'tasks' })),
     };
   return openSettings
     ? { label: `Connect ${need.label}`, go: leave(() => openSettings('connections')) }

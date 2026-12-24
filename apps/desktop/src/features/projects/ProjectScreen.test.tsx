@@ -7,7 +7,6 @@ import {
   click,
   envelope,
   fakeBridge,
-  impactReport,
   managedRow,
   PROJECTS,
   press,
@@ -39,15 +38,12 @@ const renderScreen = (bridge: ReturnType<typeof fakeBridge>['bridge']) =>
       project={PROJECT}
       sessions={[]}
       onSession={() => undefined}
-      onVaultItem={() => undefined}
       onChanged={() => undefined}
       onUnregistered={() => undefined}
       filesDirty={false}
       onFilesDirtyChange={() => undefined}
       onNewSession={() => undefined}
       onAgentSettings={() => undefined}
-      onPrSetup={() => undefined}
-      onPr={() => undefined}
     />,
     bridge,
   );
@@ -213,15 +209,12 @@ test('the Overview lists a session where the project is additional, marked from 
         managedRow('bbbbbbbb', { ...placed, alive: false, lastState: ended }),
       ]}
       onSession={() => undefined}
-      onVaultItem={() => undefined}
       onChanged={() => undefined}
       onUnregistered={() => undefined}
       filesDirty={false}
       onFilesDirtyChange={() => undefined}
       onNewSession={() => undefined}
       onAgentSettings={() => undefined}
-      onPrSetup={() => undefined}
-      onPr={() => undefined}
     />,
     bridge,
   );
@@ -231,33 +224,6 @@ test('the Overview lists a session where the project is additional, marked from 
     'from lantern-cove',
     'from lantern-cove',
   ]);
-});
-
-test('the Impact tab, after Vault, shows Impact scoped to the project', async () => {
-  const { bridge, calls } = fakeBridge({
-    'worktrees list': () => envelope([]),
-    impact: () =>
-      envelope(
-        impactReport({
-          project: PROJECT.name,
-          sentence: `In the last 7 days in ${PROJECT.name}, Mesa caught 1 question the rules missed, across 1 session.`,
-        }),
-      ),
-  });
-  const byTestId = await renderScreen(bridge);
-  const tabs = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(
-    (b) => b.textContent,
-  );
-  expect(tabs.indexOf('impact')).toBe(tabs.indexOf('vault') + 1);
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(
-      (b) => b.textContent === 'impact',
-    ),
-  );
-  expect(byTestId('impact-summary')[0]?.textContent).toBe(
-    `In the last 7 days in ${PROJECT.name}, Mesa caught 1 question the rules missed, across 1 session.`,
-  );
-  expect(calls).toContainEqual(['--json', 'impact', '--days', '7', '--project', PROJECT.name]);
 });
 
 test('the composer starts a session with another advisor than its project has, and what it checks', async () => {
@@ -270,7 +236,7 @@ test('the composer starts a session with another advisor than its project has, a
       <BotsContext value={useBots({ sessions: [], navigateLatest: () => undefined })}>
         <SessionComposer
           project={project}
-          state={useOverviewState(project)}
+          state={useOverviewState()}
           busy={false}
           onStart={(input) => void started.push(input)}
         />
