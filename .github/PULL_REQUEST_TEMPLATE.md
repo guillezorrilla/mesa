@@ -11,7 +11,7 @@ One line per criterion from the issue, with how it was verified (command and out
 
 - [ ] Tests added or updated
 - [ ] A `feat`, `fix` or `perf` change adds `changes/<slug>.md` written for users (changes/README.md), or has the `no-release-note` label
-- [ ] `pnpm verify` green locally (pasted the last line)
+- [ ] CI is green; what CI cannot check was tried locally, and how
 - [ ] `/code-review` run and findings addressed
 - [ ] No em dashes (U+2014) in the diff
 - [ ] No personal content, vault notes, accounts, or keys
