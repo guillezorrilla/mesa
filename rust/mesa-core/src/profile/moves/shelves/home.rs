@@ -20,6 +20,8 @@ pub(in crate::profile::moves) const RUNS: &str = "+x";
 pub(in crate::profile::moves) fn print(path: &Path) -> Result<Option<String>, Failure> {
     let meta = match std::fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        // A file is where one of its folders would be: not free, and not what came either.
+        Err(e) if e.kind() == ErrorKind::NotADirectory => return Ok(Some("no file".into())),
         Err(e) => return Err(io(&e, "stat", path)),
         Ok(meta) => meta,
     };

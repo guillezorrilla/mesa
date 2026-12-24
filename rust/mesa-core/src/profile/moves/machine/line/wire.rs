@@ -71,8 +71,8 @@ pub(in crate::profile::moves::machine) struct Held {
 #[serde(rename_all = "camelCase")]
 pub(in crate::profile::moves::machine) struct Gone {
     pub unit: String,
-    /// With the print each came with.
-    pub items: Vec<(Shelf, String)>,
+    /// With the prints each can have as it came: another of a copy that was cut off.
+    pub items: Vec<(Shelf, Vec<String>)>,
     /// Its own folders under the home folder: a file in one that did not come keeps the unit there.
     pub folders: Vec<String>,
     /// Each file by itself, as notes are.
@@ -103,8 +103,9 @@ pub(in crate::profile::moves::machine) struct Seen {
     pub free: u64,
     /// The ones of the folders asked for that have something in them.
     pub there: Vec<String>,
-    /// The worktrees of the repositories in them, `<folder>/.git/worktrees/<name>`.
-    pub worktrees: Vec<String>,
+    /// The worktrees of the repositories in them, `<folder>/.git/worktrees/<name>`, and what each is on:
+    /// `ref: refs/heads/tide`.
+    pub worktrees: BTreeMap<String, String>,
     /// `{name, path}` of each project.
     pub projects: Vec<Value>,
     pub tasks: BTreeMap<String, Value>,

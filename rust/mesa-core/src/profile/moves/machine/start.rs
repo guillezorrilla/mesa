@@ -48,12 +48,9 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         let bots = on(&side, &journal, List::Bots)?;
         let rules = on(&side, &journal, List::Automations)?;
         let mut own = journal.machine.take().unwrap_or_default();
-        // An earlier run may have paused some and not started them.
         let ever = own.on.take().unwrap_or_default();
-        let mut all = match own.used {
-            true => On::default(),
-            false => ever.clone(),
-        };
+        // An earlier run may have paused some and not started them. The others a person may have stopped there.
+        let mut all = std::mem::take(&mut own.waits);
         all.bots.extend(bots.values().cloned());
         all.automations.extend(rules.values().cloned());
         // As they came, or as a person changed them there since.
@@ -71,6 +68,15 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             bots: ever.bots.union(&all.bots).cloned().collect(),
             automations: ever.automations.union(&all.automations).cloned().collect(),
         });
+        for (shelf, print) in shelves.iter().zip(before) {
+            let came = journal.kept.iter().find(|k| k.shelf == *shelf);
+            if came.is_some_and(|k| print.as_ref() == Some(&k.becomes))
+                && !own.starts.contains(shelf)
+            {
+                own.starts.push(shelf.clone());
+            }
+        }
+        own.waits = all.clone();
         own.used = false;
         journal.machine = Some(own.clone());
         journal.save(&side)?;
@@ -120,15 +126,24 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             )
         })?;
         own.used = failed.is_empty();
+        let fails = |name: &String| failed.iter().any(|f| f["name"] == json!(name));
+        own.waits.bots.retain(|name| fails(name));
+        // What runs them did not start, so none is known to run.
+        if !fails(&"Automations".to_owned()) {
+            own.waits.automations.retain(|name| fails(name));
+        }
+        let starts = std::mem::take(&mut own.starts);
         journal.machine = Some(own);
         // That they are on there is this move's doing, so taking it back removes them too.
         let after = there.prints(&shelves).unwrap_or_default();
         let mut here = Shelves::of(&side);
-        for ((shelf, before), after) in shelves.iter().zip(before).zip(after) {
+        for (shelf, after) in shelves
+            .iter()
+            .zip(after)
+            .filter(|(s, _)| starts.contains(s))
+        {
             let kept = journal.kept.iter_mut().find(|k| k.shelf == *shelf);
-            if let (Some(kept), Some(after)) = (kept, after)
-                && before.as_ref() == Some(&kept.becomes)
-            {
+            if let (Some(kept), Some(after)) = (kept, after) {
                 kept.becomes = after;
                 // Paused here is what this copy is of, so copying more leaves it on there.
                 kept.was = here.print(shelf)?.unwrap_or_default();

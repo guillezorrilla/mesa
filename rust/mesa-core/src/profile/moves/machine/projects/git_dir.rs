@@ -170,12 +170,13 @@ pub(in crate::profile::moves::machine) fn kept(
     Ok(())
 }
 
-/// The branches git keeps in one file, each as a file of its own: an older one there would hide it.
+/// The names git keeps in one file, of branches, tags and what was fetched, each as a file of its own: an
+/// older one there would hide it.
 fn packed(root: &Root) -> Vec<Item> {
     let all = std::fs::read_to_string(root.path.join("packed-refs")).unwrap_or_default();
-    let branches = all.lines().filter_map(|line| line.split_once(' '));
-    let branches = branches
-        .filter(|(_, name)| name.starts_with("refs/heads/") && !root.path.join(name).exists());
+    let names = all.lines().filter_map(|line| line.split_once(' '));
+    let names =
+        names.filter(|(_, name)| name.starts_with("refs/") && !root.path.join(name).exists());
     let item = |(commit, name): (&str, &str)| {
         let text = format!("{commit}\n").into_bytes();
         Item {
@@ -186,7 +187,7 @@ fn packed(root: &Root) -> Vec<Item> {
             source: None,
         }
     };
-    branches.map(item).collect()
+    names.map(item).collect()
 }
 
 /// Adds the file `rel` of a git folder that is no commit.

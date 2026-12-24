@@ -54,8 +54,12 @@ fn look(call: &Call, folders: &[String]) -> Result<Seen, Failure> {
         let of = format!("{rel}/.git/worktrees");
         let all = std::fs::read_dir(Path::new(&home).join(&of));
         let all = all.into_iter().flatten().flatten();
-        all.map(move |e| format!("{of}/{}", e.file_name().to_string_lossy()))
-            .collect::<Vec<_>>()
+        all.map(move |e| {
+            let head = std::fs::read_to_string(e.path().join("HEAD")).unwrap_or_default();
+            let name = format!("{of}/{}", e.file_name().to_string_lossy());
+            (name, head.trim().to_owned())
+        })
+        .collect::<Vec<_>>()
     };
     let mut seen = Seen {
         root: context::path_of(call, "root"),
@@ -260,16 +264,15 @@ pub(in crate::profile::moves::machine) fn passing(path: &str) -> bool {
 fn remove(side: &Side, gone: &Gone) -> Result<Left, Failure> {
     swept(side);
     let mut shelves = Shelves::of(side);
-    let mut goes: Vec<&(Shelf, String)> = Vec::new();
+    let mut goes: Vec<(&Shelf, String)> = Vec::new();
     let (mut stays, mut kept): (Vec<String>, Vec<Shelf>) = (Vec::new(), Vec::new());
-    for item in &gone.items {
-        let (shelf, came) = item;
+    for (shelf, came) in &gone.items {
         let Some(print) = shelves.print(shelf)? else {
             continue;
         };
         let looked = matches!(shelf, Shelf::Home(path) if passing(path));
-        match print == *came || looked {
-            true => goes.push(item),
+        match came.contains(&print) || looked {
+            true => goes.push((shelf, print)),
             false => {
                 stays.push(shelf.shown());
                 kept.push(shelf.clone());
@@ -282,6 +285,10 @@ fn remove(side: &Side, gone: &Gone) -> Result<Left, Failure> {
             stays.len(),
             some(&stays)
         )),
+        // The name of its record says nothing to a person.
+        (false, Some(_)) if gone.unit.starts_with("session:") => {
+            Some("it went on or changed there since".to_owned())
+        }
         (false, Some(first)) => Some(format!("{first} changed there since")),
         (_, None) => added(gone).or_else(|| used(side, &gone.unit)),
     };
@@ -294,7 +301,7 @@ fn remove(side: &Side, gone: &Gone) -> Result<Left, Failure> {
     }
     let mut entries: BTreeMap<List, Vec<(String, String)>> = BTreeMap::new();
     // What is in a folder goes before it.
-    goes.sort_by(|a, b| b.0.cmp(&a.0));
+    goes.sort_by(|a, b| b.0.cmp(a.0));
     for (shelf, came) in &goes {
         match shelf {
             Shelf::List(list, key) => {

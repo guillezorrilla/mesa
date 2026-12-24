@@ -85,6 +85,58 @@ fn undo_leaves_off_there_what_a_person_changed() {
 }
 
 #[test]
+fn undo_goes_on_when_a_bot_was_removed_there() {
+    let two = two();
+    // Removing the bot there turns this off, so it stays, and with it the name of the bot it needs.
+    let rule = "{name: boats, when: cron, cron: '0 8 * * *', run: ask, bot: scout, prompt: Count the boats}";
+    two.mac.json(&["automations", "add", rule, "--json"], &[]);
+    go(&two, &[]);
+    two.mac.json(&USE, &[]);
+    two.there.json(&["bots", "remove", "scout", "--json"], &[]);
+    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+    let data = two.mac.json(&undo, &[])["data"].clone();
+    assert!(
+        data["stays"]
+            .to_string()
+            .contains("automation boats changed"),
+        "{data}"
+    );
+    assert_eq!(on(&two.there), Vec::<String>::new());
+}
+
+#[test]
+fn what_a_person_stopped_there_is_not_started_again() {
+    let two = copied();
+    two.mac.json(&USE, &[]);
+    two.there.json(&["bots", "pause", "scout", "--json"], &[]);
+    go(&two, &[]);
+    let data = two.mac.json(&USE, &[])["data"].clone();
+    assert_eq!(data["bots"], json!([]));
+    assert_eq!(on(&two.there), ["harbor-check", "nightly"]);
+}
+
+#[test]
+fn undo_removes_what_was_started_there_before_the_connection_dropped() {
+    let two = copied();
+    for lines in 0..30 {
+        two.mode(&format!("lost{lines}"));
+        assert_eq!(two.mac.said(&USE, "", &[])["ok"], false);
+        if !on(&two.there).is_empty() {
+            break;
+        }
+    }
+    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    assert!(!on(&two.there).is_empty());
+    two.mac.json(&USE, &[]);
+    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+    let stays = two.mac.json(&undo, &[])["data"]["stays"].to_string();
+    assert!(
+        !stays.contains("bot:") && !stays.contains("automation:"),
+        "{stays}"
+    );
+}
+
+#[test]
 fn nothing_is_on_in_both_when_the_connection_drops() {
     let two = copied();
     two.mode("refuse");
