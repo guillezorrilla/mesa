@@ -1,6 +1,6 @@
 import type { FileSearch as Found } from '@mesa/core';
-import { Search } from 'lucide-react';
-import { type RefObject, useState } from 'react';
+import { Folder, Search, X } from 'lucide-react';
+import { type RefObject, useEffect, useEffectEvent, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,10 +9,18 @@ import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { moveListFocus } from './listKeys';
 
-/** The Search pane: file names or contents through `files.search`, each hit opening at its line. */
+/** What the tree asks to be searched for: a text, or a folder to search in. */
+export type FileAsked = { query?: string; folder?: string };
+
+/**
+ * The Search pane: file names or contents through `files.search`, in the whole checkout or one
+ * folder of it, each hit opening at its line.
+ */
 export function FileSearch(props: {
   project: string;
   checkout?: string;
+  /** Each new one is searched for at once, in the contents; a folder alone waits for the words. */
+  asked?: FileAsked;
   inputRef: RefObject<HTMLInputElement | null>;
   onOpen: (target: { path: string; line: number }) => void;
   /** The profile's file tree text size in px. */
@@ -20,19 +28,31 @@ export function FileSearch(props: {
 }) {
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'name' | 'content'>('name');
+  const [folder, setFolder] = useState('');
   const [found, setFound] = useState<Found>();
   const run = useRun();
   const { acting, act } = useAct();
-  const search = () =>
+  const search = (words = query, content = mode === 'content', inside = folder) =>
     act(async () => {
       const result = await run('files.search', {
         project: props.project,
         checkout: props.checkout,
-        query,
-        content: mode === 'content',
+        query: words,
+        content,
+        folder: inside,
       });
       if (result) setFound(result);
     });
+  const take = useEffectEvent((asked: FileAsked) => {
+    setMode('content');
+    setFolder(asked.folder ?? '');
+    if (asked.query === undefined) return;
+    setQuery(asked.query);
+    if (asked.query) void search(asked.query, true, asked.folder ?? '');
+  });
+  useEffect(() => {
+    if (props.asked) take(props.asked);
+  }, [props.asked]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <form
@@ -70,6 +90,19 @@ export function FileSearch(props: {
           <NativeSelectOption value="name">Filenames</NativeSelectOption>
           <NativeSelectOption value="content">Contents</NativeSelectOption>
         </NativeSelect>
+        {folder && (
+          <button
+            type="button"
+            aria-label={`Search the whole checkout, not only ${folder}`}
+            title={folder}
+            className="flex max-w-full items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => setFolder('')}
+          >
+            <Folder aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate">In {folder}</span>
+            <X aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          </button>
+        )}
       </form>
       {found && (
         <section

@@ -7,6 +7,7 @@ import {
   deferred,
   envelope,
   fakeBridge,
+  fileListing,
   renderWithMesa,
 } from '@/lib/testing';
 import { FilesTab } from './FilesTab';
@@ -15,15 +16,10 @@ test('a late file read cannot replace the newer selection', async () => {
   const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const pending = new Map<string, (answer: unknown) => void>();
   const { bridge } = fakeBridge({
-    'files tree': () =>
-      envelope({
-        checkout,
-        entries: [
-          { path: 'a.md', kind: 'file', depth: 0 },
-          { path: 'b.md', kind: 'file', depth: 0 },
-        ],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [
+      { path: 'a.md', kind: 'file' },
+      { path: 'b.md', kind: 'file' },
+    ]),
     'files read': (args) => new Promise((resolve) => pending.set(args.at(-1) ?? '', resolve)),
   });
   const byTestId = await renderWithMesa(
@@ -44,7 +40,7 @@ test('a late file read cannot replace the newer selection', async () => {
 test('a terminal file target selects its checkout and exact line', async () => {
   const checkout = { project: 'lantern-cove', path: '/tmp/feature', registered: false };
   const { bridge, calls } = fakeBridge({
-    'files tree': () => envelope({ checkout, entries: [], truncated: false }),
+    'files list': fileListing(() => []),
     'files read': () =>
       envelope({
         checkout,
@@ -82,12 +78,7 @@ test('a manual worktree without a session is selectable for Files', async () => 
         { path: '/tmp/repo', main: true, state: 'ready', holders: [] },
         { path: '/tmp/manual', main: false, state: 'ready', holders: [] },
       ]),
-    'files tree': () =>
-      envelope({
-        checkout: { project: 'lantern-cove', path: '/tmp/repo', registered: true },
-        entries: [],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [], '/tmp/repo'),
   });
   await renderWithMesa(<FilesTab project="lantern-cove" onDirtyChange={() => {}} />, bridge);
   const options = document.querySelector<HTMLSelectElement>(
@@ -100,15 +91,10 @@ test('a save that lands after switching files keeps the newly opened file', asyn
   const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const written = deferred();
   const { bridge } = fakeBridge({
-    'files tree': () =>
-      envelope({
-        checkout,
-        entries: [
-          { path: 'a.md', kind: 'file', depth: 0 },
-          { path: 'b.md', kind: 'file', depth: 0 },
-        ],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [
+      { path: 'a.md', kind: 'file' },
+      { path: 'b.md', kind: 'file' },
+    ]),
     'files read': (args) =>
       envelope({ checkout, path: args.at(-1), text: 'saved', revision: 'a'.repeat(64), lines: 1 }),
     'files write': () => written.promise,
@@ -144,7 +130,7 @@ test('a save that lands after switching files keeps the newly opened file', asyn
 test('Go to file reads path:line:column as the path at that line, as terminal links do', async () => {
   const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge, calls } = fakeBridge({
-    'files tree': () => envelope({ checkout, entries: [], truncated: false }),
+    'files list': fileListing(() => []),
     'files read': () =>
       envelope({
         checkout,
@@ -171,17 +157,11 @@ test('Go to file reads path:line:column as the path at that line, as terminal li
 });
 
 test('Enter in an empty filter opens nothing, since the first row may be a folder', async () => {
-  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge, calls } = fakeBridge({
-    'files tree': () =>
-      envelope({
-        checkout,
-        entries: [
-          { path: 'docs', kind: 'directory', depth: 0 },
-          { path: 'docs/guide.md', kind: 'file', depth: 1 },
-        ],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [
+      { path: 'docs', kind: 'directory' },
+      { path: 'docs/guide.md', kind: 'file' },
+    ]),
   });
   await renderWithMesa(<FilesTab project="lantern-cove" onDirtyChange={() => {}} />, bridge);
   const input = document.querySelector('[aria-label="Go to file and line"]') as HTMLInputElement;
@@ -190,11 +170,9 @@ test('Enter in an empty filter opens nothing, since the first row may be a folde
 });
 
 test('the file tree and file search results use the profile tree size', async () => {
-  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge } = fakeBridge({
     config: appearanceConfig({ fileTreeFontSize: 18 }),
-    'files tree': () =>
-      envelope({ checkout, entries: [{ path: 'a.md', kind: 'file', depth: 0 }], truncated: false }),
+    'files list': fileListing(() => [{ path: 'a.md', kind: 'file' }]),
     'files search': () =>
       envelope({ hits: [{ path: 'a.md', line: 1, preview: 'alpha' }], truncated: false }),
   });

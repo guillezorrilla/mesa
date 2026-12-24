@@ -2,13 +2,12 @@ import type { Config } from '@mesa/core';
 import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
 import { useEffect, useRef, useState } from 'react';
 import { warningOf } from '@/components/status/Toast';
+import { CheckoutPicker } from '@/features/worktrees/CheckoutPicker';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
-import { FileSearch } from './browse/FileSearch';
+import { type FileAsked, FileSearch } from './browse/FileSearch';
 import { FilesSidePanel } from './browse/FilesSidePanel';
-import { FileTree } from './browse/FileTree';
 import { useFilePanes } from './browse/useFilePanes';
-import { CreateFileDialog } from './dialogs/CreateFileDialog';
 import { DeleteFileDialog } from './dialogs/DeleteFileDialog';
 import { DiscardFileDialog } from './dialogs/DiscardFileDialog';
 import { RenameFileDialog } from './dialogs/RenameFileDialog';
@@ -16,6 +15,7 @@ import { FileEditor } from './editor/FileEditor';
 import { FileEditorSettingsPanel } from './editor/FileEditorSettingsPanel';
 import { FilesEmptyState } from './FilesEmptyState';
 import { FileTabBar } from './FileTabBar';
+import { FileTree } from './tree/FileTree';
 import { useOpenFile } from './useOpenFile';
 import { useUnloadGuard } from './useUnloadGuard';
 
@@ -46,7 +46,7 @@ export function FilesTab(props: {
   const [checkout, setCheckout] = useState('');
   const { pane, setPane, focusPane, goToInput, searchInput } = useFilePanes();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dialog, setDialog] = useState<'create' | 'rename' | 'delete' | 'discard'>();
+  const [dialog, setDialog] = useState<'rename' | 'delete' | 'discard'>();
   const [pending, setPending] = useState<Pending>();
   const run = useRun();
   const config = useCommand('config.get');
@@ -54,14 +54,13 @@ export function FilesTab(props: {
   const treeFontSize =
     config.data?.appearance.fileTreeFontSize ?? DEFAULT_APPEARANCE.fileTreeFontSize;
   const { acting, act } = useAct();
-  const tree = useCommand('files.tree', {
-    project: props.project,
-    checkout: checkout || undefined,
-  });
+  // Raised by a write from here, so the tree reads again.
+  const [writes, setWrites] = useState(0);
+  const [asked, setAsked] = useState<FileAsked>();
   const file = useOpenFile({
     project: props.project,
     checkout,
-    refresh: tree.refresh,
+    refresh: async () => setWrites((last) => last + 1),
     onWritten: () => setDialog(undefined),
   });
   const { opened, dirty } = file;
@@ -110,34 +109,47 @@ export function FilesTab(props: {
       aria-label="Files"
       className="flex h-[calc(100vh-13rem)] min-h-[30rem] overflow-hidden rounded-lg border bg-card/40"
     >
-      <FilesSidePanel pane={pane} onPane={setPane}>
-        {pane === 'files' ? (
+      <FilesSidePanel
+        pane={pane}
+        onPane={setPane}
+        trailing={
+          <CheckoutPicker
+            project={props.project}
+            label="Files checkout"
+            compact
+            value={checkout}
+            onChange={(path) => request({ kind: 'checkout', path })}
+          />
+        }
+        files={
           <FileTree
             key={checkout}
             project={props.project}
             checkout={checkout}
-            onCheckout={(path) => request({ kind: 'checkout', path })}
-            tree={tree.data}
-            busy={tree.busy}
-            openedPath={opened?.path}
-            createDisabled={dirty || acting}
-            onCreate={() => setDialog('create')}
-            onRefresh={() => void tree.refresh()}
+            revision={writes}
+            opened={opened ? { path: opened.path, dirty } : undefined}
             onOpen={(target) => request({ kind: 'open', ...target })}
-            goToRef={goToInput}
+            onMoved={(path, to) => void file.moved(path, to)}
+            onSearch={(next) => {
+              setAsked(next);
+              focusPane('search');
+            }}
+            inputRef={goToInput}
             fontSize={treeFontSize}
           />
-        ) : (
+        }
+        search={
           <FileSearch
             key={checkout}
             project={props.project}
             checkout={checkout || undefined}
+            asked={asked}
             inputRef={searchInput}
             fontSize={treeFontSize}
             onOpen={(target) => request({ kind: 'open', ...target })}
           />
-        )}
-      </FilesSidePanel>
+        }
+      />
       <div className="flex min-w-0 flex-1 flex-col bg-background/40">
         {opened ? (
           <>
@@ -178,13 +190,6 @@ export function FilesTab(props: {
           <FilesEmptyState onGoTo={() => focusPane('files')} onSearch={() => focusPane('search')} />
         )}
       </div>
-      {dialog === 'create' && (
-        <CreateFileDialog
-          busy={acting}
-          onCreate={(path) => void act(() => file.create(path))}
-          onCancel={() => setDialog(undefined)}
-        />
-      )}
       {dialog === 'rename' && opened && (
         <RenameFileDialog
           path={opened.path}

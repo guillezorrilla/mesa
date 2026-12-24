@@ -149,6 +149,11 @@ export type Platform = {
   };
   /** A hook event landed in the profile's `sessions/events/` (events.rs, debounced). Returns the unsubscribe. */
   sessions: { onChanged: (handler: () => void) => Promise<() => void> };
+  /**
+   * Something changed right in one of the folders (absolute paths): once for a burst of changes, and
+   * never on a machine, where the caller's own look has to do. Returns the unsubscribe.
+   */
+  files: { onChanged: (folders: string[], handler: () => void) => Promise<() => void> };
   machines: MachineHost;
   /** The app's Dock icon: `badge(count)` shows the count, and 0 clears it. */
   dock: { badge: (count: number) => Promise<void> };

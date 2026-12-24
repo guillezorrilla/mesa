@@ -5,8 +5,8 @@ import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * The Files tab's open file and its unsaved draft, over the same checked file commands as the CLI:
- * loading one (a later load wins), and saving, creating, renaming or deleting it. Each command
- * resolves to the message to toast; `onWritten` runs once a create, rename or delete is done, and
+ * loading one (a later load wins), and saving, renaming or deleting it. Each command resolves to
+ * the message to toast; `onWritten` runs once a rename or delete is done, and
  * `refresh` reloads the tree after any write.
  */
 export function useOpenFile(props: {
@@ -66,13 +66,11 @@ export function useOpenFile(props: {
     });
     return result && said(`Opened ${opened.path} externally`, result);
   };
-  const create = async (path: string): Promise<Message | undefined> => {
-    const result = await run('files.create', { ...where, path });
-    if (!result) return undefined;
-    props.onWritten();
-    await refresh();
-    await load(path);
-    return warningOf(result);
+  /** The tree moved `from`, a file or a folder, to `to`, put it back (`to` is `from`), or removed it. */
+  const moved = async (from: string, to: string | null) => {
+    if (!opened || (opened.path !== from && !opened.path.startsWith(`${from}/`))) return;
+    if (to === null) close();
+    else await load(to + opened.path.slice(from.length), opened.targetLine);
   };
   const rename = async (path: string): Promise<Message | undefined> => {
     if (!opened) return undefined;
@@ -111,7 +109,7 @@ export function useOpenFile(props: {
     close,
     save,
     openExternally,
-    create,
+    moved,
     rename,
     remove,
   };
