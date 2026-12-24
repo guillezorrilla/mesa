@@ -104,7 +104,7 @@ fn answered(call: &Call) -> Result<ExitCode, Failure> {
             )
         }
         ("git stage" | "git unstage", None) => {
-            let spec = format!(":(literal){path}");
+            let spec = git_path::port::literal_path(path.to_owned()).map_err(refused)?;
             let action = if call.name == "git stage" {
                 "stage"
             } else {
@@ -333,7 +333,7 @@ fn change_hunk(
     staged: bool,
 ) -> Result<ExitCode, Failure> {
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
-    let spec = format!(":(literal){path}");
+    let spec = git_path::port::literal_path(path.to_owned()).map_err(refused)?;
     let mut args = vec!["diff"];
     args.extend(PATCH_FLAGS);
     args.extend(["--src-prefix=a/", "--dst-prefix=b/"]);

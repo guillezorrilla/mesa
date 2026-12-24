@@ -1,6 +1,7 @@
 //! A GitHub repo's open pull requests for `mesa prs` (prs/github.ts `readGithub` over
 //! github-graphql.ts `ghGraphql` and github-pr.ts `toPr`, checked as its zod schema checks
 //! them), and each one's Review bucket for me (prs/buckets.ts `bucketOf`).
+//! The readers of a CLI's answer and of GitHub's JSON that the other `mesa prs` reads share are here too.
 
 use serde_json::{Value, json};
 
@@ -69,14 +70,14 @@ pub fn read(repo: &str) -> Option<Read> {
 /// `runJson`'s read of one CLI: its stdout as JSON, else `failed` with what it said (execFile's
 /// message when it said nothing) or `invalid-data`.
 pub fn json_of(ran: crate::shared::process::Ran) -> Result<Value, Failure> {
-    match crate::shared::formats::js_json::parse(&text_of(ran)?) {
+    match crate::shared::formats::js_json::parse(&stdout_of(ran)?) {
         Some(Some(raw)) => Ok(raw),
         _ => Err(("invalid-data", None)),
     }
 }
 
 /// One CLI's stdout as it is, else `failed` with what it said.
-pub fn text_of(ran: crate::shared::process::Ran) -> Result<String, Failure> {
+pub fn stdout_of(ran: crate::shared::process::Ran) -> Result<String, Failure> {
     if ran.ok {
         Ok(ran.stdout)
     } else {

@@ -39,7 +39,7 @@ pub fn patch(at: &Reached, number: f64) -> Result<String, Failure> {
         ];
         crate::code::programs::gh(&at.repo, &args, 60)
             .ok_or(("timeout", None))
-            .and_then(crate::prs::list::text_of)
+            .and_then(crate::prs::list::stdout_of)
     } else {
         crate::prs::reach::twg(&["bitbucket", "pull-requests", "diff", &n, "--repo", &at.repo])
             .and_then(|raw| {

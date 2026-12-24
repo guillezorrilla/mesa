@@ -17,8 +17,8 @@ export function usePreview(props: { sessionId: string; page: PreviewPage; covere
   const [error, setError] = useState('');
   /** The page the view shows, as it was read. */
   const [loaded, setLoaded] = useState<{ path: string; revision: string }>();
-  const { path: gone, wants, answered } = usePreviewEvents(sessionId);
-  const path = gone ?? page.path;
+  const { path: wentTo, wants, answered } = usePreviewEvents(sessionId);
+  const path = wentTo ?? page.path;
   const file = useOptional('files.preview', { project, checkout, path });
   useEvery(file.refresh, CHECK_MS);
   const { surface, openIn } = useNativeView({

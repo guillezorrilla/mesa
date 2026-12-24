@@ -1,7 +1,7 @@
 //! packages/core/src/phone/serve/prs.ts `answerPrs`: the review queue, one PR's screen, its
 //! changes and a file's patch, a review started, a draft discarded, a reply drafted, a thread
 //! resolved, a merge, and the PR's news sent to its session; through the owners `mesa prs`, `prs
-//! show|diff|start|discard|draft|resolve|merge` and `pr-events --deliver` use (prs/service.rs, prs/show.rs,
+//! show|diff|start|discard|draft|resolve|merge` and `pr-events --deliver` use (prs/service.rs, prs/show/,
 //! prs/diff.rs, prs/review_start.rs, prs/drafts.rs, prs/resolve.rs, prs/merge.rs, pr_events/delivery.rs).
 
 use serde_json::{Value, json};
