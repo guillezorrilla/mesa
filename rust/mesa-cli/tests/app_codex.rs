@@ -328,6 +328,7 @@ fn its_model_effort_plan_and_limits_are_codexs_own() {
         !c["limits"].is_null()
     });
     assert_eq!(controls["efforts"], json!(["low", "max"]), "{controls}");
+    assert_eq!(controls["effort"], "low", "its model's own");
     assert_eq!(controls["modelEfforts"]["gpt-9-gull"], json!(["high"]));
     assert_eq!(
         controls["limits"],

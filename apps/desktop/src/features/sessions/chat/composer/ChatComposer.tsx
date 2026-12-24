@@ -39,8 +39,8 @@ export function ChatComposer(props: {
   image?: SessionImage;
   onPickImage?: () => void;
   onClearImage?: () => void;
-  /** Its agent takes a message sent mid-turn only once the turn ends (Antigravity), which the composer says. */
-  queues?: boolean;
+  /** What becomes of a message sent while the agent works, shown then. */
+  midTurnNote?: string;
   onSend: (prompt: string, form: HTMLFormElement, image?: SessionImage) => void;
   /** Takes a prompt the chat answers itself (`/model` opens its menu): true when it did, so nothing is sent. */
   onCommand?: (prompt: string) => boolean;
@@ -198,9 +198,9 @@ export function ChatComposer(props: {
           </Button>
         )}
       </div>
-      {props.queues && props.stop?.working && !props.answerAbove && (
+      {props.midTurnNote && props.stop?.working && !props.answerAbove && (
         <Muted size="xs" className="px-2 pt-1">
-          Antigravity takes a message sent now once this turn ends.
+          {props.midTurnNote}
         </Muted>
       )}
     </form>

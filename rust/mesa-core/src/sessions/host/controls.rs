@@ -310,6 +310,12 @@ pub fn read_controls(
             c.insert("models".into(), json!(models));
         }
     }
+    // Started without one, Codex runs its model's own.
+    let own = c.get("model").and_then(Value::as_str);
+    let own = own.filter(|_| codex && c.get("effort").is_none());
+    if let Some(effort) = own.and_then(|m| codex_default_effort(lines, m)) {
+        c.insert("effort".into(), json!(effort));
+    }
     let started = c
         .get("defaultMode")
         .and_then(Value::as_str)
@@ -386,7 +392,12 @@ fn codex_refusal(
 fn codex_effort_for(c: &Map<String, Value>, text: &str, model: &str) -> Option<String> {
     let has = c.get("effort").and_then(Value::as_str)?;
     codex_refusal(c, Some(model), Some(has))?;
-    let lists = entries(&crate::sessions::host::session::journal_lines(text));
+    codex_default_effort(&crate::sessions::host::session::journal_lines(text), model)
+}
+
+/// The effort Codex's `model` starts with, by the last model list in the journal's `lines`.
+fn codex_default_effort(lines: &[&str], model: &str) -> Option<String> {
+    let lists = entries(lines);
     let rows = lists.into_iter().rev().find_map(|entry| match entry {
         Entry::Event(e) if e["id"].as_str()?.starts_with("model/list#") => {
             e["result"]["data"].as_array().cloned()
@@ -444,6 +455,11 @@ fn codex_event(
                 && c.get("model").is_none()
             {
                 c.insert("model".into(), json!(model));
+            }
+            if let Some(effort) = result["reasoningEffort"].as_str()
+                && c.get("effort").is_none()
+            {
+                c.insert("effort".into(), json!(effort));
             }
             let policy = result["approvalPolicy"].as_str();
             let sandbox = result["sandbox"]["type"].as_str();
@@ -954,6 +970,36 @@ mod tests {
         assert_eq!(why, "gpt-9-gull --effort is one of high, not max");
         let why = codex_refusal(&c, Some("gpt-9-heron"), None).unwrap();
         assert!(why.ends_with("it takes gpt-9-tern, gpt-9-gull"), "{why}");
+    }
+
+    #[test]
+    fn a_codex_started_without_an_effort_shows_the_one_it_runs() {
+        let opened = |effort: Value| {
+            json!({"at": "t", "event": {"id": "thread/start#1", "result": {"thread": {"id": "th"}, "model": "gpt-9-tern", "reasoningEffort": effort}}}).to_string()
+        };
+        let list = r#"{"at":"t","event":{"id":"model/list#2","result":{"data":[{"id":"gpt-9-tern","defaultReasoningEffort":"low"}]}}}"#;
+        let effort = |r: &Map<String, Value>, lines: &[&str]| {
+            read_controls(r, lines, None)
+                .unwrap()
+                .get("effort")
+                .cloned()
+        };
+        let r = record("codex");
+        assert_eq!(effort(&r, &[&opened(Value::Null)]), None);
+        assert_eq!(
+            effort(&r, &[&opened(Value::Null), list]),
+            Some(json!("low"))
+        );
+        assert_eq!(
+            effort(&r, &[&opened(json!("high")), list]),
+            Some(json!("high"))
+        );
+        let mut set = record("codex");
+        set.insert("effort".into(), json!("max"));
+        assert_eq!(
+            effort(&set, &[&opened(json!("high")), list]),
+            Some(json!("max"))
+        );
     }
 
     #[test]

@@ -277,7 +277,11 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
           }
           image={props.image}
           onPickImage={props.row && takesImage(props.row) ? props.onPickImage : undefined}
-          queues={props.row?.managed && props.row.agent === 'antigravity'}
+          midTurnNote={
+            props.row?.managed && props.row.agent === 'antigravity'
+              ? 'Antigravity takes a message sent now once this turn ends.'
+              : undefined
+          }
           onClearImage={props.onClearImage}
           onSend={props.onSend}
           stop={{ ...interrupt, onStop: () => void interrupt.stop() }}
