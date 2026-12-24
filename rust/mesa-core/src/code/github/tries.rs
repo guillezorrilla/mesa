@@ -4,11 +4,12 @@
 use std::collections::BTreeMap;
 
 use super::choice::{self, Readers};
-use crate::code::account::Account;
+use crate::code::account::{Account, Login};
 use crate::code::hosts::{HOSTS, Host};
 use crate::code::notes::Notes;
 use crate::code::projects::{Project, Tried};
 use crate::code::settings;
+use crate::git::remote::one_name;
 use crate::shared::at_once::at_once;
 
 /// Gives each project of `its` that has none the account that can read it.
@@ -25,7 +26,12 @@ fn choose(host: &Host, account: &Account, its: Vec<&mut Project>) {
     );
     let with_alias: Vec<(Option<String>, String)> = found
         .iter()
-        .map(|(project, repo, _)| (project.mac_alias.clone(), repo.clone()))
+        .map(|(project, repo, _)| {
+            // The host's own name in capitals stands for no account.
+            let alias = project.mac_alias.clone();
+            let alias = alias.filter(|alias| one_name(&alias.to_lowercase()) != host.host);
+            (alias, repo.clone())
+        })
         .collect();
     // What one account alone reads says which one an alias stands for.
     let (sure, unsure): (Vec<_>, Vec<_>) = found
@@ -77,7 +83,10 @@ pub fn try_all(all: &mut [Project], accounts: &BTreeMap<&str, Account>) {
     let failed = |project: &Project| {
         let asked = !own_helper && project.account.is_none();
         let no = [Tried::Unseen, Tried::Refused, Tried::Unsigned].contains(&project.tried);
-        no && !asked && ours(project, host)
+        // One whose sign-in has ended keeps its repositories for when it is back.
+        let mut away = account.all.iter().filter(|one| one.login != Login::Works);
+        let away = away.any(|one| Some(&one.name) == project.account.as_ref());
+        no && !asked && !away && ours(project, host)
     };
     let before: Vec<Option<String>> = all.iter().map(|project| project.account.clone()).collect();
     choose(

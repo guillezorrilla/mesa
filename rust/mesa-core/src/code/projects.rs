@@ -69,6 +69,7 @@ impl Project {
             Tried::NoSuchHost | Tried::NoAnswer => "no-answer",
             _ if self.button().is_none() => "no-button",
             Tried::Unseen if works || self.alias.is_some() => "no-access",
+            Tried::Refused if self.account.is_some() => "ended",
             // A key of the alias, or an address or rule of the person's: signing in changes nothing for it.
             _ if works || self.alias.is_some() => "own-way",
             Tried::Refused => "ended",

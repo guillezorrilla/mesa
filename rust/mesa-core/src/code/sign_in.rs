@@ -51,7 +51,12 @@ pub fn sign_in(call: &Call, host: &Host, agreed: bool, more: bool, talk: &Talk) 
             }
         }
     }
-    settings::turn_on(host).ok_or(Why::Settings)
+    settings::turn_on(host).ok_or(Why::Settings)?;
+    if host.token.is_none() {
+        // gh may have had more than one before.
+        accounts::look(host);
+    }
+    Ok(())
 }
 
 /// Gives twg the token as its own, for a person or an agent that types it: whether it has one that works.
@@ -109,8 +114,10 @@ pub fn sign_out(host: &Host) -> Result<(), Failure> {
     for made in notes.each("mesa.login") {
         let account = account::read(host);
         if made == "true" && account.all.len() > 1 {
+            // Not known later either, when one of them is left.
+            let _ = settings::change(host, |notes| notes.set("mesa.login", None));
             return Err(Failure::usage(format!(
-                "an earlier Mesa did not write down which account it signed in. Sign one out there: gh auth logout --hostname {}",
+                "an earlier Mesa did not write down which account it signed in, so all of them stay. Sign out there the ones you want gone, with gh auth logout --hostname {}, and run this again to take back Mesa's settings",
                 host.host
             )));
         }

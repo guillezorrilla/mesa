@@ -73,9 +73,10 @@ pub fn readers(host: &Host, repo: &str, all: &[One]) -> Readers {
     let can = asked.iter().filter(|(_, tried)| *tried == Tried::Reached);
     Readers {
         names: can.map(|(name, _)| (*name).to_owned()).collect(),
-        silent: asked
-            .iter()
-            .any(|(_, tried)| matches!(tried, Tried::NoAnswer | Tried::NoSuchHost)),
+        silent: all.iter().any(|one| one.login == Login::Unknown)
+            || asked
+                .iter()
+                .any(|(_, tried)| matches!(tried, Tried::NoAnswer | Tried::NoSuchHost)),
     }
 }
 

@@ -187,6 +187,16 @@ fn an_account_signed_out_by_hand_leaves_its_projects_to_the_other() {
 }
 
 #[test]
+fn the_hosts_own_name_in_capitals_stands_for_no_account() {
+    let hosts = hosts(
+        "git@GitHub.com:tide/shared.git",
+        "git@GitHub.com:reef/kelp.git",
+    );
+    both(&hosts);
+    assert_eq!(hosts.project("lantern-cove")["why"], "choose");
+}
+
+#[test]
 fn letters_of_another_size_in_an_address_are_the_same_host() {
     let hosts = hosts("git@GitHub.com:tide/cove.git", "git@Work-GH:reef/kelp.git");
     hosts.two.mac.write("aliases", "Work-GH github.com\n");
@@ -398,21 +408,66 @@ fn a_machine_signed_in_before_gets_the_new_rules_without_a_sign_in() {
         ".gitconfig",
         &format!("[include]\n\tpath = {}\n", file.display()),
     );
-    // Which of two it made is not known, so neither goes.
-    there.write("hosts/github.com/good.kelp", KELP);
-    there.write("gh/kelp", KELP);
-    there.write("gh.active", "kelp");
-    let said = hosts.code(&["--sign-out", "github"]);
-    assert!(message(&said).contains("gh auth logout"), "{said}");
-    assert!(there.home.join("gh/kelp").exists() && there.home.join("gh/pebble").exists());
-    std::fs::remove_file(there.home.join("gh/kelp")).unwrap();
-    there.write("gh.active", "pebble");
     assert_eq!(hosts.host("github")["state"], "signed-in");
     hosts.pushes("lantern-cove");
     assert!(!hosts.two.mac.home.join("opened").exists());
     // And Mesa still knows that the login is its own.
     assert_eq!(hosts.code(&["--sign-out", "github"])["ok"], true);
     assert!(!there.home.join("gh/pebble").exists());
+}
+
+#[test]
+fn which_of_two_an_earlier_mesa_signed_in_is_not_guessed() {
+    let hosts = two();
+    let there = hosts.there();
+    let file = ".mesa/git/github.gitconfig";
+    let rules = there.read(file);
+    let start = rules.find("[mesa]").unwrap();
+    there.write(
+        file,
+        &format!("{}[mesa]\n\tlogin = true\n", &rules[..start]),
+    );
+    let said = hosts.code(&["--sign-out", "github"]);
+    assert!(message(&said).contains("gh auth logout"), "{said}");
+    std::fs::remove_file(there.home.join("gh/pebble")).unwrap();
+    there.write("gh.active", "kelp");
+    hosts.code(&[]);
+    assert_eq!(hosts.code(&["--sign-out", "github"])["ok"], true);
+    assert!(there.home.join("gh/kelp").exists());
+}
+
+#[test]
+fn accounts_that_gh_had_before_are_each_used_from_the_first_sign_in() {
+    let hosts = hosts(
+        "https://github.com/tide/cove.git",
+        "https://github.com/reef/kelp.git",
+    );
+    let there = hosts.there();
+    there.write("gh/pebble", "g00d-secret");
+    there.write("gh/kelp", KELP);
+    there.write("gh.active", "pebble");
+    assert_eq!(ended(&hosts, &[])["ok"], true);
+    hosts.pushes("my-app");
+    hosts.pushes("lantern-cove");
+}
+
+#[test]
+fn an_account_that_ended_keeps_its_repositories() {
+    let hosts = hosts(
+        "https://github.com/tide/shared.git",
+        "https://github.com/tide/cove.git",
+    );
+    both(&hosts);
+    hosts.code(&["--use", "lantern-cove", "--account", "kelp"]);
+    hosts.there().write("gh/kelp", "0ld-secret");
+    let shared = hosts.project("lantern-cove");
+    assert_eq!(
+        (&shared["why"], &shared["account"]),
+        (&json!("ended"), &json!("kelp"))
+    );
+    hosts.there().write("gh/kelp", KELP);
+    hosts.pushes("lantern-cove");
+    assert_eq!(hosts.project("lantern-cove")["account"], "kelp");
 }
 
 #[test]
