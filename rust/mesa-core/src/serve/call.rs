@@ -8,8 +8,9 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// Where a call's stdin comes from once it asks.
 pub enum Input {
@@ -58,11 +59,13 @@ impl Drop for Folder {
 }
 
 /// `argv` run as one call; `started` gets the child's pid (so a closing server can stop it).
-/// `None` when it cannot start.
+/// One that still runs after `limit`, when its caller has given it up, is stopped. `None` when it
+/// cannot start.
 pub fn run(
     argv: &[String],
     caller: Option<&Caller>,
     input: Input,
+    limit: Option<Duration>,
     started: impl FnOnce(u32),
 ) -> Option<Outcome> {
     let n = CALLS.fetch_add(1, Ordering::Relaxed);
@@ -108,7 +111,21 @@ pub fn run(
     let pid = child.id();
     let asks = ours.try_clone().ok()?;
     let answering = std::thread::spawn(move || answer_ask(asks, input, pid));
-    let status = child.wait().ok()?;
+    let ended = match limit {
+        Some(limit) => ends_within(&mut child, limit)?,
+        None => None,
+    };
+    let stopped = limit.is_some() && ended.is_none();
+    if stopped {
+        crate::shared::process::terminate(pid);
+        if ends_within(&mut child, Duration::from_secs(2))?.is_none() {
+            let _ = child.kill();
+        }
+    }
+    let status = match ended {
+        Some(status) => status,
+        None => child.wait().ok()?,
+    };
     // A process the call left running may hold its stdin: the ask is over either way.
     let _ = ours.shutdown(std::net::Shutdown::Both);
     let refused = answering.join().ok().flatten();
@@ -119,9 +136,18 @@ pub fn run(
     if said == crate::serve::served::HERE || matches!(refused, Some(Asked::TooLarge)) {
         return Some(Outcome::Here);
     }
-    if matches!(refused, Some(Asked::Missing)) {
+    let failed = if matches!(refused, Some(Asked::Missing)) {
         // stdin() threw in runCli: the command's failure, as toFail reads a plain Error.
-        let message = "mesa serve: the caller sent no stdin";
+        Some("mesa serve: the caller sent no stdin".to_owned())
+    } else if stopped && !status.success() {
+        let seconds = limit.unwrap_or_default().as_secs();
+        Some(format!(
+            "mesa did not answer in {seconds} s and was stopped"
+        ))
+    } else {
+        None
+    };
+    if let Some(message) = failed {
         return Some(if crate::cli::output::json_requested(argv) {
             let failed =
                 serde_json::json!({"ok": false, "error": {"code": "internal", "message": message}});
@@ -146,6 +172,24 @@ pub fn run(
         stderr: text(&err),
         exec: serde_json::from_str(&said).ok(),
     })
+}
+
+/// How `child` ended, `Some(None)` when it still runs after `limit`. It is looked at from here, so it
+/// is never signalled once it was waited for and its number is another's.
+fn ends_within(child: &mut Child, limit: Duration) -> Option<Option<ExitStatus>> {
+    let until = Instant::now() + limit;
+    let mut pause = Duration::from_millis(1);
+    loop {
+        if let Some(status) = child.try_wait().ok()? {
+            return Some(Some(status));
+        }
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Some(None);
+        }
+        std::thread::sleep(pause.min(left));
+        pause = (pause * 2).min(Duration::from_millis(20));
+    }
 }
 
 /// Waits for the call to ask for its stdin and gives it. A caller that sent

@@ -168,13 +168,17 @@ export const botsCommands = {
     { name: string; text: string },
     { warning?: string /** Why it is not typed yet. */; waiting?: string }
   >(({ name, text }) => ['bots', 'ask', '--', name, text]),
-  'bots.usage': commandWith<{ name: string; days: 1 | 7 | 30 }, BotUsage>(({ name, days }) => [
-    'bots',
-    'usage',
-    `--days=${days}`,
-    '--',
-    name,
-  ]),
+  // Reads the transcripts first, as `usage.list` does.
+  'bots.usage': {
+    ...commandWith<{ name: string; days: 1 | 7 | 30 }, BotUsage>(({ name, days }) => [
+      'bots',
+      'usage',
+      `--days=${days}`,
+      '--',
+      name,
+    ]),
+    limitMs: 600_000,
+  },
   'bots.heartbeat': commandWith<
     { name: string; on: boolean; every?: string },
     { proactive: Record<BotPreset, BotProactive> }

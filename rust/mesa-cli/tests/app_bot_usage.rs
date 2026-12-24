@@ -84,6 +84,43 @@ fn a_bots_homes_and_workers_are_summed_with_the_same_by_model() {
     );
 }
 
+/// The app asks for the bots at every session event: the answer must not wait for a lock, nor write.
+#[test]
+fn a_list_of_the_bots_takes_no_lock_and_changes_no_file() {
+    let live = Live::new();
+    scout(&live);
+    live.session("home0001", json!({"bot": "scout"}));
+    live.session("work0001", json!({"parent": "home0001", "endedAt": OLD}));
+    used(&live, &[row("home0001", &now(), SONNET)]);
+    // Its worker ended, which the next command that writes settles.
+    let task = json!({"id": "t-parse000", "spec": "Parse the tides", "graph": "tides", "deps": [],
+        "state": "running", "coordinator": "home0001", "worker": "work0001",
+        "startedAt": OLD, "createdAt": OLD});
+    live.write(
+        ".mesa/default/tasks.json",
+        &json!({"tasks": [task], "gates": []}).to_string(),
+    );
+    let files = ["usage.json", "tasks.json"].map(|name| format!(".mesa/default/{name}"));
+    let before = files.clone().map(|file| live.read(&file));
+    let list = || live.json(&["bots", "list", "--json"], &[])["data"][0].clone();
+    let free = list();
+    assert_eq!(free["cost7dUsd"].as_f64().unwrap().round(), 2.0, "{free}");
+    assert_eq!(files.clone().map(|file| live.read(&file)), before);
+    let held = json!({"pid": std::process::id(), "startedAt": now(), "token": "live"});
+    for file in &files {
+        live.write(&format!("{file}.lock"), &held.to_string());
+    }
+    let started = std::time::Instant::now();
+    assert_eq!(list(), free);
+    // A lock is waited for 2 s each.
+    let took = started.elapsed().as_millis();
+    assert!(took < 1900, "{took} ms");
+    // Nor does a read that has something to save.
+    let read = live.json(&["tasks", "--json"], &[]);
+    assert_eq!(read["data"]["tasks"][0]["state"], "failed", "{read}");
+    assert_eq!(files.clone().map(|file| live.read(&file)), before);
+}
+
 #[test]
 fn a_rules_weekly_cost_goes_by_its_last_wake() {
     let live = with_claude();

@@ -59,12 +59,15 @@ pub fn unreadable(dir: &Path, id: &str) -> crate::cli::output::Failure {
     crate::cli::output::Failure::new("invalid_config", message)
 }
 
-/// Why `store.readable()` failed on the sessions folder: readdirSync's error in Node's words,
-/// else a record file that does not read.
+/// Why `store.readable()` or a look failed on the sessions folder: readdirSync's error in Node's
+/// words, else a record file that does not read, and when each does, a trouble that passes.
 pub fn unlisted(dir: &str) -> String {
     match std::fs::read_dir(dir) {
         Err(e) => crate::shared::state::node_error(&e, "scandir", dir),
-        Ok(_) => format!("{dir}: a session record does not read"),
+        Ok(_) if crate::sessions::record::store::scan(Path::new(dir)).is_none() => {
+            format!("{dir}: a session record does not read")
+        }
+        Ok(_) => "the sessions could not be looked at just now; try again".to_owned(),
     }
 }
 
@@ -316,7 +319,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 // An empty board (sessions/board/list.rs), else a look over the records (sessions/board/look.rs).
                 let rows = match crate::sessions::board::list::empty(call) {
                     Some(()) => Vec::new(),
-                    None => match crate::sessions::board::look::rows(call, scope) {
+                    // What stops a look is mostly over by the next one.
+                    None => match crate::sessions::board::look::rows(call, scope)
+                        .or_else(|| crate::sessions::board::look::rows(call, scope))
+                    {
                         Some(Ok(rows)) => rows,
                         Some(Err(failed)) => return Some(failed.print(call.json)),
                         None => return Some(fail(json, "internal", &unlisted(&sessions))),

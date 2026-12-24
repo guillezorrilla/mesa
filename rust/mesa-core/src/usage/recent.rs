@@ -1,0 +1,138 @@
+//! The end of the usage ledger, read without the rest: its rows are kept oldest first (ledger.rs
+//! `merge`), and a week of them is a small part of a file that grows to hundreds of megabytes.
+
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+
+use crate::shared::formats::schema::iso_ms;
+use crate::usage::ledger::{self, Row};
+
+/// How each row begins. Its quotes would be escaped inside a string, and nothing else in the file
+/// begins with an id.
+const ROW: &[u8] = br#"{"id":""#;
+/// How much is read to find a row: many times a row.
+const PIECE: u64 = 64 * 1024;
+/// Rows are sorted by their times as text, which may differ from the times by less than a second.
+const SLACK_MS: i64 = 60_000;
+
+/// The rows of the ledger in `file` from `since` on, none when there is no file, as they are:
+/// nothing is read again, written or locked. `None` for one that does not read.
+pub(crate) fn rows(file: &Path, since: i64) -> Option<Vec<Row>> {
+    let rows = match tail(file, since - SLACK_MS) {
+        Some(rows) => rows,
+        // Not as Mesa writes it (another hand's spaces, no rows): read whole.
+        None => ledger::read(file)?.0.rows,
+    };
+    let recent = |row: &Row| iso_ms(&row.at).is_some_and(|at| at >= since);
+    Some(rows.into_iter().filter(recent).collect())
+}
+
+/// The rows from the last one before `since` on; `None` when the file is not laid out as Mesa's.
+fn tail(file: &Path, since: i64) -> Option<Vec<Row>> {
+    let mut file = File::open(file).ok()?;
+    let (mut from, mut to) = (0, file.metadata().ok()?.len());
+    while to - from > PIECE {
+        let middle = from + (to - from) / 2;
+        file.seek(SeekFrom::Start(middle)).ok()?;
+        let mut piece = Vec::new();
+        (&file).take(PIECE).read_to_end(&mut piece).ok()?;
+        // No row begins here: past the last one, or in one longer than any.
+        let early = match starts(&piece) {
+            None => false,
+            Some(at) => match next(&piece[at..]) {
+                Some((row, _)) => iso_ms(&row.at)? < since,
+                None => return None,
+            },
+        };
+        if early { from = middle } else { to = middle }
+    }
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut rest = Vec::new();
+    file.read_to_end(&mut rest).ok()?;
+    let mut at = starts(&rest)?;
+    let mut rows = Vec::new();
+    loop {
+        let (row, length) = next(&rest[at..])?;
+        rows.push(row.valid().then_some(row)?);
+        at += length;
+        match rest.get(at)? {
+            b',' => at += 1,
+            b']' => return Some(rows),
+            _ => return None,
+        }
+    }
+}
+
+fn starts(bytes: &[u8]) -> Option<usize> {
+    bytes.windows(ROW.len()).position(|piece| piece == ROW)
+}
+
+/// The row that `bytes` begin with, and its length.
+fn next(bytes: &[u8]) -> Option<(Row, usize)> {
+    let mut read = serde_json::Deserializer::from_slice(bytes).into_iter::<Row>();
+    let row = read.next()?.ok()?;
+    Some((row, read.byte_offset()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    const DAY: i64 = 86_400_000;
+
+    fn row(n: i64) -> Value {
+        json!({"id": format!("m{n}"), "session": "ab12cd34", "agent": "claude",
+            "nativeSessionId": r#"a "quoted" {"id":"x"} one"#, "at": crate::shared::state::iso(n * DAY / 1000),
+            "source": "claude-transcript",
+            "tokens": {"input": n, "output": 1, "cacheRead": 0, "cacheWrite": 0,
+                "cacheWrite5m": null, "cacheWrite1h": null},
+            "priceVersion": null, "estimatedCostUsd": null})
+    }
+
+    #[test]
+    fn the_end_of_the_ledger_is_what_the_whole_of_it_has_since_then() {
+        let dir = std::env::temp_dir().join(format!(
+            "mesa-recent-{}",
+            crate::shared::state::uuid().unwrap()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("usage.json");
+        assert_eq!(rows(&file, 0), Some(vec![]));
+        let hooks: Value = (0..2000)
+            .map(|n| {
+                (
+                    format!("{n:08}"),
+                    json!({"offset": n, "nativeIds": ["n"], "changedIds": []}),
+                )
+            })
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        for count in [0, 1, 7000] {
+            let all: Vec<Value> = (0..count).map(row).collect();
+            let ledger = json!({"rows": all, "sources": {}, "hooks": hooks});
+            let texts = [
+                serde_json::to_string(&ledger).unwrap() + "\n",
+                serde_json::to_string_pretty(&ledger).unwrap(),
+                // The first ledgers were the rows alone.
+                serde_json::to_string(&all).unwrap(),
+            ];
+            for text in texts {
+                std::fs::write(&file, text).unwrap();
+                let whole = ledger::read(&file).unwrap().0.rows;
+                for since in [-DAY, 0, 1, 3 * DAY, 6 * DAY + DAY / 2, 7 * DAY, 9 * DAY] {
+                    let wanted: Vec<Row> = whole
+                        .iter()
+                        .filter(|r| iso_ms(&r.at).unwrap() >= since)
+                        .cloned()
+                        .collect();
+                    assert_eq!(rows(&file, since).unwrap(), wanted, "{count} rows, {since}");
+                }
+            }
+        }
+        std::fs::write(&file, r#"{"rows":[{"id":"cut"#).unwrap();
+        assert!(rows(&file, 0).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

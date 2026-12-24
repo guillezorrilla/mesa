@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::{self, Call, Step};
 use crate::cli::output::{Failure, say_data};
 use crate::shared::formats::schema::js_trim;
-use crate::shared::state::{Change, change_json, read_json};
+use crate::shared::state::{Change, change_json, change_json_now, read_json};
 use crate::tasks::file::{is_live, valid, with_gates};
 
 pub fn run(_command: &str) -> ExitCode {
@@ -90,20 +90,9 @@ pub(crate) fn change<R>(
     file: &Path,
     f: impl FnOnce(Vec<Value>, Vec<Value>) -> Result<(Vec<Value>, Vec<Value>, R), Failure>,
 ) -> Result<R, Failure> {
-    let changed = change_json::<R, Failure>(file, |current| {
-        let Some((tasks, gates)) = valid(current) else {
-            return Change::Fail(invalid(file));
-        };
-        let settled = crate::tasks::file::settle(call, tasks).and_then(|tasks| f(tasks, gates));
-        let (tasks, gates, result) = match settled {
-            Ok(changed) => changed,
-            Err(failure) => return Change::Fail(failure),
-        };
-        // parseWith puts each key in the schema's order.
-        match valid(Some(&crate::tasks::file::next_file(tasks, gates))) {
-            Some((tasks, gates)) => Change::Next(json!({"tasks": tasks, "gates": gates}), result),
-            None => Change::Fail(invalid(file)),
-        }
+    let changed = change_json::<R, Failure>(file, |current| match next(call, file, current, f) {
+        Ok((next, result)) => Change::Next(next, result),
+        Err(failure) => Change::Fail(failure),
     });
     match changed {
         Some(result) => result,
@@ -111,12 +100,51 @@ pub(crate) fn change<R>(
     }
 }
 
-/// tasks.ts `read`: the tasks as they read (withGates) and every gate, settled.
-pub(crate) fn read(call: &Call, file: &Path) -> Result<(Vec<Value>, Vec<Value>), Failure> {
-    change(call, file, |tasks, gates| {
-        let shown = (with_gates(&tasks, &gates), gates.clone());
-        Ok((tasks, gates, shown))
-    })
+/// The file after `current`, its running tasks settled and then changed by `f`, and `f`'s result.
+fn next<R>(
+    call: &Call,
+    file: &Path,
+    current: Option<&Value>,
+    f: impl FnOnce(Vec<Value>, Vec<Value>) -> Result<(Vec<Value>, Vec<Value>, R), Failure>,
+) -> Result<(Value, R), Failure> {
+    let (tasks, gates) = valid(current).ok_or_else(|| invalid(file))?;
+    let tasks = crate::tasks::file::settle(call, tasks)?;
+    let (tasks, gates, result) = f(tasks, gates)?;
+    // parseWith puts each key in the schema's order.
+    let (tasks, gates) =
+        valid(Some(&crate::tasks::file::next_file(tasks, gates))).ok_or_else(|| invalid(file))?;
+    Ok((json!({"tasks": tasks, "gates": gates}), result))
+}
+
+/// The tasks as they read (withGates) and every gate.
+type Seen = (Vec<Value>, Vec<Value>);
+
+fn seen(tasks: Vec<Value>, gates: Vec<Value>) -> Result<(Vec<Value>, Vec<Value>, Seen), Failure> {
+    let seen = (with_gates(&tasks, &gates), gates.clone());
+    Ok((tasks, gates, seen))
+}
+
+/// `read` that takes no lock and writes nothing, and whether settling changed anything.
+pub(crate) fn look(call: &Call, file: &Path) -> Result<(Seen, bool), Failure> {
+    let current = read_json(file).ok_or_else(|| crate::profile::fresh::unread(file))?;
+    let (next, seen) = next(call, file, current.as_ref(), seen)?;
+    let news = current.is_some_and(|current| current != next);
+    Ok((seen, news))
+}
+
+/// tasks.ts `read`: the tasks as they read and every gate, settled. What settled is saved, unless
+/// another process holds the file: a read waits for no lock.
+pub(crate) fn read(call: &Call, file: &Path) -> Result<Seen, Failure> {
+    let (shown, news) = look(call, file)?;
+    if !news {
+        return Ok(shown);
+    }
+    let saved =
+        change_json_now::<Seen, Failure>(file, |current| match next(call, file, current, seen) {
+            Ok((next, seen)) => Change::Next(next, seen),
+            Err(failure) => Change::Fail(failure),
+        });
+    saved.unwrap_or(Ok(shown))
 }
 
 /// `mesa tasks`: the tasks as they read, oldest first, filtered by graph, coordinator and ready.

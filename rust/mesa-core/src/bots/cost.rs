@@ -13,7 +13,7 @@ use crate::usage::ledger::Row;
 
 const WEEK_MS: i64 = 7 * 86_400_000;
 
-/// The usage ledger's rows and the automation runs, read once.
+/// The usage rows a cost needs and the automation runs, read once.
 pub(crate) struct Costs {
     rows: Vec<Row>,
     runs: Vec<Value>,
@@ -24,14 +24,39 @@ fn at(value: &Value) -> Option<i64> {
     iso_ms(value.as_str()?)
 }
 
+fn unread() -> Failure {
+    Failure::internal("the usage ledger does not read")
+}
+
 impl Costs {
-    pub fn load(call: &Call) -> Result<Costs, Failure> {
-        let listed = crate::usage::service::list(call, None)
-            .ok_or_else(|| Failure::internal("the usage ledger does not read"))?;
+    /// With the rows the ledger has from `since` on, as old as its last refresh: a look at the bots
+    /// comes at every event, and refreshing reads and writes all of it.
+    pub fn kept(call: &Call, since: i64) -> Result<Costs, Failure> {
+        Costs::of(call, crate::usage::service::kept(call, since))
+    }
+
+    /// `kept` with what a rule's last wake used, however long ago (`a_week`).
+    pub fn of_wakes(call: &Call) -> Result<Costs, Failure> {
+        let mut costs = Costs::kept(call, i64::MAX)?;
+        let first = costs.runs.iter().filter_map(|r| at(&r["startedAt"])).min();
+        if let Some(first) = first {
+            costs.rows = crate::usage::service::kept(call, first).ok_or_else(unread)?;
+        }
+        Ok(costs)
+    }
+
+    /// With every row, the ledger refreshed first.
+    pub fn fresh(call: &Call) -> Result<Costs, Failure> {
+        let listed = crate::usage::service::list(call, None);
+        Costs::of(call, listed.map(|listed| listed.rows))
+    }
+
+    fn of(call: &Call, rows: Option<Vec<Row>>) -> Result<Costs, Failure> {
+        let rows = rows.ok_or_else(unread)?;
         let file = crate::profile::context::path_of(call, "automationState");
         let ledger = crate::automations::scheduler::ledger(std::path::Path::new(&file))?;
         Ok(Costs {
-            rows: listed.rows,
+            rows,
             runs: ledger["runs"].as_array().cloned().unwrap_or_default(),
             events: crate::profile::context::path_of(call, "events").into(),
         })

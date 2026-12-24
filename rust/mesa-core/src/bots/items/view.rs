@@ -34,7 +34,15 @@ pub(crate) struct View {
 impl View {
     /// The profile's tasks, and what the sessions on those that `wanted` takes are doing.
     fn load(call: &Call, wanted: impl Fn(&Value) -> bool) -> Result<View, Failure> {
-        let (tasks, gates) = crate::tasks::commands::read(call, &items::file(call))?;
+        let read = crate::tasks::commands::read(call, &items::file(call))?;
+        View::of(call, read, wanted)
+    }
+
+    fn of(
+        call: &Call,
+        (tasks, gates): (Vec<Value>, Vec<Value>),
+        wanted: impl Fn(&Value) -> bool,
+    ) -> Result<View, Failure> {
         let running = |t: &Value| !is_closed(t) && t["worker"].is_string();
         // Only the board's look knows that a session waits on the person now.
         let board = match tasks.iter().any(|t| is_item(t) && wanted(t) && running(t)) {
@@ -196,7 +204,8 @@ pub(crate) fn glance(view: &View, bot: &Value, others: usize) -> (Value, Vec<Val
 impl View {
     /// The profile's items, with no look at what their sessions do now.
     pub(crate) fn still(call: &Call) -> Result<View, Failure> {
-        View::load(call, |_| false)
+        let (read, _) = crate::tasks::commands::look(call, &items::file(call))?;
+        View::of(call, read, |_| false)
     }
 }
 

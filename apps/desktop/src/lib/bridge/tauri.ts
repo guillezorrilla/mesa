@@ -11,8 +11,8 @@ import type { BrowserSelection, Platform, UpdateStatus } from './platform';
 /** The real bridge: the Rust `run_mesa` command, which runs the mesa CLI here or on `machine`. */
 export const tauriBridge =
   (machine?: string): Bridge =>
-  (args, stdin) =>
-    invoke('run_mesa', { args, stdin, machine });
+  (args, stdin, limitMs) =>
+    invoke('run_mesa', { args, stdin, machine, limitMs });
 
 const browserLifecycle = new Map<string, Promise<unknown>>();
 function withBrowserLifecycle<T>(sessionId: string, task: () => Promise<T>): Promise<T> {

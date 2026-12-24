@@ -3,6 +3,8 @@
 export type Spec<Args, Data> = {
   argv: (args: Args) => string[];
   stdin?: (args: Args) => string;
+  /** How long a look at it may take, in ms; LOOK_LIMIT_MS when not said. */
+  limitMs?: number;
   data?: Data;
 };
 /** A command without arguments. */

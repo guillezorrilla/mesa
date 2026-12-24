@@ -1,6 +1,6 @@
 //! `mesa serve` (commands/serve.ts over serve.ts `serveCommands`): the Command server the app
 //! starts (ADR-0030). Each stdin line `{"id","args","stdin"}` runs as one call in a process of
-//! its own (serve/call.rs), and its reply `{"id","code","stdout","stderr"}` is one stdout line when
+//! its own (serve/call.rs), stopped when it still runs after the line's `limitMs`, and its reply `{"id","code","stdout","stderr"}` is one stdout line when
 //! it ends, in any order. A call handed back is the caller's to run in its own process
 //! (`{"here":true}`). While it serves, it answers `mesa` starts on the profile's Command socket too
 //! (serve/socket.rs, ADR-0032). For a caller on a machine it does more: serve/open.rs and
@@ -44,6 +44,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             None
         }
     };
+    crate::serve::upkeep::start(call);
     let mut calls: Vec<JoinHandle<()>> = Vec::new();
     let open = Open::default();
     let mut caller = Caller::listen();
@@ -65,9 +66,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             args,
             stdin,
             wants,
-            quiet: limit,
+            quiet: silence,
+            limit,
         } = request;
-        caller.quiet = limit.or(caller.quiet);
+        caller.quiet = silence.or(caller.quiet);
         if wants == Wants::Events {
             let sessions = crate::profile::context::path_of(call, "sessions");
             let events = server.clone();
@@ -105,7 +107,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         // One that ended keeps its stack until its handle goes.
         calls.retain(|call| !call.is_finished());
         calls.push(std::thread::spawn(move || {
-            let outcome = crate::serve::call::run(&args, None, input, |_| {});
+            let outcome = crate::serve::call::run(&args, None, input, limit, |_| {});
             open.done(&id);
             match outcome {
                 Some(Outcome::Reply {

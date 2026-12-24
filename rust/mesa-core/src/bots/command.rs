@@ -67,7 +67,7 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let crew = Crew::load(call)?;
     let name = words(&bot["name"]);
     let waiting = crate::bots::home::held::waiting(call, &bot)?;
-    let costs = Costs::load(call).ok();
+    let costs = Costs::of_wakes(call).ok();
     let proactive = crate::bots::goals::proactive::block(call, &bot, costs.as_ref())?;
     let asks = crate::bots::asks::show::block(call, &bot)?;
     let mut data = shown(&config, bot)?;

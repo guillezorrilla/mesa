@@ -13,24 +13,30 @@ import { useClient } from '../bridge/MesaRoot';
 import type { CallArgs, Client, CommandName, DataOf } from '../client';
 import { usePlace } from '../place/usePlace';
 
-/**
- * Calls a command and resolves with its envelope, for a caller that reads a failure's code; a
- * bridge that printed none is an internal failure.
- */
-export function useCall() {
+/** The client's `way`, with an internal failure for a bridge that printed no envelope. */
+function useClientWay(way: 'call' | 'look') {
   const client = useClient();
   return useCallback(
     async <K extends CommandName>(name: K, ...args: CallArgs<K>): Promise<Result<DataOf<K>>> => {
       try {
-        return await client.call(name, ...args);
+        return await client[way](name, ...args);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { ok: false, error: { code: 'internal', message } };
       }
     },
-    [client],
+    [client, way],
   );
 }
+
+/** Calls a command and resolves with its envelope, for a caller that reads a failure's code. */
+export const useCall = () => useClientWay('call');
+
+/**
+ * useCall for a read that a timer or an event asks for again: the same looks never pile up, and
+ * one that hangs is given up (client.look).
+ */
+export const useLook = () => useClientWay('look');
 
 /** What `useCall` returns, for a function that calls commands outside a component. */
 export type Call = ReturnType<typeof useCall>;
@@ -54,24 +60,43 @@ export function useRun() {
 
 export type CommandError = Extract<Result<unknown>, { ok: false }>['error'];
 
+/** What a busy Mac may answer once and not the next time. */
+const PASSING: readonly CommandError['code'][] = ['internal', 'locked'];
+/** How many looks in a row fail so before it is told while an earlier answer shows. */
+const GOES_ON = 3;
+
 /**
  * For a read that refreshes by itself: alerts a failure when it first appears or changes, not
  * again while the same one repeats, so a dismissed alert stays closed, also on a screen opened
- * again; a success re-arms it. `read` names what is read. Pass the failure, or undefined after a
- * success.
+ * again; a success re-arms it. One that may pass (PASSING) is told once until a success, and while
+ * an earlier answer `shows` only when it goes on. `read` names what is read. Pass the failure, or
+ * undefined after a success.
  */
 export function useNewFailureAlert(read: string) {
   const toast = useToast();
   const client = useClient();
   return useCallback(
-    (error: CommandError | undefined) => {
-      const last = alerted.get(client) ?? new Map<string, string>();
-      alerted.set(client, last);
+    (error: CommandError | undefined, shows = false) => {
+      const all = alerted.get(client) ?? new Map<string, Alerted>();
+      alerted.set(client, all);
+      if (!error) {
+        all.delete(read);
+        return;
+      }
+      const last: Alerted = all.get(read) ?? { failures: 0 };
+      // One look's failure, heard by each of its readers.
+      if (last.last === error) return;
+      const failures = last.failures + 1;
+      const passing = PASSING.includes(error.code);
+      if (passing && shows && failures < GOES_ON) {
+        all.set(read, { ...last, failures, last: error });
+        return;
+      }
+      const told = passing ? last.told !== undefined : last.told === error.message;
       const said =
-        !error || SAID_BY_THE_BAR.includes(error.code) || (noProfile(error) && !hadProfile(client));
-      if (!said && error.message !== last.get(read)) toast(error.message);
-      if (error) last.set(read, error.message);
-      else last.delete(read);
+        SAID_BY_THE_BAR.includes(error.code) || (noProfile(error) && !hadProfile(client));
+      if (!said && !told) toast(error.message);
+      all.set(read, { failures, told: error.message, last: error });
     },
     [toast, client, read],
   );
@@ -93,8 +118,9 @@ const SAID_BY_THE_BAR: readonly CommandError['code'][] = [
   'machine_away',
   'machine_lost',
 ];
-/** The failure last alerted of each read, per client. */
-const alerted = new WeakMap<Client, Map<string, string>>();
+/** The failures of a read since its last success, and the message told of them. */
+type Alerted = { failures: number; told?: string; last?: CommandError };
+const alerted = new WeakMap<Client, Map<string, Alerted>>();
 
 /**
  * The last good reply to each command and its arguments, per client (one per MesaRoot): a screen
@@ -144,6 +170,8 @@ export type CommandState<T> = {
    * a write elsewhere); a reader that keeps its order on purpose is refreshed only by its own.
    */
   refreshEverywhere: () => Promise<void>;
+  /** After the person cancels a slow read: the next refresh starts at once, not behind it. */
+  forget: () => void;
   /**
    * Changes the data in place, before the command would say so (a change already saved, or about
    * to be); a read still in flight is dropped, so it cannot bring back what this replaced.
@@ -180,7 +208,7 @@ function useRead<K extends CommandName>(
   name: K,
   ...args: CallArgs<K>
 ): CommandState<DataOf<K>> {
-  const call = useCall();
+  const look = useLook();
   const client = useClient();
   const cached = repliesOf(client);
   // By value: a caller passes a fresh object each render.
@@ -191,7 +219,11 @@ function useRead<K extends CommandName>(
   useLayoutEffect(() => {
     currentKey.current = key;
   }, [key]);
+  /** Raised by what a read still in flight must not replace. */
   const request = useRef(0);
+  /** The loads asked for, and the last one whose reply shows. */
+  const asked = useRef(0);
+  const shown = useRef(0);
   const [state, setState] = useState<{
     key: string;
     data: DataOf<K> | undefined;
@@ -225,30 +257,39 @@ function useRead<K extends CommandName>(
 
   const load = useCallback(
     async (share: boolean) => {
-      const id = ++request.current;
+      const during = request.current;
+      const id = ++asked.current;
       setState((last) => ({
         key,
         data: last.key === key ? last.data : (cached.get(key) as DataOf<K> | undefined),
         error: last.key === key ? last.error : undefined,
         busy: true,
       }));
-      const result = await call(name, ...(JSON.parse(key)[1] as CallArgs<K>));
-      if (id !== request.current || key !== currentKey.current) return;
+      const result = await look(name, ...(JSON.parse(key)[1] as CallArgs<K>));
+      if (during !== request.current || key !== currentKey.current) return;
+      // Each reply shows, though another load was asked for since: events may never pause.
+      if (id < shown.current) return;
+      shown.current = id;
+      const busy = id !== asked.current;
       if (result.ok) {
         cached.set(key, result.data);
         repliedAtOf(client).set(key, Date.now());
-        setState({ key, data: result.data, busy: false });
+        setState({ key, data: result.data, busy });
         if (share) tell(result.data);
         alertNew(undefined);
       } else {
-        setState((last) => ({ ...last, error: result.error, busy: false }));
+        setState((last) => ({ ...last, error: result.error, busy }));
         if (toastMissing || !['not_found', 'managed_blocked'].includes(result.error.code))
-          alertNew(result.error);
+          alertNew(result.error, cached.has(key));
       }
     },
-    [call, alertNew, cached, client, name, key, toastMissing, tell],
+    [look, alertNew, cached, client, name, key, toastMissing, tell],
   );
   const refresh = useCallback(() => load(false), [load]);
+  const forget = useCallback(
+    () => client.forgetLook(name, ...(JSON.parse(key)[1] as CallArgs<K>)),
+    [client, name, key],
+  );
   const refreshEverywhere = useCallback(() => load(true), [load]);
 
   const mutate = useCallback(
@@ -285,6 +326,7 @@ function useRead<K extends CommandName>(
     busy: state.key === key && state.busy,
     refresh,
     refreshEverywhere,
+    forget,
     mutate,
   };
 }

@@ -11,7 +11,7 @@ import {
   PROJECTS,
   renderWithMesa,
 } from '@/lib/testing';
-import { LOOK_LIMIT_MS, useSessions } from '../useSessions';
+import { useSessions } from '../useSessions';
 import { SessionsSection } from './SessionsSection';
 import { sidebarGroups, sidebarOrder } from './sidebarGroups';
 
@@ -102,7 +102,7 @@ test("a coordinator's card shows a worker started and a progress line set after 
     await act(async () => events.push());
     expect(workers()).toEqual(['charts01']);
     // Given up at the limit, so the look behind it shows the new worker and progress line.
-    await act(async () => vi.advanceTimersByTime(LOOK_LIMIT_MS));
+    await act(async () => vi.advanceTimersByTime(30_000));
     expect(workers()).toEqual(['charts01', 'tides001']);
     expect(progress()).toEqual(['Starting the tides']);
   } finally {

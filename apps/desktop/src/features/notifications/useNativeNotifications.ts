@@ -32,7 +32,7 @@ export function useDeliverNotifications() {
         return;
       const plan = await call('notifications.claimDelivery');
       if (!mounted.current) return;
-      alertNew(plan.ok ? undefined : plan.error);
+      alertNew(plan.ok ? undefined : plan.error, true);
       if (!plan.ok || plan.data.kind === 'none') return;
       await notifications.send(plan.data);
     } catch {

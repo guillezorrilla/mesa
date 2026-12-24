@@ -16,8 +16,8 @@ export function useMachineMove(name: string) {
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string>();
   const look = useCallback(async () => {
-    const answer = await askMac(mac, 'machines.moves');
-    if (!answer.ok) {
+    const answer = await mac?.look('machines.moves').catch(() => undefined);
+    if (!answer?.ok) {
       setRead((last) => last ?? {});
       return undefined;
     }

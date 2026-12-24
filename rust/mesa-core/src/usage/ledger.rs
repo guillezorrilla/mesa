@@ -56,7 +56,7 @@ fn as_js<S: Serializer>(n: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
 }
 
 impl Row {
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         ["claude", "codex", "antigravity"].contains(&self.agent.as_str())
             && ["claude-transcript", "codex-rollout"].contains(&self.source.as_str())
             && crate::shared::formats::schema::iso_datetime(&self.at)
@@ -108,25 +108,53 @@ pub fn read(file: &Path) -> Option<(Ledger, Seen)> {
 /// another process added since `ledger` was read.
 pub fn add(
     file: &Path,
-    (ledger, stamp): (Ledger, Seen),
+    read: (Ledger, Seen),
     fresh: Vec<Row>,
     sources: Map<String, Value>,
     hooks: &Map<String, Value>,
 ) -> Option<Ledger> {
+    let (ledger, saved) = added(file, read, fresh, sources, hooks, 400)?;
+    saved.then_some(ledger)
+}
+
+/// `add` for what is only shown: while another process writes the ledger this one does not wait to
+/// do the same, and the fresh rows are read again the next time.
+pub fn refresh(
+    file: &Path,
+    read: (Ledger, Seen),
+    fresh: Vec<Row>,
+    sources: Map<String, Value>,
+    hooks: &Map<String, Value>,
+) -> Option<Ledger> {
+    Some(added(file, read, fresh, sources, hooks, 0)?.0)
+}
+
+/// The ledger with what is new, and whether it is in `file`: not when another process still held it
+/// after `tries` pauses.
+fn added(
+    file: &Path,
+    (ledger, stamp): (Ledger, Seen),
+    fresh: Vec<Row>,
+    sources: Map<String, Value>,
+    hooks: &Map<String, Value>,
+    tries: u32,
+) -> Option<(Ledger, bool)> {
     let same = fresh.is_empty()
         && sources.is_empty()
         && hooks
             .iter()
             .all(|(id, hook)| ledger.hooks.get(id) == Some(hook));
     if same {
-        return Some(ledger);
+        return Some((ledger, true));
     }
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(file.parent()?)
         .ok()?;
-    let _lock = crate::shared::state::Lock::take_file(file)?;
+    let Ok(_lock) = crate::shared::state::Lock::wait_file(file, tries)? else {
+        return Some((merge(ledger, fresh, sources, hooks)?, false));
+    };
     let current = if seen(file) == stamp {
         ledger
     } else {
@@ -135,7 +163,7 @@ pub fn add(
     };
     let next = merge(current, fresh, sources, hooks)?;
     save(file, &next, stamp)?;
-    Some(next)
+    Some((next, true))
 }
 
 /// `ledger` written to `file`, whose lock the caller holds; `stamp` tells how large it was.
@@ -293,6 +321,15 @@ mod tests {
         let next = add(&file, now, vec![row("a", 9)], Map::new(), &none).unwrap();
         assert_eq!(next.rows.len(), 2);
         assert_eq!(next.rows[0].tokens.input, Some(9));
+        // While another process writes it, a look shows its rows and a change that must last fails.
+        let held = crate::shared::state::Lock::take_file(&file).unwrap();
+        let before = std::fs::read(&file).unwrap();
+        let (now, again) = (read(&file).unwrap(), read(&file).unwrap());
+        let shown = refresh(&file, now, vec![row("c", 3)], Map::new(), &none).unwrap();
+        assert_eq!(shown.rows.len(), 3);
+        assert!(add(&file, again, vec![row("c", 3)], Map::new(), &none).is_none());
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        drop(held);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

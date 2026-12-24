@@ -17,7 +17,25 @@ enum Waits {
     Stdin(Sender<String>),
     /// A follow whose process has not started: an end that comes now is kept by its absence.
     Starting,
-    Follow(ChildStdin, u32),
+    /// What its process reads (`feed`), and the process.
+    Follow(Sender<String>, u32),
+}
+
+/// Writes each line given to `stdin`, in a thread of its own: a process that does not read holds up
+/// neither the caller's other lines nor the lock on them.
+fn feed(mut stdin: ChildStdin) -> Sender<String> {
+    let (give, given) = channel::<String>();
+    std::thread::spawn(move || {
+        for line in given {
+            if writeln!(stdin, "{line}")
+                .and_then(|()| stdin.flush())
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+    give
 }
 
 #[derive(Clone, Default)]
@@ -43,8 +61,8 @@ impl Open {
             return true;
         }
         if let Some(text) = line["input"].as_str() {
-            if let Some(Waits::Follow(stdin, _)) = open.get_mut(&id) {
-                let _ = writeln!(stdin, "{text}").and_then(|()| stdin.flush());
+            if let Some(Waits::Follow(give, _)) = open.get(&id) {
+                let _ = give.send(text.to_owned());
             }
             return true;
         }
@@ -111,7 +129,7 @@ impl Open {
         // Ended meanwhile, it is stopped, and its output ends below.
         if let (Some(stdin), Ok(mut open)) = (child.stdin.take(), self.0.lock()) {
             match open.get_mut(&id.to_string()) {
-                Some(waits) => *waits = Waits::Follow(stdin, child.id()),
+                Some(waits) => *waits = Waits::Follow(feed(stdin), child.id()),
                 None => crate::shared::process::terminate(child.id()),
             }
         }
@@ -130,6 +148,25 @@ impl Open {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_follow_that_does_not_read_holds_no_line_up() {
+        let open = Open::default();
+        let mut deaf = Command::new("/bin/sleep")
+            .arg("20")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = deaf.stdin.take().unwrap();
+        open.keep(&serde_json::json!(1), Waits::Follow(feed(stdin), deaf.id()));
+        let started = std::time::Instant::now();
+        // More than a pipe holds.
+        let input = serde_json::json!({"id": 1, "input": "x".repeat(1 << 20)}).to_string();
+        assert!(open.take(&input) && open.take(&input));
+        assert!(open.take(r#"{"id":1,"end":true}"#));
+        assert!(!deaf.wait().unwrap().success());
+        assert!(started.elapsed().as_secs() < 10);
+    }
 
     #[test]
     fn only_a_chat_or_a_sign_in_is_followed() {

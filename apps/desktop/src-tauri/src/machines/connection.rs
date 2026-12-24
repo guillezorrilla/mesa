@@ -177,8 +177,13 @@ impl Connection {
 
     /// One call: its reply as a spawn of the CLI gives it, or an envelope that says it did not run
     /// (`machine_away`) or may have (`machine_lost`).
-    pub fn call(&self, args: &[String], stdin: Option<&str>) -> Result<Value, String> {
-        let mut request = json!({"args": args, "stdin": stdin});
+    pub fn call(
+        &self,
+        args: &[String],
+        stdin: Option<&str>,
+        limit_ms: Option<u64>,
+    ) -> Result<Value, String> {
+        let mut request = json!({"args": args, "stdin": stdin, "limitMs": limit_ms});
         for sent_before in [false, true] {
             let Some((id, answers)) = self.send(&mut request, sent_before) else {
                 break;

@@ -1,0 +1,60 @@
+//! What `mesa serve` does by itself while it serves: it clears away the temp files of killed writes,
+//! and refreshes the usage ledger, whose rows a look at the bots shows as they are.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde_json::json;
+
+use crate::cli::dispatch::Call;
+use crate::serve::call::Input;
+
+/// How long after the start, which has work enough, and then how often.
+const FIRST: Duration = Duration::from_secs(60);
+const EVERY: Duration = Duration::from_secs(15 * 60);
+/// How long a refresh may take.
+const LIMIT: Duration = Duration::from_secs(10 * 60);
+
+/// In a thread of its own, for as long as this process serves.
+pub(crate) fn start(call: &Call) {
+    let call = call.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(FIRST);
+        loop {
+            for dir in folders(&call) {
+                crate::shared::temp_files::clear(&dir);
+            }
+            refresh(&call);
+            std::thread::sleep(EVERY);
+        }
+    });
+}
+
+/// Where Mesa keeps its state files: the profile's folder and its sessions', and the profiles' own.
+fn folders(call: &Call) -> Vec<PathBuf> {
+    let root = PathBuf::from(crate::profile::context::path_of(call, "root"));
+    let sessions = PathBuf::from(crate::profile::context::path_of(call, "sessions"));
+    let all = root.parent().map(Path::to_owned);
+    [Some(root), Some(sessions), all]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// In a process of its own, whose memory goes with it. Without a bot nothing shows the rows as they
+/// are: what else reads the ledger refreshes it.
+fn refresh(call: &Call) {
+    let bots = crate::bots::store::list(call).unwrap_or_default();
+    let Some(name) = bots.first().and_then(|bot| bot["name"].as_str()) else {
+        return;
+    };
+    let args = json!(["--json", "bots", "usage", "--days=1", "--", name]);
+    let args: Vec<String> = serde_json::from_value(args).unwrap_or_default();
+    let _ = crate::serve::call::run(
+        &args,
+        None,
+        Input::Given(String::new()),
+        Some(LIMIT),
+        |_| {},
+    );
+}
