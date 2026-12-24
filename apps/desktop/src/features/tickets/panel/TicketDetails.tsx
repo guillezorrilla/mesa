@@ -6,9 +6,10 @@ import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { TicketFieldsMenu } from '../jira/TicketFieldsMenu';
-import { SessionState } from '../list/SessionState';
+import { SessionLine } from '../list/SessionLine';
 import { fieldsOf, TRACKERS } from '../tracker/trackers';
 import { FieldRow } from './FieldRow';
+import { StatusMenu } from './StatusMenu';
 import type { PanelTicket } from './ticketFields';
 import type { useTicketDetail } from './useTicketDetail';
 
@@ -57,7 +58,7 @@ export function TicketDetails(props: {
               data-testid="ticket-session"
               className="flex items-center gap-2 rounded-md bg-muted/60 py-1 pr-1 pl-3 text-xs"
             >
-              <SessionState session={session} />
+              <SessionLine session={session} />
               <Button
                 variant="ghost"
                 size="xs"
@@ -72,7 +73,9 @@ export function TicketDetails(props: {
       )}
       <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
         <FieldRow name={tracker.statusName} className="flex items-center gap-2">
-          <tracker.Status ticket={ticket} />
+          <StatusMenu ticket={read.now} disabled={acting} onPick={read.move}>
+            <tracker.Status ticket={read.now} />
+          </StatusMenu>
         </FieldRow>
         <FieldRow
           name={tracker.several ? 'Assignees' : 'Assignee'}

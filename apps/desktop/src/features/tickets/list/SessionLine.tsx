@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import type { TicketSession } from '../panel/ticketFields';
 
 /** A session on a ticket: a dot in its state's color, its project, and the state in words. */
-export function SessionState(props: { session: TicketSession }) {
+export function SessionLine(props: { session: TicketSession }) {
   const { project, state } = props.session;
   const tone = state ? stateTone(state) : undefined;
   return (

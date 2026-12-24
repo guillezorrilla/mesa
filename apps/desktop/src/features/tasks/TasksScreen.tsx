@@ -3,11 +3,13 @@ import { reportedState } from '@mesa/core/browser';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
-import { ticketRow } from '@/features/tickets/list/GroupedTickets';
-import { useCommand } from '@/lib/calls/useCommand';
+import { rowId, ticketRow } from '@/features/tickets/list/GroupedTickets';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
+import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { useReadAt } from '@/lib/time/useReadAt';
 import { useElementWidth } from '@/lib/window/useElementSize';
 import { MoreTickets } from './list/MoreTickets';
+import { TaskBoard } from './list/TaskBoard';
 import { TaskList } from './list/TaskList';
 import { neverConnected, TrackerNotices } from './list/TrackerNotices';
 import { useAllTickets } from './list/useAllTickets';
@@ -20,7 +22,7 @@ import { SavedViews } from './views/SavedViews';
 
 /**
  * Tasks (CONTEXT.md): the open tickets of every tracker, narrowed to a tracker, a scope in it and
- * what that holds, or a saved view, and grouped. A ticket opens over the right half, where a
+ * what that holds, or a saved view, and grouped, in a list or on a board. A ticket opens over the right half, where a
  * session starts from it; Escape closes it.
  */
 export function TasksScreen(props: {
@@ -47,6 +49,7 @@ export function TasksScreen(props: {
   const scopes = useCommand('tickets.scopes', tracker ? { tracker } : {});
   const sources = useCommand('sources.list');
   const views = useCommand('tickets.views');
+  const run = useRun();
   const readAt = useReadAt(list.read);
   const projects = props.projects.filter((project) => !project.hidden);
 
@@ -69,18 +72,26 @@ export function TasksScreen(props: {
     `${ticket.key} ${ticket.summary}`.toLowerCase().includes(words),
   );
   // One the list no longer has stays open as it was.
-  const shown = opened && (all.find((ticket) => ticket.id === opened.id) ?? opened);
+  const shown = opened && (all.find((ticket) => rowId(ticket) === rowId(opened)) ?? opened);
 
-  const openedId = opened?.id;
+  const openedId = opened && rowId(opened);
   const close = useCallback(() => {
     setOpened(undefined);
     ticketRow(openedId)?.focus();
   }, [openedId]);
   useEscape(opened !== undefined, close);
 
-  const refresh = () => void list.refresh();
+  // The card shows where it was dropped at once, and goes back when its tracker refuses.
+  const move = async (ticket: ListedTicket, to: TicketStatus) => {
+    const { status: name, category, color } = ticket;
+    list.place(ticket, to);
+    if (await run('tickets.move', { id: ticket.id, site: ticket.site, status: to.name }))
+      list.reread();
+    else list.place(ticket, { name, category, ...(color ? { color } : {}) });
+  };
+
   const readAll = () => {
-    refresh();
+    list.refresh();
     void scopes.refreshEverywhere();
     void sources.refresh();
   };
@@ -88,13 +99,16 @@ export function TasksScreen(props: {
   const github = scopes.data?.trackers.find((entry) => entry.tracker === 'github');
   const noRepos = github !== undefined && !github.error && github.scopes.length === 0;
   const more = trackers.some((entry) => entry.more);
-  const empty = trackers.every((entry) => neverConnected(entry, sources.data?.sources))
+  const read = trackers.filter((entry) => !neverConnected(entry, sources.data?.sources));
+  const empty = !read.length
     ? 'Connect a tracker to see its tickets here.'
-    : words && all.length
-      ? `No ticket matches${more ? ' among those read so far' : ''}.`
-      : withSession
-        ? 'No session is working on a ticket here.'
-        : 'No open tickets here.';
+    : read.every((entry) => entry.error)
+      ? 'Its tickets did not read.'
+      : words && all.length
+        ? `No ticket matches${more ? ' among those read so far' : ''}.`
+        : withSession
+          ? 'No session is working on a ticket here.'
+          : 'No open tickets here.';
   return (
     <section
       ref={screen}
@@ -118,6 +132,8 @@ export function TasksScreen(props: {
         mineFixed={view !== undefined}
         grouping={filter.grouping}
         onGrouping={filter.group}
+        layout={filter.layout}
+        onLayout={filter.layAs}
         count={list.trackers ? `${tickets.length}${more ? '+' : ''}` : ''}
         query={query}
         onQuery={setQuery}
@@ -128,11 +144,21 @@ export function TasksScreen(props: {
         only={tracker}
         noRepos={noRepos}
         reading={list.reading}
-        onRetry={(entry) => (entry.next ? list.loadMore(entry) : refresh())}
+        onRetry={(entry) => (entry.next ? list.loadMore(entry) : list.refresh())}
         onConnected={readAll}
       />
       <div className="min-h-0 flex-1 overflow-auto">
-        {tickets.length > 0 ? (
+        {tickets.length > 0 && filter.layout === 'board' ? (
+          <TaskBoard
+            tickets={tickets}
+            grouping={filter.grouping}
+            opened={openedId}
+            onOpen={setOpened}
+            // The open ticket would cover the columns to drop on.
+            onHold={() => setOpened(undefined)}
+            onMove={(ticket, to) => void move(ticket, to)}
+          />
+        ) : tickets.length > 0 ? (
           <TaskList
             tickets={tickets}
             grouping={filter.grouping}
@@ -146,7 +172,7 @@ export function TasksScreen(props: {
             className="mx-5 w-auto"
             title="The tickets did not read"
             message={list.error.message}
-            onRetry={refresh}
+            onRetry={list.refresh}
           />
         ) : (
           <Muted role="status" className="border-t px-5 py-10 text-center">
@@ -157,11 +183,14 @@ export function TasksScreen(props: {
       </div>
       {shown && (
         <TaskPanel
-          key={shown.id}
+          key={openedId}
           ticket={shown}
           room={room}
           projects={projects}
-          onChanged={refresh}
+          onChanged={(to) => {
+            if (to) list.place(shown, to);
+            list.reread();
+          }}
           onSession={props.onSession}
           onClose={close}
         />

@@ -1,5 +1,5 @@
 import { WAITING_STATES } from '@mesa/core/browser';
-import { SessionState } from '@/features/tickets/list/SessionState';
+import { SessionLine } from '@/features/tickets/list/SessionLine';
 import type { TicketSession } from '@/features/tickets/panel/ticketFields';
 
 /** The session on a row's ticket, the one that waits on the person first, and how many others. */
@@ -12,7 +12,7 @@ export function SessionChip({ sessions }: { sessions: readonly TicketSession[] }
         data-testid="session-chip"
         className="inline-flex h-5 min-w-0 items-center gap-1.5 rounded-sm bg-foreground/7 px-1.5 text-foreground"
       >
-        <SessionState session={session} />
+        <SessionLine session={session} />
       </span>
       {sessions.length > 1 && `+${sessions.length - 1}`}
     </span>

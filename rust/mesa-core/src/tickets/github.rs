@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
-use crate::sources::calls::github;
+use crate::sources::calls::{github, github_patch};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
 
@@ -626,7 +626,7 @@ pub fn show(s: &Sources, key: &str) -> Got<Value> {
     Some(Ok(out))
 }
 
-/// The row's `assign`, Mesa's one write to GitHub: the person added beside the issue's other
+/// The row's `assign`: the person added beside the issue's other
 /// assignees, by the name the answer gives.
 pub fn assign(s: &Sources, key: &str) -> Got<String> {
     let path = issue_path(key)?;
@@ -656,6 +656,35 @@ pub fn assign(s: &Sources, key: &str) -> Got<String> {
         .as_str()
         .filter(|n| !n.is_empty())
         .unwrap_or(login);
+    Some(Ok(name.to_owned()))
+}
+
+/// The row's `moves`: issue `key`'s state, and the other one.
+pub fn moves(s: &Sources, key: &str) -> Got<Value> {
+    let what = format!("GitHub issue {key}");
+    let raw = got!(github(s, &issue_path(key)?, &what, None, issue_ok));
+    let open = json!({"id": "open", "name": "Open", "category": "new"});
+    let closed = json!({"id": "closed", "name": "Closed", "category": "done"});
+    let (now, other) = if raw["state"] == "open" {
+        (open, closed)
+    } else {
+        (closed, open)
+    };
+    Some(Ok(
+        json!({"status": now["name"], "category": now["category"], "to": [other]}),
+    ))
+}
+
+/// The row's `move_to`: issue `key` closed or opened again, as `to` (of `moves`) says.
+pub fn move_to(s: &Sources, key: &str, to: &Value) -> Got<String> {
+    let name = to["name"].as_str()?;
+    let body = crate::shared::formats::js_json::compact(&json!({"state": to["id"]}));
+    let what = format!("Moving {key} to {name}");
+    let after = got!(github_patch(s, &issue_path(key)?, &what, &body, issue_ok));
+    if after["state"] != to["id"] {
+        let message = format!("GitHub did not move {key} to {name}");
+        return Some(Err(Failure::internal(message)));
+    }
     Some(Ok(name.to_owned()))
 }
 

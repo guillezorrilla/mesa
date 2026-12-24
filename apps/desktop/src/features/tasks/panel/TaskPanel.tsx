@@ -6,6 +6,7 @@ import { TicketDetails } from '@/features/tickets/panel/TicketDetails';
 import { useTicketDetail } from '@/features/tickets/panel/useTicketDetail';
 import { TrackerIcon } from '@/features/tickets/tracker/TrackerIcon';
 import { TRACKERS } from '@/features/tickets/tracker/trackers';
+import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { useKeptWidth } from '@/lib/window/useKeptWidth';
 import { StartFromTicket } from './StartFromTicket';
 
@@ -19,7 +20,8 @@ export function TaskPanel(props: {
   /** How wide Tasks is, 0 until measured. */
   room: number;
   projects: readonly ProjectRow[];
-  onChanged: () => void;
+  /** It was assigned, started or moved, to `to`. */
+  onChanged: (to?: TicketStatus) => void;
   onSession: (id: string) => void;
   onClose: () => void;
 }) {
@@ -71,7 +73,10 @@ export function TaskPanel(props: {
             <StartFromTicket
               ticket={read.start}
               projects={props.projects}
-              onChanged={props.onChanged}
+              onChanged={() => {
+                void read.refresh();
+                props.onChanged();
+              }}
               onSession={props.onSession}
             />
           }

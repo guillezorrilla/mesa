@@ -1,6 +1,6 @@
 # GitHub
 
-Mesa connects to GitHub as a GitHub App, Mesa for Tickets (`mesa-for-tickets`), through its broker (ADR-0014). `mesa sources connect github`, or Connect in Settings > Connections (or in a project's Tickets tab), opens GitHub's sign-in in the default browser; the token goes in the macOS Keychain. GitHub Issues is a tracker (CONTEXT.md, Tracker): a project's Tickets tab lists, shows, assigns and starts sessions from the issues of the repos it follows. Mesa's one write to GitHub is adding the signed-in person as an assignee (Assign to me), with a receipt.
+Mesa connects to GitHub as a GitHub App, Mesa for Tickets (`mesa-for-tickets`), through its broker (ADR-0014). `mesa sources connect github`, or Connect in Settings > Connections (or in a project's Tickets tab), opens GitHub's sign-in in the default browser; the token goes in the macOS Keychain. GitHub Issues is a tracker (CONTEXT.md, Tracker): a project's Tickets tab lists, shows, assigns and starts sessions from the issues of the repos it follows. Mesa's two writes to GitHub are adding the signed-in person as an assignee (Assign to me) and closing or reopening an issue (`mesa tickets move`), each with a receipt.
 
 ## Permissions
 
@@ -21,6 +21,7 @@ What a project follows in GitHub is a repo: each followed repo is a Ticket view 
 - List: `GET /repos/<owner>/<repo>/issues?state=open|all&assignee=<login>&labels=<a,b>&milestone=<number|none>&per_page=100`, one page of 100 (the count says "100+" past it). GitHub's issue list holds pull requests too; those, with a `pull_request` key, are left out. The Follow dialog shows this request under Advanced. Open issues group as Open, closed ones as Closed.
 - Panel: `GET /repos/<owner>/<repo>/issues/<number>` and its comments, `GET .../comments?per_page=100`, page by page: State, Assignees, Labels in their colors, Milestone, Repository, the body (GitHub's Markdown), and the comments, with Open in GitHub.
 - Assign to me: `POST /repos/<owner>/<repo>/issues/<number>/assignees` with `{assignees: [<login>]}`, which adds the person beside the issue's other assignees. GitHub drops, without an error, an assignee who cannot be assigned in the repo, so Mesa checks the answer and says so.
+- Move: `PATCH /repos/<owner>/<repo>/issues/<number>` with `{state: open|closed}`, the only two statuses an issue has.
 - The Follow dialog's repos: the reachable repos above, the project's origin remote first; its labels, `GET /repos/<owner>/<repo>/labels`, and open milestones, `GET .../milestones?state=open` (`mesa tickets repos`, `mesa tickets repo <owner/repo>`).
 - The list of every tracker (`mesa tickets` with no project): `GET /issues?filter=all` (`assigned` with `--mine`) for every repo the app reaches, or one repo's issues, a page of 100 at a time, last updated first. Its scopes (`mesa tickets scopes`) are the reachable repos. GitHub Issues has no sprint and no epic, so both are null; a milestone is neither.
 

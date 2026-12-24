@@ -19,21 +19,24 @@ type Props = {
   /** After a start or a saved option: the list reads again. */
   onChanged: () => void;
   onSession: (id: string) => void;
+  onStarting: (starting: boolean) => void;
 };
 
 /** Start session on a ticket: the Mesa project it runs in, then that project's Ticket starts. */
 export function StartFromTicket({
   projects,
   ...start
-}: Props & { projects: readonly ProjectRow[] }) {
+}: Omit<Props, 'onStarting'> & { projects: readonly ProjectRow[] }) {
   const [open, setOpen] = useState(false);
+  // Closing would lose sight of a start that is under way, and invite a second one.
+  const [starting, setStarting] = useState(false);
   const [project, setProject] = useState(projects.length === 1 ? (projects[0]?.name ?? '') : '');
   return (
     <>
       <Button size="sm" onClick={() => setOpen(true)}>
         Start session
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => (next || !starting) && setOpen(next)}>
         <DialogContent
           data-testid="start-from-ticket"
           className="max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto p-0 sm:max-w-xl"
@@ -43,9 +46,17 @@ export function StartFromTicket({
             <DialogDescription>{start.ticket.summary}</DialogDescription>
           </DialogHeader>
           <div className="px-6 pb-5">
-            <ProjectField framed projects={projects} value={project} onChange={setProject} />
+            <ProjectField
+              framed
+              projects={projects}
+              value={project}
+              onChange={setProject}
+              disabled={starting}
+            />
           </div>
-          {project && <ProjectStart key={project} project={project} {...start} />}
+          {project && (
+            <ProjectStart key={project} project={project} {...start} onStarting={setStarting} />
+          )}
         </DialogContent>
       </Dialog>
     </>

@@ -651,9 +651,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "tickets" => {
             crate::tickets::views::answer(call).or_else(|| crate::tickets::service::answer(call))
         }
-        "tickets show" | "tickets assign" | "tickets progress" => {
-            crate::tickets::item::answer(call)
-        }
+        "tickets show" | "tickets assign" | "tickets progress" | "tickets statuses"
+        | "tickets move" => crate::tickets::item::answer(call),
         "tickets views"
         | "tickets views rename"
         | "tickets views remove"

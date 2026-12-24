@@ -12,6 +12,8 @@ export type PickerRow = {
   id?: string;
   /** Framed like an input, for a form whose own label names it: `label` is then only spoken. */
   framed?: boolean;
+  /** As low as the small buttons beside it, for a toolbar. */
+  compact?: boolean;
   disabled?: boolean;
   /** The key its parent opens it with, shown as a hint; the parent listens for it. */
   hotkey?: string;
@@ -65,6 +67,7 @@ export function PickerField(
           title={words}
           className={cn(
             'w-full min-w-0 justify-start gap-2.5 font-normal text-[13px] aria-expanded:bg-accent',
+            props.compact && 'h-8',
             framed ? 'px-3' : 'px-2 has-[>svg]:px-2',
           )}
         >

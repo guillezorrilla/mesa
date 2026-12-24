@@ -25,6 +25,7 @@ export function ScopePicker({ filter }: { filter: TasksFilter }) {
   return (
     <PickerField
       framed
+      compact
       label="Scope"
       placeholder={`Search ${tracker ? TRACKERS[tracker].scopes : 'projects, repos, Spaces and teams'}`}
       shown={view ? { name: 'As the view says' } : scope ? { name: scope.name } : { name: all }}

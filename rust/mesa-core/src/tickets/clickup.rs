@@ -917,22 +917,16 @@ pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     Some(Ok(s(&user["name"]).to_owned()))
 }
 
-/// The row's `progress`: a task still open moved to its List's first custom status, in
-/// ClickUp's order.
-pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
+/// The row's `moves`: task `key`'s status, and its List's others in ClickUp's order; `in` is the
+/// Workspace it was found in.
+pub fn moves(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
     let (found, workspace) = got!(task(src, key, at));
     let now = &found["status"];
-    let stays = Some(Ok(json!({"moved": false, "status": now["status"]})));
-    let list = found["list"]["id"].as_str().filter(|l| !l.is_empty());
-    let Some(list) = list.filter(|_| category(&now["type"]) == "new") else {
-        return stays;
-    };
-    let statuses = got!(clickup(
-        src,
-        &format!("/v2/list/{list}"),
-        &format!("The List of {key}"),
-        None,
-        |b| {
+    let mut to: Vec<(f64, Value)> = Vec::new();
+    if let Some(list) = found["list"]["id"].as_str().filter(|l| !l.is_empty()) {
+        let path = format!("/v2/list/{list}");
+        let what = format!("The List of {key}");
+        let read = got!(clickup(src, &path, &what, None, |b| {
             list_of(&b["statuses"], |x| {
                 x.is_object()
                     && text_of(x, "status")
@@ -941,32 +935,35 @@ pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
                         crate::shared::formats::js_json::number_value(o).is_finite()
                     })
             })
-        }
-    ));
-    let mut custom: Vec<(f64, &Value)> = Vec::new();
-    for x in statuses["statuses"].as_array()? {
-        let at = crate::shared::formats::js_json::number_value(&x["orderindex"]);
-        if x["type"] == "custom" {
-            custom.push((at, x));
+        }));
+        for x in read["statuses"].as_array()? {
+            let order = crate::shared::formats::js_json::number_value(&x["orderindex"]);
+            let mut status = json!({"name": x["status"], "category": category(&x["type"])});
+            if x["color"].is_string() {
+                status["color"] = x["color"].clone();
+            }
+            to.push((order, status));
         }
     }
-    custom.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-    let Some((_, next)) = custom.first() else {
-        return stays;
-    };
-    let name = s(&next["status"]);
+    to.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let to: Vec<Value> = to.into_iter().map(|(_, status)| status).collect();
+    Some(Ok(
+        json!({"status": now["status"], "category": category(&now["type"]), "in": workspace, "to": to}),
+    ))
+}
+
+/// The row's `move_to`: task `key` in `workspace` set to the status `to` (of `moves`).
+pub fn move_to(src: &Sources, key: &str, workspace: &str, to: &Value) -> Got<String> {
+    let name = s(&to["name"]);
     let body = crate::shared::formats::js_json::compact(&json!({"status": name}));
-    let path = task_path(key, &workspace, &[]);
     let after = got!(clickup(
         src,
-        &path,
+        &task_path(key, workspace, &[]),
         &format!("Moving {key} to {name}"),
         Some(&body),
         task_ok
     ));
-    Some(Ok(
-        json!({"moved": true, "status": after["status"]["status"]}),
-    ))
+    Some(Ok(s(&after["status"]["status"]).to_owned()))
 }
 
 /// `String(ms)` of a ClickUp time when truthy: a task's or page's revision.

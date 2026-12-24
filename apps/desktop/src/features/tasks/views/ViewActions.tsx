@@ -1,4 +1,5 @@
 import type { ProjectRow } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -7,8 +8,6 @@ import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import type { ListedView } from '@/lib/client/sources/tickets';
-
-const projectsIn = (n: number) => `${n} project${n === 1 ? '' : 's'}`;
 
 /** Which projects follow a saved view, each a tick to change, and Remove, which asks once more. */
 export function ViewActions(props: {
@@ -50,7 +49,7 @@ export function ViewActions(props: {
           Keep
         </Button>
         <Button variant="destructive" size="sm" disabled={acting} onClick={remove}>
-          {length ? `Remove, also from ${projectsIn(length)}` : 'Remove'}
+          {length ? `Remove, also from ${counted(length, 'project')}` : 'Remove'}
         </Button>
       </span>
     );
@@ -66,7 +65,7 @@ export function ViewActions(props: {
         onPick={toggle}
         trigger={
           <Button variant="outline" size="sm" disabled={acting}>
-            {length ? `Followed by ${projectsIn(length)}` : 'Not followed'}
+            {length ? `Followed by ${counted(length, 'project')}` : 'Not followed'}
             <ChevronDown aria-hidden className="text-muted-foreground" />
           </Button>
         }

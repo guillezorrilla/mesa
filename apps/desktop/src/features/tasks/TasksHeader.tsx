@@ -23,7 +23,7 @@ export function TasksHeader(props: {
   const { tracker, scope } = filter;
   const [settings, setSettings] = useState(false);
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pt-3 pb-2">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-5 py-2.5">
       <h2 className="font-semibold text-[15px]">Tasks</h2>
       <SegmentedControl
         label="Tracker"
@@ -43,11 +43,11 @@ export function TasksHeader(props: {
         ]}
         onChange={(next) => filter.pickTracker(next === 'all' ? undefined : next)}
       />
-      <div className="min-w-40 max-w-80 flex-1">
+      <div className="min-w-32 max-w-52 flex-1">
         <ScopePicker filter={filter} />
       </div>
       {tracker && scope && TRACKERS[tracker].inside && (
-        <div className="min-w-40 max-w-80 flex-1">
+        <div className="min-w-32 max-w-52 flex-1">
           <InsidePicker key={scope.id} tracker={tracker} scope={scope} filter={filter} />
         </div>
       )}

@@ -81,6 +81,13 @@ const viewFlags = (view: ViewQuery) =>
 /** `--search q` when there is a query. */
 const searchFlag = (search?: string) => (search?.trim() ? ['--search', search.trim()] : []);
 
+/** A ticket by its id; its `site` (Atlassian's or a ClickUp Workspace) tells which when several connect. */
+type OneTicket = { id: string; site?: string | undefined };
+const oneTicket = ({ id, site }: OneTicket) => [...(site ? [`--site=${site}`] : []), '--', id];
+
+/** A status a ticket can move to, in its tracker's words; its color where the tracker has one. */
+export type TicketStatus = { name: string; category: Ticket['category']; color?: string };
+
 /** The commands of the Tasks screen and the Tickets tab (CONTEXT.md, Ticket view). */
 export const ticketsCommands = {
   'tickets.list': commandWith<
@@ -163,20 +170,28 @@ export const ticketsCommands = {
     }
   >(({ view }) => ['tickets', 'preview', ...viewFlags(view)]),
   /** One ticket whole, by its id (jira:LC-12, github:owner/repo#12). */
-  'tickets.show': commandWith<{ id: string }, TicketDetail>(({ id }) => [
+  'tickets.show': commandWith<OneTicket, TicketDetail>((ticket) => [
     'tickets',
     'show',
-    '--',
-    id,
+    ...oneTicket(ticket),
   ]),
-  'tickets.assign': commandWith<{ id: string }, Recorded<{ key: string; assignee: string }>>(
-    ({ id }) => ['tickets', 'assign', '--', id],
+  'tickets.assign': commandWith<OneTicket, Recorded<{ key: string; assignee: string }>>(
+    (ticket) => ['tickets', 'assign', ...oneTicket(ticket)],
   ),
   /** Moves a ticket still to do to its tracker's first in-progress status. */
   'tickets.progress': commandWith<
-    { id: string },
+    OneTicket,
     Recorded<{ key: string; moved: boolean; status?: string }>
-  >(({ id }) => ['tickets', 'progress', '--', id]),
+  >((ticket) => ['tickets', 'progress', ...oneTicket(ticket)]),
+  /** The statuses a ticket can move to now, its own left out. */
+  'tickets.statuses': commandWith<
+    OneTicket,
+    { key: string; status: string; statuses: TicketStatus[] }
+  >((ticket) => ['tickets', 'statuses', ...oneTicket(ticket)]),
+  'tickets.move': commandWith<
+    OneTicket & { status: string },
+    Recorded<{ key: string; moved: boolean; status: string }>
+  >(({ status, ...ticket }) => ['tickets', 'move', ...oneTicket(ticket), status]),
   /** Shows, or with `tracker` sets, where a project tracks work; its other views stay, unlisted. */
   'tickets.tracker': commandWith<
     { project: string; tracker?: ProviderId },

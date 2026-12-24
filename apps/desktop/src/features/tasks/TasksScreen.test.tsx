@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { ListedTicket, TicketScope, TrackerTickets } from '@mesa/core';
+import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import {
   button,
@@ -10,6 +11,7 @@ import {
   fill,
   menuItems,
   pick,
+  pointer,
   press,
   radio,
   renderWithMesa,
@@ -160,7 +162,7 @@ beforeEach(() => localStorage.clear());
 
 test('the list groups by status, assignee, sprint or epic, and a row with a session has a chip with its project and state', async () => {
   const { byTestId, groups } = await tasks();
-  expect(groups()).toEqual(['In Review1', 'To Do2']);
+  expect(groups()).toEqual(['To Do2', 'In Review1']);
   expect(byTestId('session-chip').map((chip) => chip.textContent)).toEqual([
     'lantern-coveneeds you',
   ]);
@@ -308,7 +310,7 @@ test('a row opens its ticket beside the list, a session starts from it in the pr
     'import goal': () => envelope({ source: 'jira', id: 'HBR-1', title: 'x', goal: 'Fix it' }),
     open: () => envelope({ id: 'bbbbbbbb', project: 'basalt', receipt: null }),
   });
-  await click(byTestId('ticket-row')[0]);
+  await click(byTestId('ticket-row')[2]);
   const panel = () => byTestId('task-panel')[0]?.textContent ?? '';
   expect(panel()).toContain('in Harbour, Tide 7, Reliable tides');
   expect(panel()).toContain('Show local time.');
@@ -333,4 +335,75 @@ test('a row opens its ticket beside the list, a session starts from it in the pr
   await press(document.activeElement, 'Escape');
   await press(document.body, 'Escape');
   expect(byTestId('task-panel')).toHaveLength(0);
+});
+
+test('on the board a card dragged to another status moves its ticket, one its tracker refuses goes back, and the open ticket moves from its Status menu', async () => {
+  const moved: string[] = [];
+  const { byTestId, words, label } = await tasks({
+    'tickets statuses': () =>
+      envelope({
+        key: 'HBR-2',
+        status: 'To Do',
+        statuses: [
+          { name: 'Blocked', category: 'indeterminate' },
+          { name: 'In Review', category: 'indeterminate' },
+        ],
+      }),
+    'tickets move': (args) => {
+      moved.push(String(args.at(-1)));
+      return args.at(-1) === 'Blocked'
+        ? failure('HBR-2 cannot move to Blocked now', 'usage')
+        : envelope({ key: 'HBR-2', moved: true, status: 'In Review', receipt: null });
+    },
+  });
+  await click(radio('Board'));
+  const columns = () =>
+    byTestId('board-column').map((column) => {
+      const cards = [...column.querySelectorAll<HTMLElement>('[data-ticket]')];
+      return [column.getAttribute('aria-label'), ...cards.map((card) => card.dataset.ticket)];
+    });
+  const start = [
+    ['To Do', 'jira:HBR-2', 'linear:FRN-27'],
+    ['In Review', 'jira:HBR-1'],
+  ];
+  expect(columns()).toEqual(start);
+  const card = () => byTestId('board-card').find((each) => each.dataset.ticket === 'jira:HBR-2');
+  /** Lays the columns side by side, 100px each, and drags HBR-2 to the one named. */
+  const drag = async (to: string) => {
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const at = byTestId('board-column').findIndex((column) => column.contains(this));
+      return new DOMRect(Math.max(at, 0) * 100, 0, 100, 400);
+    };
+    await pointer(card() as HTMLElement, 'pointerdown', { clientX: 50, clientY: 50 });
+    await pointer(document, 'pointermove', { clientX: 60, clientY: 50 });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 50));
+    });
+    // Held, it shows where else it can go.
+    expect(columns().map(([name]) => name)).toEqual(['To Do', 'In Review', 'Blocked']);
+    const x = columns().findIndex(([name]) => name === to) * 100 + 50;
+    await pointer(document, 'pointermove', { clientX: x - 5, clientY: 50 });
+    await pointer(document, 'pointermove', { clientX: x, clientY: 50 });
+    await pointer(document, 'pointerup', { clientX: x, clientY: 50 });
+  };
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  try {
+    await drag('Blocked');
+    expect(moved).toEqual(['Blocked']);
+    expect(columns()).toEqual(start);
+    expect(document.body.textContent).toContain('HBR-2 cannot move to Blocked now');
+    await drag('In Review');
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = rect;
+  }
+  expect(words()).toContain('tickets move -- jira:HBR-2 In Review');
+
+  await click(card());
+  expect(byTestId('task-panel')).toHaveLength(1);
+  await click(byTestId('ticket-status')[0]);
+  const choice = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  expect(choice.map((each) => each.textContent)).toEqual(['To Do', 'Blocked', 'In Review']);
+  await click(choice[2]);
+  expect(moved).toEqual(['Blocked', 'In Review', 'In Review']);
+  expect(label('Layout')?.textContent).toBe('ListBoard');
 });

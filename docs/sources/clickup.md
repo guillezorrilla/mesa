@@ -1,6 +1,6 @@
 # ClickUp
 
-Mesa connects to ClickUp as an OAuth app through its broker (ADR-0014). `mesa sources connect clickup`, or Connect in Settings > Connections, opens ClickUp's sign-in in the default browser, where the person picks the Workspaces Mesa may read; the token goes in the macOS Keychain. Mesa reads, and writes one thing: Assign to me in the Tickets tab adds the person to a task's assignees (see Tickets). ClickUp's OAuth has no scopes, so assigning takes the same token.
+Mesa connects to ClickUp as an OAuth app through its broker (ADR-0014). `mesa sources connect clickup`, or Connect in Settings > Connections, opens ClickUp's sign-in in the default browser, where the person picks the Workspaces Mesa may read; the token goes in the macOS Keychain. Mesa reads, and writes two things: Assign to me adds the person to a task's assignees, and a move sets its status (see Tickets). ClickUp's OAuth has no scopes, so both take the same token.
 
 ## Scopes
 
@@ -48,7 +48,7 @@ A project can track its work in ClickUp (CONTEXT.md, Tracker, Ticket view). A Cl
 
 Each read takes up to three pages of 100 tasks, `more` when ClickUp has more after them. Hide closed tasks leaves out the statuses of type `closed`; the list groups by status type (open to do, custom in progress, done and closed done). A task's key is its `custom_id` when its Workspace has them, else its id, and its link (`/t/<ws>/<custom id>` or `/t/<id>`) is what Start session imports, so the Live dot matches the session the import starts.
 
-The panel reads `GET /api/v2/task/<key>?include_markdown_description=true` (with `custom_task_ids=true&team_id=<ws>` for a custom id, trying each connected Workspace when several), its comments as an import does, its Space's name (`GET /api/v2/space/<id>`), and its parent task on a subtask. Assign to me is `PUT /api/v2/task/<key>` with `{"assignees": {"add": [<me>], "rem": []}}`, with a receipt; a task whose answer does not list the person says so.
+The panel reads `GET /api/v2/task/<key>?include_markdown_description=true` (with `custom_task_ids=true&team_id=<ws>` for a custom id, trying each connected Workspace when several), its comments as an import does, its Space's name (`GET /api/v2/space/<id>`), and its parent task on a subtask. Assign to me is `PUT /api/v2/task/<key>` with `{"assignees": {"add": [<me>], "rem": []}}`, with a receipt; a task whose answer does not list the person says so. A move is `PUT /api/v2/task/<key>` with `{"status": "<name>"}`, one of the statuses of its List (`GET /api/v2/list/<id>`).
 
 The Follow dialog's Location tree reads each Workspace's Spaces, then per Space its Folders with their Lists and its Lists outside any Folder (`GET /api/v2/team/<ws>/space`, `/space/<id>/folder`, `/space/<id>/list`, `archived=false`), searched in the app (`mesa tickets locations`). Its Saved view tab lists the task views at the Workspace's Everything level and in each Space (`GET /api/v2/team/<ws>/view`, `/space/<id>/view`; `mesa tickets saved-views`); a view kept in a Folder or a List is followed by its link. Both read 4 requests at a time, about 33 for a Workspace of ten Spaces. Of the imported ClickUp items only tasks are tickets: a Doc page gets no ticket prompt and no Ticket start.
 

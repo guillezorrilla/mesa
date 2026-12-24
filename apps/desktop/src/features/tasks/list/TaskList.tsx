@@ -5,10 +5,10 @@ import { GroupedTickets } from '@/features/tickets/list/GroupedTickets';
 import { type Grouping, groupTickets } from '@/features/tickets/list/groupTickets';
 import { TicketTitle } from '@/features/tickets/list/TicketTitle';
 import { StatusIcon } from '@/features/tickets/StatusIcon';
-import { TrackerIcon } from '@/features/tickets/tracker/TrackerIcon';
-import { TRACKERS } from '@/features/tickets/tracker/trackers';
 import { cn } from '@/lib/utils';
+import { PriorityBadge } from './PriorityBadge';
 import { SessionChip } from './SessionChip';
+import { TicketKey } from './TicketKey';
 
 /** The columns; a narrow list leaves out Priority and the assignee's name. */
 const COLUMNS =
@@ -27,7 +27,7 @@ export function TaskList(props: {
         aria-hidden
         className={cn(
           COLUMNS,
-          'sticky top-0 z-10 h-7.5 items-center border-y bg-background text-muted-foreground text-xs',
+          'sticky top-0 z-10 h-9 items-center border-y bg-background text-muted-foreground text-xs',
         )}
       >
         <span>Key</span>
@@ -46,31 +46,26 @@ export function TaskList(props: {
         selected={props.opened}
         onSelect={props.onOpen}
         onMove={props.opened === undefined ? undefined : props.onOpen}
-        headClassName="h-8 border-b bg-foreground/2.5 px-5 py-0"
-        rowClassName={cn(COLUMNS, 'h-9.5 border-b text-[13px]')}
+        headClassName="h-10 px-5 pt-3 pb-1"
+        rowClassName={cn(COLUMNS, 'h-11 border-b border-border/60 text-[13px]')}
       >
         {(ticket) => {
           const [first, ...others] = assigneesOf(ticket);
           return (
             <>
-              <span className="flex min-w-0 items-center gap-2">
-                <TrackerIcon tracker={ticket.provider} className="size-3.5 shrink-0" />
-                <span className="truncate font-mono text-muted-foreground text-xs">
-                  {TRACKERS[ticket.provider].shortKey(ticket.key)}
-                </span>
-              </span>
+              <TicketKey ticket={ticket} />
               <span className="flex min-w-0 items-center gap-2 font-medium">
                 <TicketTitle ticket={ticket} />
                 <span className="max-w-1/3 shrink-0 truncate font-normal text-muted-foreground text-xs">
                   {ticket.scope.name}
                 </span>
               </span>
-              <span className="flex min-w-0 items-center gap-1.5 text-xs">
+              <span className="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 justify-self-start rounded-full bg-foreground/6 pr-2.5 pl-1.5 text-xs">
                 <StatusIcon category={ticket.category} color={clickupHex(ticket.color)} />
                 <span className="truncate first-letter:uppercase">{ticket.status}</span>
               </span>
-              <span className="hidden truncate text-muted-foreground text-xs first-letter:uppercase @4xl:block">
-                {ticket.priority}
+              <span className="hidden min-w-0 @4xl:flex">
+                <PriorityBadge priority={ticket.priority} />
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
                 <Assignees ticket={ticket} />

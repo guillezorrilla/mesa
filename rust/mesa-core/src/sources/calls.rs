@@ -64,6 +64,29 @@ pub fn github(
     body: Option<&str>,
     shape: impl Fn(&Value) -> bool,
 ) -> Got<Value> {
+    let method = if body.is_some() { "POST" } else { "GET" };
+    github_sent(s, method, path, what, body, shape)
+}
+
+/// A PATCH of `body`, answered as `github` answers.
+pub fn github_patch(
+    s: &Sources,
+    path: &str,
+    what: &str,
+    body: &str,
+    shape: impl Fn(&Value) -> bool,
+) -> Got<Value> {
+    github_sent(s, "PATCH", path, what, Some(body), shape)
+}
+
+fn github_sent(
+    s: &Sources,
+    method: &str,
+    path: &str,
+    what: &str,
+    body: Option<&str>,
+    shape: impl Fn(&Value) -> bool,
+) -> Got<Value> {
     let url = format!("{GITHUB_API}{path}");
     let mut headers = vec![
         ("accept", "application/vnd.github+json"),
@@ -73,7 +96,6 @@ pub fn github(
     if body.is_some() {
         headers.push(("content-type", "application/json"));
     }
-    let method = if body.is_some() { "POST" } else { "GET" };
     let response = got!(s.request(
         "github",
         &Request {

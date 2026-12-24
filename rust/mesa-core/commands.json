@@ -290,6 +290,35 @@
       "example": "mesa tickets progress linear:HAR-12"
     },
     {
+      "name": "tickets statuses",
+      "summary": "List the statuses a ticket can move to now, by id or Jira key",
+      "args": [
+        "key"
+      ],
+      "flags": {
+        "site": {
+          "type": "string",
+          "description": "The Atlassian site, when the connection reaches several"
+        }
+      },
+      "example": "mesa tickets statuses LC-12"
+    },
+    {
+      "name": "tickets move",
+      "summary": "Move a ticket to one of its tracker's statuses, by id or Jira key; mesa tickets statuses lists them",
+      "args": [
+        "key",
+        "status"
+      ],
+      "flags": {
+        "site": {
+          "type": "string",
+          "description": "The Atlassian site, when the connection reaches several"
+        }
+      },
+      "example": "mesa tickets move LC-12 \"In Review\""
+    },
+    {
       "name": "tickets views",
       "summary": "List the profile's ticket views (GitHub's followed repos too) and the projects following each",
       "example": "mesa tickets views"

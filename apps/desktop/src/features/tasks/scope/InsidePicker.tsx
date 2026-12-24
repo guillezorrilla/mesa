@@ -44,6 +44,7 @@ export function InsidePicker(props: {
   return (
     <PickerField
       framed
+      compact
       label={label}
       placeholder={`Search ${label.toLowerCase()}`}
       shown={

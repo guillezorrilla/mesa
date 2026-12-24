@@ -386,6 +386,76 @@ fn tickets_scopes_in_a_scope_narrow_to_a_teams_sprint_a_cycle_or_a_list() {
 }
 
 #[test]
+fn tickets_move_in_every_tracker_to_a_status_it_can_reach() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    let statuses = trackers.json(&live, &["tickets", "statuses", "HBR-1"]);
+    assert_eq!(
+        statuses,
+        json!({"key": "HBR-1", "status": "To Do", "statuses": [
+            {"name": "Blocked", "category": "new"},
+            {"name": "In Progress", "category": "indeterminate"},
+            {"name": "Done", "category": "done"}]})
+    );
+    let statuses = trackers.json(&live, &["tickets", "statuses", "clickup:8a7f"]);
+    assert_eq!(
+        statuses["statuses"],
+        json!([{"name": "to do", "category": "new", "color": "#87909e"},
+            {"name": "shipped", "category": "done"}])
+    );
+    for (key, to, status, sent) in [
+        (
+            "jira:HBR-1",
+            "done",
+            "Done",
+            r#"/issue/HBR-1/transitions {"transition":{"id":"31"}}"#,
+        ),
+        (
+            "github:tide-co/quay#12",
+            "Closed",
+            "Closed",
+            r#"/issues/12 {"state":"closed"}"#,
+        ),
+        (
+            "clickup:8a7f",
+            "Shipped",
+            "shipped",
+            r#"{"status":"shipped"}"#,
+        ),
+        ("linear:FRN-27", "Doing", "Doing", r#""state":"s2""#),
+    ] {
+        trackers.asked();
+        let data = trackers.json(&live, &["tickets", "move", key, to]);
+        assert_eq!(data["moved"], true, "{key}");
+        assert_eq!(data["status"], status, "{key}");
+        assert!(!data["receipt"].is_null(), "{key}");
+        let asked = trackers.asked();
+        assert!(asked.last().unwrap().contains(sent), "{key}: {asked:?}");
+    }
+    // The first in-progress status, for a start; one already there stays, and nothing is sent.
+    let started = trackers.json(&live, &["tickets", "progress", "HBR-1"]);
+    assert_eq!(started["status"], "In Progress");
+    trackers.asked();
+    let stays = trackers.json(&live, &["tickets", "move", "HBR-1", "to do"]);
+    assert_eq!(stays["moved"], false);
+    assert_eq!(trackers.asked().len(), 1);
+}
+
+#[test]
+fn tickets_statuses_help() {
+    case(
+        "tickets-statuses-help",
+        &["tickets", "statuses", "--help"],
+        0,
+    );
+}
+
+#[test]
+fn tickets_move_help() {
+    case("tickets-move-help", &["tickets", "move", "--help"], 0);
+}
+
+#[test]
 fn tickets_scopes_help() {
     case("tickets-scopes-help", &["tickets", "scopes", "--help"], 0);
 }

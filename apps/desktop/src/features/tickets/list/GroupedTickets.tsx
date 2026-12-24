@@ -5,7 +5,12 @@ import { cn } from '@/lib/utils';
 /** Tickets under one heading; `folded` at first. */
 export type TicketGroup<T> = { id: string; name: string; folded?: boolean; rows: T[] };
 
-/** The row of ticket `id` in the list. */
+type Ticketed = { id: string; site?: string };
+
+/** What tells `ticket` from every other row: two sites can each have a TIDE-1. */
+export const rowId = ({ id, site }: Ticketed) => (site ? `${id}@${site}` : id);
+
+/** The row in the list whose rowId is `id`. */
 export const ticketRow = (id: string | undefined) =>
   [...document.querySelectorAll<HTMLElement>('[data-ticket]')].find(
     (row) => row.dataset.ticket === id,
@@ -15,8 +20,9 @@ export const ticketRow = (id: string | undefined) =>
  * Tickets in groups that fold, each row one line that `children` draws and a click picks. ↑ and ↓
  * go from row to row, and `onMove` hears where to.
  */
-export function GroupedTickets<T extends { id: string; site?: string }>(props: {
+export function GroupedTickets<T extends Ticketed>(props: {
   groups: readonly TicketGroup<T>[];
+  /** The rowId of the one picked. */
   selected: string | undefined;
   onSelect: (ticket: T) => void;
   onMove?: ((ticket: T) => void) | undefined;
@@ -31,10 +37,10 @@ export function GroupedTickets<T extends { id: string; site?: string }>(props: {
   const move = (step: number) => {
     const order = groups.flatMap((group) => (isOpen(group) ? group.rows : []));
     const from = (document.activeElement as HTMLElement | null)?.dataset.ticket ?? props.selected;
-    const at = order.findIndex((ticket) => ticket.id === from);
+    const at = order.findIndex((ticket) => rowId(ticket) === from);
     const next = order[Math.min(order.length - 1, Math.max(0, at + step))];
     if (!next) return;
-    ticketRow(next.id)?.focus();
+    ticketRow(rowId(next))?.focus();
     props.onMove?.(next);
   };
   return (
@@ -72,12 +78,12 @@ export function GroupedTickets<T extends { id: string; site?: string }>(props: {
             {open &&
               group.rows.map((ticket) => (
                 <button
-                  key={`${ticket.site}:${ticket.id}`}
+                  key={rowId(ticket)}
                   type="button"
                   role="option"
-                  data-ticket={ticket.id}
+                  data-ticket={rowId(ticket)}
                   data-testid="ticket-row"
-                  aria-selected={ticket.id === props.selected}
+                  aria-selected={rowId(ticket) === props.selected}
                   className={cn(
                     'grid w-full items-center text-left hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 aria-selected:bg-accent',
                     props.rowClassName,

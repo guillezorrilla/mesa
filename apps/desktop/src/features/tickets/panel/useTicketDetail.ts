@@ -1,5 +1,6 @@
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { assigneesOf } from '../list/Assignees';
 import type { StartTicket } from '../start/startOptions';
 import { TRACKERS } from '../tracker/trackers';
@@ -7,12 +8,13 @@ import type { PanelTicket, TicketSession } from './ticketFields';
 
 /**
  * A listed ticket's panel read: the ticket whole once it arrives (`full`), and until then what the
- * list says of whose it is and its sessions; what a start needs of it; and Assign to me and the
- * Jira fields it shows, after which it reads again (`onAssigned` for the list).
+ * list says of whose it is and its sessions; what a start needs of it; and Assign to me, a move
+ * to another status and the Jira fields it shows, after which it reads again (`onChanged` for the
+ * list, with the status it moved to).
  */
-export function useTicketDetail(ticket: PanelTicket, onAssigned: () => void) {
+export function useTicketDetail(ticket: PanelTicket, onChanged: (to?: TicketStatus) => void) {
   const tracker = TRACKERS[ticket.provider];
-  const detail = useCommand('tickets.show', { id: ticket.id });
+  const detail = useCommand('tickets.show', { id: ticket.id, site: ticket.site });
   const run = useRun();
   const { acting, act } = useAct();
   const full = detail.data;
@@ -28,6 +30,7 @@ export function useTicketDetail(ticket: PanelTicket, onAssigned: () => void) {
   const start: StartTicket = {
     key: ticket.key,
     id: ticket.id,
+    site: ticket.site,
     label: tracker.shortKey(ticket.key),
     provider: ticket.provider,
     several: tracker.several,
@@ -38,19 +41,44 @@ export function useTicketDetail(ticket: PanelTicket, onAssigned: () => void) {
     mine,
     assignee: assignees.join(', ') || undefined,
   };
+  const color = full && 'color' in full ? full.color : ticket.color;
+  const now: PanelTicket = full?.status
+    ? {
+        ...ticket,
+        status: full.status,
+        category: full.category as PanelTicket['category'],
+        ...(color ? { color } : {}),
+      }
+    : ticket;
   return {
     full,
+    /** The ticket in the status its read gives, which the list may not have yet. */
+    now,
     failed: detail.error && !full ? detail.error.message : undefined,
     mine,
     assignees,
     sessions,
     start,
+    refresh: detail.refresh,
     acting,
     assign: () =>
       void act(async () => {
-        if (await run('tickets.assign', { id: ticket.id })) {
+        if (await run('tickets.assign', { id: ticket.id, site: ticket.site })) {
           await detail.refresh();
-          onAssigned();
+          onChanged();
+        }
+        return undefined;
+      }),
+    move: (to: TicketStatus) =>
+      void act(async () => {
+        const moved = await run('tickets.move', {
+          id: ticket.id,
+          site: ticket.site,
+          status: to.name,
+        });
+        if (moved) {
+          await detail.refresh();
+          onChanged(to);
         }
         return undefined;
       }),

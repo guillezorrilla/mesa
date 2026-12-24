@@ -1,6 +1,7 @@
 import type { ProjectRow, ProviderId } from '@mesa/core';
-import { Bookmark, Check, ChevronDown, Plus } from 'lucide-react';
+import { Bookmark, ChevronDown, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { ChoiceMenuItem } from '@/components/controls/ChoiceMenuItem';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,6 +18,7 @@ import { TrackerIcon } from '@/features/tickets/tracker/TrackerIcon';
 import { TRACKER_IDS, TRACKERS } from '@/features/tickets/tracker/trackers';
 import type { CommandState } from '@/lib/calls/useCommand';
 import type { ListedView } from '@/lib/client/sources/tickets';
+import { cn } from '@/lib/utils';
 import type { TasksFilter } from '../scope/useTasksFilter';
 import { ViewActions } from './ViewActions';
 
@@ -39,7 +41,12 @@ export function SavedViews(props: {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="max-w-64" data-testid="saved-views">
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn('max-w-64 font-normal', !filter.view && 'text-muted-foreground')}
+            data-testid="saved-views"
+          >
             <Bookmark aria-hidden className="text-muted-foreground" />
             <span className="truncate">{filter.view ?? 'Saved views'}</span>
             <ChevronDown aria-hidden className="text-muted-foreground" />
@@ -49,19 +56,13 @@ export function SavedViews(props: {
           align="start"
           className="max-h-(--radix-dropdown-menu-content-available-height) w-72 overflow-y-auto"
         >
-          <DropdownMenuItem
-            role="menuitemradio"
-            aria-checked={!filter.view}
-            onSelect={filter.leaveView}
-          >
-            All open tickets
-            {!filter.view && <Check aria-hidden className="ml-auto size-4 text-primary" />}
-          </DropdownMenuItem>
+          <ChoiceMenuItem checked={!filter.view} onSelect={filter.leaveView}>
+            No saved view
+          </ChoiceMenuItem>
           {saved.map((view) => (
-            <DropdownMenuItem
+            <ChoiceMenuItem
               key={view.name}
-              role="menuitemradio"
-              aria-checked={view.name === filter.view}
+              checked={view.name === filter.view}
               title={view.describe}
               onSelect={() => filter.pickView(view.name, view.provider)}
             >
@@ -70,10 +71,7 @@ export function SavedViews(props: {
                 <span className="truncate">{view.name}</span>
                 <span className="truncate text-muted-foreground text-xs">{view.describe}</span>
               </span>
-              {view.name === filter.view && (
-                <Check aria-hidden className="ml-auto size-4 shrink-0 text-primary" />
-              )}
-            </DropdownMenuItem>
+            </ChoiceMenuItem>
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuSub>

@@ -3,7 +3,7 @@ import { clickupHex } from '../clickup/ClickupStatus';
 import { LiveDot } from '../LiveDot';
 import { StatusIcon } from '../StatusIcon';
 import { Assignees } from './Assignees';
-import { GroupedTickets } from './GroupedTickets';
+import { GroupedTickets, rowId } from './GroupedTickets';
 import { groupTickets } from './groupTickets';
 import { TicketTitle } from './TicketTitle';
 
@@ -19,12 +19,13 @@ export function TicketList(props: {
   selected: string | undefined;
   onSelect: (key: string) => void;
 }) {
+  const picked = props.tickets.find((ticket) => ticket.key === props.selected);
   const select = (ticket: Ticket) => props.onSelect(ticket.key);
   return (
     <div className="py-1.5">
       <GroupedTickets
         groups={groupTickets('status', props.tickets)}
-        selected={props.tickets.find((ticket) => ticket.key === props.selected)?.id}
+        selected={picked && rowId(picked)}
         onSelect={select}
         onMove={select}
         rowClassName="grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-2.5 px-4 py-2 text-sm"
