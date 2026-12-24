@@ -375,6 +375,8 @@ Commands:
   machines add <alias>                            Add a machine by its name in your SSH config without connecting to it; Mesa never changes that file
   machines connect <to>                           Connect an Ubuntu computer you can sign in to: user@address, with a port when it has one, or a name in your SSH config. It asks whether to trust it, for your password once, and before it installs Mesa. With --json it goes as far as it can and says what it needs; run it again with that
   machines install <name>                         Install on a machine what Mesa still needs there, in this terminal, where you type your password for sudo yourself
+  machines create <cloud>                         Create a machine at Google, with its network closed, and connect it: it signs in in your browser, asks before it makes anything, and installs Mesa there. It costs money until you delete it. With --json a run does one part and says the next
+  machines delete <name>                          Delete a machine that Mesa created at Google, with its disk and network, and read there that they are gone; first it says what is lost
   machines test <name>                            Try a machine and say which step fails: SSH, a host not known yet, Mesa not there, or another version
   machines remove <name>                          Take a machine off this Mac, with the key Mesa made for it; the machine itself and what is on it stay
   machines hosts                                  List the names in your SSH config a machine can be added by

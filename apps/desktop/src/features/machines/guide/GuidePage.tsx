@@ -19,8 +19,8 @@ export function GuidePage({ cloud: id, onView }: PageProps & { cloud: CloudId })
   const { known } = usePlace();
   const [draft, setDraft] = useState(() => draftFor(id));
   const cloud: Cloud = CLOUDS.find((each) => each.id === id) ?? CLOUDS[0];
-  const values: Values = { ...draft.values, user: cloud.user ?? draft.values.user };
-  const given = cloud.fields.every((field) => values[field]);
+  const values: Values = { ...draft.values, user: cloud.user };
+  const given = Boolean(values.name);
   /** What is not kept is asked for again before the page that was left. */
   const [asking, setAsking] = useState(draft.at > 1 && !given);
   const [removing, setRemoving] = useState(false);
@@ -60,7 +60,6 @@ export function GuidePage({ cloud: id, onView }: PageProps & { cloud: CloudId })
     .reduce((sum, each) => sum + each.steps.length, 0);
   const field = (name: Field) => (
     <ValueField
-      key={name}
       field={name}
       value={draft.values[name]}
       taken={name === 'name' && taken}
@@ -134,7 +133,7 @@ export function GuidePage({ cloud: id, onView }: PageProps & { cloud: CloudId })
             {heading('A few details')}
             <Muted>Mesa puts them in every step for you. They stay on this Mac.</Muted>
           </div>
-          {cloud.fields.map(field)}
+          {field('name')}
           <Muted>It costs money every hour until you delete it, also when you do not use it.</Muted>
           <GoodToKnow disk={cloud.disk} />
         </>

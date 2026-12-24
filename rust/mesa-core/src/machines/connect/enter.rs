@@ -41,6 +41,32 @@ impl Drop for Scratch {
     }
 }
 
+/// Whose computer a machine is, by the key it answers with.
+pub enum Asked {
+    /// The lines of a `known_hosts`: the person said yes to them.
+    Known(String),
+    /// The fingerprint that waits for their yes.
+    Yes(String),
+    Stopped(String),
+}
+
+/// Asks a machine that lets Mesa in already for the key it answers with.
+pub fn known(machine: &Machine, address: &Address, trust: Option<&str>) -> Result<Asked, Failure> {
+    let scratch = Scratch::new()?;
+    let given = Given {
+        trust: trust.map(str::to_owned),
+        password: None,
+    };
+    Ok(match met(machine, address, &given, &scratch.0) {
+        Ok(lines) => Asked::Known(lines),
+        Err(Stop {
+            needs: Some(Needs::Yes { fingerprint }),
+            ..
+        }) => Asked::Yes(fingerprint),
+        Err(stop) => Asked::Stopped(stop.message),
+    })
+}
+
 /// Leaves Mesa's key on the machine; what stopped it, if something did.
 pub fn enter(machine: &Machine, address: &Address, given: &Given) -> Result<Option<Stop>, Failure> {
     let scratch = Scratch::new()?;
@@ -110,7 +136,7 @@ fn met(
 ) -> Result<String, Stop> {
     let found = scratch.join("found");
     let theirs = key::theirs();
-    let ran = run(&ssh::look(address, &found, &theirs), b"")
+    let ran = run(&ssh::look(machine, address, &found, &theirs), b"")
         .map_err(|failure| Stop::failed(At::Reach, "no-answer", failure.message))?;
     // It lets nobody in with nothing: refused so, it has answered with its key.
     if !ran.ok && cause(&ran) != Cause::Denied {

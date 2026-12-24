@@ -3,6 +3,7 @@ import { aboutMac, PlaceContext, usePlace } from '@/lib/place/usePlace';
 import { CodePage } from '../code/CodePage';
 import { ConnectPage } from '../connect/ConnectPage';
 import { StartPage } from '../connect/StartPage';
+import { GooglePage } from '../google/GooglePage';
 import type { CloudId } from '../guide/clouds';
 import { keepDraft, keptDraft } from '../guide/draft';
 import { GuidePage } from '../guide/GuidePage';
@@ -12,6 +13,7 @@ import { WorkPage } from '../move/WorkPage';
 /** What the window shows: how to add one, connecting it, the work that goes to it, or taking that back. */
 export type MachineView =
   | { view: 'start' }
+  | { view: 'google'; name?: string }
   | { view: 'guide'; cloud: CloudId }
   | { view: 'connect'; to: string }
   | { view: 'code'; name: string; also?: string | undefined }
@@ -43,6 +45,7 @@ export function MachineDialog(props: PageProps & { view: MachineView; onClose: (
           className="flex max-h-[85vh] flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-2xl"
         >
           {view.view === 'start' && <StartPage onView={onView} />}
+          {view.view === 'google' && <GooglePage name={view.name} onView={onView} />}
           {view.view === 'guide' && <GuidePage cloud={view.cloud} onView={onView} />}
           {view.view === 'connect' && (
             <ConnectPage
