@@ -69,13 +69,14 @@ export function useUnread(view: WorkspaceView, sessions: readonly TreeRow[]): Un
     showMarks(ids, unread);
     void run(unread ? 'sessions.unread' : 'sessions.read', { ids });
   };
-  const unread = (row: TreeRow, at = now) => row.id !== watching && isUnread(row, at);
+  const unread = (row: TreeRow) => row.id !== watching && isUnread(row, now);
   return {
     unread,
     mark,
     toggleShown: () => {
       const row = sessions.find((s) => s.id === shown);
-      if (row?.managed) mark([row.id], !unread(row, Date.now()));
+      if (!row?.managed) return;
+      mark([row.id], row.id === watching || !isUnread(row, Date.now()));
     },
   };
 }
