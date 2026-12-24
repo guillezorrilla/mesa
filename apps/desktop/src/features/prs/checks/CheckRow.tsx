@@ -7,15 +7,13 @@ import {
   CircleDashed,
   CircleSlash,
   CircleX,
-  ExternalLink as ExternalIcon,
   type LucideIcon,
 } from 'lucide-react';
 import { useId, useState } from 'react';
-import { ExternalLink } from '@/components/controls/ExternalLink';
 import { cn } from '@/lib/utils';
 import { CheckLog } from './CheckLog';
-import { LINK_ICON } from './ChecksHead';
 import { FORGE } from './forge';
+import { PageLink } from './PageLink';
 import type { SendToAgent } from './useSendToAgent';
 
 const STATE: Record<CheckedRun['state'], { icon: LucideIcon; tone: string; word: string }> = {
@@ -72,12 +70,10 @@ export function CheckRow(props: {
           <div className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-sm">{label}</div>
         )}
         {check.url ? (
-          <ExternalLink href={check.url} className={LINK_ICON}>
-            <ExternalIcon
-              aria-label={`Open ${check.name} on ${check.log || steps.length ? FORGE[provider].name : 'its page'}`}
-              className="size-4"
-            />
-          </ExternalLink>
+          <PageLink
+            href={check.url}
+            label={`Open ${check.name} on ${check.log || steps.length ? FORGE[provider].name : 'its page'}`}
+          />
         ) : (
           <span className="size-8 shrink-0" />
         )}

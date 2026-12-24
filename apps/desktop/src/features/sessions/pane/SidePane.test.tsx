@@ -232,6 +232,18 @@ test('the switch lists what the session can show, marks the open ones, and keeps
   expect((labelled('Browser address') as HTMLInputElement).value).toBe('https://reef.test');
 });
 
+test('a session on a branch has Checks, marked while one fails', async () => {
+  const { bridge: mesa } = fakeBridge({
+    'prs checks': () => envelope({ pr: null, state: 'failing', checks: [], comments: [] }),
+  });
+  await renderWithMesa(
+    <Screen row={{ cwd: '/tmp/reef', gitBranch: 'feat/reef' } as never} />,
+    mesa,
+  );
+  await show('files');
+  expect(switched()).toContain('Checks, a check fails');
+});
+
 test('a session with a worker, or with tasks of its own, has a Crew', async () => {
   await renderWithMesa(<Screen row={{ children: ['cccccccc'] } as never} />, bridge().bridge);
   await show('diff');

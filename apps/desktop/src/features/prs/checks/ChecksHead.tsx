@@ -1,10 +1,9 @@
 import type { PrChecks } from '@mesa/core';
-import { ExternalLink as ExternalIcon, GitMerge, GitPullRequest, RefreshCw } from 'lucide-react';
-import { ExternalLink } from '@/components/controls/ExternalLink';
+import { GitMerge, GitPullRequest, RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
 import { FORGE } from './forge';
+import { PageLink } from './PageLink';
 
 type Pr = NonNullable<PrChecks['pr']>;
 
@@ -42,16 +41,10 @@ export function ChecksHead(props: {
             disabled={props.busy}
             onClick={props.onRefresh}
           />
-          <ExternalLink href={pr.url} className={LINK_ICON}>
-            <ExternalIcon aria-label={`Open #${pr.number} on ${forge.name}`} className="size-4" />
-          </ExternalLink>
+          <PageLink href={pr.url} label={`Open #${pr.number} on ${forge.name}`} />
         </span>
       </div>
-      <h3 className={cn('break-words font-medium text-sm leading-snug')}>{pr.title}</h3>
+      <h3 className="break-words font-medium text-sm leading-snug">{pr.title}</h3>
     </header>
   );
 }
-
-/** A link drawn as an icon button. */
-export const LINK_ICON =
-  'grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50';
