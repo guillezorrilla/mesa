@@ -53,9 +53,13 @@ pub const FILES: &str = ".config/systemd/user";
 /// A Linux case whose person's systemd answers, with lingering on.
 pub fn linux() -> Live {
     let live = Live::linux();
+    answers(&live);
+    live
+}
+
+pub fn answers(live: &Live) {
     live.tool("systemctl", SYSTEMCTL);
     live.tool("loginctl", LOGINCTL);
     live.tool("systemd-run", SYSTEMD_RUN);
     live.write("linger", "yes\n");
-    live
 }

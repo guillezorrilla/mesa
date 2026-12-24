@@ -81,6 +81,8 @@ pub(super) struct OnMachine {
     pub on: Option<On>,
     /// The ones of those that are still to start there.
     pub waits: On,
+    /// What runs the Automations there is still to start.
+    pub service: bool,
     /// Those that were there as they came before the first try to start them: that they are on is this
     /// move's doing. With the print of each without whether it is on, to know one that a person changed.
     pub starts: Vec<(Shelf, String)>,

@@ -17,6 +17,9 @@ use crate::profile::moves::journal::{self, Journal, On, State};
 use crate::profile::moves::shelves::lists::{self, List};
 use crate::profile::moves::side::Side;
 
+/// What runs the Automations there, as a row of what failed names it.
+const SERVICE: &str = "Automations";
+
 /// The ones of `list` that are on in `side` and came with `journal`, by the name each is called.
 fn on(side: &Side, journal: &Journal, list: List) -> Result<BTreeMap<String, String>, Failure> {
     let came = |key: &String| {
@@ -47,19 +50,21 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         }
         // A machine that does not answer stops nothing here.
         let mut there = There::open(&machine)?;
+        let seen = there.ask(&Ask::Look {
+            folders: Vec::new(),
+            id: Some(journal.id.clone()),
+        })?;
+        if super::ends::made_again(&journal, &seen) {
+            return Err(Failure::usage(format!(
+                "{name} is another machine than the copy went to: run mesa machines move {name} again first"
+            )));
+        }
         let bots = on(&side, &journal, List::Bots)?;
         let rules = on(&side, &journal, List::Automations)?;
         let mut own = journal.machine.take().unwrap_or_default();
         let ever = own.on.take().unwrap_or_default();
         // An earlier run may have paused some and not started them. The others a person may have stopped there.
         let mut all = std::mem::take(&mut own.waits);
-        // Some of an earlier run may not have come to a machine that was made again.
-        let came = |list, name: &String| {
-            let shelf = Shelf::List(list, name.to_lowercase());
-            journal.kept.iter().any(|k| k.shelf == shelf && k.checked)
-        };
-        all.bots.retain(|name| came(List::Bots, name));
-        all.automations.retain(|name| came(List::Automations, name));
         all.bots.extend(bots.values().cloned());
         all.automations.extend(rules.values().cloned());
         // As they came, or as a person changed them there since.
@@ -83,7 +88,6 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             bots: ever.bots.union(&all.bots).cloned().collect(),
             automations: ever.automations.union(&all.automations).cloned().collect(),
         });
-        let ever_rules = own.on.as_ref().is_some_and(|on| !on.automations.is_empty());
         for ((shelf, print), own_print) in shelves.iter().zip(before).zip(came_as) {
             let came = journal.kept.iter().find(|k| k.shelf == *shelf);
             if came.is_some_and(|k| print.as_ref() == Some(&k.becomes))
@@ -94,6 +98,8 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             }
         }
         own.waits = all.clone();
+        // A person may have taken away since what was put there.
+        own.service |= !all.automations.is_empty();
         own.used = false;
         journal.machine = Some(own.clone());
         journal.save(&side)?;
@@ -133,7 +139,7 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             }
         }
 
-        let failed = started(&mut there, &all, ever_rules, busy).map_err(|failure| {
+        let failed = started(&mut there, &all, own.service, busy).map_err(|failure| {
             Failure::new(
                 failure.code,
                 format!(
@@ -149,6 +155,7 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             let mut failed = failed.iter();
             failed.any(|f| f["kind"] == kind && f["name"] == name)
         };
+        own.service = waits("service", SERVICE);
         own.waits.bots.retain(|name| waits("bot", name));
         own.waits
             .automations
@@ -212,9 +219,8 @@ fn started(
     for name in &all.automations {
         run("automation", name, &["automations", "enable", "--", name])?;
     }
-    // Again too when nothing new is to start: it may be what failed.
     if rules {
-        run("service", "Automations", &["automations", "install"])?;
+        run("service", SERVICE, &["automations", "install"])?;
     }
     for name in all.bots.iter().filter(|n| !waits.contains(&json!(n))) {
         run("bot", name, &["bots", "resume", "--", name])?;

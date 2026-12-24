@@ -13,7 +13,7 @@ use crate::cli::output::Failure;
 use crate::machines::store;
 use crate::profile::moves::ends::ended;
 use crate::profile::moves::item::Shelf;
-use crate::profile::moves::journal::{self, End, Journal};
+use crate::profile::moves::journal::{self, End, Journal, On};
 use crate::profile::moves::shelves::lists::List;
 use crate::profile::moves::side::Side;
 
@@ -32,6 +32,24 @@ pub(super) fn found(from: &Side, name: &str) -> Result<Journal, Failure> {
 pub(super) fn made_again(journal: &Journal, seen: &Seen) -> bool {
     let marked = journal.machine.as_ref().is_some_and(|own| own.marked);
     seen.vault.is_none() || marked && !seen.came
+}
+
+/// What the person should know of the ones that are `on` on another machine than the one that answers: Mesa
+/// cannot see whether that one still runs them.
+pub(super) fn elsewhere(on: Option<&On>) -> Vec<Value> {
+    let row = |kind: &str, name: &String| {
+        let why = "it was turned on on another machine of this name, and is paused on this Mac. If that one still runs, turn it off there before you turn it on here";
+        json!({"key": format!("{kind}:{name}"), "title": name, "why": why})
+    };
+    let all = on.into_iter().flat_map(|on| {
+        let bots = on.bots.iter().map(move |name| row("bot", name));
+        bots.chain(
+            on.automations
+                .iter()
+                .map(move |name| row("automation", name)),
+        )
+    });
+    all.collect()
 }
 
 /// Refuses to go on with a move whose undo was cut off.
@@ -85,8 +103,10 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
             folders: Vec::new(),
             id: Some(journal.id.clone()),
         })?;
+        let mut others = Vec::new();
         if made_again(&journal, &seen) {
             journal.kept.clear();
+            others = elsewhere(own.on.as_ref());
         }
         let mut units: BTreeMap<&str, Vec<(Shelf, Vec<String>)>> = BTreeMap::new();
         for kept in journal.kept.iter().filter(|k| k.ours) {
@@ -201,6 +221,9 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
                 .retain(|k| k.unit != vault::UNIT || notes.contains(&k.shelf));
         }
         let mut data = ended((removed, stays), journal, &from, End::Undo)?;
+        if let Some(stays) = data["stays"].as_array_mut() {
+            stays.extend(others);
+        }
         // They were paused when the person went over: nothing starts by itself.
         let on = own.on.unwrap_or_default();
         data["paused"] = json!({"bots": on.bots, "automations": on.automations});

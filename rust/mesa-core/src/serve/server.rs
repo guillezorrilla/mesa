@@ -102,8 +102,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             wants,
             quiet: limit,
         } = request;
+        quiet = limit.or(quiet);
         if wants == Wants::Events {
-            quiet = limit;
             let sessions = crate::profile::context::path_of(call, "sessions");
             let events = server.clone();
             watch(sessions.into(), move || {
@@ -271,11 +271,12 @@ fn parse_request(line: &str) -> Option<Request> {
         () if is("ask") => Wants::Ask,
         () => Wants::Answer,
     };
+    let quiet = map.get("quiet").and_then(Value::as_u64);
+    let quiet = quiet.map(Duration::from_secs);
     if wants == Wants::Events {
-        let quiet = map.get("quiet").and_then(Value::as_u64);
         return Some(Request {
             wants,
-            quiet: quiet.map(Duration::from_secs),
+            quiet,
             ..none(id)
         });
     }
@@ -285,7 +286,7 @@ fn parse_request(line: &str) -> Option<Request> {
             args: Some(args),
             stdin,
             wants,
-            quiet: None,
+            quiet,
         },
         _ => none(id),
     })

@@ -98,13 +98,14 @@ impl Plan {
             folders: Vec::new(),
             id: journal.as_ref().map(|j| j.id.clone()),
         })?;
+        let mut elsewhere = Vec::new();
         if let Some(journal) = &mut journal {
             if super::ends::made_again(journal, &first) {
                 journal.kept.clear();
-                // What was on is paused here, and is on nowhere now.
+                // What was on there is not started on this one: it is paused here, so the person turns it on.
                 let on = journal.machine.take().and_then(|own| own.on);
+                elsewhere = super::ends::elsewhere(on.as_ref());
                 journal.machine = Some(OnMachine {
-                    waits: on.clone().unwrap_or_default(),
                     on,
                     ..OnMachine::default()
                 });
@@ -254,10 +255,11 @@ impl Plan {
             mut sorted,
             needs,
             folders,
-            careful,
+            mut careful,
             hosts,
             ..
         } = all;
+        careful.extend(elsewhere);
         let looked = found.iter().flat_map(|again| again.looked.clone());
         let mut looked: Vec<(Shelf, String)> = looked.collect();
         let mut steps: Vec<Vec<Step>> = found.into_iter().map(|again| again.steps).collect();
