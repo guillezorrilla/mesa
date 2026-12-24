@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Button } from '@/components/ui/button';
@@ -6,10 +6,12 @@ import { useCommand, useLook } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
 import { CodeEditor } from '../editor/CodeEditor';
 import { CompareEditor } from '../editor/CompareEditor';
+import type { TextModel } from '../editor/monaco/loadMonaco';
 import type { EditorSettings } from '../editor/useEditorSettings';
 import type { FileBuffer } from '../tabs/buffer';
 import type { FileTabs } from '../tabs/fileTabs';
 import type { FileTab } from '../tabs/tab';
+import { useFileBuffer } from '../tabs/useFileTabs';
 import { FileViewer } from '../viewer/FileViewer';
 
 /** How often the file shown is checked against the disk, where the agent works too. */
@@ -29,7 +31,7 @@ export function FileBody(props: {
     useCallback(() => tabs.check(id, look), [tabs, id, look]),
     CHECK_MS,
   );
-  const buffer = tabs.buffer(id);
+  const buffer = useFileBuffer(tabs, id);
   if (tab.error)
     return (
       <CenteredState
@@ -73,7 +75,7 @@ export function FileBody(props: {
           data-testid="markdown-preview"
           className="prose prose-sm min-h-0 max-w-none flex-1 overflow-auto p-4 text-sm"
         >
-          <MarkdownView text={buffer.model.getValue()} />
+          <Preview model={buffer.model} />
         </div>
       ) : tab.view === 'changes' ? (
         <Changes {...props} editor={editor} />
@@ -84,6 +86,15 @@ export function FileBody(props: {
       )}
     </>
   );
+}
+
+/** The Markdown as it is typed now. */
+function Preview({ model }: { model: TextModel }) {
+  const changed = (tell: () => void) => {
+    const listening = model.onDidChangeContent(tell);
+    return () => listening.dispose();
+  };
+  return <MarkdownView text={useSyncExternalStore(changed, () => model.getValue())} />;
 }
 
 /** The file against its text in the last commit. */

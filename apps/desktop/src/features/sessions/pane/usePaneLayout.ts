@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from 'react';
 import { readKept, useKept } from '@/lib/keptValue';
 import { clampWidth } from '@/lib/window/useKeptWidth';
+import { useWindowWidth } from '@/lib/window/useWindowWidth';
 
 /** The pane's width bounds beside the session, which always keeps SESSION_MIN pixels. */
 export const PANE_WIDTH = { min: 360, max: 1600, initial: 560, step: 32 };
@@ -13,11 +13,6 @@ export const SESSION_MIN = 376;
 const NARROW = 1000;
 /** The sidebar's width, which the three share the window with. */
 const SIDEBAR = 264;
-
-const onResize = (changed: () => void) => {
-  window.addEventListener('resize', changed);
-  return () => window.removeEventListener('resize', changed);
-};
 
 /**
  * Where the side pane sits: the widths of its column and its file area and whether it is over the
@@ -35,14 +30,15 @@ export function usePaneLayout(
   const [keptArea, keepArea] = useKept(`mesa.area.width.${key}`);
   const [full, keepFull] = useKept(`mesa.pane.full.${key}`);
   const [side, keepSide] = useKept('mesa.pane.side');
-  const slim = useSyncExternalStore(onResize, () => window.innerWidth < NARROW);
+  const room = useWindowWidth();
+  const slim = room < NARROW;
   const panel = Number(
     kept ?? readKept(`mesa.logs.width.${key}`) ?? readKept('mesa.diff.width') ?? PANE_WIDTH.initial,
   );
   const bounds = shows.list ? LIST_WIDTH : PANE_WIDTH;
   // No room for the session, the file area and the column, each at its slimmest.
   const all = SIDEBAR + SESSION_MIN + AREA_WIDTH.min + bounds.min;
-  const tight = useSyncExternalStore(onResize, () => window.innerWidth < all);
+  const tight = room < all;
   const width = shows.list ? Number(keptList) : panel;
   const area = Number(keptArea ?? kept);
   const keep = shows.list ? keepList : keepWidth;

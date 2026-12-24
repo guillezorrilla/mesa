@@ -3,6 +3,7 @@ import { DeleteFileDialog } from '../dialogs/DeleteFileDialog';
 import { RenameFileDialog } from '../dialogs/RenameFileDialog';
 import type { FileTabs } from '../tabs/fileTabs';
 import { isFile } from '../tabs/tab';
+import { useTabsState } from '../tabs/useFileTabs';
 import { UnsavedFilesDialog } from '../UnsavedFilesDialog';
 import type { AreaAsked } from './useFileArea';
 
@@ -10,6 +11,7 @@ import type { AreaAsked } from './useFileArea';
 export function AreaDialogs(props: { tabs: FileTabs; asked: AreaAsked; onDone: () => void }) {
   const { tabs, asked, onDone } = props;
   const [busy, start] = useTransition();
+  const open = useTabsState(tabs).tabs;
   /** Runs `work`, and stays to be tried again when it was refused. */
   const act = (work: () => Promise<boolean>) =>
     start(async () => {
@@ -26,7 +28,7 @@ export function AreaDialogs(props: { tabs: FileTabs; asked: AreaAsked; onDone: (
         onCancel={onDone}
       />
     );
-  const about = tabs.state().tabs.find((tab) => tab.id === asked.id);
+  const about = open.find((tab) => tab.id === asked.id);
   if (!isFile(about)) return null;
   return asked.kind === 'rename' ? (
     <RenameFileDialog

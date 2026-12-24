@@ -1,6 +1,6 @@
 import type { ProjectRow } from '@mesa/core';
 import { useEffect, useEffectEvent, useState } from 'react';
-import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
+import { useFilesHeld, useFileTabs } from '@/features/files/tabs/useFileTabs';
 import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
@@ -37,8 +37,7 @@ export function useProjectPage(props: {
   // The open files are the page's own: they keep their text while another tab shows, so only a
   // document of Settings asks before the tab changes, and leaving the page asks for both.
   const files = useFileTabs({ key: `mesa.files.${project.name}`, project: project.name });
-  useTabsState(files);
-  const filesHeld = files.holds();
+  const filesHeld = useFilesHeld(files);
   // The page only goes with edits held once the person chose to lose them.
   useEffect(() => files.discard, [files]);
   const [documentDirty, setDocumentDirty] = useState(false);
