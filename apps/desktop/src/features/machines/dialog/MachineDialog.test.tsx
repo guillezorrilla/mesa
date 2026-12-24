@@ -67,36 +67,27 @@ async function open(first: MachineView, answers: Parameters<typeof fakeBridge>[0
 const next = () => click(button('Next'));
 
 test('the guide puts what a person typed in each command, as nothing a shell reads', async () => {
-  const { text } = await open({ view: 'guide', cloud: 'google' });
+  const { text } = await open({ view: 'guide', cloud: 'hetzner' });
   // What it costs is said without a price, as those change.
   expect(text()).toContain('It costs money every hour until you delete it');
   expect(text()).not.toMatch(/USD|EUR|recommended|12 hours/i);
   await fill('guide-name', 'Tide-Box; rm $(x)');
-  await fill('guide-project', '-lantern`cove`"');
   await next();
-  await next();
-  expect(text()).toContain('compute firewall-rules delete default-allow-ssh');
-  expect(text()).toContain('--project=lanterncove');
-  await next();
-  expect(text()).toContain('instances create tide-boxrmx --project=lanterncove');
-  expect(text()).not.toContain('--max-run-duration');
+  expect(text()).toContain('ssh-keygen -t ed25519 -f ~/.ssh/tide-boxrmx');
 });
 
 test('the guide opens again where it was left, with all but the address', async () => {
   localStorage.setItem(
     'mesa.machineGuide',
-    JSON.stringify({ cloud: 'google', at: 3, name: 'tide', project: 'lantern-cove; ls' }),
+    JSON.stringify({ cloud: 'hetzner', at: 3, name: 'tide; ls' }),
   );
-  const { text } = await open({ view: 'guide', cloud: 'google' });
-  expect(text()).toContain('--project=lantern-covels');
+  const { text } = await open({ view: 'guide', cloud: 'hetzner' });
+  expect(text()).toContain('Name it tidels');
   await click(button('Next'));
   expect(JSON.parse(localStorage.getItem('mesa.machineGuide') ?? '')).toEqual({
-    cloud: 'google',
+    cloud: 'hetzner',
     at: 4,
-    name: 'tide',
-    project: 'lantern-covels',
-    zone: 'us-central1-a',
-    user: 'mesa',
+    name: 'tidels',
   });
 });
 

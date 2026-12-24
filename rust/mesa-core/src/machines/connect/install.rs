@@ -11,7 +11,7 @@ use crate::machines::setup::{self, Seen};
 use crate::machines::store::{self, Machine};
 use crate::machines::unreached::Cause;
 use crate::machines::{ssh, vault};
-use crate::shared::process::{become_argv, run_line};
+use crate::shared::process::{become_argv, run_line, shell_word};
 use crate::worktrees::sizes::format_bytes;
 
 /// What Mesa and the programs beside it take, with some to spare.
@@ -19,6 +19,9 @@ const ROOM: u64 = 1_000_000_000;
 
 /// The oldest Ubuntu that Mesa runs on, as its installer says.
 const OLDEST: f64 = 22.04;
+
+/// How long an install that nobody watches may take.
+const INSTALL_SECONDS: u64 = 600;
 
 const LOOK: &str =
     r#"sh -c '. /etc/os-release; echo "$ID $VERSION_ID"; df -Pk "$HOME"' 2>/dev/null"#;
@@ -92,6 +95,45 @@ fn read(said: &str) -> (&str, Option<u64>) {
         blocks.checked_mul(1024)
     });
     (system, free)
+}
+
+/// Installs all that is left on a machine Mesa made, whose user needs no password for `sudo`; what stopped it,
+/// if something did.
+pub fn by_itself(machine: &Machine) -> Result<Option<String>, Failure> {
+    let open = || match Link::open(machine) {
+        Ok(link) => Ok(Some(link)),
+        Err(failure) if Stop::installs(&failure) => Ok(None),
+        Err(failure) => Err(failure),
+    };
+    let Some(stop) = left(machine, open()?)? else {
+        return Ok(None);
+    };
+    let Some(Needs::Install { command }) = stop.needs else {
+        return Ok(Some(stop.message));
+    };
+    // A new machine still sets itself up, and its own updates hold the lock of apt for a while.
+    let whole = format!(
+        "cloud-init status --wait >/dev/null 2>&1; n=0; until {{ {command}; }}; do n=$((n+1)); [ $n -lt 4 ] || exit 1; sleep 15; done"
+    );
+    let whole = format!("sh -c {}", shell_word(&whole));
+    let ran = run_line(&ssh::run("-T", machine, &whole), INSTALL_SECONDS, b"");
+    let Some(stop) = left(machine, open()?)? else {
+        return Ok(None);
+    };
+    let last = ran.as_ref().and_then(|ran| {
+        ran.stderr
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+    });
+    Ok(Some(match (stop.needs, last) {
+        (Some(_), Some(last)) => format!(
+            "The install did not finish. The machine said: {}",
+            crate::machines::link::plain(last)
+        ),
+        (Some(_), None) => "The install did not finish.".to_owned(),
+        (None, _) => stop.message,
+    }))
 }
 
 fn line(machine: &Machine, command: &str) -> Vec<String> {

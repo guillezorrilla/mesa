@@ -10,7 +10,8 @@ use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use self::enter::Given;
-pub(super) use self::install::run as install;
+pub(super) use self::enter::{Asked, known as met};
+pub(super) use self::install::{by_itself, run as install};
 use self::stand::{Needs, Stand, Stop};
 use super::command::{company, note, noticed};
 use super::link::Link;
@@ -31,7 +32,13 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         None => {
             let name = match call.values.value("name") {
                 Some(name) => name.to_owned(),
-                None => free_name(&way, &known),
+                None => {
+                    let name = match &way {
+                        Way::Alias(alias) => alias,
+                        Way::Own(address) => address.name(),
+                    };
+                    free_name(name, &known)
+                }
             };
             let profile = call.values.value("machine-profile").unwrap_or("default");
             Machine::checked(&name, way, profile)?
@@ -102,11 +109,7 @@ fn piped() -> Result<String, Failure> {
 }
 
 /// What Mesa calls a machine nobody named, as no other is.
-fn free_name(way: &Way, known: &[Machine]) -> String {
-    let name = match way {
-        Way::Alias(alias) => alias,
-        Way::Own(address) => address.name(),
-    };
+pub(super) fn free_name(name: &str, known: &[Machine]) -> String {
     let taken = |name: &str| known.iter().any(|m| m.name.eq_ignore_ascii_case(name));
     let more = (2..).map(|n| format!("{name}-{n}"));
     let mut names = std::iter::once(name.to_owned()).chain(more);
@@ -188,10 +191,9 @@ mod tests {
 
     #[test]
     fn a_name_nobody_gave_is_a_free_one() {
-        let way = typed("tide@203.0.113.10").ok().unwrap();
         let known = |name: &str| Machine::checked(name, Way::Alias("x".into()), "default").ok();
-        assert_eq!(free_name(&way, &[]), "my-machine");
+        assert_eq!(free_name("my-machine", &[]), "my-machine");
         let two = [known("My-Machine").unwrap(), known("my-machine-2").unwrap()];
-        assert_eq!(free_name(&way, &two), "my-machine-3");
+        assert_eq!(free_name("my-machine", &two), "my-machine-3");
     }
 }

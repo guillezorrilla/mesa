@@ -1,6 +1,6 @@
 # ADR-0055: Mesa connects a machine itself, with a key and files of its own
 
-Status: accepted, amends ADR-0048 (how a machine is named, and what Mesa holds) and ADR-0050 (installing, and what the setup asks)
+Status: accepted, amends ADR-0048 (how a machine is named, and what Mesa holds) and ADR-0050 (installing, and what the setup asks). Amended by ADR-0058 for a machine Mesa makes at Google: its gateway, its key and the yes to the install.
 Date: 2026-12-24
 
 ## Context

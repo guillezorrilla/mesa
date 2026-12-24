@@ -4,17 +4,6 @@ import { clean, type Field } from './values';
 
 const FIELDS: Record<Field, readonly [label: string, line: string, example: string]> = {
   name: ['Name', 'What Mesa and Terminal call it. Small letters, digits and dashes.', 'harbor-box'],
-  project: [
-    'Google Cloud project ID',
-    'A project only for this. Its ID is on the project page.',
-    'my-mesa-project',
-  ],
-  zone: ['Zone', 'Where it runs. Closer to you is faster.', 'us-central1-a'],
-  user: [
-    'User name',
-    'The name you sign in with on the machine. Best one that only Mesa uses.',
-    'mesa',
-  ],
   ip: ['Address', "The machine's public IP address or host name.", '203.0.113.10'],
 };
 

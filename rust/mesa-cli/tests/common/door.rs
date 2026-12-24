@@ -33,6 +33,7 @@ while :; do
       StrictHostKeyChecking=*) strict=${1#*=} ;;
       PreferredAuthentications=*) ways=${1#*=} ;;
       Port=*) port=${1#*=} ;;
+      ProxyCommand=*) by=${1#*=} ;;
     esac ;;
   esac
   shift
@@ -44,6 +45,8 @@ case "$(door mode)" in
   silent) end "ssh: connect to host $host port $port: Operation timed out" ;;
   refused) end "ssh: connect to host $host port $port: Connection refused" ;;
 esac
+# A gateway's command that fails is no connection, as with OpenSSH.
+[ -z "$by" ] || /bin/sh -c "$(printf '%s' "$by" | sed 's/%%/%/g')" </dev/null || end 'Connection closed by UNKNOWN port 65535'
 [ "$to" = tide-pool ] || {
   [ "$config" = /dev/null ] || end 'a config was read'
   has=$(cat "$known" "$theirs" 2>/dev/null | grep -F "$name ")
@@ -60,7 +63,7 @@ esac
     publickey) if [ -z "$key" ]; then [ -f "$HOME/door.theirs" ] && in=1; else
         pass=$("$SSH_ASKPASS" "$(printf "Enter passphrase for key '%.100s': " "$key")" </dev/null)
         pub=$(/usr/bin/ssh-keygen -y -P "$pass" -f "$key" | cut -d ' ' -f 1,2)
-        [ -n "$pub" ] && grep -qF "restrict,pty $pub" "@THERE@/.ssh/authorized_keys" && in=1
+        [ -n "$pub" ] && grep -qE "^(restrict,pty )?$(printf '%s' "$pub" | sed 's/[+.]/\\&/g')" "@THERE@/.ssh/authorized_keys" && in=1
       fi ;;
     password)
       "$SSH_ASKPASS" "($to) Password for the reef: " >> "$HOME/door.leak"

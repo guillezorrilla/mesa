@@ -7,7 +7,6 @@ export const hetzner: Cloud<'hetzner'> = {
   id: 'hetzner',
   name: 'Hetzner',
   user: 'mesa',
-  fields: ['name'],
   disk: 'Hetzner leaves the encryption of the disk to you, and this guide does not set it up. Choose another cloud when that matters.',
   parts: [
     {

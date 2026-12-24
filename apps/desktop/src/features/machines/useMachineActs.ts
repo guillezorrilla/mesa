@@ -12,7 +12,7 @@ export function useMachineActs(
 ) {
   const { mac } = place;
   const { acting, act } = useAct();
-  const [doing, setDoing] = useState<'test' | 'copy' | 'remove'>();
+  const [doing, setDoing] = useState<'test' | 'copy' | 'remove' | 'sign-in'>();
   const [tried, setTried] = useState<{ test?: MachineTest; error?: string }>();
   const does = (what: NonNullable<typeof doing>, run: () => Promise<void>) =>
     void act(async () => {
@@ -33,6 +33,13 @@ export function useMachineActs(
       if (!synced.ok) setTried({ error: synced.error.message });
       await place.refreshKnown();
     });
+  /** For a machine at Google: the sign-in is what opens its gateway. */
+  const signIn = () =>
+    does('sign-in', async () => {
+      const answer = await askMac(mac, 'machines.create', { signIn: true });
+      if (!answer.ok) setTried({ error: answer.error.message });
+      else if (answer.data.at === 'sign-in') setTried({ error: answer.data.message });
+    });
   const remove = () =>
     does('remove', async () => {
       const gone = await askMac(mac, 'machines.remove', { name });
@@ -41,5 +48,5 @@ export function useMachineActs(
       onRemoved(gone.data);
       await place.refreshKnown();
     });
-  return { acting, doing, tried, test, keepNotes, remove };
+  return { acting, doing, tried, test, keepNotes, signIn, remove };
 }
