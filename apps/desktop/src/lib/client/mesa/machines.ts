@@ -1,12 +1,12 @@
 import type {
-  Machine,
+  MachineConnect,
   MachineList,
+  MachineRemoved,
   MachineSetup,
   MachineTest,
-  SetupStepId,
   VaultCopy,
 } from '@mesa/core';
-import { command, commandWith } from '../spec';
+import { command, commandWith, commandWithStdin } from '../spec';
 
 type Named = { name: string };
 
@@ -17,41 +17,24 @@ const one = <T>(...verb: string[]) =>
 export const machinesCommands = {
   'machines.list': command<MachineList>('machines', 'list'),
   'machines.hosts': command<string[]>('machines', 'hosts'),
-  'machines.add': commandWith<{ alias: string; profile: string }, Machine>(({ alias, profile }) => [
-    'machines',
-    'add',
-    `--machine-profile=${profile}`,
-    '--',
-    alias,
-  ]),
+  /** Goes on with `to` up to what the person gives: their password goes on stdin, with the key they said yes to. */
+  'machines.connect': commandWithStdin<
+    { to: string; trust?: string | undefined; password?: string | undefined },
+    MachineConnect
+  >(
+    ({ to, trust, password }) => [
+      'machines',
+      'connect',
+      ...(trust ? [`--trust=${trust}`] : []),
+      ...(password ? ['--password'] : []),
+      '--',
+      to,
+    ],
+    ({ password }) => (password ? `${password}\n` : ''),
+  ),
   'machines.test': one<MachineTest>('test'),
-  'machines.try': one<MachineTest>('test', '--new'),
-  'machines.remove': one<Machine>('remove'),
-  'machines.setup': commandWith<
-    Named & { skip?: SetupStepId | undefined; unskip?: SetupStepId | undefined },
-    MachineSetup
-  >(({ name, skip, unskip }) => [
-    'machines',
-    'setup',
-    ...(skip ? [`--skip=${skip}`] : []),
-    ...(unskip ? [`--unskip=${unskip}`] : []),
-    '--',
-    name,
-  ]),
+  'machines.remove': one<MachineRemoved>('remove'),
+  'machines.setup': one<MachineSetup>('setup'),
   'machines.vault.new': one<{ vault: string }>('vault', 'new'),
-  'machines.vault.send': one<{ vault: string }>('vault', 'send', '--yes'),
   'machines.vault.sync': one<VaultCopy>('vault', 'sync'),
-  /** On the machine, though the window may show another place. */
-  'machines.restart': commandWith<Named, unknown>(({ name }) => [
-    `--machine=${name}`,
-    'automations',
-    'install',
-  ]),
-  'machines.clone': commandWith<Named & { url: string }, unknown>(({ name, url }) => [
-    `--machine=${name}`,
-    'projects',
-    'clone',
-    '--',
-    url,
-  ]),
 };

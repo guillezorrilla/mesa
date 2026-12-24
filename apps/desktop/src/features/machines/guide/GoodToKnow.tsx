@@ -1,7 +1,7 @@
 import { Muted } from '@/components/text/Muted';
 
 /** What a person should know before a machine is made: who can read it, and how big it must be. */
-export function GoodToKnow({ disk }: { disk?: string | undefined }) {
+export function GoodToKnow({ disk }: { disk: string }) {
   return (
     <>
       <section className="space-y-1">

@@ -9,6 +9,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
 
+use common::holding;
 use common::machines::{SETUP, Two, state};
 use serde_json::{Value, json};
 
@@ -68,28 +69,6 @@ impl SignIn {
     }
 }
 
-/// Every file of a home that holds `text`.
-fn holding(home: &std::path::Path, text: &str) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut folders = vec![home.to_owned()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).unwrap().flatten() {
-            let path = entry.path();
-            match entry.file_type().unwrap() {
-                kind if kind.is_dir() => folders.push(path),
-                kind if kind.is_file() => {
-                    let bytes = std::fs::read(&path).unwrap();
-                    if String::from_utf8_lossy(&bytes).contains(text) {
-                        found.push(path);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    found
-}
-
 #[test]
 fn each_step_is_read_off_the_machine() {
     let two = Two::bare(common::Live::new());
@@ -135,22 +114,6 @@ fn each_step_is_read_off_the_machine() {
     assert_eq!(said["data"]["left"], needed.len(), "{said}");
     let again = ["machines", "vault", "new", "tide", "--json"];
     assert_eq!(two.mac.said(&again, "", &[])["error"]["code"], "usage");
-}
-
-#[test]
-fn an_alias_is_tried_before_it_is_added() {
-    let two = Two::new();
-    let tried = |alias: &str| {
-        two.mac
-            .json(&["machines", "test", "--new", alias, "--json"], &[])
-    };
-    two.mode("no-mesa");
-    assert_eq!(tried("tide-pool")["data"]["step"], "mesa");
-    two.mode("refuse");
-    let step = &tried("tide-pool")["data"]["step"];
-    assert!(step == "ssh" || step == "host", "{step}");
-    let bad = ["machines", "test", "--new", "-oProxyCommand=x", "--json"];
-    assert_eq!(two.mac.said(&bad, "", &[])["error"]["code"], "usage");
 }
 
 #[test]

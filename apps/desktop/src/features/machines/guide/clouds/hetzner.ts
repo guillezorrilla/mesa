@@ -8,14 +8,6 @@ export const hetzner: Cloud<'hetzner'> = {
   name: 'Hetzner',
   user: 'mesa',
   fields: ['name'],
-  cost: {
-    title: 'About 6 EUR for a full month, on 2026-12-23',
-    line: 'The CX23 in Germany or Finland, with 2 CPUs, 4 GB of memory, a 40 GB disk and its address, before tax: 5.99 EUR a month, 0.0096 EUR an hour. It was sold out on that day. The CPX22, with an 80 GB disk, is 16.99 EUR. 20 TB of traffic is included.',
-    prices: [
-      ['CX machines', 'https://www.hetzner.com/cloud/cost-optimized/'],
-      ['CPX machines', 'https://www.hetzner.com/cloud/regular-performance/'],
-    ],
-  },
   disk: 'Hetzner leaves the encryption of the disk to you, and this guide does not set it up. Choose another cloud when that matters.',
   parts: [
     {
