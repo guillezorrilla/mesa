@@ -27,7 +27,7 @@ export type SessionControls = {
   defaultModel?: string;
   /** The efforts each of Codex's models takes, by its id; `efforts` has those of the one it runs. */
   modelEfforts?: Record<string, string[]>;
-  /** How much of its plan's limits is used, when the agent says it (Codex). */
+  /** How much of its plan's limits is used, when the agent says it (Codex) or the profile's reading does (Antigravity). */
   limits?: { label: string; usedPercent: number; resetsAt?: string }[];
   /** The last `/usage` reply, Claude's alone, and the report it reads as when it names a limit. */
   usage?: string;

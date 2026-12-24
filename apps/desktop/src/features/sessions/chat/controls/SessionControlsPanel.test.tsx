@@ -180,6 +180,13 @@ test('usage shows the limits an agent says by itself, and offers Antigravity its
   expect(card()?.textContent).toContain('76%');
   expect(card()?.querySelector('button')).toBeNull();
 
+  const known = { ...codex, agent: 'antigravity' as const };
+  const limited = fakeBridge({ 'sessions controls': () => envelope(known) });
+  await renderWithMesa(<SessionControlsPanel row={row} />, limited.bridge);
+  await open(button('Usage'));
+  expect(card()?.textContent).toContain('76%');
+  expect(card()?.querySelector('button')).toBeNull();
+
   const { bridge, calls } = fakeBridge({
     'sessions controls': () => envelope({ ...controls, agent: 'antigravity' }),
     send: () => envelope({ sent: true }),

@@ -73,6 +73,10 @@ pub struct Acp {
     cancelling: bool,
     /// The messages not sent yet, as the blocks of a prompt.
     waiting: VecDeque<Vec<Value>>,
+    /// The settings not asked for yet, and whether one is: Antigravity answers requests side by side, so
+    /// two at once undo each other.
+    unset: VecDeque<(&'static str, String)>,
+    setting: bool,
     /// The permission requests not answered yet, by the id Mesa gives them.
     prompts: HashMap<String, Permission>,
     /// The questions not answered yet.
@@ -89,6 +93,9 @@ pub struct Acp {
     model: Option<String>,
     effort: Option<String>,
     mode: Option<String>,
+    /// The models it offers and the levels of the one it runs, as last said.
+    models: Value,
+    efforts: Value,
 }
 
 fn text(v: &Value) -> &str {
@@ -194,7 +201,20 @@ impl Acp {
     /// A message with the images at `images`: the next turn, or kept for when this one ends.
     pub fn send(&mut self, message: &str, images: &[String]) -> Vec<Value> {
         self.waiting.push_back(blocks(message, images));
-        self.next_turn()
+        self.next()
+    }
+
+    /// What goes to it now: the next setting, or the next turn once all are set.
+    fn next(&mut self) -> Vec<Value> {
+        if self.setting {
+            return Vec::new();
+        }
+        let Some((option, value)) = self.unset.pop_front() else {
+            return self.next_turn();
+        };
+        self.setting = true;
+        let params = json!({"sessionId": self.session, "configId": option, "value": value});
+        vec![self.request(Asked::Setting, "session/set_config_option", params)]
     }
 
     fn next_turn(&mut self) -> Vec<Value> {
@@ -308,14 +328,10 @@ impl Acp {
             ("thought_level", own(effort).or(level)),
             ("mode", own(mode)),
         ];
-        let mut send = Vec::new();
-        for (option, value) in wanted {
-            if let Some(value) = value {
-                let params = json!({"sessionId": self.session, "configId": option, "value": value});
-                send.push(self.request(Asked::Setting, "session/set_config_option", params));
-            }
-        }
-        send
+        let wanted = wanted.into_iter();
+        self.unset
+            .extend(wanted.filter_map(|(option, value)| Some((option, value?))));
+        self.next()
     }
 
     /// What was streaming, whole.
@@ -332,16 +348,20 @@ impl Acp {
         events
     }
 
-    /// The session's settings as `options` (configOptions) say them: whether one changed.
-    fn settings(&mut self, options: &Value) -> bool {
+    /// The session's settings as `options` (configOptions, always all of them) say them, with the
+    /// lists that are new; none when nothing changed.
+    fn settings(&mut self, options: &Value) -> Option<Value> {
+        options.as_array()?;
         let current = |id: &str| {
             let current = &option(options, id)["currentValue"];
             current.as_str().map(str::to_owned)
         };
-        let mut changed = false;
+        // A model may have no levels.
+        let effort = current("thought_level");
+        let mut changed = effort != self.effort;
+        self.effort = effort;
         for (value, held) in [
             (current("model"), &mut self.model),
-            (current("thought_level"), &mut self.effort),
             (current("mode"), &mut self.mode),
         ] {
             if value.is_some() && value != *held {
@@ -349,7 +369,20 @@ impl Acp {
                 changed = true;
             }
         }
-        changed
+        let mut now = self.now();
+        for (key, id, held) in [
+            ("models", "model", &mut self.models),
+            ("efforts", "thought_level", &mut self.efforts),
+        ] {
+            let listed = option(options, id)["options"].as_array().cloned();
+            let listed = json!(listed.unwrap_or_default());
+            if listed != *held {
+                now[key] = listed.clone();
+                *held = listed;
+                changed = true;
+            }
+        }
+        changed.then_some(now)
     }
 
     /// Its conversation, as Claude Code's first line says one.
@@ -431,37 +464,36 @@ impl Acp {
             Asked::Session => {
                 let id = result["sessionId"].as_str().map(str::to_owned);
                 self.session = id.or(self.start.resume.clone());
-                self.settings(&result["configOptions"]);
+                let now = self.settings(&result["configOptions"]);
+                let now = now.unwrap_or_else(|| self.now());
                 let start = &mut self.start;
                 let (model, effort, mode) =
                     (start.model.take(), start.effort.take(), start.mode.take());
-                let mut send = self.set(model.as_deref(), effort.as_deref(), mode.as_deref());
-                let mut now = self.now();
-                for (key, id) in [("models", "model"), ("efforts", "thought_level")] {
-                    now[key] = option(&result["configOptions"], id)["options"].clone();
-                }
                 let mut events = vec![self.init(), confirmed(now)];
                 if std::mem::take(&mut self.cancelling) && self.waiting.is_empty() {
                     events.push(json!({"type": "result", "subtype": "cancelled",
                         "is_error": false, "session_id": self.session}));
                 }
-                send.extend(self.next_turn());
                 Said {
                     events,
-                    send,
+                    send: self.set(model.as_deref(), effort.as_deref(), mode.as_deref()),
                     failed: false,
                 }
             }
-            Asked::Setting if refused => Said {
-                events: vec![json!({"type": "control_response",
-                    "response": {"subtype": "error", "error": reason(error)}})],
-                ..Said::default()
-            },
             Asked::Setting => {
-                self.settings(&result["configOptions"]);
+                self.setting = false;
+                let event = match refused {
+                    true => json!({"type": "control_response",
+                        "response": {"subtype": "error", "error": reason(error)}}),
+                    false => {
+                        let now = self.settings(&result["configOptions"]);
+                        confirmed(now.unwrap_or_else(|| self.now()))
+                    }
+                };
                 Said {
-                    events: vec![confirmed(self.now())],
-                    ..Said::default()
+                    events: vec![event],
+                    send: self.next(),
+                    failed: false,
                 }
             }
             Asked::Prompt => {
@@ -500,7 +532,7 @@ impl Acp {
                 }));
                 Said {
                     events,
-                    send: self.next_turn(),
+                    send: self.next(),
                     failed: false,
                 }
             }
@@ -543,10 +575,10 @@ impl Acp {
                 // Said with its session, when it has none yet.
                 self.session.iter().map(|_| self.init()).collect()
             }
-            "config_option_update" => match self.settings(&update["configOptions"]) {
-                true => vec![confirmed(self.now())],
-                false => Vec::new(),
-            },
+            "config_option_update" => {
+                let now = self.settings(&update["configOptions"]);
+                now.into_iter().map(confirmed).collect()
+            }
             "current_mode_update" => {
                 let mode = update["currentModeId"].as_str().map(str::to_owned);
                 if mode.is_none() || mode == self.mode {
