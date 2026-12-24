@@ -95,7 +95,7 @@ impl Fake {
 
     fn call(&self) -> Value {
         self.connection
-            .call(&["sessions".to_owned()], None)
+            .call(&["sessions".to_owned()], None, None)
             .unwrap()
     }
 
@@ -204,7 +204,7 @@ fn a_dead_connection_is_found_when_the_mac_wakes() {
 fn closing_ends_a_try_that_hangs_and_what_waits_for_it() {
     let fake = Fake::new("hang");
     let connection = fake.connection.clone();
-    let waits = std::thread::spawn(move || connection.call(&["sessions".to_owned()], None));
+    let waits = std::thread::spawn(move || connection.call(&["sessions".to_owned()], None, None));
     std::thread::sleep(Duration::from_millis(200));
     fake.connection.close();
     let said = waits.join().unwrap().unwrap();
@@ -230,7 +230,7 @@ fn a_call_still_running_when_mesa_there_is_replaced_gets_its_answer() {
     // The connection is older than one try may take.
     std::thread::sleep(Duration::from_millis(3200));
     let connection = fake.connection.clone();
-    let slow = std::thread::spawn(move || connection.call(&["clone".to_owned()], None));
+    let slow = std::thread::spawn(move || connection.call(&["clone".to_owned()], None, None));
     fake.until("the slow call there", || fake.count("asked") == 1);
     assert_eq!(fake.call()["ok"], true);
     assert_eq!(slow.join().unwrap().unwrap()["ok"], true);

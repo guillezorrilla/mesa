@@ -45,18 +45,37 @@ pub(crate) fn mtime_ms(meta: &std::fs::Metadata) -> Option<f64> {
     Some(since.as_secs() as f64 * 1e3 + f64::from(since.subsec_nanos()) / 1e6)
 }
 
+/// The profile's `usage` settings; null with no config.
+fn settings(call: &Call) -> Option<Value> {
+    let config_file = PathBuf::from(crate::profile::context::path_of(call, "config"));
+    Some(match config_file.exists() {
+        true => crate::profile::config::load(&config_file)??["usage"].clone(),
+        false => Value::Null,
+    })
+}
+
+/// `rows` with what each cost by today's prices.
+fn priced(settings: &Value, mut rows: Vec<Row>) -> Option<Vec<Row>> {
+    let pricing = crate::usage::pricing::Pricing::new(settings["prices"].as_object())?;
+    for row in &mut rows {
+        let (version, cost) = pricing.price(row.model.as_deref(), row.tier.as_deref(), &row.tokens);
+        row.price_version = version;
+        row.estimated_cost_usd = cost;
+    }
+    Some(rows)
+}
+
+/// The readings from `since` on that the ledger has now, priced: a look reads no transcript, takes no
+/// lock and writes nothing, so they are as old as the last `list` (serve/upkeep.rs runs one).
+pub(crate) fn kept(call: &Call, since: i64) -> Option<Vec<Row>> {
+    let file = crate::profile::context::path_of(call, "usage");
+    let rows = crate::usage::recent::rows(Path::new(&file), since)?;
+    priced(&settings(call)?, rows)
+}
+
 /// `list(session)`: the synced report, its ledger written. `None` for the original.
 pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
-    let config_file = PathBuf::from(crate::profile::context::path_of(call, "config"));
-    let config = if config_file.exists() {
-        Some(crate::profile::config::load(&config_file)??)
-    } else {
-        None
-    };
-    let usage_config = config
-        .as_ref()
-        .map(|c| c["usage"].clone())
-        .unwrap_or(Value::Null);
+    let usage_config = settings(call)?;
     let ledger_file = PathBuf::from(crate::profile::context::path_of(call, "usage"));
     let read = crate::usage::ledger::read(&ledger_file)?;
     let cached = &read.0;
@@ -159,16 +178,10 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
             );
         }
     }
-    let prices = usage_config["prices"].as_object();
-    let pricing = crate::usage::pricing::Pricing::new(prices)?;
     let mut rows =
-        crate::usage::ledger::add(&ledger_file, read, fresh, scanned, &scanned_hooks)?.rows;
+        crate::usage::ledger::refresh(&ledger_file, read, fresh, scanned, &scanned_hooks)?.rows;
     rows.retain(|r| session.is_none_or(|s| r.session == s));
-    for row in &mut rows {
-        let (version, cost) = pricing.price(row.model.as_deref(), row.tier.as_deref(), &row.tokens);
-        row.price_version = version;
-        row.estimated_cost_usd = cost;
-    }
+    let rows = priced(&usage_config, rows)?;
     let now = crate::shared::state::now_ms();
     let unknown_records: Vec<(String, i64, Option<i64>)> = records
         .iter()

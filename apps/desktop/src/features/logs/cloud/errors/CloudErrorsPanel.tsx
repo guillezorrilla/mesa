@@ -90,7 +90,10 @@ export function CloudErrorsPanel(props: {
       {waiting && (
         <ErrorsStatus
           what={`Reading and grouping ${props.reading} errors`}
-          onCancel={() => setCancelled(readKey)}
+          onCancel={() => {
+            setCancelled(readKey);
+            errors.forget();
+          }}
         />
       )}
       <CloudReadAlert error={errors.error} warnings={shown?.warnings} onRetry={refresh} />

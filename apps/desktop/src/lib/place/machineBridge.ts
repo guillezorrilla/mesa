@@ -26,7 +26,7 @@ export function machineBridge(
   mac: Bridge,
   answered: () => void,
 ): Bridge {
-  return async (args, stdin) => {
+  return async (args, stdin, limitMs) => {
     const [, group, verb] = args;
     if (group === 'browser' && verb === 'external') {
       const why = notReached(args.at(-1) ?? '', machine);
@@ -38,8 +38,8 @@ export function machineBridge(
       const note = args.slice(3).filter((word) => word !== '--');
       return mac(['--json', 'machines', 'vault', 'open', '--', machine, ...note], stdin);
     }
-    if (ofObsidianHere(args)) return mac(args, stdin);
-    const reply = await there(args, stdin);
+    if (ofObsidianHere(args)) return mac(args, stdin, limitMs);
+    const reply = await there(args, stdin, limitMs);
     if ((reply as { ok?: boolean } | null)?.ok) answered();
     return reply;
   };

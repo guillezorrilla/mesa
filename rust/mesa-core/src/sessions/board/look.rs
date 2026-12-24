@@ -17,6 +17,8 @@ use crate::sessions::window::tmux::Failed;
 
 const RECENT_MS: i64 = 24 * 60 * 60 * 1000;
 const FRESH_MS: i64 = 60_000;
+/// How old the kept listing may be when `claude agents` does not answer.
+const STALE_MS: i64 = 10 * FRESH_MS;
 use crate::sessions::record::store::GENERAL_PROJECT as GENERAL;
 
 /// A write the look makes once every row is settled.
@@ -168,10 +170,24 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
     let listing_file = sessions.join("listing.json");
     let home = crate::sessions::native::history::home()?;
     let kept = if reuse {
-        kept_listing(&listing_file, now_ms)?
+        kept_listing(&listing_file, now_ms, FRESH_MS)?
     } else {
         None
     };
+    // A busy machine: `claude agents` did not answer in time, which says nothing of the sessions. The
+    // last listing stands in, and the next look asks again.
+    let asked = match kept {
+        Some(_) => None,
+        None => crate::sessions::native::discover::claude_listed(),
+    };
+    // It is only shown: nothing is saved, ended or started by what may be over by now.
+    let late = (kept.is_none() && asked.is_none()).then_some(());
+    let late = match late {
+        Some(()) => Some(kept_listing(&listing_file, now_ms, STALE_MS)?.unwrap_or_default()),
+        None => None,
+    };
+    let kept = kept.or(late.clone()).map(|(_, processes)| processes);
+    let late = late.map(|(at, _)| at);
     let listed: Vec<Value> = match kept {
         Some(kept) => {
             let mut listed: Vec<Value> =
@@ -183,8 +199,11 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             listed
         }
         None => {
-            let listed: Vec<Value> = crate::sessions::native::discover::listing(&home, now_ms)?
+            let codex = crate::sessions::native::discover::codex_listed(&home, now_ms)?;
+            let listed: Vec<Value> = asked
                 .into_iter()
+                .flatten()
+                .chain(codex)
                 .map(|l| l.process)
                 .collect();
             let kept = json!({"at": now, "processes": listed});
@@ -218,9 +237,24 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             r
         })
         .collect();
-    let (runs, listed_as) = match_listed(&looked, &windows, &listed);
+    let (runs, mut listed_as) = match_listed(&looked, &windows, &listed);
+    if let Some(at) = late {
+        // A hook since then knows better.
+        for id in listed_as.keys().cloned().collect::<Vec<_>>() {
+            let log = events(&id)?;
+            let last = log.last().and_then(|e| ms(e.get("at")?.as_str()?));
+            if last.is_some_and(|last| last > at) {
+                listed_as.remove(&id);
+            }
+        }
+    }
     let priority = Priority::new(&registry, config.as_ref());
     let holders = crate::sessions::record::holders::worktree_holders(&every);
+    let over = |r: &Value| {
+        r.get("endedAt").is_some()
+            || ["done", "failed", "stopped"]
+                .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
+    };
     let mut managed = Vec::new();
     for found in &in_scope {
         let id = found["id"].as_str()?.to_owned();
@@ -250,6 +284,10 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
                 seen,
             )?
         };
+        // With no listing to go by, a session without a window only seems over.
+        if late.is_some() && found.get("endedAt").is_none() && over(&row) {
+            row["lastState"] = found["lastState"].clone();
+        }
         if let Some(record) = saved {
             writes.push(Write::Record(id.clone(), record));
         }
@@ -327,11 +365,6 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
     }
     // ends.board: a row over by this look records its exit (receipts, the pane-died signal), and a
     // queued session whose wait is over starts, once this look's writes are done.
-    let over = |r: &Value| {
-        r.get("endedAt").is_some()
-            || ["done", "failed", "stopped"]
-                .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
-    };
     // Rows this look found over, their exits recorded once its writes are done.
     let ended_now: Vec<Value> = managed
         .iter()
@@ -418,6 +451,9 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
     for row in &mut rows {
         *row = crate::shared::formats::js_json::normalize(row);
     }
+    if late.is_some() {
+        writes.retain(|write| matches!(write, Write::Prs(_)));
+    }
     // Every write. A file another process holds locked is not waited for or written (store.update
     // with wait: false): this look still shows what it learned, and the next one tries again.
     for write in writes {
@@ -426,16 +462,13 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             Write::Listing(_) => listing_file.clone(),
             Write::Prs(_) => root.join("pr-branches.json"),
         };
-        if Path::new(&format!("{}.lock", file.display())).exists() {
-            continue;
-        }
         match write {
             Write::Listing(text) => {
                 let _ = crate::shared::state::write_atomic(&file, text.as_bytes(), 0o600);
             }
             Write::Record(id, value) => {
                 let before = every.iter().find(|r| r["id"] == id.as_str());
-                let _ = crate::shared::state::change_json::<(), ()>(&file, |raw| {
+                let _ = crate::shared::state::change_json_now::<(), ()>(&file, |raw| {
                     // Removed meanwhile (an open whose window failed): shown, not saved.
                     let Some(Value::Object(raw)) = raw else {
                         return crate::shared::state::Change::Fail(());
@@ -447,14 +480,14 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             }
             Write::Prs(value) => {
                 let value = crate::shared::formats::js_json::normalize(&value);
-                let _ = crate::shared::state::change_json::<(), ()>(&file, |_| {
+                let _ = crate::shared::state::change_json_now::<(), ()>(&file, |_| {
                     crate::shared::state::Change::Next(value, ())
                 });
             }
         }
     }
     keep_line_counts(&root, counted);
-    if !reconcile || (ended_now.is_empty() && due_after.is_empty()) {
+    if !reconcile || late.is_some() || (ended_now.is_empty() && due_after.is_empty()) {
         return Some(Ok(rows));
     }
     // end-signals.ts `board`: each exit a missed signal left, then what was queued after a
@@ -562,8 +595,9 @@ fn hook_set(socket: &str, profile: &str) -> Option<bool> {
 }
 
 /// The kept listing (keptListing): `Some(Some(listed))` when it stands in, saying whether it
-/// lists a Claude session; `Some(None)` when it does not read or is stale.
-fn kept_listing(file: &Path, now_ms: i64) -> Option<Option<Vec<Value>>> {
+/// lists a Claude session; `Some(None)` when it does not read or is `stale` ms old;
+/// with when it was made.
+fn kept_listing(file: &Path, now_ms: i64, stale: i64) -> Option<Option<(i64, Vec<Value>)>> {
     let Ok(bytes) = std::fs::read(file) else {
         return file.exists().then_some(None).or(Some(None));
     };
@@ -581,10 +615,11 @@ fn kept_listing(file: &Path, now_ms: i64) -> Option<Option<Vec<Value>>> {
     if !valid {
         return Some(None);
     }
-    if now_ms - ms(at)? >= FRESH_MS {
+    let at = ms(at)?;
+    if now_ms - at >= stale {
         return Some(None);
     }
-    Some(Some(processes.clone()))
+    Some(Some((at, processes.clone())))
 }
 
 /// familyOf's `next`: the session that continues each one, a resume or a handoff.
@@ -1409,12 +1444,22 @@ fn line_counts(
                     .as_str()?
                     .to_owned(),
             };
-            // stateKey: a checkout git cannot read counts none; a count to measure is the original's.
-            let Ok(read) =
-                crate::git::command::git(&folder, &["rev-parse", "HEAD", "--git-path", "index"])?
-            else {
-                out.push(row);
-                continue;
+            // stateKey: a checkout git cannot read counts none, and one git was too slow for keeps its
+            // last count.
+            let args = ["rev-parse", "HEAD", "--git-path", "index"];
+            let read = match crate::git::command::git(&folder, &args) {
+                Some(Ok(read)) => read,
+                Some(Err(())) => {
+                    out.push(row);
+                    continue;
+                }
+                None => {
+                    if let Some(kept) = kept {
+                        row["lines"] = json!({"added": kept["added"], "removed": kept["removed"]});
+                    }
+                    out.push(row);
+                    continue;
+                }
             };
             let mut lines = read.trim().split('\n');
             let head = lines.next().unwrap_or_default();
@@ -1436,7 +1481,7 @@ fn line_counts(
                 row["lastState"]["at"].as_str()?
             );
             if kept.is_none_or(|k| k["key"] != key.as_str()) {
-                if let Some(lines) = measure(call, registry, &row, project, &folder)? {
+                if let Some(lines) = measure(call, registry, &row, project, &folder).flatten() {
                     let mut entry = json!({"key": key, "at": row["lastState"]["at"]});
                     entry["added"] = lines["added"].clone();
                     entry["removed"] = lines["removed"].clone();
@@ -1462,7 +1507,7 @@ fn keep_line_counts(root: &Path, fresh: Map<String, Value>) {
         return;
     }
     let file = root.join("sessions").join("line-counts.json");
-    let _ = crate::shared::state::change_json::<(), ()>(&file, |current| {
+    let _ = crate::shared::state::change_json_now::<(), ()>(&file, |current| {
         let mut next = match current {
             None => Map::new(),
             Some(current) => {

@@ -13,14 +13,14 @@ import {
 } from '../testing';
 import { useCommand } from './useCommand';
 
-test('refresh keeps same-command data and ignores an older reply', async () => {
-  const older = deferred();
-  const newer = deferred();
+test('refresh keeps same-command data, and one asked meanwhile runs after it', async () => {
+  const first = deferred();
+  const second = deferred();
   let requests = 0;
   const { bridge } = fakeBridge({
     projects: () => {
       requests++;
-      return requests === 1 ? envelope(PROJECTS) : requests === 2 ? older.promise : newer.promise;
+      return requests === 1 ? envelope(PROJECTS) : requests === 2 ? first.promise : second.promise;
     },
   });
   function Projects() {
@@ -40,9 +40,10 @@ test('refresh keeps same-command data and ignores an older reply', async () => {
   await act(async () => byTestId('refresh')[0]?.click());
   expect(names()).toBe('lantern-cove, tide');
   await act(async () => byTestId('refresh')[0]?.click());
-  await act(async () => newer.resolve(envelope([PROJECTS[0]])));
-  expect(names()).toBe('lantern-cove');
-  await act(async () => older.resolve(envelope(PROJECTS)));
+  expect(requests).toBe(2);
+  await act(async () => first.resolve(envelope(PROJECTS)));
+  expect(requests).toBe(3);
+  await act(async () => second.resolve(envelope([PROJECTS[0]])));
   expect(names()).toBe('lantern-cove');
 });
 

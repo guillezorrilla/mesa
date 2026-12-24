@@ -114,7 +114,7 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
     if (!machine || !connected || back < 2) return;
     let active = true;
     void createClient(root.bridge)
-      .call('sessions.list')
+      .look('sessions.list')
       .catch(() => undefined)
       .then(() => active && setReadBack(back));
     return () => {

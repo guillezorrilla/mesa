@@ -1,6 +1,6 @@
 import type { LogSource } from '@mesa/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useCall } from '@/lib/calls/useCommand';
+import { useLook } from '@/lib/calls/useCommand';
 import { useKept } from '@/lib/keptValue';
 import { useWindowFocused } from '@/lib/window/useWindowFocused';
 import { type KeyedEntry, keyed, LEVEL_FILTERS, type LevelFilter } from '../shared/logLines';
@@ -20,7 +20,7 @@ const TAIL = 500;
  * the last read lights it unless the panel shows Errors; showing Errors clears it.
  */
 export function useLogWatch(project: string | undefined, open: boolean) {
-  const call = useCall();
+  const look = useLook();
   const focused = useWindowFocused();
   const [kept, keep] = useKept(project && `mesa.logs.source.${project}`);
   const [sources, setSources] = useState<{ project: string; list: LogSource[] }>();
@@ -46,10 +46,10 @@ export function useLogWatch(project: string | undefined, open: boolean) {
 
   const refreshSources = useCallback(async () => {
     if (!project) return;
-    const found = await call('logs.sources', { project });
+    const found = await look('logs.sources', { project });
     setSourcesFailure(found.ok ? undefined : found.error.message);
     if (found.ok) setSources({ project, list: found.data.sources });
-  }, [call, project]);
+  }, [look, project]);
   // Open, it reads them each time; closed, once per project, so the dot has a source to watch.
   const unlisted = !listed;
   useEffect(() => {
@@ -68,7 +68,7 @@ export function useLogWatch(project: string | undefined, open: boolean) {
     const read = () => {
       if (busy.current === source) return;
       busy.current = source;
-      void call('logs.read', { source, project, tail: TAIL })
+      void look('logs.read', { source, project, tail: TAIL })
         .then((result) => {
           if (gone) return;
           if (!result.ok) return setFailure({ source, message: result.error.message });
@@ -96,7 +96,7 @@ export function useLogWatch(project: string | undefined, open: boolean) {
       gone = true;
       window.clearInterval(timer);
     };
-  }, [reading, open, call, project, source]);
+  }, [reading, open, look, project, source]);
 
   return {
     project,

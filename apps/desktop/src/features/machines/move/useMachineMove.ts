@@ -2,7 +2,7 @@ import type { MachineMove } from '@mesa/core';
 import { useCallback, useEffect, useState } from 'react';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
-import { askMac } from '../askMac';
+import { answered, askMac } from '../askMac';
 
 const LOOK_MS = 1000;
 
@@ -19,7 +19,7 @@ export function useMachineMove(name: string) {
   const [error, setError] = useState<string>();
   const look = useCallback(async () => {
     setUnread(undefined);
-    const answer = await askMac(mac, 'machines.moves');
+    const answer = await answered(mac?.look('machines.moves'));
     if (!answer.ok) {
       setUnread(answer.error.message);
       return undefined;

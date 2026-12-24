@@ -225,7 +225,7 @@ pub(crate) fn put(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Res
 fn change(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Result<ExitCode, Failure> {
     put(call, bot, choices)?;
     let name = bot["name"].as_str().unwrap_or_default();
-    let costs = Costs::load(call).ok();
+    let costs = Costs::of_wakes(call).ok();
     let block = block(call, bot, costs.as_ref())?;
     let mut lines: Vec<String> = choices
         .iter()

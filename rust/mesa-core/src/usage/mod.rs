@@ -6,6 +6,7 @@ pub mod limits;
 pub mod polling;
 pub mod pricing;
 pub mod readers;
+pub(crate) mod recent;
 pub mod reset;
 pub mod reset_attempts;
 pub mod rewind;

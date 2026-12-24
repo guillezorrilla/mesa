@@ -11,6 +11,8 @@ pub struct Request {
     pub wants: Wants,
     /// How long without a line means that the caller is gone (serve/changes.rs).
     pub quiet: Option<Duration>,
+    /// How long the call may run.
+    pub limit: Option<Duration>,
 }
 
 /// What a caller with this stream alone asks for (serve/open.rs).
@@ -31,6 +33,7 @@ pub fn parse_request(line: &str) -> Option<Request> {
         stdin: String::new(),
         wants: Wants::Answer,
         quiet: None,
+        limit: None,
     };
     let Some(value) = crate::shared::formats::js_json::parse(line)? else {
         return Some(none(Value::Null));
@@ -63,8 +66,9 @@ pub fn parse_request(line: &str) -> Option<Request> {
         () if is("ask") => Wants::Ask,
         () => Wants::Answer,
     };
-    let quiet = map.get("quiet").and_then(Value::as_u64);
-    let quiet = quiet.map(Duration::from_secs);
+    let number = |key: &str| map.get(key).and_then(Value::as_u64);
+    let quiet = number("quiet").map(Duration::from_secs);
+    let limit = number("limitMs").map(Duration::from_millis);
     if wants == Wants::Events {
         return Some(Request {
             wants,
@@ -79,6 +83,7 @@ pub fn parse_request(line: &str) -> Option<Request> {
             stdin,
             wants,
             quiet,
+            limit,
         },
         _ => none(id),
     })

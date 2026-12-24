@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useCall, useRun } from '@/lib/calls/useCommand';
+import { useLook, useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { useWindowFocused } from '@/lib/window/useWindowFocused';
 
@@ -25,7 +25,7 @@ export const PORTS_POLL_MS = 10_000;
  * at a time; a failed poll is quiet. None on a machine.
  */
 export function PortsMenu(props: { onSession: (id: string) => void }) {
-  const call = useCall();
+  const look = useLook();
   const run = useRun();
   // A port of a machine's is not this Mac's: nothing to open.
   const { machine } = usePlace();
@@ -37,7 +37,7 @@ export function PortsMenu(props: { onSession: (id: string) => void }) {
     const poll = () => {
       if (polling.current) return;
       polling.current = true;
-      void call('sessions.ports')
+      void look('sessions.ports')
         .then((result) => result.ok && setAll(result.data.ports))
         .finally(() => {
           polling.current = false;
@@ -46,7 +46,7 @@ export function PortsMenu(props: { onSession: (id: string) => void }) {
     poll();
     const timer = window.setInterval(poll, PORTS_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [call, focused]);
+  }, [look, focused]);
   const urls = all.filter((url) => url.listening !== false);
   const listening = urls.length;
   if (!listening) return null;

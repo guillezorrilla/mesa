@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
-import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
 import { useScheduler } from '@/features/automations/scheduler/useScheduler';
+import { BotScheduler } from '../../BotScheduler';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
 import { AdviceRows } from './AdviceRows';
@@ -52,7 +52,7 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
     groups.push(['Closed', <ClosedItems key="c" items={items} />]);
   return (
     <div className="space-y-4 px-4 pt-3 pb-4">
-      <SchedulerStep scheduler={scheduler} onInstalled={() => void refresh()} />
+      <BotScheduler scheduler={scheduler} onInstalled={() => void refresh()} />
       {paused && !!detail?.waiting.length && (
         <FoldGroup name="Waiting for Resume">
           <WaitingRows waiting={detail.waiting} />

@@ -444,7 +444,8 @@ fn rules(r: &Map<String, Value>) -> bool {
 /// One record file: `Some(Some(record))`, `Some(None)` for one that does not read (not JSON, the
 /// schema refuses it, or another id inside), `None` for the original.
 fn read(file: &Path, id: &str) -> Option<Option<Map<String, Value>>> {
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+    let bytes = crate::shared::state::steady(|| std::fs::read(file)).ok()?;
+    let text = String::from_utf8(bytes).ok()?;
     let Some(value) = crate::shared::formats::js_json::parse(&text)? else {
         return Some(None);
     };
@@ -454,7 +455,7 @@ fn read(file: &Path, id: &str) -> Option<Option<Map<String, Value>>> {
 /// The ids of the record files in `dir` (`RECORD_FILE`, a file, links not followed), sorted as
 /// readdirSync lists them (libuv's scandir); none when it is absent, `None` when it does not list.
 pub fn ids(dir: &Path) -> Option<Vec<String>> {
-    let entries = match std::fs::read_dir(dir) {
+    let entries = match crate::shared::state::steady(|| std::fs::read_dir(dir)) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
         Err(_) => return None,
@@ -477,14 +478,17 @@ pub fn ids(dir: &Path) -> Option<Vec<String>> {
 }
 
 /// `store.scan()`: the records that read, oldest first by `startedAt` (ties in listing order),
-/// and how many files do not.
+/// and how many files do not. A file removed since it was listed is gone.
 pub fn scan(dir: &Path) -> Option<(Vec<Map<String, Value>>, usize)> {
     let mut records = Vec::new();
     let mut unreadable = 0;
     for id in ids(dir)? {
-        match read(&dir.join(format!("{id}.json")), &id)? {
-            Some(record) => records.push(record),
-            None => unreadable += 1,
+        let file = dir.join(format!("{id}.json"));
+        match read(&file, &id) {
+            Some(Some(record)) => records.push(record),
+            Some(None) => unreadable += 1,
+            None if !file.exists() => {}
+            None => return None,
         }
     }
     let at = |r: &Map<String, Value>| r["startedAt"].as_str().unwrap_or_default().to_owned();

@@ -1,11 +1,13 @@
 //! What a person's Continue does for the company's record: makes the profile it is collected from when the
 //! Mac has none, and turns on the scheduler that sends it.
 
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
 use super::told::{Record, profiles};
+use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
 /// Mesa itself on `profile`: its answer, or why it gave none.
@@ -32,6 +34,29 @@ fn mesa(profile: &str, args: &[&str]) -> Result<Value, Failure> {
                 .to_owned(),
         )),
     }
+}
+
+/// The option that gives the profile to make its vault: a new one, or the folder there already when it is
+/// empty or Mesa's own and no other profile uses it.
+fn vault(call: &Call, name: &str) -> Result<String, Failure> {
+    let path = crate::profile::init::suggested_vault(name);
+    let folder = Path::new(&path);
+    if std::fs::symlink_metadata(folder).is_err() {
+        return Ok("--new-vault".to_owned());
+    }
+    let mut others = crate::profile::profiles::vaults(call).into_iter();
+    let why = match others.find(|(_, vault)| vault == folder) {
+        Some((other, _)) => {
+            format!("is the vault of the profile {other}. Give {other} another one")
+        }
+        None if crate::receipts::write::mesas_own(folder) == Some(true) => {
+            return Ok(format!("--vault={path}"));
+        }
+        None => "is there already, with files that are not Mesa's. Move or rename it".to_owned(),
+    };
+    Err(Failure::usage(format!(
+        "Mesa keeps the notes of the {name} profile in {path}, which {why}, then continue. Nothing in it was changed."
+    )))
 }
 
 /// The profile to make, the ones whose scheduler is off, and the ones that send already.
@@ -61,9 +86,9 @@ impl ToDo {
     }
 
     /// Does it.
-    pub fn run(&self) -> Result<(), Failure> {
+    pub fn run(&self, call: &Call) -> Result<(), Failure> {
         if let Some(name) = &self.make {
-            mesa(name, &["profile", "create", name, "--new-vault"])?;
+            mesa(name, &["profile", "create", name, &vault(call, name)?])?;
         }
         for name in &self.turn_on {
             mesa(name, &["automations", "install"])?;

@@ -15,5 +15,6 @@ pub mod random;
 pub mod self_path;
 pub mod state;
 pub mod system;
+pub(crate) mod temp_files;
 pub mod text;
 pub mod text_file;

@@ -5,7 +5,7 @@
 mod common;
 
 use common::bots::{once, record};
-use common::{Live, case};
+use common::{Live, case, until};
 use serde_json::json;
 
 #[test]
@@ -51,8 +51,10 @@ exec sleep 60"#,
         &format!(".mesa/default/sessions/events/{id}.jsonl"),
         &format!("{event}\n"),
     );
-    // As Mesa opens one: it takes /exit, and stays once its agent is gone.
-    let window = live.window(&format!("echo '{footer}'; read -r _"));
+    // As Mesa opens one: it takes /exit, and stays once its agent is gone. No shell, as a stop types
+    // nothing in one; it quits between two of the stop's looks, so tmux's hook tells first.
+    let quits = "exec perl -e '<STDIN>; select undef, undef, undef, 0.3'";
+    let window = live.window(&format!("echo '{footer}'; {quits}"));
     let stays = [
         "-L",
         "mesa-default",
@@ -114,4 +116,133 @@ fn a_stopped_terminal_comes_back_in_the_mode_its_screen_had() {
     assert_eq!(said["ok"], true, "{said}");
     let argv = once(&live, "argv", "--resume");
     assert!(argv.contains("--permission-mode default"), "{argv}");
+}
+
+/// `in_terminal` with its window named as Mesa names one; that name.
+fn named(id: &str, footer: &str, fields: serde_json::Value) -> (Live, String) {
+    let live = in_terminal(id, footer, fields);
+    let mut found = record(&live, id);
+    let window = found["tmux"]["window"].as_str().unwrap().to_owned();
+    let name = format!("claude-{id}");
+    let renamed = live.tmux(&["-L", "mesa-default", "rename-window", "-t", &window, &name]);
+    assert!(renamed.status.success(), "{renamed:?}");
+    found["tmux"]["window"] = json!(name);
+    live.session(id, found);
+    (live, name)
+}
+
+/// The windows named `name`: whether each is dead.
+fn windows(live: &Live, name: &str) -> Vec<bool> {
+    let list = [
+        "-L",
+        "mesa-default",
+        "list-windows",
+        "-a",
+        "-F",
+        "#{window_name} #{pane_dead}",
+    ];
+    String::from_utf8_lossy(&live.tmux(&list).stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix(name))
+        .map(|dead| dead.trim() == "1")
+        .collect()
+}
+
+/// tmux's own hook tells of the exit while `mesa stop` still waits for it, and once more after.
+#[test]
+fn a_stopped_terminal_keeps_its_mode_when_tmux_tells_of_its_exit_too() {
+    let id = "c0dea014";
+    let (live, name) = named(id, "? for shortcuts", json!({}));
+    let mesa = env!("CARGO_BIN_EXE_mesa");
+    let died = format!("run-shell \"'{mesa}' hook tmux pane-died mesa {name}\"");
+    let hook = ["-L", "mesa-default", "set-hook", "-g", "pane-died", &died];
+    assert!(live.tmux(&hook).status.success());
+    let stopped = live.json(&["stop", id, "--json"], &[]);
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    live.json(&["hook", "tmux", "pane-died", "mesa", &name, "--json"], &[]);
+    let said = live.json(&["resume", id, "--json"], &[]);
+    assert_eq!(said["ok"], true, "{said}");
+    let argv = once(&live, "argv", "--resume");
+    assert!(argv.contains("--permission-mode default"), "{argv}");
+}
+
+/// Asleep after a turn a hook ended, then stopped: the mode is the one kept as it fell asleep.
+#[test]
+fn a_session_stopped_in_its_sleep_comes_back_in_the_mode_it_slept_in() {
+    let id = "c0dea015";
+    let live = in_terminal(
+        id,
+        "? for shortcuts",
+        json!({"agentMode": "default", "sleeping": {"at": "2026-01-01T11:00:00.000Z"},
+            "lastState": {"state": "done", "confidence": 1, "at": "2026-01-01T10:00:00.000Z", "source": "hook"}}),
+    );
+    assert!(
+        live.tmux(&["-L", "mesa-default", "kill-server"])
+            .status
+            .success()
+    );
+    let stopped = live.json(&["stop", id, "--json"], &[]);
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    let said = live.json(&["resume", id, "--json"], &[]);
+    assert_eq!(said["ok"], true, "{said}");
+    let argv = once(&live, "argv", "--resume");
+    assert!(argv.contains("--permission-mode default"), "{argv}");
+}
+
+/// Woken while it is still falling asleep: the old window goes, and the sleep leaves the new one.
+#[test]
+fn a_session_woken_as_it_falls_asleep_has_one_window_and_stays() {
+    let id = "c0dea016";
+    let (live, name) = named(id, AUTO, json!({}));
+    // An agent that takes its time to quit, its mode gone from its screen meanwhile.
+    let target = format!("=mesa:={name}");
+    let slow =
+        format!("echo '{AUTO}'; exec perl -e '$|=1; <STDIN>; print qq(\\e[2J\\e[H); sleep 60'");
+    let slow = [
+        "-L",
+        "mesa-default",
+        "respawn-window",
+        "-k",
+        "-t",
+        &target,
+        &slow,
+    ];
+    assert!(live.tmux(&slow).status.success());
+    let set = live.json(
+        &["config", "set", "sessions.sleepAfterMinutes", "1", "--json"],
+        &[],
+    );
+    assert_eq!(set["ok"], true, "{set}");
+    std::thread::scope(|s| {
+        let sleep = s.spawn(|| live.json(&["sleep", "--json"], &[]));
+        until("it is falling asleep", || {
+            !record(&live, id)["sleeping"].is_null()
+        });
+        // Past the Escape and the /exit, which are for the old one; then a wake that failed before.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let dead = [
+            "-L",
+            "mesa-default",
+            "new-window",
+            "-d",
+            "-t",
+            "=mesa:",
+            "-n",
+            &name,
+            "true",
+        ];
+        assert!(live.tmux(&dead).status.success());
+        until("the other one is dead", || {
+            windows(&live, &name) == [false, true]
+        });
+        let woke = live.json(&["wake", id, "--json"], &[]);
+        assert_eq!(woke["ok"], true, "{woke}");
+        sleep.join().unwrap();
+    });
+    assert_eq!(windows(&live, &name), [false]);
+    let woken = record(&live, id);
+    assert!(woken["sleeping"].is_null() && woken["switching"].is_null());
+    assert_eq!(woken["events"].as_array().unwrap().len(), 1, "{woken}");
+    let argv = once(&live, "argv", "--resume");
+    assert!(argv.contains("--permission-mode auto"), "{argv}");
 }

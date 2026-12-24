@@ -16,7 +16,7 @@ use crate::usage::service::{by_model, totals};
 const DAY_MS: i64 = 86_400_000;
 
 /// When the last `days` local days began, today among them.
-fn since(days: i64) -> i64 {
+pub(crate) fn since(days: i64) -> i64 {
     let now = crate::shared::state::now_ms();
     crate::shared::local_time::day_number(now)
         .and_then(|today| crate::shared::local_time::midnight(today - (days - 1)))
@@ -35,7 +35,7 @@ pub(crate) fn over_budget(call: &Call, bot: &Value) -> Result<bool, Failure> {
         return Ok(false);
     };
     let name = bot["name"].as_str().unwrap_or_default();
-    let spent = week_usd(&Costs::load(call)?, &Crew::load(call)?, name);
+    let spent = week_usd(&Costs::fresh(call)?, &Crew::load(call)?, name);
     Ok(spent.unwrap_or_default() >= budget)
 }
 
@@ -51,7 +51,7 @@ pub(crate) fn usage(call: &Call) -> Result<ExitCode, Failure> {
             return Err(Failure::usage(message));
         }
     };
-    let costs = Costs::load(call)?;
+    let costs = Costs::fresh(call)?;
     let crew = Crew::load(call)?;
     let (sessions, from) = (crew.all(name), since(days));
     let rows = costs.rows_of(&sessions, from);

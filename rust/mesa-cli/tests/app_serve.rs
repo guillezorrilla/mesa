@@ -8,7 +8,7 @@ mod common;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 
 use common::Live;
 use serde_json::{Value, json};
@@ -83,6 +83,60 @@ fn serve_answers_over_its_command_socket() {
     assert!(!socket.exists());
 }
 
+/// How many files process `pid` has open.
+fn open_files(pid: u32) -> usize {
+    if let Ok(files) = std::fs::read_dir(format!("/proc/{pid}/fd")) {
+        return files.count();
+    }
+    let listed = Command::new("/usr/sbin/lsof")
+        .args(["-n", "-P", "-p", &pid.to_string(), "-F", "f"])
+        .output()
+        .unwrap();
+    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
+    listed.lines().filter(|l| l.starts_with('f')).count()
+}
+
+/// The app's server runs for days and answers each hook.
+#[test]
+fn a_forwarded_call_leaves_no_file_open() {
+    let live = Live::new();
+    let mut serve = Command::new(env!("CARGO_BIN_EXE_mesa"))
+        .arg("serve")
+        .current_dir(&live.cwd)
+        .env_clear()
+        .envs(live.env())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let socket = live.home.join(".mesa/default/run/serve.sock");
+    common::until("the Command socket", || socket.exists());
+    let env: serde_json::Map<String, Value> = live
+        .env()
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), json!(v.to_string_lossy())))
+        .collect();
+    let version = serde_json::from_str::<Value>(COMMANDS).unwrap()["version"].clone();
+    let header = json!({"version": version, "build": "", "argv": ["--version"],
+        "cwd": live.cwd, "env": env, "startedAt": 1});
+    let before = open_files(serve.id());
+    assert!(before > 0);
+    for _ in 0..40 {
+        let call = UnixStream::connect(&socket).unwrap();
+        let mut answers = BufReader::new(call.try_clone().unwrap()).lines();
+        writeln!(&call, "{header}").unwrap();
+        assert_eq!(answers.next().unwrap().unwrap(), r#"{"ready":true}"#);
+        writeln!(&call, r#"{{"go":true}}"#).unwrap();
+        assert!(answers.next().unwrap().unwrap().contains(r#""code":0"#));
+    }
+    common::until("the connections closed", || {
+        open_files(serve.id()) <= before + 5
+    });
+    drop(serve.stdin.take());
+    serve.wait().unwrap();
+}
+
 /// SSH can keep a dead connection open for hours. A caller that says how often it writes and then does not
 /// is gone: the server ends though its stdin is open.
 #[test]
@@ -116,6 +170,44 @@ fn a_caller_that_fell_silent_ends_the_server() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     assert!(!live.home.join(".mesa/default/run/serve.sock").exists());
+}
+
+/// The app gives a look up after a time and says so: its process does not run on.
+#[test]
+fn a_call_that_outlives_its_limit_is_stopped() {
+    let live = Live::new();
+    live.session("ab12cd34", json!({}));
+    live.tool("tmux", "echo $$ >> \"$HOME/asked\"; exec /bin/sleep 60\n");
+    let mut serve = Command::new(env!("CARGO_BIN_EXE_mesa"))
+        .arg("serve")
+        .current_dir(&live.cwd)
+        .env_clear()
+        .envs(live.env())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = serve.stdin.take().unwrap();
+    let started = std::time::Instant::now();
+    writeln!(
+        stdin,
+        r#"{{"id":1,"args":["--json","sessions"],"limitMs":1000}}"#
+    )
+    .unwrap();
+    let mut line = String::new();
+    let mut stdout = BufReader::new(serve.stdout.take().unwrap());
+    stdout.read_line(&mut line).unwrap();
+    let took = started.elapsed().as_millis();
+    let reply: Value = serde_json::from_str(&line).unwrap();
+    let said = reply["stdout"].as_str().unwrap();
+    assert!(
+        said.contains("did not answer in 1 s and was stopped"),
+        "{reply}"
+    );
+    assert!((900..4000).contains(&took), "{took} ms");
+    drop(stdin);
+    serve.wait().unwrap();
 }
 
 /// The CLI's connection has no events: it says so with its first call.

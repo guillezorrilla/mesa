@@ -54,6 +54,12 @@ export function companyOf(config: Decided | undefined): Company | undefined {
   };
 }
 
+/** That the company turned bots off, in one line, when it did. */
+export function botsOff(config: Decided | undefined) {
+  const company = companyOf(config);
+  return company?.value('bots.enabled') === false ? `${company.title} turned bots off.` : undefined;
+}
+
 /** Whether Mesa names a session no one has named: neither the person nor the company turned it off. */
 export const namesSessions = (config: Config | undefined) =>
   config?.sessions?.autoName === true && !noNaming(companyOf(config));

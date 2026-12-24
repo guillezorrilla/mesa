@@ -2,7 +2,7 @@ import type { Result } from '@mesa/core';
 
 /**
  * `reply`, or an internal failure naming `what` once `ms` pass without it; a reply after that is
- * dropped. The call itself runs on: a Command server call has no way to be stopped.
+ * dropped. The call itself runs on, unless its Command server was given the same limit.
  */
 export function answerWithin<T>(reply: Promise<Result<T>>, ms: number, what: string) {
   let timer = 0;

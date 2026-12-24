@@ -39,7 +39,10 @@ pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<Strin
                 None => text,
             }
         }
-        _ => String::from_utf8_lossy(&std::fs::read(file).ok()?).into_owned(),
+        _ => {
+            let bytes = crate::shared::state::steady(|| std::fs::read(&file)).ok()?;
+            String::from_utf8_lossy(&bytes).into_owned()
+        }
     };
     let mut events = Vec::new();
     for line in text.split('\n') {

@@ -28,13 +28,15 @@ async fn run_mesa(
     args: Vec<String>,
     stdin: Option<String>,
     machine: Option<String>,
+    limit_ms: Option<u64>,
 ) -> Result<Value, String> {
     // Off the main thread so a slow command never freezes the window.
     tauri::async_runtime::spawn_blocking(move || match machine {
-        Some(machine) => app
-            .state::<machines::Machines>()
-            .run(&machine, &args, stdin.as_deref()),
-        None => server::run(&args, stdin.as_deref()),
+        Some(machine) => {
+            app.state::<machines::Machines>()
+                .run(&machine, &args, stdin.as_deref(), limit_ms)
+        }
+        None => server::run(&args, stdin.as_deref(), limit_ms),
     })
     .await
     .map_err(|e| format!("run_mesa task failed: {e}"))?
