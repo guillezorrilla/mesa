@@ -27,8 +27,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
     let broken = |what: &str| Failure::internal(format!("{what} could not be read")).answer(json);
     let config = crate::profile::config::loaded(call)?;
     let project = call.arg("project");
-    let checkout = crate::git::command::selected_checkout(call, project)
-        .ok_or_else(|| broken(&format!("the checkout of {project}")))??;
+    let checkout = crate::git::command::selected_checkout(call, project)?;
     let path = checkout["path"].as_str().unwrap_or_default().to_owned();
     let status = crate::git::command::status(checkout.clone())
         .ok_or_else(|| broken(&format!("git status in {path}")))?;

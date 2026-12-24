@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::git::command::{checked_branch, git, git_within};
-use crate::shared::process::Ran;
 
 /// How many commits one read gives; `--skip` asks for those after.
 const PAGE: usize = 100;
@@ -93,11 +92,15 @@ pub fn graph(checkout: Value, of: &Of) -> Option<Result<Value, (&'static str, St
     Some(Ok(out))
 }
 
+/// Whether the checkout has a commit yet; `None` when git did not answer.
+fn born(cwd: &str) -> Option<bool> {
+    Some(git(cwd, &["rev-parse", "--verify", "--quiet", "HEAD"])?.is_ok())
+}
+
 /// What names every local branch's commits, and those made on none: a detached HEAD's own. `None`
 /// when git did not answer.
 fn every_branch(cwd: &str) -> Option<Vec<&'static str>> {
-    let born = git(cwd, &["rev-parse", "--verify", "--quiet", "HEAD"])?.is_ok();
-    Some(if born {
+    Some(if born(cwd)? {
         vec!["--branches", "HEAD"]
     } else {
         vec!["--branches"]
@@ -230,10 +233,10 @@ fn read_most(
     args.extend(of);
     args.push("--");
     args.extend(paths);
-    let ran: Ran = crate::git::command::command(cwd, &args, 30)?;
+    let ran = crate::git::command::command(cwd, &args, 30)?;
     if !ran.ok {
         // A repository with no commit yet has none to list.
-        if git(cwd, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_some_and(|r| r.is_err()) {
+        if born(cwd) == Some(false) {
             return Ok(Vec::new());
         }
         let why = format!("cannot read the log: {}", ran.detail().unwrap_or_default());

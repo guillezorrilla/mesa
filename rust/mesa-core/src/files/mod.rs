@@ -42,9 +42,8 @@ pub fn answer(call: &Call) -> ExitCode {
 
 fn run(call: &Call) -> Result<ExitCode, Failure> {
     let checkout = match crate::git::command::selected_checkout(call, call.arg("project")) {
-        Some(Ok(checkout)) => checkout,
-        Some(Err(code)) => return Ok(code),
-        None => return Err(Failure::internal("the checkout could not be resolved")),
+        Ok(checkout) => checkout,
+        Err(code) => return Ok(code),
     };
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
     let path = call.arg("path");

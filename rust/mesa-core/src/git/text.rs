@@ -43,8 +43,7 @@ fn write_text(call: &Call) -> Result<ExitCode, ExitCode> {
         return Err(fail(json, "not_found", &message));
     };
     let dir = entry["path"].as_str().unwrap_or_default().to_owned();
-    let checkout = crate::git::command::selected_checkout(call, project)
-        .ok_or_else(|| lost(json, "its checkout does not read"))??;
+    let checkout = crate::git::command::selected_checkout(call, project)?;
     let cwd = checkout["path"].as_str().unwrap_or_default().to_owned();
     let input = if call.name == "git message" {
         message_input(json, &config, &dir, &cwd)?

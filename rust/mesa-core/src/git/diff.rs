@@ -12,18 +12,13 @@ use crate::git::command::Look;
 
 /// `None` when git did not answer.
 pub fn answer(call: &Call, checkout: Value) -> Option<Result<ExitCode, Failure>> {
-    let paths = call.rest("paths");
-    for path in paths {
+    for path in call.rest("paths") {
         if let Err(why) = git_path::port::relative_file_path(path.clone()) {
             return Some(Err(Failure::usage(why)));
         }
     }
     let given = |flag: &str| call.values.given(flag);
-    let look = Look {
-        paths,
-        full: given("full"),
-        ignore_space: given("ignore-whitespace"),
-    };
+    let look = Look::of(call);
     let diff = match call.values.value("base") {
         Some(_) if given("staged") || given("untracked") => {
             let why = "--base already has staged changes and new files; pass it alone";

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail_with};
 use crate::decisions::guardrail::gate::{Gate, pass};
-use crate::git::command::{checked_branch, command};
+use crate::git::command::{checked_branch, command, current_branch};
 use crate::prs::list::https_url;
 use crate::prs::reach::{Reached, twg, unwrap};
 use crate::receipts::write::{Action, kept, recorded, vault_for};
@@ -29,7 +29,7 @@ struct Asked {
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let project = call.arg("project");
-    let checkout = match crate::git::command::selected_checkout(call, project)? {
+    let checkout = match crate::git::command::selected_checkout(call, project) {
         Ok(checkout) => checkout,
         Err(code) => return Some(code),
     };
@@ -111,13 +111,11 @@ fn asked(call: &Call, at: &Reached, cwd: String) -> Result<Asked, Failure> {
     if title.is_empty() {
         return Err(Failure::usage("a pull request needs a title"));
     }
-    let on = command(&cwd, &["symbolic-ref", "--quiet", "--short", "HEAD"], 5)?;
-    let branch = js_trim(&on.stdout).to_owned();
-    if !on.ok || branch.is_empty() {
+    let Some(branch) = current_branch(&cwd)? else {
         return Err(Failure::usage(
             "the checkout is on no branch; make one before a pull request",
         ));
-    }
+    };
     let base = match value("base") {
         base if !base.is_empty() => base,
         _ => crate::worktrees::list::default_ref(call, &at.project, &at.path)?.unwrap_or_default(),

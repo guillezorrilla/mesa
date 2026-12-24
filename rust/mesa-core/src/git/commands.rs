@@ -59,8 +59,7 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
     let broken = |what: &str| Failure::internal(format!("{what} could not be read")).answer(json);
     let project = call.arg("project");
     // ctx.open(), the registry, then resolveCheckout.
-    let checkout = crate::git::command::selected_checkout(call, project)
-        .ok_or_else(|| broken(&format!("the checkout of {project}")))??;
+    let checkout = crate::git::command::selected_checkout(call, project)?;
     let path = checkout["path"].as_str().unwrap_or_default().to_owned();
     let in_checkout = |what: &str| broken(&format!("{what} in {path}"));
     let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
@@ -92,11 +91,7 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
                     s(&c["patch"])
                 )
             };
-            let look = Look {
-                paths: call.rest("paths"),
-                full: call.values.given("full"),
-                ignore_space: call.values.given("ignore-whitespace"),
-            };
+            let look = Look::of(call);
             let compared = crate::git::command::compare(checkout, base, head, &look)
                 .ok_or_else(|| in_checkout(&format!("{base}...{head}")))?;
             return Ok(match compared {
