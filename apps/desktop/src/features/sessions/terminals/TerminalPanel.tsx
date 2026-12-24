@@ -1,4 +1,4 @@
-import type { Config, NativeResponse } from '@mesa/core';
+import type { Config } from '@mesa/core';
 import { ExternalLink, Maximize2, Minimize2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,7 +7,7 @@ import { MessageActions } from './MessageActions';
 
 /**
  * One session's embedded terminal under the board: open it in the terminal app, or close it.
- * With `onReviewResponse`, hovering it offers Copy and Replies for the latest reply.
+ * With `messageActions`, hovering it offers Copy for the latest reply.
  */
 export function TerminalPanel(props: {
   sessionId: string;
@@ -25,7 +25,7 @@ export function TerminalPanel(props: {
   held?: boolean;
   zoomed?: boolean;
   onZoom?: () => void;
-  onReviewResponse?: (response: NativeResponse) => void;
+  messageActions?: boolean;
 }) {
   const fill = props.grid || props.selected;
   const terminal = (
@@ -86,12 +86,8 @@ export function TerminalPanel(props: {
           </div>
         </CardHeader>
       )}
-      {props.onReviewResponse ? (
-        <MessageActions
-          sessionId={props.sessionId}
-          className={fill ? 'flex-1' : undefined}
-          onReview={props.onReviewResponse}
-        >
+      {props.messageActions ? (
+        <MessageActions sessionId={props.sessionId} className={fill ? 'flex-1' : undefined}>
           {terminal}
         </MessageActions>
       ) : (

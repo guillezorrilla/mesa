@@ -1,4 +1,4 @@
-import type { Config, NativeResponse, ProjectRow, TreeRow } from '@mesa/core';
+import type { Config, ProjectRow, TreeRow } from '@mesa/core';
 import { DEFAULT_TERMINAL_PREFERENCES, reviewable } from '@mesa/core/browser';
 import { TerminalPanel } from './TerminalPanel';
 import type { TerminalPanels } from './useTerminalPanels';
@@ -21,7 +21,6 @@ export function TerminalTiles({
   onFileLink,
   onWebLink,
   onOpenTerminal,
-  onReviewResponse,
 }: {
   rows?: TreeRow[];
   panels: TerminalPanels;
@@ -35,7 +34,6 @@ export function TerminalTiles({
   onFileLink?: (session: string, target: string) => void;
   onWebLink: (session: string, url: string) => void;
   onOpenTerminal: (id: string) => void;
-  onReviewResponse: (id: string, response: NativeResponse) => void;
 }) {
   const { liveRows, zoomed } = panels;
   const messageActions =
@@ -89,11 +87,7 @@ export function TerminalTiles({
         held={rows?.some((row) => row.id === id && row.managed && row.held)}
         zoomed={zoomed === id}
         onZoom={() => panels.toggleZoom(id)}
-        onReviewResponse={
-          messageActions && rows?.some((row) => row.id === id && reviewable(row))
-            ? (response) => onReviewResponse(id, response)
-            : undefined
-        }
+        messageActions={messageActions && rows?.some((row) => row.id === id && reviewable(row))}
       />
     </div>
   ));

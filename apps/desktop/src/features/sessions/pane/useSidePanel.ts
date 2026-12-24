@@ -1,4 +1,3 @@
-import type { NativeResponse } from '@mesa/core';
 import { useCallback, useEffect, useState } from 'react';
 import type { PanelTarget, SidePanelId } from './sidePanels';
 
@@ -67,13 +66,6 @@ export function useSidePanel(selectedSession: string | undefined) {
     hide: () => change((pane) => pane && { ...pane, open: false }),
     /** Closes the selected session's pane; only which panel it showed is remembered. */
     close: () => change((pane) => pane && { ...pane, open: false, kept: [], target: {} }),
-    /** Opens Replies on `response` once its session is selected. */
-    requestReview: (response: NativeResponse) =>
-      setPending({
-        session: response.session,
-        panel: 'review',
-        target: { reviewResponse: response },
-      }),
     /** Opens Browser at `url` once `session` is selected. */
     requestBrowser: (session: string, url: string) =>
       setPending({ session, panel: 'browser', target: { browserTarget: { url } } }),

@@ -19,7 +19,6 @@ function Switcher() {
         acting={false}
         onWebLink={() => {}}
         onOpenTerminal={() => {}}
-        onReviewResponse={() => {}}
       />
     </>
   );
