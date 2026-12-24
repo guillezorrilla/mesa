@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent } from 'react';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { useEvery } from '@/lib/time/useEvery';
 
 /** How often the list is read again while a reply waits: one the phone removed leaves within it. */
 const WAITING_POLL_MS = 2000;
@@ -15,12 +15,7 @@ export function useQueuedMessages(session: string) {
   const run = useRun();
   useSessionEvents(() => void read.refresh());
   const waiting = Boolean(read.data?.length);
-  const reread = useEffectEvent(() => void read.refresh());
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = window.setInterval(() => reread(), WAITING_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [waiting]);
+  useEvery(read.refresh, waiting ? WAITING_POLL_MS : undefined);
   const remove = async (id: string) => {
     // Gone at once once the Mac removed it; a failure (typed already) toasts, and the read shows why.
     if (await run('queue.remove', { id })) read.mutate((list) => list.filter((m) => m.id !== id));
