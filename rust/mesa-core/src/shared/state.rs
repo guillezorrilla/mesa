@@ -273,7 +273,8 @@ impl Lock {
             return Some(false);
         };
         let claim = PathBuf::from(format!("{}.{held}", path.to_str()?));
-        if !create(&claim, mine.as_bytes(), 0o666, false)? {
+        // Taken as a lock is, as whoever claimed it may have been killed too.
+        if !Lock::take(&claim, token)? {
             return Some(false);
         }
         let taken = if dead_holder(path).is_some_and(|now| now == held) {
@@ -526,6 +527,26 @@ mod tests {
         lock.set_modified(std::time::SystemTime::now() - hour)
             .unwrap();
         drop(Lock::wait_file(&file, 0).unwrap().unwrap());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_takeover_killed_halfway_is_taken_over() {
+        let dir = std::env::temp_dir().join(format!("mesa-claim-{}", uuid().unwrap()));
+        fs::create_dir_all(&dir).unwrap();
+        let lock = dir.join("usage.json.lock");
+        held_by(&lock, i32::MAX as u32);
+        let (_, token) = holder_of(&lock).unwrap();
+        held_by(
+            &dir.join(format!("usage.json.lock.{token}")),
+            i32::MAX as u32,
+        );
+        drop(
+            Lock::wait_file(&dir.join("usage.json"), 0)
+                .unwrap()
+                .unwrap(),
+        );
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
         fs::remove_dir_all(&dir).unwrap();
     }
