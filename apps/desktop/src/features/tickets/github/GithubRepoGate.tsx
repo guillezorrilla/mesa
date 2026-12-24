@@ -4,11 +4,11 @@ import { GiveAccessLink } from './GiveAccessLink';
 import { useRepoAccess } from './useRepoAccess';
 
 /**
- * The first-run choice's GitHub row once signed in: its Use button when Mesa can read a repo,
+ * GitHub once signed in: `children` (the first-run choice's Use button) when Mesa can read a repo,
  * else a step that sends the person to install Mesa's GitHub App on the orgs or repos they want,
  * and waits for them to come back.
  */
-export function GithubRepoGate(props: { project: string; children: ReactNode }) {
+export function GithubRepoGate(props: { project?: string; children?: ReactNode }) {
   const access = useRepoAccess(props.project);
   if (!access.repos) return <Loader2 aria-label="Reading repos" className="size-4 animate-spin" />;
   if (access.repos.length) return props.children;

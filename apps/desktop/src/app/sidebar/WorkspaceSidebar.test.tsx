@@ -96,11 +96,7 @@ test('each place opens its screen, from the rows, the rail and More', async () =
     ]);
     await click(byLabel('More'));
     await click(byTestId('nav-tasks')[0]);
-    await click(byTestId('tasks-project')[1]);
-    expect(byTestId('project-workspace')[0]?.textContent).toContain('/src/basalt');
-    expect(
-      document.querySelector('nav[aria-label="basalt tabs"] [aria-current="page"]')?.textContent,
-    ).toBe('tickets');
+    expect(byTestId('tasks-screen')).toHaveLength(1);
   }
 });
 

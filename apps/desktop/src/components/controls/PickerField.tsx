@@ -1,5 +1,5 @@
 import { ChevronsUpDown } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -12,6 +12,8 @@ export type PickerRow = {
   id?: string;
   /** Framed like an input, for a form whose own label names it: `label` is then only spoken. */
   framed?: boolean;
+  /** As low as the small buttons beside it, for a toolbar. */
+  compact?: boolean;
   disabled?: boolean;
   /** The key its parent opens it with, shown as a hint; the parent listens for it. */
   hotkey?: string;
@@ -35,6 +37,10 @@ export function PickerField(
     groups: readonly PickerGroup[];
     /** Values picked lately, newest first; those no group has are left out. */
     recent?: readonly string[];
+    /** Hears the search, for a list its source searches; empty again once it closes. */
+    onSearch?: (query: string) => void;
+    /** Under the list: that it is still being read, why it is not, or that there is more. */
+    note?: ReactNode;
     onPick: (value: string) => void;
   },
 ) {
@@ -42,6 +48,7 @@ export function PickerField(
   const [own, setOwn] = useState(false);
   const setOpen = (open: boolean) => {
     setOwn(open);
+    if (!open) props.onSearch?.('');
     props.onOpenChange?.(open);
   };
   const words = [shown.name, shown.detail, shown.tag && `(${shown.tag})`].filter(Boolean).join(' ');
@@ -60,6 +67,7 @@ export function PickerField(
           title={words}
           className={cn(
             'w-full min-w-0 justify-start gap-2.5 font-normal text-[13px] aria-expanded:bg-accent',
+            props.compact && 'h-8',
             framed ? 'px-3' : 'px-2 has-[>svg]:px-2',
           )}
         >
@@ -90,6 +98,8 @@ export function PickerField(
           value={props.value}
           groups={props.groups}
           recent={props.recent ?? []}
+          onSearch={props.onSearch}
+          note={props.note}
           onPick={(value) => {
             props.onPick(value);
             setOpen(false);

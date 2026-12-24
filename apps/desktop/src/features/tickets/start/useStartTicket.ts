@@ -20,14 +20,14 @@ export function useStartTicket(project: string) {
     if (options.assign)
       plan.push({
         label: ticket.several ? `Add you to ${ticket.label}` : `Assign ${ticket.label} to you`,
-        run: () => run('tickets.assign', { id: ticket.id }),
+        run: () => run('tickets.assign', { id: ticket.id, site: ticket.site }),
       });
     if (options.progress)
       plan.push({
         label: `Move ${ticket.label} to In Progress`,
         // A failed move is toasted and the start goes on: the session matters more than the board.
         run: async () => {
-          await run('tickets.progress', { id: ticket.id });
+          await run('tickets.progress', { id: ticket.id, site: ticket.site });
           return true;
         },
       });

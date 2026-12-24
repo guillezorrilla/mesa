@@ -310,7 +310,12 @@ export type { SourceRow } from './sources/service.js';
 export type { SourceId } from './sources/sources.js';
 export type { OpenGate } from './tasks/gates.js';
 export type { Gate, ItemActivity, Task } from './tasks/task-file.js';
-export type { ListedTicket, TrackerScopes, TrackerTickets } from './tickets/across.js';
+export type {
+  ListedTicket,
+  TicketScope,
+  TrackerScopes,
+  TrackerTickets,
+} from './tickets/across.js';
 export type { ClickupDetail } from './tickets/clickup-provider.js';
 export type { TicketDefaults } from './tickets/defaults.js';
 export type { GithubDetail } from './tickets/github-provider.js';

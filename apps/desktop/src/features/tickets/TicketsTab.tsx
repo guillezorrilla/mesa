@@ -4,9 +4,10 @@ import { Muted } from '@/components/text/Muted';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
 import { cn } from '@/lib/utils';
+import { inStatus } from './list/inStatus';
+import { TicketList } from './list/TicketList';
 import { ManageViewsDialog } from './ManageViewsDialog';
 import { TicketPanel } from './panel/TicketPanel';
-import { TicketList } from './TicketList';
 import { TicketsToolbar } from './TicketsToolbar';
 import { ElsewhereLink } from './tracker/ElsewhereLink';
 import { NotConnectedPanel } from './tracker/NotConnectedPanel';
@@ -176,7 +177,14 @@ export function TicketsTab(props: { project: string; onSession: (id: string) => 
                   defaults={data.defaults}
                   prompt={data.prompt}
                   onBack={() => setNarrowTicket(false)}
-                  onChanged={refresh}
+                  onChanged={(to) =>
+                    to
+                      ? list.mutate((last) => ({
+                          ...last,
+                          tickets: inStatus(last.tickets, ticket, to),
+                        }))
+                      : refresh()
+                  }
                   onSession={props.onSession}
                 />
               )}

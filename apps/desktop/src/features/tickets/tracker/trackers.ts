@@ -1,4 +1,4 @@
-import type { ProviderId, SourceId, Ticket } from '@mesa/core';
+import type { ProviderId, SourceId } from '@mesa/core';
 import type { LucideIcon } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { SOURCE_MARKS } from '@/features/sources/sourceMarks';
@@ -19,18 +19,20 @@ import { JiraTicketFields } from '../jira/JiraTicketFields';
 import { LinearSetupPanel } from '../linear/LinearSetupPanel';
 import { LinearTicketFields } from '../linear/LinearTicketFields';
 import { CategoryStatus } from '../panel/CategoryStatus';
-import type { TicketFieldsProps } from '../panel/ticketFields';
+import type { PanelTicket, TicketFieldsProps } from '../panel/ticketFields';
 
-/** What a tracker's Follow dialog gets from the tab. */
+/** What a tracker's Follow dialog gets. */
 export type FollowDialogProps = {
-  project: string;
+  /** The project that follows the view; without one the view is only saved, for Tasks. */
+  project?: string;
   /** The views the project follows already. */
   following: string[];
-  onFollowed: () => void;
+  /** With the view's name. */
+  onFollowed: (view: string) => void;
   onCancel: () => void;
 };
 
-/** One tracker as the Tickets tab shows it, its panel fields over its own provider's panel read. */
+/** One tracker as Tasks and the Tickets tab show it, its panel fields over its own provider's panel read. */
 type Tracker<K extends ProviderId> = {
   name: string;
   /** Its name in a sentence or a button, such as Switch to GitHub. */
@@ -43,6 +45,10 @@ type Tracker<K extends ProviderId> = {
   tint: string;
   /** What a project follows, in the tool's words: a view (Jira) or a repo (GitHub). */
   unit: 'view' | 'repo';
+  /** What its tickets are kept in (CONTEXT.md, Tracker scope), such as Jira projects. */
+  scopes: string;
+  /** What one of those is narrowed to; none for a repo. */
+  inside?: string;
   /** What it calls its items. */
   nouns: string;
   /** A ticket's key as the list and the panel show it. */
@@ -55,7 +61,7 @@ type Tracker<K extends ProviderId> = {
   progress: boolean;
   /** The panel's name for the status row, and how it shows a ticket's status. */
   statusName: string;
-  Status: ComponentType<{ ticket: Ticket }>;
+  Status: ComponentType<{ ticket: PanelTicket }>;
   /** The tab before the project follows anything in it. */
   Setup: ComponentType<{ onFollow: () => void }>;
   /** Not connected shows a page with Connect, instead of Jira's banner over the views. */
@@ -69,7 +75,7 @@ type Tracker<K extends ProviderId> = {
 };
 
 /**
- * Each tracker the Tickets tab shows (CONTEXT.md, Ticket view, Tracker), keyed like core's ticket
+ * Each tracker Tasks and the Tickets tab show (CONTEXT.md, Ticket view, Tracker), keyed like core's ticket
  * providers: its name and words, the source it signs in with, its icon and tint, its setup and
  * Follow dialog, and how its panel shows a ticket. A new tracker is one row and its files.
  */
@@ -82,6 +88,8 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     signIn: 'Sign in with your Atlassian account',
     ...SOURCE_MARKS.jira,
     unit: 'view',
+    scopes: 'Jira projects',
+    inside: 'Board or sprint',
     nouns: 'tickets',
     shortKey: (key) => key,
     mark: false,
@@ -102,6 +110,7 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     signIn: 'Sign in, then pick the repos Mesa may read',
     ...SOURCE_MARKS.github,
     unit: 'repo',
+    scopes: 'GitHub repos',
     nouns: 'issues',
     shortKey: (key) => key.slice(key.lastIndexOf('#')),
     mark: true,
@@ -124,6 +133,8 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     signIn: 'Sign in with your ClickUp workspace',
     ...SOURCE_MARKS.clickup,
     unit: 'view',
+    scopes: 'ClickUp Spaces',
+    inside: 'Folder or List',
     nouns: 'tasks',
     shortKey: (key) => key,
     mark: true,
@@ -144,6 +155,8 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     signIn: 'Sign in with your Linear workspace',
     ...SOURCE_MARKS.linear,
     unit: 'view',
+    scopes: 'Linear teams',
+    inside: 'Cycle or project',
     nouns: 'issues',
     shortKey: (key) => key,
     mark: true,

@@ -5,12 +5,21 @@ import type { TicketCategory } from './provider.js';
  * only for tickets with no status of their own.
  */
 export const CATEGORIES = {
-  indeterminate: 'In progress',
   new: 'To do',
+  indeterminate: 'In progress',
   done: 'Done',
 } as const satisfies Record<TicketCategory, string>;
 
-export type StatusGroup<T> = { id: string; status: string; category: string; rows: T[] };
+export type StatusGroup<T extends { category: string }> = {
+  id: string;
+  status: string;
+  category: T['category'];
+  rows: T[];
+};
+
+/** The id of the group a status heads, whatever its name's case. */
+export const statusGroupId = (status: string, category: string) =>
+  `${category}:${status.toLowerCase()}`;
 
 const RANK = Object.keys(CATEGORIES);
 /** A category this version does not know ranks after the known ones. */
@@ -32,8 +41,8 @@ export function groupByStatus<T extends { status: string; category: string }>(
   for (const ticket of tickets) {
     const { category } = ticket;
     const status = ticket.status || (CATEGORIES as Record<string, string>)[category] || category;
-    const id = `${category}:${status.toLowerCase()}`;
-    const group = groups.get(id) ?? { id, status, category, rows: [] };
+    const id = statusGroupId(status, category);
+    const group: StatusGroup<T> = groups.get(id) ?? { id, status, category, rows: [] };
     groups.set(id, group);
     group.rows.push(ticket);
   }

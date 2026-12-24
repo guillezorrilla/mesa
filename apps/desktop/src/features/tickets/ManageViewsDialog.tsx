@@ -1,6 +1,6 @@
 import type { FollowedView } from '@mesa/core';
 import { Pencil } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -16,13 +16,18 @@ import { useRun } from '@/lib/calls/useCommand';
 /** A view's name being edited: the view, and what its field holds. */
 type Editing = { view: string; text: string };
 
+type NamedView = Pick<FollowedView, 'name' | 'describe'>;
+
 /**
- * The views this project follows, each with what it reads, Unfollow, and its name to edit in
- * place: Enter or leaving the field renames it, Esc puts the name back.
+ * The views this project follows, or with no project the profile's saved views, each with what it
+ * reads, Unfollow (or `action`), and its name to edit in place: Enter or leaving the field renames
+ * it, Esc puts the name back.
  */
-export function ManageViewsDialog(props: {
-  project: string;
-  views: FollowedView[];
+export function ManageViewsDialog<V extends NamedView>(props: {
+  project?: string;
+  views: readonly V[];
+  /** At a view's right, in place of Unfollow. */
+  action?: (view: V) => ReactNode;
   /** What the tracker calls a followed view: view, or repo. */
   unit?: string;
   onChanged: () => void;
@@ -32,12 +37,12 @@ export function ManageViewsDialog(props: {
   const run = useRun();
   const { acting, act } = useAct();
   const [editing, setEditing] = useState<Editing>();
-  const { unit = 'view' } = props;
+  const { project, unit = 'view' } = props;
   const Unit = `${unit[0]?.toUpperCase()}${unit.slice(1)}`;
   const edited = editing !== undefined && editing.text.trim() !== editing.view;
   const unfollow = (view: string) =>
     void act(async () => {
-      if (await run('tickets.unfollow', { project: props.project, view })) props.onChanged();
+      if (project && (await run('tickets.unfollow', { project, view }))) props.onChanged();
       return undefined;
     });
   // Not through `act`: leaving the field by clicking Unfollow must not disable that click.
@@ -65,12 +70,11 @@ export function ManageViewsDialog(props: {
         }}
       >
         <DialogHeader>
-          <DialogTitle>
-            {Unit}s in {props.project}
-          </DialogTitle>
+          <DialogTitle>{project ? `${Unit}s in ${project}` : 'Saved views'}</DialogTitle>
           <DialogDescription>
-            Renaming changes the {unit} in every project. Unfollowing keeps it for your other
-            projects.
+            {project
+              ? `Renaming changes the ${unit} in every project. Unfollowing keeps it for your other projects.`
+              : "A project's automations and bots read the views it follows."}
           </DialogDescription>
         </DialogHeader>
         <ul className="divide-y rounded-lg border">
@@ -97,18 +101,22 @@ export function ManageViewsDialog(props: {
                 </span>
                 <span className="truncate text-xs text-muted-foreground">{view.describe}</span>
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={acting}
-                onClick={() => unfollow(view.name)}
-              >
-                Unfollow
-              </Button>
+              {props.action?.(view) ?? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={acting}
+                  onClick={() => unfollow(view.name)}
+                >
+                  Unfollow
+                </Button>
+              )}
             </li>
           ))}
           {!props.views.length && (
-            <li className="px-3 py-2.5 text-sm text-muted-foreground">No {unit}s followed.</li>
+            <li className="px-3 py-2.5 text-sm text-muted-foreground">
+              {project ? `No ${unit}s followed.` : 'No saved views.'}
+            </li>
           )}
         </ul>
       </DialogContent>

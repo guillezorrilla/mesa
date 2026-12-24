@@ -134,7 +134,7 @@ export function TicketsToolbar(props: {
             <Settings2 aria-hidden />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-auto">
+        <PopoverContent align="end" className="w-88 max-w-[calc(100vw-1rem)]">
           <TicketSettingsPanel
             project={props.project}
             {...props.settings}

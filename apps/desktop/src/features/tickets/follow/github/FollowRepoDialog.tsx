@@ -48,6 +48,7 @@ export function FollowRepoDialog(props: FollowDialogProps) {
   return (
     <FollowDialogFrame
       tracker="github"
+      project={props.project}
       title="Follow a repo"
       description="Its issues show up in this tab. Pull requests are left out."
       view={view}

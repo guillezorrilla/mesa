@@ -2,7 +2,7 @@
 //! tickets/jira-provider.ts, sources/jira-tickets.ts, sources/atlassian.ts): the site a call
 //! names, the signed-in account, boards and their sprints, saved filters, fields, and the tickets
 //! a view's JQL finds; one issue whole for its panel (sources/jira.ts `readJiraIssue`), and Mesa's
-//! two writes to Jira, an issue's assignee and its move to in progress.
+//! two writes to Jira, an issue's assignee and its move to another status.
 
 use serde_json::{Value, json};
 
@@ -814,49 +814,94 @@ pub fn assign(s: &Sources, site_name: Option<&str>, key: &str) -> Got<String> {
     Some(Ok(me["name"].as_str()?.to_owned()))
 }
 
-/// The row's `progress` (`startIssue`): issue `key`, while to do, moved through its first
-/// transition to an in-progress status; one already started or done stays.
-pub fn start(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
+/// The row's `reachable`: issue `key`'s status, and the ones its workflow lets it move to now.
+pub fn reachable(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
     let site = got!(site_of(s, site_name));
     let path = format!("{}/issue/{}", jira_api(site["id"].as_str()?), enc(key));
-    let response = got!(s.get("atlassian", &format!("{path}?fields=status")));
+    let url = format!("{path}?fields=status&expand=transitions");
+    let response = got!(s.get("atlassian", &url));
     let body = got!(Some(jira_json(
         response,
         &format!("Jira issue {key}"),
-        |b| { b["fields"].is_object() && b["fields"].get("status").is_some_and(status) }
+        |b| {
+            b["fields"].is_object()
+                && b["fields"].get("status").is_some_and(status)
+                && list_of(b, "transitions", |t| {
+                    is_str(t, "id") && t.get("to").is_some_and(status)
+                })
+        }
     )));
     let now = &body["fields"]["status"];
-    let stays = Some(Ok(json!({"moved": false, "status": now["name"]})));
-    // A status with no category is not known to be To Do, so it stays.
-    if now["statusCategory"]["key"] != "new" {
-        return stays;
+    let mut to: Vec<Value> = Vec::new();
+    for t in body["transitions"].as_array()? {
+        let name = &t["to"]["name"];
+        // Two transitions can lead to one status: the first is the one Jira lists first.
+        if to.iter().all(|x| x["name"] != *name) {
+            let category = t["to"]["statusCategory"]["key"].as_str().unwrap_or("new");
+            to.push(json!({"id": t["id"], "name": name, "category": category}));
+        }
     }
-    let response = got!(s.get("atlassian", &format!("{path}/transitions")));
-    let body = got!(Some(jira_json(
-        response,
-        &format!("Transitions of {key}"),
-        |b| list_of(b, "transitions", |t| is_str(t, "id")
-            && t.get("to").is_some_and(status))
-    )));
-    let Some(next) = body["transitions"]
-        .as_array()?
-        .iter()
-        .find(|t| t["to"]["statusCategory"]["key"] == "indeterminate")
-    else {
-        return stays;
-    };
-    let to = next["to"]["name"].as_str()?;
-    let sent = crate::shared::formats::js_json::compact(&json!({"transition": {"id": next["id"]}}));
-    let url = format!("{path}/transitions");
+    // A status with no category is not known to be To Do.
+    let category = now["statusCategory"]["key"].as_str().unwrap_or_default();
+    Some(Ok(
+        json!({"status": now["name"], "category": category, "to": to}),
+    ))
+}
+
+/// The row's `move_to`: issue `key` through the transition `to` (of `reachable`).
+pub fn move_to(s: &Sources, site_name: Option<&str>, key: &str, to: &Value) -> Got<String> {
+    let site = got!(site_of(s, site_name));
+    let name = to["name"].as_str()?;
+    let sent = crate::shared::formats::js_json::compact(&json!({"transition": {"id": to["id"]}}));
+    let url = format!(
+        "{}/issue/{}/transitions",
+        jira_api(site["id"].as_str()?),
+        enc(key)
+    );
     let response = got!(s.fetch("atlassian", "POST", &url, Some(&sent)));
     if !response.ok() {
         got!(Some(jira_json(
             response,
-            &format!("Moving {key} to {to}"),
+            &format!("Moving {key} to {name}"),
             |_| true
         )));
     }
-    Some(Ok(json!({"moved": true, "status": to})))
+    Some(Ok(name.to_owned()))
+}
+
+/// The row's `comment`: `text` as a comment on issue `key`, a paragraph for each blank line; Jira
+/// takes its own document format, so Markdown in it stays as typed.
+pub fn comment(s: &Sources, site_name: Option<&str>, key: &str, text: &str) -> Got<()> {
+    let site = got!(site_of(s, site_name));
+    let lines: Vec<&str> = text.lines().collect();
+    let paragraphs: Vec<Value> = lines
+        .split(|line| line.trim().is_empty())
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let mut content: Vec<Value> = Vec::new();
+            for (at, words) in p.iter().enumerate() {
+                if at > 0 {
+                    content.push(json!({"type": "hardBreak"}));
+                }
+                content.push(json!({"type": "text", "text": words}));
+            }
+            json!({"type": "paragraph", "content": content})
+        })
+        .collect();
+    let body = json!({"body": {"type": "doc", "version": 1, "content": paragraphs}});
+    let sent = crate::shared::formats::js_json::compact(&body);
+    let url = format!(
+        "{}/issue/{}/comment",
+        jira_api(site["id"].as_str()?),
+        enc(key)
+    );
+    let response = got!(s.fetch("atlassian", "POST", &url, Some(&sent)));
+    got!(Some(jira_json(
+        response,
+        &format!("Commenting on {key}"),
+        Value::is_object
+    )));
+    Some(Ok(()))
 }
 
 /// jira.ts `jiraIssue`: issue `r` as an item, its facts, description and comments; none when

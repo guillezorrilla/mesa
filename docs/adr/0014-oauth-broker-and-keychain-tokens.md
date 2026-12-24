@@ -55,7 +55,7 @@ The Atlassian row also asks for `read:board-scope:jira-software`, `read:sprint:j
 
 ## Amendment, 2026-10-08: the first write (#695)
 
-The Atlassian row also asks for the classic `write:jira-work`, so a person can assign a ticket to themselves when starting a session from it (the owner asked for it). It is Mesa's only write to Atlassian: one assignee, to the signed-in account, with a receipt. The classic scope is chosen over the granular `write:issue:jira` because Atlassian's spec lists it as the current scope for `PUT /issue/{key}/assignee` and the granular one as Beta. A connection made before the change fails assigning alone with the reconnect error.
+The Atlassian row also asks for the classic `write:jira-work`, so a person can assign a ticket to themselves when starting a session from it (the owner asked for it). It was then Mesa's only write to Atlassian: one assignee, to the signed-in account, with a receipt. (Since then the same scope also moves an issue to another status, by Move to In Progress and `mesa tickets move`, and comments on one, by `mesa tickets comment`, #1581.) The classic scope is chosen over the granular `write:issue:jira` because Atlassian's spec lists it as the current scope for `PUT /issue/{key}/assignee` and the granular one as Beta. A connection made before the change fails assigning alone with the reconnect error.
 
 ## Amendment, 2026-10-13: feedback (#812)
 

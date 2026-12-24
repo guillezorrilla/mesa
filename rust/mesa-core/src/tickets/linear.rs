@@ -463,7 +463,7 @@ fn issues(
 fn category(state_type: &str) -> &'static str {
     match state_type {
         "started" => "indeterminate",
-        "completed" | "canceled" => "done",
+        "completed" | "canceled" | "duplicate" => "done",
         _ => "new",
     }
 }
@@ -784,9 +784,8 @@ pub fn assign(s: &Sources, key: &str) -> Got<String> {
     Some(Ok(s_of(&assignee["name"]).to_owned()))
 }
 
-/// The row's `progress` (`startLinearIssue`): issue `key`, while to do, moved to its team's
-/// first workflow state of type started, by position; one already started or done stays.
-pub fn start(s: &Sources, key: &str) -> Got<Value> {
+/// The row's `reachable`: issue `key`'s workflow state, and its team's, that one too, by position.
+pub fn reachable(s: &Sources, key: &str) -> Got<Value> {
     let data = got!(linear(
         s,
         "query TicketWorkflow($id: String!) { issue(id: $id) { state { name type } team { states { nodes { id name type position } } } } }",
@@ -812,26 +811,31 @@ pub fn start(s: &Sources, key: &str) -> Got<Value> {
         }
     ));
     let issue = &data["issue"];
-    let mut started: Vec<&Value> = issue["team"]["states"]["nodes"]
+    let mut states: Vec<&Value> = issue["team"]["states"]["nodes"]
         .as_array()?
         .iter()
-        .filter(|n| n["type"] == "started")
         .collect();
-    started.sort_by(|a, b| {
+    states.sort_by(|a, b| {
         let (a, b) = (a["position"].as_f64(), b["position"].as_f64());
         a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
     });
-    let to_do = ["triage", "backlog", "unstarted"].contains(&s_of(&issue["state"]["type"]));
-    let Some(next) = started.first().filter(|_| to_do) else {
-        return Some(Ok(
-            json!({"moved": false, "status": issue["state"]["name"]}),
-        ));
-    };
-    let name = s_of(&next["name"]);
+    let to: Vec<Value> = states
+        .into_iter()
+        .map(|n| json!({"id": n["id"], "name": n["name"], "category": category(s_of(&n["type"]))}))
+        .collect();
+    let now = &issue["state"];
+    Some(Ok(
+        json!({"status": now["name"], "category": category(s_of(&now["type"])), "to": to}),
+    ))
+}
+
+/// The row's `move_to`: issue `key` moved to the workflow state `to` (of `reachable`).
+pub fn move_to(s: &Sources, key: &str, to: &Value) -> Got<String> {
+    let name = s_of(&to["name"]);
     let data = got!(linear(
         s,
-        "mutation TicketProgress($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) { success } }",
-        json!({"id": key, "state": next["id"]}),
+        "mutation TicketMove($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) { success } }",
+        json!({"id": key, "state": to["id"]}),
         &format!("Moving {key} to {name}"),
         |d| d["issueUpdate"].is_object() && d["issueUpdate"]["success"].is_boolean()
     ));
@@ -839,7 +843,30 @@ pub fn start(s: &Sources, key: &str) -> Got<Value> {
         let message = format!("Linear did not move {key} to {name}");
         return Some(Err(Failure::internal(message)));
     }
-    Some(Ok(json!({"moved": true, "status": name})))
+    Some(Ok(name.to_owned()))
+}
+
+/// The row's `comment`: `text` as a comment on issue `key`, which the mutation takes by its own id.
+pub fn comment(s: &Sources, key: &str, text: &str) -> Got<()> {
+    let found = got!(linear(
+        s,
+        "query TicketId($id: String!) { issue(id: $id) { id } }",
+        json!({"id": key}),
+        &format!("Linear issue {key}"),
+        |d| d["issue"].is_object() && text_of(&d["issue"], "id")
+    ));
+    let data = got!(linear(
+        s,
+        "mutation TicketComment($id: String!, $body: String!) { commentCreate(input: { issueId: $id, body: $body }) { success } }",
+        json!({"id": found["issue"]["id"], "body": text}),
+        &format!("Commenting on {key}"),
+        |d| d["commentCreate"].is_object() && d["commentCreate"]["success"].is_boolean()
+    ));
+    if data["commentCreate"]["success"] != true {
+        let message = format!("Linear did not add the comment to {key}");
+        return Some(Err(Failure::internal(message)));
+    }
+    Some(Ok(()))
 }
 
 /// linear-item.ts `ISSUE`.

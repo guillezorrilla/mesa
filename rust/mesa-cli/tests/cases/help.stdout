@@ -28,6 +28,9 @@ Commands:
   tickets show <key>                         Show one ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key: its fields, description, comments and sessions
   tickets assign <key>                       Assign a ticket to you, by id or Jira key
   tickets progress <key>                     Move a ticket still to do to its tracker's first in-progress status, by id or Jira key; one already started or done, or a GitHub issue, stays
+  tickets statuses <key>                     List the statuses a ticket can move to now, by id or Jira key
+  tickets move <key> <status>                Move a ticket to one of its tracker's statuses, by id or Jira key; mesa tickets statuses lists them
+  tickets comment <key> <text>               Add a comment to a ticket, by id or Jira key, as you
   tickets views                              List the profile's ticket views (GitHub's followed repos too) and the projects following each
   tickets views add <name>                   Define a view: a board's current or next sprint, a saved filter, or JQL; a GitHub repo (--provider github); a ClickUp List, Folder, Space or saved view (--provider clickup); or a Linear team's cycle, project, or custom view (--provider linear)
   tickets views rename <name> <to>           Rename a view, and every project follow of it

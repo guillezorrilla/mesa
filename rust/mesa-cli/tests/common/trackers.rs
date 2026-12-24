@@ -41,6 +41,18 @@ fn answer(path: &str, query: &str) -> Option<Value> {
     } else if has("/rest/api/3/field") {
         json!([{"id": "summary", "name": "Summary"}, {"id": "customfield_10020", "name": "Sprint",
             "schema": {"custom": "com.pyxis.greenhopper.jira:gh-sprint"}}])
+    } else if has("/issue/HBR-1/comment") {
+        json!({"id": "1"})
+    } else if has("/issue/HBR-1/transitions") {
+        json!({})
+    } else if has("/issue/HBR-1?fields=status") {
+        let to = |id: &str, name: &str, category: &str| {
+            json!({"id": id, "name": name,
+            "to": {"name": name, "statusCategory": {"key": category}}})
+        };
+        json!({"fields": {"status": {"name": "To Do", "statusCategory": {"key": "new"}}},
+            "transitions": [to("11", "Blocked", "new"), to("21", "In Progress", "indeterminate"),
+                to("31", "Done", "done")]})
     } else if has("/board/12/sprint") {
         let past = json!({"id": 7, "name": "Guest 7", "originBoardId": 12});
         let next = json!({"id": 8, "name": "Guest 8", "originBoardId": 12});
@@ -76,9 +88,16 @@ fn answer(path: &str, query: &str) -> Option<Value> {
     } else if has("api.github.com/user") {
         json!({"id": 70, "login": "mira-keel"})
     } else if has("/issues/12/comments") {
-        json!([])
+        if query.is_empty() {
+            json!([])
+        } else {
+            json!({"id": 1})
+        }
     } else if has("/issues/12") {
         let mut whole = github_issue(12);
+        if query.contains("closed") {
+            whole["state"] = json!("closed");
+        }
         whole["user"] = json!({"id": 71, "login": "rowan-tide"});
         whole["created_at"] = json!("2026-11-30T09:00:00Z");
         whole
@@ -101,10 +120,19 @@ fn answer(path: &str, query: &str) -> Option<Value> {
             "list": {"id": "l1", "name": "Berths"}, "space": {"id": "s1"}}]})
     } else if has("/v2/task/8a7f/comment") {
         json!({"comments": []})
+    } else if has("/v2/list/l1") {
+        json!({"statuses": [{"status": "shipped", "type": "closed", "orderindex": 2},
+            {"status": "to do", "type": "open", "orderindex": 0, "color": "#87909e"},
+            {"status": "doing", "type": "custom", "orderindex": 1}]})
     } else if has("/v2/task/8a7f") {
+        let status = if query.contains("shipped") {
+            "shipped"
+        } else {
+            "doing"
+        };
         json!({"id": "8a7f", "name": "Export the berths", "team_id": "9",
             "url": "https://app.clickup.com/t/8a7f",
-            "status": {"status": "doing", "type": "custom"}, "assignees": [],
+            "status": {"status": status, "type": "custom"}, "assignees": [],
             "creator": {"id": 81, "username": "Rowan Tide"}, "date_created": "1764493200000",
             "list": {"id": "l1", "name": "Berths"}})
     } else if query.contains("query TicketIssue(") {
@@ -114,6 +142,17 @@ fn answer(path: &str, query: &str) -> Option<Value> {
             "createdAt": "2026-11-30T09:00:00Z", "creator": {"name": "Rowan Tide"},
             "team": {"key": "FRN", "name": "Docs"}, "labels": {"nodes": []},
             "comments": {"nodes": [], "pageInfo": {"hasNextPage": false}}}}})
+    } else if query.contains("query TicketWorkflow") {
+        json!({"data": {"issue": {"state": {"name": "Backlog", "type": "backlog"},
+            "team": {"states": {"nodes": [
+                {"id": "s2", "name": "Doing", "type": "started", "position": 2},
+                {"id": "s1", "name": "Backlog", "type": "backlog", "position": 1}]}}}}})
+    } else if query.contains("query TicketId") {
+        json!({"data": {"issue": {"id": "uuid-27"}}})
+    } else if query.contains("mutation TicketComment") {
+        json!({"data": {"commentCreate": {"success": true}}})
+    } else if query.contains("mutation TicketMove") {
+        json!({"data": {"issueUpdate": {"success": true}}})
     } else if query.contains("query TicketTeamWork") || query.contains("query TicketCycles") {
         let cycle =
             json!({"id": "c9", "number": 9, "startsAt": "2026-12-01", "endsAt": "2026-12-15"});

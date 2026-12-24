@@ -159,9 +159,7 @@ export function ClickupLocationTree(props: {
             )}
             <span className="truncate">{node.name}</span>
             {node.kind !== 'list' && (
-              <span className="ml-1 text-[11px] tracking-wide text-muted-foreground uppercase">
-                {node.kind}
-              </span>
+              <span className="ml-1 text-[11px] text-muted-foreground">{node.kind}</span>
             )}
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">
               {node.kind === 'list' ? count : `${count} List${count === 1 ? '' : 's'}`}

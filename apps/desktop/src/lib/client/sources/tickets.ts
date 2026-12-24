@@ -27,7 +27,8 @@ import type {
 } from '@mesa/core';
 import { command, commandWith, type Recorded } from '../spec';
 
-type ListedView = TicketView & { describe: string; following: string[] };
+/** A view of the profile, what it reads, and the projects that follow it. */
+export type ListedView = TicketView & { describe: string; following: string[] };
 type Follows = { project: string; following: string[] };
 type SiteOf<T> = { site: { id: string; name: string } } & T;
 
@@ -80,7 +81,14 @@ const viewFlags = (view: ViewQuery) =>
 /** `--search q` when there is a query. */
 const searchFlag = (search?: string) => (search?.trim() ? ['--search', search.trim()] : []);
 
-/** The Tickets tab's commands (CONTEXT.md, Ticket view). */
+/** A ticket by its id; its `site` (Atlassian's or a ClickUp Workspace) tells which when several connect. */
+type OneTicket = { id: string; site?: string | undefined };
+const oneTicket = ({ id, site }: OneTicket) => [...(site ? [`--site=${site}`] : []), '--', id];
+
+/** A status a ticket can move to, in its tracker's words; its color where the tracker has one. */
+export type TicketStatus = { name: string; category: Ticket['category']; color?: string };
+
+/** The commands of the Tasks screen and the Tickets tab (CONTEXT.md, Ticket view). */
 export const ticketsCommands = {
   'tickets.list': commandWith<
     { project: string },
@@ -142,6 +150,14 @@ export const ticketsCommands = {
     { name: string; to: string },
     TicketView & { describe: string }
   >(({ name, to }) => ['tickets', 'views', 'rename', '--', name, to]),
+  /** Removes a view, and every project's follow of it. */
+  'tickets.viewsRemove': commandWith<{ name: string }, TicketView>(({ name }) => [
+    'tickets',
+    'views',
+    'remove',
+    '--',
+    name,
+  ]),
   'tickets.preview': commandWith<
     { view: ViewQuery },
     {
@@ -154,30 +170,41 @@ export const ticketsCommands = {
     }
   >(({ view }) => ['tickets', 'preview', ...viewFlags(view)]),
   /** One ticket whole, by its id (jira:LC-12, github:owner/repo#12). */
-  'tickets.show': commandWith<{ id: string }, TicketDetail>(({ id }) => [
+  'tickets.show': commandWith<OneTicket, TicketDetail>((ticket) => [
     'tickets',
     'show',
-    '--',
-    id,
+    ...oneTicket(ticket),
   ]),
-  'tickets.assign': commandWith<{ id: string }, Recorded<{ key: string; assignee: string }>>(
-    ({ id }) => ['tickets', 'assign', '--', id],
+  'tickets.assign': commandWith<OneTicket, Recorded<{ key: string; assignee: string }>>(
+    (ticket) => ['tickets', 'assign', ...oneTicket(ticket)],
   ),
   /** Moves a ticket still to do to its tracker's first in-progress status. */
   'tickets.progress': commandWith<
-    { id: string },
+    OneTicket,
     Recorded<{ key: string; moved: boolean; status?: string }>
-  >(({ id }) => ['tickets', 'progress', '--', id]),
+  >((ticket) => ['tickets', 'progress', ...oneTicket(ticket)]),
+  /** The statuses a ticket can move to now, its own left out. */
+  'tickets.statuses': commandWith<
+    OneTicket,
+    { key: string; status: string; statuses: TicketStatus[] }
+  >((ticket) => ['tickets', 'statuses', ...oneTicket(ticket)]),
+  'tickets.move': commandWith<
+    OneTicket & { status: string },
+    Recorded<{ key: string; moved: boolean; status: string }>
+  >(({ status, ...ticket }) => ['tickets', 'move', ...oneTicket(ticket), status]),
+  'tickets.comment': commandWith<OneTicket & { text: string }, Recorded<{ key: string }>>(
+    ({ text, ...ticket }) => ['tickets', 'comment', ...oneTicket(ticket), text],
+  ),
   /** Shows, or with `tracker` sets, where a project tracks work; its other views stay, unlisted. */
   'tickets.tracker': commandWith<
     { project: string; tracker?: ProviderId },
     { project: string; tracker: ProviderId | null }
   >(({ project, tracker }) => ['tickets', 'tracker', '--', project, ...(tracker ? [tracker] : [])]),
-  /** The GitHub repos a view can follow, the project's remote first, and where to give access to more. */
+  /** The GitHub repos a view can follow, `project`'s remote first, and where to give access to more. */
   'tickets.repos': commandWith<
-    { project: string },
+    { project?: string | undefined },
     { repos: (GithubRepo & { origin: boolean })[]; install: string }
-  >(({ project }) => ['tickets', 'repos', '--project', project]),
+  >(({ project }) => ['tickets', 'repos', ...(project ? ['--project', project] : [])]),
   /** A GitHub repo's labels and open milestones. */
   'tickets.repo': commandWith<
     { repo: string },

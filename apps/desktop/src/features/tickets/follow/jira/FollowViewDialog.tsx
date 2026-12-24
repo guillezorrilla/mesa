@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import type { FollowDialogProps } from '../../tracker/trackers';
 import { FollowDialogFrame } from '../FollowDialogFrame';
 import { useFollowView } from '../useFollowView';
 import { type Pick, ViewPicker } from './ViewPicker';
@@ -25,12 +26,7 @@ const KINDS: readonly [Kind, string, string][] = [
  * and the JQL Mesa sends under Advanced. A new view takes the name typed, else one after what it
  * reads.
  */
-export function FollowViewDialog(props: {
-  project: string;
-  following: string[];
-  onFollowed: () => void;
-  onCancel: () => void;
-}) {
+export function FollowViewDialog(props: FollowDialogProps) {
   const [kind, setKind] = useState<Kind>('current');
   const [picked, setPicked] = useState<Pick>();
   const [jql, setJql] = useState('');
@@ -62,6 +58,7 @@ export function FollowViewDialog(props: {
   return (
     <FollowDialogFrame
       tracker="jira"
+      project={props.project}
       title="Follow a Jira view"
       description="Its tickets show up in this tab and stay current as sprints change."
       view={view}
@@ -77,7 +74,7 @@ export function FollowViewDialog(props: {
       onSubmit={() => follow()}
       onCancel={props.onCancel}
     >
-      {others.length > 0 && (
+      {props.project && others.length > 0 && (
         <div className="grid gap-2">
           <span className="text-xs text-muted-foreground">Views you already have</span>
           <div className="flex flex-wrap gap-2">
@@ -144,7 +141,8 @@ export function FollowViewDialog(props: {
         />
         {taken !== undefined && (
           <Muted id="view-name-taken" size="xs" className="text-destructive">
-            You already have a view named {taken}. Follow it above, or pick another name.
+            You already have a view named {taken}.{' '}
+            {props.project ? 'Follow it above, or pick another name.' : 'Pick another name.'}
           </Muted>
         )}
       </div>
