@@ -9,7 +9,7 @@ import { TRACKERS } from './tracker/trackers';
 import { useTicketSettings } from './useTicketSettings';
 
 /**
- * The gear's settings for this project's ticket sessions: the prompt (its own, or the default
+ * Tasks' and the gear's settings for this project's ticket sessions: the prompt (its own, or the default
  * all projects share), Write notes, Assign to me, and where a session starts; then where the
  * project tracks work, with Change, and anything more its tracker shows there.
  */
@@ -19,13 +19,14 @@ export function TicketSettingsPanel(props: {
   /** The prompt in force: the project's own, else the profile's. */
   prompt: string | null;
   defaults: TicketDefaults;
-  tracker: ProviderId;
+  /** Null until the project has one. */
+  tracker: ProviderId | null;
   /** How many of its tracker's views (or repos) the project follows. */
   following: number;
   onChanged: () => void;
   onSwitch: () => void;
 }) {
-  const { name, unit, Settings } = TRACKERS[props.tracker];
+  const tracker = props.tracker && TRACKERS[props.tracker];
   const {
     saving: acting,
     setDefault,
@@ -34,7 +35,7 @@ export function TicketSettingsPanel(props: {
   } = useTicketSettings(props.project, props.onChanged);
   const profilePrompt = props.projectPrompt ? undefined : props.prompt;
   return (
-    <div className="grid w-80 max-w-[calc(100vw-3rem)] gap-4 p-1" data-testid="ticket-settings">
+    <div className="grid gap-4" data-testid="ticket-settings">
       <Label htmlFor="ticket-prompt" className="grid gap-1.5 font-normal">
         <span className="text-xs text-muted-foreground">Prompt for this project</span>
         <PromptField
@@ -91,19 +92,20 @@ export function TicketSettingsPanel(props: {
         </div>
       ))}
       <div className="flex items-center gap-2.5 border-t pt-3.5">
-        <TrackerIcon tracker={props.tracker} />
+        {props.tracker && <TrackerIcon tracker={props.tracker} />}
         <span className="grid flex-1 text-sm">
-          Tracks work in {name}
+          {tracker ? `Tracks work in ${tracker.name}` : 'No tracker yet'}
           <span className="text-xs text-muted-foreground">
-            {props.following} followed {unit}
-            {props.following === 1 ? '' : 's'}
+            {tracker
+              ? `${props.following} followed ${tracker.unit}${props.following === 1 ? '' : 's'}`
+              : 'Its automations and bots read the views of one tracker'}
           </span>
         </span>
         <Button variant="outline" size="sm" onClick={props.onSwitch}>
-          Change
+          {tracker ? 'Change' : 'Choose'}
         </Button>
       </div>
-      {Settings && <Settings project={props.project} />}
+      {tracker?.Settings && <tracker.Settings project={props.project} />}
     </div>
   );
 }

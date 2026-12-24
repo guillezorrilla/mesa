@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   Command,
   CommandEmpty,
@@ -24,6 +24,8 @@ export function PickerList(props: {
   value: string;
   groups: readonly PickerGroup[];
   recent: readonly string[];
+  onSearch?: ((query: string) => void) | undefined;
+  note?: ReactNode;
   onPick: (value: string) => void;
 }) {
   const { groups, value } = props;
@@ -63,11 +65,14 @@ export function PickerList(props: {
       <CommandInput
         placeholder={props.placeholder}
         value={query}
-        onValueChange={setQuery}
+        onValueChange={(typed) => {
+          setQuery(typed);
+          props.onSearch?.(typed);
+        }}
         className="text-[13px]"
       />
       <CommandList className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-2.5rem))]">
-        <CommandEmpty>Nothing matches.</CommandEmpty>
+        {!props.note && <CommandEmpty>Nothing matches.</CommandEmpty>}
         {!query && recent.length > 0 && (
           <CommandGroup heading="Recent">
             {recent.map((item) => row(item, recentRow(item.value)))}
@@ -85,6 +90,11 @@ export function PickerList(props: {
           );
         })}
       </CommandList>
+      {props.note && (
+        <p role="status" className="border-t px-2.5 py-2 text-muted-foreground text-xs">
+          {props.note}
+        </p>
+      )}
     </Command>
   );
 }

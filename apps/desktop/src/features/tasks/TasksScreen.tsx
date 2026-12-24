@@ -1,30 +1,171 @@
-import type { ProjectRow } from '@mesa/core';
-import { ChevronRight, Folder } from 'lucide-react';
-import { MenuRow } from '@/components/controls/MenuRow';
-import { PageHeader } from '@/components/layout/PageHeader';
+import type { ListedTicket, ProjectRow, TreeRow } from '@mesa/core';
+import { reportedState } from '@mesa/core/browser';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
+import { ticketRow } from '@/features/tickets/list/GroupedTickets';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useReadAt } from '@/lib/time/useReadAt';
+import { useElementWidth } from '@/lib/window/useElementSize';
+import { MoreTickets } from './list/MoreTickets';
+import { TaskList } from './list/TaskList';
+import { neverConnected, TrackerNotices } from './list/TrackerNotices';
+import { useAllTickets } from './list/useAllTickets';
+import { TaskPanel } from './panel/TaskPanel';
+import { useEscape } from './panel/useEscape';
+import { useTasksFilter } from './scope/useTasksFilter';
+import { TasksBar } from './TasksBar';
+import { TasksHeader } from './TasksHeader';
+import { SavedViews } from './views/SavedViews';
 
-/** The Tasks screen: each visible project, which opens its Tickets tab. */
+/**
+ * Tasks (CONTEXT.md): the open tickets of every tracker, narrowed to a tracker, a scope in it and
+ * what that holds, or a saved view, and grouped. A ticket opens over the right half, where a
+ * session starts from it; Escape closes it.
+ */
 export function TasksScreen(props: {
   projects: readonly ProjectRow[];
-  onProject: (name: string) => void;
+  sessions: readonly TreeRow[];
+  onSession: (id: string) => void;
 }) {
+  const screen = useRef<HTMLElement>(null);
+  const room = useElementWidth(screen, 0);
+  const filter = useTasksFilter();
+  const { tracker, view } = filter;
+  const scope = (filter.scope && filter.inside) ?? filter.scope;
+  const [withSession, setWithSession] = useState(false);
+  const [mine, setMine] = useState(false);
+  const [query, setQuery] = useState('');
+  const [opened, setOpened] = useState<ListedTicket>();
+  const list = useAllTickets({
+    ...(tracker ? { tracker } : {}),
+    ...(scope ? { scope: scope.id } : {}),
+    ...(view ? { view } : {}),
+    ...(withSession ? { withSession } : {}),
+    ...(mine && !view ? { mine } : {}),
+  });
+  const scopes = useCommand('tickets.scopes', tracker ? { tracker } : {});
+  const sources = useCommand('sources.list');
+  const views = useCommand('tickets.views');
+  const readAt = useReadAt(list.read);
   const projects = props.projects.filter((project) => !project.hidden);
+
+  // The Session Board's states are newer than those the list was read with.
+  const { sessions } = props;
+  const states = useMemo(
+    () => new Map(sessions.map((row) => [row.id, reportedState(row)])),
+    [sessions],
+  );
+  const withStates = (ticket: ListedTicket): ListedTicket => ({
+    ...ticket,
+    sessions: ticket.sessions.map((each) => ({
+      ...each,
+      state: states.get(each.id) ?? each.state,
+    })),
+  });
+  const all = list.tickets.map(withStates);
+  const words = query.trim().toLowerCase();
+  const tickets = all.filter((ticket) =>
+    `${ticket.key} ${ticket.summary}`.toLowerCase().includes(words),
+  );
+  // One the list no longer has stays open as it was.
+  const shown = opened && (all.find((ticket) => ticket.id === opened.id) ?? opened);
+
+  const openedId = opened?.id;
+  const close = useCallback(() => {
+    setOpened(undefined);
+    ticketRow(openedId)?.focus();
+  }, [openedId]);
+  useEscape(opened !== undefined, close);
+
+  const refresh = () => void list.refresh();
+  const readAll = () => {
+    refresh();
+    void scopes.refreshEverywhere();
+    void sources.refresh();
+  };
+  const trackers = list.trackers ?? [];
+  const github = scopes.data?.trackers.find((entry) => entry.tracker === 'github');
+  const noRepos = github !== undefined && !github.error && github.scopes.length === 0;
+  const more = trackers.some((entry) => entry.more);
+  const empty = trackers.every((entry) => neverConnected(entry, sources.data?.sources))
+    ? 'Connect a tracker to see its tickets here.'
+    : words && all.length
+      ? `No ticket matches${more ? ' among those read so far' : ''}.`
+      : withSession
+        ? 'No session is working on a ticket here.'
+        : 'No open tickets here.';
   return (
-    <section data-testid="tasks-screen" className="max-w-xl">
-      <PageHeader title="Tasks" description="Pick a project to see its tickets." />
-      {projects.length === 0 && <Muted>No visible projects</Muted>}
-      <ul aria-label="Projects">
-        {projects.map((project) => (
-          <li key={project.name}>
-            <MenuRow data-testid="tasks-project" onClick={() => props.onProject(project.name)}>
-              <Folder aria-hidden className="text-muted-foreground" />
-              <span className="truncate">{project.label}</span>
-              <ChevronRight aria-hidden className="ml-auto text-muted-foreground" />
-            </MenuRow>
-          </li>
-        ))}
-      </ul>
+    <section
+      ref={screen}
+      aria-label="Tasks"
+      data-testid="tasks-screen"
+      className="@container relative flex h-full flex-col overflow-hidden"
+    >
+      <TasksHeader
+        filter={filter}
+        projects={projects}
+        readAt={readAt}
+        busy={list.busy}
+        onRefresh={readAll}
+      />
+      <TasksBar
+        views={<SavedViews filter={filter} views={views} projects={projects} />}
+        withSession={withSession}
+        onWithSession={setWithSession}
+        mine={mine}
+        onMine={setMine}
+        mineFixed={view !== undefined}
+        grouping={filter.grouping}
+        onGrouping={filter.group}
+        count={list.trackers ? `${tickets.length}${more ? '+' : ''}` : ''}
+        query={query}
+        onQuery={setQuery}
+      />
+      <TrackerNotices
+        trackers={trackers}
+        sources={sources.data?.sources}
+        only={tracker}
+        noRepos={noRepos}
+        reading={list.reading}
+        onRetry={(entry) => (entry.next ? list.loadMore(entry) : refresh())}
+        onConnected={readAll}
+      />
+      <div className="min-h-0 flex-1 overflow-auto">
+        {tickets.length > 0 ? (
+          <TaskList
+            tickets={tickets}
+            grouping={filter.grouping}
+            opened={openedId}
+            onOpen={setOpened}
+          />
+        ) : list.trackers ? (
+          <Muted className="border-t px-5 py-10 text-center">{empty}</Muted>
+        ) : list.error ? (
+          <RetryAlert
+            className="mx-5 w-auto"
+            title="The tickets did not read"
+            message={list.error.message}
+            onRetry={refresh}
+          />
+        ) : (
+          <Muted role="status" className="border-t px-5 py-10 text-center">
+            Reading your trackers...
+          </Muted>
+        )}
+        <MoreTickets trackers={trackers} reading={list.reading} onMore={list.loadMore} />
+      </div>
+      {shown && (
+        <TaskPanel
+          key={shown.id}
+          ticket={shown}
+          room={room}
+          projects={projects}
+          onChanged={refresh}
+          onSession={props.onSession}
+          onClose={close}
+        />
+      )}
     </section>
   );
 }

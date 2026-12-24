@@ -177,7 +177,7 @@ test('the gear changes the tracker, says the old views stay and how to go back, 
   expect(dialog()).toContain('Change where lantern-cove tracks work');
   expect(dialog()).toContain("GitHub IssuesNot connected: you'll sign in next");
   expect(byTestId('switch-note')[0]?.textContent).toBe(
-    'Your 1 Jira view stays saved. This tab stops listing them and shows GitHub instead, starting with the 1 GitHub repo you followed before.' +
+    'Your 1 Jira view stays saved. lantern-cove stops following them and follows GitHub instead, starting with the 1 GitHub repo you followed before.' +
       'To go back, choose Jira here again: its views return as they were. Sessions already started keep running.',
   );
   await click(byTestId('confirm-switch-tracker')[0]);

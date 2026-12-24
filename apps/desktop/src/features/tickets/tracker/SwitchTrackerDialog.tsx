@@ -12,13 +12,14 @@ import { TRACKER_IDS, TRACKERS } from './trackers';
 const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
 /**
- * Changing where a project tracks work, behind the gear: the trackers, the current one marked
+ * Choosing or changing where a project tracks work, behind the gear: the trackers, the current one marked
  * Now, and what happens: the old views stay saved and unlisted, switching back restores them, and
  * sessions already started keep running.
  */
 export function SwitchTrackerDialog(props: {
   project: string;
-  tracker: ProviderId;
+  /** Null until the project has one. */
+  tracker: ProviderId | null;
   onSwitched: () => void;
   onCancel: () => void;
 }) {
@@ -26,17 +27,15 @@ export function SwitchTrackerDialog(props: {
   const { acting, act } = useAct();
   const sources = useCommand('sources.list');
   const views = useCommand('tickets.views');
-  const [to, setTo] = useState<ProviderId>(
-    TRACKER_IDS.find((t) => t !== props.tracker) ?? props.tracker,
-  );
+  const [to, setTo] = useState<ProviderId>(TRACKER_IDS.find((t) => t !== props.tracker) ?? 'jira');
   // How many views of each tracker the project follows, the unlisted ones too.
   const followed: Partial<Record<ProviderId, number>> = {};
   for (const view of views.data ?? [])
     if (view.following.includes(props.project))
       followed[view.provider] = (followed[view.provider] ?? 0) + 1;
-  const from = TRACKERS[props.tracker];
+  const from = props.tracker && TRACKERS[props.tracker];
   const next = TRACKERS[to];
-  const n = followed[props.tracker] ?? 0;
+  const n = (props.tracker && followed[props.tracker]) ?? 0;
   const m = followed[to] ?? 0;
   const connected = (tracker: ProviderId) =>
     sources.data?.sources.find((s) => s.id === TRACKERS[tracker].source)?.status === 'connected';
@@ -48,10 +47,10 @@ export function SwitchTrackerDialog(props: {
   return (
     <ActionDialog
       testId="switch-tracker-dialog"
-      title={`Change where ${props.project} tracks work`}
-      description="The Tickets tab shows one tracker at a time."
+      title={`${from ? 'Change' : 'Choose'} where ${props.project} tracks work`}
+      description="A project follows the views of one tracker at a time."
       submit={{
-        label: `Switch to ${next.short}`,
+        label: `${from ? 'Switch to' : 'Use'} ${next.short}`,
         testId: 'confirm-switch-tracker',
         disabled: acting || to === props.tracker,
       }}
@@ -89,24 +88,26 @@ export function SwitchTrackerDialog(props: {
           );
         })}
       </RadioGroup>
-      <div
-        className="grid gap-1.5 rounded-lg bg-muted px-3.5 py-3 text-sm"
-        data-testid="switch-note"
-      >
-        <p>
-          <b className="font-medium">
-            Your {count(n, `${from.name} ${from.unit}`)} {n === 1 ? 'stays' : 'stay'} saved.
-          </b>{' '}
-          This tab stops listing them and shows {next.short} instead
-          {m
-            ? `, starting with the ${count(m, `${next.short} ${next.unit}`)} you followed before.`
-            : "; you'll pick what to follow next."}
-        </p>
-        <p>
-          <b className="font-medium">To go back,</b> choose {from.name} here again: its {from.unit}s
-          return as they were. Sessions already started keep running.
-        </p>
-      </div>
+      {from && (
+        <div
+          className="grid gap-1.5 rounded-lg bg-muted px-3.5 py-3 text-sm"
+          data-testid="switch-note"
+        >
+          <p>
+            <b className="font-medium">
+              Your {count(n, `${from.name} ${from.unit}`)} {n === 1 ? 'stays' : 'stay'} saved.
+            </b>{' '}
+            {props.project} stops following them and follows {next.short} instead
+            {m
+              ? `, starting with the ${count(m, `${next.short} ${next.unit}`)} you followed before.`
+              : "; you'll pick what to follow next."}
+          </p>
+          <p>
+            <b className="font-medium">To go back,</b> choose {from.name} here again: its{' '}
+            {from.unit}s return as they were. Sessions already started keep running.
+          </p>
+        </div>
+      )}
     </ActionDialog>
   );
 }

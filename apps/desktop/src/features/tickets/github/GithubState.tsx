@@ -1,9 +1,9 @@
-import type { Ticket } from '@mesa/core';
 import { CircleCheck, CircleDot } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { PanelTicket } from '../panel/ticketFields';
 
 /** A GitHub issue's state as GitHub shows it: a green Open pill, or a purple Closed one. */
-export function GithubState({ ticket }: { ticket: Ticket }) {
+export function GithubState({ ticket }: { ticket: PanelTicket }) {
   const closed = ticket.category === 'done';
   const Icon = closed ? CircleCheck : CircleDot;
   return (

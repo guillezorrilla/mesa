@@ -1,5 +1,5 @@
 import { ChevronsUpDown } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -35,6 +35,10 @@ export function PickerField(
     groups: readonly PickerGroup[];
     /** Values picked lately, newest first; those no group has are left out. */
     recent?: readonly string[];
+    /** Hears the search, for a list its source searches; empty again once it closes. */
+    onSearch?: (query: string) => void;
+    /** Under the list: that it is still being read, why it is not, or that there is more. */
+    note?: ReactNode;
     onPick: (value: string) => void;
   },
 ) {
@@ -42,6 +46,7 @@ export function PickerField(
   const [own, setOwn] = useState(false);
   const setOpen = (open: boolean) => {
     setOwn(open);
+    if (!open) props.onSearch?.('');
     props.onOpenChange?.(open);
   };
   const words = [shown.name, shown.detail, shown.tag && `(${shown.tag})`].filter(Boolean).join(' ');
@@ -90,6 +95,8 @@ export function PickerField(
           value={props.value}
           groups={props.groups}
           recent={props.recent ?? []}
+          onSearch={props.onSearch}
+          note={props.note}
           onPick={(value) => {
             props.onPick(value);
             setOpen(false);

@@ -27,7 +27,8 @@ import type {
 } from '@mesa/core';
 import { command, commandWith, type Recorded } from '../spec';
 
-type ListedView = TicketView & { describe: string; following: string[] };
+/** A view of the profile, what it reads, and the projects that follow it. */
+export type ListedView = TicketView & { describe: string; following: string[] };
 type Follows = { project: string; following: string[] };
 type SiteOf<T> = { site: { id: string; name: string } } & T;
 
@@ -80,7 +81,7 @@ const viewFlags = (view: ViewQuery) =>
 /** `--search q` when there is a query. */
 const searchFlag = (search?: string) => (search?.trim() ? ['--search', search.trim()] : []);
 
-/** The Tickets tab's commands (CONTEXT.md, Ticket view). */
+/** The commands of the Tasks screen and the Tickets tab (CONTEXT.md, Ticket view). */
 export const ticketsCommands = {
   'tickets.list': commandWith<
     { project: string },
@@ -142,6 +143,14 @@ export const ticketsCommands = {
     { name: string; to: string },
     TicketView & { describe: string }
   >(({ name, to }) => ['tickets', 'views', 'rename', '--', name, to]),
+  /** Removes a view, and every project's follow of it. */
+  'tickets.viewsRemove': commandWith<{ name: string }, TicketView>(({ name }) => [
+    'tickets',
+    'views',
+    'remove',
+    '--',
+    name,
+  ]),
   'tickets.preview': commandWith<
     { view: ViewQuery },
     {
@@ -173,11 +182,11 @@ export const ticketsCommands = {
     { project: string; tracker?: ProviderId },
     { project: string; tracker: ProviderId | null }
   >(({ project, tracker }) => ['tickets', 'tracker', '--', project, ...(tracker ? [tracker] : [])]),
-  /** The GitHub repos a view can follow, the project's remote first, and where to give access to more. */
+  /** The GitHub repos a view can follow, `project`'s remote first, and where to give access to more. */
   'tickets.repos': commandWith<
-    { project: string },
+    { project?: string | undefined },
     { repos: (GithubRepo & { origin: boolean })[]; install: string }
-  >(({ project }) => ['tickets', 'repos', '--project', project]),
+  >(({ project }) => ['tickets', 'repos', ...(project ? ['--project', project] : [])]),
   /** A GitHub repo's labels and open milestones. */
   'tickets.repo': commandWith<
     { repo: string },
