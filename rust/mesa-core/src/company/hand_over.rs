@@ -104,10 +104,9 @@ pub(super) fn write(call: &Call, draft: &mut Draft) -> Result<(Value, String), F
         .map_err(|why| Failure::internal(format!("the file was not made: {why}")))?;
     let path = place(call, &file_name(draft))?;
     crate::shared::state::written(&path, &bytes, 0o600)?;
-    if managed.sets("sharing.companyKeys") {
-        draft.key_made = true;
-        draft.save(call)?;
-    }
+    draft.key_made |= managed.sets("sharing.companyKeys");
+    draft.made = super::steps::answers(call, draft);
+    draft.save(call)?;
     let secret = secrets(&managed);
     let person = !draft.needs_person() || managed.sets("org.person");
     let mut lines = vec![

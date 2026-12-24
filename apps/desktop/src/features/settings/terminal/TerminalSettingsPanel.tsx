@@ -13,7 +13,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { ChoiceField } from '../controls/ChoiceField';
 import { RangeField } from '../controls/RangeField';
-import { TextField } from '../controls/TextField';
 import { ToggleField } from '../controls/ToggleField';
 import { SettingRow } from '../SettingRow';
 import { SettingSection } from '../SettingSection';
@@ -21,7 +20,7 @@ import { useSettings } from '../useSettings';
 
 /** The embedded terminal, prompt keys and shortcuts. */
 export function TerminalSettingsPanel(props: { onShortcuts: () => void }) {
-  const { config, save } = useSettings();
+  const { config } = useSettings();
   const { terminal } = config;
   return (
     <>

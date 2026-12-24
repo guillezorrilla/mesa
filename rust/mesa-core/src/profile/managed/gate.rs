@@ -23,6 +23,8 @@ const ANSWERS: &[&str] = &[
     "profile",
     "profile list",
     "sessions",
+    // The sidebar puts the sessions under them.
+    "projects",
     "show",
     "chat",
     "panel",

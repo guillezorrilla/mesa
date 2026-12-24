@@ -140,7 +140,14 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
     })[id];
   // The machines are this Mac's; every other setting is the shown place's, off while it is away.
   const settingsOf = (id: SettingsCategory) =>
-    id === 'machines' ? page(id) : <LiveActions>{page(id)}</LiveActions>;
+    id === 'machines' ? (
+      page(id)
+    ) : (
+      // LiveActions has no box, so the space between the sections is given in it.
+      <LiveActions>
+        <div className="space-y-8">{page(id)}</div>
+      </LiveActions>
+    );
   const known = companyOf(config.data);
   const company = known && { ...known, show: () => show('organization') };
   const missing = [

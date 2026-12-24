@@ -138,10 +138,17 @@ pub(super) fn config(text: &str, root: &Root) -> Settings {
                 section = name;
             }
             Piece::Set(set) => {
-                if section.starts_with("credential") || signs_in(&set.key) {
+                let alias = section == "alias" || section.starts_with("alias.");
+                // Whether the disk tells `A` from `a` is the machine's own.
+                let disk = section == "core" && set.key == "ignorecase";
+                if section.starts_with("credential") || disk || !alias && signs_in(&set.key) {
                     continue;
                 }
-                match why.clone().map_or_else(|| setting(&set, root), Err) {
+                let why = why.clone().or_else(|| {
+                    let value = set.value.as_deref().filter(|_| alias)?;
+                    says_secret(value).then(|| "it may hold a sign-in".to_owned())
+                });
+                match why.map_or_else(|| setting(&set, root), Err) {
                     Ok((line, value)) => {
                         out.text += &line;
                         let remote = section == "remote" || section.starts_with("remote.");
@@ -159,6 +166,24 @@ pub(super) fn config(text: &str, root: &Root) -> Settings {
         out.stays.push(("the rest".to_owned(), why));
     }
     out
+}
+
+/// Whether an alias may give a program a password or a token. In doubt it does.
+fn says_secret(command: &str) -> bool {
+    const WORDS: [&str; 7] = [
+        "pass", "token", "secret", "api-key", "api_key", "apikey", "bearer",
+    ];
+    let lower = command.to_lowercase();
+    // `curl -u name:password`, and not `push -u origin`.
+    let user = |(at, flag): (usize, &str)| {
+        let after = lower[at + flag.len()..].trim_start_matches([' ', '=', '"', '\'']);
+        let word = after.split_whitespace().next().unwrap_or_default();
+        word.contains(':')
+    };
+    WORDS.iter().any(|word| lower.contains(word))
+        || signed_out(command) != command
+        || lower.match_indices(" -u").any(user)
+        || lower.match_indices(" --user").any(user)
 }
 
 /// Whether a setting of the name `key` holds a sign-in, or runs a program of this Mac to get one.

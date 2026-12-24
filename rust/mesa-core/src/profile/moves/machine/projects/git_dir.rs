@@ -38,9 +38,20 @@ pub(in crate::profile::moves::machine) fn changed(
     }))
 }
 
-/// A file that means nothing in a copy: a lock, git's examples, and where it fetched from last.
-fn unneeded(name: &str) -> bool {
-    [".lock", ".sample"].iter().any(|end| name.ends_with(end)) || name == "FETCH_HEAD"
+/// Why a repository stays whose history is not all its own.
+pub(super) const BORROWS: &str = "part of its git history is in another repository";
+
+/// Whether the git folder `git` has objects only by the path of another one.
+pub(super) fn borrows(git: &Path) -> bool {
+    git.join("objects/info/alternates").exists()
+}
+
+/// Whether `own` of a git folder means nothing in a copy: a lock, git's examples, and where it fetched from
+/// last. A branch may end as the examples do.
+fn unneeded(own: &str) -> bool {
+    own.ends_with(".lock")
+        || own.starts_with("hooks/") && own.ends_with(".sample")
+        || own.rsplit('/').next() == Some("FETCH_HEAD")
 }
 
 /// Where in its git folder `rel` of `root` is: that of a submodule, whose name may be any, is in `modules/`. A
@@ -101,10 +112,8 @@ pub(in crate::profile::moves::machine) fn read(
     rel: &str,
 ) -> Result<Result<(), String>, Failure> {
     let git = root.path.join(rel);
-    if git.join("objects/info/alternates").exists() {
-        return Ok(Err(
-            "part of its git history is in another repository".into()
-        ));
+    if borrows(&git) {
+        return Ok(Err(BORROWS.into()));
     }
     let own = Root {
         path: &git,
@@ -147,12 +156,14 @@ pub(in crate::profile::moves::machine) fn kept(
                 let rel = format!("{rel}/");
                 match inside(root, &rel) {
                     _ if ["worktrees/", "fsmonitor--daemon/"].contains(&rel.as_str()) => {}
+                    // A submodule's, which stays (folder.rs).
+                    _ if borrows(&root.path.join(&rel)) => {}
                     "objects/" | "lfs/objects/" => objects.push(rel),
                     _ => folders.push(rel),
                 }
             } else if kind.is_symlink() {
                 taken.link(root, &rel)?;
-            } else if kind.is_file() && !unneeded(&name) {
+            } else if kind.is_file() && !unneeded(inside(root, &rel)) {
                 named(taken, root, &rel)?;
             }
         }

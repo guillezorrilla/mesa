@@ -833,8 +833,16 @@ fn every_question_has_an_answer_before_it_is_looked_over_and_sent() {
         "{said}"
     );
     assert!(!said.contains("password"), "{said}");
+    // Once the file was made, what is left is named instead of the file again.
+    let next = |words: &str| {
+        let (_, out, _) = live.run(&["company"], "", &[]);
+        assert!(out.contains(words), "{out}");
+    };
+    next("The file is made. Next: mesa company message macs");
     json_of(&live, &["company", "sent", "macs"]);
+    next("The file is made. Next: mesa company message people");
     let sent = json_of(&live, &["company", "sent", "people"]);
+    next("It is all set up.");
     let all = [
         "done", "done", "not-now", "not-now", "not-now", "not-now", "done", "done", "done", "done",
     ];

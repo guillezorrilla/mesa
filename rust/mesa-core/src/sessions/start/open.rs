@@ -662,12 +662,21 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     // With no goal to say it in, the agent hears of the share from Mesa's hook alone.
     if o.share.is_some()
         && goal.is_none()
-        && let Some(why) = crate::sessions::show::untold(&agent, Path::new(&ctx.home), &ctx.me)
+        && let Some((why, install)) =
+            crate::sessions::show::untold(&agent, Path::new(&ctx.home), &ctx.me)
     {
         let message = format!(
             "{agent} would not be told of the share, as Mesa's hook tells it. {why}, or pass --goal"
         );
-        return refuse("agent_unavailable", &message);
+        // The app says it in its own words, and installs the hooks when that mends it.
+        let reason = match install {
+            true => "hooks_install",
+            false => "hooks",
+        };
+        let refused = crate::cli::output::Failure::new("agent_unavailable", message);
+        return Some(Opened::Refused(
+            refused.with(json!({"reason": reason, "why": why})),
+        ));
     }
     let plan = o.mode == Some("plan");
     if plan && !agents::supports(&agent, "plan") {

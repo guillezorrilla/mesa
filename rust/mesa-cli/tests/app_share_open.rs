@@ -327,6 +327,7 @@ fn an_agent_mesa_cannot_tell_of_the_share_is_not_started_without_a_goal() {
     let refused = opened(&live, &store, &url, &[]);
     let message = refused["error"]["message"].as_str().unwrap();
     assert!(message.contains("mesa hooks install"), "{message}");
+    assert_eq!(refused["error"]["details"]["reason"], "hooks_install");
     assert_eq!(
         opened(&live, &store, &url, &["--goal", "Read it"])["ok"],
         true

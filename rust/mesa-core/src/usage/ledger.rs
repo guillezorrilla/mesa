@@ -1,14 +1,16 @@
-//! The usage ledger (`usage.json`): every reading of every session, with the stamps of what was
-//! read. It holds hundreds of thousands of rows, so a row is typed, never a JSON tree: one tree a
-//! row took gigabytes.
+//! The usage ledger: every reading of every session, with the stamps of what was read, in the files of
+//! files.rs. It holds hundreds of thousands of rows, so a row is typed, never a JSON tree: one tree
+//! a row took gigabytes.
 
-use std::collections::HashMap;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::collections::{BTreeSet, HashMap};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 
+use super::files::{self, month};
+pub use super::files::{Seen, read};
 use crate::shared::formats::js_json::number;
 
 /// One reading: what an agent said a message or turn charged.
@@ -65,43 +67,13 @@ impl Row {
 }
 
 /// The rows, each read source's stamp and each session's place in its hook log.
-#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ledger {
     pub rows: Vec<Row>,
     pub sources: Map<String, Value>,
     #[serde(default)]
     pub hooks: Map<String, Value>,
-}
-
-/// The file as it was read: changed since when its size or time differs.
-type Seen = Option<(u64, std::time::SystemTime)>;
-
-fn seen(file: &Path) -> Seen {
-    let meta = std::fs::metadata(file).ok()?;
-    Some((meta.len(), meta.modified().ok()?))
-}
-
-/// The ledger in `file`, empty when there is none; `None` for one that does not read.
-pub fn read(file: &Path) -> Option<(Ledger, Seen)> {
-    let stamp = seen(file);
-    if stamp.is_none() {
-        return Some((Ledger::default(), None));
-    }
-    let bytes = std::fs::read(file).ok()?;
-    // The first ledgers were the rows alone.
-    let ledger = if bytes.trim_ascii_start().starts_with(b"[") {
-        Ledger {
-            rows: serde_json::from_slice(&bytes).ok()?,
-            ..Ledger::default()
-        }
-    } else {
-        serde_json::from_slice(&bytes).ok()?
-    };
-    let valid = ledger.rows.iter().all(Row::valid)
-        && ledger.sources.values().all(|s| source_of(s).is_some())
-        && ledger.hooks.values().all(|h| hook_of(h).is_some());
-    valid.then_some((ledger, stamp))
 }
 
 /// `fresh` rows, `sources` and `hooks` merged into the ledger in `file` and written, over what
@@ -133,13 +105,17 @@ pub fn refresh(
 /// after `tries` pauses.
 fn added(
     file: &Path,
-    (ledger, stamp): (Ledger, Seen),
+    (ledger, seen): (Ledger, Seen),
     fresh: Vec<Row>,
     sources: Map<String, Value>,
     hooks: &Map<String, Value>,
     tries: u32,
 ) -> Option<(Ledger, bool)> {
-    let same = fresh.is_empty()
+    if !fresh.iter().all(Row::valid) {
+        return None;
+    }
+    let same = !seen.unfinished()
+        && fresh.is_empty()
         && sources.is_empty()
         && hooks
             .iter()
@@ -153,50 +129,90 @@ fn added(
         .create(file.parent()?)
         .ok()?;
     let Ok(_lock) = crate::shared::state::Lock::wait_file(file, tries)? else {
-        return Some((merge(ledger, fresh, sources, hooks)?, false));
+        let shown = merge(ledger, fresh, sources, hooks, &mut BTreeSet::new())?;
+        return Some((shown, false));
     };
-    let current = if seen(file) == stamp {
-        ledger
+    let (ledger, seen) = if files::seen(file) == seen.files {
+        (ledger, seen)
     } else {
         drop(ledger);
-        read(file)?.0
+        read(file)?
     };
-    let next = merge(current, fresh, sources, hooks)?;
-    save(file, &next, stamp)?;
+    // What was cut off first, so that nothing new is mistaken for a part of it.
+    if seen.unfinished() {
+        files::save(file, &ledger, &seen.stale, &seen.removing)?;
+    }
+    let times: HashMap<&str, &str> = fresh.iter().map(|r| (&*r.id, month(r))).collect();
+    let goes = |row: &&Row| times.get(&*row.id).is_some_and(|now| *now != month(row));
+    let moved: Vec<Row> = ledger.rows.iter().filter(goes).cloned().collect();
+    let mut months = BTreeSet::new();
+    let mut next = merge(ledger, fresh, sources, hooks, &mut months)?;
+    if !moved.is_empty() {
+        files::save_moved(file, &mut next, moved)?;
+    }
+    files::save(file, &next, &months, &BTreeSet::new())?;
     Some((next, true))
-}
-
-/// `ledger` written to `file`, whose lock the caller holds; `stamp` tells how large it was.
-fn save(file: &Path, ledger: &Ledger, stamp: Seen) -> Option<()> {
-    let size = stamp.map_or(0, |(size, _)| usize::try_from(size).unwrap_or(0));
-    let mut text = Vec::with_capacity(size + (1 << 20));
-    serde_json::to_writer(&mut text, ledger).ok()?;
-    text.push(b'\n');
-    let mode = std::fs::metadata(file).map_or(0o600, |m| m.permissions().mode() & 0o777);
-    crate::shared::state::write_atomic(file, &text, mode)
 }
 
 /// Everything of the sessions that `gone` names taken out of the ledger in `file`.
 pub(crate) fn remove(file: &Path, gone: &dyn Fn(&str) -> bool) -> Option<()> {
-    if !file.exists() {
+    if !file.exists() && !files::folder(file).exists() {
         return Some(());
     }
     let _lock = crate::shared::state::Lock::take_file(file)?;
-    let (mut ledger, stamp) = read(file)?;
-    ledger.rows.retain(|row| !gone(&row.session));
+    let (mut ledger, seen) = read(file)?;
+    let mut months = seen.stale.clone();
+    let mut removing = without(&mut ledger, gone, &mut months);
+    if removing.is_empty() && !seen.unfinished() {
+        return Some(());
+    }
+    removing.extend(seen.removing);
+    files::save(file, &ledger, &months, &removing)
+}
+
+/// Takes the sessions that `gone` names out of `ledger`: which those were, their months in `months`.
+pub(super) fn without(
+    ledger: &mut Ledger,
+    gone: &dyn Fn(&str) -> bool,
+    months: &mut BTreeSet<String>,
+) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut stays = |id: &str| {
+        let goes = gone(id);
+        if goes && !found.contains(id) {
+            found.insert(id.to_owned());
+        }
+        !goes
+    };
+    ledger.rows.retain(|row| {
+        let stays = stays(&row.session);
+        if !stays {
+            mark(months, row);
+        }
+        stays
+    });
     ledger
         .sources
-        .retain(|_, source| !source["session"].as_str().is_some_and(gone));
-    ledger.hooks.retain(|id, _| !gone(id));
-    save(file, &ledger, stamp)
+        .retain(|_, source| source["session"].as_str().is_none_or(&mut stays));
+    ledger.hooks.retain(|id, _| stays(id));
+    found
+}
+
+/// Adds the month of `row` to `months`.
+fn mark(months: &mut BTreeSet<String>, row: &Row) {
+    if !months.contains(month(row)) {
+        months.insert(month(row).to_owned());
+    }
 }
 
 /// Fresh rows over the ledger's by id, sorted by time then id; sources and hook stamps over the old.
-fn merge(
+/// The months in which a row is new, changed or gone are added to `months`.
+pub(super) fn merge(
     mut ledger: Ledger,
     fresh: Vec<Row>,
     sources: Map<String, Value>,
     hooks: &Map<String, Value>,
+    months: &mut BTreeSet<String>,
 ) -> Option<Ledger> {
     let mut new: HashMap<String, Row> = HashMap::with_capacity(fresh.len());
     for row in fresh {
@@ -204,9 +220,16 @@ fn merge(
     }
     for row in &mut ledger.rows {
         if let Some(mut newer) = new.remove(&row.id) {
-            (newer.org, newer.person) = (row.org.take(), row.person.take());
-            *row = newer;
+            (newer.org, newer.person) = (row.org.clone(), row.person.clone());
+            if newer != *row {
+                mark(months, row);
+                mark(months, &newer);
+                *row = newer;
+            }
         }
+    }
+    for row in new.values() {
+        mark(months, row);
     }
     ledger.rows.extend(new.into_values());
     let cmp = crate::shared::text::collate::locale_cmp;
@@ -258,7 +281,7 @@ fn safe_int(v: &Value) -> bool {
         .is_some_and(|n| n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0)
 }
 
-fn source_of(v: &Value) -> Option<&Value> {
+pub(super) fn source_of(v: &Value) -> Option<&Value> {
     strict(
         v,
         &[
@@ -323,12 +346,12 @@ mod tests {
         assert_eq!(next.rows[0].tokens.input, Some(9));
         // While another process writes it, a look shows its rows and a change that must last fails.
         let held = crate::shared::state::Lock::take_file(&file).unwrap();
-        let before = std::fs::read(&file).unwrap();
+        let before = files::seen(&file);
         let (now, again) = (read(&file).unwrap(), read(&file).unwrap());
         let shown = refresh(&file, now, vec![row("c", 3)], Map::new(), &none).unwrap();
         assert_eq!(shown.rows.len(), 3);
         assert!(add(&file, again, vec![row("c", 3)], Map::new(), &none).is_none());
-        assert_eq!(std::fs::read(&file).unwrap(), before);
+        assert_eq!(files::seen(&file), before);
         drop(held);
         std::fs::remove_dir_all(&dir).unwrap();
     }
