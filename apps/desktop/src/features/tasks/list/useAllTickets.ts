@@ -1,7 +1,8 @@
 import type { ListedTicket, ProviderId, TrackerTickets } from '@mesa/core';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
+import { useLatest } from '@/lib/useLatest';
 import { inStatus } from './inStatus';
 import { rowId } from './rowId';
 
@@ -31,10 +32,7 @@ export function useAllTickets(ask: {
   const [turn, setTurn] = useState(0);
   // A page that lands after another ask, or after starting over, counts for nothing.
   const of = `${turn} ${JSON.stringify(ask)}`;
-  const now = useRef(of);
-  useLayoutEffect(() => {
-    now.current = of;
-  }, [of]);
+  const now = useLatest(of);
   const [kept, setPages] = useState<Pages>();
   const pages = kept?.of === of ? kept : undefined;
   const [reading, setReading] = useState<readonly ProviderId[]>([]);

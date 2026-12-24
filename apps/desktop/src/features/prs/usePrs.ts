@@ -1,5 +1,5 @@
 import { actionable } from '@mesa/core/browser';
-import { createContext, use, useEffect, useRef } from 'react';
+import { createContext, use, useEffect, useEffectEvent } from 'react';
 import { useOptional } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
 
@@ -17,15 +17,12 @@ export function usePrs(args: { project?: string; all?: boolean } = {}) {
   // Optional: before a profile exists there is nothing to list, and that is no failure.
   const list = useOptional('prs', args);
   const readAt = useReadAt(list.data);
-  const lastRead = useRef(readAt);
-  lastRead.current = readAt;
   const { refresh } = list;
+  const back = useEffectEvent(() => {
+    if (Date.now() - (readAt ?? 0) >= PRS_STALE_MS) void refresh();
+  });
   useEffect(() => {
-    const again = () => void refresh();
-    const back = () => {
-      if (Date.now() - (lastRead.current ?? 0) >= PRS_STALE_MS) again();
-    };
-    const timer = setInterval(again, PRS_EVERY_MS);
+    const timer = setInterval(() => void refresh(), PRS_EVERY_MS);
     window.addEventListener('focus', back);
     return () => {
       clearInterval(timer);

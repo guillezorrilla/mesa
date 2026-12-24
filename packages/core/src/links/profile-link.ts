@@ -40,7 +40,7 @@ export function parseProfileLink(
     )
       return null;
     // As written: `url.pathname` has folded its dots.
-    const path = value.slice(`mesa://${kind}/`.length).replace(/[?#].*$/, '');
+    const [path = ''] = value.slice(`mesa://${kind}/`.length).split(/[?#]/, 1);
     const parts = path.split('/').map(decodeURIComponent);
     // URLSearchParams replaces broken UTF-8; validate the original query before reading it.
     decodeURIComponent(url.search.replaceAll('+', ' '));

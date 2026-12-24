@@ -498,6 +498,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "files editors" | "files open" => crate::projects::open_file::answer(call),
         "files read" | "files tree" | "files search" | "files write" | "files create"
         | "files rename" | "files delete" => crate::projects::files::answer(call),
+        "files list" | "files show" | "files import" | "files reveal" | "files launch"
+        | "files copy" => Some(crate::files::answer(call)),
         "init" => crate::profile::init::init(call),
         "profile create" => crate::profile::init::profile_create(call),
         "projects update" => crate::projects::update::update(call),

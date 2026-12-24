@@ -1,0 +1,35 @@
+import type { Shortcuts } from '@mesa/core';
+import { FIXED_SHORTCUTS } from '@mesa/core/browser';
+import { SIDE_PANELS } from '../sessions/pane/sidePanels';
+
+/** The profile's shortcuts, each customizable, global ones in this order: one label per key. */
+const LABELS: Record<keyof Shortcuts, string> = {
+  search: 'Command palette',
+  switchSession: 'Switch session',
+  newSession: 'New session',
+  board: 'Go to Sessions',
+  toggleUnread: 'Mark session unread or read',
+};
+export const CUSTOM = Object.entries(LABELS).map(([key, label]) => ({
+  key: key as keyof Shortcuts,
+  label,
+}));
+export const PROJECT = [
+  ['Go to file', FIXED_SHORTCUTS.goToFile],
+  ['Filter the file tree', FIXED_SHORTCUTS.filterFiles],
+  ['Find in files', FIXED_SHORTCUTS.findInFiles],
+  ['Start session from the goal box', FIXED_SHORTCUTS.startSession],
+] as const;
+export const SIDE_PANE: (readonly [string, string])[] = [
+  ...SIDE_PANELS.map(({ label, shortcut }) => [`Open ${label}`, shortcut] as const),
+  ['Move between the session and the pane', FIXED_SHORTCUTS.focusPane],
+  ['Full width, and back', FIXED_SHORTCUTS.fullPane],
+];
+/** Every fixed shortcut by its name, so a customized one cannot take it. */
+export const FIXED: (readonly [string, string])[] = [
+  ['Keyboard shortcuts', FIXED_SHORTCUTS.keyboardShortcuts],
+  ['Send feedback', FIXED_SHORTCUTS.sendFeedback],
+  ['Switch session between Terminal and Chat', FIXED_SHORTCUTS.toggleChat],
+  ...PROJECT,
+  ...SIDE_PANE,
+];

@@ -1,11 +1,12 @@
 import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
-import { use, useEffect, useRef, useState } from 'react';
-import { FileTree } from '@/features/files/browse/FileTree';
-import { CreateFileDialog } from '@/features/files/dialogs/CreateFileDialog';
+import { use, useEffect, useRef } from 'react';
 import type { FileTab } from '@/features/files/tabs/tab';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
+import { FileTree } from '@/features/files/tree/FileTree';
+import { useCommand } from '@/lib/calls/useCommand';
 import { PanelBody } from './PanelBody';
 import { SessionFilesContext } from './sessionFiles';
+import { areaOf } from './useSidePanel';
 
 /** The files of the session's own worktree, each opened beside the session. */
 export function FilesColumn(props: {
@@ -17,14 +18,12 @@ export function FilesColumn(props: {
   /** A new one puts the keyboard in the field that finds a file. */
   asked?: object;
 }) {
-  const { session, project, checkout } = props;
+  const { session, project, checkout, file } = props;
   const files = use(SessionFilesContext);
+  const tabs = useFileTabs(areaOf(session, project));
+  const { written } = useTabsState(tabs);
   const field = useRef<HTMLInputElement>(null);
-  const tree = useCommand('files.tree', { project, checkout });
-  const run = useRun();
-  const [creating, setCreating] = useState(false);
-  const fontSize = (useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE)
-    .fileTreeFontSize;
+  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   useEffect(() => {
     if (props.asked) field.current?.focus();
   }, [props.asked]);
@@ -33,28 +32,15 @@ export function FilesColumn(props: {
       <FileTree
         project={project}
         checkout={checkout ?? ''}
-        onCheckout={() => undefined}
-        tree={tree.data}
-        busy={tree.busy}
-        openedPath={props.file?.path}
-        createDisabled={false}
-        onCreate={() => setCreating(true)}
-        onRefresh={() => void tree.refresh()}
-        onOpen={(file) => files?.open(session, file)}
-        goToRef={field}
-        fontSize={fontSize}
+        beside
+        revision={written}
+        opened={file}
+        onOpen={(target, way) => files?.open(session, target, way)}
+        onMoved={(from, to) => tabs.moved(checkout, from, to)}
+        onRestored={() => file && void tabs.reload(file.id)}
+        inputRef={field}
+        fontSize={appearance.fileTreeFontSize}
       />
-      {creating && (
-        <CreateFileDialog
-          busy={false}
-          onCreate={async (path) => {
-            if (!(await run('files.create', { project, checkout, path }))) return;
-            setCreating(false);
-            files?.open(session, { path });
-          }}
-          onCancel={() => setCreating(false)}
-        />
-      )}
     </PanelBody>
   );
 }

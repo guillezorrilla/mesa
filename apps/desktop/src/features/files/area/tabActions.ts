@@ -54,6 +54,7 @@ export function tabActions(
   if (!isFile(tab)) return [closing];
   const editor = externalName(settings.external);
   const changes = tab.view === 'changes';
+  const read = tab.ready || Boolean(tab.viewed);
   return [
     [
       {
@@ -62,7 +63,7 @@ export function tabActions(
         disabled: !tab.ready,
         run: () => does.setView(changes ? 'edit' : 'changes'),
       },
-      ...(editor
+      ...(editor && !tab.viewed
         ? [{ label: `Open in ${editor}`, icon: SquareArrowOutUpRight, run: does.openOutside }]
         : []),
       { label: 'Copy path', icon: Copy, run: does.copyPath },
@@ -82,11 +83,11 @@ export function tabActions(
       },
     ],
     [
-      { label: 'Rename', icon: Pencil, disabled: !tab.ready || tab.dirty, run: does.rename },
+      { label: 'Rename', icon: Pencil, disabled: !read || tab.dirty, run: does.rename },
       {
         label: 'Delete',
         icon: Trash2,
-        disabled: !tab.ready || tab.dirty,
+        disabled: !read || tab.dirty,
         run: does.remove,
       },
     ],

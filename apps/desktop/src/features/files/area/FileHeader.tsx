@@ -1,4 +1,4 @@
-import { Copy, GitBranch } from 'lucide-react';
+import { Copy, GitBranch, Image } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { CutStartText } from '@/components/text/CutStartText';
@@ -19,6 +19,8 @@ export function FileHeader(props: {
   onCopyPath: () => void;
   onView: (view: FileView) => void;
   onSave: () => void;
+  /** Draws an SVG open as its text again. */
+  onImage: () => void;
 }) {
   const { tab } = props;
   const state = tab.readOnly
@@ -39,6 +41,15 @@ export function FileHeader(props: {
           className="flex-initial text-muted-foreground"
         />
         <IconButton label="Copy path" icon={Copy} size="icon-xs" onClick={props.onCopyPath} />
+        {tab.source && (
+          <IconButton
+            label="Show the image"
+            icon={Image}
+            size="icon-xs"
+            disabled={tab.dirty}
+            onClick={props.onImage}
+          />
+        )}
         {props.branch && (
           <span
             className="flex min-w-0 shrink-[2] items-center gap-1 text-muted-foreground text-xs"

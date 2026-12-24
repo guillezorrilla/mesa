@@ -9,6 +9,7 @@ import {
   envelope,
   fakeBridge,
   fakePlatform,
+  fileListing,
   fill,
   layoutWidth,
   managedRow,
@@ -354,12 +355,7 @@ test('the menu lists the panels with their keys and moves the pane to the other 
 test('a file opens beside the session, stays there while another is selected, and Mod+P finds one', async () => {
   const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge: mesa } = fakeBridge({
-    'files tree': () =>
-      envelope({
-        checkout,
-        entries: [{ path: 'reef.md', kind: 'file', depth: 0 }],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [{ path: 'reef.md', kind: 'file' }]),
     'files read': () =>
       envelope({ checkout, path: 'reef.md', text: '# Reef', revision: 'a'.repeat(64), lines: 1 }),
   });

@@ -10,10 +10,12 @@ import {
   envelope,
   failure,
   fakeBridge,
+  fileListing,
   press,
   renderWithMesa,
   shownEditor,
 } from '@/lib/testing';
+
 import { FilesTab } from './FilesTab';
 import type { FileTarget } from './tabs/tab';
 import { FileTabsRoot, useFileTabs } from './tabs/useFileTabs';
@@ -31,14 +33,8 @@ const Files = (props: { target?: FileTarget }) => (
 const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
 const inMesa = (args: string[]) =>
   envelope({ checkout, path: args.at(-1), in: 'mesa', opened: false });
-const tree =
-  (...paths: string[]) =>
-  () =>
-    envelope({
-      checkout,
-      entries: paths.map((path) => ({ path, kind: 'file', depth: 0 })),
-      truncated: false,
-    });
+const files = (...paths: string[]) =>
+  fileListing(() => paths.map((path) => ({ path, kind: 'file' })));
 const REVISION = 'a'.repeat(64);
 const NEXT = 'b'.repeat(64);
 const holding = (text: string) => (args: string[]) =>
@@ -62,7 +58,7 @@ beforeEach(() => localStorage.clear());
 test('a late file read cannot replace the newer selection', async () => {
   const pending = new Map<string, (answer: unknown) => void>();
   const { bridge } = fakeBridge({
-    'files tree': tree('a.md', 'b.md'),
+    'files list': files('a.md', 'b.md'),
     'files open': inMesa,
     'files read': (args) => new Promise((resolve) => pending.set(args.at(-1) ?? '', resolve)),
   });
@@ -78,7 +74,7 @@ test('a late file read cannot replace the newer selection', async () => {
 
 test('a terminal file target selects its checkout and exact line', async () => {
   const { bridge, calls } = fakeBridge({
-    'files tree': tree(),
+    'files list': files(),
     'files read': holding('one\ntwo\n'),
   });
   await renderWithMesa(
@@ -101,7 +97,7 @@ test('a terminal file target selects its checkout and exact line', async () => {
 test('each tab keeps its text and its undo while another shows', async () => {
   const { bridge } = fakeBridge({
     config: editorConfig({ autosave: false }),
-    'files tree': tree('a.md', 'b.md'),
+    'files list': files('a.md', 'b.md'),
     'files open': inMesa,
     'files read': holding('saved'),
   });
@@ -122,7 +118,7 @@ test('each tab keeps its text and its undo while another shows', async () => {
 test('closing a tab with unsaved edits asks first', async () => {
   const { bridge, calls } = fakeBridge({
     config: editorConfig({ autosave: false }),
-    'files tree': tree('a.md'),
+    'files list': files('a.md'),
     'files open': inMesa,
     'files read': holding('saved'),
   });
@@ -140,7 +136,7 @@ test('a save sends the text on stdin with the revision it was read at', async ()
   const written = deferred();
   const inputs: (string | undefined)[] = [];
   const { bridge, calls } = fakeBridge({
-    'files tree': tree('a.md', 'b.md'),
+    'files list': files('a.md', 'b.md'),
     'files open': inMesa,
     'files read': holding('one\r\ntwo\n'),
     'files write': (_, stdin) => {
@@ -182,7 +178,7 @@ test('a save sends the text on stdin with the revision it was read at', async ()
 test('a file changed on disk under unsaved edits asks, and Keep mine saves over it', async () => {
   let agentWrote = false;
   const { bridge, calls } = fakeBridge({
-    'files tree': tree('a.md'),
+    'files list': files('a.md'),
     'files open': inMesa,
     'files read': (args) =>
       args.includes('--known') && agentWrote
@@ -210,7 +206,7 @@ test('a file changed on disk under unsaved edits asks, and Keep mine saves over 
 
 test('the open files come back after a restart, without their text kept', async () => {
   const { bridge } = fakeBridge({
-    'files tree': tree('a.md', 'b.md'),
+    'files list': files('a.md', 'b.md'),
     'files open': inMesa,
     'files read': holding('private words'),
   });
@@ -226,7 +222,7 @@ test('the open files come back after a restart, without their text kept', async 
 test('Vim keys move without editing', async () => {
   const { bridge } = fakeBridge({
     config: editorConfig({ vim: true }),
-    'files tree': tree('a.md'),
+    'files list': files('a.md'),
     'files open': inMesa,
     'files read': holding('one\ntwo\n'),
   });
@@ -245,12 +241,7 @@ test('a manual worktree without a session is selectable for Files', async () => 
         { path: '/tmp/repo', main: true, state: 'ready', holders: [] },
         { path: '/tmp/manual', main: false, state: 'ready', holders: [] },
       ]),
-    'files tree': () =>
-      envelope({
-        checkout: { project: 'lantern-cove', path: '/tmp/repo', registered: true },
-        entries: [],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [], '/tmp/repo'),
   });
   await renderWithMesa(<Files />, bridge);
   const options = document.querySelector<HTMLSelectElement>(
@@ -260,9 +251,8 @@ test('a manual worktree without a session is selectable for Files', async () => 
 });
 
 test('Go to file reads path:line:column as the path at that line, as terminal links do', async () => {
-  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge, calls } = fakeBridge({
-    'files tree': () => envelope({ checkout, entries: [], truncated: false }),
+    'files list': files(),
     'files open': inMesa,
     'files read': () =>
       envelope({
@@ -301,17 +291,11 @@ test('Go to file reads path:line:column as the path at that line, as terminal li
 });
 
 test('Enter in an empty filter opens nothing, since the first row may be a folder', async () => {
-  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge, calls } = fakeBridge({
-    'files tree': () =>
-      envelope({
-        checkout,
-        entries: [
-          { path: 'docs', kind: 'directory', depth: 0 },
-          { path: 'docs/guide.md', kind: 'file', depth: 1 },
-        ],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [
+      { path: 'docs', kind: 'directory' },
+      { path: 'docs/guide.md', kind: 'file' },
+    ]),
   });
   await renderWithMesa(<Files />, bridge);
   const input = document.querySelector('[aria-label="Go to file and line"]') as HTMLInputElement;
@@ -319,14 +303,16 @@ test('Enter in an empty filter opens nothing, since the first row may be a folde
   expect(calls.some((args) => args[1] === 'files' && args[2] === 'read')).toBe(false);
 });
 
-test('the file tree and file search results use the profile tree size', async () => {
-  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
-  const { bridge } = fakeBridge({
+test('the file tree and file search results use the profile tree size, and a name opens as what it is', async () => {
+  const { bridge, calls } = fakeBridge({
     config: appearanceConfig({ fileTreeFontSize: 18 }),
-    'files tree': () =>
-      envelope({ checkout, entries: [{ path: 'a.md', kind: 'file', depth: 0 }], truncated: false }),
+    'files list': fileListing(() => [{ path: 'a.md', kind: 'file' }]),
     'files search': () =>
-      envelope({ hits: [{ path: 'a.md', line: 1, preview: 'alpha' }], truncated: false }),
+      envelope({
+        mode: 'name',
+        hits: [{ path: 'a.md', line: 1, preview: 'alpha' }],
+        truncated: false,
+      }),
   });
   await renderWithMesa(<Files />, bridge);
   const sizeOf = (selector: string) => {
@@ -347,5 +333,59 @@ test('the file tree and file search results use the profile tree size', async ()
   await click(
     document.querySelector<HTMLButtonElement>('[aria-label="Run file search"]') ?? undefined,
   );
-  expect(sizeOf('[aria-label="File search results"] [data-file-row]')).toBe('18px');
+  const hit = '[aria-label="File search results"] [data-file-row]';
+  expect(sizeOf(hit)).toBe('18px');
+  await click(document.querySelector<HTMLElement>(hit) ?? undefined);
+  expect(calls.some((args) => args[1] === 'files' && args[2] === 'show')).toBe(true);
+});
+
+test('text typed while the tree renames the open file stays, under the new name', async () => {
+  const renamed = deferred();
+  const { bridge } = fakeBridge({
+    config: editorConfig({ autosave: false }),
+    'files list': files('a.md'),
+    'files open': inMesa,
+    'files read': holding('saved'),
+    'files rename': () => renamed.promise,
+  });
+  await renderWithMesa(<Files />, bridge);
+  await click(row('a.md'));
+  const { editor, type, text } = await shownEditor();
+  await press(row('a.md') ?? null, 'F2');
+  const field = document.querySelector<HTMLInputElement>('[aria-label="New name of a.md"]');
+  if (field) field.value = 'b.ts';
+  await act(async () => field?.form?.requestSubmit());
+  await type('typed meanwhile');
+  await act(async () => renamed.resolve(envelope({ path: 'b.ts', receipt: null })));
+  expect(tabs()).toEqual(['b.ts, not saved']);
+  expect(text()).toBe('typed meanwhile');
+  expect((await shownEditor()).editor).toBe(editor);
+  expect(editor.getModel()?.getLanguageId()).toBe('typescript');
+});
+
+test('an SVG opens as an image, and switches to its source and back', async () => {
+  const { bridge } = fakeBridge({
+    'files list': files('chart.svg'),
+    'files open': inMesa,
+    'files show': () =>
+      envelope({
+        checkout,
+        path: 'chart.svg',
+        kind: 'image',
+        type: 'image/svg+xml',
+        size: 6,
+        bytes: btoa('<svg/>'),
+      }),
+    'files read': holding('<svg/>'),
+  });
+  await renderWithMesa(<Files />, bridge);
+  const labelled = (label: string) =>
+    document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
+  await click(row('chart.svg'));
+  expect(document.querySelector('img[alt="chart.svg"]')).not.toBeNull();
+  await click(labelled('Show the source'));
+  expect((await shownEditor()).text()).toBe('<svg/>');
+  await click(labelled('Show the image'));
+  expect(document.querySelector('img[alt="chart.svg"]')).not.toBeNull();
+  expect(tabs()).toEqual(['chart.svg']);
 });

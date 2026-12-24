@@ -16,6 +16,7 @@ import type {
   VaultStatus,
 } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, DEFAULT_TERMINAL_PREFERENCES } from '@mesa/core/browser';
+import { shownAsText } from './files';
 import { envelope, failure } from './replies';
 
 /** What `mesa agents models` gives: invented versions, so no release makes a test stale. */
@@ -65,6 +66,7 @@ const AGENT_MODELS: AgentModelsReport = {
 /** A healthy, initialised profile with no projects: each test overrides what it varies. */
 export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   'files open': (args) => envelope({ path: args.at(-1), in: 'mesa', opened: false }),
+  'files show': shownAsText,
   'files editors': () => envelope({ editors: [] }),
   'agents models': () => envelope(AGENT_MODELS),
   'review notes': () => envelope([]),

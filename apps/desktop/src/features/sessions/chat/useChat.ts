@@ -1,5 +1,5 @@
 import type { ChatItem, PendingPrompt, SessionChat } from '@mesa/core';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { type CommandError, useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
@@ -46,9 +46,9 @@ export function useChat(sessionId: string, sent?: SentPrompt): ChatRead {
   const [count, setCount] = useState(CHAT_PAGE);
   const read = useCommand('sessions.chat', { id: sessionId, count });
   // A look further back reads anew: keep the shorter chat in view until it answers.
-  const last = useRef<SessionChat>(undefined);
-  if (read.data) last.current = read.data;
-  const chat = read.data ?? last.current;
+  const [last, setLast] = useState(read.data);
+  if (read.data && read.data !== last) setLast(read.data);
+  const chat = read.data ?? last;
   useSessionEvents(() => void read.refresh());
   const sending =
     sent?.id === sessionId && chat && !transcriptHolds(chat.messages, sent) ? sent : undefined;
@@ -67,7 +67,7 @@ export function useChat(sessionId: string, sent?: SentPrompt): ChatRead {
     error: read.error,
     sending,
     /** Whether a look further back is still reading. */
-    loadingOlder: !read.data && Boolean(last.current),
+    loadingOlder: !read.data && Boolean(last),
     older: () => {
       if (chat?.more) setCount((shown) => shown + CHAT_PAGE);
     },

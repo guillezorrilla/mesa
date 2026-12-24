@@ -2252,6 +2252,25 @@
       "example": "mesa installs off"
     },
     {
+      "name": "files copy",
+      "summary": "Put a file or folder on the clipboard, to paste in another app",
+      "args": [
+        "project",
+        "path"
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        },
+        "image": {
+          "type": "boolean",
+          "description": "Put an image file's picture there instead"
+        }
+      },
+      "example": "mesa files copy lantern-cove docs/chart.png --image"
+    },
+    {
       "name": "files create",
       "summary": "Create a file without replacing an existing one",
       "args": [
@@ -2266,13 +2285,17 @@
         "text": {
           "type": "string",
           "description": "Initial UTF-8 text"
+        },
+        "folder": {
+          "type": "boolean",
+          "description": "Create a folder instead of a file"
         }
       },
       "example": "mesa files create lantern-cove notes.md"
     },
     {
       "name": "files delete",
-      "summary": "Delete exactly one current-revision file",
+      "summary": "Move a file or folder to the Trash",
       "args": [
         "project",
         "path"
@@ -2284,17 +2307,50 @@
         },
         "revision": {
           "type": "string",
-          "required": true,
-          "description": "Revision from files read"
+          "description": "Revision from files read; refused when the file changed since"
         }
       },
-      "example": "mesa files delete lantern-cove notes.md --revision <sha256>"
+      "example": "mesa files delete lantern-cove notes.md"
     },
     {
       "name": "files editors",
       "summary": "List the code editors found on this machine, each with the editor.external that opens a file at its line",
       "args": [],
       "example": "mesa files editors"
+    },
+    {
+      "name": "files import",
+      "summary": "Copy files or folders from this computer into the checkout, replacing nothing",
+      "args": [
+        "project",
+        "sources..."
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        },
+        "folder": {
+          "type": "string",
+          "description": "The folder of the checkout they go in (default: its top)"
+        }
+      },
+      "example": "mesa files import lantern-cove ~/Desktop/chart.png --folder docs"
+    },
+    {
+      "name": "files launch",
+      "summary": "Open a file in the Mac's default app for its kind; a program is refused",
+      "args": [
+        "project",
+        "path"
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        }
+      },
+      "example": "mesa files launch lantern-cove docs/harbour-rules.pdf"
     },
     {
       "name": "files link",
@@ -2304,6 +2360,25 @@
         "target"
       ],
       "example": "mesa files link aaaaaaaa src/main.ts:42"
+    },
+    {
+      "name": "files list",
+      "summary": "List folders' entries with their git status, or the files whose path holds a text",
+      "args": [
+        "project",
+        "folders..."
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        },
+        "filter": {
+          "type": "string",
+          "description": "List the files whose path holds this text instead, at most 200"
+        }
+      },
+      "example": "mesa files list lantern-cove src docs"
     },
     {
       "name": "files open",
@@ -2365,7 +2440,7 @@
     },
     {
       "name": "files rename",
-      "summary": "Rename a file without replacing another",
+      "summary": "Rename a file or folder without replacing another",
       "args": [
         "project",
         "from",
@@ -2378,11 +2453,25 @@
         },
         "revision": {
           "type": "string",
-          "required": true,
-          "description": "Revision from files read"
+          "description": "Revision from files read; refused when the file changed since"
         }
       },
-      "example": "mesa files rename lantern-cove old.md new.md --revision <sha256>"
+      "example": "mesa files rename lantern-cove old.md new.md"
+    },
+    {
+      "name": "files reveal",
+      "summary": "Show a file or folder in Finder",
+      "args": [
+        "project",
+        "path"
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        }
+      },
+      "example": "mesa files reveal lantern-cove docs"
     },
     {
       "name": "files search",
@@ -2399,9 +2488,32 @@
         "content": {
           "type": "boolean",
           "description": "Search text content instead of names"
+        },
+        "folder": {
+          "type": "string",
+          "description": "Only in this folder of the checkout"
         }
       },
       "example": "mesa files search lantern-cove readme"
+    },
+    {
+      "name": "files show",
+      "summary": "Say what a file is (text, image or binary), its type and size, with an image's bytes in base64",
+      "args": [
+        "project",
+        "path"
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        },
+        "any-size": {
+          "type": "boolean",
+          "description": "Give the bytes of an image over 50 MB too"
+        }
+      },
+      "example": "mesa files show lantern-cove docs/chart.png --json"
     },
     {
       "name": "files tree",

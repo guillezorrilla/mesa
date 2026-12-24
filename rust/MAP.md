@@ -48,6 +48,7 @@
 | decisions | Faro and the Decision model: decide, evaluate, place, status, the log, the guardrail and the keys. |
 | doctor | `mesa doctor`, diagnostics and feedback. |
 | git | Git as core runs it on a project's checkout: status, diffs, writes, stashes, sync and text. |
+| files | A checkout's files as a person goes through them: folders with their git status, a file's kind, the Trash, copies in, and Finder. Reading and changing one file is in projects. |
 | hooks | What an agent's hooks run (`mesa hook`), the hook files Mesa installs, and the event log they write. |
 | impact | Impact: what sessions achieved, from their records and receipts. |
 | logs | Logs: local servers' logs, and Cloud Logs through gcloud (queries, errors, incidents, asks, deploys, volume). |

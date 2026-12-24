@@ -3,6 +3,7 @@ import type { RefObject } from 'react';
 import { type Message, warningOf } from '@/components/status/Toast';
 import type { Call } from '@/lib/calls/useCommand';
 import {
+  colourAs,
   loadMonaco,
   type Monaco,
   modelOf,
@@ -77,6 +78,8 @@ export function createFileTabs(deps: {
       ...state,
       tabs: state.tabs.map((tab) => (tab.id === id && isFile(tab) ? { ...tab, ...change } : tab)),
     });
+  const at = ({ checkout, path }: FileTarget) =>
+    state.tabs.filter(isFile).find((tab) => tab.path === path && tab.checkout === checkout);
   const place = (tab: FileTab) => ({ project, checkout: tab.checkout, path: tab.path });
   const failed = (result: Result<unknown>) => {
     if (!result.ok) tell({ text: result.error.message, tone: 'alert' });
@@ -132,12 +135,27 @@ export function createFileTabs(deps: {
     });
   };
 
-  const readNow = async (id: string, tab: FileTab, asked: boolean) => {
-    const [result, monaco] = await Promise.all([
-      call('files.read', place(tab)),
-      loadMonaco().catch((error: unknown) => String(error)),
-    ]);
-    if (!find(id)) return;
+  const readNow = async (id: string, tab: FileTab, asked: boolean): Promise<void> => {
+    // One asked for at a line, or as its source, is read as text.
+    const viewed =
+      tab.jump || tab.source
+        ? undefined
+        : await call('files.show', { ...place(tab), anySize: tab.anySize });
+    if (viewed?.ok && viewed.data.kind !== 'text' && find(id)?.path === tab.path) {
+      patch(id, { viewed: viewed.data, error: undefined });
+      return;
+    }
+    const [result, monaco] =
+      viewed && !viewed.ok
+        ? [viewed, undefined]
+        : await Promise.all([
+            call('files.read', place(tab)),
+            loadMonaco().catch((error: unknown) => String(error)),
+          ]);
+    const now = find(id);
+    if (!now) return;
+    // Renamed while it was read.
+    if (now.path !== tab.path) return readNow(id, now, asked);
     if (!result.ok) {
       if (result.error.code !== 'not_found') {
         patch(id, { error: result.error.message });
@@ -147,7 +165,7 @@ export function createFileTabs(deps: {
       remove([id]);
       return;
     }
-    if (typeof monaco === 'string') {
+    if (!monaco || typeof monaco === 'string') {
       patch(id, { error: `The editor did not load: ${monaco}` });
       return;
     }
@@ -252,14 +270,38 @@ export function createFileTabs(deps: {
       .filter(isFile)
       .filter((tab) => tab.dirty && (!deps.autosave() || Boolean(tab.conflict)));
 
+  /** `from`, a file or a folder, is at `to` now, or gone. What was typed in it stays. */
+  const moved = (checkout: string | undefined, from: string, to: string | null) => {
+    const inside = state.tabs
+      .filter(isFile)
+      .filter(
+        ({ path, ...tab }) =>
+          tab.checkout === checkout && (path === from || path.startsWith(`${from}/`)),
+      );
+    if (to === null) {
+      remove(inside.filter((tab) => !tab.dirty).map(({ id }) => id));
+      for (const { id, dirty } of inside) if (dirty) void check(id);
+      return;
+    }
+    for (const { id, path, viewed, readOnly } of inside) {
+      const next = to + path.slice(from.length);
+      patch(id, { path: next, viewed: viewed && { ...viewed, path: next } });
+      const buffer = buffers.get(id);
+      if (buffer && !readOnly) colourAs(buffer.monaco, buffer.model, next);
+    }
+  };
+
   const open = async (target: FileTarget) => {
-    const id = idOf(target);
+    const open = at(target);
+    let id = open?.id ?? idOf(target);
     const jump = target.line ? { line: target.line } : undefined;
-    if (find(id)) {
+    if (open) {
       if (jump) patch(id, { jump, view: 'edit' });
       show(id);
       void check(id);
     } else {
+      // A renamed file's tab keeps the id of the path it had.
+      while (find(id)) id += '+';
       const spare = [...recent].reverse().find((each) => {
         const tab = find(each);
         return tab && !tab.dirty && !tab.conflict;
@@ -314,6 +356,18 @@ export function createFileTabs(deps: {
     left: (id: string) => {
       if (deps.autosave()) void save(id);
     },
+    /** An image over the size limit, shown all the same. */
+    showLarge: async (id: string) => {
+      patch(id, { anySize: true });
+      await read(id, true);
+    },
+    /** An SVG as its text, or drawn again. */
+    showSource: async (id: string, source: boolean) => {
+      drop(id);
+      patch(id, { source, viewed: undefined, ready: false, view: 'edit' });
+      await read(id, true);
+    },
+    moved,
     /** What is on disk, the edits dropped. */
     reload: async (id: string) => {
       const tab = find(id);
@@ -339,26 +393,20 @@ export function createFileTabs(deps: {
       patch(id, { revision, conflict: undefined, view: 'edit', dirty: true });
       await save(id);
     },
-    create: async (target: FileTarget) => {
-      if (!(await wrote(call('files.create', { project, ...target })))) return false;
-      await open(target);
-      return true;
-    },
     rename: async (id: string, path: string) => {
       const tab = find(id);
-      if (!tab?.revision) return false;
-      const { revision, checkout } = tab;
-      const asked = call('files.rename', { project, checkout, from: tab.path, path, revision });
+      if (!tab) return false;
+      const { revision, checkout, path: from } = tab;
+      const asked = call('files.rename', { project, checkout, from, path, revision });
       if (!(await wrote(asked))) return false;
-      remove([id]);
-      await open({ checkout, path });
+      moved(checkout, from, path);
       return true;
     },
     delete: async (id: string) => {
       const tab = find(id);
-      if (!tab?.revision) return false;
-      const asked = call('files.delete', { ...place(tab), revision: tab.revision });
-      if (!(await wrote(asked))) return false;
+      if (!tab) return false;
+      if (!(await wrote(call('files.delete', { ...place(tab), revision: tab.revision }))))
+        return false;
       remove([id]);
       return true;
     },

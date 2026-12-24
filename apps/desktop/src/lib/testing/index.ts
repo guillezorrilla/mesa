@@ -25,6 +25,7 @@ export { shownEditor } from './editor';
 export { fakeBridge } from './fakeBridge';
 export {
   fakeFileDrops,
+  fakeFileWatch,
   fakeFollows,
   fakeMachines,
   fakePlatform,
@@ -32,6 +33,7 @@ export {
   fakeTerminals,
   fakeUpdates,
 } from './fakePlatform';
+export { fileListing, shownAsText } from './files';
 export {
   asking,
   busy,

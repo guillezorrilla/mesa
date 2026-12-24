@@ -9,11 +9,12 @@ import { CompareEditor } from '../editor/CompareEditor';
 import type { EditorSettings } from '../editor/useEditorSettings';
 import type { FileBuffer, FileTabs } from '../tabs/fileTabs';
 import type { FileTab } from '../tabs/tab';
+import { FileViewer } from '../viewer/FileViewer';
 
 /** How often the file shown is checked against the disk, where the agent works too. */
 const CHECK_MS = 2000;
 
-/** The file of the tab shown: its editor, it rendered, or what changed in it. */
+/** The file of the tab shown: its editor, it rendered or drawn, or what changed in it. */
 export function FileBody(props: {
   tabs: FileTabs;
   tab: FileTab;
@@ -38,6 +39,15 @@ export function FileBody(props: {
             Try again
           </Button>
         }
+      />
+    );
+  if (tab.viewed)
+    return (
+      <FileViewer
+        key={id}
+        file={tab.viewed}
+        onLoadAnyway={() => void tabs.showLarge(id)}
+        onSource={() => void tabs.showSource(id, true)}
       />
     );
   if (!tab.ready || !buffer) return <CenteredState message="Opening the file..." />;

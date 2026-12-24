@@ -1,4 +1,4 @@
-import type { WorkspaceFile } from '@mesa/core';
+import type { ShownFile, WorkspaceFile } from '@mesa/core';
 import { readKept, writeKept } from '@/lib/keptValue';
 
 /** A file to open: `checkout` none is the project's own folder. */
@@ -16,6 +16,12 @@ export type FileTab = {
   /** Read, so its buffer is there. */
   ready: boolean;
   readOnly?: boolean;
+  /** An image or another file that is not text, which has no buffer. */
+  viewed?: ShownFile;
+  /** An SVG shown as its text. */
+  source?: boolean;
+  /** An image over the size limit was asked for. */
+  anySize?: boolean;
   /** The revision last read or saved. */
   revision?: string;
   dirty: boolean;
@@ -65,7 +71,7 @@ export const keepTabs = (key: string, { tabs, active, hidden }: TabsState) => {
     files.length
       ? JSON.stringify({
           tabs: files.map(({ path, checkout }) => ({ path, checkout })),
-          active,
+          active: active && idOf(files.find((tab) => tab.id === active) ?? { path: '' }),
           hidden,
         })
       : undefined,

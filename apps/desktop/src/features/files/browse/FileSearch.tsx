@@ -1,38 +1,29 @@
-import type { FileSearch as Found } from '@mesa/core';
-import { Search } from 'lucide-react';
-import { type RefObject, useState } from 'react';
+import { Folder, Search, X } from 'lucide-react';
+import type { RefObject } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useAct } from '@/lib/calls/useAct';
-import { useRun } from '@/lib/calls/useCommand';
+import { type OpenWay, wayOf } from '../useOpenFile';
 import { moveListFocus } from './listKeys';
+import { type FileAsked, useFileSearch } from './useFileSearch';
 
-/** The Search pane: file names or contents through `files.search`, each hit opening at its line. */
+/**
+ * The Search pane: file names or contents through `files.search`, in the whole checkout or one
+ * folder of it, each hit opening at its line.
+ */
 export function FileSearch(props: {
   project: string;
   checkout?: string;
+  /** What it opens on: a text is searched for at once, in the contents; a folder waits for one. */
+  asked?: FileAsked;
   inputRef: RefObject<HTMLInputElement | null>;
-  onOpen: (target: { path: string; line: number }) => void;
+  onOpen: (target: { path: string; line?: number }, way?: OpenWay) => void;
   /** The profile's file tree text size in px. */
   fontSize: number;
 }) {
-  const [query, setQuery] = useState('');
-  const [mode, setMode] = useState<'name' | 'content'>('name');
-  const [found, setFound] = useState<Found>();
-  const run = useRun();
-  const { acting, act } = useAct();
-  const search = () =>
-    act(async () => {
-      const result = await run('files.search', {
-        project: props.project,
-        checkout: props.checkout,
-        query,
-        content: mode === 'content',
-      });
-      if (result) setFound(result);
-    });
+  const { query, setQuery, mode, setMode, folder, setFolder, found, acting, search } =
+    useFileSearch(props);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <form
@@ -70,6 +61,19 @@ export function FileSearch(props: {
           <NativeSelectOption value="name">Filenames</NativeSelectOption>
           <NativeSelectOption value="content">Contents</NativeSelectOption>
         </NativeSelect>
+        {folder && (
+          <button
+            type="button"
+            aria-label={`Search the whole checkout, not only ${folder}`}
+            title={folder}
+            className="flex max-w-full items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => setFolder('')}
+          >
+            <Folder aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate">In {folder}</span>
+            <X aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          </button>
+        )}
       </form>
       {found && (
         <section
@@ -87,7 +91,13 @@ export function FileSearch(props: {
               type="button"
               onKeyDown={moveListFocus}
               className="block w-full rounded-md px-2 py-1 text-left hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring"
-              onClick={() => props.onOpen({ path: hit.path, line: hit.line })}
+              // A name has no line in the file, which then opens as what it is.
+              onClick={(event) =>
+                props.onOpen(
+                  { path: hit.path, line: found.mode === 'content' ? hit.line : undefined },
+                  wayOf(event),
+                )
+              }
             >
               <span className="font-mono">
                 {hit.path}:{hit.line}

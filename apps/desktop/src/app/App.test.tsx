@@ -23,6 +23,7 @@ import {
   fakePlatform,
   fakeSessionEvents,
   fakeTerminals,
+  fileListing,
   fill,
   foreignRow,
   goToSessions,
@@ -979,15 +980,10 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
   const checkout = { project: 'lantern-cove', path: '/src/lantern-cove', registered: true };
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
-    'files tree': () =>
-      envelope({
-        checkout,
-        entries: [
-          { path: 'docs', kind: 'directory', depth: 0 },
-          { path: 'docs/guide.md', kind: 'file', depth: 1 },
-        ],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [
+      { path: 'docs', kind: 'directory' },
+      { path: 'docs/guide.md', kind: 'file' },
+    ]),
     'files read': (args) =>
       envelope({
         checkout,
@@ -1097,15 +1093,10 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
   const revision = 'a'.repeat(64);
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
-    'files tree': () =>
-      envelope({
-        checkout,
-        entries: [
-          { path: 'docs', kind: 'directory', depth: 0 },
-          ...[...files.keys()].map((path) => ({ path, kind: 'file', depth: 1 })),
-        ],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [
+      { path: 'docs', kind: 'directory' },
+      ...[...files.keys()].map((path) => ({ path, kind: 'file' as const })),
+    ]),
     'files read': (args) => {
       const path = args.at(-1) ?? '';
       const text = files.get(path) ?? '';

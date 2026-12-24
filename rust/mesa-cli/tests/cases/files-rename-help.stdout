@@ -1,10 +1,10 @@
-Usage: mesa files rename <project> <from> <path> --revision <string> [flags]
+Usage: mesa files rename <project> <from> <path> [flags]
 
-Rename a file without replacing another
+Rename a file or folder without replacing another
 
 Flags:
   --checkout <string>  Select a linked worktree path
-  --revision <string>  Revision from files read
+  --revision <string>  Revision from files read; refused when the file changed since
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

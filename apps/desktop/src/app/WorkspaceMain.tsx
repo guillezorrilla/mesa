@@ -1,5 +1,5 @@
 import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
-import { useRef } from 'react';
+import { useState } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { AboutScreen } from '@/features/about/AboutScreen';
@@ -73,7 +73,7 @@ export function WorkspaceMain(props: {
 }) {
   const { view, project, navigate, config, projects, prompts, needsProfileSetup } = props;
   // Each project's tab, so going back to one keeps it.
-  const projectTabs = useRef<Record<string, ProjectTab>>({});
+  const [projectTabs, setProjectTabs] = useState<Record<string, ProjectTab>>({});
   const { machine } = usePlace();
   // A machine has a setup of its own, so it gets the first run only when it is asked for again.
   const unready = config.data?.onboarding?.status !== 'active' && machine;
@@ -134,10 +134,8 @@ export function WorkspaceMain(props: {
             key={project.name}
             project={project}
             view={view}
-            lastTab={projectTabs.current[project.name]}
-            onTabChange={(tab) => {
-              projectTabs.current[project.name] = tab;
-            }}
+            lastTab={projectTabs[project.name]}
+            onTabChange={(tab) => setProjectTabs((tabs) => ({ ...tabs, [project.name]: tab }))}
             onFilesDirtyChange={props.onFilesDirtyChange}
             sessions={props.sessions}
             onSession={(id) => navigate({ kind: 'session', id })}

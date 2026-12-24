@@ -66,6 +66,7 @@ export function FileArea(props: {
             onCopyPath={() => void copyPath(file.path)}
             onView={(view) => tabs.setView(file.id, view)}
             onSave={() => void tabs.save(file.id)}
+            onImage={() => void tabs.showSource(file.id, false)}
           />
           <ConflictBanner
             tab={file}

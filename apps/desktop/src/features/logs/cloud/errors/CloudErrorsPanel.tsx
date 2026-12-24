@@ -1,7 +1,7 @@
 import type { CloudErrorGroup } from '@mesa/core';
 import { groupKey } from '@mesa/core/browser';
 import { RefreshCw, Sparkles } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
@@ -57,9 +57,9 @@ export function CloudErrorsPanel(props: {
   const summarise = useLogAsk({ ...props.filters, severity: 'error' }, undefined, setSummary);
   // The last result stays shown, dimmed, while another reads (or after Cancel).
   const readKey = JSON.stringify(props.filters);
-  const last = useRef(errors.data);
-  if (errors.data && cancelled !== readKey) last.current = errors.data;
-  const shown = cancelled === readKey ? last.current : (errors.data ?? last.current);
+  const [last, setLast] = useState(errors.data);
+  if (errors.data && errors.data !== last && cancelled !== readKey) setLast(errors.data);
+  const shown = cancelled === readKey ? last : (errors.data ?? last);
   const waiting = errors.busy && cancelled !== readKey;
   const stale = waiting && shown !== errors.data;
   const groups = shown?.groups;

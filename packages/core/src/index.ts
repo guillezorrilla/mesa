@@ -83,7 +83,14 @@ export type { DecisionsModel } from './decisions/types.js';
 export type { DiagnosticReport } from './diagnostics/service.js';
 export type { Check, DoctorReport } from './doctor/doctor.js';
 export type { FeedbackInput } from './feedback/send.js';
-export type { FileSearch, FileTree } from './files/browse.js';
+export type {
+  FileEntry,
+  FileListing,
+  FileMatches,
+  FileSearch,
+  FileStatus,
+  ShownFile,
+} from './files/browse.js';
 export type {
   FileChange,
   FileHead,

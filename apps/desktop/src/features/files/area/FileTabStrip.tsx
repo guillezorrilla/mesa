@@ -17,8 +17,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { fileIcon } from '../fileIcon';
 import { type AnyTab, folderOf, isFile, nameOf } from '../tabs/tab';
+import { fileIcon } from '../tree/fileIcon';
 import type { TabAction } from './tabActions';
 
 /** A tool's tab beside the files: its name and icon. */

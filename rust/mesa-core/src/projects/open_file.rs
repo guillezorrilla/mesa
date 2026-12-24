@@ -14,10 +14,6 @@ use crate::shared::process::Outcome;
 
 const EXTERNAL: &str = "external";
 const MESA: &str = "mesa";
-/// Mesa shows these itself, whatever the setting.
-const IMAGES: [&str; 10] = [
-    "avif", "bmp", "gif", "heic", "ico", "jpeg", "jpg", "png", "svg", "webp",
-];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
@@ -97,7 +93,8 @@ fn open(call: &Call) -> Option<Result<ExitCode, ExitCode>> {
     if let Some(line) = line {
         data["line"] = json!(line);
     }
-    if wanted == EXTERNAL && !mesa_shows(&file) {
+    // An image, or a file that is not text, is Mesa's to show whatever the setting.
+    if wanted == EXTERNAL && !crate::files::show::is_viewed(&file) {
         match start(&argv, &root, &file, line.unwrap_or(1)) {
             Ok(()) => {
                 data["in"] = json!(EXTERNAL);
@@ -119,19 +116,6 @@ fn open(call: &Call) -> Option<Result<ExitCode, ExitCode>> {
         text = text.replace("opens in Mesa", "opened in Mesa");
     }
     Some(Ok(say_data(json, &data, &text)))
-}
-
-/// Whether Mesa opens `file` whatever the setting: an image, or a file that is not text.
-fn mesa_shows(file: &str) -> bool {
-    use std::io::Read;
-    let extension = Path::new(file).extension().and_then(|e| e.to_str());
-    if extension.is_some_and(|e| IMAGES.contains(&e.to_ascii_lowercase().as_str())) {
-        return true;
-    }
-    let mut start = Vec::new();
-    std::fs::File::open(file)
-        .and_then(|file| file.take(8192).read_to_end(&mut start))
-        .is_ok_and(|_| start.contains(&0))
 }
 
 /// Runs the editor's argv on `file`, never through a shell.
