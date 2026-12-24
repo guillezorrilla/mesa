@@ -36,18 +36,20 @@ export function NotificationsMenu(props: {
   const toast = useToast();
   const { acting, act } = useAct();
   const [clearing, setClearing] = useState(false);
-  /** Why the last gate resolve was refused: its notice is gone, so the panel says it. */
+  /** Why the last gate resolve was refused: its notice is gone, so this menu says it, until closed. */
   const [gateRefused, setGateRefused] = useState<string>();
+  // Closing clears it; one refused after the menu closed waits for the next opening.
+  const [lastOpen, setLastOpen] = useState(props.open);
+  if (props.open !== lastOpen) {
+    setLastOpen(props.open);
+    if (!props.open) setGateRefused(undefined);
+  }
   const items = inbox.data ?? [];
   const unread = items.filter((item) => !item.read);
   // biome-ignore lint/correctness/useExhaustiveDependencies: opening the menu, a session, or a new Doctor report asks for a fresh list.
   useEffect(() => {
     if (props.open || props.doctor || props.session) void inbox.refresh();
   }, [props.open, props.doctor, props.session]);
-  // A refused resolve's reason is for the menu it happened in.
-  useEffect(() => {
-    if (!props.open) setGateRefused(undefined);
-  }, [props.open]);
   useEffect(() => {
     const timer = window.setInterval(() => void inbox.refresh(), 60_000);
     return () => window.clearInterval(timer);

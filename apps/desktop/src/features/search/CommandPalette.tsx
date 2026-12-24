@@ -60,11 +60,14 @@ export function CommandPalette(props: {
   const [query, setQuery] = useState('');
   // Closed by choosing a hit: focus stays where its action puts it, not back on the trigger.
   const chosen = useRef(false);
+  // Each mode opened starts with no words; closing keeps them while the dialog fades.
+  const [lastMode, setLastMode] = useState(props.mode);
+  if (props.mode !== lastMode) {
+    setLastMode(props.mode);
+    if (props.mode) setQuery('');
+  }
   useEffect(() => {
-    if (props.mode) {
-      setQuery('');
-      chosen.current = false;
-    }
+    if (props.mode) chosen.current = false;
   }, [props.mode]);
   useEffect(() => {
     if (!props.mode && !chosen.current) props.returnFocus?.focus();

@@ -48,10 +48,14 @@ export function CloudLogsScreen(props: {
     props.onView({ mode, query: restored.filters, ask: props.ask }),
   );
   const stale = restored.notes.join('\n');
+  const [lastStale, setLastStale] = useState('');
+  if (stale !== lastStale) {
+    setLastStale(stale);
+    if (stale) setNotes(restored.notes);
+  }
+  // The workspace owns the view, and other screens write it too: it hears what is left.
   useEffect(() => {
-    if (!stale) return;
-    setNotes(stale.split('\n'));
-    rewrite();
+    if (stale) rewrite();
   }, [stale]);
   if (!loaded) return <CenteredState message="Loading" />;
   if (!gcp)
