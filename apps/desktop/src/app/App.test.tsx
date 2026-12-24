@@ -2806,7 +2806,15 @@ test('shortcut settings validate conflicts and update the active profile key', a
       statusBarHidden: [],
     },
     terminal: { app: 'Terminal', ...DEFAULT_TERMINAL_PREFERENCES },
-    editor: { fontSize: 13, tabSize: 2, wordWrap: false, vim: false, external: [] },
+    editor: {
+      openIn: 'mesa',
+      autosave: true,
+      fontSize: 13,
+      tabSize: 2,
+      wordWrap: true,
+      vim: false,
+      external: [],
+    },
     worktrees: {
       location: 'profile',
       fetch: false,

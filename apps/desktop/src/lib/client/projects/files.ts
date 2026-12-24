@@ -1,12 +1,15 @@
 import type {
-  Checkout,
   FileChange,
+  FileHead,
   FileLink,
+  FileLook,
+  FileOpened,
   FileSearch,
   FileTree,
+  FoundEditor,
   WorkspaceFile,
 } from '@mesa/core';
-import { commandWith, type Recorded } from '../spec';
+import { command, commandWith, commandWithStdin, type Recorded } from '../spec';
 
 /** Files commands over a project's checkout. */
 export const filesCommands = {
@@ -43,14 +46,51 @@ export const filesCommands = {
     project,
     path,
   ]),
+  /** `files.read` for a caller that holds revision `known`: its text only when that changed. */
+  'files.look': commandWith<
+    { project: string; checkout?: string; path: string; known: string },
+    FileLook
+  >(({ project, checkout, path, known }) => [
+    'files',
+    'read',
+    ...(checkout ? ['--checkout', checkout] : []),
+    '--known',
+    known,
+    '--',
+    project,
+    path,
+  ]),
+  /** The file as the last commit has it. */
+  'files.head': commandWith<{ project: string; checkout?: string; path: string }, FileHead>(
+    ({ project, checkout, path }) => [
+      'files',
+      'read',
+      '--head',
+      ...(checkout ? ['--checkout', checkout] : []),
+      '--',
+      project,
+      path,
+    ],
+  ),
+  /** Opens a file where the setting says, or says it is the app's to open (`in`). */
   'files.open': commandWith<
-    { project: string; checkout?: string; path: string; line?: number },
-    Recorded<{ checkout: Checkout; path: string; line: number; opened: boolean }>
-  >(({ project, checkout, path, line }) => [
+    {
+      project: string;
+      checkout?: string;
+      path: string;
+      line?: number;
+      in?: 'mesa' | 'external';
+      other?: boolean;
+    },
+    FileOpened
+  >(({ project, checkout, path, line, in: place, other }) => [
     'files',
     'open',
+    '--decide',
     ...(checkout ? ['--checkout', checkout] : []),
     ...(line ? ['--line', String(line)] : []),
+    ...(place ? ['--in', place] : []),
+    ...(other ? ['--other'] : []),
     '--',
     project,
     path,
@@ -58,20 +98,24 @@ export const filesCommands = {
   'files.link': commandWith<{ session: string; target: string }, FileLink>(
     ({ session, target }) => ['files', 'link', '--', session, target],
   ),
-  'files.write': commandWith<
+  'files.editors': command<{ editors: FoundEditor[] }>('files', 'editors'),
+  // On stdin, as a file can be more than one argument holds.
+  'files.write': commandWithStdin<
     { project: string; checkout?: string; path: string; text: string; revision: string },
     Recorded<FileChange>
-  >(({ project, checkout, path, text, revision }) => [
-    'files',
-    'write',
-    ...(checkout ? ['--checkout', checkout] : []),
-    `--text=${text}`,
-    '--revision',
-    revision,
-    '--',
-    project,
-    path,
-  ]),
+  >(
+    ({ project, checkout, path, revision }) => [
+      'files',
+      'write',
+      ...(checkout ? ['--checkout', checkout] : []),
+      '--revision',
+      revision,
+      '--',
+      project,
+      path,
+    ],
+    ({ text }) => text,
+  ),
   'files.create': commandWith<
     { project: string; checkout?: string; path: string; text?: string },
     Recorded<FileChange>

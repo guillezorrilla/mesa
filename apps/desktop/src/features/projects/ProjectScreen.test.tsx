@@ -40,7 +40,6 @@ const renderScreen = (bridge: ReturnType<typeof fakeBridge>['bridge']) =>
       onSession={() => undefined}
       onChanged={() => undefined}
       onUnregistered={() => undefined}
-      filesDirty={false}
       onFilesDirtyChange={() => undefined}
       onNewSession={() => undefined}
       onAgentSettings={() => undefined}
@@ -211,7 +210,6 @@ test('the Overview lists a session where the project is additional, marked from 
       onSession={() => undefined}
       onChanged={() => undefined}
       onUnregistered={() => undefined}
-      filesDirty={false}
       onFilesDirtyChange={() => undefined}
       onNewSession={() => undefined}
       onAgentSettings={() => undefined}

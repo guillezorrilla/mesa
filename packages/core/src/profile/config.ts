@@ -274,9 +274,13 @@ const ConfigShape = z.strictObject({
     .prefault({}),
   editor: z
     .strictObject({
+      openIn: z.enum(['mesa', 'external']).default('mesa'),
+      autosave: z.boolean().default(true),
+      // Unset, the editor's font is the terminal's.
+      fontFamily: z.string().trim().min(1).max(200).optional(),
       fontSize: z.number().int().min(10).max(24).default(13),
       tabSize: z.number().int().min(2).max(8).default(2),
-      wordWrap: z.boolean().default(false),
+      wordWrap: z.boolean().default(true),
       vim: z.boolean().default(false),
       external: z
         .array(z.string().min(1))
@@ -286,6 +290,10 @@ const ConfigShape = z.strictObject({
           'must be an absolute executable argv with one {file} argument',
         )
         .default([]),
+    })
+    .refine(({ openIn, external }) => openIn !== 'external' || external.length > 0, {
+      path: ['openIn'],
+      message: 'external needs an editor: set editor.external first',
     })
     .prefault({}),
   worktrees: z

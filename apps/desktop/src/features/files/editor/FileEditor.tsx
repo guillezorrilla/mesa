@@ -1,35 +1,46 @@
-import type { Config } from '@mesa/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { CenteredState } from '@/components/status/CenteredState';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { VimEditor } from './VimEditor';
+import { isMarkdown } from '../isMarkdown';
+import { CodeEditor } from './CodeEditor';
+import { modelOf, type TextModel, useMonaco } from './monaco/loadMonaco';
+import { useEditorSettings } from './useEditorSettings';
 
-/** Shared text editor; Markdown is rendered as inert React elements, without HTML or remote images. */
+/**
+ * One text to edit inside a page of its own (an instruction file, a skill), with a Markdown
+ * preview; its `value` is the caller's. The files of a project open in the File area instead.
+ */
 export function FileEditor(props: {
   path: string;
   value: string;
-  initialText: string;
   onChange: (text: string) => void;
-  targetLine?: number;
-  preferences: Config['editor'];
   readOnly?: boolean;
   /** False when the page around the editor owns the Markdown preview. */
   previewToggle?: boolean;
 }) {
+  const { path, value } = props;
   const [preview, setPreview] = useState(Boolean(props.readOnly));
-  const textArea = useRef<HTMLTextAreaElement>(null);
+  const { settings } = useEditorSettings();
+  const monaco = useMonaco();
+  const [model, setModel] = useState<TextModel>();
+  const text = useEffectEvent(() => value);
+  const changed = useEffectEvent((next: string) => next !== value && props.onChange(next));
   useEffect(() => {
-    if (!props.targetLine || preview || props.preferences.vim) return;
-    const position =
-      props.initialText
-        .split('\n')
-        .slice(0, props.targetLine - 1)
-        .join('\n').length + (props.targetLine > 1 ? 1 : 0);
-    textArea.current?.focus();
-    textArea.current?.setSelectionRange(position, position);
-  }, [props.targetLine, props.initialText, props.preferences.vim, preview]);
-  const markdown = props.previewToggle !== false && /\.md(?:own)?$/i.test(props.path);
+    if (!monaco) return;
+    const made = modelOf(monaco, text(), path);
+    made.onDidChangeContent(() => changed(made.getValue()));
+    setModel(made);
+    return () => {
+      setModel(undefined);
+      made.dispose();
+    };
+  }, [monaco, path]);
+  // The page put another text there: Discard, or what it saved.
+  useEffect(() => {
+    if (model && !model.isDisposed() && model.getValue() !== value) model.setValue(value);
+  }, [model, value]);
+  const markdown = props.previewToggle !== false && isMarkdown(path);
   return (
     <div className="min-h-0 flex-1 space-y-3">
       {markdown && (
@@ -57,35 +68,22 @@ export function FileEditor(props: {
           data-testid="markdown-preview"
           className="prose prose-sm max-w-none overflow-auto rounded-md border p-4 text-sm"
         >
-          <MarkdownView text={props.value} />
+          <MarkdownView text={value} />
         </div>
-      ) : props.preferences.vim && !props.readOnly ? (
-        <VimEditor {...props} />
       ) : (
-        <Textarea
-          ref={textArea}
-          data-testid="file-editor-text"
-          aria-label={`Edit ${props.path}`}
-          className="min-h-96 resize-y font-mono"
-          style={{
-            fontSize: props.preferences.fontSize,
-            tabSize: props.preferences.tabSize,
-            whiteSpace: props.preferences.wordWrap ? 'pre-wrap' : 'pre',
-          }}
-          spellCheck={false}
-          readOnly={props.readOnly}
-          value={props.value}
-          onChange={(event) => props.onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Tab') return;
-            event.preventDefault();
-            const input = event.currentTarget;
-            const next = `${props.value.slice(0, input.selectionStart)}${' '.repeat(props.preferences.tabSize)}${props.value.slice(input.selectionEnd)}`;
-            const position = input.selectionStart + props.preferences.tabSize;
-            props.onChange(next);
-            requestAnimationFrame(() => input.setSelectionRange(position, position));
-          }}
-        />
+        <div className="flex h-[60vh] min-h-96 overflow-hidden rounded-md border">
+          {monaco && model ? (
+            <CodeEditor
+              monaco={monaco}
+              model={model}
+              label={`Edit ${path}`}
+              settings={settings}
+              readOnly={props.readOnly}
+            />
+          ) : (
+            <CenteredState message="Opening the editor..." />
+          )}
+        </div>
       )}
     </div>
   );

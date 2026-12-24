@@ -220,7 +220,15 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         starredProjects: [],
       },
       terminal: { app: 'Terminal', ...DEFAULT_TERMINAL_PREFERENCES },
-      editor: { fontSize: 13, tabSize: 2, wordWrap: false, vim: false, external: [] },
+      editor: {
+        openIn: 'mesa',
+        autosave: true,
+        fontSize: 13,
+        tabSize: 2,
+        wordWrap: true,
+        vim: false,
+        external: [],
+      },
       worktrees: {
         location: 'profile',
         fetch: false,

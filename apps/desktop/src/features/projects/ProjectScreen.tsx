@@ -1,6 +1,7 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { FilesTab } from '@/features/files/FilesTab';
+import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
 import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
 import { GitTab } from '@/features/git/GitTab';
 import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
@@ -28,7 +29,6 @@ export function ProjectScreen(props: {
   onSession: (id: string) => void;
   onChanged: () => void;
   onUnregistered: () => void;
-  filesDirty: boolean;
   onFilesDirtyChange: (dirty: boolean) => void;
   /** A session at once, in `checkout` (an existing linked worktree) when given. */
   onNewSession: (project: string, kind: SessionLocation, checkout?: string) => void;
@@ -47,9 +47,22 @@ export function ProjectScreen(props: {
   }, [view]);
   const tabChanged = useEffectEvent((next: ProjectTab) => props.onTabChange?.(next));
   useEffect(() => tabChanged(tab), [tab]);
+  // The open files are the page's own: they keep their text while another tab shows, so only a
+  // document of Settings asks before the tab changes, and leaving the page asks for both.
+  const files = useFileTabs({ key: `mesa.files.${project.name}`, project: project.name });
+  useTabsState(files);
+  const filesHeld = files.holds();
+  // The page only goes with edits held once the person chose to lose them.
+  useEffect(() => files.discard, [files]);
+  const [documentDirty, setDocumentDirty] = useState(false);
+  const { onFilesDirtyChange } = props;
+  useEffect(
+    () => onFilesDirtyChange(filesHeld || documentDirty),
+    [filesHeld, documentDirty, onFilesDirtyChange],
+  );
   const { leave, dialog } = useLeaveDocument({
-    dirty: props.filesDirty,
-    onDiscard: () => props.onFilesDirtyChange(false),
+    dirty: documentDirty,
+    onDiscard: () => setDocumentDirty(false),
   });
   const overview = useOverviewState();
   const worktrees = useCommand('worktrees.list', { project: project.name });
@@ -122,7 +135,8 @@ export function ProjectScreen(props: {
         <FilesTab
           key={project.name}
           project={project.name}
-          onDirtyChange={props.onFilesDirtyChange}
+          root={project.path}
+          tabs={files}
           target={view?.file}
         />
       ) : (
@@ -130,7 +144,7 @@ export function ProjectScreen(props: {
           key={arrivals}
           project={project.name}
           leave={leave}
-          onDirtyChange={props.onFilesDirtyChange}
+          onDirtyChange={setDocumentDirty}
           onAgentSettings={props.onAgentSettings}
         />
       )}

@@ -1,0 +1,44 @@
+import { useEffect, useState } from 'react';
+import { useToast } from '@/components/status/Toast';
+
+export type Monaco = typeof import('monaco-editor/editor');
+export type TextModel = import('monaco-editor/editor').editor.ITextModel;
+export type ViewState = import('monaco-editor/editor').editor.ICodeEditorViewState;
+
+let loading: Promise<Monaco> | undefined;
+
+/** Monaco, loaded when the first file opens and never at the app's start. */
+export function loadMonaco(): Promise<Monaco> {
+  loading ??= import('./setup').then(({ monaco }) => monaco);
+  // A failed load is tried again by the next file.
+  loading.catch(() => {
+    loading = undefined;
+  });
+  return loading;
+}
+
+/** Monaco once it is loaded. */
+export function useMonaco() {
+  const [monaco, setMonaco] = useState<Monaco>();
+  const toast = useToast();
+  useEffect(() => {
+    let shown = true;
+    loadMonaco().then(
+      (loaded) => shown && setMonaco(loaded),
+      (error) => shown && toast(`The editor did not load: ${String(error)}`),
+    );
+    return () => {
+      shown = false;
+    };
+  }, [toast]);
+  return monaco;
+}
+
+let models = 0;
+/** A model of `text`, its language taken from `path`; `plain` leaves the colours off. */
+export const modelOf = (monaco: Monaco, text: string, path: string, plain = false) =>
+  monaco.editor.createModel(
+    text,
+    plain ? 'plaintext' : undefined,
+    monaco.Uri.from({ scheme: 'mesa', authority: String(++models), path: `/${path}` }),
+  );

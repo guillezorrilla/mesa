@@ -1,4 +1,4 @@
-import type { Config, JoinedLibrary, SkillInventoryRow } from '@mesa/core';
+import type { JoinedLibrary, SkillInventoryRow } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
 import { SkillPanel } from '@/features/skills/SkillPanel';
@@ -13,7 +13,6 @@ export function CompanySkillPanel(props: {
   library: JoinedLibrary;
   project: string;
   row: SkillInventoryRow;
-  editor: Config['editor'];
   onBack: () => void;
   onChanged: () => Promise<unknown>;
   onDirtyChange: (dirty: boolean) => void;
@@ -29,7 +28,6 @@ export function CompanySkillPanel(props: {
         key={`${row.id}:${copy?.used}:${library.version.commit}`}
         project={props.project}
         row={row}
-        editor={props.editor}
         onBack={props.onBack}
         onSaved={async () => {}}
         onDirtyChange={props.onDirtyChange}

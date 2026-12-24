@@ -1,4 +1,4 @@
-import type { Config, SkillInventoryRow } from '@mesa/core';
+import type { SkillInventoryRow } from '@mesa/core';
 import { GUIDELINES } from '@mesa/core/browser';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
@@ -13,14 +13,6 @@ import { cn } from '@/lib/utils';
 import { SkillCard } from './SkillCard';
 import { SkillPanel } from './SkillPanel';
 import { inTab, SKILL_TABS, type SkillTab, skillCards } from './skillScopes';
-
-const DEFAULT_EDITOR: Config['editor'] = {
-  fontSize: 13,
-  tabSize: 2,
-  wordWrap: false,
-  vim: false,
-  external: [],
-};
 
 /** Installed skills are browsed here, one page per skill; their invocation stays in the terminal. */
 export function SkillsPanel(props: {
@@ -70,7 +62,6 @@ export function SkillsPanel(props: {
           library={library}
           project={props.project}
           row={selected}
-          editor={config.data?.editor ?? DEFAULT_EDITOR}
           onBack={() => setPicked(undefined)}
           onChanged={refreshLibrary}
           onDirtyChange={props.onDirtyChange}
@@ -90,7 +81,6 @@ export function SkillsPanel(props: {
           key={selected.id}
           project={props.project}
           row={selected}
-          editor={config.data?.editor ?? DEFAULT_EDITOR}
           onBack={() => setPicked(undefined)}
           onSaved={skills.refresh}
           onDirtyChange={props.onDirtyChange}

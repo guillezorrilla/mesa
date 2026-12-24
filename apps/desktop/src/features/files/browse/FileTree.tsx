@@ -1,17 +1,6 @@
 import type { FileTree as Tree } from '@mesa/core';
 import { parseFileTarget } from '@mesa/core/browser';
-import {
-  Braces,
-  ChevronDown,
-  ChevronRight,
-  File,
-  FileCode,
-  FileText,
-  LocateFixed,
-  type LucideIcon,
-  Plus,
-  RefreshCw,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, LocateFixed, Plus, RefreshCw } from 'lucide-react';
 import { type RefObject, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { SectionLabel } from '@/components/layout/SectionLabel';
@@ -20,18 +9,9 @@ import { Input } from '@/components/ui/input';
 import { CheckoutPicker } from '@/features/worktrees/CheckoutPicker';
 import { useToggleSet } from '@/lib/useToggleSet';
 import { cn } from '@/lib/utils';
+import { fileIcon } from '../fileIcon';
 import { moveListFocus } from './listKeys';
 
-/** The tree's icon and tone for a file, by its extension. */
-const FILE_ICONS: [RegExp, LucideIcon, string][] = [
-  [/\.jsonc?$/i, Braces, 'text-state-waiting'],
-  [/\.(md|mdx|txt)$/i, FileText, 'text-state-working'],
-  [/\.(c|m)?[jt]sx?$/i, FileCode, 'text-state-working'],
-];
-const fileIcon = (path: string): [LucideIcon, string] => {
-  const [, icon, tone] = FILE_ICONS.find(([pattern]) => pattern.test(path)) ?? [];
-  return icon && tone ? [icon, tone] : [File, 'text-muted-foreground'];
-};
 const ancestors = (path: string) =>
   path
     .split('/')

@@ -1,4 +1,4 @@
-import type { Config, SkillInventoryRow, WorkspaceFile } from '@mesa/core';
+import type { SkillInventoryRow, WorkspaceFile } from '@mesa/core';
 import { ArrowLeft, Eye, Pencil, Save } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
@@ -24,7 +24,6 @@ const body = (text: string) => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ''
 export function SkillPanel(props: {
   project: string;
   row: SkillInventoryRow;
-  editor: Config['editor'];
   /** The Mesa skill's enable buttons, beside Edit. */
   actions?: ReactNode;
   /** Why the skill is on, off or read-only. */
@@ -164,9 +163,7 @@ export function SkillPanel(props: {
                 key={`${row.id}/${file}`}
                 path={file}
                 value={draft}
-                initialText={opened.text}
                 onChange={setDraft}
-                preferences={props.editor}
                 previewToggle={false}
               />
             ) : markdown ? (

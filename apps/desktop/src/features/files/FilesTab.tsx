@@ -1,109 +1,66 @@
-import type { Config } from '@mesa/core';
 import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
-import { warningOf } from '@/components/status/Toast';
-import { useAct } from '@/lib/calls/useAct';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { useCommand } from '@/lib/calls/useCommand';
+import { FileArea } from './area/FileArea';
 import { FileSearch } from './browse/FileSearch';
 import { FilesSidePanel } from './browse/FilesSidePanel';
 import { FileTree } from './browse/FileTree';
 import { useFilePanes } from './browse/useFilePanes';
 import { CreateFileDialog } from './dialogs/CreateFileDialog';
-import { DeleteFileDialog } from './dialogs/DeleteFileDialog';
-import { DiscardFileDialog } from './dialogs/DiscardFileDialog';
-import { RenameFileDialog } from './dialogs/RenameFileDialog';
-import { FileEditor } from './editor/FileEditor';
-import { FileEditorSettingsPanel } from './editor/FileEditorSettingsPanel';
 import { FilesEmptyState } from './FilesEmptyState';
-import { FileTabBar } from './FileTabBar';
-import { useOpenFile } from './useOpenFile';
-import { useUnloadGuard } from './useUnloadGuard';
-
-type Pending =
-  | { kind: 'open'; path: string; line?: number }
-  | { kind: 'link'; checkout: string; path: string; line: number }
-  | { kind: 'checkout'; path: string }
-  | { kind: 'close' }
-  | { kind: 'reload' };
-
-const DEFAULT_EDITOR: Config['editor'] = {
-  fontSize: 13,
-  tabSize: 2,
-  wordWrap: false,
-  vim: false,
-  external: [],
-};
+import type { FileTabs } from './tabs/fileTabs';
+import { type FileTarget, isFile } from './tabs/tab';
+import { useTabsState } from './tabs/useFileTabs';
+import { type OpenWay, useOpenFile } from './useOpenFile';
 
 /**
- * A two-pane repository browser over the same checked file commands as the CLI. It guards the
- * open file's unsaved draft (useOpenFile): every navigation that would drop the draft asks first.
+ * A two-pane repository browser over the same checked file commands as the CLI: the tree and the
+ * search of the checkout picked, and the project's open files (`tabs`, the project page's own, so
+ * they stay as they are while another of its tabs shows).
  */
 export function FilesTab(props: {
   project: string;
-  onDirtyChange: (dirty: boolean) => void;
-  target?: { checkout: string; path: string; line: number };
+  /** The project's own folder, which a file opened there does not name. */
+  root?: string;
+  tabs: FileTabs;
+  target?: FileTarget;
 }) {
+  const { project, root, tabs } = props;
   const [checkout, setCheckout] = useState('');
   const { pane, setPane, focusPane, goToInput, searchInput } = useFilePanes();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dialog, setDialog] = useState<'create' | 'rename' | 'delete' | 'discard'>();
-  const [pending, setPending] = useState<Pending>();
-  const run = useRun();
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
   const config = useCommand('config.get');
-  const preferences = config.data?.editor ?? DEFAULT_EDITOR;
   const treeFontSize =
     config.data?.appearance.fileTreeFontSize ?? DEFAULT_APPEARANCE.fileTreeFontSize;
-  const { acting, act } = useAct();
-  const tree = useCommand('files.tree', {
-    project: props.project,
-    checkout: checkout || undefined,
-  });
-  const file = useOpenFile({
-    project: props.project,
-    checkout,
-    refresh: tree.refresh,
-    onWritten: () => setDialog(undefined),
-  });
-  const { opened, dirty } = file;
-  useEffect(() => props.onDirtyChange(dirty), [dirty, props.onDirtyChange]);
-  useUnloadGuard(dirty);
-  const request = (next: Pending) => {
-    if (dirty) {
-      setPending(next);
-      setDialog('discard');
-      return;
-    }
-    void perform(next);
-  };
-  const perform = async (next: Pending) => {
-    setDialog(undefined);
-    setPending(undefined);
-    if (next.kind === 'open') await file.load(next.path, next.line);
-    if (next.kind === 'link') {
-      setCheckout(next.checkout);
-      await file.load(next.path, next.line, next.checkout);
-    }
-    if (next.kind === 'checkout') {
-      file.close();
-      setCheckout(next.path);
-    }
-    if (next.kind === 'close') file.close();
-    if (next.kind === 'reload' && opened) await file.load(opened.path, opened.targetLine);
-  };
-  const linkRequest = useRef(request);
+  const here = { project, checkout: checkout || undefined };
+  const tree = useCommand('files.tree', here);
+  const { refresh } = tree;
+  const state = useTabsState(tabs);
+  const [written, setWritten] = useState(state.written);
   useEffect(() => {
-    linkRequest.current = request;
+    if (state.written === written) return;
+    setWritten(state.written);
+    void refresh();
+  }, [state.written, written, refresh]);
+  const shown = state.tabs.find((tab) => tab.id === state.active);
+  const file = isFile(shown) ? shown : undefined;
+  const openFile = useOpenFile();
+  const open = (target: FileTarget, way: OpenWay = {}) =>
+    void openFile(project, { ...target, checkout: here.checkout }, way, tabs.open);
+  const goTo = useEffectEvent((target: FileTarget) => {
+    const own = target.checkout === root ? undefined : target.checkout;
+    setCheckout(own ?? '');
+    void tabs.open({ ...target, checkout: own });
   });
   useEffect(() => {
-    if (props.target) linkRequest.current({ kind: 'link', ...props.target });
+    if (props.target) goTo(props.target);
   }, [props.target]);
-  const savePreference = (path: keyof Config['editor'], value: unknown) =>
-    act(async () => {
-      const result = await run('config.set', { path: `editor.${path}`, value });
-      if (!result) return undefined;
-      await config.refresh();
-      return warningOf(result);
-    });
+  // The file shown when the screen opens was only listed until now.
+  useEffect(() => {
+    const { active } = tabs.state();
+    if (active) tabs.show(active);
+  }, [tabs]);
   return (
     <section
       data-testid="files-workspace"
@@ -114,103 +71,50 @@ export function FilesTab(props: {
         {pane === 'files' ? (
           <FileTree
             key={checkout}
-            project={props.project}
+            project={project}
             checkout={checkout}
-            onCheckout={(path) => request({ kind: 'checkout', path })}
+            onCheckout={setCheckout}
             tree={tree.data}
             busy={tree.busy}
-            openedPath={opened?.path}
-            createDisabled={dirty || acting}
-            onCreate={() => setDialog('create')}
-            onRefresh={() => void tree.refresh()}
-            onOpen={(target) => request({ kind: 'open', ...target })}
+            openedPath={file && (file.checkout ?? '') === checkout ? file.path : undefined}
+            createDisabled={false}
+            onCreate={() => setCreating(true)}
+            onRefresh={() => void refresh()}
+            onOpen={open}
             goToRef={goToInput}
             fontSize={treeFontSize}
           />
         ) : (
           <FileSearch
             key={checkout}
-            project={props.project}
-            checkout={checkout || undefined}
+            project={project}
+            checkout={here.checkout}
             inputRef={searchInput}
             fontSize={treeFontSize}
-            onOpen={(target) => request({ kind: 'open', ...target })}
+            onOpen={open}
           />
         )}
       </FilesSidePanel>
-      <div className="flex min-w-0 flex-1 flex-col bg-background/40">
-        {opened ? (
-          <>
-            <FileTabBar
-              file={opened}
-              dirty={dirty}
-              acting={acting}
-              canOpenExternally={preferences.external.length > 0}
-              settingsOpen={settingsOpen}
-              onClose={() => request({ kind: 'close' })}
-              onOpenExternally={() => void act(file.openExternally)}
-              onReload={() => request({ kind: 'reload' })}
-              onRename={() => setDialog('rename')}
-              onDelete={() => setDialog('delete')}
-              onToggleSettings={() => setSettingsOpen((last) => !last)}
-              onSave={() => void act(file.save)}
-            />
-            {settingsOpen && (
-              <FileEditorSettingsPanel
-                preferences={preferences}
-                disabled={acting}
-                onSave={(key, value) => void savePreference(key, value)}
-              />
-            )}
-            <div className="flex min-h-0 flex-1 flex-col overflow-auto p-3">
-              <FileEditor
-                key={`${opened.path}:${file.openCount}:${preferences.fontSize}:${preferences.tabSize}:${preferences.wordWrap}:${preferences.vim}`}
-                path={opened.path}
-                value={file.draft}
-                initialText={opened.text}
-                onChange={file.setDraft}
-                targetLine={opened.targetLine}
-                preferences={preferences}
-              />
-            </div>
-          </>
-        ) : (
+      <FileArea
+        tabs={tabs}
+        project={project}
+        wholeScreen
+        onOpenFile={() => focusPane('files')}
+        empty={
           <FilesEmptyState onGoTo={() => focusPane('files')} onSearch={() => focusPane('search')} />
-        )}
-      </div>
-      {dialog === 'create' && (
+        }
+      />
+      {creating && (
         <CreateFileDialog
-          busy={acting}
-          onCreate={(path) => void act(() => file.create(path))}
-          onCancel={() => setDialog(undefined)}
-        />
-      )}
-      {dialog === 'rename' && opened && (
-        <RenameFileDialog
-          path={opened.path}
-          busy={acting}
-          onRename={(path) => void act(() => file.rename(path))}
-          onCancel={() => setDialog(undefined)}
-        />
-      )}
-      {dialog === 'delete' && opened && (
-        <DeleteFileDialog
-          path={opened.path}
-          busy={acting}
-          onDelete={() => void act(file.remove)}
-          onCancel={() => setDialog(undefined)}
-        />
-      )}
-      {dialog === 'discard' && (
-        <DiscardFileDialog
-          path={opened?.path}
-          onCancel={() => {
-            setDialog(undefined);
-            setPending(undefined);
+          busy={busy}
+          onCreate={(path) => {
+            setBusy(true);
+            void tabs.create({ path, checkout: here.checkout }).then((made) => {
+              setBusy(false);
+              if (made) setCreating(false);
+            });
           }}
-          onDiscard={() => {
-            if (pending) void perform(pending);
-          }}
+          onCancel={() => setCreating(false)}
         />
       )}
     </section>

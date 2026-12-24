@@ -84,7 +84,14 @@ export type { DiagnosticReport } from './diagnostics/service.js';
 export type { Check, DoctorReport } from './doctor/doctor.js';
 export type { FeedbackInput } from './feedback/send.js';
 export type { FileSearch, FileTree } from './files/browse.js';
-export type { FileChange, WorkspaceFile } from './files/editor.js';
+export type {
+  FileChange,
+  FileHead,
+  FileLook,
+  FileOpened,
+  FoundEditor,
+  WorkspaceFile,
+} from './files/editor.js';
 export type { FileLink } from './files/link.js';
 export type { GitBranchDiff } from './git/branch-diff.js';
 export type { GitBranch, GitBranchAction } from './git/branches.js';

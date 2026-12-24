@@ -1,0 +1,70 @@
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { useToast } from '@/components/status/Toast';
+import { useCall } from '@/lib/calls/useCommand';
+import { useEditorSettings } from '../editor/useEditorSettings';
+import { useUnloadGuard } from '../useUnloadGuard';
+import { createFileTabs, type FileTabs } from './fileTabs';
+import { isFile } from './tab';
+
+type Place = { key: string; project: string };
+const PlacesContext = createContext<((place: Place) => FileTabs) | undefined>(undefined);
+
+/**
+ * Holds the open files of every place for as long as the app runs, so a project or a session is
+ * found again as it was left, and closing the window asks while any of them is not saved.
+ */
+export function FileTabsRoot(props: { children: ReactNode }) {
+  const call = useCall();
+  const toast = useToast();
+  const { settings } = useEditorSettings();
+  const autosave = useRef(settings.autosave);
+  useEffect(() => {
+    autosave.current = settings.autosave;
+  }, [settings.autosave]);
+  const [dirty, setDirty] = useState(false);
+  useUnloadGuard(dirty);
+  const [places] = useState(() => new Map<string, FileTabs>());
+  const tabsOf = useCallback(
+    ({ key, project }: Place) => {
+      const held = places.get(key);
+      if (held) return held;
+      const made = createFileTabs({
+        key,
+        project,
+        call,
+        tell: (message) => message && toast(message.text, message.tone, message.link),
+        autosave: () => autosave.current,
+      });
+      made.subscribe(() =>
+        setDirty(
+          [...places.values()].some((tabs) =>
+            tabs.state().tabs.some((tab) => isFile(tab) && tab.dirty),
+          ),
+        ),
+      );
+      places.set(key, made);
+      return made;
+    },
+    [places, call, toast],
+  );
+  return <PlacesContext value={tabsOf}>{props.children}</PlacesContext>;
+}
+
+/** The open files of one place: a project's page, or a session. */
+export function useFileTabs(place: Place) {
+  const tabsOf = useContext(PlacesContext);
+  if (!tabsOf) throw new Error('useFileTabs is used outside FileTabsRoot');
+  return tabsOf(place);
+}
+
+/** What `tabs` holds now. */
+export const useTabsState = (tabs: FileTabs) => useSyncExternalStore(tabs.subscribe, tabs.state);

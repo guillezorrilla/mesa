@@ -27,6 +27,17 @@ export default defineConfig({
   test: {
     // Monaco imports its CSS, which only Vite reads.
     server: { deps: { inline: ['monaco-editor', 'monaco-vim'] } },
+    // Not a WebKit one, for which Monaco writes to a clipboard the test DOM does not have.
+    environmentOptions: {
+      happyDOM: {
+        settings: {
+          navigator: {
+            userAgent:
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+          },
+        },
+      },
+    },
     // Local-time frontmatter (Obsidian's Date & Time) is golden-tested, so every machine runs in UTC.
     env: { TZ: 'UTC' },
     // Tests and vitest leave their temp files in TMPDIR; these remove them when a file and a run end.

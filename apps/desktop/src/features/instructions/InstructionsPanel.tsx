@@ -16,7 +16,6 @@ export function InstructionsPanel(props: {
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const files = useCommand('instructions.list', { project: props.project });
-  const config = useCommand('config.get');
   const run = useRun();
   const { acting, act } = useAct();
   const [filter, setFilter] = useState<'all' | 'global' | 'project'>('all');
@@ -133,17 +132,13 @@ export function InstructionsPanel(props: {
           {selected.readOnlyReason && (
             <p className="text-xs">Read-only: {selected.readOnlyReason}</p>
           )}
-          {config.data && (
-            <FileEditor
-              key={selected.id}
-              path={selected.name}
-              value={draft}
-              initialText={opened.text}
-              onChange={setDraft}
-              preferences={config.data.editor}
-              readOnly={!selected.writable}
-            />
-          )}
+          <FileEditor
+            key={selected.id}
+            path={selected.name}
+            value={draft}
+            onChange={setDraft}
+            readOnly={!selected.writable}
+          />
         </section>
       )}
     </section>

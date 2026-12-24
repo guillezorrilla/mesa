@@ -9,6 +9,7 @@ import { BotsTourContext, useBotsTour } from '@/features/bots/tour/useBotsTour';
 import { BotsContext, useBots } from '@/features/bots/useBots';
 import { GuideBar } from '@/features/company/guide/GuideBar';
 import { CompanyWelcome } from '@/features/company/welcome/CompanyWelcome';
+import { FileTabsRoot } from '@/features/files/tabs/useFileTabs';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
 import { JoinLibraryDialog } from '@/features/library/joining/JoinLibraryDialog';
 import { useLibraryTaking } from '@/features/library/useLibraryTaking';
@@ -374,35 +375,36 @@ function AppShell() {
                     </UnreadContext>
                     {/* What was read stays to read while a machine is away; its actions are off. */}
                     <LiveActions>
-                      <WorkspaceMain
-                        view={view}
-                        project={project}
-                        navigate={navigate}
-                        config={config}
-                        projects={projects}
-                        needsProfileSetup={needsProfileSetup}
-                        onProfileInitialised={profileInitialised}
-                        prompts={prompts}
-                        doctor={doctor}
-                        sessions={sessions}
-                        onRowsChange={setSessions}
-                        onSessionsLoaded={onSessionsLoaded}
-                        filesDirty={workspace.filesDirty}
-                        onFilesDirtyChange={workspace.setFilesDirty}
-                        reviewsProject={workspace.reviewsProject}
-                        onReviewsProject={workspace.setReviewsProject}
-                        prTabs={workspace.prTabs}
-                        onPrTab={workspace.setPrTab}
-                        onNewSession={requestNewSession}
-                        onAddProject={setProjectAdd}
-                        onProjectUnregistered={projectUnregistered}
-                        onCloseGuide={workspace.closeGuide}
-                        onVaultSettings={() => workspace.openSettings('general')}
-                        archiveSessionRequest={archiveSessionRequest}
-                        dependencySessionRequest={dependencySessionRequest}
-                        shareSessionRequest={shareSessionRequest}
-                        promptInsertRequest={promptInsertRequest}
-                      />
+                      <FileTabsRoot>
+                        <WorkspaceMain
+                          view={view}
+                          project={project}
+                          navigate={navigate}
+                          config={config}
+                          projects={projects}
+                          needsProfileSetup={needsProfileSetup}
+                          onProfileInitialised={profileInitialised}
+                          prompts={prompts}
+                          doctor={doctor}
+                          sessions={sessions}
+                          onRowsChange={setSessions}
+                          onSessionsLoaded={onSessionsLoaded}
+                          onFilesDirtyChange={workspace.setFilesDirty}
+                          reviewsProject={workspace.reviewsProject}
+                          onReviewsProject={workspace.setReviewsProject}
+                          prTabs={workspace.prTabs}
+                          onPrTab={workspace.setPrTab}
+                          onNewSession={requestNewSession}
+                          onAddProject={setProjectAdd}
+                          onProjectUnregistered={projectUnregistered}
+                          onCloseGuide={workspace.closeGuide}
+                          onVaultSettings={() => workspace.openSettings('general')}
+                          archiveSessionRequest={archiveSessionRequest}
+                          dependencySessionRequest={dependencySessionRequest}
+                          shareSessionRequest={shareSessionRequest}
+                          promptInsertRequest={promptInsertRequest}
+                        />
+                      </FileTabsRoot>
                     </LiveActions>
                   </div>
                 </NavigateContext>

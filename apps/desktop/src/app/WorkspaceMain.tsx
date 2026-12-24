@@ -53,7 +53,6 @@ export function WorkspaceMain(props: {
   sessions: readonly TreeRow[];
   onRowsChange: (rows: TreeRow[]) => void;
   onSessionsLoaded: () => void;
-  filesDirty: boolean;
   onFilesDirtyChange: (dirty: boolean) => void;
   /** The project Reviews is narrowed to, empty for all. */
   reviewsProject: string;
@@ -147,7 +146,6 @@ export function WorkspaceMain(props: {
             onTabChange={(tab) => {
               projectTabs.current[project.name] = tab;
             }}
-            filesDirty={props.filesDirty}
             onFilesDirtyChange={props.onFilesDirtyChange}
             sessions={props.sessions}
             onSession={(id) => navigate({ kind: 'session', id })}
