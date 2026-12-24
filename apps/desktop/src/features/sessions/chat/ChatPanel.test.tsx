@@ -446,3 +446,14 @@ test('the composer offers an image only where the agent takes one, and says when
     queues: true,
   });
 });
+
+test('a command its agent answers with a reply says nothing of missing output', async () => {
+  const command = { ...said('agent', '/usage'), from: 'command' } as ChatItem;
+  const text = async (...messages: ChatItem[]) => {
+    const { bridge } = fakeBridge({ chat: () => envelope(chatOf(messages)) });
+    const panel = <ChatPanel sessionId="a1b2c3d4" acting={false} onSend={() => {}} />;
+    return (await renderWithMesa(panel, bridge))('command-output')[0]?.textContent;
+  };
+  expect(await text(command, said('agent', 'Weekly limit: 38%'))).toBe('/usage');
+  expect(await text(command)).toBe('/usageNo output');
+});
