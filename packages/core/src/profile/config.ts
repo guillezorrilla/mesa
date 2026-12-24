@@ -245,7 +245,7 @@ const ConfigShape = z.strictObject({
         .enum(['native', 'shift-enter'])
         .default(DEFAULT_TERMINAL_PREFERENCES.newlineKey),
       wezTermNewTab: z.boolean().default(DEFAULT_TERMINAL_PREFERENCES.wezTermNewTab),
-      // Copy and Replies over a session terminal on hover, for the agent's latest reply.
+      // Copy over a session terminal on hover, for the agent's latest reply.
       messageActions: z.boolean().default(DEFAULT_TERMINAL_PREFERENCES.messageActions),
       // How a session with no choice of its own opens: Terminal, or Chat over its transcript.
       sessionView: z.enum(SESSION_VIEWS).default(DEFAULT_TERMINAL_PREFERENCES.sessionView),

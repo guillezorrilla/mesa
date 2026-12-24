@@ -216,11 +216,6 @@ export type {
   BrowserAnnotationInput,
   BrowserAnnotationPreview,
 } from './sessions/input/browser-annotation.js';
-export type {
-  ChangeReview,
-  ChangeReviewInput,
-  ChangeReviewPreview,
-} from './sessions/input/change-review.js';
 export type { SessionImage } from './sessions/input/images.js';
 export type { ListedNote, NotesSent, ReviewNote } from './sessions/input/review-notes.js';
 export type { ReviewDelivery, SavedReview } from './sessions/input/reviews.js';
@@ -241,11 +236,7 @@ export type { NativeDiscovery, NativeLive, NativeProject } from './sessions/nati
 export type { ChatFileEdit } from './sessions/native/file-edits.js';
 export type { NativeHistory, NativeHistoryRow } from './sessions/native/history.js';
 export type { InstructionStatus } from './sessions/native/instructions.js';
-export type {
-  NativeResponse,
-  ResponseReviewPreview,
-  SessionResponses,
-} from './sessions/native/responses.js';
+export type { NativeResponse, SessionResponses } from './sessions/native/responses.js';
 export type { ConversationSearch } from './sessions/native/search.js';
 export type { EachResult } from './sessions/record/each.js';
 export type { SessionRecord, SessionReview, View } from './sessions/record/record.js';

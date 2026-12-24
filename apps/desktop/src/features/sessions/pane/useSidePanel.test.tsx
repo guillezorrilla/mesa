@@ -11,15 +11,15 @@ test('one side panel shows at a time, the ones opened before kept until the pane
     return null;
   }
   await renderWithMesa(<Probe />, fakeBridge().bridge);
-  const show = (panel: 'review' | 'browser' | 'diff') =>
+  const show = (panel: 'browser' | 'diff') =>
     act(async () => {
       side?.show(panel);
     });
-  await show('review');
-  expect(side?.open).toBe('review');
+  await show('browser');
+  expect(side?.open).toBe('browser');
   await show('diff');
   expect(side?.open).toBe('diff');
-  expect(side?.current?.kept).toEqual(['review', 'diff']);
+  expect(side?.current?.kept).toEqual(['browser', 'diff']);
   await act(async () => side?.close());
   expect(side?.open).toBeUndefined();
   expect(side?.current).toMatchObject({ panel: 'diff', kept: [] });

@@ -179,7 +179,7 @@ test('a hidden Browser hides its native view and shows it again as it was; closi
 
   // Another panel in its place hides it too, and its page is there when it is back.
   mark = log.length;
-  await click(labelled('Replies'));
+  await click(labelled('Diff'));
   expect(log.slice(mark)).toEqual(['hide aaaaaaaa']);
   mark = log.length;
   await click(labelled('Browser'));
@@ -202,11 +202,11 @@ test('the switch lists what the session can show, the open one by name, and keep
   await renderWithMesa(<Screen />, bridge().bridge);
   await show('diff');
   // No worker and no Logs stream here, so neither is listed.
-  expect(switched()).toEqual(['Diff*', 'Replies', 'Browser']);
+  expect(switched()).toEqual(['Diff*', 'Browser']);
   await press(changes(), 'j');
   const opened = document.querySelector('section[aria-label="notes.txt"]');
   await click(labelled('Browser'));
-  expect(switched()).toEqual(['Diff', 'Replies', 'Browser*']);
+  expect(switched()).toEqual(['Diff', 'Browser*']);
   await fill(labelled('Browser address') as HTMLInputElement, 'https://reef.test');
   await click(labelled('Diff'));
   expect(document.querySelector('section[aria-label="notes.txt"]')).toBe(opened);
@@ -231,11 +231,11 @@ test("the session bar's button opens the pane on the panel last shown, and close
   await renderWithMesa(<Screen />, bridge().bridge);
   await click(labelled('Toggle'));
   expect(switched()).toContain('Diff*');
-  await click(labelled('Replies'));
+  await click(labelled('Browser'));
   await click(labelled('Toggle'));
   expect(pane().checkVisibility()).toBe(false);
   await click(labelled('Toggle'));
-  expect(switched()).toContain('Replies*');
+  expect(switched()).toContain('Browser*');
 });
 
 test('with no terminal beside it, the pane fills the session area', async () => {
@@ -260,7 +260,7 @@ test('dragging the edge widens the pane as far as the session keeps 256px, one w
   await pointer(document, 'pointermove', { clientX: 100 });
   expect(handle().getAttribute('aria-valuenow')).toBe('844');
   await pointer(document, 'pointerup', { clientX: 100 });
-  await click(labelled('Replies'));
+  await click(labelled('Browser'));
   expect(pane().style.width).toBe('844px');
   await act(async () => select('bbbbbbbb'));
   await show('browser');
@@ -293,6 +293,9 @@ test('the keys open a panel, cross to the session and back, and Escape returns t
   // No Crew to show: its key does nothing.
   await command('C');
   expect(side.open).toBe('browser');
+  // Nor is any panel on R.
+  await command('R');
+  expect(side.open).toBe('browser');
 });
 
 test('full width covers the session until Escape', async () => {
@@ -316,7 +319,6 @@ test('the menu lists the panels with their keys and moves the pane to the other 
   // Each item's words and its key, the modifiers' symbols left out.
   expect(items().map((item) => item.textContent?.replace(/[^ -~]/g, ''))).toEqual([
     'DiffD',
-    'RepliesR',
     'BrowserB',
     'Back to the sessionJ',
     'Move to the left',
