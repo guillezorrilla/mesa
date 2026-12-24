@@ -5,12 +5,10 @@
 #[allow(dead_code)]
 mod common;
 
-use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Child, Stdio};
 
 use common::holding;
-use common::machines::{SETUP, Two, state};
+use common::machines::{SETUP, SignIn, Two, state};
 use serde_json::{Value, json};
 
 fn commands(said: &Value, id: &str) -> String {
@@ -38,35 +36,6 @@ esac
 "#
         ),
     );
-}
-
-struct SignIn {
-    child: Child,
-    lines: std::io::Lines<BufReader<std::process::ChildStdout>>,
-}
-
-impl SignIn {
-    fn start(two: &Two, agent: &str) -> SignIn {
-        let mut child = two
-            .mac
-            .command(&["machines", "sign-in", "tide", agent, "--json"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .unwrap();
-        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
-        SignIn { child, lines }
-    }
-
-    fn next(&mut self) -> Value {
-        serde_json::from_str(&self.lines.next().unwrap().unwrap()).unwrap()
-    }
-
-    fn code(&mut self, code: &str) {
-        let mut stdin = self.child.stdin.as_ref().unwrap();
-        writeln!(stdin, "{}", json!({"code": code})).unwrap();
-    }
 }
 
 #[test]
@@ -160,7 +129,7 @@ fn a_sign_in_opens_the_agents_page_and_keeps_no_code() {
     let held = json!({"claude": {"status": "not-signed-in", "held": true}});
     let polled = ".mesa/default/usage-polled.json";
     two.there.write(polled, &held.to_string());
-    let mut sign_in = SignIn::start(&two, "claude");
+    let mut sign_in = SignIn::start(&two, &["sign-in", "tide", "claude"]);
     let page =
         json!({"type": "page", "url": "https://claude.ai/oauth/authorize?a=1", "code": null});
     assert_eq!(sign_in.next(), page);
@@ -201,7 +170,7 @@ fn no_other_page_is_opened() {
     two.there.tool("mesa", &format!("{says}\n"));
     two.there
         .write("line", &format!("{}\n", json!({"id": 1, "line": line})));
-    let mut sign_in = SignIn::start(&two, "claude");
+    let mut sign_in = SignIn::start(&two, &["sign-in", "tide", "claude"]);
     assert_eq!(
         sign_in.next(),
         json!({"type": "end", "ok": false, "reason": "no-page"})
@@ -260,7 +229,7 @@ esac"#;
             codex.display()
         ),
     );
-    let mut sign_in = SignIn::start(&two, "codex");
+    let mut sign_in = SignIn::start(&two, &["sign-in", "tide", "codex"]);
     assert_eq!(sign_in.next()["type"], "installing");
     let page = sign_in.next();
     assert_eq!(

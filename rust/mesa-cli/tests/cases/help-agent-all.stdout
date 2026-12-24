@@ -1018,6 +1018,45 @@ Print a session's chat: the person's prompts and slash commands and its agent's 
 
 Example: `mesa chat a1b2c3d4 --count 5`
 
+## code
+
+### `mesa code [--also <string>]`
+
+On a Linux machine: the hosts its projects have their code at, whether it is signed in to each, which projects git gets to, tried by a read alone, and the name git puts on commits
+
+- `--also <string>`: The address of a project that is not there yet, whose host is shown too
+
+Example: `mesa code --json`
+
+### `mesa code sign-in <host> [--agree]`
+
+Sign this Linux machine in to GitHub or Bitbucket, for git in every shell and for pull requests; its program is installed when it is not there (mesa machines code runs it from a Mac)
+
+- `--agree`: You agree to the terms of the host's program, which bitbucket needs before it is downloaded
+
+Example: `mesa code sign-in github`
+
+### `mesa code sign-out <host>`
+
+Take back what Mesa's sign-in set on this machine; what the machine had before stays
+
+Example: `mesa code sign-out github`
+
+### `mesa code identity [--name <string>] [--email <string>]`
+
+Set the name and email git on this machine puts on commits; a project's own stay
+
+- `--name <string>`: The name
+- `--email <string>`: The email
+
+Example: `mesa code identity --name "Ada Reef" --email ada@example.com`
+
+### `mesa code credential <operation>`
+
+Answer git, which asks it on stdin, for Bitbucket over https alone; git runs it, not a person
+
+Example: `mesa code credential get`
+
 ## commands
 
 ### `mesa commands <target> [--agent <string>]`
@@ -3290,6 +3329,19 @@ Example: `mesa machines setup tide-pool --json`
 Sign an agent in on a machine: its page opens in this Mac's browser, and the code you paste goes to the machine and is kept nowhere
 
 Example: `mesa machines sign-in tide-pool claude`
+
+### `mesa machines code <name> [--sign-in <string>] [--agree] [--sign-out <string>] [--also <string>] [--commit-name <string>] [--commit-email <string>]`
+
+Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own
+
+- `--sign-in <string>`: Sign the machine in to this host: github or bitbucket
+- `--agree`: With --sign-in: you agree to the terms of the host's program, which bitbucket needs
+- `--sign-out <string>`: Take back what Mesa's sign-in to this host set there
+- `--also <string>`: The address of a project that is not there yet, whose host is shown too
+- `--commit-name <string>`: The name git there puts on commits
+- `--commit-email <string>`: The email git there puts on commits
+
+Example: `mesa machines code tide-pool --sign-in github`
 
 ### `mesa machines vault new <name>`
 

@@ -1866,6 +1866,62 @@
       "example": "mesa chat a1b2c3d4 --count 5"
     },
     {
+      "name": "code",
+      "summary": "On a Linux machine: the hosts its projects have their code at, whether it is signed in to each, which projects git gets to, tried by a read alone, and the name git puts on commits",
+      "flags": {
+        "also": {
+          "type": "string",
+          "description": "The address of a project that is not there yet, whose host is shown too"
+        }
+      },
+      "example": "mesa code --json"
+    },
+    {
+      "name": "code sign-in",
+      "summary": "Sign this Linux machine in to GitHub or Bitbucket, for git in every shell and for pull requests; its program is installed when it is not there (mesa machines code runs it from a Mac)",
+      "args": [
+        "host"
+      ],
+      "flags": {
+        "agree": {
+          "type": "boolean",
+          "description": "You agree to the terms of the host's program, which bitbucket needs before it is downloaded"
+        }
+      },
+      "example": "mesa code sign-in github"
+    },
+    {
+      "name": "code sign-out",
+      "summary": "Take back what Mesa's sign-in set on this machine; what the machine had before stays",
+      "args": [
+        "host"
+      ],
+      "example": "mesa code sign-out github"
+    },
+    {
+      "name": "code identity",
+      "summary": "Set the name and email git on this machine puts on commits; a project's own stay",
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "The name"
+        },
+        "email": {
+          "type": "string",
+          "description": "The email"
+        }
+      },
+      "example": "mesa code identity --name \"Ada Reef\" --email ada@example.com"
+    },
+    {
+      "name": "code credential",
+      "summary": "Answer git, which asks it on stdin, for Bitbucket over https alone; git runs it, not a person",
+      "args": [
+        "operation"
+      ],
+      "example": "mesa code credential get"
+    },
+    {
       "name": "commands",
       "summary": "List the slash commands an agent offers a session or project, as the chat's menu does",
       "args": [
@@ -6023,6 +6079,40 @@
         "agent"
       ],
       "example": "mesa machines sign-in tide-pool claude"
+    },
+    {
+      "name": "machines code",
+      "summary": "Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "sign-in": {
+          "type": "string",
+          "description": "Sign the machine in to this host: github or bitbucket"
+        },
+        "agree": {
+          "type": "boolean",
+          "description": "With --sign-in: you agree to the terms of the host's program, which bitbucket needs"
+        },
+        "sign-out": {
+          "type": "string",
+          "description": "Take back what Mesa's sign-in to this host set there"
+        },
+        "also": {
+          "type": "string",
+          "description": "The address of a project that is not there yet, whose host is shown too"
+        },
+        "commit-name": {
+          "type": "string",
+          "description": "The name git there puts on commits"
+        },
+        "commit-email": {
+          "type": "string",
+          "description": "The email git there puts on commits"
+        }
+      },
+      "example": "mesa machines code tide-pool --sign-in github"
     },
     {
       "name": "machines vault new",

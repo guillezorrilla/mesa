@@ -104,6 +104,7 @@ export function MachineRow(props: {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={opens(place.work)}>Agents and your work</DropdownMenuItem>
+              <DropdownMenuItem onSelect={opens(place.code)}>Connect your code</DropdownMenuItem>
               <DropdownMenuItem onSelect={act(acts.test)}>Test the connection</DropdownMenuItem>
               {!machine.copy && (
                 <DropdownMenuItem onSelect={act(acts.keepNotes)}>

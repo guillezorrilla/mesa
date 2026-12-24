@@ -1,7 +1,10 @@
 //! A Mac and a machine it knows (ADR-0048), over a fake `ssh` that runs this same binary, or git, in
 //! another invented home through a shell, as sshd would, or refuses, drops or hands back.
 
-use serde_json::Value;
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, Stdio};
+
+use serde_json::{Value, json};
 
 use super::Live;
 
@@ -105,4 +108,43 @@ pub fn state(said: &Value, id: &str) -> String {
         .unwrap_or_else(|| panic!("{said}"));
     let step = steps.iter().find(|s| s["id"] == id).unwrap();
     step["state"].as_str().unwrap().to_owned()
+}
+
+/// A sign-in on `tide` that this Mac follows, line by line.
+pub struct SignIn {
+    pub child: Child,
+    pub lines: std::io::Lines<BufReader<std::process::ChildStdout>>,
+}
+
+impl SignIn {
+    /// `mesa machines <args> --json`.
+    pub fn start(two: &Two, args: &[&str]) -> SignIn {
+        let mut child = two
+            .mac
+            .command(&[&["machines"], args, &["--json"]].concat())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap();
+        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        SignIn { child, lines }
+    }
+
+    pub fn next(&mut self) -> Value {
+        serde_json::from_str(&self.lines.next().unwrap().unwrap()).unwrap()
+    }
+
+    pub fn code(&mut self, code: &str) {
+        let mut stdin = self.child.stdin.as_ref().unwrap();
+        writeln!(stdin, "{}", json!({"code": code})).unwrap();
+    }
+}
+
+/// One left in the middle, as by a case that failed, waits for a person no longer.
+impl Drop for SignIn {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }

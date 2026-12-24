@@ -1,8 +1,8 @@
 //! What a sign-in says and hears, one line each: JSON for a program, words for a person. The same on the
 //! machine and on the Mac, which passes it on.
-//!   says:  {"type":"installing"}, {"type":"page","url","code"}, {"type":"again"}, {"type":"checking"},
-//!          {"type":"end","ok","reason"}
-//!   hears: {"code":"..."}
+//!   says:  {"type":"installing"}, {"type":"page","url","code"}, {"type":"token","url","scopes"},
+//!          {"type":"choose","names"}, {"type":"again"}, {"type":"checking"}, {"type":"end","ok","reason"}
+//!   hears: {"code":"..."}, which is the token or the name where one of those was asked
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::sync::mpsc::{Receiver, channel};
@@ -18,6 +18,13 @@ pub enum Said {
         url: String,
         code: Option<String>,
     },
+    /// The page where the person makes a token to paste, and what it must allow.
+    Token {
+        url: String,
+        scopes: Vec<String>,
+    },
+    /// One of these is to be chosen.
+    Choose(Vec<String>),
     /// The agent did not take the code and asks again.
     Again,
     Checking,
@@ -33,14 +40,26 @@ pub enum Why {
     Refused,
     TimedOut,
     Lost,
+    /// A download that is not what its maker published.
+    Checksum,
+    /// It asks something Mesa has no answer for.
+    Asks,
+    /// Its maker's terms are not agreed to.
+    Terms,
+    /// A file of settings cannot be written.
+    Settings,
 }
 
-const WHYS: [(Why, &str); 5] = [
+const WHYS: [(Why, &str); 9] = [
     (Why::Install, "install"),
     (Why::NoPage, "no-page"),
     (Why::Refused, "refused"),
     (Why::TimedOut, "timed-out"),
     (Why::Lost, "lost"),
+    (Why::Checksum, "checksum"),
+    (Why::Asks, "asks"),
+    (Why::Terms, "terms"),
+    (Why::Settings, "settings"),
 ];
 
 impl Why {
@@ -50,13 +69,27 @@ impl Why {
 
     fn words(self) -> &'static str {
         match self {
-            Why::Install => "The agent could not be installed.",
-            Why::NoPage => "The agent gave no sign-in page that Mesa knows.",
-            Why::Refused => "The agent did not sign in.",
+            Why::Install => "What it needs could not be installed.",
+            Why::NoPage => "It gave no sign-in page that Mesa knows.",
+            Why::Refused => "The sign-in was not accepted.",
             Why::TimedOut => "The sign-in took too long.",
             Why::Lost => "The connection ended before the sign-in did.",
+            Why::Checksum => {
+                "The download is not what its maker published, so it was not installed."
+            }
+            Why::Asks => "It asks something that Mesa cannot answer.",
+            Why::Terms => "Its maker's terms come first: read them, then run this with --agree.",
+            Why::Settings => "The machine's settings could not be written.",
         }
     }
+}
+
+/// A list of short lines, with nothing in them that a terminal obeys.
+fn texts(list: &Value) -> Option<Vec<String>> {
+    let plain = |text: &&str| text.len() <= 200 && !text.chars().any(char::is_control);
+    let list = list.as_array().filter(|list| list.len() <= 100)?;
+    let texts = list.iter().map(|one| one.as_str().filter(plain));
+    texts.map(|one| one.map(str::to_owned)).collect()
 }
 
 impl Said {
@@ -64,6 +97,8 @@ impl Said {
         match self {
             Said::Installing => json!({"type": "installing"}),
             Said::Page { url, code } => json!({"type": "page", "url": url, "code": code}),
+            Said::Token { url, scopes } => json!({"type": "token", "url": url, "scopes": scopes}),
+            Said::Choose(names) => json!({"type": "choose", "names": names}),
             Said::Again => json!({"type": "again"}),
             Said::Checking => json!({"type": "checking"}),
             Said::End(end) => {
@@ -81,6 +116,11 @@ impl Said {
                 url: line["url"].as_str()?.to_owned(),
                 code: line["code"].as_str().map(str::to_owned),
             },
+            "token" => Said::Token {
+                url: line["url"].as_str()?.to_owned(),
+                scopes: texts(&line["scopes"])?,
+            },
+            "choose" => Said::Choose(texts(&line["names"])?),
             "again" => Said::Again,
             "checking" => Said::Checking,
             "end" if line["ok"] == true => Said::End(Ok(())),
@@ -94,7 +134,7 @@ impl Said {
 
     fn words(&self) -> String {
         match self {
-            Said::Installing => "Installing the agent.".to_owned(),
+            Said::Installing => "Installing what it needs.".to_owned(),
             Said::Page { url, code: None } => {
                 format!(
                     "Sign in at {url}\nPaste the code it gives you (it is not shown), then Enter:"
@@ -104,9 +144,15 @@ impl Said {
                 url,
                 code: Some(code),
             } => format!("Sign in at {url}\nType this code there: {code}"),
-            Said::Again => {
-                "The agent did not take that code. Copy all of it and paste it again:".to_owned()
-            }
+            Said::Token { url, scopes } => format!(
+                "Make a token at {url}\nthat may: {}\nPaste it (it is not shown), then Enter:",
+                scopes.join(", ")
+            ),
+            Said::Choose(names) => format!(
+                "Choose one: {}\nType it (it is not shown), then Enter:",
+                names.join(", ")
+            ),
+            Said::Again => "That was not accepted. Copy all of it and paste it again:".to_owned(),
             Said::Checking => "Checking.".to_owned(),
             Said::End(Ok(())) => "Signed in.".to_owned(),
             Said::End(Err(why)) => why.words().to_owned(),
@@ -200,6 +246,11 @@ mod tests {
                 url: "https://claude.ai/x".into(),
                 code: Some("AB12-CD34".into()),
             },
+            Said::Token {
+                url: "https://id.atlassian.com/x".into(),
+                scopes: vec!["read".into()],
+            },
+            Said::Choose(vec!["tide".into(), "kelp".into()]),
             Said::Again,
             Said::Checking,
             Said::End(Ok(())),
@@ -208,6 +259,8 @@ mod tests {
             assert_eq!(Said::read(&said.json().to_string()), Some(said));
         }
         assert_eq!(Said::read("Welcome to tide"), None);
+        let obeyed = json!({"type": "choose", "names": ["a\x1b[2J"]});
+        assert_eq!(Said::read(&obeyed.to_string()), None);
         assert_eq!(Said::read(r#"{"type":"code","code":"x"}"#), None);
     }
 
