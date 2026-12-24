@@ -6110,6 +6110,70 @@
       "example": "mesa machines install tide-pool"
     },
     {
+      "name": "machines create",
+      "summary": "Create a machine at Google, with its network closed, and connect it: it signs in in your browser, asks before it makes anything, and installs Mesa there. It costs money until you delete it. With --json a run does one part and says the next",
+      "args": [
+        "cloud"
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "What it is called, in Mesa and at Google; the name of one that was not finished goes on with it"
+        },
+        "place": {
+          "type": "string",
+          "description": "Google's zone it runs in (default: us-central1-a)"
+        },
+        "project": {
+          "type": "string",
+          "description": "A Google project you have (default: a new one, only for this machine)"
+        },
+        "billing": {
+          "type": "string",
+          "description": "The billing account that pays for a new project, when you have more than one"
+        },
+        "sign-in": {
+          "type": "boolean",
+          "description": "Sign in to Google first, also with another account"
+        },
+        "open-network": {
+          "type": "boolean",
+          "description": "Go on although a rule of your organization lets others reach SSH there"
+        },
+        "trust": {
+          "type": "string",
+          "description": "The fingerprint you say yes to, when Google did not say the machine's own"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Create it, or go on with it"
+        },
+        "go-on": {
+          "type": "boolean",
+          "description": "Only go on with one that was not finished; never start a new one"
+        }
+      },
+      "example": "mesa machines create google --name harbor-box"
+    },
+    {
+      "name": "machines delete",
+      "summary": "Delete a machine that Mesa created at Google, with its disk and network, and read there that they are gone; first it says what is lost",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Delete it without asking"
+        },
+        "keep-sign-in": {
+          "type": "boolean",
+          "description": "Stay signed in to Google also when no machine is left, to create another"
+        }
+      },
+      "example": "mesa machines delete harbor-box"
+    },
+    {
       "name": "machines test",
       "summary": "Try a machine and say which step fails: SSH, a host not known yet, Mesa not there, or another version",
       "args": [

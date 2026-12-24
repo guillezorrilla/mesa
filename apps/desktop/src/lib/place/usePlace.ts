@@ -33,6 +33,8 @@ export type Place = {
   connect: () => void;
   /** Opens the Add machine dialog. */
   add: () => void;
+  /** Goes on with a machine at Google that was not finished. */
+  finish: (name: string) => void;
   /** Opens a connected machine's page: its agents, and the work that goes to it. */
   work: (name: string) => void;
   /** Opens a machine's sign-ins to where its projects have their code; `also` is one that is not there yet. */
@@ -52,6 +54,7 @@ export const THIS_MAC: Place = {
   guard: { current: undefined },
   connect: () => {},
   add: () => {},
+  finish: () => {},
   work: () => {},
   code: () => {},
   undo: () => {},

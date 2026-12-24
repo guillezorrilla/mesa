@@ -9,7 +9,47 @@ export type Machine = {
   profile: string;
   /** This Mac's copy of its vault, when it keeps one. */
   copy?: VaultCopy;
+  /** What Mesa made for it at Google, when it did. */
+  google?: GoogleMade;
 } & CompanyRules;
+
+export type GooglePart = 'network' | 'create' | 'connect' | 'install';
+
+/** A machine Mesa made at Google; `at` is the part that comes next while it is not finished. */
+export type GoogleMade = { account: string; project: string; zone: string; at?: GooglePart };
+
+type Named = { id: string; name: string };
+
+/** Where `mesa machines create google` stands: what comes next, what it asks, or what stopped it. */
+export type GoogleStand = {
+  at: 'sign-in' | 'billing' | 'choose' | GooglePart | 'done';
+  message: string;
+  /** What stopped it, by its id, such as `no-billing` or `place-full`. */
+  why?: string;
+  /** The page at Google that mends it. */
+  link?: GoogleLink;
+  account?: string;
+  name?: string;
+  places?: { zone: string; name: string }[];
+  billing?: Named[];
+  projects?: Named[];
+  /** A yes to rules of others that reach SSH there, or to the `fingerprint`. */
+  needs?: 'open' | 'yes';
+  fingerprint?: string;
+  /** Whether something that costs is there after it stopped. */
+  machine?: 'none' | 'there' | 'unknown';
+} & CompanyRules;
+
+export type GoogleLink = { label: string; url: string };
+
+/** What `mesa machines delete` said: what is lost before the yes, then whether it is gone at Google. */
+export type GoogleDeleted = {
+  name: string;
+  state: 'asks' | 'gone' | 'unsure';
+  message: string;
+  why?: string;
+  link?: GoogleLink;
+};
 
 /** The copy for reading of a machine's vault, and how it stands (`mesa machines vault sync`). */
 export type VaultCopy = {
@@ -37,8 +77,11 @@ export type MachineConnect = {
   why?: string;
 } & CompanyRules;
 
-/** What was taken off the list; `keyLeft`: the line of Mesa's key could not be taken out there. */
-export type MachineRemoved = Machine & { keyLeft?: true };
+/**
+ * What was taken off the list; `keyLeft`: the line of Mesa's key could not be taken out there.
+ * `link`: where one that goes on costing is at Google.
+ */
+export type MachineRemoved = Machine & { keyLeft?: true; link?: GoogleLink };
 
 export type SetupStepId =
   | 'mesa'

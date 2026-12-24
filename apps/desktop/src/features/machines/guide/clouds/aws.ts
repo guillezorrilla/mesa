@@ -7,7 +7,6 @@ export const aws: Cloud<'aws'> = {
   id: 'aws',
   name: 'Amazon Web Services',
   user: 'ubuntu',
-  fields: ['name'],
   disk: 'Amazon does not encrypt the disk until you turn it on, which is a step below.',
   parts: [
     {

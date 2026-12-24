@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 
-const INSTALL_URL: &str = "https://cloud.google.com/sdk/docs/install";
+pub const INSTALL_URL: &str = "https://cloud.google.com/sdk/docs/install";
 /// `GCLOUD_TIMEOUT_MS`, in seconds.
 pub const TIMEOUT: u64 = 30;
 /// gcloud-actions.ts `LOGIN_COMMAND`.

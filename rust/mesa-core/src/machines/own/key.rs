@@ -69,13 +69,28 @@ pub fn make(address: &Address, known: &str) -> Result<(), Failure> {
     })
 }
 
-/// The line that lets the key in, for the machine's `authorized_keys`: a terminal and commands, and no
-/// forwarding.
-pub fn line(address: &Address) -> Result<String, Failure> {
+/// Whether Mesa knows the key the machine answers with. One it makes itself has none before it runs.
+pub fn answers(address: &Address) -> bool {
+    std::fs::metadata(known_hosts(address)).is_ok_and(|file| file.len() > 0)
+}
+
+/// Keeps the lines of a `known_hosts` that the machine must answer with from now on.
+pub fn answers_with(address: &Address, known: &str) -> Result<(), Failure> {
+    crate::shared::state::written(&known_hosts(address), known.as_bytes(), 0o600)
+}
+
+/// The public half of the key.
+pub fn public(address: &Address) -> Result<String, Failure> {
     let path = file(address).with_extension("pub");
     let text = std::fs::read_to_string(&path)
         .map_err(|e| Failure::internal(format!("cannot read {}: {e}", path.display())))?;
-    Ok(format!("restrict,pty {}", text.trim()))
+    Ok(text.trim().to_owned())
+}
+
+/// The line that lets the key in, for the machine's `authorized_keys`: a terminal and commands, and no
+/// forwarding.
+pub fn line(address: &Address) -> Result<String, Failure> {
+    Ok(format!("restrict,pty {}", public(address)?))
 }
 
 /// Takes the key, its passphrase and the machine's own key off this Mac.

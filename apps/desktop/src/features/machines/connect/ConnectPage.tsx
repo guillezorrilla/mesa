@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MachinePage } from '../dialog/MachinePage';
 import { InstallTerminal } from './InstallTerminal';
+import { Code, Trust } from './Trust';
 import { useConnect } from './useConnect';
 
 const STEPS = ['reach', 'trust', 'sign-in', 'install', 'check'] as const;
@@ -118,19 +119,6 @@ export function ConnectPage(props: {
   );
 }
 
-function Trust({ stand, onYes }: { stand: MachineConnect; onYes: (fingerprint: string) => void }) {
-  const { message, fingerprint } = stand;
-  return (
-    <>
-      <p className="text-sm">{message}</p>
-      <Code>{fingerprint}</Code>
-      <Button size="sm" onClick={() => fingerprint && onYes(fingerprint)}>
-        Trust and go on
-      </Button>
-    </>
-  );
-}
-
 function Password(props: { wrong: string | undefined; onGive: (password: string) => void }) {
   const field = useRef<HTMLInputElement>(null);
   const id = useId();
@@ -182,9 +170,3 @@ function Install(props: {
     </>
   );
 }
-
-const Code = ({ children }: { children: ReactNode }) => (
-  <pre className="select-text whitespace-pre-wrap wrap-anywhere rounded-md bg-muted px-3 py-2 font-mono text-xs">
-    {children}
-  </pre>
-);
