@@ -180,7 +180,7 @@ fn raw_lines(
             let file = if anywhere {
                 name.to_owned()
             } else {
-                if !crate::logs::local::is_log_file_name(name) || name.ends_with(".log") {
+                if !crate::logs::local::files::is_log_file_name(name) || name.ends_with(".log") {
                     return mesa(
                         "usage",
                         format!(
@@ -323,7 +323,7 @@ fn request(call: &Call) -> Option<ExitCode> {
         Ok(entry) => entry,
         Err(code) => return Some(code),
     };
-    let sources = match crate::logs::local::sources(call, &entry) {
+    let sources = match crate::logs::local::sources::sources(call, &entry) {
         Ok(sources) => sources,
         Err(code) => return Some(code),
     };
