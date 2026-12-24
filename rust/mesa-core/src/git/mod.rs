@@ -1,12 +1,16 @@
 //! Git as core runs it on a project's checkout: status, diffs, writes, stashes, sync and text.
 
+pub mod act;
+pub mod blame;
 pub mod branch_diff;
 pub mod command;
 pub mod commands;
+pub mod diff;
 pub mod discard;
 pub mod exclude;
 pub mod hook_fix;
 pub mod insight;
+pub mod log;
 pub mod pull_requests;
 pub mod recipes;
 pub mod remote;

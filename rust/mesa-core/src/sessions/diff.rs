@@ -11,9 +11,16 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
 use crate::git::branch_diff::Refusal;
+use crate::git::command::Look;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let (mut data, patch) = match read(call, call.arg("session"), call.values.value("base")) {
+    let look = Look {
+        full: call.values.given("full"),
+        ignore_space: call.values.given("ignore-whitespace"),
+        ..Default::default()
+    };
+    let base = call.values.value("base");
+    let (mut data, patch) = match read(call, call.arg("session"), base, &look) {
         Ok(read) => read,
         Err(code) => return Some(code),
     };
@@ -29,7 +36,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// inspect.ts `diff`: the session's diff against `base` (or its own), without its rows, and the
 /// patch; `Err` once the refusal is said.
-pub fn read(call: &Call, id: &str, base: Option<&str>) -> Result<(Value, String), ExitCode> {
+pub fn read(
+    call: &Call,
+    id: &str,
+    base: Option<&str>,
+    look: &Look,
+) -> Result<(Value, String), ExitCode> {
     let json = call.json;
     let dir = crate::profile::context::path_of(call, "sessions");
     // A record that is there but does not read here: what core's read of it throws.
@@ -112,7 +124,7 @@ pub fn read(call: &Call, id: &str, base: Option<&str>) -> Result<(Value, String)
         let message = format!("{project} has no default branch to compare with");
         return Err(usage_error(json, &message));
     }
-    let diff = match crate::git::branch_diff::read(&checkout, &base) {
+    let diff = match crate::git::branch_diff::read(&checkout, &base, look) {
         Some(Ok(diff)) => diff,
         Some(Err(Refusal::Usage(message))) => return Err(usage_error(json, &message)),
         Some(Err(Refusal::Failed(failed))) => return Err(failed.print(json)),

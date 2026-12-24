@@ -180,22 +180,27 @@ Commands:
   fork <session>                             Fork a native conversation into a new session, optionally in a worktree
   force-start <session>                      Start a queued session now, without waiting for its dependency
   goal <session>                             Print the goal a session was started with (mesa open --goal)
+  git blame <project> <path>                 Show who last changed each line of a file, when, and in which commit
   git branch checkout <project> <name>       Switch the selected checkout to a local branch when no session holds it
   git branch create <project> <name>         Create a local branch from HEAD or an explicit commit ref
   git branch delete <project> <name>         Delete a fully merged local branch that no worktree uses
   git branches <project>                     List local branches and the worktree using each one
+  git checkout <project> <commit>            Check out one commit, on no branch (detached), when the checkout is clean and no session holds it
+  git cherry-pick <project> <commit>         Copy a commit onto the branch checked out, when the checkout is clean
   git commit <project>                       Commit staged changes in a selected project checkout
   git compare <project> <base> <head>        Compare two commit refs with divergence counts and a patch
-  git diff <project> [path]                  Show a working or staged diff in a selected project checkout
+  git diff <project> [paths...]              Show a working or staged diff in a selected project checkout, or everything since a base
   git discard <project> [paths...]           Throw away changes: tracked files return to HEAD, untracked files are deleted; needs --yes
   git fix <project>                          Run a checkout's pre-commit hook; when it fails, hand its output to the idle session working there, or start one, to fix and stage (never --no-verify)
-  git graph <project>                        Show up to 100 commits in all local branches or one selected branch
+  git graph <project>                        Show 100 commits at a time in all local branches or one selected branch
   git insight <project>                      Read local repository facts and branch-matched PR outcomes when gh is available
+  git log <project>                          List commits, 100 at a time: a checkout's own, those that touched a file, or those a search finds
   git message <project>                      Write a commit message for a checkout's staged changes with an agent, from the project's git.commitMessageRecipe; commits nothing
   git pr-text <project>                      Draft a pull request title and body for a checkout's branch with an agent, from the project's git.pullRequestRecipe; opens nothing
   git pull <project>                         Explicitly pull a fast-forward from the selected branch's configured upstream
   git push <project>                         Explicitly push HEAD to the selected branch's configured upstream without force
-  git resolve <project>                      Hand a checkout's merge, rebase or cherry-pick conflicts to the idle session working there, or start one, to resolve, test and continue
+  git resolve <project>                      Hand a checkout's merge, rebase, cherry-pick or revert conflicts to the idle session working there, or start one, to resolve, test and continue
+  git revert <project> <commit>              Undo a commit with a new one, when the checkout is clean
   git stage <project> <path>                 Stage one literal path, or one hunk of its unstaged diff, in a project checkout
   git stash apply <project> <ref>            Apply a saved stash and keep it
   git stash create <project>                 Save tracked and untracked changes without ignored files

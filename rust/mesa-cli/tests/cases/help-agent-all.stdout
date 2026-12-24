@@ -1198,11 +1198,13 @@ Example: `mesa diagnostics --event Permission --limit 20`
 
 ## diff
 
-### `mesa diff <session> [--base <string>]`
+### `mesa diff <session> [--base <string>] [--full] [--ignore-whitespace]`
 
 Show everything a session changed since it left its base branch: commits, edits, and new files
 
 - `--base <string>`: Compare with this ref; default: the base its worktree was made from, or the project default once its agent moved to another branch
+- `--full`: Include every unchanged line as context
+- `--ignore-whitespace`: Leave out changes that are only white space
 
 Example: `mesa diff a1b2c3d4 --base origin/develop`
 
@@ -1436,12 +1438,13 @@ Search filenames or UTF-8 file contents
 
 Example: `mesa files search lantern-cove readme`
 
-### `mesa files show <project> <path> [--checkout <string>] [--any-size]`
+### `mesa files show <project> <path> [--checkout <string>] [--any-size] [--rev <string>]`
 
 Say what a file is (text, image or binary), its type and size, with an image's bytes in base64
 
 - `--checkout <string>`: Select a linked worktree path
 - `--any-size`: Give the bytes of an image over 50 MB too
+- `--rev <string>`: The file as this commit has it, or 'index' for the staged one
 
 Example: `mesa files show lantern-cove docs/chart.png --json`
 
@@ -1492,6 +1495,15 @@ Example: `mesa goal a1b2c3d4`
 
 ## git
 
+### `mesa git blame <project> <path> [--checkout <string>] [--line <string>]`
+
+Show who last changed each line of a file, when, and in which commit
+
+- `--checkout <string>`: Select a linked worktree path
+- `--line <string>`: Only this line, from 1
+
+Example: `mesa git blame lantern-cove README.md --line 3`
+
 ### `mesa git branch checkout <project> <name> [--checkout <string>]`
 
 Switch the selected checkout to a local branch when no session holds it
@@ -1525,6 +1537,22 @@ List local branches and the worktree using each one
 
 Example: `mesa git branches lantern-cove`
 
+### `mesa git checkout <project> <commit> [--checkout <string>]`
+
+Check out one commit, on no branch (detached), when the checkout is clean and no session holds it
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git checkout lantern-cove 1a2b3c4`
+
+### `mesa git cherry-pick <project> <commit> [--checkout <string>]`
+
+Copy a commit onto the branch checked out, when the checkout is clean
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git cherry-pick lantern-cove 1a2b3c4`
+
 ### `mesa git commit <project> [--checkout <string>] --message <string>`
 
 Commit staged changes in a selected project checkout
@@ -1534,21 +1562,26 @@ Commit staged changes in a selected project checkout
 
 Example: `mesa git commit lantern-cove --message "Update README"`
 
-### `mesa git compare <project> <base> <head> [--checkout <string>]`
+### `mesa git compare <project> <base> <head> [--checkout <string>] [--full] [--ignore-whitespace]`
 
 Compare two commit refs with divergence counts and a patch
 
 - `--checkout <string>`: Select a linked worktree path
+- `--full`: Include every unchanged line as context
+- `--ignore-whitespace`: Leave out changes that are only white space
 
 Example: `mesa git compare lantern-cove main feature/readme`
 
-### `mesa git diff <project> [path] [--checkout <string>] [--staged] [--full]`
+### `mesa git diff <project> [paths...] [--checkout <string>] [--staged] [--full] [--base <string>] [--untracked] [--ignore-whitespace]`
 
-Show a working or staged diff in a selected project checkout
+Show a working or staged diff in a selected project checkout, or everything since a base
 
 - `--checkout <string>`: Select a linked worktree path
 - `--staged`: Show staged changes
 - `--full`: Include every unchanged line as context
+- `--base <string>`: Compare with where the checkout left this ref: its commits, edits and new files
+- `--untracked`: Show new files too
+- `--ignore-whitespace`: Leave out changes that are only white space
 
 Example: `mesa git diff lantern-cove README.md --staged`
 
@@ -1572,13 +1605,14 @@ Run a checkout's pre-commit hook; when it fails, hand its output to the idle ses
 
 Example: `mesa git fix lantern-cove`
 
-### `mesa git graph <project> [--checkout <string>] [--branch <string>] [--path <string>]`
+### `mesa git graph <project> [--checkout <string>] [--branch <string>] [--path <string>] [--skip <string>]`
 
-Show up to 100 commits in all local branches or one selected branch
+Show 100 commits at a time in all local branches or one selected branch
 
 - `--checkout <string>`: Select a linked worktree path
 - `--branch <string>`: Filter to one local branch
 - `--path <string>`: Only commits that changed this file, a path in the project
+- `--skip <string>`: Pass over this many of the newest commits
 
 Example: `mesa git graph lantern-cove --branch main`
 
@@ -1589,6 +1623,17 @@ Read local repository facts and branch-matched PR outcomes when gh is available
 - `--checkout <string>`: Select a linked worktree path
 
 Example: `mesa git insight lantern-cove`
+
+### `mesa git log <project> [--checkout <string>] [--path <string>] [--search <string>] [--skip <string>]`
+
+List commits, 100 at a time: a checkout's own, those that touched a file, or those a search finds
+
+- `--checkout <string>`: Select a linked worktree path
+- `--path <string>`: Only commits that touched this file, followed through its renames
+- `--search <string>`: Only commits on any local branch with this in their message, author or a changed path
+- `--skip <string>`: Pass over this many of the newest commits
+
+Example: `mesa git log lantern-cove --path README.md`
 
 ### `mesa git message <project> [--checkout <string>] [--agent <string>]`
 
@@ -1629,13 +1674,21 @@ Example: `mesa git push lantern-cove`
 
 ### `mesa git resolve <project> [--checkout <string>] [--session <string>] [--new]`
 
-Hand a checkout's merge, rebase or cherry-pick conflicts to the idle session working there, or start one, to resolve, test and continue
+Hand a checkout's merge, rebase, cherry-pick or revert conflicts to the idle session working there, or start one, to resolve, test and continue
 
 - `--checkout <string>`: Select a linked worktree path
 - `--session <string>`: Hand it to this session instead of the one in the checkout
 - `--new`: Start a new session in the checkout with it as its goal
 
 Example: `mesa git resolve lantern-cove`
+
+### `mesa git revert <project> <commit> [--checkout <string>]`
+
+Undo a commit with a new one, when the checkout is clean
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git revert lantern-cove 1a2b3c4`
 
 ### `mesa git stage <project> <path> [--checkout <string>] [--hunk <string>] [--expect <string>]`
 

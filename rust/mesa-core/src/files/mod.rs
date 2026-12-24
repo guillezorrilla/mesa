@@ -59,7 +59,11 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             Ok(say_data(call.json, &data, &text))
         }
         "files show" => {
-            let shown = show::show(&checkout, &root, path, call.values.given("any-size"))?;
+            let any_size = call.values.given("any-size");
+            let shown = match call.values.value("rev") {
+                Some(rev) => show::show_at(&checkout, &root, path, rev, any_size),
+                None => show::show(&checkout, &root, path, any_size),
+            }?;
             let text = format!(
                 "{path}: {}, {}, {} bytes",
                 shown["kind"].as_str().unwrap_or_default(),
