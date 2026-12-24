@@ -5,8 +5,8 @@ import { Working } from '@/components/status/Working';
 import { Button } from '@/components/ui/button';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
+import { askMac } from '../askMac';
 import { MachinePage } from '../dialog/MachinePage';
-import { NO_ANSWER } from '../machineWords';
 import { MoveBar } from './MoveBar';
 import { MoveGroup } from './MoveGroup';
 import { MoveTick } from './MoveTick';
@@ -31,14 +31,10 @@ export function ChooseStep(props: {
   const [projects, setProjects] = useState(props.choice?.projects);
   const [without, setWithout] = useState(props.choice?.without ?? []);
   useEffect(() => {
-    void mac
-      ?.call('projects.list')
-      .catch(() => undefined)
-      .then((answer) =>
+    if (mac)
+      void askMac(mac, 'projects.list').then((answer) =>
         setRead(
-          answer?.ok
-            ? { projects: answer.data }
-            : { projects: [], error: answer?.error.message ?? NO_ANSWER },
+          answer.ok ? { projects: answer.data } : { projects: [], error: answer.error.message },
         ),
       );
   }, [mac]);

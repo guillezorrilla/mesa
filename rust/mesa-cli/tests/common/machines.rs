@@ -1,7 +1,11 @@
 //! A Mac and a machine it knows (ADR-0048), over a fake `ssh` that runs this same binary, or git, in
 //! another invented home through a shell, as sshd would, or refuses, drops or hands back.
 
+use serde_json::Value;
+
 use super::Live;
+
+pub const SETUP: [&str; 4] = ["machines", "setup", "tide", "--json"];
 
 /// This Mac and the machine `tide`, which the Mac knows.
 pub struct Two {
@@ -85,4 +89,18 @@ cd "{}" && exec /usr/bin/env -i{env} /bin/sh -c "$last"
     pub fn mode(&self, mode: &str) {
         self.mac.write("ssh.mode", mode);
     }
+
+    /// The fake `ssh` without a mode. It has none already when the last one was a cut that happened.
+    pub fn answers(&self) {
+        let _ = std::fs::remove_file(self.mac.home.join("ssh.mode"));
+    }
+}
+
+/// The state of each step, by its id.
+pub fn state(said: &Value, id: &str) -> String {
+    let steps = said["data"]["steps"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{said}"));
+    let step = steps.iter().find(|s| s["id"] == id).unwrap();
+    step["state"].as_str().unwrap().to_owned()
 }

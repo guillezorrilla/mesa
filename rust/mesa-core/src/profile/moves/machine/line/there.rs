@@ -7,7 +7,7 @@ use crate::cli::output::Failure;
 use crate::machines::link::{self, Link};
 use crate::machines::store::Machine;
 use crate::profile::moves::item::Shelf;
-use crate::profile::moves::machine::wire::Ask;
+use crate::profile::moves::machine::wire::{Ask, Seen};
 
 pub(in crate::profile::moves::machine) struct There {
     link: Link,
@@ -36,21 +36,15 @@ impl There {
 
     /// The data `args` answer with `--json` there, `stdin` given to them.
     pub fn run(&mut self, args: &[&str], stdin: String) -> Result<Value, Failure> {
-        let args = std::iter::once(&"--json").chain(args);
-        let args: Vec<String> = args.map(|w| (*w).to_owned()).collect();
         // Each question can be asked twice, so a lost answer asks nothing of the person but to go on.
-        let reply = self.link.call(&args, || stdin).map_err(|lost| {
+        let reply = self.link.ask(args, || stdin).map_err(|lost| {
             let message = format!(
                 "The connection to {} ended. Do this again when it answers: it goes on where it stopped.",
                 self.name
             );
             Failure::new(lost.code, message)
         })?;
-        let reply = reply.ok_or_else(|| {
-            let message = format!("Mesa on {} is being replaced: try again", self.name);
-            Failure::new("machine_away", message)
-        })?;
-        link::read(&reply)
+        link::read(&reply.ok_or_else(|| link::replaced(&self.name))?)
     }
 
     pub fn ask<T: DeserializeOwned>(&mut self, ask: &Ask) -> Result<T, Failure> {
@@ -59,6 +53,39 @@ impl There {
         serde_json::from_value(said).map_err(|e| {
             let message = format!("{} gave no answer Mesa can read: {e}", self.name);
             Failure::internal(message)
+        })
+    }
+
+    /// What is there. `folders` are under the home folder, `id` the mark of the move that went before.
+    pub fn look(&mut self, folders: Vec<String>, id: Option<String>) -> Result<Seen, Failure> {
+        self.ask(&Ask::Look { folders, id })
+    }
+
+    /// Why a command for one bot or Automation was not done there, and whether that one is not there.
+    pub fn refused(&mut self, args: &[&str]) -> Result<Option<(String, bool)>, Failure> {
+        let (why, code) = match self.run(args, String::new()) {
+            Ok(said) => {
+                let mut items = said["items"].as_array().into_iter().flatten();
+                let Some(bad) = items.find(|item| item["ok"] == false) else {
+                    return Ok(None);
+                };
+                let why = bad["error"]["message"].as_str();
+                let why = why.unwrap_or("Mesa there did not do it").to_owned();
+                (why, bad["error"]["code"].clone())
+            }
+            Err(failure) if failure.code == "machine_refused" => {
+                let code = failure.details.map(|d| d["code"].clone());
+                (failure.message, code.unwrap_or_default())
+            }
+            Err(failure) => return Err(failure),
+        };
+        Ok(Some((link::plain(&why), code == "not_found")))
+    }
+
+    /// The print of each bot or Automation there without whether it is on.
+    pub fn selves(&mut self, shelves: &[Shelf]) -> Result<Vec<Option<String>>, Failure> {
+        self.ask(&Ask::Selves {
+            shelves: shelves.to_vec(),
         })
     }
 

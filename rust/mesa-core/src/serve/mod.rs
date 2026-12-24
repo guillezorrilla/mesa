@@ -2,7 +2,9 @@
 
 pub mod call;
 pub mod changes;
+pub mod lines;
 pub mod open;
+pub mod request;
 pub mod served;
 pub mod server;
 pub mod socket;

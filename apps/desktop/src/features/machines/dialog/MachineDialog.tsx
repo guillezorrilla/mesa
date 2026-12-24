@@ -1,5 +1,5 @@
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { PlaceContext, THIS_MAC, usePlace } from '@/lib/place/usePlace';
+import { aboutMac, PlaceContext, usePlace } from '@/lib/place/usePlace';
 import { GuidePage } from '../guide/GuidePage';
 import { MovePage } from '../move/MovePage';
 import { SetupPage } from '../setup/SetupPage';
@@ -25,15 +25,7 @@ export function MachineDialog(props: PageProps & { view: MachineView; onClose: (
           place.show(name);
         };
   return (
-    <PlaceContext
-      value={{
-        ...THIS_MAC,
-        mac: place.mac,
-        known: place.known,
-        refreshKnown: place.refreshKnown,
-        changed: place.changed,
-      }}
-    >
+    <PlaceContext value={aboutMac(place)}>
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent
           data-testid="machine-dialog"

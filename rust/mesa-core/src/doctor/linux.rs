@@ -8,7 +8,7 @@ use crate::shared::{keychain, launch_agent};
 pub(super) fn checks(profile: &str) -> Vec<Value> {
     let lingering = launch_agent::unattended();
     let home = crate::profile::context::home();
-    let again = launch_agent::installed(&home, "resume", profile);
+    let again = launch_agent::installed(&home, launch_agent::RESUME, profile);
     let mut checks = vec![
         json!({
             "name": "lingering",

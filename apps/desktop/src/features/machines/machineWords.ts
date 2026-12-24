@@ -7,6 +7,3 @@ export const STATES = {
   reconnecting: { label: 'Connecting', dot: 'bg-state-waiting' },
   away: { label: 'Not connected', dot: 'bg-state-failed' },
 } satisfies Record<MachineStatus['state'], { label: string; dot: string }>;
-
-/** Said when this Mac's own `mesa` gave none. */
-export const NO_ANSWER = 'Mesa on this Mac did not answer.';

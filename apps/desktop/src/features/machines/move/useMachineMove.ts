@@ -2,7 +2,7 @@ import type { MachineMove } from '@mesa/core';
 import { useCallback, useEffect, useState } from 'react';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
-import { NO_ANSWER } from '../machineWords';
+import { askMac } from '../askMac';
 
 const LOOK_MS = 1000;
 
@@ -12,16 +12,13 @@ const LOOK_MS = 1000;
  */
 export function useMachineMove(name: string) {
   const { mac, changed } = usePlace();
-  const [read, setRead] = useState<{ move?: MachineMove; error?: string }>();
+  const [read, setRead] = useState<{ move?: MachineMove | undefined }>();
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string>();
   const look = useCallback(async () => {
-    const answer = await mac?.call('machines.moves').catch(() => undefined);
-    if (!answer?.ok) {
-      setRead((last) => ({
-        ...last,
-        error: answer?.error.message ?? NO_ANSWER,
-      }));
+    const answer = await askMac(mac, 'machines.moves');
+    if (!answer.ok) {
+      setRead((last) => last ?? {});
       return undefined;
     }
     const open = answer.data.filter((each) => each.to === name && each.state !== 'undone');
@@ -39,14 +36,12 @@ export function useMachineMove(name: string) {
     if (!mac) return undefined;
     setError(undefined);
     setCopying(true);
-    const answer = await mac
-      .call('machines.moves.copy', { name, ...choice })
-      .catch(() => undefined);
-    if (!answer?.ok) setError(answer?.error.message ?? NO_ANSWER);
+    const answer = await askMac(mac, 'machines.moves.copy', { name, ...choice });
+    if (!answer.ok) setError(answer.error.message);
     changed(name);
     const move = await look();
     setCopying(false);
     return move;
   };
-  return { ...read, loaded: !!read, busy, error, look, copy };
+  return { move: read?.move, loaded: !!read, busy, error, look, copy };
 }

@@ -48,7 +48,7 @@ impl Why {
         WHYS.iter().find(|w| w.0 == self).map_or("", |w| w.1)
     }
 
-    pub fn words(self) -> &'static str {
+    fn words(self) -> &'static str {
         match self {
             Why::Install => "The agent could not be installed.",
             Why::NoPage => "The agent gave no sign-in page that Mesa knows.",

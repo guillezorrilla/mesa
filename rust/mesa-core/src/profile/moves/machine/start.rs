@@ -1,13 +1,12 @@
 //! The person goes over to the machine: the bots and Automations that came with the move and are on here
 //! pause here first, and only then start there, so none is ever on in both.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use super::ends::found;
+use super::earlier::{found, made_again, not_undoing};
 use super::there::There;
-use super::wire::Ask;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::machines::store;
@@ -37,12 +36,136 @@ fn on(side: &Side, journal: &Journal, list: List) -> Result<BTreeMap<String, Str
         .collect())
 }
 
+/// Writes in `journal` what is to start there, with how each is there now; gives those that are.
+fn noted(
+    side: &Side,
+    there: &mut There,
+    journal: &mut Journal,
+    (bots, rules): (&BTreeMap<String, String>, &BTreeMap<String, String>),
+) -> Result<On, Failure> {
+    let mut own = journal.machine.take().unwrap_or_default();
+    // An earlier run may have paused some and not started them. The others a person may have stopped there.
+    let mut all = std::mem::take(&mut own.waits);
+    all.bots.extend(bots.values().cloned());
+    all.automations.extend(rules.values().cloned());
+    // As they came, or as a person changed them there since.
+    let shelves = all.shelves();
+    let before = there.prints(&shelves)?;
+    let came_as = there.selves(&shelves)?;
+    own.on.get_or_insert_default().extend(&all);
+    for ((shelf, print), own_print) in shelves.iter().zip(before).zip(came_as) {
+        let came = journal.kept.iter().find(|k| k.shelf == *shelf);
+        if came.is_some_and(|k| print.as_ref() == Some(&k.becomes))
+            && !own.starts.iter().any(|(s, _)| s == shelf)
+            && let Some(own_print) = own_print
+        {
+            own.starts.push((shelf.clone(), own_print));
+        }
+    }
+    own.waits = all.clone();
+    // A person may have taken away since what was put there.
+    own.service |= !rules.is_empty();
+    own.used = false;
+    journal.machine = Some(own);
+    journal.save(side)?;
+    Ok(all)
+}
+
+/// Turns off here all that is to start there, and gives the bots that cannot start there yet with why.
+fn paused_here(
+    side: &Side,
+    journal: &Journal,
+    all: &On,
+    rules: &BTreeMap<String, String>,
+    machine: &str,
+) -> Result<Vec<Value>, Failure> {
+    // One whose workers carry on here, or whose turn does, is not started there: it would be on in both.
+    let mut busy = Vec::new();
+    let here = lists::all(side, List::Bots)?;
+    let here: Vec<&str> = here.values().filter_map(|b| b["name"].as_str()).collect();
+    for name in all.bots.iter().filter(|name| here.contains(&name.as_str())) {
+        let paused = crate::bots::home::pause::one(&side.call, name)?;
+        let why = match paused["running"].as_array().map_or(0, Vec::len) {
+            0 => paused["warning"].as_str().map(str::to_owned),
+            n => Some(format!("{n} of its workers still run on this Mac")),
+        };
+        if let Some(why) = why {
+            let why = format!("{why}: it is paused here, start it there once that ended");
+            busy.push(json!({"kind": "bot", "name": name, "why": why}));
+        }
+    }
+    if !rules.is_empty() {
+        crate::automations::rules::update(&side.path("automations"), |own| {
+            for rule in own
+                .iter_mut()
+                .filter(|r| rules.contains_key(&lists::key(r)))
+            {
+                rule["enabled"] = json!(false);
+            }
+            Ok(())
+        })?;
+    }
+    for list in [List::Bots, List::Automations] {
+        if let Some(name) = on(side, journal, list)?.values().next() {
+            return Err(Failure::internal(format!(
+                "{name} is still on here, so nothing was started on {machine}"
+            )));
+        }
+    }
+    Ok(busy)
+}
+
+/// Writes in `journal` what is on there by now, and what is still to start.
+fn settled(
+    side: &Side,
+    there: &mut There,
+    journal: &mut Journal,
+    all: &On,
+    failed: &[Value],
+) -> Result<(), Failure> {
+    let shelves = all.shelves();
+    // Before the journal forgets what it was to start: when this is lost, the same is done again.
+    let after = there
+        .prints(&shelves)?
+        .into_iter()
+        .zip(there.selves(&shelves)?);
+    let mut own = journal.machine.take().unwrap_or_default();
+    // One that a person removed there is not tried again.
+    own.used = failed.iter().all(|f| f["gone"] == true);
+    let waits = |kind: &str, name: &str| {
+        let mut failed = failed.iter();
+        failed.any(|f| f["kind"] == kind && f["name"] == name && f["gone"] != true)
+    };
+    own.service = waits("service", SERVICE);
+    own.waits.retain(|list, name| match list {
+        List::Bots => waits("bot", name),
+        _ => waits("automation", name),
+    });
+    let starts = std::mem::take(&mut own.starts);
+    journal.machine = Some(own);
+    // That they are on there is this move's doing, so taking it back removes them too.
+    let mut here = Shelves::of(side);
+    for (shelf, (after, now)) in shelves.iter().zip(after) {
+        let as_it_came = |(s, came): &(Shelf, String)| s == shelf && now.as_ref() == Some(came);
+        if !starts.iter().any(as_it_came) {
+            continue;
+        }
+        let kept = journal.kept.iter_mut().find(|k| k.shelf == *shelf);
+        if let (Some(kept), Some(after)) = (kept, after) {
+            kept.becomes = after;
+            // Paused here is what this copy is of, so copying more leaves it on there.
+            kept.was = here.print(shelf)?.unwrap_or_default();
+        }
+    }
+    journal.save(side)
+}
+
 pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
     let side = Side::here(call)?;
     let machine = store::find(name)?;
     journal::alone(&side, || {
         let mut journal = found(&side, name)?;
-        super::ends::not_undoing(&journal, name)?;
+        not_undoing(&journal, name)?;
         if journal.state != State::Copied {
             let message =
                 format!("the copy was cut off: run mesa machines move {name} again first");
@@ -50,96 +173,18 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         }
         // A machine that does not answer stops nothing here.
         let mut there = There::open(&machine)?;
-        let seen = there.ask(&Ask::Look {
-            folders: Vec::new(),
-            id: journal.mark(),
-        })?;
-        if super::ends::made_again(&journal, &seen) {
+        let seen = there.look(Vec::new(), journal.mark())?;
+        if made_again(&journal, &seen) {
             return Err(Failure::usage(format!(
                 "{name} is another machine than the copy went to: run mesa machines move {name} again first"
             )));
         }
         let bots = on(&side, &journal, List::Bots)?;
         let rules = on(&side, &journal, List::Automations)?;
-        let mut own = journal.machine.take().unwrap_or_default();
-        let ever = own.on.take().unwrap_or_default();
-        // An earlier run may have paused some and not started them. The others a person may have stopped there.
-        let mut all = std::mem::take(&mut own.waits);
-        all.bots.extend(bots.values().cloned());
-        all.automations.extend(rules.values().cloned());
-        // As they came, or as a person changed them there since.
-        let of = |list, names: &BTreeSet<String>| {
-            let keys = names.iter().map(|name| name.to_lowercase());
-            keys.map(|key| Shelf::List(list, key)).collect::<Vec<_>>()
-        };
-        let shelves = [
-            of(List::Bots, &all.bots),
-            of(List::Automations, &all.automations),
-        ]
-        .concat();
-        let before = there.prints(&shelves)?;
-        let selves = |there: &mut There| -> Result<Vec<Option<String>>, Failure> {
-            there.ask(&Ask::Selves {
-                shelves: shelves.clone(),
-            })
-        };
-        let came_as = selves(&mut there)?;
-        own.on = Some(On {
-            bots: ever.bots.union(&all.bots).cloned().collect(),
-            automations: ever.automations.union(&all.automations).cloned().collect(),
-        });
-        for ((shelf, print), own_print) in shelves.iter().zip(before).zip(came_as) {
-            let came = journal.kept.iter().find(|k| k.shelf == *shelf);
-            if came.is_some_and(|k| print.as_ref() == Some(&k.becomes))
-                && !own.starts.iter().any(|(s, _)| s == shelf)
-                && let Some(own_print) = own_print
-            {
-                own.starts.push((shelf.clone(), own_print));
-            }
-        }
-        own.waits = all.clone();
-        // A person may have taken away since what was put there.
-        own.service |= !rules.is_empty();
-        own.used = false;
-        journal.machine = Some(own.clone());
-        journal.save(&side)?;
-
-        // One whose workers carry on here, or whose turn does, is not started there: it would be on in both.
-        let mut busy = Vec::new();
-        let here = lists::all(&side, List::Bots)?;
-        let here: Vec<&str> = here.values().filter_map(|b| b["name"].as_str()).collect();
-        for name in all.bots.iter().filter(|name| here.contains(&name.as_str())) {
-            let paused = crate::bots::home::pause::one(&side.call, name)?;
-            let why = match paused["running"].as_array().map_or(0, Vec::len) {
-                0 => paused["warning"].as_str().map(str::to_owned),
-                n => Some(format!("{n} of its workers still run on this Mac")),
-            };
-            if let Some(why) = why {
-                let why = format!("{why}: it is paused here, start it there once that ended");
-                busy.push(json!({"kind": "bot", "name": name, "why": why}));
-            }
-        }
-        if !rules.is_empty() {
-            crate::automations::rules::update(&side.path("automations"), |own| {
-                for rule in own
-                    .iter_mut()
-                    .filter(|r| rules.contains_key(&lists::key(r)))
-                {
-                    rule["enabled"] = json!(false);
-                }
-                Ok(())
-            })?;
-        }
-        for list in [List::Bots, List::Automations] {
-            if let Some(name) = on(&side, &journal, list)?.values().next() {
-                return Err(Failure::internal(format!(
-                    "{name} is still on here, so nothing was started on {}",
-                    machine.name
-                )));
-            }
-        }
-
-        let failed = started(&mut there, &all, own.service, busy).map_err(|failure| {
+        let all = noted(&side, &mut there, &mut journal, (&bots, &rules))?;
+        let busy = paused_here(&side, &journal, &all, &rules, &machine.name)?;
+        let service = journal.machine.as_ref().is_some_and(|own| own.service);
+        let failed = started(&mut there, &all, service, busy).map_err(|failure| {
             Failure::new(
                 failure.code,
                 format!(
@@ -148,36 +193,7 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
                 ),
             )
         })?;
-        // Before the journal forgets what it was to start: when this is lost, the same is done again.
-        let after = there.prints(&shelves)?.into_iter().zip(selves(&mut there)?);
-        // One that a person removed there is not tried again.
-        own.used = failed.iter().all(|f| f["gone"] == true);
-        let waits = |kind: &str, name: &str| {
-            let mut failed = failed.iter();
-            failed.any(|f| f["kind"] == kind && f["name"] == name && f["gone"] != true)
-        };
-        own.service = waits("service", SERVICE);
-        own.waits.bots.retain(|name| waits("bot", name));
-        own.waits
-            .automations
-            .retain(|name| waits("automation", name));
-        let starts = std::mem::take(&mut own.starts);
-        journal.machine = Some(own);
-        // That they are on there is this move's doing, so taking it back removes them too.
-        let mut here = Shelves::of(&side);
-        for (shelf, (after, now)) in shelves.iter().zip(after) {
-            let as_it_came = |(s, came): &(Shelf, String)| s == shelf && now.as_ref() == Some(came);
-            if !starts.iter().any(as_it_came) {
-                continue;
-            }
-            let kept = journal.kept.iter_mut().find(|k| k.shelf == *shelf);
-            if let (Some(kept), Some(after)) = (kept, after) {
-                kept.becomes = after;
-                // Paused here is what this copy is of, so copying more leaves it on there.
-                kept.was = here.print(shelf)?.unwrap_or_default();
-            }
-        }
-        journal.save(&side)?;
+        settled(&side, &mut there, &mut journal, &all, &failed)?;
         Ok(json!({
             "machine": machine.name,
             "bots": all.bots,
@@ -185,30 +201,6 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             "failed": failed,
         }))
     })
-}
-
-/// Why a command for one bot or Automation was not done there, and whether that one is not there.
-pub(super) fn refused(there: &mut There, args: &[&str]) -> Result<Option<(String, bool)>, Failure> {
-    let (why, code) = match there.run(args, String::new()) {
-        Ok(said) => {
-            let mut items = said["items"].as_array().into_iter().flatten();
-            let Some(bad) = items.find(|item| item["ok"] == false) else {
-                return Ok(None);
-            };
-            let why = bad["error"]["message"].as_str();
-            let why = why.unwrap_or("Mesa there did not do it").to_owned();
-            (why, bad["error"]["code"].clone())
-        }
-        Err(failure) if failure.code == "machine_refused" => {
-            let code = failure.details.map(|d| d["code"].clone());
-            (failure.message, code.unwrap_or_default())
-        }
-        Err(failure) => return Err(failure),
-    };
-    Ok(Some((
-        crate::machines::link::plain(&why),
-        code == "not_found",
-    )))
 }
 
 /// Starts them there but the `busy` ones, and with `rules` what runs the Automations; `{name, why}` of each that did not start.
@@ -221,7 +213,7 @@ fn started(
     let waits: Vec<Value> = busy.iter().map(|b| b["name"].clone()).collect();
     let mut failed = busy;
     let mut run = |kind: &str, name: &str, args: &[&str]| -> Result<(), Failure> {
-        if let Some((why, gone)) = refused(there, args)? {
+        if let Some((why, gone)) = there.refused(args)? {
             failed.push(json!({"kind": kind, "name": name, "gone": gone, "why": why}));
         }
         Ok(())

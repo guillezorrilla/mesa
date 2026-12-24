@@ -2,7 +2,7 @@
 //! process only shows its answer. It is asked before anything else reads the argv, so no command
 //! can run here that was meant for there.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::link::{self, Reply};
 use super::store::{self, Machine};
 use crate::cli::output::{Failure, json_requested, say_data};
+use crate::cli::piped::own_stdin;
 
 const FLAG: &str = "--machine";
 
@@ -89,17 +90,6 @@ fn run(name: &str, args: &[String], json: bool) -> Result<ExitCode, Failure> {
         ["attach", ..] if !words.contains(&"--app") => attach(&machine, args, json),
         _ => Ok(shown(link::call(&machine, args, own_stdin)?)),
     }
-}
-
-pub(crate) fn own_stdin() -> String {
-    let mut text = Vec::new();
-    match crate::serve::served::stdin() {
-        Some(given) => text = given.unwrap_or_default(),
-        None => {
-            let _ = std::io::stdin().read_to_end(&mut text);
-        }
-    }
-    String::from_utf8_lossy(&text).into_owned()
 }
 
 fn shown(reply: Reply) -> ExitCode {

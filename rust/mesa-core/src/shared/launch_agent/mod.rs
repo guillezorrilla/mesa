@@ -75,7 +75,11 @@ pub struct Status {
 
 /// The services a profile can have, by name.
 const SCHEDULER: &str = "automations";
-const LISTENERS: [&str; 2] = ["phone", "slack"];
+const PHONE: &str = "phone";
+const SLACK: &str = "slack";
+const LISTENERS: [&str; 2] = [PHONE, SLACK];
+/// The unit that opens a restart's sessions again (systemd.rs).
+pub const RESUME: &str = "resume";
 
 fn label(name: &str, profile: &str) -> String {
     format!("com.mesa.{name}.{profile}")
@@ -95,7 +99,14 @@ pub fn installed(home: &str, name: &str, profile: &str) -> bool {
 }
 
 impl Agent {
-    fn new(call: &Call, name: &str) -> Option<Agent> {
+    fn new(
+        call: &Call,
+        name: &str,
+        command: &'static [&'static str],
+        log: &'static str,
+        what: &'static str,
+        every: Option<u32>,
+    ) -> Option<Agent> {
         let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
         let profile = crate::profile::context::current(call);
         let label = label(name, &profile);
@@ -105,37 +116,36 @@ impl Agent {
             root: crate::profile::context::path_of(call, "root"),
             home,
             profile,
-            command: &["phone", "serve"],
-            log: "phone",
-            what: "phone listener",
-            every: None,
+            command,
+            log,
+            what,
+            every,
         })
     }
 
     /// The phone listener's agent (`phoneListener`): `mesa phone serve`, kept alive.
     pub fn phone(call: &Call) -> Option<Agent> {
-        Agent::new(call, LISTENERS[0])
+        let command = &["phone", "serve"];
+        Agent::new(call, PHONE, command, "phone", "phone listener", None)
     }
 
     /// The Slack listener's agent: `mesa slack serve`, kept alive until it ends by itself.
     pub fn slack(call: &Call) -> Option<Agent> {
-        Some(Agent {
-            command: &["slack", "serve"],
-            log: "slack",
-            what: "Slack listener",
-            ..Agent::new(call, LISTENERS[1])?
-        })
+        let command = &["slack", "serve"];
+        Agent::new(call, SLACK, command, "slack", "Slack listener", None)
     }
 
     /// The profile's scheduler (automations/launchd.ts): `automations tick` every 30 seconds.
     pub fn scheduler(call: &Call) -> Option<Agent> {
-        Some(Agent {
-            command: &["automations", "tick"],
-            log: "automation",
-            what: "scheduler",
-            every: Some(30),
-            ..Agent::new(call, SCHEDULER)?
-        })
+        let command = &["automations", "tick"];
+        Agent::new(
+            call,
+            SCHEDULER,
+            command,
+            "automation",
+            "scheduler",
+            Some(30),
+        )
     }
 
     /// The look `status` answers: `{ label, plist, loaded, pid? }`.

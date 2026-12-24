@@ -6,19 +6,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::plan::{Plan, Vault};
+use super::in_git::looked_at;
+use super::plan::Plan;
 use super::progress::Progress;
 use super::sending::Sending;
 use super::there::There;
-use super::vault;
+use super::vault::{self, Vault};
 use super::wire::Ask;
 use crate::cli::output::Failure;
 use crate::profile::moves::copy::note;
 use crate::profile::moves::item::{Item, Shelf, Unit};
 use crate::profile::moves::journal::{Journal, Kept, OnMachine, State};
-use crate::profile::moves::plan::Step;
+use crate::profile::moves::key::Key;
 use crate::profile::moves::shelves::files;
 use crate::profile::moves::side::Side;
+use crate::profile::moves::step::Step;
 use crate::worktrees::sizes::format_bytes;
 
 /// Copies and checks. The journal says `copied` only when every item reads there as it should.
@@ -46,7 +48,6 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         kept.into_iter().for_each(|k| k.over.push(print.clone()));
     }
     let mut own = journal.machine.take().unwrap_or_default();
-    let held = own.held;
     let fills = plan.vault == Vault::Fills;
     own.fills |= fills;
     own.without.clone_from(&plan.without);
@@ -79,55 +80,11 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         notes(&plan.from, &mut plan.there, &mut journal)?;
     }
     journal.save(&plan.from)?;
-    let sessions = plan.sorted.goes.iter().zip(&plan.steps);
-    let sessions = sessions
-        .filter(|(unit, steps)| unit.kind == "session" && steps.contains(&Step::Place))
-        .map(|(unit, _)| (unit.id.clone(), plan.now.clone()));
-    let mark = match journal.mark() {
-        Some(mark) => mark,
-        None => crate::shared::state::new_uuid()?[..8].to_owned(),
-    };
-    let hold = Ask::Hold {
-        id: mark.clone(),
-        sessions: sessions.collect(),
-        // The run that sent the vault may have been cut off before this.
-        receipts: matches!(plan.vault, Vault::Goes | Vault::Fills | Vault::Went) && !held,
-    };
-    let _: Value = plan.there.ask(&hold)?;
-    if let Some(own) = &mut journal.machine {
-        own.held = true;
-        own.mark = Some(mark.clone());
-        journal.save(&plan.from)?;
-    }
-    let mut sending = Sending {
-        from: &plan.from,
-        there: &mut plan.there,
-        journal: &mut journal,
-        line: Vec::new(),
-        full: 0,
-        progress,
-    };
-    // What names a thing goes after it: the records, then the lists, the projects last of all.
-    let mut items: Vec<(&Item, Step, String)> = Vec::new();
-    for (unit, steps) in plan.sorted.goes.iter().zip(&plan.steps) {
-        if fills || unit.key() != vault::UNIT {
-            for (item, step) in unit.items.iter().zip(steps) {
-                items.push((item, *step, phase(unit, item)));
-            }
-        }
-    }
-    items.sort_by_key(|(item, _, at)| match &item.shelf {
-        Shelf::List(list, _) => (3, Some(*list)),
-        _ => (
-            ["session", "settings"]
-                .iter()
-                .position(|p| p == at)
-                .map_or(1, |n| n * 2),
-            None,
-        ),
-    });
+    let mark = held(&mut plan, &mut journal)?;
+    let mut sending = Sending::new(&plan.from, &mut plan.there, &mut journal, progress);
+    let items = ordered(&plan.sorted.goes, &plan.steps, fills);
     for (item, step, at) in &items {
-        if matches!(step, Step::Place | Step::Renew) {
+        if step.sends() {
             sending.progress.at(at);
             sending.item(item)?;
         }
@@ -165,12 +122,66 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     Ok(journal)
 }
 
+/// Has the machine hold back from its Audit log the records that are about to arrive, and keep the mark of the
+/// move, which it gives.
+fn held(plan: &mut Plan, journal: &mut Journal) -> Result<String, Failure> {
+    let sessions = plan.sorted.goes.iter().zip(&plan.steps);
+    let sessions = sessions
+        .filter(|(unit, steps)| unit.kind == "session" && steps.contains(&Step::Place))
+        .map(|(unit, _)| (unit.id.clone(), plan.now.clone()));
+    let before = journal.machine.as_ref().is_some_and(|own| own.held);
+    let mark = match journal.mark() {
+        Some(mark) => mark,
+        None => crate::shared::state::new_uuid()?[..8].to_owned(),
+    };
+    let hold = Ask::Hold {
+        id: mark.clone(),
+        sessions: sessions.collect(),
+        // The run that sent the vault may have been cut off before this.
+        receipts: plan.vault.comes() && !before,
+    };
+    let _: Value = plan.there.ask(&hold)?;
+    if let Some(own) = &mut journal.machine {
+        own.held = true;
+        own.mark = Some(mark.clone());
+        journal.save(&plan.from)?;
+    }
+    Ok(mark)
+}
+
+/// An item on its way, with what the person sees meanwhile.
+type Going<'a> = (&'a Item, Step, String);
+
+/// The items of `goes` in the order they are sent; the vault's when it `fills` one that is there.
+fn ordered<'a>(goes: &'a [Unit], steps: &[Vec<Step>], fills: bool) -> Vec<Going<'a>> {
+    // What names a thing goes after it: the records, then the lists, the projects last of all.
+    let mut items: Vec<Going> = Vec::new();
+    for (unit, steps) in goes.iter().zip(steps) {
+        if fills || !vault::is(&unit.key()) {
+            for (item, step) in unit.items.iter().zip(steps) {
+                items.push((item, *step, phase(unit, item)));
+            }
+        }
+    }
+    items.sort_by_key(|(item, _, at)| match &item.shelf {
+        Shelf::List(list, _) => (3, Some(*list)),
+        _ => (
+            ["session", "settings"]
+                .iter()
+                .position(|p| p == at)
+                .map_or(1, |n| n * 2),
+            None,
+        ),
+    });
+    items
+}
+
 /// What the person sees on its way while `item` of `unit` is.
 fn phase(unit: &Unit, item: &Item) -> String {
     match (unit.kind, &item.shelf) {
         ("vault", _) => "vault".to_owned(),
-        ("project", Shelf::Home(_)) => unit.key(),
-        ("file", _) => format!("project:{}", unit.id.split('/').next().unwrap_or_default()),
+        ("project", Shelf::Home(_)) => unit.key().to_string(),
+        ("file", _) => Key::project(unit.id.split('/').next().unwrap_or_default()).to_string(),
         ("session" | "worktree", Shelf::Home(_)) => "session".to_owned(),
         _ => "settings".to_owned(),
     }
@@ -179,7 +190,7 @@ fn phase(unit: &Unit, item: &Item) -> String {
 /// Checks the notes the vault's own copy brought, which git has compared already: one it left out is not
 /// this move's, and one that changed here while it was copied is there as git took it.
 fn notes(from: &Side, there: &mut There, journal: &mut Journal) -> Result<(), Failure> {
-    let own = |k: &Kept| k.unit == vault::UNIT && !k.checked;
+    let own = |k: &Kept| vault::is(&k.unit) && !k.checked;
     let shelves: Vec<Shelf> = journal
         .kept
         .iter()
@@ -211,7 +222,7 @@ fn notes(from: &Side, there: &mut There, journal: &mut Journal) -> Result<(), Fa
     });
     match wrong {
         // Not one is as it was sent: the vault there is another one.
-        Some(_) if !any => journal.kept.retain(|k| k.unit != vault::UNIT),
+        Some(_) if !any => journal.kept.retain(|k| !vault::is(&k.unit)),
         Some(name) => return Err(not_the_same(&name)),
         None => {}
     }
@@ -225,11 +236,7 @@ fn not_the_same(name: &str) -> Failure {
 }
 
 /// Reads there again all that was sent.
-fn check(
-    there: &mut There,
-    journal: &Journal,
-    items: &[(&Item, Step, String)],
-) -> Result<(), Failure> {
+fn check(there: &mut There, journal: &Journal, items: &[Going]) -> Result<(), Failure> {
     let becomes: BTreeMap<&Shelf, &str> = journal
         .kept
         .iter()
@@ -237,13 +244,10 @@ fn check(
         .collect();
     let sent = items.iter().filter(|(item, step, _)| {
         // Those lists check what is added to them.
-        let merges = matches!(item.shelf, Shelf::List(list, _) if list.merges());
+        let merges = item.shelf.merges();
         // Someone may look at a repository there meanwhile.
-        let looked = super::again::looked_at(&item.shelf);
-        matches!(step, Step::Place | Step::Renew)
-            && !merges
-            && !looked
-            && becomes.contains_key(&item.shelf)
+        let looked = looked_at(&item.shelf);
+        step.sends() && !merges && !looked && becomes.contains_key(&item.shelf)
     });
     let shelves: Vec<Shelf> = sent.map(|(item, ..)| item.shelf.clone()).collect();
     for (shelf, print) in shelves.iter().zip(there.prints(&shelves)?) {

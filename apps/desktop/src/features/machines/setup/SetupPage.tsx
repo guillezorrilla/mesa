@@ -1,6 +1,4 @@
-import type { SetupStep } from '@mesa/core';
 import { useState } from 'react';
-import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
 import { StepSection } from '@/components/steps/StepSection';
 import { Muted } from '@/components/text/Muted';
@@ -8,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { usePlace } from '@/lib/place/usePlace';
 import { MachinePage } from '../dialog/MachinePage';
 import { RulesNote } from '../RulesNote';
-import { GROUPS, type GroupId } from './groups';
+import { GROUPS, type GroupId, isLeft, stepsOf } from './groups';
+import { LookAgain } from './LookAgain';
 import { SetupGroup } from './SetupGroup';
 import { type Look, useSetup } from './useSetup';
 
@@ -27,7 +26,7 @@ export function SetupPage(props: {
   /** The part a person opened or folded; undefined is the next one to do. */
   const [picked, setPicked] = useState<GroupId | 'none'>();
   const groups = GROUPS.map((group) => {
-    const steps = setup?.steps.filter((step) => group.steps.includes(step.id)) ?? [];
+    const steps = stepsOf(group.id, setup?.steps);
     return { ...group, steps, done: !!setup && !steps.some((step) => step.needed) };
   }).filter((group) => !setup || group.steps.length > 0);
   // With every part done the last stays open, for the phone.
@@ -42,17 +41,12 @@ export function SetupPage(props: {
   const lookFor =
     (group: GroupId): Look =>
     async (change) => {
-      const open = (all: readonly SetupStep[] = []) =>
-        all.filter(
-          ({ id, state }) =>
-            GROUPS.find((each) => each.id === group)?.steps.includes(id) &&
-            (state === 'todo' || state === 'waits'),
-        ).length;
       if (!change) changed(name);
-      const before = open(setup?.steps);
+      const before = stepsOf(group, setup?.steps).filter(isLeft).length;
       const read = await look(change);
       // Another part the person opened since stays open.
-      if (read && open(read.steps) < before) setPicked((now) => (now === group ? undefined : now));
+      if (read && stepsOf(group, read.steps).filter(isLeft).length < before)
+        setPicked((now) => (now === group ? undefined : now));
       return read;
     };
   const line = !setup
@@ -82,14 +76,7 @@ export function SetupPage(props: {
       }
     >
       <RulesNote company={known?.company} />
-      {error && (
-        <div className="space-y-2">
-          <ErrorLine>{error}</ErrorLine>
-          <Button size="sm" variant="outline" disabled={looking} onClick={() => void look()}>
-            {looking ? 'Checking' : 'Check again'}
-          </Button>
-        </div>
-      )}
+      <LookAgain error={error} looking={looking} onLook={() => void look()} />
       {!setup && !error && (
         <Working>Looking at what {name} has already. This can take half a minute.</Working>
       )}

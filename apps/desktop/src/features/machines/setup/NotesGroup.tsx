@@ -6,6 +6,7 @@ import { Working } from '@/components/status/Working';
 import { StepLine } from '@/components/steps/StepLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { isLeft } from './groups';
 import type { GroupProps } from './SetupGroup';
 import { SkipButton } from './SkipButton';
 import { useNotesSetup } from './useNotesSetup';
@@ -27,7 +28,7 @@ export function NotesGroup({ machine, steps, looking, onLook }: GroupProps) {
   const { acting, error, start, stateOf, clear } = useNotesSetup(machine, onLook);
   const [vault, setVault] = useState<'new' | 'send'>('new');
   const picks = steps.some((step) => step.id === 'vault' && step.state !== 'done');
-  const left = steps.some((step) => step.state === 'todo' || step.state === 'waits');
+  const left = steps.some(isLeft);
   const busy = acting || looking;
   const send = picks && vault === 'send';
   const skip: Look = (change) => {
@@ -66,7 +67,7 @@ export function NotesGroup({ machine, steps, looking, onLook }: GroupProps) {
                   ? NOW[step.id]
                   : state !== 'done' && step.id !== 'vault' && (step.line || LINES[step.id])
               }
-              action={!busy && <SkipButton step={step} disabled={busy} onLook={skip} />}
+              action={!busy && <SkipButton step={step} disabled={false} onLook={skip} />}
             />
           );
         })}

@@ -1,5 +1,5 @@
 import { Clock, HeartPulse, Zap } from 'lucide-react';
-import { clock } from '../when';
+import { clock } from '@/lib/time/clock';
 import type { RunHeader } from './entryWords';
 
 /** Where a rule's run starts in its bot's chat: from where, which rule, what happened and when. */

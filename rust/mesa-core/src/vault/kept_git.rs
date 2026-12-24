@@ -8,6 +8,10 @@ use crate::cli::output::Failure;
 
 /// The one branch there is.
 pub const BRANCH: &str = "refs/heads/vault";
+/// In a copy, the other computer's newest commit as it came.
+pub const THERE: &str = "refs/there";
+/// In a copy, the other computer's commit that was laid out last.
+pub const LAID: &str = "refs/laid";
 
 /// How long a run may take, a big first copy over a slow network included.
 const SECONDS: u64 = 30 * 60;
@@ -36,6 +40,16 @@ pub struct KeptGit {
     pub ssh: Option<String>,
 }
 
+/// Makes `dir`, and what is above it, for this user alone. One that is there stays as it is.
+pub fn private_folder(dir: &Path) -> Result<(), Failure> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .map_err(|e| Failure::internal(format!("cannot make {}: {e}", dir.display())))
+}
+
 impl KeptGit {
     /// The repository at `dir` for `folder`, made when it is not there.
     pub fn open(dir: &Path, folder: &Path, ssh: Option<String>) -> Result<KeptGit, Failure> {
@@ -46,12 +60,7 @@ impl KeptGit {
             ssh,
         };
         if !dir.join("HEAD").exists() {
-            use std::os::unix::fs::DirBuilderExt;
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(dir)
-                .map_err(|e| Failure::internal(format!("cannot make {}: {e}", dir.display())))?;
+            private_folder(dir)?;
             git.run(&["init", "-q", "--bare", "--initial-branch=vault"])?;
         }
         // Before the person's own attributes and a vault's: each file stays byte for byte.
@@ -125,15 +134,8 @@ impl KeptGit {
 
     /// Takes away what a git that was killed left locked: callers hold a lock of their own.
     pub fn unlock(&self) {
-        for lock in [
-            "index.lock",
-            "next.lock",
-            "HEAD.lock",
-            "refs/heads/vault.lock",
-            "refs/there.lock",
-            "refs/laid.lock",
-        ] {
-            let _ = std::fs::remove_file(self.dir.join(lock));
+        for locked in ["index", "next", "HEAD", BRANCH, THERE, LAID] {
+            let _ = std::fs::remove_file(self.dir.join(format!("{locked}.lock")));
         }
     }
 

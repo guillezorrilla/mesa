@@ -97,6 +97,21 @@ pub struct Follows {
 }
 
 impl Follows {
+    /// A new follow under an id of its own.
+    fn add(&self) -> (String, Arc<Follow>) {
+        let id = format!("f{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
+        let follow = Arc::new(Follow::default());
+        self.open.lock().unwrap().insert(id.clone(), follow.clone());
+        (id, follow)
+    }
+    fn get(&self, id: &str) -> Result<Arc<Follow>, String> {
+        self.open
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or_else(|| "no such follow".to_string())
+    }
     /// Kills every follow: the app is quitting.
     pub fn close_all(&self) {
         for (_, follow) in self.open.lock().unwrap().drain() {
@@ -235,6 +250,15 @@ fn keep_running<L: FnMut(String)>(
     }
 }
 
+/// Sends each line of the follow `id` to the renderer, once it listens (gate.rs).
+fn to_page(app: AppHandle, follow: Arc<Follow>, id: &str) -> impl FnMut(String) {
+    let line_event = format!("follow://line/{id}");
+    move |line| {
+        let mut gate = follow.gate.lock().unwrap();
+        gate.pass(line, |l| app.emit(&line_event, l).is_ok());
+    }
+}
+
 /// Starts following `session_id`'s chat, its newest `count` replies first. Lines are held until
 /// `follow_ready`, then come as `follow://line/<id>` events (each one JSON line of `mesa chat
 /// --follow`); `follow://exit/<id>` when it ends for good.
@@ -251,14 +275,7 @@ pub fn follow_open(
         Some(machine) => Some(machines.of(machine).ok_or("the machine is not shown")?),
         None => None,
     };
-    let id = format!("f{}", follows.next.fetch_add(1, Ordering::Relaxed) + 1);
-    let follow = Arc::new(Follow::default());
-    follows
-        .open
-        .lock()
-        .unwrap()
-        .insert(id.clone(), follow.clone());
-    let (line_event, exit_event) = (format!("follow://line/{id}"), format!("follow://exit/{id}"));
+    let (id, follow) = follows.add();
     let gone = id.clone();
     std::thread::spawn(move || {
         let args = [
@@ -270,12 +287,7 @@ pub fn follow_open(
             &session_id,
         ]
         .map(String::from);
-        let emitter = app.clone();
-        let gated = follow.clone();
-        let on_line = move |line| {
-            let mut gate = gated.gate.lock().unwrap();
-            gate.pass(line, |l| emitter.emit(&line_event, l).is_ok());
-        };
+        let on_line = to_page(app.clone(), follow.clone(), &gone);
         if let Some(connection) = connection {
             let once = |on_line: &mut _| Ok(run_there(&follow, &connection, &args, on_line));
             keep_running(&follow, once, on_line, std::thread::sleep);
@@ -289,7 +301,7 @@ pub fn follow_open(
         }
         // Ended for good (its `end`, or it could not start): the renderer may open another.
         app.state::<Follows>().open.lock().unwrap().remove(&gone);
-        let _ = app.emit(&exit_event, ());
+        let _ = app.emit(&format!("follow://exit/{gone}"), ());
     });
     Ok(id)
 }
@@ -303,20 +315,9 @@ pub fn sign_in_open(
     machine: String,
     agent: String,
 ) -> String {
-    let id = format!("f{}", follows.next.fetch_add(1, Ordering::Relaxed) + 1);
-    let follow = Arc::new(Follow::default());
-    follows
-        .open
-        .lock()
-        .unwrap()
-        .insert(id.clone(), follow.clone());
-    let gone = id.clone();
+    let (id, follow) = follows.add();
+    let mut on_line = to_page(app, follow.clone(), &id);
     std::thread::spawn(move || {
-        let line_event = format!("follow://line/{gone}");
-        let mut on_line = |line| {
-            let mut gate = follow.gate.lock().unwrap();
-            gate.pass(line, |l| app.emit(&line_event, l).is_ok());
-        };
         let ended = bridge::mesa().and_then(|mut mesa| {
             mesa.args(["machines", "sign-in", "--json", "--", &machine, &agent]);
             run_once(&follow, mesa, &mut on_line)
@@ -336,13 +337,7 @@ pub fn follow_ready(
     follows: State<'_, Follows>,
     follow_id: String,
 ) -> Result<(), String> {
-    let follow = follows
-        .open
-        .lock()
-        .unwrap()
-        .get(&follow_id)
-        .cloned()
-        .ok_or("no such follow")?;
+    let follow = follows.get(&follow_id)?;
     for line in follow.gate.lock().unwrap().open() {
         let _ = app.emit(&format!("follow://line/{follow_id}"), line);
     }
@@ -357,13 +352,7 @@ pub fn follow_write(
     follow_id: String,
     line: String,
 ) -> Result<(), String> {
-    let follow = follows
-        .open
-        .lock()
-        .unwrap()
-        .get(&follow_id)
-        .cloned()
-        .ok_or("no such follow")?;
+    let follow = follows.get(&follow_id)?;
     follow.write(&line)
 }
 
@@ -379,154 +368,5 @@ pub async fn follow_close(follows: State<'_, Follows>, follow_id: String) -> Res
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::process::Command;
-
-    fn sh(script: &str) -> Result<Command, String> {
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", script]);
-        Ok(cmd)
-    }
-
-    #[test]
-    fn a_follow_passes_each_line_and_stops_at_its_end_line() {
-        let follow = Follow::default();
-        let mut lines = Vec::new();
-        keep_following(
-            &follow,
-            || sh(r#"echo '{"type":"chat"}'; echo; echo '{"type":"end"}'"#),
-            |line| lines.push(line),
-            |_| panic!("a follow that ended is not started again"),
-        );
-        assert_eq!(lines, [r#"{"type":"chat"}"#, r#"{"type":"end"}"#]);
-    }
-
-    #[test]
-    fn a_follow_that_dies_starts_again_with_a_growing_back_off() {
-        let follow = Follow::default();
-        let runs = AtomicU32::new(0);
-        let waits = Mutex::new(Vec::new());
-        keep_following(
-            &follow,
-            || {
-                // The third run ends properly.
-                let n = runs.fetch_add(1, Ordering::SeqCst);
-                sh(if n < 2 {
-                    "echo '{\"type\":\"chat\"}'"
-                } else {
-                    "echo '{\"type\":\"end\"}'"
-                })
-            },
-            |_| {},
-            |wait| waits.lock().unwrap().push(wait),
-        );
-        assert_eq!(runs.load(Ordering::SeqCst), 3);
-        assert_eq!(*waits.lock().unwrap(), [FIRST_BACKOFF, FIRST_BACKOFF * 2]);
-    }
-
-    #[test]
-    fn a_follow_that_cannot_start_gives_up_after_a_few_tries() {
-        let follow = Follow::default();
-        let tries = AtomicU32::new(0);
-        keep_following(
-            &follow,
-            || {
-                tries.fetch_add(1, Ordering::SeqCst);
-                Err("cannot start mesa".to_string())
-            },
-            |_| {},
-            |_| {},
-        );
-        assert_eq!(tries.load(Ordering::SeqCst), MAX_FAILED_STARTS);
-    }
-
-    #[test]
-    fn a_line_written_reaches_the_follow_and_its_answer_comes_back() {
-        let follow = Arc::new(Follow::default());
-        let running = follow.clone();
-        let (tx, rx) = std::sync::mpsc::channel::<String>();
-        let thread = std::thread::spawn(move || {
-            keep_following(
-                &running,
-                || sh(r#"read l; echo "$l"; echo '{"type":"end"}'"#),
-                move |line| {
-                    let _ = tx.send(line);
-                },
-                |_| {},
-            );
-        });
-        assert!(Follow::default().write("nobody").is_err(), "no process yet");
-        while follow.write(r#"{"type":"run"}"#).is_err() {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        thread.join().unwrap();
-        assert_eq!(rx.recv().unwrap(), r#"{"type":"run"}"#);
-    }
-
-    #[test]
-    fn closing_a_follow_kills_its_process_and_starts_no_other() {
-        let follow = Arc::new(Follow::default());
-        let running = follow.clone();
-        let started = Instant::now();
-        let thread = std::thread::spawn(move || {
-            keep_following(
-                &running,
-                || sh("echo '{\"type\":\"chat\"}'; sleep 30"),
-                |_| {},
-                |_| {},
-            );
-        });
-        while follow.running.lock().unwrap().is_none() {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        follow.close();
-        thread.join().unwrap();
-        assert!(
-            started.elapsed() < Duration::from_secs(10),
-            "the sleep was killed"
-        );
-    }
-
-    #[test]
-    #[ignore = "live: MESA_FOLLOW_SESSION names a running Structured session of MESA_PROFILE"]
-    fn twenty_chats_opened_and_closed_leave_no_follow_running() {
-        let session = std::env::var("MESA_FOLLOW_SESSION").expect("MESA_FOLLOW_SESSION");
-        for _ in 0..20 {
-            let follow = Arc::new(Follow::default());
-            let running = follow.clone();
-            let id = session.clone();
-            let (tx, rx) = std::sync::mpsc::channel::<String>();
-            let thread = std::thread::spawn(move || {
-                keep_following(
-                    &running,
-                    || {
-                        let mut cmd = bridge::mesa_command(None)?;
-                        cmd.args(["chat", "--follow", "--", &id]);
-                        Ok(cmd)
-                    },
-                    move |line| {
-                        let _ = tx.send(line);
-                    },
-                    std::thread::sleep,
-                );
-            });
-            let first = rx
-                .recv_timeout(Duration::from_secs(20))
-                .expect("the chat line");
-            assert!(first.contains(r#""type":"chat""#), "first line: {first}");
-            follow.close();
-            thread.join().unwrap();
-        }
-        std::thread::sleep(Duration::from_millis(500));
-        let left = Command::new("pgrep")
-            .args(["-f", &format!("chat --follow -- {session}")])
-            .output()
-            .expect("pgrep");
-        assert!(
-            left.stdout.is_empty(),
-            "left running: {}",
-            String::from_utf8_lossy(&left.stdout)
-        );
-    }
-}
+#[path = "follow_tests.rs"]
+mod tests;

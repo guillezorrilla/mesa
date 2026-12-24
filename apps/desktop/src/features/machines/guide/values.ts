@@ -25,12 +25,14 @@ export const clean = (field: Field, value: string) =>
         .replace(/[^A-Za-z0-9._:-]/g, '')
         .replace(/^-+/, '');
 
+const PLACEHOLDER = /<(name|user|project|zone|ip)>/;
+
 /** Whether `text` still waits for one of them. */
-export const waits = (text: string) => /<(name|user|project|zone|ip)>/.test(text);
+export const waits = (text: string) => PLACEHOLDER.test(text);
 
 /** `text` with the person's values in place; one not given yet keeps its placeholder. */
 export const fill = (text: string, values: Values) =>
   text.replace(
-    /<(name|user|project|zone|ip)>/g,
+    new RegExp(PLACEHOLDER, 'g'),
     (all, field: Field) => clean(field, values[field]) || all,
   );

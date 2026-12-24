@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::profile::moves::item::Shelf;
+use crate::profile::moves::key::Key;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "do")]
@@ -77,7 +78,7 @@ pub(in crate::profile::moves::machine) struct Held {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::profile::moves::machine) struct Gone {
-    pub unit: String,
+    pub unit: Key,
     /// With the prints each can have as it came: another of a copy that was cut off.
     pub items: Vec<(Shelf, Vec<String>)>,
     /// Its own folders under the home folder: a file in one that did not come keeps the unit there.

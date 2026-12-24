@@ -2,7 +2,7 @@
 //! copies this Mac's there, `sync` keeps a copy of it here to read (vault_copy.rs), and `open` opens that. All of it is git
 //! over the machine's own SSH alias, with no other service between.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -179,14 +179,4 @@ fn open(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     };
     crate::vault::obsidian::open_in(call, &copy.folder.to_string_lossy())
         .ok_or_else(|| Failure::internal("the copy could not be opened"))
-}
-
-/// The vault's copy of `name` on this Mac, for the lists that show it.
-pub fn copy_of(name: &str) -> Option<Value> {
-    Copy::read(name).map(|copy| copy.json())
-}
-
-/// Where the copies are, one folder a machine.
-pub(super) fn copies() -> PathBuf {
-    Path::new(&crate::profile::context::home()).join("Mesa vaults")
 }

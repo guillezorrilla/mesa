@@ -96,6 +96,11 @@ impl From<crate::cli::output::Failure> for Failed {
     }
 }
 
+/// What each call on the server of `socket` starts with: the one that starts it sets how it is.
+fn on(socket: &str) -> [&str; 5] {
+    ["-u", "-L", socket, "-f", "/dev/null"]
+}
+
 /// backend.ts `tmux`: one call on Mesa's socket; a missing or hung tmux is tmux_unavailable, a
 /// failed command is returned.
 pub fn run(
@@ -103,7 +108,7 @@ pub fn run(
     args: &[&str],
     input: Option<&[u8]>,
 ) -> Result<crate::shared::process::Ran, Failed> {
-    let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
+    let mut all = on(socket).to_vec();
     all.extend_from_slice(args);
     crate::shared::process::run_input("tmux", &all, 5, input).ok_or_else(|| {
         let message = if crate::shared::programs::which::on_path("tmux") {
@@ -396,7 +401,7 @@ pub fn call(socket: &str, args: &[&str]) -> Called {
     if !crate::shared::programs::which::on_path("tmux") {
         return Called::Unavailable(crate::shared::programs::install::no_tmux());
     }
-    let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
+    let mut all = on(socket).to_vec();
     all.extend_from_slice(args);
     match crate::shared::process::run("tmux", &all, 5) {
         Some(ran) => Called::Ran(ran),
@@ -528,7 +533,7 @@ fn started_apart(socket: &str, words: &[&str]) -> bool {
     {
         return false;
     }
-    let args = [&["-u", "-L", socket, "-f", "/dev/null"][..], words].concat();
+    let args = [&on(socket)[..], words].concat();
     let apart = crate::shared::launch_agent::run_apart("tmux", &args).is_some();
     if !apart && let Some(why) = crate::shared::launch_agent::unattended() {
         eprintln!("mesa: tmux, with every session in it: {why}");

@@ -2,6 +2,7 @@
 import type { VaultCopy } from '@mesa/core';
 import { expect, test } from 'vitest';
 import { createClient } from '@/lib/client';
+import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
 import { button, click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
 import { VaultCopyNote } from './VaultCopyNote';
 
@@ -15,9 +16,15 @@ const COPY: VaultCopy = {
 const shown = async (over: Partial<VaultCopy>) => {
   const mac = fakeBridge({ 'machines vault sync': () => envelope(COPY) });
   let read = 0;
-  const place = { mac: createClient(mac.bridge), refreshKnown: async () => void read++ };
+  const place = {
+    ...THIS_MAC,
+    mac: createClient(mac.bridge),
+    refreshKnown: async () => void read++,
+  };
   const byTestId = await renderWithMesa(
-    <VaultCopyNote machine="tide" copy={{ ...COPY, ...over }} place={place} />,
+    <PlaceContext value={place}>
+      <VaultCopyNote machine="tide" copy={{ ...COPY, ...over }} />
+    </PlaceContext>,
     mac.bridge,
   );
   return { note: byTestId('vault-copy')[0], calls: mac.calls, reads: () => read };

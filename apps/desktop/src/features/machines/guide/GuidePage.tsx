@@ -53,11 +53,8 @@ export function GuidePage({ onView }: PageProps) {
       top.current?.focus();
     });
   const go = (to: number) => {
-    if (asking && to > at) setAsking(false);
-    else {
-      setAsking(false);
-      keep({ at: to });
-    }
+    setAsking(false);
+    if (!(asking && to > at)) keep({ at: to });
     setRemoving(false);
     fromTop();
   };

@@ -10,8 +10,9 @@ import { PROSE } from '@/features/vault/NoteMarkdown';
 import { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { clock } from '@/lib/time/clock';
 import { botLabel } from '../botName';
-import { clock, since } from '../when';
+import { since } from '../when';
 import type { BotWork } from './useBotWork';
 
 /** Puts `text` in the chat's composer; false when it holds a draft. */

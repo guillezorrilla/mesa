@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::journal::{self, End, Journal};
 use super::plan::Plan;
 use super::side::{Fresh, Side};
+use super::words::{counts, ended, list};
 use super::{copy, ends};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -123,22 +124,6 @@ fn moved(call: &Call) -> Result<(Value, String), Failure> {
     Ok((data, text))
 }
 
-fn list<'a>(data: &'a Value, key: &str) -> &'a [Value] {
-    data[key].as_array().map(Vec::as_slice).unwrap_or_default()
-}
-
-fn ended(data: &Value, done: &str) -> String {
-    let mut lines = vec![format!("{} {done}", data["removed"])];
-    for unit in list(data, "stays") {
-        lines.push(format!(
-            "  stays: {}: {}",
-            str_of(unit, "key"),
-            str_of(unit, "why")
-        ));
-    }
-    lines.join("\n")
-}
-
 /// The plan in words: what the person has to know before they say yes.
 fn described(data: &Value) -> String {
     let (from, to) = (str_of(data, "from"), str_of(&data["to"], "profile"));
@@ -156,19 +141,7 @@ fn described(data: &Value) -> String {
         )),
         _ => {}
     }
-    let mut counts: Vec<(&str, usize)> = Vec::new();
-    for unit in list(data, "goes") {
-        let kind = str_of(unit, "kind");
-        match counts.iter_mut().find(|(k, _)| *k == kind) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((kind, 1)),
-        }
-    }
-    let counts: Vec<String> = counts
-        .iter()
-        .map(|(kind, n)| format!("{n} {kind}"))
-        .collect();
-    lines.push(format!("Goes from {from} to {to}: {}", counts.join(", ")));
+    lines.push(format!("Goes from {from} to {to}: {}", counts(data)));
     let mut section = |title: &str, key: &str| {
         if !list(data, key).is_empty() {
             lines.push(String::new());

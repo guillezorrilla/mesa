@@ -9,9 +9,10 @@ import { MoveList } from '@/features/profile/move/MoveList';
 import { listed } from '@/features/profile/move/moveWords';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
+import { askMac } from '../askMac';
 import { MachinePage } from '../dialog/MachinePage';
-import { NO_ANSWER } from '../machineWords';
 import { RulesNotice } from '../RulesNote';
+import { LookAgain } from '../setup/LookAgain';
 import { MoveBar } from './MoveBar';
 import { MoveGroup } from './MoveGroup';
 import { MoveRow } from './MoveRow';
@@ -37,14 +38,13 @@ export function CheckStep(props: {
   useEffect(() => {
     let current = true;
     setRead(undefined);
-    void mac
-      ?.call('machines.moves.plan', { name, projects, without, take: [] })
-      .catch(() => undefined)
-      .then((answer) => {
-        if (!current) return;
-        if (answer?.ok) setRead({ plan: answer.data });
-        else setRead({ error: answer?.error.message ?? NO_ANSWER });
-      });
+    if (mac)
+      void askMac(mac, 'machines.moves.plan', { name, projects, without, take: [] }).then(
+        (answer) => {
+          if (!current) return;
+          setRead(answer.ok ? { plan: answer.data } : { error: answer.error.message });
+        },
+      );
     return () => {
       current = false;
     };
@@ -85,14 +85,7 @@ export function CheckStep(props: {
           Mesa reads every file that goes and looks at {name}. Large projects take a few minutes.
         </Working>
       )}
-      {read?.error && (
-        <div className="space-y-2">
-          <ErrorLine>{read.error}</ErrorLine>
-          <Button size="sm" variant="outline" onClick={() => setRound(round + 1)}>
-            Check again
-          </Button>
-        </div>
-      )}
+      <LookAgain error={read?.error} looking={false} onLook={() => setRound(round + 1)} />
       {plan && (
         <>
           {!plan.fits && (

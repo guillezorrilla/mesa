@@ -5,12 +5,11 @@
 #[allow(dead_code)]
 mod common;
 
-use common::machine_moves::{go, two, why};
+use common::bots::{chat, hook, inside, with_claude};
+use common::machine_moves::{MOVE, OWN, UNDO, USE, go, row, set_up, two, undo, why, wiped};
 use common::machines::Two;
 use common::{Live, message, systemd};
 use serde_json::{Value, json};
-
-const USE: [&str; 6] = ["machines", "moves", "use", "tide", "--yes", "--json"];
 
 /// The names of the bots and Automations that are on.
 fn on(live: &Live) -> Vec<String> {
@@ -23,6 +22,18 @@ fn on(live: &Live) -> Vec<String> {
     let mut all: Vec<String> = bots.map(name).chain(rules.map(name)).collect();
     all.sort();
     all
+}
+
+/// Goes over and loses the connection a little later each time, until `done` of what is on there.
+fn lost_once(two: &Two, done: impl Fn(&[String]) -> bool) {
+    for lines in 0..30 {
+        two.mode(&format!("lost{lines}"));
+        assert_eq!(two.mac.said(&USE, "", &[])["ok"], false);
+        if done(&on(&two.there)) {
+            break;
+        }
+    }
+    two.answers();
 }
 
 fn copied() -> Two {
@@ -41,7 +52,7 @@ fn what_was_on_here_is_on_there_and_paused_here() {
     assert_eq!(data["bots"], json!(["scout"]));
     assert_eq!(on(&two.there), ["harbor-check", "nightly", "scout"]);
     assert_eq!(on(&two.mac), Vec::<String>::new());
-    let row = two.mac.json(&["machines", "moves", "--json"], &[])["data"][0].clone();
+    let row = row(&two);
     assert_eq!(row["used"], data["failed"] == json!([]));
     // What ended since can go later, and what is on there stays on.
     go(&two, &[]);
@@ -62,10 +73,9 @@ fn undo_after_the_machine_was_used_leaves_nothing_on_there() {
     two.mac.json(&USE, &[]);
     // Mesa there looks at every session, and a person turns one Automation off.
     two.there.json(&["sessions", "--all", "--json"], &[]);
-    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
     let off = ["automations", "disable", "nightly", "--json"];
     two.there.json(&off, &[]);
-    let data = two.mac.json(&undo, &[])["data"].clone();
+    let data = undo(&two);
     assert_eq!(on(&two.there), Vec::<String>::new());
     let stays = data["stays"].as_array().unwrap().iter();
     let stays: Vec<&str> = stays.map(|s| s["key"].as_str().unwrap()).collect();
@@ -83,8 +93,7 @@ fn undo_leaves_off_there_what_a_person_changed() {
             .write(file, &own.replace("avatar: frog-blue", "avatar: frog-pink"));
     }
     assert_eq!(on(&two.there), ["harbor-check", "nightly", "scout"]);
-    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
-    let data = two.mac.json(&undo, &[])["data"].clone();
+    let data = undo(&two);
     assert!(
         data["stays"].to_string().contains("automation:nightly"),
         "{data}"
@@ -100,8 +109,7 @@ fn undo_ends_when_a_person_removed_a_bot_there() {
     two.there.json(&gone, &[]);
     let gone = ["automations", "remove", "nightly", "--json"];
     two.there.json(&gone, &[]);
-    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
-    two.mac.json(&undo, &[]);
+    undo(&two);
     assert_eq!(on(&two.there), Vec::<String>::new());
     // And the next copy is not in its way.
     go(&two, &[]);
@@ -116,8 +124,7 @@ fn undo_goes_on_when_a_bot_was_removed_there() {
     go(&two, &[]);
     two.mac.json(&USE, &[]);
     two.there.json(&["bots", "remove", "scout", "--json"], &[]);
-    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
-    let data = two.mac.json(&undo, &[])["data"].clone();
+    let data = undo(&two);
     assert!(
         data["stays"]
             .to_string()
@@ -141,18 +148,10 @@ fn what_a_person_stopped_there_is_not_started_again() {
 #[test]
 fn undo_removes_what_was_started_there_before_the_connection_dropped() {
     let two = copied();
-    for lines in 0..30 {
-        two.mode(&format!("lost{lines}"));
-        assert_eq!(two.mac.said(&USE, "", &[])["ok"], false);
-        if !on(&two.there).is_empty() {
-            break;
-        }
-    }
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    lost_once(&two, |on| !on.is_empty());
     assert!(!on(&two.there).is_empty());
     two.mac.json(&USE, &[]);
-    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
-    let stays = two.mac.json(&undo, &[])["data"]["stays"].to_string();
+    let stays = undo(&two)["stays"].to_string();
     assert!(
         !stays.contains("bot:") && !stays.contains("automation:"),
         "{stays}"
@@ -162,20 +161,12 @@ fn undo_removes_what_was_started_there_before_the_connection_dropped() {
 #[test]
 fn undo_keeps_what_a_person_changed_before_going_over_was_done() {
     let two = copied();
-    for lines in 0..30 {
-        two.mode(&format!("lost{lines}"));
-        assert_eq!(two.mac.said(&USE, "", &[])["ok"], false);
-        if on(&two.there).iter().any(|name| name == "scout") {
-            break;
-        }
-    }
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    lost_once(&two, |on| on.iter().any(|name| name == "scout"));
     let bots = two.there.read(".mesa/default/bots.yaml");
     let bots = bots.replace("avatar: frog-blue", "avatar: frog-pink");
     two.there.write(".mesa/default/bots.yaml", &bots);
     two.mac.json(&USE, &[]);
-    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
-    let stays = two.mac.json(&undo, &[])["data"]["stays"].to_string();
+    let stays = undo(&two)["stays"].to_string();
     assert!(stays.contains("bot:scout"), "{stays}");
     assert_eq!(on(&two.there), Vec::<String>::new());
 }
@@ -201,7 +192,7 @@ fn nothing_is_on_in_both_when_the_connection_drops() {
         }
         cuts += 1;
     }
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    two.answers();
     assert!(cuts > 4, "{cuts}");
     two.mac.json(&USE, &[]);
     assert_eq!(on(&two.there).len(), 3);
@@ -227,25 +218,17 @@ fn a_copy_that_is_not_whole_is_not_gone_over_to() {
     let two = two();
     assert_eq!(two.mac.said(&USE, "", &[])["error"]["code"], "not_found");
     two.mode("cut14");
-    let cut = two
-        .mac
-        .said(&["machines", "move", "tide", "--yes", "--json"], "", &[]);
+    let cut = two.mac.said(&MOVE, "", &[]);
     assert_eq!(cut["ok"], false, "{cut}");
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    two.answers();
     let said = two.mac.said(&USE, "", &[]);
     assert!(message(&said).contains("was cut off"), "{said}");
 }
 
-const UNDO: [&str; 6] = ["machines", "moves", "undo", "tide", "--yes", "--json"];
-
 /// The machine is another one now, which Mesa was set up on: nothing of the copy is there.
 fn made_again(two: &Two) {
-    for gone in [".mesa/default", "vault", "code", ".claude"] {
-        std::fs::remove_dir_all(two.there.home.join(gone)).unwrap();
-    }
-    let vault = two.there.home.join("vault");
-    let new = ["init", "--vault", vault.to_str().unwrap(), "--json"];
-    two.there.json(&new, &[]);
+    wiped(two);
+    set_up(two);
 }
 
 #[test]
@@ -275,28 +258,18 @@ fn going_back_to_the_first_machine_starts_nothing_a_person_turned_off_there() {
     let two = copied();
     two.mac.json(&USE, &[]);
     two.there.json(&["bots", "pause", "scout", "--json"], &[]);
-    let kept = [".mesa/default", "vault", "code", ".claude"];
     let (home, first) = (&two.there.home, two.there.home.join("first"));
     std::fs::create_dir_all(first.join(".mesa")).unwrap();
-    for name in kept {
+    for name in OWN {
         std::fs::rename(home.join(name), first.join(name)).unwrap();
     }
-    let vault = home.join("vault");
-    let new = ["init", "--vault", vault.to_str().unwrap(), "--json"];
-    two.there.json(&new, &[]);
+    set_up(&two);
     go(&two, &[]);
     two.mac.json(&["bots", "resume", "scout", "--json"], &[]);
     // The second one starts it, and the connection drops before the Mac knows.
-    for lines in 0..30 {
-        two.mode(&format!("lost{lines}"));
-        assert_eq!(two.mac.said(&USE, "", &[])["ok"], false);
-        if on(&two.there) == ["scout"] {
-            break;
-        }
-    }
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    lost_once(&two, |on| on == ["scout"]);
     assert_eq!(on(&two.there), ["scout"]);
-    for name in kept {
+    for name in OWN {
         let _ = std::fs::remove_dir_all(home.join(name));
         std::fs::rename(first.join(name), home.join(name)).unwrap();
     }
@@ -324,7 +297,7 @@ fn undo_names_what_another_machine_of_the_name_may_still_run() {
     let two = copied();
     two.mac.json(&USE, &[]);
     made_again(&two);
-    let data = two.mac.json(&UNDO, &[])["data"].clone();
+    let data = undo(&two);
     assert!(
         why(&data, "stays", "bot:scout").contains("turn it off there"),
         "{data}"
@@ -360,14 +333,43 @@ fn what_runs_the_automations_is_not_put_back_after_a_person_took_it_away() {
 #[test]
 fn undo_leaves_off_what_the_machine_had_as_it_is_here() {
     let two = copied();
-    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
     let rules = ".mesa/default/automations.yaml";
     let had = two.there.read(rules);
-    two.mac.json(&undo, &[]);
+    undo(&two);
     two.there.write(rules, &had);
     go(&two, &[]);
     two.mac.json(&USE, &[]);
     assert!(on(&two.there).contains(&"nightly".to_owned()));
-    two.mac.json(&undo, &[]);
+    undo(&two);
     assert_eq!(on(&two.there), Vec::<String>::new());
+}
+
+#[test]
+fn a_bot_whose_workers_carry_on_here_is_not_started_there() {
+    let two = Two::bare(with_claude());
+    let (home, _) = chat(&two.mac);
+    hook(&two.mac, &home, "Stop");
+    let env = inside(&home);
+    let args = ["tasks", "create", "count the boats", "--json"];
+    let task = two.mac.json(&args, &env)["data"]["id"].clone();
+    let task = task.as_str().unwrap();
+    let args = ["worker", "lantern-cove", "--task", task, "--full", "--json"];
+    let made = two.mac.json(&args, &env);
+    assert!(made["data"]["worker"]["id"].is_string(), "{made}");
+    go(&two, &[]);
+    let paused = |live: &common::Live| {
+        let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
+        !shown["data"]["paused"].is_null()
+    };
+    let data = two.mac.json(&USE, &[])["data"].clone();
+    let failed: Vec<&Value> = data["failed"].as_array().unwrap().iter().collect();
+    let scout = failed.iter().find(|f| f["name"] == "scout");
+    let why = scout.unwrap_or_else(|| panic!("{data}"))["why"].to_string();
+    assert!(
+        why.contains("1 of its workers still run on this Mac"),
+        "{why}"
+    );
+    assert!(paused(&two.mac) && paused(&two.there));
+    let row = row(&two);
+    assert_eq!(row["used"], json!(false));
 }
