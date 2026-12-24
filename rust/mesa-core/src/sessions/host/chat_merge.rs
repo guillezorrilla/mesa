@@ -115,6 +115,13 @@ fn placed(mut history: Vec<Value>, items: Vec<Value>) -> Vec<Value> {
     history
 }
 
+/// The commands that end `before`, what the stream had before the transcript's first message: a
+/// `/model` picked before anything was said is in no transcript.
+fn picked(before: &[Value]) -> &[Value] {
+    let said = before.iter().rposition(|item| item["from"] != "command");
+    &before[said.map_or(0, |at| at + 1)..]
+}
+
 /// mergeChat: Claude's transcript's chat with the stream's items it does not have, kept once where
 /// they overlap longest.
 pub fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
@@ -139,7 +146,9 @@ pub fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
         for from in 1..live.len() {
             let overlap = history.len().min(live.len() - from);
             if matches(0, from, overlap)? {
-                return Some(placed(history, live[from + overlap..].to_vec()));
+                let mut kept = picked(&live[..from]).to_vec();
+                kept.extend_from_slice(&live[from + overlap..]);
+                return Some(placed(history, kept));
             }
         }
     }
@@ -147,10 +156,14 @@ pub fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
         .first()
         .and_then(|h| h["at"].as_str())
         .filter(|s| !s.is_empty());
-    let mut kept = Vec::new();
-    for item in &live {
+    let before = |item: &Value| {
         let at = item["at"].as_str().filter(|s| !s.is_empty());
-        let before = matches!((since, at), (Some(s), Some(a)) if crate::shared::text::collate::js_cmp(a, s).is_lt());
+        matches!((since, at), (Some(s), Some(a)) if crate::shared::text::collate::js_cmp(a, s).is_lt())
+    };
+    let first = live.iter().position(|item| !before(item));
+    let first = first.unwrap_or(live.len());
+    let mut kept = picked(&live[..first]).to_vec();
+    for item in &live[first..] {
         let mut had = false;
         for h in &history {
             if same(h, item)? {
@@ -158,7 +171,7 @@ pub fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
                 break;
             }
         }
-        if !before && !had {
+        if !before(item) && !had {
             kept.push(item.clone());
         }
     }
@@ -227,6 +240,27 @@ mod tests {
         ];
         let merged = merge(history, live).unwrap();
         assert_eq!(texts(&merged), ["one", "/model tern", "two", "/effort low"]);
+    }
+
+    #[test]
+    fn a_command_picked_before_the_first_message_keeps_its_place() {
+        let (hi, hello) = (
+            said("hi", "you", "00:02:00"),
+            said("hello", "agent", "00:03:00"),
+        );
+        let model = said("/model tern", "command", "00:01:00");
+        let effort = said("/effort low", "command", "00:02:30");
+        let history = vec![hi.clone(), hello.clone()];
+        let live = vec![model.clone(), hi.clone(), hello.clone()];
+        let merged = merge(history.clone(), live).unwrap();
+        assert_eq!(texts(&merged), ["/model tern", "hi", "hello"]);
+        // One more in between, so the two overlap nowhere; what an earlier conversation said stays out.
+        let old = said("old", "you", "00:00:30");
+        let merged = merge(history, vec![old, model, hi, effort, hello]).unwrap();
+        assert_eq!(
+            texts(&merged),
+            ["/model tern", "hi", "/effort low", "hello"]
+        );
     }
 
     #[test]
