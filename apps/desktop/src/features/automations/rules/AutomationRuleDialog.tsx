@@ -1,11 +1,5 @@
 import type { AutomationRule } from '@mesa/core';
-import {
-  AGENT_LABELS,
-  AGENT_NAMES,
-  AGENT_STATES,
-  describeAutomation,
-  GENERAL_PROJECT,
-} from '@mesa/core/browser';
+import { AGENT_LABELS, describeAutomation, GENERAL_PROJECT } from '@mesa/core/browser';
 import {
   Info,
   type LucideIcon,
@@ -31,7 +25,7 @@ import { PlaceText } from '@/lib/place/PlaceText';
 import { InstallFailure } from '../scheduler/SchedulerStep';
 import { useScheduler } from '../scheduler/useScheduler';
 import { AutomationWhenField } from './AutomationWhenField';
-import { cronOf } from './schedule';
+import { ruleOf, runsAgent } from './ruleOf';
 import type { PrEvent, When } from './triggers';
 
 const ACTIONS: [AutomationRule['run'], string, LucideIcon][] = [
@@ -41,54 +35,11 @@ const ACTIONS: [AutomationRule['run'], string, LucideIcon][] = [
   ['refresh', 'Refresh items', RefreshCw],
 ];
 
-/** A rule that starts an agent of its own, not one that types to a session there is. */
-const runsAgent = (action: AutomationRule['run']) => action !== 'send' && action !== 'ask';
-
 /** The fields of the form `el` is in. */
 const fieldsOf = (el: HTMLElement | null) => {
   const form = el?.closest('form');
   return form ? new FormData(form) : undefined;
 };
-
-/** The rule the form's fields and the chosen trigger, event and action make. */
-function ruleOf(
-  data: FormData,
-  when: When,
-  pr: PrEvent,
-  action: AutomationRule['run'],
-  bot?: string,
-): AutomationRule {
-  const value = (name: string) => String(data.get(name) ?? '');
-  const rule: AutomationRule = {
-    name: value('name'),
-    project: value('project'),
-    enabled: true,
-    when,
-    run: action,
-    guardrail: value('guardrail') === 'allow' ? 'allow' : 'ask',
-  };
-  if (when === 'cron') rule.cron = cronOf(data);
-  if (when === 'file') rule.file = value('file');
-  if (when === 'state') rule.state = AGENT_STATES.find((s) => s === value('state'));
-  if (when === 'pr') rule.pr = pr;
-  if (when === 'ticket' && value('view')) rule.view = value('view');
-  if (action === 'skill') {
-    rule.skill = value('skill');
-    rule.args = value('args').split('\n').filter(Boolean);
-  }
-  if (action === 'send') {
-    rule.session = value('session');
-    rule.prompt = value('prompt');
-  }
-  if (action === 'ask') {
-    rule.bot = bot;
-    rule.prompt = value('prompt');
-  }
-  if (action === 'open') rule.goal = value('goal');
-  if (action === 'refresh') rule.notes = data.get('notes') === 'on';
-  if (runsAgent(action)) rule.agent = AGENT_NAMES.find((agent) => agent === value('agent'));
-  return rule;
-}
 
 /**
  * A rule's trigger, action and explicit permission choice, in two panes: the name, the action
