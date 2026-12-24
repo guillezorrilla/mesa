@@ -1,13 +1,10 @@
-import { lazy, type ReactNode, Suspense } from 'react';
+import { type ReactNode, Suspense } from 'react';
 import { TextLink } from '@/components/controls/TextLink';
 import type { MarkdownParts } from '@/components/text/markdown/markdownParts';
 import { fileOfHref, isPage, isWeb } from '../fileHref';
 import type { FileTarget } from '../tabs/tab';
 import { FileImage } from '../viewer/FileImage';
-
-const InlineDiagram = lazy(() =>
-  import('../viewer/diagram/InlineDiagram').then((module) => ({ default: module.InlineDiagram })),
-);
+import { InlineDiagram } from '../viewer/lazyViewers';
 
 /** How the text of a file draws its links, its images and its diagrams, from the folder the file is in. */
 export function useTextParts(props: {

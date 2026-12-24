@@ -44,9 +44,11 @@ export function PdfPage(props: {
       stop();
       drawn.replaceChildren();
       laid.replaceChildren();
+      // What pdf.js read to paint it, which it keeps until told.
+      page.cleanup();
     };
   }, [near, page]);
-  const { width, height } = page?.getViewport({ scale: ACTUAL }) ?? props.size;
+  const { width, height } = props.size;
   return (
     <div
       ref={sheet}

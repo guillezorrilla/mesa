@@ -8,7 +8,7 @@ import { nameOf } from '@/features/git/changes/gitChanges';
 import type { Place } from '../tabs/places';
 import { ImageCanvas } from './ImageCanvas';
 import { MediaViewer, PdfViewer } from './lazyViewers';
-import { useViewerActions } from './useViewerActions';
+import { keptAs, useViewerActions } from './useViewerActions';
 import { ViewerActions } from './ViewerActions';
 
 /** What the button that reads one over the size limit calls it. */
@@ -33,7 +33,7 @@ export function FileViewer(props: {
   const where = { project: checkout.project, checkout: checkout.path, path };
   const { away, launch } = useViewerActions(where);
   const name = nameOf(path);
-  const kept = { file: [where.project, where.checkout, path].join(':'), place: props.place };
+  const kept = { file: keptAs(where), place: props.place };
   const launcher = (
     <Button size="sm" variant="outline" disabled={away} onClick={() => void launch()}>
       <ExternalLink aria-hidden /> Open in default app

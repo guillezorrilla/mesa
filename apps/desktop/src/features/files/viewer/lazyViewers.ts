@@ -13,6 +13,10 @@ export const TableViewer = lazy(() =>
 export const DiagramViewer = lazy(() =>
   import('./diagram/DiagramViewer').then((module) => ({ default: module.DiagramViewer })),
 );
+/** A diagram in a text. */
+export const InlineDiagram = lazy(() =>
+  import('./diagram/InlineDiagram').then((module) => ({ default: module.InlineDiagram })),
+);
 export const NotebookViewer = lazy(() =>
   import('./notebook/NotebookViewer').then((module) => ({ default: module.NotebookViewer })),
 );

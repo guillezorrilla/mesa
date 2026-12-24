@@ -5,6 +5,9 @@ import { usePlace } from '@/lib/place/usePlace';
 
 /** A file in a checkout; without one it is in the project's own folder. */
 export type FileThere = { project: string; checkout?: string; path: string };
+/** The name its zoom is kept under. */
+export const keptAs = ({ project, checkout, path }: FileThere) =>
+  [project, checkout, path].join(':');
 
 /** What the Mac can do with a file that is drawn. */
 export function useViewerActions(where: FileThere) {

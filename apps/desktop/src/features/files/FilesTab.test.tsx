@@ -402,7 +402,8 @@ test('text typed while the tree renames the open file stays, under the new name'
 });
 
 test('an SVG opens as an image, and switches to its source and back', async () => {
-  const hostile = '<svg xmlns="http://www.w3.org/2000/svg"><script>window.ran = 1</script></svg>';
+  const hostile =
+    '<svg xmlns="http://www.w3.org/2000/svg"><script>window.ran = 1</script><image href="https://example.com/seen.png"/></svg>';
   const { bridge } = fakeBridge({
     'files list': files('chart.svg'),
     'files open': inMesa,
@@ -420,7 +421,7 @@ test('an SVG opens as an image, and switches to its source and back', async () =
   await vi.waitFor(() =>
     expect(document.querySelector<HTMLImageElement>('img[alt="chart.svg"]')?.src).toMatch(/^blob:/),
   );
-  expect(document.querySelector('svg script')).toBeNull();
+  expect(document.querySelector('svg script, svg image')).toBeNull();
   expect('ran' in window).toBe(false);
   await pick('Source');
   expect((await shownEditor()).text()).toBe(hostile);

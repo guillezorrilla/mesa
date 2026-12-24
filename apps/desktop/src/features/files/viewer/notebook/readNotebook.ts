@@ -55,14 +55,14 @@ function outputIn(output: Json): Output {
       return { kind: 'lines', text: textIn(output.text) };
     case 'error':
     case 'pyerr': {
-      const trace = objectsOrLines(output.traceback);
+      const trace = traceIn(output.traceback);
       return { kind: 'lines', text: trace || `${output.ename}: ${output.evalue}` };
     }
     default:
       return richest(output.data ?? output);
   }
 }
-const objectsOrLines = (value: unknown) =>
+const traceIn = (value: unknown) =>
   Array.isArray(value) ? value.filter((line) => typeof line === 'string').join('\n') : '';
 
 function cellIn(cell: Json): Cell {
@@ -70,8 +70,10 @@ function cellIn(cell: Json): Cell {
   switch (cell.cell_type) {
     case 'markdown':
       return { kind: 'markdown', text };
-    case 'heading':
-      return { kind: 'markdown', text: `${'#'.repeat(Number(cell.level) || 1)} ${text}` };
+    case 'heading': {
+      const level = Math.min(6, Math.max(1, Number(cell.level) || 1));
+      return { kind: 'markdown', text: `${'#'.repeat(level)} ${text}` };
+    }
     case 'code': {
       const count = cell.execution_count ?? cell.prompt_number;
       return {

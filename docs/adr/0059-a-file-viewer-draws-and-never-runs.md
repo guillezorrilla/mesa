@@ -20,6 +20,8 @@ Issue #1573 opens PDFs, sounds, films, tables, Mermaid diagrams and notebooks in
 
 Hostile fixtures for each format are in the tests beside each viewer. In the real app on Chromium, a PDF with a link and an opening script, a diagram that asks for the loose mode, an SVG with a script, a remote image and a frame, and a notebook with all of these made no request and ran nothing.
 
+Strict mode lets a remote picture in a diagram through (`A@{ img: "https://..." }`), so the `<img>` is what stops it. In a `WKWebView`, the app's own engine, an SVG in an `<img>` that named a remote picture, style sheet, fill and embedded page element asked a local server for none of them, while a plain picture beside it was asked for.
+
 `vite build` of `apps/desktop` on 2026-12-24, before (`main`) and after:
 
 | Loaded | Before | After |

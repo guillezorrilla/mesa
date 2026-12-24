@@ -1,5 +1,5 @@
 import type { TableDelimiter } from '@mesa/core';
-import { type RefObject, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -41,7 +41,14 @@ export function TableViewer(props: {
     descending: sort?.descending,
     filter,
   };
-  const { data, error } = useOptional('files.table', { ...query, from: 1, rows: PAGE });
+  const { data, error, refresh } = useOptional('files.table', { ...query, from: 1, rows: PAGE });
+  // The file changed on disk: its columns and its length may have too.
+  const read = useRef(revision);
+  useEffect(() => {
+    if (read.current === revision) return;
+    read.current = revision;
+    void refresh();
+  }, [revision, refresh]);
   // While another order or filter is read, the rows of the last one stay.
   const [last, setLast] = useState(data);
   if (data && data !== last) setLast(data);

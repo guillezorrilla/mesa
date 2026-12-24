@@ -28,7 +28,7 @@ export function PdfViewer(props: {
   const pdf = read?.pdf;
   const zoom = useZoom({ file: props.file, size: pdf?.size, fit: fitWidth, place: props.place });
   const { scale } = zoom;
-  const count = pdf?.document.numPages ?? 0;
+  const count = pdf?.sizes.length ?? 0;
   return (
     <>
       <HeaderControls>
@@ -47,13 +47,13 @@ export function PdfViewer(props: {
             className="mx-auto flex w-max flex-col items-center"
             style={{ gap: GAP * scale, padding: GAP * scale }}
           >
-            {Array.from({ length: count }, (_, index) => (
+            {pdf.sizes.map((size, index) => (
               <PdfPage
                 // biome-ignore lint/suspicious/noArrayIndexKey: a page is its number.
                 key={index}
                 document={pdf.document}
                 number={index + 1}
-                size={pdf.size}
+                size={size}
                 scale={scale}
               />
             ))}

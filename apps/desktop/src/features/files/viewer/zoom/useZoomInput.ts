@@ -32,10 +32,11 @@ export function useZoomInput(props: {
     zoomTo(pinched.current * by, { x, y });
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    // The keyboard anywhere in the file's area, or nowhere.
+    // Not while the keyboard is in a terminal, an editor or a message beside the file's area.
     const held = document.activeElement;
     const area = scroller.current?.parentElement?.closest('section');
-    if (held !== document.body && !area?.contains(held)) return;
+    if (!area?.contains(held) && held?.closest('textarea, [contenteditable], [role=dialog]'))
+      return;
     const next = pressed(event, FIXED_SHORTCUTS.zoomIn)
       ? scale * STEP
       : pressed(event, FIXED_SHORTCUTS.zoomOut)

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { FileTable } from '@mesa/core';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import { click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { TableViewer } from './TableViewer';
@@ -58,6 +58,36 @@ test('sorts, filters and splits by asking for the rows again, and never writes t
   expect(new Set(calls.map((call) => call.slice(1, 3).join(' ')))).toEqual(
     new Set(['files table']),
   );
+});
+
+test('a file that grew on disk shows its new rows and columns', async () => {
+  let now = table;
+  const { bridge } = fakeBridge({ 'files table': () => envelope(now) });
+  const view = (revision: string) => (
+    <TableViewer
+      project="lantern-cove"
+      path="berths.csv"
+      revision={revision}
+      dirty={false}
+      place={{ current: null }}
+    />
+  );
+  let next: () => void = () => undefined;
+  function Changing() {
+    const [revision, setRevision] = useState('1');
+    next = () => setRevision('2');
+    return view(revision);
+  }
+  await renderWithMesa(<Changing />, bridge);
+  now = {
+    ...table,
+    columns: [...table.columns, { name: 'lamp', width: 5, numeric: false }],
+    total: 250,
+    matched: 250,
+  };
+  await act(async () => next());
+  await vi.waitFor(() => expect(document.querySelectorAll('th')).toHaveLength(4));
+  expect(document.querySelector('table')?.getAttribute('aria-rowcount')).toBe('251');
 });
 
 test('of a long table only the rows near the screen are asked for', () => {

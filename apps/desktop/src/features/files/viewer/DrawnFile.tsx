@@ -7,6 +7,7 @@ import type { FileTabs } from '../tabs/fileTabs';
 import type { FileTab } from '../tabs/tab';
 import { DiagramViewer, NotebookViewer, TableViewer } from './lazyViewers';
 import { SvgViewer } from './SvgViewer';
+import { keptAs } from './useViewerActions';
 import { ViewerActions } from './ViewerActions';
 
 /** A text file as what it stands for: a picture, a table, a diagram or a notebook. It never writes the file. */
@@ -30,7 +31,7 @@ export function DrawnFile(props: {
   const shared = {
     name: nameOf(path),
     text,
-    file: [project, checkout, path].join(':'),
+    file: keptAs(where),
     place: tabs.place(tab.id),
   };
   switch (drawnAs(path)) {

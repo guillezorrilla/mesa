@@ -1,4 +1,5 @@
 import type { FileTable } from '@mesa/core';
+import type { ReactNode } from 'react';
 import { TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { useOptional } from '@/lib/calls/useCommand';
 import type { TableQuery } from '@/lib/client/projects/files';
@@ -11,8 +12,17 @@ export function TablePage(props: {
   /** How many rows it will have. */
   count: number;
 }) {
-  const { data } = useOptional('files.table', props.query);
-  if (!data) return <TableGap rows={props.count} />;
+  const { data, error } = useOptional('files.table', props.query);
+  if (!data)
+    return (
+      <TableGap rows={props.count}>
+        {error && (
+          <td colSpan={props.columns.length + 1} className="px-2 pt-1 align-top text-destructive">
+            <span role="alert">These rows could not be read: {error.message}</span>
+          </td>
+        )}
+      </TableGap>
+    );
   return (
     <TableBody>
       {data.rows.map(({ number, cells }) => (
@@ -36,10 +46,10 @@ export function TablePage(props: {
   );
 }
 
-/** The space of rows that are not drawn. */
-export const TableGap = ({ rows }: { rows: number }) =>
+/** The space of rows that are not drawn, with why when `children` say it. */
+export const TableGap = ({ rows, children }: { rows: number; children?: ReactNode }) =>
   rows > 0 && (
-    <tbody aria-hidden>
-      <tr style={{ height: rows * ROW }} />
+    <tbody aria-hidden={!children}>
+      <tr style={{ height: rows * ROW }}>{children}</tr>
     </tbody>
   );
