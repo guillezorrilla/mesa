@@ -16,6 +16,9 @@ pub(super) enum Shelf {
     Profile(String),
     /// A path under its vault.
     Vault(String),
+    /// A path under the home folder: a project, a worktree or an agent's chat, which only a move to a
+    /// machine copies.
+    Home(String),
     /// An entry of a list, by its key.
     List(List, String),
 }
@@ -28,6 +31,7 @@ impl Shelf {
     pub fn shown(&self) -> String {
         match self {
             Shelf::Profile(path) | Shelf::Vault(path) => path.clone(),
+            Shelf::Home(path) => format!("~/{path}"),
             Shelf::List(list, key) => format!("{} {key}", list.name()),
         }
     }
@@ -41,13 +45,16 @@ pub(super) struct Item {
     pub becomes: String,
     /// What is to arrive, when it is not the file as it is.
     pub next: Option<Vec<u8>>,
+    /// Where the original is, when that is not the same shelf of the source.
+    pub source: Option<std::path::PathBuf>,
 }
 
 /// One thing a person knows by its name.
 #[derive(Clone, Debug)]
 pub(super) struct Unit {
     /// `project`, `note`, `import`, `receipt`, `session`, `prompt`, `automation`, `bot`, `tasks`,
-    /// `tickets`, or `vault` for what comes along only with the whole vault.
+    /// `tickets`, or `vault` for what comes along only with the whole vault. To a machine also
+    /// `worktree`, `file` (one that looks like keys), `setting` and `skill`.
     pub kind: &'static str,
     pub id: String,
     pub title: String,
@@ -95,6 +102,7 @@ impl Unit {
             was,
             becomes,
             next,
+            source: None,
         });
         Ok(())
     }
@@ -106,6 +114,7 @@ impl Unit {
             was: lists::print(list, was),
             becomes: lists::print(list, next),
             next: Some(next.to_string().into_bytes()),
+            source: None,
         });
     }
 }

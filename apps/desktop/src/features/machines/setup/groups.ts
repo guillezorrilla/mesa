@@ -34,3 +34,7 @@ export const GROUPS: readonly {
     steps: ['project', 'phone'],
   },
 ];
+
+/** Whether a step of a setup is the sign-in to an agent. */
+export const isSignIn = ({ id }: { id: SetupStepId }) =>
+  GROUPS.some((group) => group.id === 'agents' && group.steps.includes(id));

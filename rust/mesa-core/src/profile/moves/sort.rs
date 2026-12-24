@@ -21,7 +21,15 @@ pub(super) struct Project {
 
 pub(super) struct Look<'a> {
     pub from: &'a Side,
-    pub to: &'a Side,
+    /// The target; none when it is on a machine.
+    pub to: Option<&'a Side>,
+    /// The Tasks the target has.
+    pub tasks: &'a BTreeMap<String, Value>,
+    /// The target's name.
+    pub profile: &'a str,
+    /// All of it stays the same person's, on their machine: nothing is asked for what it mentions, and
+    /// what has no project goes too.
+    pub along: bool,
     /// The sessions of `from`, and how many do not read.
     pub records: &'a (Vec<Record>, usize),
     /// Everything in its vault.
@@ -88,7 +96,7 @@ pub(super) struct Sorted {
 
 impl Sorted {
     pub fn put(&mut self, look: &Look, unit: Unit, verdict: Verdict) {
-        let taken = look.take.contains(&unit.key()) || look.whole && unit.of_vault();
+        let taken = look.along || look.take.contains(&unit.key()) || look.whole && unit.of_vault();
         match verdict {
             Verdict::Ask(why) if !taken => self.asks.push((unit, why)),
             Verdict::Stays(why) => self.stays.push((unit, why)),

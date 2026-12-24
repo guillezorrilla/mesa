@@ -16,6 +16,9 @@ use crate::vault::kept_git::{BRANCH, KeptGit};
 /// How often a vault with a history is looked at while a caller waits for news of it.
 const LOOK: Duration = Duration::from_secs(3);
 
+/// The history's folder in the profile's.
+pub(crate) const REPOSITORY: &str = "vault-history.git";
+
 /// A profile's vault and where its history is.
 #[derive(Clone)]
 struct Kept {
@@ -27,7 +30,7 @@ impl Kept {
     fn of(call: &Call) -> Kept {
         Kept {
             config: path_of(call, "config").into(),
-            repository: Path::new(&path_of(call, "root")).join("vault-history.git"),
+            repository: Path::new(&path_of(call, "root")).join(REPOSITORY),
         }
     }
 
@@ -132,7 +135,10 @@ fn take(call: &Call) -> Result<ExitCode, Failure> {
         );
         return Err(Failure::usage(message));
     }
+    // The notes are the person's alone, on a machine others may use too.
+    let own = std::os::unix::fs::PermissionsExt::from_mode(0o700);
     std::fs::create_dir_all(&place)
+        .and_then(|()| std::fs::set_permissions(&place, own))
         .map_err(|e| Failure::internal(format!("cannot make {}: {e}", place.display())))?;
     folder(&kept)?;
     let head = kept.locked(|| {

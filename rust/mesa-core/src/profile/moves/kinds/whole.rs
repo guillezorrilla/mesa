@@ -37,7 +37,7 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
         // One the target wrote when it used this vault counts as a record that came: it is held.
         let theirs = crate::receipts::store::read(&look.from.vault, path)
             .filter(|_| path.starts_with("receipts/"))
-            .filter(|r| r.fields.get("profile").and_then(|p| p.as_str()) == Some(&look.to.name));
+            .filter(|r| r.fields.get("profile").and_then(|p| p.as_str()) == Some(look.profile));
         let mut unit = match &theirs {
             Some(receipt) => super::receipts::unit(receipt),
             None => Unit::new("vault", path, path),

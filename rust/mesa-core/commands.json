@@ -5599,6 +5599,85 @@
       "example": "mesa machines vault open tide-pool daily/2026-09-25"
     },
     {
+      "name": "machines move",
+      "summary": "Copy this Mac's projects, sessions, bots, Automations, settings and vault to a machine and check the copy; the originals stay, and the same command goes on with one that was cut off",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "only": {
+          "type": "string",
+          "multiple": true,
+          "description": "Copy this project and what belongs to it, once per project; all of them when left out"
+        },
+        "no-projects": {
+          "type": "boolean",
+          "description": "Copy no project"
+        },
+        "without": {
+          "type": "string",
+          "multiple": true,
+          "description": "Leave out vault, settings (with prompts, Skills, bots and Automations) or sessions, once for each"
+        },
+        "take": {
+          "type": "string",
+          "multiple": true,
+          "description": "Take along one of those that are yours to decide, by the name --dry-run gives it, once for each"
+        },
+        "dry-run": {
+          "type": "boolean",
+          "description": "Only show what goes, what is yours to decide and what stays"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa machines move tide-pool --dry-run"
+    },
+    {
+      "name": "machines moves",
+      "summary": "List what was moved to machines from this profile, and how far each copy is",
+      "args": [],
+      "flags": {},
+      "example": "mesa machines moves --json"
+    },
+    {
+      "name": "machines moves undo",
+      "summary": "Remove from a machine what the move brought and nobody changed since, and list what is left there",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa machines moves undo tide-pool"
+    },
+    {
+      "name": "machines moves use",
+      "summary": "Go over to the machine: the bots and Automations of the move that are on here pause here first, and then start there",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa machines moves use tide-pool"
+    },
+    {
+      "name": "machines arrive",
+      "summary": "Take in what mesa machines move on a Mac sends to this machine, one JSON request on stdin (the Mac runs it)",
+      "args": [],
+      "flags": {},
+      "example": "mesa machines arrive --json"
+    },
+    {
       "name": "serve",
       "summary": "Serve the app's commands on stdin and stdout, one JSON request and one reply a line (started by the app)",
       "example": "printf '%s\\n' '{\"id\":1,\"args\":[\"--json\",\"sessions\"]}' | mesa serve"

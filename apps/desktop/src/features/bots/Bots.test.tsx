@@ -130,6 +130,10 @@ test('the reminder to install the scheduler can be closed, and stays closed', as
   const again = await show([], [], missing);
   expect(again.byTestId('scheduler-step')).toHaveLength(0);
   localStorage.removeItem('mesa.schedulerReminder');
+  // Before there is a profile, its setup comes first.
+  const config = () => failure('no profile', 'not_found');
+  const none = await show([], [], { ...missing, config });
+  expect(none.byTestId('scheduler-step')).toHaveLength(0);
 });
 
 test('bots are found by name, by their work and by what they are doing', async () => {

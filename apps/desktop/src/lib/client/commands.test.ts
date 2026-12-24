@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { automationsCommands } from './bots/automations';
 import { aboutCommands } from './mesa/about';
 import { doctorCommands } from './mesa/doctor';
+import { machineMovesCommands } from './mesa/machineMoves';
+import { machinesCommands } from './mesa/machines';
 import { decisionsCommands } from './profile/decisions';
 import { impactCommands } from './profile/impact';
 import { notificationsCommands } from './profile/notifications';
@@ -32,6 +34,8 @@ test('no command name is defined by two domain tables', () => {
     gitCommands,
     impactCommands,
     importsCommands,
+    machineMovesCommands,
+    machinesCommands,
     notificationsCommands,
     projectsCommands,
     prsCommands,

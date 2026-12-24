@@ -51,7 +51,7 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
             None => continue,
         };
         let mut unit = unit(&receipt);
-        let next = of_profile(&text, &look.to.name).into_bytes();
+        let next = of_profile(&text, look.profile).into_bytes();
         unit.file(look.from, Shelf::Vault(path), Some(next))?;
         sorted.put(look, unit, verdict);
     }

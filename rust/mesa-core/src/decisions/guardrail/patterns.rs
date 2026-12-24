@@ -56,6 +56,50 @@ pub fn secret(text: &str) -> Option<&'static str> {
         .map(|(n, _)| *n)
 }
 
+/// `secret` for a file of any size: only the places where one of them can start are matched.
+pub fn secret_in(bytes: &[u8]) -> Option<&'static str> {
+    /// How each pattern starts, and how much of the text a match needs.
+    const STARTS: [&str; 20] = [
+        "sk-",
+        "ghp_",
+        "gho_",
+        "ghu_",
+        "ghs_",
+        "ghr_",
+        "github_pat_",
+        "AKIA",
+        "ASIA",
+        "xoxa-",
+        "xoxb-",
+        "xoxc-",
+        "xoxd-",
+        "xoxe-",
+        "xoxp-",
+        "xoxr-",
+        "xoxs-",
+        "xapp-",
+        "k_live_",
+        "AIza",
+    ];
+    const MOST: usize = 400;
+    let near = |at: usize| {
+        let part = &bytes[at.saturating_sub(2)..bytes.len().min(at + MOST)];
+        secret(&String::from_utf8_lossy(part))
+    };
+    let first = |b: u8| STARTS.iter().any(|s| s.as_bytes()[0] == b);
+    let key = b"-----BEGIN ";
+    let word = |at: usize| bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_';
+    (0..bytes.len()).find_map(|at| {
+        let here = &bytes[at..];
+        // Most of these are the end of a word, as in `task-list`; a Stripe key has a letter before.
+        let before = if here[0] == b'k' { 2 } else { 1 };
+        let starts = first(here[0])
+            && STARTS.iter().any(|s| here.starts_with(s.as_bytes()))
+            && at.checked_sub(before).is_none_or(|at| !word(at));
+        (starts || here[0] == b'-' && here.starts_with(key)).then(|| near(at))?
+    })
+}
+
 /// `text` with every match of SECRET_PATTERNS as `with`.
 pub fn without_secrets(text: &str, with: &str) -> String {
     thread_local! {
@@ -87,6 +131,31 @@ fn test(source: &str, text: &str, multiline: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_secret_is_found_anywhere_in_a_file() {
+        let long = "task-list ".repeat(500);
+        let all = [
+            (format!("sk-ant-{}", "a".repeat(20)), "an Anthropic API key"),
+            (format!("sk-{}", "a1".repeat(20)), "an OpenAI API key"),
+            (format!("ghp_{}", "a1".repeat(18)), "a GitHub token"),
+            (format!("AKIA{}", "A".repeat(16)), "an AWS access key id"),
+            ("xoxb-5566-lantern".into(), "a Slack token"),
+            (format!("rk_live_{}", "a".repeat(20)), "a Stripe secret key"),
+            (format!("AIza{}", "a".repeat(35)), "a Google API key"),
+            ("-----BEGIN PRIVATE KEY-----\\nabc".into(), "a private key"),
+        ];
+        // A new pattern needs its start in `secret_in` too.
+        assert!(SECRETS.iter().map(|s| s.0).eq(all.iter().map(|a| a.1)));
+        for (key, kind) in all {
+            assert_eq!(
+                secret_in(format!("{long}\"{key}\" {long}").as_bytes()),
+                Some(kind)
+            );
+        }
+        assert_eq!(secret_in(long.as_bytes()), None);
+        assert_eq!(secret_in(b""), None);
+    }
 
     #[test]
     fn secrets_match_as_core_matches_them() {

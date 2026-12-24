@@ -1,6 +1,7 @@
 //! The journal of a move, `moves/<id>.json` in the profile it was made from: what is to arrive, written
 //! before anything does, so a move that was cut off is known for what it placed.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -58,7 +59,36 @@ pub(super) struct Journal {
     /// What the last finish or undo could not remove; none once the projects are copied again.
     #[serde(default)]
     pub left: Option<Left>,
+    /// Set for a move to a machine, whose name `to` is then.
+    #[serde(default)]
+    pub machine: Option<OnMachine>,
     pub kept: Vec<Kept>,
+}
+
+/// What a move to a machine keeps besides.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(super) struct OnMachine {
+    /// What the person left out: `vault`, `settings`, `sessions`.
+    pub without: Vec<String>,
+    /// What is to be signed in to again there.
+    pub connect: Vec<String>,
+    /// The units each unit is of no use without.
+    pub needs: BTreeMap<String, Vec<String>>,
+    /// The folders each unit has for itself, under the home folder there.
+    pub folders: BTreeMap<String, Vec<String>>,
+    /// The bots and Automations that were on here when the person went over to the machine.
+    pub on: Option<On>,
+    /// All of those are on there.
+    pub used: bool,
+    /// The machine keeps the receipts that came with the vault out of its Audit log.
+    pub held: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(super) struct On {
+    pub bots: BTreeSet<String>,
+    pub automations: BTreeSet<String>,
 }
 
 /// Which end of a move: the original goes, or the copy.
@@ -76,7 +106,7 @@ pub(super) struct Left {
     pub stays: Vec<Value>,
 }
 
-fn folder(side: &Side) -> PathBuf {
+pub(super) fn folder(side: &Side) -> PathBuf {
     side.root.join("moves")
 }
 
@@ -92,6 +122,7 @@ impl Journal {
             whole: false,
             take: Vec::new(),
             left: None,
+            machine: None,
             kept: Vec::new(),
         })
     }
@@ -103,8 +134,29 @@ impl Journal {
         crate::shared::state::written(&folder.join(format!("{}.json", self.id)), &text, 0o600)
     }
 
-    /// Every move made from `side`, the oldest first.
+    /// Every move made from `side` to a profile, the oldest first.
     pub fn all(side: &Side) -> Result<Vec<Journal>, Failure> {
+        let mut all = Journal::every(side)?;
+        all.retain(|j| j.machine.is_none());
+        Ok(all)
+    }
+
+    /// Every move made from `side` to a machine, the oldest first.
+    pub fn to_machines(side: &Side) -> Result<Vec<Journal>, Failure> {
+        let mut all = Journal::every(side)?;
+        all.retain(|j| j.machine.is_some());
+        Ok(all)
+    }
+
+    /// The move to the machine `name` that was not taken back: there is one, and running it again goes on
+    /// with it.
+    pub fn to_machine(side: &Side, name: &str) -> Result<Option<Journal>, Failure> {
+        let all = Journal::to_machines(side)?.into_iter().rev();
+        let mut open = all.filter(|j| matches!(j.state, State::Copying | State::Copied));
+        Ok(open.find(|j| j.to == name))
+    }
+
+    fn every(side: &Side) -> Result<Vec<Journal>, Failure> {
         let mut found = Vec::new();
         for entry in std::fs::read_dir(folder(side))
             .into_iter()

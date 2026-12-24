@@ -4,7 +4,12 @@ use crate::shared::system::{self, System};
 
 /// The command, or the address of the page that says how, for one no package has.
 pub fn how(program: &str) -> &'static str {
-    match (system::here(), program) {
+    on(system::here(), program)
+}
+
+/// The same on `system`, for a program of another computer.
+pub fn on(system: System, program: &str) -> &'static str {
+    match (system, program) {
         (System::Mac, "tmux") => "brew install tmux",
         (System::Mac, "claude") => "brew install --cask claude-code",
         (System::Mac, "codex") => "brew install --cask codex",

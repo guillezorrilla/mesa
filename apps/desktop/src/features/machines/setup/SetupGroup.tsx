@@ -15,6 +15,8 @@ export type GroupProps = {
   looking: boolean;
   /** Reads the machine again, once a step may be done. */
   onLook: Look;
+  /** Shows the move of this Mac to it. */
+  onMove: () => void;
 };
 
 /** What the open part of a setup holds. */

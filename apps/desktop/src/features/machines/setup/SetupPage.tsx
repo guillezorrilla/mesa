@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
 import { StepSection } from '@/components/steps/StepSection';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { usePlace } from '@/lib/place/usePlace';
 import { MachinePage } from '../dialog/MachinePage';
@@ -16,6 +17,8 @@ export function SetupPage(props: {
   name: string;
   /** Shows the machine; none while the window shows it already. */
   onOpen: (() => void) | undefined;
+  /** Shows the move of this Mac to it. */
+  onMove: () => void;
   onClose: () => void;
 }) {
   const { name, onOpen, onClose } = props;
@@ -90,6 +93,19 @@ export function SetupPage(props: {
       {!setup && !error && (
         <Working>Looking at what {name} has already. This can take half a minute.</Working>
       )}
+      {setup?.steps.some((step) => step.id === 'mesa' && step.state === 'done') && (
+        <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-medium text-sm">Bring what this Mac has</p>
+            <Muted size="xs">
+              Projects, vault, settings and sessions, in one go. This Mac keeps everything.
+            </Muted>
+          </div>
+          <Button size="sm" variant="outline" onClick={props.onMove}>
+            Move this Mac
+          </Button>
+        </div>
+      )}
       <ol className="space-y-2">
         {groups.map((group, index) => {
           const open = !!setup && group.id === shown;
@@ -115,6 +131,7 @@ export function SetupPage(props: {
                 terminal={setup?.terminal ?? ''}
                 looking={looking}
                 onLook={lookFor(group.id)}
+                onMove={props.onMove}
               />
             </StepSection>
           );

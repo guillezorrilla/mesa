@@ -184,6 +184,11 @@ Not: onboarding (this Mac's first steps, "Set up Mesa").
 A folder on the Mac with the notes and attachments of a Machine's vault, only for reading: `~/Mesa vaults/<name> (copy for reading)`, kept in step by git over SSH while the window shows the machine (`mesa machines vault sync`, ADR-0050). Open in Obsidian opens it while the window shows the machine (`mesa machines vault open`). A file changed in it stops the sync until it is moved away. The machine's vault is the one that counts.
 Not: a backup, the profile's vault, a sync both ways.
 
+## Machine move
+
+What this Mac has copied to one of its Machines, `mesa machines move <name>` and Move this Mac in Settings, Machines (ADR-0051): projects with their history and uncommitted changes, ended sessions with their chats, bots, Automations, settings, prompts, Skills and the vault. The copy is checked, the originals stay, and nothing on the machine is written over. A copy that was cut off goes on with the same command, and undo removes from the machine what came and was not changed there. Going over (`mesa machines moves use <name>`, Use <name>) turns the copied bots and Automations off on the Mac and then on there. Only a person runs it.
+Not: the Vault copy (from the machine, to read), a move between profiles (`mesa profile move`), keeping the two in step.
+
 ## Place
 
 What the app's window shows: this Mac, or one Machine, chosen in the menu of the profile button. Never both on one Board. Everything the page asks names its place, so a call for a machine is answered there or fails, and never runs on the Mac. While a machine is not connected, its place keeps what was last read, with the time, and its actions are off.

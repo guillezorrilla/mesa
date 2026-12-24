@@ -20,7 +20,7 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
     }
     let rules = crate::automations::rules::rules(&look.from.path("automations"))?;
     let tasks = lists::all(look.from, List::Tasks)?;
-    let taken = lists::all(look.to, List::Tasks)?;
+    let taken = look.tasks;
     let mut numbers: BTreeSet<u64> = taken
         .values()
         .filter_map(|t| t["task"]["number"].as_u64())
@@ -53,6 +53,7 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
         let project = bot["project"].as_str();
         let chosen = project.is_some_and(|p| look.chosen(p));
         let related = chosen
+            || look.along
             || look.names.named(&said).ours
             || records
                 .iter()
@@ -61,7 +62,8 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
         if !related || (project.is_some() && !chosen) {
             continue;
         }
-        if !live.is_empty() {
+        // On a machine it gets a Home of its own.
+        if !live.is_empty() && !look.along {
             let why = format!("its sessions {} have not ended", live.join(", "));
             sorted.put(look, unit, Verdict::Stays(why));
             continue;

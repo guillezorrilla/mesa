@@ -25,6 +25,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         | "machines vault send"
         | "machines vault sync"
         | "machines vault open" => super::vault::answer(call),
+        "machines move"
+        | "machines moves"
+        | "machines moves undo"
+        | "machines moves use"
+        | "machines arrive" => crate::profile::moves::machine::command::answer(call),
         _ => return None,
     };
     Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
@@ -32,7 +37,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// The company whose rules hold on this Mac and not on a machine, said wherever a machine is
 /// (ADR-0048): a file that cannot be used is still a company's.
-pub(super) fn company() -> Option<String> {
+pub(crate) fn company() -> Option<String> {
     match crate::profile::managed::current() {
         Ok(None) => None,
         Ok(Some(managed)) => Some(managed.company().to_owned()),
@@ -41,7 +46,7 @@ pub(super) fn company() -> Option<String> {
 }
 
 /// `data` with the notice, when there is one to give.
-fn noticed(mut data: Value, company: Option<&str>) -> Value {
+pub(crate) fn noticed(mut data: Value, company: Option<&str>) -> Value {
     if let Some(company) = company {
         data["companyRules"] = json!("not_applied");
         data["company"] = json!(company);
@@ -123,7 +128,7 @@ fn remove(call: &Call) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &machine.json(), &text))
 }
 
-pub(super) fn note(call: &Call, action: &'static str, machine: &Machine) {
+pub(crate) fn note(call: &Call, action: &'static str, machine: &Machine) {
     crate::audit::event::note(
         call,
         crate::audit::event::Event {

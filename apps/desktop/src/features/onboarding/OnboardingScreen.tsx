@@ -95,9 +95,9 @@ export function OnboardingScreen(props: {
             line={line}
             done={index < step}
             open={index === shown}
-            // The vault is made once.
+            // The vault is made once, and the part to do now folds only when a done one opens.
             onToggle={
-              index > 0 && index <= step
+              index > 0 && index <= step && !(index === step && index === shown)
                 ? () => setAgain(index === step || index === shown ? undefined : index)
                 : undefined
             }

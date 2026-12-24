@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use super::item::{Item, Shelf};
+use super::item::{Item, Shelf, Unit};
 use super::journal::{Journal, Kept, State};
 use super::plan::{Plan, Step};
 use super::shelves::files;
@@ -62,7 +62,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         Some(journal) => journal,
         None => Journal::new(&plan.to.name, &plan.now, projects)?,
     };
-    note(&mut journal, &plan);
+    note(&mut journal, plan.sorted.goes.iter().zip(&plan.steps));
     journal.whole = plan.whole;
     journal.take = plan.take.iter().cloned().collect();
     journal.state = State::Copying;
@@ -110,12 +110,15 @@ fn items(plan: &Plan) -> impl Iterator<Item = (&Item, Step)> {
 }
 
 /// Writes in `journal` what is to arrive. What an earlier run put there stays this move's.
-fn note(journal: &mut Journal, plan: &Plan) {
+pub(super) fn note<'a>(
+    journal: &mut Journal,
+    goes: impl Iterator<Item = (&'a Unit, &'a Vec<Step>)>,
+) {
     let mut kept: BTreeMap<Shelf, Kept> = std::mem::take(&mut journal.kept)
         .into_iter()
         .map(|kept| (kept.shelf.clone(), kept))
         .collect();
-    for (unit, steps) in plan.sorted.goes.iter().zip(&plan.steps) {
+    for (unit, steps) in goes {
         for (item, step) in unit.items.iter().zip(steps) {
             if *step == Step::Left {
                 continue;
@@ -129,7 +132,11 @@ fn note(journal: &mut Journal, plan: &Plan) {
                 becomes: item.becomes.clone(),
                 ours: *step != Step::There || before.is_some(),
                 over: Vec::new(),
-                checked: false,
+                // One that was cut off later is no less checked for what it had.
+                checked: *step == Step::There
+                    && before
+                        .as_ref()
+                        .is_some_and(|b| b.checked && b.becomes == item.becomes),
             };
             if let Some(before) = before.filter(|_| *step == Step::Renew) {
                 own.over = before.over;

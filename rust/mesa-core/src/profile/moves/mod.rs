@@ -10,6 +10,7 @@ mod ends;
 mod item;
 mod journal;
 mod kinds;
+pub(crate) mod machine;
 mod names;
 mod plan;
 mod shelves;

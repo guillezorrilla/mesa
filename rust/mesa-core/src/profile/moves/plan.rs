@@ -45,7 +45,7 @@ pub(super) struct Plan {
 
 /// What to do with `item` when the target has `there` and an earlier run `before`; none when another
 /// thing is there.
-fn step(item: &Item, there: Option<&str>, before: Option<&Kept>) -> Option<Step> {
+pub(super) fn step(item: &Item, there: Option<&str>, before: Option<&Kept>) -> Option<Step> {
     let Some(there) = there else {
         return Some(Step::Place);
     };
@@ -143,6 +143,7 @@ impl Plan {
         let journal = Journal::open(&from, &to.name, &own)?;
         // Once the whole vault went along, the old one is to stay.
         let whole = call.values.given("whole-vault") || journal.as_ref().is_some_and(|j| j.whole);
+        let tasks = lists::all(&to, List::Tasks)?;
         // What clashes stays, so what hangs on it, as a bot's sessions do, is sorted again.
         let mut found = BTreeMap::new();
         let (mut sorted, steps) = loop {
@@ -150,7 +151,10 @@ impl Plan {
                 true => Sorted::default(),
                 false => sort::sorted(&Look {
                     from: &from,
-                    to: &to,
+                    to: Some(&to),
+                    tasks: &tasks,
+                    profile: &to.name,
+                    along: false,
                     records: &records,
                     items: &items,
                     projects: &projects,
@@ -276,6 +280,7 @@ mod tests {
             was: was.into(),
             becomes: becomes.into(),
             next: None,
+            source: None,
         };
         let kept = |was: &str, becomes: &str, ours| Kept {
             unit: "note:wiki/a.md".into(),

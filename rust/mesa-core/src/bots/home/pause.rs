@@ -63,6 +63,11 @@ pub(crate) fn pause(call: &Call) -> Result<ExitCode, Failure> {
     done
 }
 
+/// Pauses the bot `name` and says what `mesa bots pause` does of it; its workers carry on.
+pub(crate) fn one(call: &Call, name: &str) -> Result<Value, Failure> {
+    alone(call, name, |bot| paused(call, bot, false)).map(|(data, _)| data)
+}
+
 /// `bot` paused, or paused already: nothing new reaches it from the first write on, then its Home's
 /// turn is stopped, and with `workers` every worker that does not wait on the person.
 fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Failure> {

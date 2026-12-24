@@ -85,6 +85,13 @@ pub fn prelude(args: &[String]) -> Option<Step> {
     Some(step(args))
 }
 
+/// The words of `args` that are no flag, the command's first: found as `step` finds them.
+pub fn command_words(args: &[String]) -> Vec<String> {
+    let global = |name: &str| takes_string(Some(&table().globals), name);
+    let loose = args::parse(args, &global, false);
+    loose.map(|loose| loose.positionals).unwrap_or_default()
+}
+
 /// What the prelude does with argv: an answer, or the command to run.
 pub fn step(args: &[String]) -> Step {
     let table = table();

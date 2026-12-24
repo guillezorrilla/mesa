@@ -65,6 +65,20 @@ impl Side {
         }))
     }
 
+    /// The profile the command runs in as it is, though it may not be there yet.
+    pub fn bare(call: &Call) -> Result<Side, Failure> {
+        let name = context::current(call);
+        Ok(Side::open(call, &name)?.unwrap_or_else(|| Side {
+            root: PathBuf::from(context::path_of(call, "root")),
+            call: call.clone(),
+            vault: PathBuf::new(),
+            config: Value::Null,
+            fresh: Some(Fresh::New),
+            shares: None,
+            name,
+        }))
+    }
+
     /// The profile the command runs in.
     pub fn here(call: &Call) -> Result<Side, Failure> {
         Side::there(call, &context::current(call))
