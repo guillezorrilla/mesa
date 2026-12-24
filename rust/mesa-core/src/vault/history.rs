@@ -11,7 +11,7 @@ use serde_json::json;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context::{current, home, path_of};
-use crate::vault::kept_git::{BRANCH, KeptGit};
+use crate::vault::kept_git::{BRANCH, KeptGit, private_folder};
 
 /// How often a vault with a history is looked at while a caller waits for news of it.
 const LOOK: Duration = Duration::from_secs(3);
@@ -92,29 +92,24 @@ fn history(call: &Call) -> Result<ExitCode, Failure> {
             None
         }
     };
+    let place = place(call);
     let data = json!({
         "vault": vault,
-        "place": place(call),
-        "free": free(&place(call)),
+        "place": place,
+        "free": free(&place),
         "repository": kept.repository,
         "head": head,
     });
     let text = match (&vault, &head) {
         (Some(vault), Some(head)) => format!("{} is kept as {}", vault.display(), &head[..12]),
-        _ => format!("no vault yet: {} is free for one", place(call).display()),
+        _ => format!("no vault yet: {} is free for one", place.display()),
     };
     Ok(say_data(call.json, &data, &text))
 }
 
 /// The profile's folder, for a history that comes before the profile.
 fn folder(kept: &Kept) -> Result<(), Failure> {
-    use std::os::unix::fs::DirBuilderExt;
-    let root = kept.repository.parent().unwrap_or(Path::new("/"));
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(root)
-        .map_err(|e| Failure::internal(format!("cannot make {}: {e}", root.display())))
+    private_folder(kept.repository.parent().unwrap_or(Path::new("/")))
 }
 
 /// The vault that was sent into the history, laid out in a folder that is empty or not there.

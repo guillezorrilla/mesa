@@ -7,7 +7,7 @@
 mod common;
 
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use common::audit::{export, lines, text_in};
 use common::bots::{argv, opened, with_claude};
@@ -289,11 +289,9 @@ fn a_company_mac_says_its_rules_stop_here() {
 fn one_stream_carries_events_and_a_followed_chat() {
     let two = Two::new();
     two.there.session("ab12cd34", json!({}));
-    let mut serve = Command::new(env!("CARGO_BIN_EXE_mesa"))
-        .args(["--machine", "tide", "serve"])
-        .current_dir(&two.mac.cwd)
-        .env_clear()
-        .envs(two.mac.env())
+    let mut serve = two
+        .mac
+        .command(&["--machine", "tide", "serve"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

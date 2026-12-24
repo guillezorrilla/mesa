@@ -6,10 +6,11 @@ use serde_json::{Value, json};
 
 use super::item::{Item, Shelf, Unit};
 use super::journal::{Journal, Kept, State};
-use super::plan::{Plan, Step};
+use super::plan::Plan;
 use super::shelves::files;
 use super::shelves::lists::{self, Entry, List};
 use super::side::Side;
+use super::step::Step;
 use crate::audit::event::{self, Event};
 use crate::audit::records::moved::{self, Moved};
 use crate::cli::output::Failure;
@@ -171,7 +172,7 @@ fn hold(plan: &Plan) -> Result<Moved, Failure> {
 fn place(plan: &Plan) -> Result<(), Failure> {
     let mut entries: BTreeMap<List, Vec<Entry>> = BTreeMap::new();
     let mut shelves = Shelves::of(&plan.to);
-    for (item, step) in items(plan).filter(|(_, step)| matches!(step, Step::Place | Step::Renew)) {
+    for (item, step) in items(plan).filter(|(_, step)| step.sends()) {
         let Shelf::List(list, key) = &item.shelf else {
             files::place(&plan.from, &plan.to, item, step == Step::Renew)?;
             continue;
@@ -193,9 +194,9 @@ fn place(plan: &Plan) -> Result<(), Failure> {
 /// Reads all that was put there again.
 fn check(plan: &Plan) -> Result<(), Failure> {
     let mut shelves = Shelves::of(&plan.to);
-    for (item, step) in items(plan).filter(|(_, step)| matches!(step, Step::Place | Step::Renew)) {
+    for (item, step) in items(plan).filter(|(_, step)| step.sends()) {
         // Those lists check what is added to them.
-        if matches!(item.shelf, Shelf::List(list, _) if list.merges()) {
+        if item.shelf.merges() {
             continue;
         }
         if shelves.print(&item.shelf)?.as_ref() != Some(&item.becomes) {

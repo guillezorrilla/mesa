@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::link::Link;
 use super::store::{self, Machine};
+use super::vault_copy::Copy;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -61,8 +62,8 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
         .iter()
         .map(|m| {
             let mut row = noticed(m.json(), company.as_deref());
-            if let Some(copy) = super::vault::copy_of(&m.name) {
-                row["copy"] = copy;
+            if let Some(copy) = Copy::read(&m.name) {
+                row["copy"] = copy.json();
             }
             row
         })
@@ -121,8 +122,8 @@ fn remove(call: &Call) -> Result<ExitCode, Failure> {
         "removed {}: what is on it stays there, and your SSH config is not changed",
         machine.name
     );
-    if let Some(copy) = super::vault::copy_of(&machine.name) {
-        let folder = copy["folder"].as_str().unwrap_or_default();
+    if let Some(copy) = Copy::read(&machine.name) {
+        let folder = copy.folder.display();
         text.push_str(&format!("\nThe copy of its vault stays at {folder}"));
     }
     Ok(say_data(call.json, &machine.json(), &text))
@@ -151,14 +152,9 @@ fn test(call: &Call) -> Result<ExitCode, Failure> {
     let mut data = machine.json();
     let (step, message) = match Link::open(&machine) {
         Err(failure) => {
-            data["ssh"] = failure
-                .details
-                .as_ref()
-                .map_or(Value::Null, |d| d["ssh"].clone());
-            let step = failure
-                .details
-                .as_ref()
-                .map_or(json!("ssh"), |d| d["step"].clone());
+            let detail = |key: &str| failure.details.as_ref().map(|d| d[key].clone());
+            data["ssh"] = detail("ssh").unwrap_or(Value::Null);
+            let step = detail("step").unwrap_or(json!("ssh"));
             (step, failure.message)
         }
         Ok(link) => {

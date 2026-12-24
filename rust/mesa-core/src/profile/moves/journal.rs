@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::item::Shelf;
+use super::key::Key;
+use super::shelves::lists::List;
 use super::side::Side;
 use crate::cli::output::Failure;
 
@@ -27,7 +29,7 @@ pub(super) enum State {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Kept {
     /// `Unit::key` and its title.
-    pub unit: String,
+    pub unit: Key,
     pub title: String,
     pub shelf: Shelf,
     /// The print of the original, and of what this move puts in the target.
@@ -55,7 +57,7 @@ pub(super) struct Journal {
     pub whole: bool,
     /// What the person took along, by `Unit::key`: a move that was cut off goes on with the same.
     #[serde(default)]
-    pub take: Vec<String>,
+    pub take: Vec<Key>,
     /// What the last finish or undo could not remove; none once the projects are copied again.
     #[serde(default)]
     pub left: Option<Left>,
@@ -74,9 +76,9 @@ pub(super) struct OnMachine {
     /// What is to be signed in to again there.
     pub connect: Vec<String>,
     /// The units each unit is of no use without.
-    pub needs: BTreeMap<String, Vec<String>>,
+    pub needs: BTreeMap<Key, Vec<Key>>,
     /// The folders each unit has for itself, under the home folder there.
-    pub folders: BTreeMap<String, Vec<String>>,
+    pub folders: BTreeMap<Key, Vec<String>>,
     /// The bots and Automations that were on here when the person went over to the machine.
     pub on: Option<On>,
     /// The ones of those that are still to start there.
@@ -102,6 +104,38 @@ pub(super) struct OnMachine {
 pub(super) struct On {
     pub bots: BTreeSet<String>,
     pub automations: BTreeSet<String>,
+}
+
+impl On {
+    /// Where each is, the bots first.
+    pub fn shelves(&self) -> Vec<Shelf> {
+        let bots = self.bots.iter().map(|name| On::shelf(List::Bots, name));
+        let rules = self.automations.iter();
+        bots.chain(rules.map(|name| On::shelf(List::Automations, name)))
+            .collect()
+    }
+
+    pub fn shelf(list: List, name: &str) -> Shelf {
+        Shelf::List(list, name.to_lowercase())
+    }
+
+    pub fn has(&self, list: List, name: &str) -> bool {
+        match list {
+            List::Bots => self.bots.contains(name),
+            _ => self.automations.contains(name),
+        }
+    }
+
+    pub fn extend(&mut self, more: &On) {
+        self.bots.extend(more.bots.iter().cloned());
+        self.automations.extend(more.automations.iter().cloned());
+    }
+
+    pub fn retain(&mut self, keep: impl Fn(List, &str) -> bool) {
+        self.bots.retain(|name| keep(List::Bots, name));
+        self.automations
+            .retain(|name| keep(List::Automations, name));
+    }
 }
 
 /// Which end of a move: the original goes, or the copy.

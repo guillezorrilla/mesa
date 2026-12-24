@@ -6,6 +6,7 @@ mod again;
 mod chats;
 pub mod command;
 mod copy;
+mod earlier;
 mod ends;
 mod gather;
 mod line;
@@ -21,4 +22,4 @@ mod vault;
 mod words;
 
 use line::{arrive, there, wire};
-use projects::{folder, git_dir, keys};
+use projects::{folder, in_git, keys, taken};

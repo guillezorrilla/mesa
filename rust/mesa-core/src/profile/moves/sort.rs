@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use super::item::Unit;
+use super::key::Key;
 use super::kinds::notes::Listed;
 use super::kinds::sessions::Record;
 use super::names::Names;
@@ -17,6 +18,12 @@ pub(super) struct Project {
     pub name: String,
     pub path: String,
     pub entry: Value,
+}
+
+impl Project {
+    pub fn key(&self) -> Key {
+        Key::project(&self.name)
+    }
 }
 
 pub(super) struct Look<'a> {
@@ -37,12 +44,12 @@ pub(super) struct Look<'a> {
     pub projects: &'a [Project],
     pub names: &'a Names,
     /// What the person said goes along, by `Unit::key`.
-    pub take: &'a BTreeSet<String>,
+    pub take: &'a BTreeSet<Key>,
     pub now: &'a str,
     /// Everything in the vault goes along, as the person said.
     pub whole: bool,
     /// The units the target has another one of, by `Unit::key`, and which.
-    pub clashes: &'a BTreeMap<String, String>,
+    pub clashes: &'a BTreeMap<Key, String>,
 }
 
 impl Look<'_> {

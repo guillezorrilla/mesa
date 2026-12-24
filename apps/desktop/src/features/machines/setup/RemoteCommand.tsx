@@ -1,5 +1,5 @@
 import { Muted } from '@/components/text/Muted';
-import { Command } from '../guide/GuideSteps';
+import { Command } from '../Command';
 
 /** `commands` run on the machine, as one line for a terminal on this Mac. */
 export function RemoteCommand(props: {

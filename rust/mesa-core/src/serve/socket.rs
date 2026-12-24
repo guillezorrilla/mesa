@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Map, Value, json};
 
 use crate::serve::call::{Asked, Caller, Input, Outcome};
-use crate::serve::server::Lines;
+use crate::serve::lines::Lines;
 
 /// `MAX_MESSAGE_BYTES`: the most a call may send, its stdin with it, and its reply.
 const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
@@ -124,7 +124,7 @@ impl Listening {
         }
         if let Ok(running) = self.running.lock() {
             for pid in running.iter() {
-                crate::serve::call::stop(*pid);
+                crate::shared::process::terminate(*pid);
             }
         }
         if std::fs::symlink_metadata(&self.path).is_ok_and(|m| m.ino() == self.ino) {
@@ -167,7 +167,7 @@ fn answer(stream: &UnixStream, identity: &(String, String), running: &Mutex<Hash
         return send(stream, &here);
     };
     let Some(call) = forwarded(&header) else {
-        let (code, stdout) = crate::serve::server::refused("mesa serve: not a forwarded call");
+        let (code, stdout) = crate::serve::request::refused("mesa serve: not a forwarded call");
         return send(
             stream,
             &json!({"code": code, "stdout": stdout, "stderr": ""}),

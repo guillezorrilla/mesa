@@ -10,6 +10,7 @@ import { companyOf, unusable } from '@/features/organization/company';
 import { OrganizationPanel } from '@/features/organization/OrganizationPanel';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { LiveActions } from '@/lib/place/LiveActions';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import { AgentSettingsPanel } from './agents/AgentSettingsPanel';
@@ -70,7 +71,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
   const [query, setQuery] = useState('');
   const config = useCommand('config.get');
   const profile = useCommand('profile.get');
-  const { machine, live } = usePlace();
+  const { machine } = usePlace();
   const run = useRun();
   const { acting, act } = useAct();
   const saveAll = (fields: readonly (readonly [string, unknown])[]) =>
@@ -140,11 +141,8 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
       advanced: <AdvancedSettingsPanel onBackup={() => go('backup')} onUsage={() => go('usage')} />,
     })[id];
   // The machines are this Mac's; every other setting is the shown place's, off while it is away.
-  const settingsOf = (id: SettingsCategory) => (
-    <fieldset disabled={!live && id !== 'machines'} className="contents">
-      {page(id)}
-    </fieldset>
-  );
+  const settingsOf = (id: SettingsCategory) =>
+    id === 'machines' ? page(id) : <LiveActions>{page(id)}</LiveActions>;
   const known = companyOf(config.data);
   const company = known && { ...known, show: () => show('organization') };
   const missing = [

@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::key::Key;
 use super::shelves::files;
 use super::shelves::lists::{self, List};
 use super::side::Side;
@@ -26,6 +27,11 @@ pub(super) enum Shelf {
 impl Shelf {
     pub fn of_vault(&self) -> bool {
         matches!(self, Shelf::Vault(_) | Shelf::List(List::Index, _))
+    }
+
+    /// Whether it is on a list that checks what is added to it itself.
+    pub fn merges(&self) -> bool {
+        matches!(self, Shelf::List(list, _) if list.merges())
     }
 
     pub fn shown(&self) -> String {
@@ -72,8 +78,8 @@ impl Unit {
     }
 
     /// What `--take` names it by.
-    pub fn key(&self) -> String {
-        format!("{}:{}", self.kind, self.id)
+    pub fn key(&self) -> Key {
+        Key::new(self.kind, &self.id)
     }
 
     /// Whether all of it is in the vault.

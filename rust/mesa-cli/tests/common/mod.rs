@@ -246,6 +246,17 @@ impl Live {
         ]
     }
 
+    /// The binary on `args` in the case's folder and environment alone, for a caller that starts it.
+    pub fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mesa"));
+        command
+            .args(args)
+            .current_dir(&self.cwd)
+            .env_clear()
+            .envs(self.env());
+        command
+    }
+
     /// The binary run on `args` and `stdin` with `extra` added to its environment: its exit
     /// code, stdout and stderr.
     pub fn run(
@@ -968,7 +979,7 @@ fn programs(files: &[(PathBuf, String)]) {
     assert!(shell.status().unwrap().success(), "{files:?}");
 }
 
-fn chmod(path: &Path, mode: u32) {
+pub fn chmod(path: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
 }

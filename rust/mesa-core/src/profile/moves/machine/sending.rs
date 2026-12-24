@@ -7,10 +7,10 @@ use std::path::PathBuf;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::keys;
 use super::progress::Progress;
 use super::there::There;
 use super::wire::{Ask, Held, Sent};
+use super::{in_git, keys};
 use crate::cli::output::Failure;
 use crate::profile::moves::item::{Item, Shelf};
 use crate::profile::moves::journal::{Journal, Kept};
@@ -32,16 +32,32 @@ pub(super) fn source(from: &Side, item: &Item) -> Result<PathBuf, Failure> {
 }
 
 pub(super) struct Sending<'a> {
-    pub from: &'a Side,
-    pub there: &'a mut There,
-    pub journal: &'a mut Journal,
-    pub line: Vec<Sent>,
+    from: &'a Side,
+    there: &'a mut There,
+    journal: &'a mut Journal,
+    line: Vec<Sent>,
     /// The bytes in `line`.
-    pub full: usize,
+    full: usize,
     pub progress: Progress,
 }
 
-impl Sending<'_> {
+impl<'a> Sending<'a> {
+    pub fn new(
+        from: &'a Side,
+        there: &'a mut There,
+        journal: &'a mut Journal,
+        progress: Progress,
+    ) -> Sending<'a> {
+        Sending {
+            from,
+            there,
+            journal,
+            line: Vec::new(),
+            full: 0,
+            progress,
+        }
+    }
+
     fn kept(&mut self, shelf: &Shelf) -> Option<&mut Kept> {
         // Sorted by shelf (copy.rs `note`).
         let at = self
@@ -211,7 +227,7 @@ impl Sending<'_> {
 
 /// Whether `shelf` is in a repository's own folder.
 fn history(shelf: &Shelf) -> bool {
-    matches!(shelf, Shelf::Home(path) if path.contains("/.git/"))
+    in_git::split(shelf).is_some()
 }
 
 #[cfg(test)]

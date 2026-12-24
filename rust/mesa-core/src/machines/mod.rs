@@ -11,11 +11,11 @@ mod setup;
 mod sign_in;
 mod ssh;
 pub(crate) mod store;
+mod unreached;
 pub(crate) mod vault;
 mod vault_copy;
 
 pub use elsewhere::answer as elsewhere;
-pub(crate) use elsewhere::own_stdin;
 pub use store::list;
 
 /// What a company's Mac says of each machine.

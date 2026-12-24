@@ -85,19 +85,13 @@ fn moved(call: &Call) -> Result<(Value, String), Failure> {
     }
     // The connection is not held while a person thinks.
     drop(plan);
-    if !call.json {
-        agreed(
-            call,
-            &text,
-            "Copy it?",
-            "this copies to the machine: pass --yes to agree",
-            "nothing was copied",
-        )?;
-    } else if !call.values.given("yes") {
-        return Err(Failure::usage(
-            "this copies to the machine: pass --yes to agree",
-        ));
-    }
+    agreed(
+        call,
+        &text,
+        "Copy it?",
+        "this copies to the machine: pass --yes to agree",
+        "nothing was copied",
+    )?;
     let side = Side::here(call)?;
     let journal = journal::alone(&side, || copy::run(Plan::of(call)?)).map_err(|failure| {
         match failure.code {

@@ -1,15 +1,11 @@
-//! `mesa machines setup`: what a machine still needs, step by step. Each step's state is read off the
-//! machine each time, so the list can be asked for again at any time, and asking changes nothing there.
-//! What needs a person (sudo, a scan) is a command to run in a terminal; Mesa never runs sudo.
-
-use std::process::ExitCode;
+//! The steps that make a machine ready, and the state of each as the machine shows it.
 
 use serde_json::{Value, json};
 
-use super::link::Link;
-use super::store::{self, Machine};
-use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, say_data};
+use super::seen::Seen;
+use crate::agents::sign_in::ways::way;
+use crate::machines::store::Machine;
+use crate::machines::vault_copy::Copy;
 use crate::shared::programs::install;
 use crate::shared::system::System;
 
@@ -18,7 +14,7 @@ const TOOLS: &str = "sudo apt-get update && sudo apt-get install -y tmux git cur
 
 /// The steps in their order: each may need the ones before it. The last word is whether it can be
 /// left out.
-const STEPS: [(&str, &str, bool); 11] = [
+pub(super) const STEPS: [(&str, &str, bool); 11] = [
     ("mesa", "Mesa", false),
     ("tools", "tmux and git", false),
     ("stay", "Keep working after you sign out", false),
@@ -32,21 +28,21 @@ const STEPS: [(&str, &str, bool); 11] = [
     ("phone", "Your phone", true),
 ];
 
-struct Step {
-    id: &'static str,
-    title: &'static str,
+pub(super) struct Step {
+    pub id: &'static str,
+    pub title: &'static str,
     can_skip: bool,
     /// `done`, `todo`, `waits` for a step before it, or `skipped`.
-    state: &'static str,
-    line: String,
+    pub state: &'static str,
+    pub line: String,
     /// What a person runs in a terminal on the machine.
-    commands: Vec<String>,
+    pub commands: Vec<String>,
     /// Whether the machine is not ready without it.
-    needed: bool,
+    pub needed: bool,
 }
 
 impl Step {
-    fn json(&self) -> Value {
+    pub fn json(&self) -> Value {
         json!({
             "id": self.id,
             "title": self.title,
@@ -55,49 +51,6 @@ impl Step {
             "commands": self.commands,
             "canSkip": self.can_skip,
             "needed": self.needed,
-        })
-    }
-}
-
-/// What the machine says of itself.
-struct Seen {
-    version: String,
-    doctor: Value,
-    agents: Value,
-    projects: Value,
-    phone: Value,
-}
-
-impl Seen {
-    fn read(link: &mut Link) -> Result<Seen, Failure> {
-        let mut ask = |args: &[&str]| -> Result<Value, Failure> {
-            let args: Vec<String> = ["--json"]
-                .iter()
-                .chain(args)
-                .map(|w| (*w).to_owned())
-                .collect();
-            let reply = link.call(&args, String::new)?.ok_or_else(|| {
-                Failure::new("machine_away", "Mesa there is being replaced: try again")
-            })?;
-            // One it cannot answer yet, as with no profile, has nothing to show.
-            Ok(super::link::read(&reply).unwrap_or(Value::Null))
-        };
-        Ok(Seen {
-            doctor: ask(&["doctor"])?,
-            agents: ask(&["agents", "accounts"])?,
-            projects: ask(&["projects"])?,
-            phone: ask(&["phone", "status"])?,
-            version: link.version.clone(),
-        })
-    }
-
-    /// Whether doctor's check `name` is fine, and what it says when not.
-    fn check(&self, name: &str) -> (bool, String) {
-        let checks = self.doctor["checks"].as_array();
-        let found = checks.and_then(|all| all.iter().find(|c| c["name"] == name));
-        found.map_or((false, String::new()), |c| {
-            let hint = c["hint"].as_str().unwrap_or_default().to_owned();
-            (c["ok"] == true, hint)
         })
     }
 }
@@ -174,7 +127,7 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
             (some, line.to_owned(), vec![])
         }
         "copy" => {
-            let copy = super::vault_copy::Copy::read(&machine.name);
+            let copy = Copy::read(&machine.name);
             let stopped = copy.as_ref().filter(|copy| copy.stopped());
             let line = "A copy of its notes and attachments to read here, also while the machine is off. It follows the machine over the same SSH connection.";
             (
@@ -196,7 +149,7 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
                 true => "It is there, and not signed in.",
                 false => "It is not there yet: signing in installs it first.",
             };
-            let way = crate::agents::sign_in::ways::way(agent);
+            let way = way(agent);
             let install = crate::agents::command::binary(agent)
                 .filter(|_| !is("installed"))
                 // A machine is a Linux computer, whatever this one is.
@@ -219,7 +172,7 @@ fn needs(id: &str) -> Option<&'static str> {
     }
 }
 
-fn steps(machine: &Machine, seen: Option<&Seen>, here: &str) -> Vec<Step> {
+pub(super) fn steps(machine: &Machine, seen: Option<&Seen>, here: &str) -> Vec<Step> {
     let version = seen.map(|seen| seen.version.as_str());
     let mut all: Vec<Step> = Vec::new();
     for (id, title, can_skip) in STEPS {
@@ -251,78 +204,13 @@ fn steps(machine: &Machine, seen: Option<&Seen>, here: &str) -> Vec<Step> {
         });
     }
     // One signed-in agent is enough.
-    let agents = ["claude", "antigravity", "codex"];
-    let is_agent = |step: &Step| agents.contains(&step.id);
+    let is_agent = |step: &Step| way(step.id).is_some();
     if all.iter().any(|s| is_agent(s) && s.state == "done") {
         for step in all.iter_mut().filter(|step| is_agent(step)) {
             step.needed = false;
         }
     }
     all
-}
-
-pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
-    let mut machine = store::find(call.arg("name"))?;
-    for (flag, out) in [("skip", true), ("unskip", false)] {
-        let Some(id) = call.values.value(flag) else {
-            continue;
-        };
-        let known = STEPS.into_iter();
-        if !known.clone().any(|step| step.0 == id && step.2) {
-            let can: Vec<&str> = known.filter(|step| step.2).map(|step| step.0).collect();
-            let message = format!("no step {id} to leave out: {}", can.join(", "));
-            return Err(Failure::usage(message));
-        }
-        machine = store::skip(&machine.name, id, out)?;
-    }
-    let here = &crate::cli::table::table().version;
-    let seen = match Link::open(&machine) {
-        Ok(mut link) if link.version == *here => Some(Seen::read(&mut link)?),
-        // Another version may not know what is asked.
-        Ok(link) => Some(Seen {
-            version: link.version.clone(),
-            doctor: Value::Null,
-            agents: Value::Null,
-            projects: Value::Null,
-            phone: Value::Null,
-        }),
-        Err(failure) if failure.code == "machine_no_mesa" => None,
-        Err(failure) => return Err(failure),
-    };
-    let all = steps(&machine, seen.as_ref(), here);
-    let left = all.iter().filter(|step| step.needed).count();
-    let terminal = format!("ssh -t {}", machine.alias);
-    let data = json!({
-        "name": machine.name,
-        "terminal": terminal,
-        "left": left,
-        "steps": all.iter().map(Step::json).collect::<Vec<_>>(),
-    });
-    let mut text: Vec<String> = Vec::new();
-    for step in &all {
-        text.push(format!("{:<8}{}", step.state, step.title));
-        if step.state == "todo" {
-            text.push(format!("        {}", step.line));
-            text.extend(step.commands.iter().map(|c| format!("          {c}")));
-            text.extend(ours(step.id, &machine.name).map(|c| format!("        On this Mac: {c}")));
-        }
-    }
-    if all.iter().any(|step| !step.commands.is_empty()) {
-        text.push(format!("\nRun a machine's commands in {terminal}"));
-    }
-    Ok(say_data(call.json, &data, &text.join("\n")))
-}
-
-/// The command on this Mac that does a step.
-fn ours(id: &str, name: &str) -> Option<String> {
-    Some(match id {
-        "vault" => format!("mesa machines vault new {name}, or mesa machines vault send {name}"),
-        "restart" => format!("mesa --machine {name} automations install"),
-        "project" => format!("mesa --machine {name} projects clone <address>"),
-        "copy" => format!("mesa machines vault sync {name}"),
-        "claude" | "antigravity" | "codex" => format!("mesa machines sign-in {name} {id}"),
-        _ => return None,
-    })
 }
 
 #[cfg(test)]

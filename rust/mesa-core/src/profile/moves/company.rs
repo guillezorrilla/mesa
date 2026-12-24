@@ -28,7 +28,7 @@ pub(super) fn said(to: &Side, projects: &[Project], goes: &[Unit]) -> Result<Val
             locked.push(json!({"project": project.name, "keys": keys}));
         }
         if let Some(why) = own["agent"].as_str().and_then(|a| forbidden(&managed, a)) {
-            refused.push(json!({"key": format!("project:{}", project.name), "why": why}));
+            refused.push(json!({"key": project.key(), "why": why}));
         }
     }
     for unit in goes

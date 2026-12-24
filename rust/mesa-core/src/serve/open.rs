@@ -50,7 +50,7 @@ impl Open {
         }
         if line["end"] == true {
             if let Some(Waits::Follow(_, pid)) = open.remove(&id) {
-                crate::serve::call::stop(pid);
+                crate::shared::process::terminate(pid);
             }
             return true;
         }
@@ -82,7 +82,7 @@ impl Open {
         let Ok(mut open) = self.0.lock() else { return };
         for (_, waits) in open.drain() {
             if let Waits::Follow(_, pid) = waits {
-                crate::serve::call::stop(pid);
+                crate::shared::process::terminate(pid);
             }
         }
     }
@@ -112,7 +112,7 @@ impl Open {
         if let (Some(stdin), Ok(mut open)) = (child.stdin.take(), self.0.lock()) {
             match open.get_mut(&id.to_string()) {
                 Some(waits) => *waits = Waits::Follow(stdin, child.id()),
-                None => crate::serve::call::stop(child.id()),
+                None => crate::shared::process::terminate(child.id()),
             }
         }
         if let Some(stdout) = child.stdout.take() {

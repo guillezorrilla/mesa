@@ -1,40 +1,15 @@
-//! The app cases of a move to a machine that is run again after the machine was used, and of the keys that
-//! hide where a folder's history does not show them (ADR-0051).
+//! The app cases of a move to a machine that is run again after the machine was used (ADR-0051).
 #![cfg(debug_assertions)]
 
 #[allow(dead_code)]
 mod common;
 
-use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
-use common::bots::{chat, hook, inside, with_claude};
-use common::machine_moves::{PASSWORD, ended, go, key, odd, two, why, worktree};
-use common::machines::Two;
+use common::machine_moves::{MOVE, git, go, odd, two, why, worktree};
 use common::message;
-use common::moves::keys;
-use serde_json::{Value, json};
-
-/// What git prints in `dir`, as the person there.
-fn git(dir: &Path, args: &[&str]) -> String {
-    let ran = std::process::Command::new("/usr/bin/git")
-        .args([
-            "-c",
-            "user.name=Otter",
-            "-c",
-            "user.email=otter@code.example",
-        ])
-        .args(args)
-        .current_dir(dir)
-        .envs([
-            ("GIT_CONFIG_NOSYSTEM", "1"),
-            ("GIT_CONFIG_GLOBAL", "/dev/null"),
-        ])
-        .output()
-        .unwrap();
-    assert!(ran.status.success(), "{args:?} {ran:?}");
-    String::from_utf8(ran.stdout).unwrap().trim().to_owned()
-}
+use common::moves::{ended, keys};
+use serde_json::json;
 
 #[test]
 fn a_later_copy_takes_nothing_back_that_was_done_there() {
@@ -136,7 +111,7 @@ fn a_later_copy_brings_what_git_packed_and_is_not_stopped_by_a_new_name() {
     let fetched = ["update-ref", "refs/remotes/origin/main", "main"];
     git(&here, &fetched);
     let main = git(&here, &["rev-parse", "main"]);
-    std::fs::write(here.join(".git/MERGE_HEAD"), format!("{main}\n")).unwrap();
+    std::fs::write(here.join(".git/MERGE_HEAD"), &main).unwrap();
     go(&two, &[]);
     std::fs::remove_file(here.join(".git/MERGE_HEAD")).unwrap();
     git(&here, &["commit", "-qam", "Made here"]);
@@ -167,130 +142,6 @@ fn a_later_copy_brings_what_git_packed_and_is_not_stopped_by_a_new_name() {
     let data = go(&two, &[]);
     assert!(why(&data, "careful", "project:odd").contains("does not go"));
     assert!(there.join("run.sh").is_file());
-}
-
-#[test]
-fn undo_takes_back_a_later_copy_that_was_cut_off() {
-    let two = two();
-    go(&two, &[]);
-    let here = odd(&two.mac);
-    std::fs::write(here.join("mesa.yaml"), "name: odd\n# here\n").unwrap();
-    let state = || {
-        let row = two.mac.json(&["machines", "moves", "--json"], &[])["data"][0].clone();
-        row["state"].as_str().unwrap().to_owned()
-    };
-    for lines in 1..40 {
-        two.mode(&format!("cut{lines}"));
-        let args = ["machines", "move", "tide", "--yes", "--json"];
-        assert_eq!(two.mac.said(&args, "", &[])["ok"], false);
-        if state() == "copying" {
-            break;
-        }
-    }
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
-    assert_eq!(state(), "copying");
-    let own = two.there.read("code/two words; touch x/mesa.yaml");
-    assert!(!own.contains("here"), "it was cut off before that file");
-    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
-    let data = two.mac.json(&undo, &[])["data"].clone();
-    assert!(!data["stays"].to_string().contains("project:odd"), "{data}");
-    assert!(!odd(&two.there).exists());
-}
-
-#[test]
-fn a_key_is_asked_about_wherever_it_hides() {
-    let two = two();
-    let odd = odd(&two.mac);
-    let file = |path: &str, text: &str| {
-        let path = odd.join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    };
-    // Committed without a key, and with one since; one is staged; one is in a folder git ignores.
-    file("app.json", "{}\n");
-    file("deep/own.txt", "own\n");
-    file("old.json", &format!("{{\"token\": \"{}\"}}\n", key()));
-    file(".gitignore", "node_modules\n.env\nprivate/\n");
-    git(&odd, &["add", "app.json", "deep", "old.json", ".gitignore"]);
-    git(&odd, &["commit", "-qm", "Second"]);
-    file("app.json", &format!("{{\"token\": \"{}\"}}\n", key()));
-    file("staged.pem", "a key\n");
-    git(&odd, &["add", "staged.pem"]);
-    file("private/a/.env", "PASSWORD=invented\n");
-    // A folder that git knows is a link to another one by now.
-    std::fs::remove_dir_all(odd.join("deep")).unwrap();
-    two.mac.write("elsewhere/own.txt", "of no project\n");
-    symlink("../../elsewhere", odd.join("deep")).unwrap();
-    // The settings of git.
-    let config = std::fs::read_to_string(odd.join(".git/config")).unwrap();
-    let more = "[include]\n\tpath = extra.inc\n[sendemail]\n\tsmtpPass = invented-1\n\
-        # extraheader = invented-2\n[http]\n\tproxy = otter:invented-3@proxy.example:80\n";
-    file(".git/config", &(config + more));
-    file(".git/extra.inc", "[http]\n\textraheader = invented-4\n");
-    file(".git/hooks/pre-push", &format!("#!/bin/sh\n# {}\n", key()));
-    // A program that only listing the files would run.
-    file("../watch.sh", "#!/bin/sh\ntouch \"$HOME/ran\"\n");
-    let watch = odd.join("../watch.sh");
-    std::fs::set_permissions(&watch, PermissionsExt::from_mode(0o755)).unwrap();
-    git(&odd, &["config", "core.fsmonitor", watch.to_str().unwrap()]);
-    let _ = std::fs::remove_file(two.mac.home.join("ran"));
-    let prompts = two.mac.read(".mesa/default/prompts.json");
-    let with = prompts.replace("Trim the lamp", &format!("Trim with {} the lamp", key()));
-    two.mac.write(".mesa/default/prompts.json", &with);
-
-    let large = std::fs::File::create(odd.join("film.bin")).unwrap();
-    large.set_len(17 << 20).unwrap();
-
-    let data = go(&two, &[]);
-    assert!(!two.mac.home.join("ran").exists());
-    assert_eq!(
-        why(&data, "asks", "file:odd/app.json"),
-        "a GitHub token is in it"
-    );
-    assert!(why(&data, "asks", "file:odd/staged.pem").contains("looks like"));
-    let project = data["careful"].to_string();
-    assert!(project.contains("staged.pem"), "{project}");
-    assert!(
-        project.contains("old.json: a GitHub token is in it, and it is in the git history"),
-        "{project}"
-    );
-    assert!(project.contains("film.bin: larger than 16 MB"), "{project}");
-    assert!(why(&data, "asks", "file:odd/private/a/.env").contains("looks like"));
-    let there = common::machine_moves::odd(&two.there);
-    for left in [
-        "app.json",
-        "staged.pem",
-        "private",
-        "deep",
-        ".git/extra.inc",
-        ".git/hooks/pre-push",
-    ] {
-        assert!(!there.join(left).exists(), "{left}");
-    }
-    let config = std::fs::read_to_string(there.join(".git/config")).unwrap();
-    assert!(!config.contains("invented"), "{config}");
-    assert!(config.contains("proxy = proxy.example:80"), "{config}");
-    let careful = data["careful"].to_string();
-    assert!(careful.contains("prompt:trim"), "{careful}");
-    assert!(!data.to_string().contains(&key()));
-}
-
-#[test]
-fn a_git_folder_that_is_no_utf_8_goes_without_its_sign_in() {
-    let two = two();
-    let config = odd(&two.mac).join(".git/config");
-    let mut bytes = std::fs::read(&config).unwrap();
-    bytes.extend(b"[user]\n\tname = Jos\xe9\n[http]\n\textraheader = invented-1\n");
-    std::fs::write(&config, bytes).unwrap();
-    go(&two, &[]);
-    let there = common::machine_moves::odd(&two.there).join(".git/config");
-    let there = std::fs::read(there).unwrap();
-    assert!(there.windows(4).any(|w| w == b"Jos\xe9"), "{there:?}");
-    let there = String::from_utf8_lossy(&there).into_owned();
-    assert!(
-        !there.contains(PASSWORD) && !there.contains("invented"),
-        "{there}"
-    );
 }
 
 #[test]
@@ -355,8 +206,7 @@ fn a_large_file_goes_on_where_it_was_cut_off() {
     let mut parts = vec![0];
     for lines in 8..60 {
         two.mode(&format!("cut{lines}"));
-        let args = ["machines", "move", "tide", "--yes", "--json"];
-        if two.mac.said(&args, "", &[])["ok"] == true {
+        if two.mac.said(&MOVE, "", &[])["ok"] == true {
             break;
         }
         let now = part();
@@ -371,55 +221,9 @@ fn a_large_file_goes_on_where_it_was_cut_off() {
             break;
         }
     }
-    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    two.answers();
     go(&two, &[]);
     assert!(parts.iter().any(|n| *n > 0), "{parts:?}");
     assert!(std::fs::read(odd(&two.there).join("large.bin")).unwrap() == large);
     assert_eq!(part(), 0);
-}
-
-#[test]
-fn undo_leaves_a_project_whole_with_the_file_that_was_taken_along() {
-    let two = two();
-    go(&two, &["--take", "file:odd/.env"]);
-    std::fs::write(odd(&two.there).join("new.txt"), "new\n").unwrap();
-    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
-    let data = two.mac.json(&undo, &[])["data"].clone();
-    assert!(why(&data, "stays", "project:odd").contains("new.txt"));
-    assert!(odd(&two.there).join(".env").exists());
-    assert!(!two.there.home.join("code/lantern-cove").exists());
-    // What went can be copied again.
-    go(&two, &[]);
-    assert!(two.there.home.join("code/lantern-cove/README.md").exists());
-}
-
-#[test]
-fn a_bot_whose_workers_carry_on_here_is_not_started_there() {
-    let two = Two::bare(with_claude());
-    let (home, _) = chat(&two.mac);
-    hook(&two.mac, &home, "Stop");
-    let env = inside(&home);
-    let args = ["tasks", "create", "count the boats", "--json"];
-    let task = two.mac.json(&args, &env)["data"]["id"].clone();
-    let task = task.as_str().unwrap();
-    let args = ["worker", "lantern-cove", "--task", task, "--full", "--json"];
-    let made = two.mac.json(&args, &env);
-    assert!(made["data"]["worker"]["id"].is_string(), "{made}");
-    go(&two, &[]);
-    let paused = |live: &common::Live| {
-        let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
-        !shown["data"]["paused"].is_null()
-    };
-    let gone_over = ["machines", "moves", "use", "tide", "--yes", "--json"];
-    let data = two.mac.json(&gone_over, &[])["data"].clone();
-    let failed: Vec<&Value> = data["failed"].as_array().unwrap().iter().collect();
-    let scout = failed.iter().find(|f| f["name"] == "scout");
-    let why = scout.unwrap_or_else(|| panic!("{data}"))["why"].to_string();
-    assert!(
-        why.contains("1 of its workers still run on this Mac"),
-        "{why}"
-    );
-    assert!(paused(&two.mac) && paused(&two.there));
-    let row = two.mac.json(&["machines", "moves", "--json"], &[])["data"][0].clone();
-    assert_eq!(row["used"], json!(false));
 }

@@ -2,10 +2,8 @@ import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import type { AskedPath } from '@/lib/place/machinePlatform';
 import { usePlace } from '@/lib/place/usePlace';
-
-/** A path on the machine asked for in place of the Mac's own picker; null is a cancel. */
-export type AskedPath = { kind: 'folder' | 'file'; answer: (path: string | null) => void };
 
 /** Asks where on the machine: the Mac's picker sees only the Mac. */
 export function PathDialog({ asked, onDone }: { asked: AskedPath; onDone: () => void }) {

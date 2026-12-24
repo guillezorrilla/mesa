@@ -1,8 +1,8 @@
 import type { ItemNeed } from '@mesa/core';
 import { crewTitle } from '@mesa/core/browser';
+import { clock } from '@/lib/time/clock';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { botLabel } from '../../botName';
-import { clock } from '../../when';
 import { NeedAnswer } from '../home/needs/NeedAnswer';
 import type { BotWork } from '../useBotWork';
 import { needOf } from './itemNeed';

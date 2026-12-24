@@ -44,7 +44,7 @@ fn receipt(live: &Live, id: &str, project: &str, body: &str) {
     live.write(&path, &text);
 }
 
-fn ended(live: &Live, id: &str, project: &str, more: Value) {
+pub fn ended(live: &Live, id: &str, project: &str, more: Value) {
     let mut fields = json!({"project": project, "endedAt": "2026-01-01T11:00:00.000Z",
         "lastState": {"state": "done", "confidence": 1, "at": "2026-01-01T11:00:00.000Z", "source": "hook"}});
     for (key, value) in more.as_object().unwrap() {

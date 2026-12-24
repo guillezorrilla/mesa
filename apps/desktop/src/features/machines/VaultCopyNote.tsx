@@ -5,31 +5,27 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
-import type { Place } from '@/lib/place/usePlace';
+import { usePlace } from '@/lib/place/usePlace';
 
 const when = (at: string) =>
   new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 
 /** This Mac's copy of a machine's vault: where it is, when it was in step, and what stopped it. */
-export function VaultCopyNote(props: {
-  machine: string;
-  copy: VaultCopy | undefined;
-  /** The window's, as Settings shows the list outside of it. */
-  place: Pick<Place, 'mac' | 'refreshKnown'>;
-}) {
+export function VaultCopyNote(props: { machine: string; copy: VaultCopy | undefined }) {
   const { machine, copy } = props;
-  const { mac, refreshKnown } = props.place;
+  const { mac, refreshKnown } = usePlace();
   const { acting, act } = useAct();
   const [error, setError] = useState<string>();
   if (!copy) return null;
   const { at, files, folder, why } = copy;
+  const stopped = files.length > 0 || !!why;
   return (
     <div data-testid="vault-copy" className="space-y-1">
       <Muted size="xs" className="select-text [overflow-wrap:anywhere]">
         A copy of its notes and attachments, only for reading, is in {folder}.
         {at && ` It was last in step on ${when(at)}.`}
       </Muted>
-      {(files.length > 0 || why) && (
+      {stopped && (
         <p role="status" className="flex gap-2 text-sm">
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-state-waiting" />
           <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -38,7 +34,7 @@ export function VaultCopyNote(props: {
           </span>
         </p>
       )}
-      {(files.length > 0 || why) && (
+      {stopped && (
         <Button
           size="sm"
           variant="outline"

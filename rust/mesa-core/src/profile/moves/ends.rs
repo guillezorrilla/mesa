@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::copy::Shelves;
 use super::item::Shelf;
 use super::journal::{End, Journal, Kept, Left, State};
+use super::key::Key;
 use super::shelves::files;
 use super::shelves::lists::{self, List};
 use super::side::{self, Side};
@@ -19,7 +20,7 @@ use crate::cli::output::Failure;
 use crate::receipts::record_scope::session_projects;
 use crate::sessions::record::store;
 
-type Units<'a> = BTreeMap<&'a str, Vec<&'a Kept>>;
+type Units<'a> = BTreeMap<&'a Key, Vec<&'a Kept>>;
 
 fn units(journal: &Journal, wanted: impl Fn(&Kept) -> bool) -> Units<'_> {
     let mut units = Units::new();
@@ -30,7 +31,7 @@ fn units(journal: &Journal, wanted: impl Fn(&Kept) -> bool) -> Units<'_> {
 }
 
 /// The ones of `units` that `shelves` have something of: an earlier end may have removed the others.
-fn present<'a>(shelves: &mut Shelves, units: &Units<'a>) -> Result<BTreeSet<&'a str>, Failure> {
+fn present<'a>(shelves: &mut Shelves, units: &Units<'a>) -> Result<BTreeSet<&'a Key>, Failure> {
     let mut found = BTreeSet::new();
     for (unit, all) in units {
         for kept in all {
@@ -48,24 +49,24 @@ fn present<'a>(shelves: &mut Shelves, units: &Units<'a>) -> Result<BTreeSet<&'a 
 struct Sorted<'a> {
     goes: Vec<&'a Kept>,
     /// The units that go now, without what was gone before.
-    removed: Vec<&'a str>,
+    removed: Vec<&'a Key>,
     stays: Vec<Value>,
 }
 
 impl<'a> Sorted<'a> {
     /// Asks `why` of each unit; the projects come last, and stay when `tied` says why.
     fn of(
-        (units, there): (Units<'a>, BTreeSet<&str>),
-        mut why: impl FnMut(&str, &[&Kept]) -> Result<Option<String>, Failure>,
+        (units, there): (Units<'a>, BTreeSet<&Key>),
+        mut why: impl FnMut(&Key, &[&Kept]) -> Result<Option<String>, Failure>,
         tied: impl Fn(&str) -> Option<String>,
     ) -> Result<Sorted<'a>, Failure> {
         let mut sorted = Sorted::default();
         let (projects, rest): (Units, Units) = units
             .into_iter()
-            .partition(|(unit, _)| unit.starts_with("project:"));
+            .partition(|(unit, _)| unit.kind() == "project");
         for (unit, kept) in rest.into_iter().chain(projects) {
             let mut stays = why(unit, &kept)?;
-            if let Some(name) = unit.strip_prefix("project:") {
+            if let Some(name) = unit.of("project") {
                 let left = !sorted.stays.is_empty();
                 let left =
                     left.then(|| "it stays until everything else of the move can go".to_owned());
@@ -113,7 +114,7 @@ impl<'a> Sorted<'a> {
     /// Says in the Audit log of `side` which projects left it.
     fn say(&self, side: &Side) {
         let projects = self.removed.iter();
-        for name in projects.filter_map(|unit| unit.strip_prefix("project:")) {
+        for name in projects.filter_map(|unit| unit.of("project")) {
             event::note(
                 &side.call,
                 Event {
@@ -188,7 +189,7 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
         let whole = Journal::any_whole(&from)?;
         let goes = |kept: &Kept| !(whole && kept.shelf.of_vault());
         let (mut here, mut there) = (Shelves::of(&from), Shelves::of(&to));
-        let why = |unit: &str, kept: &[&Kept]| -> Result<Option<String>, Failure> {
+        let why = |unit: &Key, kept: &[&Kept]| -> Result<Option<String>, Failure> {
             for kept in kept {
                 if !kept.checked {
                     let why = "its copy was not made: run the move again to see why";
@@ -230,18 +231,18 @@ pub(super) fn finish(call: &Call, id: &str) -> Result<Value, Failure> {
 }
 
 /// What of `unit` is in `side` now, where a unit can grow.
-fn shelves(side: &Side, unit: &str) -> Result<Vec<Shelf>, Failure> {
-    match unit.split_once(':') {
-        Some(("session", id)) => Ok(super::kinds::sessions::shelves(side, id)),
-        Some(("bot", name)) => super::kinds::bots::shelves(side, name),
-        Some(("tasks", graph)) => super::kinds::tasks::graph(side, graph),
+fn shelves(side: &Side, unit: &Key) -> Result<Vec<Shelf>, Failure> {
+    match (unit.kind(), unit.id()) {
+        ("session", id) => Ok(super::kinds::sessions::shelves(side, id)),
+        ("bot", name) => super::kinds::bots::shelves(side, name),
+        ("tasks", graph) => super::kinds::tasks::graph(side, graph),
         _ => Ok(Vec::new()),
     }
 }
 
 /// Why `unit` is not to be removed when it is a bot: a session of it runs.
-pub(super) fn working(side: &Side, unit: &str) -> Option<String> {
-    let name = unit.strip_prefix("bot:")?;
+pub(super) fn working(side: &Side, unit: &Key) -> Option<String> {
+    let name = unit.of("bot")?;
     let (records, _) = super::kinds::sessions::records(side).ok()?;
     let own = |r: &&serde_json::Map<String, Value>| {
         r.get("bot").is_some_and(|bot| bot == name) && !r.contains_key("endedAt")
@@ -271,7 +272,7 @@ pub(super) fn undo(call: &Call, id: &str) -> Result<Value, Failure> {
         let to = Side::there(call, &journal.to)?;
         side::apart(&from, &to)?;
         let (mut here, mut there) = (Shelves::of(&from), Shelves::of(&to));
-        let why = |unit: &str, kept: &[&Kept]| -> Result<Option<String>, Failure> {
+        let why = |unit: &Key, kept: &[&Kept]| -> Result<Option<String>, Failure> {
             for kept in kept {
                 if here.print(&kept.shelf)?.is_none() {
                     return Ok(Some(format!("its original is gone from {}", from.name)));
@@ -302,12 +303,12 @@ pub(super) fn undo(call: &Call, id: &str) -> Result<Value, Failure> {
 fn records(side: &Side, kept: &[&Kept]) -> Result<Moved, Failure> {
     let mut gone = Moved::default();
     for kept in kept {
-        if let Some(id) = kept.unit.strip_prefix("session:") {
+        if let Some(id) = kept.unit.of("session") {
             let record = Shelf::Profile(format!("sessions/{id}.json"));
             if files::print_at(side, &record)?.is_none() {
                 gone.sessions.insert(id.to_owned(), String::new());
             }
-        } else if let Some(id) = kept.unit.strip_prefix("receipt:")
+        } else if let Some(id) = kept.unit.of("receipt")
             && files::print_at(side, &kept.shelf)?.is_none()
         {
             gone.receipts.insert(id.to_owned());

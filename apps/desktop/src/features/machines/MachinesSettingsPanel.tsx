@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { useAct } from '@/lib/calls/useAct';
-import { type Place, PlaceContext, THIS_MAC, usePlace } from '@/lib/place/usePlace';
+import { aboutMac, type Place, PlaceContext, usePlace } from '@/lib/place/usePlace';
 import { MachineState } from './MachineState';
 import { RulesNote } from './RulesNote';
 import { TestResult } from './TestResult';
@@ -17,7 +17,7 @@ export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
   const place = usePlace();
   const machines = place.known?.machines ?? [];
   return (
-    <PlaceContext value={THIS_MAC}>
+    <PlaceContext value={aboutMac(place)}>
       <SettingSection
         id="machines"
         title="Your machines"
@@ -157,7 +157,7 @@ function MachineRow(props: { machine: Machine; place: Place; onOpen: () => void 
       {(machine.company || machine.copy || tried || asking) && (
         <div className="space-y-2">
           <RulesNote company={machine.company} />
-          <VaultCopyNote machine={machine.name} copy={machine.copy} place={place} />
+          <VaultCopyNote machine={machine.name} copy={machine.copy} />
           {tried && !tried.error && <TestResult test={tried.test} />}
           <ErrorLine>{tried?.error}</ErrorLine>
           {asking && (

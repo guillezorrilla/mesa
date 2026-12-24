@@ -1,4 +1,4 @@
-import type { SetupStepId } from '@mesa/core';
+import type { SetupStep, SetupStepId } from '@mesa/core';
 
 export type GroupId = 'ready' | 'notes' | 'agents' | 'start';
 
@@ -35,6 +35,9 @@ export const GROUPS: readonly {
   },
 ];
 
-/** Whether a step of a setup is the sign-in to an agent. */
-export const isSignIn = ({ id }: { id: SetupStepId }) =>
-  GROUPS.some((group) => group.id === 'agents' && group.steps.includes(id));
+/** Those of a setup's `steps` that are in the part `id`. */
+export const stepsOf = (id: GroupId, steps: readonly SetupStep[] = []) =>
+  steps.filter((step) => GROUPS.find((group) => group.id === id)?.steps.includes(step.id));
+
+/** Whether a step is still to do, now or after an earlier one. */
+export const isLeft = ({ state }: SetupStep) => state === 'todo' || state === 'waits';

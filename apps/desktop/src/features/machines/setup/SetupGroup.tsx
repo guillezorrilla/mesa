@@ -1,5 +1,5 @@
 import type { SetupStep } from '@mesa/core';
-import { AgentRow } from '../signIn/AgentRow';
+import { AgentRows } from '../signIn/AgentRows';
 import type { GroupId } from './groups';
 import { NotesGroup } from './NotesGroup';
 import { ReadyGroup } from './ReadyGroup';
@@ -25,16 +25,11 @@ export function SetupGroup({ id, ...group }: GroupProps & { id: GroupId }) {
   if (id === 'notes') return <NotesGroup {...group} />;
   if (id === 'start') return <StartGroup {...group} />;
   return (
-    <ul className="space-y-4">
-      {group.steps.map((step) => (
-        <AgentRow
-          key={step.id}
-          machine={group.machine}
-          terminal={group.terminal}
-          step={step}
-          onDone={group.onLook}
-        />
-      ))}
-    </ul>
+    <AgentRows
+      machine={group.machine}
+      terminal={group.terminal}
+      steps={group.steps}
+      onDone={group.onLook}
+    />
   );
 }
