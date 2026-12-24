@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use super::again::{Again, Before};
+use super::again::{Again, Before, Worktrees};
 use super::chats::Chats;
 use super::gather::{Gathered, chosen, clash};
 use super::paths::Map;
@@ -340,7 +340,7 @@ fn steps(
     there: &mut There,
     goes: &[Unit],
     before: Option<&Journal>,
-    (needs, worktrees): (&BTreeMap<String, Vec<String>>, &[String]),
+    (needs, worktrees): (&BTreeMap<String, Vec<String>>, &Worktrees),
 ) -> Result<Vec<Again>, Failure> {
     let kept = before.into_iter().flat_map(|j| &j.kept);
     let kept: Before = kept.map(|kept| (&kept.shelf, kept)).collect();
@@ -357,5 +357,11 @@ fn steps(
         own
     });
     let of: Vec<&[Option<String>]> = of.collect();
-    Ok(again::steps(goes, &of, &kept, needs, worktrees))
+    let mut all = again::steps(goes, &of, &kept, needs, worktrees);
+    // One that went on there has its own.
+    for (unit, again) in goes.iter().zip(&mut all).filter(|(_, again)| !again.behind) {
+        let ended: Vec<Shelf> = again::ended(unit, &kept).into_iter().cloned().collect();
+        again.open = !ended.is_empty() && there.prints(&ended)?.iter().any(Option::is_some);
+    }
+    Ok(all)
 }
