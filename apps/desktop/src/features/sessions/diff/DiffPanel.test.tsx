@@ -4,7 +4,6 @@ import { act, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   asking,
-  button,
   click,
   diffMeta,
   envelope,
@@ -37,6 +36,10 @@ const sendButton = () =>
   [...document.querySelectorAll<HTMLElement>('button')].find(
     (b) => b.textContent?.trim() === 'Send notes',
   );
+/** A file's Open file control, in its header. */
+const openFile = (path: string) =>
+  document.querySelector<HTMLElement>(`section[aria-label="${path}"] [aria-label="Open file"]`) ??
+  undefined;
 const buttons = () => [...document.querySelectorAll<HTMLElement>('button')];
 
 beforeEach(() => localStorage.clear());
@@ -46,6 +49,7 @@ test('the session diff lists every changed file in its folder tree, walks them w
   const open = vi.fn();
   const { bridge } = fakeBridge({
     diff: diff({}),
+    profile: () => envelope({ profile: 'reef' }),
   });
   await renderWithMesa(
     <SessionFilesContext value={{ ...FILES, open }}>
@@ -64,30 +68,30 @@ test('the session diff lists every changed file in its folder tree, walks them w
   expect(panel?.textContent).toContain('2 commits2 files+3 -1');
   const listed = () =>
     [...document.querySelectorAll('[aria-label="Changed files"] button')].map((b) => b.textContent);
-  expect(listed()).toEqual(['src', 'Mtide.ts', 'Anotes.txt']);
-  expect(document.querySelector('[aria-current="true"]')?.textContent).toBe('Mtide.ts');
+  expect(listed()).toEqual(['src', 'tide.ts+1 -1M', 'notes.txt+2 -0A']);
+  const inView = () => document.querySelector('[aria-current="true"]')?.getAttribute('title');
+  expect(inView()).toBe('Modified: src/tide.ts');
+  // Every file is in the one diff.
+  expect(document.querySelector('section[aria-label="src/tide.ts"]')).not.toBeNull();
 
   await press(panel, 'j');
   expect(document.querySelector('section[aria-label="notes.txt"]')).not.toBeNull();
-  /** The open file's section, whose header counts it: `2 / 2`. */
-  const counter = () =>
-    document.querySelector('[aria-label="Session changes"] section')?.textContent ?? '';
-  expect(counter()).toContain('2 / 2');
+  expect(inView()).toBe('Added: notes.txt');
   // A folder closes, the open file's too; k into a closed one opens it, in the tree's order.
   await click(buttons().find((button) => button.textContent === 'src'));
-  expect(listed()).toEqual(['src', 'Anotes.txt']);
+  expect(listed()).toEqual(['src', 'notes.txt+2 -0A']);
   await press(panel, 'k');
-  expect(listed()).toEqual(['src', 'Mtide.ts', 'Anotes.txt']);
-  expect(counter()).toContain('1 / 2');
+  expect(listed()).toEqual(['src', 'tide.ts+1 -1M', 'notes.txt+2 -0A']);
+  expect(inView()).toBe('Modified: src/tide.ts');
   await click(buttons().find((button) => button.textContent === 'src'));
-  expect(listed()).toEqual(['src', 'Anotes.txt']);
+  expect(listed()).toEqual(['src', 'notes.txt+2 -0A']);
   await press(panel, 'j');
-  // The flat list puts each folder under its name, and is kept.
+  // The flat list puts each folder beside its name, and is kept.
   await click(buttons().find((button) => button.getAttribute('aria-label') === 'Flat file list'));
-  expect(listed()).toEqual(['Mtide.tssrc/', 'Anotes.txt']);
-  expect(localStorage.getItem('mesa.diff.files')).toBe('list');
+  expect(listed()).toEqual(['tide.tssrc+1 -1M', 'notes.txt+2 -0A']);
+  expect(localStorage.getItem('mesa.diff.reef.files')).toBe('"list"');
 
-  await click(button('Open file'));
+  await click(openFile('notes.txt'));
   expect(open).toHaveBeenCalledWith('aaaaaaaa', { path: 'notes.txt', line: 1 }, {});
 });
 
@@ -175,7 +179,7 @@ test('full width shows the diff side by side, and inline again after, and left-o
   expect(document.querySelector('[data-testid="git-side-diff"]')).not.toBeNull();
   await act(async () => setFull(false));
   expect(document.querySelector('[data-testid="git-inline-diff"]')).not.toBeNull();
-  await click(button('Open file'));
+  await click(openFile('tide.ts'));
   expect(open).toHaveBeenCalledWith('aaaaaaaa', { path: 'tide.ts', line: 4 }, {});
 });
 

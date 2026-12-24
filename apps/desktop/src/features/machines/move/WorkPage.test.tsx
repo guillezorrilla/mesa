@@ -77,6 +77,15 @@ async function open(
     'machines setup': () => envelope(setup),
     'machines list': () => envelope({ machines: [], version: '0.0.1' }),
     'machines moves': () => envelope([]),
+    'machines code': () =>
+      envelope({
+        machine: 'tide',
+        terminal: 'ssh -t tide-pool',
+        hosts: [],
+        identity: { name: 'Ada', email: 'ada@example.com' },
+        identityHere: { name: null, email: null },
+        waits: [],
+      }),
     projects: () =>
       envelope([
         { name: 'reef', path: '/src/reef' },
@@ -99,6 +108,8 @@ async function open(
   const sent = (word: string) => mac.calls.filter((call) => call.includes(word));
   return { mac, text, show, sent };
 }
+/** Past the page that connects the code, which comes first after a copy. */
+const pastCode = () => click(button('Go on'));
 const tick = (label: string) =>
   click(
     [...document.querySelectorAll('label')]
@@ -124,6 +135,8 @@ test('everything goes in one press, and only a file that may hold keys waits for
   expect(sent('--yes').map((call) => call.slice(3))).toEqual([
     ['--only=reef', '--only=cove', '--yes', '--', 'tide'],
   ]);
+  expect(text()).toContain('Connect your code');
+  await pastCode();
   expect(text()).toContain('Every copy was compared, and matches.');
   expect(text()).toContain('Not yet, I want to look first');
 });
@@ -186,6 +199,7 @@ test('a copy that breaks off says why at its step, and goes on with what was dec
   await click(button('Try again'));
   expect(sent('--dry-run')).toHaveLength(1);
   expect(sent('--yes')[1]).toContain('--take=file:reef/.env');
+  await pastCode();
   expect(text()).toContain('tide has your work');
 });
 
@@ -231,6 +245,7 @@ test('the machine opens only once this Mac went over to it', async () => {
     click(
       [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Use tide')),
     );
+  await pastCode();
   await use();
   expect(show).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain('The bots could not be paused');
@@ -250,6 +265,7 @@ test('without a signed-in agent, going over ends at the agents and not at an emp
       return envelope({ machine: 'tide', bots: [], automations: [], failed: [] });
     },
   });
+  await pastCode();
   await click(
     [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Use tide')),
   );
@@ -304,6 +320,7 @@ test('a copy that could not be looked up is not taken for none', async () => {
   expect(button('Copy everything')).toBeUndefined();
   there = true;
   await click(button('Check again'));
+  await pastCode();
   expect(text()).toContain('tide has your work');
 });
 

@@ -197,9 +197,9 @@ test("the Files tab reads the PR's patch only when opened and shows each file's 
   );
   expect([...files].map((f) => f.textContent)).toEqual([
     'src/edge',
-    'Mcache.ts',
+    'cache.ts+1 -1M',
     'test/edge',
-    'Acache.test.ts',
+    'cache.test.ts+1 -0A',
   ]);
   const open = document.querySelector('section[aria-label="src/edge/cache.ts"]')?.textContent ?? '';
   expect(open).toContain('key(item)');

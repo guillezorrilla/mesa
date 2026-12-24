@@ -1,0 +1,87 @@
+import type { GitGraphCommit } from '@mesa/core';
+import { X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
+import { ListPane } from '@/components/layout/ListPane';
+import { CutStartText } from '@/components/text/CutStartText';
+import { Muted } from '@/components/text/Muted';
+import { DiffViewMenu } from '../diff/look/DiffViewMenu';
+import { useDiffLook } from '../diff/look/useDiffLook';
+import type { OpenFile } from '../diff/stack/DiffStack';
+import { useCopyHash } from './actions/useCopyHash';
+import { baseOf } from './baseOf';
+import { CommitList } from './CommitList';
+import { CommitTitle } from './CommitTitle';
+import { GitComparison } from './GitComparison';
+import { useFileCommits } from './useFileCommits';
+
+/** One file's commits in the Git tab, beside what the one picked changed in it. */
+export function FileHistory(props: {
+  target: { project: string; checkout?: string };
+  path: string;
+  /** The start of its bar. */
+  bar: ReactNode;
+  onOpenFile?: OpenFile;
+  /** Shows every commit again, `shown` staying picked. */
+  onAll: (shown?: GitGraphCommit) => void;
+}) {
+  const { target, path } = props;
+  const history = useFileCommits(target, path);
+  const { look, change } = useDiffLook();
+  const { shown } = history;
+  const menu = { copy: useCopyHash() };
+  return (
+    <>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2">
+        {props.bar}
+        <span className="ml-auto">
+          <DiffViewMenu look={look} layout="side-by-side" onChange={change} />
+        </span>
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <ListPane label="Git history" initial={440} ownScroll className="bg-card">
+          <div className="flex h-11 items-center gap-1 border-b pr-2 pl-3 text-sm">
+            <span className="shrink-0 text-muted-foreground">History of</span>
+            <CutStartText text={path} className="font-medium" />
+            <IconButton label="Show all commits" icon={X} onClick={() => props.onAll(shown)} />
+          </div>
+          <section
+            data-scroller
+            className="min-h-0 flex-1 overflow-y-auto"
+            aria-label="File history"
+          >
+            {shown ? (
+              <CommitList
+                pages={history.pages}
+                graph={false}
+                current={shown.oid}
+                menu={menu}
+                onShow={({ oid }) => history.pick(oid)}
+              />
+            ) : (
+              <Muted className="p-4">
+                {history.error
+                  ? `Could not read the history: ${history.error.message}`
+                  : history.read
+                    ? 'No commit holds this file yet.'
+                    : 'Loading commits...'}
+              </Muted>
+            )}
+          </section>
+        </ListPane>
+        {shown && (
+          <GitComparison
+            key={shown.oid}
+            target={target}
+            base={baseOf(shown)}
+            head={shown.oid}
+            paths={history.paths}
+            look={look}
+            onOpenFile={props.onOpenFile}
+            title={<CommitTitle commit={shown} menu={menu} />}
+          />
+        )}
+      </div>
+    </>
+  );
+}

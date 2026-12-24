@@ -5,12 +5,14 @@ import {
   appearanceConfig,
   click,
   deferred,
+  diffMeta,
   envelope,
   failure,
   fakeBridge,
   fakePlatform,
   fill,
   press,
+  radio,
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
@@ -40,7 +42,10 @@ const bridge = () =>
         staged: false,
         path: 'docs/changed.txt',
         patch: '@@ -1 +1 @@\n-old\n+new\n',
-        rows: [{ kind: 'change', left: 'old', right: 'new', oldLine: 1, newLine: 1 }],
+        rows: [
+          diffMeta('diff --git a/docs/changed.txt b/docs/changed.txt'),
+          { kind: 'change', left: 'old', right: 'new', oldLine: 1, newLine: 1 },
+        ],
       }),
     'git branches': () =>
       envelope({ checkout, branches: [{ name: 'main', oid: 'a', current: true }] }),
@@ -71,27 +76,31 @@ const button = (label: string) =>
 test('the diff, both layouts, and the change list use the profile diff and tree sizes', async () => {
   const byTestId = await renderWithMesa(<GitTab project="lantern-cove" />, bridge());
   expect(byTestId('git-side-diff')[0]?.style.fontSize).toBe('17px');
-  await click(button('Inline diff'));
+  await click(button('How the diff looks'));
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find(
+      (item) => item.textContent === 'Side by side',
+    ),
+  );
   expect(byTestId('git-inline-diff')[0]?.style.fontSize).toBe('17px');
   const row = document.querySelector<HTMLElement>('[title="docs/changed.txt"]');
   expect(row && getComputedStyle(row).fontSize).toBe('11px');
 });
 
-test('the change list and the commit files resize, each keeping its own width', async () => {
+test('the change list and the history resize, each keeping its own width', async () => {
   localStorage.clear();
   await renderWithMesa(<GitTab project="lantern-cove" />, bridge());
   const handle = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`);
   await press(handle('Resize Git changes list'), 'ArrowRight');
-  await click(button('Graph'));
-  await click(commitRow());
-  await press(handle('Resize Commit files list'), 'ArrowLeft');
+  await click(radio('History'));
+  await press(handle('Resize Git history list'), 'ArrowLeft');
   expect(localStorage.getItem('mesa.git-changes.list.width')).toBe('304');
-  expect(localStorage.getItem('mesa.commit-files.list.width')).toBe('272');
+  expect(localStorage.getItem('mesa.git-history.list.width')).toBe('424');
 });
 
-test('a graph commit opens its changed files and diff at the profile diff size', async () => {
+test('a commit of the history shows its changes at the profile diff size', async () => {
   const byTestId = await renderWithMesa(<GitTab project="lantern-cove" />, bridge());
-  await click(button('Graph'));
+  await click(radio('History'));
   expect(document.querySelector('[aria-label="Git graph"] svg circle')).not.toBeNull();
   expect(document.querySelector('[aria-label="Commits"]')?.textContent).toContain('origin/main');
   await click(commitRow());
@@ -101,9 +110,9 @@ test('a graph commit opens its changed files and diff at the profile diff size',
   expect(byTestId('git-side-diff')[0]?.style.fontSize).toBe('17px');
 });
 
-test('two refs compare from the graph toolbar', async () => {
+test('two refs compare from the history toolbar', async () => {
   await renderWithMesa(<GitTab project="lantern-cove" />, bridge());
-  await click(button('Graph'));
+  await click(radio('History'));
   await click(button('Compare refs'));
   const base = document.querySelector<HTMLInputElement>('[aria-label="Compare base"]');
   const head = document.querySelector<HTMLInputElement>('[aria-label="Compare head"]');
@@ -242,8 +251,8 @@ test('a rebase stopped on conflicts shows a banner, marks the conflicted rows, a
   expect(banner?.textContent).toContain('Rebase in progress: 2 conflicted files');
   const rows = [...document.querySelectorAll('button[title$="(conflicted)"]')];
   expect(rows.map((row) => row.getAttribute('title'))).toEqual([
-    'tide.ts (conflicted)',
     'src/harbour.ts (conflicted)',
+    'tide.ts (conflicted)',
   ]);
   // A conflicted file is listed once, under Changes, never as staged.
   expect(document.querySelector('[aria-label="Unstage tide.ts"]')).toBeNull();

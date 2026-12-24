@@ -29,6 +29,8 @@ export function FileBody(props: {
   outline: boolean;
   onCopy: (text: string, what: string) => void;
   onWebLink?: (url: string) => void;
+  /** The line the source's cursor is on. */
+  onLine: (line: number) => void;
 }) {
   const { tabs, tab, settings } = props;
   const look = useLook();
@@ -105,7 +107,13 @@ export function FileBody(props: {
       ) : tab.view === 'compare' && tab.conflict?.disk ? (
         <CompareEditor key={id} {...editor} original={tab.conflict.disk.text} />
       ) : (
-        <CodeEditor key={id} {...editor} jump={tab.jump} onJumped={() => tabs.jumped(id)} />
+        <CodeEditor
+          key={id}
+          {...editor}
+          jump={tab.jump}
+          onJumped={() => tabs.jumped(id)}
+          onLine={props.onLine}
+        />
       )}
     </>
   );

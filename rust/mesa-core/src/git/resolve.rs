@@ -1,5 +1,5 @@
 //! `git resolve` (git/resolve.ts `resolveConflicts` over agent-handoff.ts `handToAgent`): a
-//! checkout's merge, rebase or cherry-pick conflicts, every hunk written to its git dir's
+//! checkout's merge, rebase, cherry-pick or revert conflicts, every hunk written to its git dir's
 //! mesa-conflicts.md and an excerpt sent to the idle session working there (sessions/input/idle_delivery.rs,
 //! after a board look), or handed to a new session (sessions/start/open.rs) as its goal, in the checkout
 //! itself when it is not a registered project's.
@@ -47,8 +47,9 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
         ));
     }
     let Some(operation) = status["operation"].as_str() else {
-        let message =
-            format!("{path} has conflicted files but no merge, rebase or cherry-pick in progress");
+        let message = format!(
+            "{path} has conflicted files but no merge, rebase, cherry-pick or revert in progress"
+        );
         return Err(usage_error(json, &message));
     };
     let (session, fresh) = (call.values.value("session"), call.values.given("new"));
@@ -105,6 +106,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
     let resume = match operation {
         "merge" => "git commit --no-edit",
         "rebase" => "GIT_EDITOR=true git rebase --continue",
+        "revert" => "GIT_EDITOR=true git revert --continue",
         _ => "GIT_EDITOR=true git cherry-pick --continue",
     };
     let n = paths.len();

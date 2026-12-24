@@ -4,14 +4,11 @@ import { type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { BytesImage } from './BytesImage';
+import { CHECKER } from './checker';
 
 const STEP = 1.25;
 const MIN = 0.05;
 const MAX = 16;
-/** Two greys of the theme in squares, so what is see-through reads as such. */
-const CHECKER =
-  'bg-[repeating-conic-gradient(var(--muted)_0_25%,var(--background)_0_50%)] bg-size-[16px_16px]';
-
 /** An image fitted to the space, or at a zoom, over a checker. */
 export function ImageCanvas(props: {
   name: string;

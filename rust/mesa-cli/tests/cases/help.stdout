@@ -1,545 +1,556 @@
 Usage: mesa [global flags] <command> [flags]
 
 Commands:
-  about                                      Show Mesa's version, build, links, and how many third-party attributions it ships
-  about licenses                             List the third-party packages Mesa ships, with their versions and licenses
-  adopt <agentSessionId>                     Import a Claude Code or Codex conversation and reopen it in a Mesa window
-  agents                                     Show qualified native agent operations and unsupported capabilities
-  agents models                              List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
-  agents accounts                            Say which agents are on this computer and signed in, as each says itself; no sign-in is read
-  agents sign-in <agent>                     Sign an agent in on this Linux machine, installing it when it is not there: it prints the page to open, and reads the code the page gives from stdin (mesa machines sign-in runs it from a Mac)
-  archive <session> [more...]                End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
-  attach <session>                           Attach to a session's tmux window here, or in your terminal app with --app
-  awake [mode]                               Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it
-  automations list                           List optional rules in the active profile; never installs or starts the scheduler
-  automations install                        Explicitly install this profile's GUI LaunchAgent
-  automations uninstall                      Unload this profile's scheduler and stop its owned work
-  automations status                         Show installation, waiting approvals and run history
-  automations tick                           Observe rules and dispatch queued work serially
-  automations approve <id>                   Approve one saved pending run; never overrides a block
-  automations cancel <id>                    Cancel one pending or queued run
-  automations add <definition>               Add one rule supplied as YAML or JSON; rule management does not install the scheduler
-  automations edit <name> <definition>       Replace a rule whole with another definition, keeping its place; an event rule then takes a first look again
-  automations remove <name>                  Remove a rule from the active profile
-  automations enable <name>                  Enable a rule; does not install the scheduler
-  automations disable <name>                 Disable a rule in the active profile
-  tickets [project]                          List the tickets of a project's followed views in its tracker, read live; with no project, the open tickets of every tracker, a page of each
-  tickets scopes                             List what mesa tickets --scope takes in each tracker: Jira projects, GitHub repos, ClickUp Spaces and Linear teams
-  tickets show <key>                         Show one ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key: its fields, description, comments and sessions
-  tickets assign <key>                       Assign a ticket to you, by id or Jira key
-  tickets progress <key>                     Move a ticket still to do to its tracker's first in-progress status, by id or Jira key; one already started or done, or a GitHub issue, stays
-  tickets activity <key>                     Show what changed on a ticket, by id or Jira key: who, when and what, newest first, a page at a time; for ClickUp, its time in each status
-  tickets statuses <key>                     List the statuses a ticket can move to now, by id or Jira key
-  tickets move <key> <status>                Move a ticket to one of its tracker's statuses, by id or Jira key; mesa tickets statuses lists them
-  tickets comment <key> <text>               Add a comment to a ticket, by id or Jira key, as you
-  tickets views                              List the profile's ticket views (GitHub's followed repos too) and the projects following each
-  tickets views add <name>                   Define a view: a board's current or next sprint, a saved filter, or JQL; a GitHub repo (--provider github); a ClickUp List, Folder, Space or saved view (--provider clickup); or a Linear team's cycle, project, or custom view (--provider linear)
-  tickets views rename <name> <to>           Rename a view, and every project follow of it
-  tickets views remove <name>                Remove a view, and every project follow of it
-  tickets preview                            Count the tickets a view would list now, without saving it
-  tickets follow <project> <view>            Follow a view in a project: its automations and bots read the followed views of its tracker
-  tickets unfollow <project> <view>          Stop listing a view's tickets in a project
-  tickets tracker <project> [provider]       Show or set where a project tracks work; its other views stay, unlisted
-  tickets prompt [name]                      Set the Saved prompt a session from a Jira ticket gets, for the profile or a project
-  tickets defaults <project>                 Show or change a project's defaults for a session started from a ticket
-  tickets last-project <scope> [project]     Show or set the project a session on a ticket of a Jira project, GitHub repo, ClickUp Space or Linear team last started in, by the scope's id
-  tickets fields                             List the Jira fields a ticket panel can show, marking the ones it shows (*)
-  tickets fields set [ids...]                Set the Jira fields every ticket panel shows after its own, in order, for the profile
-  tickets boards                             List the Jira boards a view can follow
-  tickets filters                            List the saved Jira filters a view can follow
-  tickets repos                              List the GitHub repos a view can follow, and where to give Mesa access to more
-  tickets repo <repo>                        List a GitHub repo's labels and open milestones, which a view narrows by
-  tickets locations                          List ClickUp's Spaces, Folders and Lists, which a ClickUp view follows
-  tickets saved-views                        List ClickUp's saved task views at Everything and in each Space
-  tickets teams                              List the Linear teams a view can follow the cycle of
-  tickets team <team>                        List a Linear team's current and next cycles, its open projects, and the custom views a view can follow
-  backup create                              Back up profile settings, registered projects, and saved prompts; retain the latest five
-  backup restore <file>                      Restore portable data into a new --profile with a new --vault path
-  bots create [name]                         Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
-  bots templates                             The templates a new bot can start from, Mesa's own and those in the profile folder's templates/bots/, each with what it does, its goal and rules, and whether this project has what it needs
-  bots suggest                               Suggest bots for the work you repeat: one headless run reads the goals of your recent sessions, not their chats, and Mesa keeps each suggestion that stands on three of them. Nothing is made until you accept one
-  bots suggest accept <id>                   Make the bot of a suggestion, as mesa bots create does, every rule switched off
-  bots suggest dismiss <id>                  Hide a suggestion; the same one stays away for 90 days
-  bots avatars                               The animals and colours a bot's avatar is made of, and every id
-  bots list                                  The profile's bots, each with what it cost over the last 7 days
-  bots show <name>                           One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, what waits while it is paused, and under asks where it can be asked, by whom, and what keeps a place from asking
-  bots set <name> [pairs...]                 Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
-  bots remove <name>                         Remove a bot, and its worktree when that has no changes; its vault note and its branch stay
-  bots chat <name>                           The bot's Home session, the one chat with it: opened on its project (General with none) when there is none, woken when it sleeps
-  bots ask <name> <text>                     Type a prompt into the bot's Home session as mesa send does, opening it first when there is none
-  bots pause <name> [more...]                Stop what bots are doing and let them start nothing new: each one's Home turn ends, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed
-  bots resume <name> [more...]               Let paused bots work again: each is told what its pause stopped, then gets the messages that waited, in order; the runs of its rules follow once its Home is idle. Exits 2 when any failed
-  bots fresh <name>                          Start the bot's Home over: a new session with its purpose, memory and goals, and the old one archived with its transcript; refused in the middle of a turn or with messages waiting
-  bots heartbeat <name> <state>              Wake a bot at an interval to move its goals on by itself: each wake picks the next step and does it, quietly. One due while its Home works, waits on you or is paused is skipped. Says what it will cost a week, going by the last wake; refused while the bot has no active goal
-  bots checkins <name>                       Turn a bot's check-ins on or off, each at 9:00: daily (read each milestone, then go on), weekly (write a report) and monthly (review the goals). Says what each will cost a week, going by the last wake; refused while the bot has no active goal
-  bots goals <name>                          A bot's standing goals: each with its state, its milestones, and their measure, target and readings
-  bots goals add <name> <text>               Give a bot a standing goal to work toward, which its brief, Heartbeat and check-ins name
-  bots goals edit <name> <goal> <text>       Change the words of a bot's goal
-  bots goals pause <name> <goal>             Set a goal of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out
-  bots goals resume <name> <goal>            Let a bot work toward a paused goal again
-  bots goals done <name> <goal>              Mark a goal of a bot as finished; it keeps its readings
-  bots goals reopen <name> <goal>            Make a finished goal of a bot active again
-  bots goals remove <name> <goal>            Take a goal out of a bot, with its milestones and their readings
-  bots milestones add <name> <goal> <text>   Add a milestone to a bot's goal: what is to be reached, and the measure that says how near it is
-  bots milestones edit <name> <milestone>    Change a milestone of a bot; its readings stay
-  bots milestones pause <name> <milestone>   Set a milestone of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out
-  bots milestones resume <name> <milestone>  Let a bot work toward a paused milestone again
-  bots milestones done <name> <milestone>    Mark a milestone of a bot as finished; it keeps its readings
-  bots milestones reopen <name> <milestone>  Make a finished milestone of a bot active again
-  bots milestones remove <name> <milestone>  Take a milestone out of a bot, with its readings
-  bots reading <name> <milestone> <value>    Record what a milestone measures now, dated; the bot records its own. The newest 500 are kept
-  bots propose <kind> [words...]             A bot's own request to change its setup, which changes nothing until the person applies it. Kinds: goal "<text>" (--id and --state change one), milestones <goal> '[{text, measure, target}, {id, state}]', check-ins, heartbeat on|off, model <model>, permission-mode ask|read|edits|trust, skills <names>, rule "<rule as mesa automations add takes it>" (one of its name is replaced), rename <name>, new-bot <name>. It expires after 7 days; the answer comes back as a report
-  bots proposals [name]                      List what bots propose and wait for: each with what is now, what is proposed, why, when it expires, whether it lets the bot do more (widens) and whether the bot changed since (stale)
-  bots apply <id>                            Make a bot's proposed change; the person's to run, outside a Mesa window. Refused when the bot changed since it was proposed
-  bots decline <id>                          Turn a bot's proposal down; the person's to run, outside a Mesa window
-  bots undo <id>                             Put back what an applied proposal changed, while the bot still holds it; the person's to run, outside a Mesa window
-  bots ask-again <id>                        Open an expired proposal for another 7 days; the person's to run, outside a Mesa window
-  bots export <name>                         Write a bot to a file another person can import: its name, purpose, goals and milestones, rules, check-ins, agent and model, skill names and the lessons you give. Its memory, chats, reports, readings and permission mode stay here. Shows what is in the file and asks first
-  bots import <file>                         Make a bot from a file of mesa bots export: every rule and check-in switched off, and a permission mode that asks. Shows what is in the file, and what this Mesa skips, and asks first
-  advisor log [name]                         What advisors were asked and said, newest first: each question, plan and pull request with who asked, its state (waiting, needs-you, answered, go, change, signed-off, changes), the reason, and the agents and models. What waits for an advisor that is paused, over its budget, removed or silent for 30 minutes is passed to you first
-  advisor ask <question>                     Ask this session's advisor a question: it is typed into the advisor's Home, and the answer comes as your next prompt. Put text you quote from a ticket, a pull request or a message in a fenced block
-  advisor plan [text]                        Send this session's plan to its advisor before any file changes. The answer comes as your next prompt: go, or what to change; after three plans in a row sent back the person decides
-  advisor answer <id> [answer]               Answer what an advisor was asked: from its own session, or as the person. A plan gets go or change. A pull request left to you takes words for its session, or none once you dealt with it
-  advisor go <session>                       Give a session the go yourself, whatever its plan waits for
-  advisor correct <id> <correction>          Correct an answer of an advisor: the session that asked is told when it still runs, and the advisor remembers it. A corrected plan needs a go again
-  advisor check <pr>                         For an advisor, from its own session: whether a pull request is ready to review, which session wrote it on which agent and model, why a person has to decide whatever the review says, and what to do next
-  advisor record <pr> <verdict>              For an advisor, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves
-  bots reports <name>                        A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
-  bots dashboard <name>                      A bot's dashboard: the vault note bots/<name>/dashboard.md the bot writes with mesa vault save note. What it writes is a draft until the person keeps it
-  bots dashboard keep <name>                 Keep the draft of a bot's dashboard as the version to go back to
-  bots dashboard discard <name>              Throw the draft of a bot's dashboard away: the kept version is put back, or none when there is none
-  bots usage <name>                          What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
-  bots remember [words...]                   Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
-  bots forget <name> <line>                  Take one line out of a bot's memory, by its number in mesa bots show
-  bots items <name>                          The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)
-  bots items add <name> <title>              Add an item to a bot's work, with what done means; a worker starts on it with mesa worker <project> --task <id>. For the bot's own sessions and you
-  bots items show <id>                       One item, by its number or id: what done means, its workers, links, gates and what happened to it, oldest first
-  bots items set <id> <key> <value>          Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
-  bots items link <id> <url>                 Link a pull request, a ticket or another page to an item, by its https URL
-  bots items close <id>                      Close an item as done, or with --reason as not done (cancelled)
-  bots items seen <id>                       Mark what happened to an item as seen, so it is unread no more; a person's command
-  browser annotate-preview <session>         Preview the exact page element and user comment for a session
-  browser annotate-send <session>            Recheck and send a page annotation through the session guardrail
-  browser select <session>                   Register the current browser element for a session
-  browser clear <session>                    Invalidate the current browser element for a session
-  browser external <url>                     Open a web URL in the macOS default browser
-  chat <session>                             Print a session's chat: the person's prompts and slash commands and its agent's replies, oldest first
-  commands <target>                          List the slash commands an agent offers a session or project, as the chat's menu does
-  config                                     Print the profile config, key values redacted
-  config set <path> <value>                  Set one config field; the value is read as YAML
-  dependency <session>                       Set visual parent or change the wait target of a queued session
-  decide                                     Ask Faro the questions on stdin: {"state": ..., "questions": [Choice, Score, Noul]}; writes a decision receipt
-  decisions key set <provider>               Test and save a decision model's key in the Keychain: typesafe (Jev) or cloudflare (CLEF); the key comes from a hidden prompt, or stdin, never an argument
-  decisions key list                         List the decision models' keys: whether each is set, its last 4 characters, when added
-  decisions key remove <provider>            Delete a decision model's key from the Keychain; if its model was in use, the other model takes over when it has a key
-  decisions use <model>                      Choose the model Faro asks when its rules are unsure: jev or clef (its key must be set), or none for the rules alone
-  decisions place                            Ask the chosen model, if it passed the supervision gate, to place the sessions the Board is unsure of (no hook, no listing) from their screens; each reply is saved for the next mesa sessions. Run beside the Board read: nothing waits on it
-  decisions evaluate                         Ask the Decision model about a Mesa session: a request on stdin ({"site": "relevance", "next-step" or "evidence", ...}), as decision_evaluate takes it; kept as a decision receipt only with --rationale
-  decisions context [query]                  A Mesa session's scoped context: its project's vault sources for the query (default: its goal), ranked when the Decision model is sure
-  decisions advise <site>                    Advice for a Mesa session: next-step picks one of the candidates on stdin or defers, evidence says whether the evidence on stdin supports the claim; advice never acts
-  decisions status                           A Mesa session's decision assistance: each site off, on demand or automatic, what each measured against Mesa's gates, the deadlines, and its recent use
-  decisions log                              The Decision log, newest first: each model ask at the supervision and relevance sites and each guardrail stop, beside the rules' own answer
-  decisions off                              Turn decision assistance off for a Mesa session: no advice, no tool, no model call
-  decisions on                               Turn decision assistance back on for a Mesa session
-  decisions prepare                          Ask for a Mesa session's goal advice ahead of its first turn, kept as a ready answer (run by its window as the agent starts)
-  decisions mcp                              Deprecated: sessions use mesa decisions evaluate (ADR-0031); kept one release for sessions already running. Serve decision_evaluate over stdio to the live Mesa session in MESA_SESSION_ID; outside one, with no Decision model, or turned off, no tools
-  daily                                      Rebuild a day's meaningful history, preserving user content
-  diagnostics                                Show bounded local hook event metadata for Doctor
-  diff <session>                             Show everything a session changed since it left its base branch: commits, edits, and new files
-  discover                                   List the project folders, running sessions, and recent Claude Code and Codex conversations on this machine that no profile has
-  discover adopt <path> [more...]            Register project folders unless registered, and adopt their recent native conversations as resumable sessions under their own names, over one scan; with several paths --json prints {items}, one per folder; exits 2 when any item failed
-  doctor                                     Check tmux, the agents, Obsidian, the profile directory, the decision model, and both hooks
-  doctor install <name>                      Install a missing requirement that doctor offers to install, with Homebrew
-  obsidian manager                           Open Obsidian's vault manager, where "Open folder as vault" adds a vault it does not know
-  obsidian vaults                            List Obsidian's vaults, most recent first, and a new folder Mesa suggests for one
-  feedback <message>                         Send feedback to Mesa's maker: only the message, your Mesa version and build, and where it was written go
-  phone beta                                 Show the form that invites you to the iPhone app's TestFlight beta, with its QR
-  phone pair                                 Show a QR the Mesa phone app scans to pair with this profile, through Mesa's broker
-  phone push                                 Push new session notices to the paired phone, when phone.push allows it now
-  phone push-test                            Push a sealed test notice to the paired phone now, whatever the idle time
-  phone serve                                Answer the paired phone in the foreground: sessions, replies, output and live changes (the LaunchAgent runs this)
-  phone status                               Say whether this profile is paired with a phone, confirming one that just scanned
-  phone unpair                               End the pairing with the phone, on the broker and in the Keychain
-  installs [state]                           Print the anonymous install count: the ID sent once a day with the version and channel, and whether it is on; on or off turns it (off also erases it)
-  files copy <project> <path>                Put a file or folder on the clipboard, to paste in another app
-  files create <project> <path>              Create a file without replacing an existing one
-  files delete <project> <path>              Move a file or folder to the Trash
-  files editors                              List the code editors found on this machine, each with the editor.external that opens a file at its line
-  files find <project> <query>               Find files by a few letters of their path, best first, each with the letters that matched; name:42 carries the line
-  files import <project> [sources...]        Copy files or folders from this computer into the checkout, replacing nothing
-  files launch <project> <path>              Open a file in the Mac's default app for its kind; a program is refused
-  files link <session> <target>              Resolve a managed session terminal file link
-  files list <project> [folders...]          List folders' entries with their git status, or the files whose path fits a few letters
-  files open <project> <path>                Open a file where the project opens its files: in Mesa, or in your own editor (editor.openIn)
-  files preview <project> <path>             Say what an HTML page shown beside a session may load, or give it one file with --asset
-  files read <project> <path>                Read a UTF-8 file with its revision
-  files rename <project> <from> <path>       Rename a file or folder without replacing another
-  files reveal <project> <path>              Show a file or folder in Finder
-  files search <project> <query>             Search the text of the files git knows or would add, whatever their size: each hit's file, line, column and text, 2,000 lines at most
-  files show <project> <path>                Say what a file is (text, image or binary), its type and size, with an image's bytes in base64
-  files tree <project>                       List a bounded repository file tree
-  files write <project> <path>               Save text only when its read revision is current
-  fork <session>                             Fork a native conversation into a new session, optionally in a worktree
-  force-start <session>                      Start a queued session now, without waiting for its dependency
-  goal <session>                             Print the goal a session was started with (mesa open --goal)
-  git branch checkout <project> <name>       Switch the selected checkout to a local branch when no session holds it
-  git branch create <project> <name>         Create a local branch from HEAD or an explicit commit ref
-  git branch delete <project> <name>         Delete a fully merged local branch that no worktree uses
-  git branches <project>                     List local branches and the worktree using each one
-  git commit <project>                       Commit staged changes in a selected project checkout
-  git compare <project> <base> <head>        Compare two commit refs with divergence counts and a patch
-  git diff <project> [path]                  Show a working or staged diff in a selected project checkout
-  git discard <project> [paths...]           Throw away changes: tracked files return to HEAD, untracked files are deleted; needs --yes
-  git fix <project>                          Run a checkout's pre-commit hook; when it fails, hand its output to the idle session working there, or start one, to fix and stage (never --no-verify)
-  git graph <project>                        Show up to 100 commits in all local branches or one selected branch
-  git insight <project>                      Read local repository facts and branch-matched PR outcomes when gh is available
-  git message <project>                      Write a commit message for a checkout's staged changes with an agent, from the project's git.commitMessageRecipe; commits nothing
-  git pr-text <project>                      Draft a pull request title and body for a checkout's branch with an agent, from the project's git.pullRequestRecipe; opens nothing
-  git pull <project>                         Explicitly pull a fast-forward from the selected branch's configured upstream
-  git push <project>                         Explicitly push HEAD to the selected branch's configured upstream without force
-  git resolve <project>                      Hand a checkout's merge, rebase or cherry-pick conflicts to the idle session working there, or start one, to resolve, test and continue
-  git stage <project> <path>                 Stage one literal path, or one hunk of its unstaged diff, in a project checkout
-  git stash apply <project> <ref>            Apply a saved stash and keep it
-  git stash create <project>                 Save tracked and untracked changes without ignored files
-  git stash drop <project> <ref>             Delete an explicitly selected saved stash
-  git stash pop <project> <ref>              Apply a saved stash, then drop it only on success
-  git stashes <project>                      List saved stashes for the selected project checkout
-  git status <project>                       Show changes in a registered project or one of its worktrees
-  git tracking <project>                     Show the selected branch and its configured remote upstream
-  git unstage <project> <path>               Unstage one literal path, or one hunk of its staged diff, without changing the working file
-  grid                                       List saved terminal grid groups in this profile
-  grid save <name> [sessions...]             Save or update a named set of terminal tiles
-  grid remove <name>                         Remove a saved terminal grid group; sessions are kept
-  guardrail check <text>                     Print the guardrail verdict (allow, ask, block) on a text, why, and the decision; no receipt
-  handoff <session>                          Continue a session's work in a successor with its goal and a handoff note, then stop the session
-  history <project>                          List native Claude Code and Codex conversations for a project, newest first
-  history search <project> [words...]        Search recent native Claude Code and Codex conversation text in a project
-  help [command...]                          Print the command list; --agent prints an index of command families for agents, one command's section when named
-  hook <agent>                               Record an agent hook payload from stdin (run by the hooks mesa hooks install adds)
-  hook tmux <event> <project> <window>       Record a tmux hook (run by the pane-died hook Mesa sets on its tmux server)
-  hook ask-guard                             Refuse any command but one read-only mesa logs read (the Bash hook of an Ask's run), from a PreToolUse payload on stdin
-  hook plan-guard                            Refuse a file change of a session whose advisor has not given its plan the go (the hook of a linked Claude Code session), from a PreToolUse payload on stdin
-  host <session>                             Run a Structured session's agent in this window: stream-json, journalled, with its socket open to Mesa
-  hooks install                              Add Mesa's agent hooks and Codex's rules for Mesa's commands, and remove Antigravity's old mesa-vault and mesa-decisions entries; the user's own stay as they are
-  hooks status                               Show Mesa's agent hooks, Codex trust and its rules for Mesa's commands, Antigravity's old MCP entries, and tmux pane-died hook
-  hooks uninstall                            Remove Mesa's agent hooks, its Codex rules and old MCP entries, and nothing else
-  image preview <session> <path>             Validate and preview an image for a selected Claude Code session
-  image send <session> <path>                Send a previewed image path through the session guardrail
-  import [links...]                          Import Jira issues (a URL or a key), Confluence pages, Notion pages and database rows, ClickUp tasks and Doc pages, Linear issues, projects and documents, and public web pages into a project's vault: a raw/ snapshot each, then one import-notes run that writes a wiki/ note per item, linked from the project hub; exits 1 when the notes were not written
-  import list                                List a project's imported items from its vault's raw/ snapshots: each one's latest fetch and its note
-  import refresh [ids...]                    Import a project's items again (the ids given, else all): a new snapshot each, and their notes updated, keeping their <!-- keep --> blocks
-  import status                              Show a project's running import: fetching its items or writing their notes, and how far it is
-  import goal <item>                         Print the goal a session started from an imported item gets (mesa open --from), without starting it: the item's title, URL, and vault paths
-  init                                       Create the profile directory and its config.yaml, and lay out its vault
-  instructions list                          List installed provider instruction files
-  instructions read <id>                     Preview an installed instruction file with its revision
-  instructions write <id>                    Save a writable instruction file when its read revision is current
-  log <text>                                 Append a line to the vault's log.md and today's daily note
-  logs <source>                              Print a session's output log as plain text, or a log source's entries (docker:<name>, session:<id>, file:<name>)
-  logs sources [project]                     List where a project's local servers print: running containers, its sessions with an output log, its log files
-  logs request <id>                          Print every line of one request or trace id across a project's log sources, in time order, each with its source
-  logs modules [project]                     List a project's modules (top-level folders with a Gradle, Maven or npm build file), the service names the IntelliJ steps offer
-  logs file <name>                           Make the folder for a service's log file and print its path, for an IDE to save its console to
-  logs run <name> [command...]               Run a command as it is (colours, input, Ctrl-C, exit status) and keep its output as one of this project's log sources
-  logs files [project]                       List the log files a project keeps anywhere on disk, and the gitignored *.log files in its checkout Mesa suggests
-  logs add <path>                            Keep a log file anywhere on disk as one of a project's log sources (in this profile only)
-  logs remove <path>                         Stop keeping a log file as one of a project's log sources; the file stays
-  logs gcp                                   Read the profile's Google Cloud Logging entries with your own gcloud from every project in logs.gcp, merged newest first; or list an env's services
-  logs setup                                 Point Cloud Logs at one or more GCP projects, with optional envs as name=filter (each a Cloud Logging filter, applied in every project); writes the profile's logs.gcp
-  logs projects                              Show gcloud's default GCP project and every project the account sees, or with --search those whose id or name holds the words, for logs setup
-  logs envs                                  Suggest envs for logs setup from GCP projects: one per GKE cluster, named from it, and Cloud Run services ending in an env suffix
-  logs star <project>                        Star a GCP project in the Logs tab's project switcher, or take its star off with --off
-  logs login                                 Sign gcloud in for Cloud Logs: runs gcloud auth login, which opens the browser, and waits up to 3 minutes for you to finish (a person's, refused in a Mesa window)
-  logs enable <project>                      Turn on the Error Reporting API in a configured GCP project, a change to that project (a person's, refused in a Mesa window)
-  logs errors                                List the error groups across logs.gcp's projects: Error Reporting's, else errors grouped from the logs, each with count, first and last seen, services and a New / Back again badge
-  logs errors samples <project> <group>      Print a few recent events of an Error Reporting group, their stacks whole
-  logs counts                                Print a log-based metric's count per 5 minutes, from Cloud Monitoring
-  logs volume                                Count the query's entries over its whole range by severity, service and time, from Cloud Monitoring's log_entry_count; a query Monitoring cannot apply (text, fields, a trace) says why it is not counted
-  logs deploys                               List each deploy of the services shown over the range: Cloud Run revisions, App Engine versions and new GKE pod templates seen in the entries; a source that cannot be read is a note
-  logs views import-metrics                  Turn each log-based metric of a GCP project into a saved view with its filter
-  logs views export <file>                   Write the profile's saved Cloud Logs views to a YAML file, to share them
-  logs views import <file>                   Add the views a YAML file holds to the saved views; one of a kept name replaces it
-  logs ask <question>                        Answer a question about the Cloud Logs entries with an agent that reads the range's summary, the entries and the code of the project the services map to (read-only), may run read-only queries and cites entries by id; --conversation follows up; an env named prod asks once per GCP project first
-  logs query <sentence>                      Turn a sentence into a Cloud Logging query with an agent in General (Ask in words): it reads the query shown and the context field names, never their values
-  logs asks                                  List the kept Ask conversations, newest first, with their questions
-  logs asking <token>                        What the Ask started with --stream <token> has answered so far, while it runs; nothing once it has ended or before it starts
-  logs session <project>                     Start a session in a registered project (or general) that fixes a Cloud Logs error group, read as JSON on stdin, or carries an Ask conversation on (--conversation); its goal fences the log text as data and masks it, a prod group asks first, and the goal passes the guardrail
-  map                                        Update the saved project/session Canvas; replaces personal map edits without history
-  notifications                              List profile-local session, Doctor, and automation failure notices
-  notifications read [id]                    Mark an inbox item read, or with --all every one
-  notifications clear [id]                   Clear an inbox item, or with --all every one, without deleting their source events
-  notifications deliver                      Deliver pending notices through bundled Mesa without opening its desktop
-  notifications delivery                     Get the next profile-local macOS notification or digest without requesting permission
-  notifications delivered <ids>              Record inbox item IDs accepted by macOS notification delivery
-  open [project]                             Start an agent session for a project in a new tmux window
-  worker [project] [task]                    Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
-  merge <child>                              Merge a worker's branch into its parent's checkout with git merge --no-ff; on a conflict it aborts, names the files and exits 1
-  wait [ids...]                              Block until each session is idle, waiting on a person, or over (--any: one of them), for scripts that cannot end a turn; past --timeout it returns the states so far with timeout and exits 1
-  ports [session]                            List the local URLs sessions' dev servers printed in their windows, listening first, or one session's
-  pr-events                                  List new PR events (checks, reviews, comments) for live sessions' branches; --deliver forwards them into idle sessions
-  report <kind> <text>                       Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports
-  reports [session]                          List child sessions' reports waiting for their parent; --deliver types them into idle parents
-  reports reply <question> <answer>          Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
-  reports deny <worker>                      From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins
-  reports allow <worker>                     From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks
-  check <project>                            Run the project's check (mesa.yaml check) and print one line when it passes, or only its errors and the log path when it fails
-  tasks                                      List the planned tasks, oldest first, with their graph and state; --ready only those ready to start; in a Mesa window, your open ones as short rows
-  tasks create [spec]                        Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
-  tasks show <id>                            One task, with each task it waits on and that one's state, and each earlier attempt's worker and how it ended
-  tasks retry <id>                           Return a failed or cancelled task to ready or pending, clearing its worker, reason and failed starts
-  tasks cancel <id>                          Cancel a pending or ready task; a running one needs its worker stopped first
-  gates                                      List the open decision gates, oldest first; only a person resolves one
-  gates create <question>                    Put a decision only a person may make on a task: it reads blocked until they pick an option, and its coordinator gets the answer as a report
-  gates advise <id>                          The Decision model's advice on an open gate's options, asked for its task's coordinator: advice only, a person still resolves it
-  gates resolve <id> <option>                Resolve a decision gate with one of its options; a person's command, refused inside a Mesa window
-  prs                                        List the open pull requests that need you across projects (GitHub through gh, Bitbucket through twg), most urgent first
-  prs setup                                  Show each project's PR provider (GitHub or Bitbucket) and whether its CLI (gh, twg) is ready
-  prs show <project> <number>                Show one pull request: where it stands for you, your threads with the author's last reply, your pending drafts, and its files
-  prs diff <project> <number>                Show a pull request's changes, base to head, as one patch
-  prs checks <project> [number]              Show a branch's pull request, or one by its number: its state, each check with where its log is, and every comment on it
-  prs log <project> <log>                    Print the end of one check's log: a GitHub Actions job's failed steps (all of it when none failed), or a Bitbucket pipeline step's
-  prs send <session> <number>                Send a session's agent one comment on a pull request of its project, or a check's log to fix, read again from the provider and quoted as untrusted text, through the guardrail
-  prs draft <project> [number]               Leave one pending draft comment on a pull request, seen only by you until you submit the review on GitHub or Bitbucket; Mesa never submits; in a project session, the number alone
-  prs drafts <project> <number>              List your pending draft comments on a pull request
-  prs discard <project> <number> <id>        Delete one of your pending draft comments on a pull request
-  prs resolve <project> <number> <thread>    Resolve a review thread on a GitHub pull request, or open it again with --reopen; a person does this, never a review session
-  prs start <project> <number>               Start a review session on a pull request in a worktree at its head (or name the one running, unless the author pushed past an idle one: that one is stopped and the next round starts); it leaves pending drafts, or posts them as comments with --post
-  prs publish <project> [number]             Post your pending drafts on a pull request as comments; only from a review session started with --post, never an approval; in a session, the number alone
-  prs merge <pr> [number]                    Merge a pull request through gh, squash by default, never with --admin; refused when it conflicts or a check fails unless --yes; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is a GitHub URL, <project> <number>, or in a session the number alone
-  prs verdict <project> [number]             Record whether an earlier thread of yours was addressed; only from a review session of that pull request, kept by Mesa for its round; in a session, the number alone
-  prs voice                                  Show your review voice: the profile file whose text review sessions follow when writing comments
-  profile                                    Show the active profile and its directory
-  profile list                               List the profiles: vault, projects, live sessions, and which one the app opens
-  profile create <name>                      Create a profile with its own vault; its setup guide runs when the app opens it
-  profile rename <old> <new>                 Rename a profile: its folder, tmux server and Keychain items move together
-  profile move [projects...]                 Copy projects, with what belongs to them, to another profile of this Mac and check the copy; the original stays until profile moves finish
-  profile moves                              List the moves of projects from this profile, and how far each is
-  profile moves finish <move>                Remove the original of a move whose copy was checked; what changed since is kept and listed
-  profile moves undo <move>                  Remove what a move copied, while the original is there; what changed in the target since is kept and listed
-  profile remove <name>                      Remove a profile: stop its server, forget its projects and keys; the vault is kept
-  profile use <name>                         Make a profile the one the app opens; MESA_PROFILE still wins when set
-  profile open <name>                        Show a profile's folder in Finder
-  prompts                                    List saved prompts in the active profile
-  prompts save <name> <text>                 Save a named prompt exactly as supplied; --replace updates an existing name
-  prompts remove <name>                      Remove a named saved prompt from the active profile
-  queue list [session]                       List the replies the phone queued for busy sessions, each typed in when its session's turn ends
-  queue remove <id>                          Remove a queued reply before its session types it; the phone sees it gone
-  projects                                   List the projects registered with this profile
-  projects clone <url>                       Clone an HTTPS/SSH repository or Mesa project link into this profile and register it
-  projects discover <path>                   Find local Git repositories or mesa.yaml projects under a folder, within three levels
-  projects set <project> <path> [value]      Override a profile worktree or terminal setting in a project's mesa.yaml, give its new sessions an advisor (advisor.name, and advisor.checks such as '[plan]'), or say which paths a person signs off (advisor.human, such as '[billing, db/*.sql]')
-  projects trust <project>                   Approve the reviewed setup, teardown and check a project's mesa.yaml names, so they run
-  projects update <name>                     Set a project label, pin or hide it, or move it within its group
-  projects visit <name>                      Record a local project workspace visit for sidebar sorting
-  read <session> [more...]                   Mark sessions read, as when you open one in the app
-  receipts                                   List meaningful decisions and vault changes, or historical receipts
-  receipts show <id>                         Print one receipt by id
-  register <path>                            Register the project at a path from its mesa.yaml
-  progress [text]                            Set the one-line progress line on this session's card, or clear it
-  prompt <session>                           Show the permission or question a waiting session's agent asks, with the options mesa answer takes
-  answer <session> [option]                  Answer a waiting session's permission or question prompt as a person, with an option from mesa prompt or --text
-  interrupt <session>                        Stop a session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
-  rename <session> [name]                    Give a session a name; sessions and the Board show it in place of the id
-  rewind                                     Show the last seven local days of meaningful notes, session outcomes, and usage
-  impact                                     What Mesa decided and kept for you, and what happened next: each session's Moments under a one-sentence summary
-  impact mark <moment>                       Mark a Moment of mesa impact not right by its id from --json, or clear the mark
-  review responses <session>                 List recent native assistant responses for a managed session
-  review preview <session>                   Preview feedback for an exact native response passage
-  review send <session>                      Recheck and send response feedback through the session guardrail
-  review changes <session> <path>            Read a changed file and its selectable Git diff hunks for a session
-  review change-preview <session>            Preview feedback for an exact changed file and hunk
-  review change-send <session>               Recheck and send changed-file feedback through the session guardrail
-  review notes <session>                     List a session's review notes, each with the lines it quotes and whether they changed
-  review notes add <session>                 Keep a note on exact lines of a session's diff, as a draft until it is sent
-  review notes edit <session> <id>           Change a review note's text; a sent note is unsent again
-  review notes remove <session> <id>         Delete a review note
-  review notes send <session>                Send a session's unsent review notes and those still open (sent, not resolved), or one file's, as one prompt through the guardrail to its agent, another session's, or a new one
-  review notes resolve <session> <id>        Resolve a review note once its re-review is done: it leaves the list
-  review notes clear <session>               Delete a session's sent review notes whose lines have not changed since
-  resize <session> <cols> <rows>             Size a session's tmux window to <cols> x <rows>, then give the size back to tmux
-  resume [session]                           Reopen a session's conversation in a new window, as a new session; --all reopens every recoverable one, and exits 2 when any failed
-  rm <session>                               Remove a session's record, hook log, output log, and a run's output, and with flags its worktree and branch; with --descendants, exits 2 when any item failed
-  run <skill> [args...]                      Run a skill headlessly on a project in a new tmux window, once the guardrail allows its prompt, wait for it, and print its result, agent session id, and cost when available; exits 1 when the run is not ok
-  search [words...]                          Find places, actions, settings, projects, and sessions, best match first
-  send <session> <prompt>                    Type a prompt into a session's agent, then Enter, once the guardrail allows it; a sleeping session is woken first
-  machines                                   List the machines this Mac knows: Mesa on another computer, reached over SSH. mesa --machine <name> <command> runs a command on one
-  machines list                              List the machines this Mac knows
-  machines add <alias>                       Add a machine by its name in your SSH config without connecting to it; Mesa never changes that file
-  machines connect <to>                      Connect an Ubuntu computer you can sign in to: user@address, with a port when it has one, or a name in your SSH config. It asks whether to trust it, for your password once, and before it installs Mesa. With --json it goes as far as it can and says what it needs; run it again with that
-  machines install <name>                    Install on a machine what Mesa still needs there, in this terminal, where you type your password for sudo yourself
-  machines test <name>                       Try a machine and say which step fails: SSH, a host not known yet, Mesa not there, or another version
-  machines remove <name>                     Take a machine off this Mac, with the key Mesa made for it; the machine itself and what is on it stay
-  machines hosts                             List the names in your SSH config a machine can be added by
-  machines terminal <name> [words...]        Run a command in a terminal on a machine (the app runs a session's attach argv through it)
-  machines setup <name>                      List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; it changes nothing on the machine
-  machines sign-in <name> <agent>            Sign an agent in on a machine: its page opens in this Mac's browser, and the code you paste goes to the machine and is kept nowhere
-  machines vault new <name>                  Make a new vault on a machine that has none
-  machines vault send <name>                 Copy this Mac's vault to a machine that has none; the one on this Mac is not changed
-  machines vault sync <name>                 Bring the copy of a machine's vault on this Mac in step, making it the first time; a file changed in the copy stops it and nothing is written over
-  machines vault open <name> [note]          Open the copy of a machine's vault on this Mac, or one item in it, in Obsidian
-  machines move <name>                       Copy this Mac's projects, sessions, bots, Automations, settings and vault to a machine and check the copy; the originals stay, and the same command goes on with one that was cut off
-  machines moves                             List what was moved to machines from this profile, and how far each copy is
-  machines moves undo <name>                 Remove from a machine what the move brought and nobody changed since, and list what is left there
-  machines moves use <name>                  Go over to the machine: the bots and Automations of the move that are on here pause here first, and then start there
-  machines arrive                            Take in what mesa machines move on a Mac sends to this machine, one JSON request on stdin (the Mac runs it)
-  serve                                      Serve the app's commands on stdin and stdout, one JSON request and one reply a line (started by the app)
-  type <session> <line>                      Type a line into a plain terminal session, then Enter, once the guardrail allows it; a person only
-  keys <session> [keys...]                   Press keys in a session, in order: Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>; a person only
-  panel <session> <command>                  Show what a slash command sent to a session shows in its pane now: the agent's panel, or the output under the command; --json keeps its colours
-  scrollback <session>                       Show what a session's terminal has shown, its history and its screen; --json keeps its colours, and says how wide the terminal is and whether a program in it has the mouse
-  sessions [id]                              List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
-  sessions view <session> <view>             Switch a session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
-  sessions controls <session>                Show a Structured session's model, effort and permission mode as its agent confirmed them, what each takes, and its last /usage reply
-  sessions config <session> [keys...]        Show the current value of each Claude Code /config key named, as the session's folder reads it; a key with no value saved and no known default is left out
-  sessions model <session> [model]           Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn
-  sessions mode <session> <mode>             Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) or Antigravity's (auto, default, accept-edits, plan) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
-  sessions continue-limited                  With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
-  audit export                               Append what is new in this profile's audit log to a folder, one JSON object a line: Receipts, session starts and ends, usage and events, never a prompt or a reply
-  audit status                               Show where your company collects this profile's audit log, when it was last sent and how much waits
-  audit include                              Let the records that came with a move from another profile into this profile's audit log; until then they are held back
-  audit key                                  Keep the token of your company's audit log server, or the access key and secret of its bucket, in the Keychain; asked for, or piped in
-  audit verify <folder>                      Check collected audit log files by each line's number and hash: names the first line that was changed, removed or put in, and exits 1 when there is one
-  company                                    Show the setup of Mesa for a company: its parts, what is filled in, and what comes next; for whoever looks after Mesa there
-  company parts [parts...]                   Pick what to set up for the company: rules, sharing, sign-in, record, library, server; with none named, list them
-  company set <part>                         Fill in one part: its answers as JSON on stdin, by their managed key; "ask": true makes agents ask before they act
-  company check <part>                       Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record, the library or your own server; nothing here changes
-  company preview                            Show what the company's people will see on their Mac; no rule of it is in force
-  company file                               Save the configuration profile that device management takes, read back and checked, readable by you alone
-  company later <part>                       Answer "not now" for one part, which leaves it out, or Mesa's own for server; what was filled in is kept
-  company checked                            Say that you looked over what your people will read; a later change has to be looked over again
-  company message <to>                       Print the message to send: to whoever looks after your Macs, with the file, or to your people, with the link
-  company sent <to>                          Mark the message to macs or people as sent; Mesa sends nothing itself
-  company team <team>                        Make a setup of its own for a team, which starts as everyone's and opens the same shares
-  company key                                Put the key of the company's shares back in the Keychain, piped in, when this Mac no longer has it
-  company welcome                            Show what your company set on this Mac, what it can see and what it cannot
-  library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its skills in every project of this profile
-  library status                             Show this profile's company library: the version in use, its skills, and the versions this Mac refused and why
-  library take                               Look for a newer version now, and use it when it passes every check; the app does this every few minutes
-  library skill <name>                       Turn a company skill on or off for this profile on this Mac
-  library change <skill>                     Make your own copy of a company skill on this Mac and use it here; a session's copy is not in use until you run this
-  library diff <skill>                       Show exactly what your copy of a company skill would change, hidden characters written out, and the id to send it by
-  library drop <skill>                       Give up your copy of a company skill, and use the library's again
-  library propose <skill>                    Send your copy of a company skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused
-  library bots                               List the company's bots, the suggested ones first: what each is for, what wakes it and the skills it needs. None runs until you install it and switch it on, and it runs on your plan
-  library bot <name>                         Show the whole of a company bot as it would be made here, what this Mesa skips, and the id to install it by
-  library install <name>                     Make a company bot on this Mac, from exactly what you read: every rule and check-in switched off, and a permission mode that asks
-  library improvements [bot]                 List what the company improved in your bots: what changed by itself, what you changed and keep, and what waits for your yes as it makes the bot run, reach or cost more
-  library accept <bot> <change>              Put one improvement in your bot, by the id mesa library improvements shows; a new rule arrives switched off
-  library leave-out <bot> [change]           Leave one improvement out of your bot, or with no id say you have seen the ones that wait for nothing
-  library propose-bot <bot>                  Send your bot, or your change to a company bot, for approval: only the parts and lessons you name; never its memory, chats, permission mode, keys, Slack or project
-  library propose-note <note>                Send one of your notes, or your change to a company note (org:<path>), for approval; your own vault stays as it is
-  library proposals                          With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it
-  library proposal <number>                  With signed approvals: show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
-  library approve <number>                   With signed approvals: approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
-  library send-back <number>                 With signed approvals: send a change back to its author with a sentence
-  library history [skill]                    List every version of the library, or of one skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
-  library take-back <skill>                  With signed approvals, take a skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
-  library start <company>                    Start a company library: a private repository on GitHub or Bitbucket, where each change is a pull request and what is merged reaches every Mac; Mesa says so when no approval is required there, and asks GitHub to require one
-  library look <repository>                  Look which skills a repository of your company holds, which are ready to share and which need a change first; nothing is changed there
-  library adopt <repository>                 Make a repository that has skills already your company's library where it is: opens a pull request that adds library.yaml, and with --merged uses it once your team merged that
-  library move <company>                     Copy your library from GitHub to Bitbucket or back, with its history, to a new private repository; the old one stays as it is
-  library access                             Show who was given your library's repository, and what each may do
-  library find-people <text>                 Find people and teams of your organization on GitHub by name
-  library give-access <who>                  Let a person or a team of your organization use your library, or have GitHub invite someone by work email
-  library end-access <who>                   Take a person, a team or an invitation off your library's repository
-  library people                             With signed approvals: show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
-  library invite [login]                     The link others join with; with signed approvals, add a GitHub account to the library first and make the link for it
-  library role <login> <role>                With signed approvals: change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything
-  library confirm <login>                    With signed approvals: say yes to someone whom another admin added or gave a role, after you compared the code of their key with them
-  library remove <login>                     With signed approvals: remove someone from the library and from its repository; what they approved before stays
-  library owner [login]                      With signed approvals: offer the ownership to an admin, or answer such an offer; the old owner becomes an admin
-  library key                                With signed approvals: show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
-  library accept-key <login>                 With signed approvals: put the key someone sent into the list of people, after you compared its code with them
-  library leave                              Leave the company library: its skills go from every project of this profile
-  share <session>                            Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
-  share link <share>                         Print the link of a share this Mac made again
-  share list                                 List the shares this Mac made, with when each link ends
-  share read <share>                         Open a share, by its link or from a sealed file
-  share remove <share>                       Delete a share at the store, so its link opens nothing
-  share show <session>                       Print the shared conversation that a session here goes on from
-  share store connect <provider>             Finish setting up your own bucket: what the provider showed is asked for, or piped in, the bucket is tried, and one that is safe is saved and used
-  share store guide <provider>               The steps to make your own bucket at aws, gcs, r2 or b2: what is made, one command to paste there or what to press, what it costs and how to undo it
-  share store name <provider> <name>         Ask a provider whether a bucket's name is free
-  share store set <kind>                     Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain
-  share store show                           Show where new shares go, and your own bucket
-  share store test                           Put a small object in your own bucket, read it as a browser would, check that strangers cannot, and delete it
-  share store use <store>                    Send new shares to Mesa's store or to your own bucket
-  share update <session>                     Send a shared session as it is now, under the same link
-  show <session>                             Print one session's record, and whether it is alive
-  swap <session> <agent>                     Swap a fresh session's agent in place: same session and folder, the new agent in a new window; one with a conversation hands off instead
-  skills list [project]                      List effective Mesa and native provider skill sources
-  skills read <id>                           Preview a skill file with its revision
-  skills set <project> <name>                Enable or disable a Mesa skill in a project's mesa.yaml policy
-  skills sync <project>                      Link the enabled skills into a project's .claude/skills and .agents/skills, and unlink Mesa's others
-  skills write <id>                          Save a writable skill file when its read revision is current
-  slack manifest                             Print the manifest to create the Slack app bots are asked from, or with --link the page that creates it
-  slack people                               List the people in the Slack workspace of an app's bot token, with their member ids, to find your own before connecting: the token comes from a hidden prompt, or stdin, never an argument
-  slack connect                              Check the Slack app's two tokens, save them in the Keychain and start listening: both come from hidden prompts, or stdin, never an argument
-  slack status                               Say whether Slack is connected, to which workspace and as which bot, whether its tokens still work, and whether it is listened to
-  slack serve                                Listen to Slack in the foreground (the LaunchAgent runs this), or with --install or --uninstall put that LaunchAgent in or take it out
-  slack askers add <member>                  Let someone in the workspace ask bots from Slack
-  slack askers remove <member>               Stop someone from asking bots from Slack
-  slack askers list                          List who can ask bots from Slack: you, then those you allowed, each with their name in Slack
-  slack asks [state]                         List what bots were asked from Slack, newest first: who asked, where, its state (queued, sent, answered, failed) and why it failed, never the words; with on or off, let those on the list ask, or only you
-  slack default [name]                       Choose the bot asked when a mention in Slack names none, or with no name say which it is
-  slack reply <ask> [text]                   Post a bot's answer to an ask from Slack in the thread it was asked in, from the text or stdin; a long one goes as numbered messages. Only that bot's sessions and you can, once for each ask, and a text that holds a secret is not posted
-  slack disconnect                           Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile
-  sign-in                                    Sign in with your company's identity provider in the browser, when your company names one; the sign-in goes in the Keychain
-  sign-in status                             Show who is signed in with your company, when it was last checked, and why nothing starts
-  sign-in cancel                             End a sign-in that waits for the browser
-  sign-out                                   Sign out of your company: the sign-in leaves this Mac's Keychain, and what runs keeps running
-  sources connect <source>                   Sign in to a source in the browser through the broker; its token goes in the Keychain
-  sources list                               List the sources, each with its connection status, account, and sites
-  sources disconnect <source>                Remove a source's token from the Keychain
-  sources browse <source> [node]             List a node's children in a source's tree, the sites when none is given: pages and issues with the URL mesa import takes, and the containers to browse into; --search looks under the node
-  statusline                                 Print Claude's status line with the Mesa session's estimated cost (run by Claude in Mesa sessions)
-  sleep                                      Put to sleep every finished, read session idle for sessions.sleepAfterMinutes (0 is off), and every worker that reported done or failed idle for sessions.workerSleepMinutes: its agent quits, its session stays, mesa wake reopens it
-  stop <session>                             End a session: its agent is asked to quit (up to 5 s), then its window is closed; a queued one is cancelled; with --descendants, exits 2 when any item failed
-  unregister <name>                          Remove a project from this profile by name
-  unarchive <session>                        Show an archived session in history again without restarting it; with --resume, reopen its conversation as a new session too (one with none to resume stays ended, with a warning)
-  unread <session> [more...]                 Mark sessions unread, to come back to them; opening one marks it read
-  update check                               Check the profile's update channel for a newer Mesa, and whether this one is revoked
-  update channel [channel]                   Print the update channel, or follow stable or beta releases from the next check
-  update install                             Install the newer Mesa: on a Mac in Mesa.app, which opens to offer it; on Linux here, checked first
-  update revoked                             Print why this Mesa version is revoked, or null when it is not
-  usage                                      Show native provider token usage, with unknown cost left unknown
-  usage limits                               Show each agent's plan limits from its newest reading, polled or a session's: each limit's percent used and when it resets, tightest first, with its source; an agent with no reading has none, never zero
-  usage reset <agent>                        Spend one Codex rate-limit reset credit, after confirmation: an attempt Codex did not answer is retried with its own key, so no second credit is spent
-  vault health                               Report vault navigation and metadata findings without changing files
-  vault bases                                Write owned receipts and sessions Bases views; keep user files
-  vault capture <session>                    Capture a session's durable decisions and findings into the vault now: one vault-capture run over its messages since its last capture, waited for, then the notes it saved; exits 1 when it saved none because it failed
-  vault init                                 Lay out the profile vault; only what is missing is created
-  vault list                                 List every item in the profile vault, its internals aside
-  vault mcp                                  Deprecated: sessions use the mesa vault commands (ADR-0031); kept one release for sessions already running. Serve the mesa-vault tools over stdio to the live Mesa session in MESA_SESSION_ID; outside one, no tools
-  vault open [note]                          Open the vault, or one item in it, in Obsidian
-  vault read <path>                          Read one vault item: a note with its properties, links, and backlinks, or its preview; org:<path> is a note of your company's
-  vault save decision                        Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing
-  vault save note                            Save a note in wiki/notes/, or at --path under wiki/ or projects/<project>/, with one vault-change receipt when it changed
-  vault save summary                         Save a session's summary as wiki/sessions/<id>.md, with one vault-change receipt when it changed
-  vault search [words...]                    Find the vault's current knowledge with every word in it, or half the content words of a longer phrase: paths, notes, canvases, and bases; your company's notes too (org: paths). Leaves out and counts receipts, the log, the index, archive/ and superseded decisions
-  vault tidy                                 List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing
-  vault archive <note> [more...]             Move notes mesa vault tidy lists to archive/, with one receipt; refused for a note changed since. Only a person does it, never a session
-  vault restore <note> [more...]             Move archived notes back to where they were, with their index lines. Only a person does it, never a session
-  vault status                               Check that the profile vault has its layout
-  vault history                              Keep the vault as it is now in its own history on this machine, which a copy on a Mac reads, and say where both are
-  vault context [project]                    A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals, and your company's notes
-  vault goals [project]                      A project's earlier session goals, newest first, the calling session's left out
-  view <project>                             Show a project's sessions side by side in one tmux window, laid out by its mesa.yaml tmux.layout, here or in your terminal app with --app
-  wake <session>                             Wake a sleeping session: its conversation reopens in the same session and worktree
-  whats-new [version]                        Show a version's release notes: what is new, changed and fixed, the running one's by default
-  windows [project]                          List the tmux windows on this profile's Mesa server, or one project's
-  workflow <session> <status>                Set a session workflow label, separate from its agent state
-  worktrees create <project> <branch>        Create a linked worktree using this profile's location and carryover settings
-  worktrees list <project>                   List Git worktrees and their current Mesa session holders
-  worktrees stale <project>                  List the finished worktrees: merged, no session, nothing uncommitted and idle, each with why and its size
-  worktrees pin <project> <checkout>         Keep a worktree out of every cleanup
-  worktrees unpin <project> <checkout>       Let a cleanup list a pinned worktree again
-  worktrees visit <project> <checkout>       Record that a worktree was opened, which keeps worktrees sweep from it for a day
-  worktrees sweep                            Remove, at most once an hour, the finished worktrees of every project with worktrees.cleanupAfterDays on (0 is off), but none pinned or opened in the last day
-  worktrees progress <project>               Show how far a running worktrees stale or apply --stale is
-  worktrees rerun <project> <checkout>       Rerun the configured setup in a linked worktree
-  worktrees preview <project> [checkout]     Preview a guarded worktree remove, recycle (reset for reuse), trash, or stale cleanup
-  worktrees apply <project> [checkout]       Apply a worktree action using its exact preview token
+  about                                           Show Mesa's version, build, links, and how many third-party attributions it ships
+  about licenses                                  List the third-party packages Mesa ships, with their versions and licenses
+  adopt <agentSessionId>                          Import a Claude Code or Codex conversation and reopen it in a Mesa window
+  agents                                          Show qualified native agent operations and unsupported capabilities
+  agents models                                   List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
+  agents accounts                                 Say which agents are on this computer and signed in, as each says itself; no sign-in is read
+  agents sign-in <agent>                          Sign an agent in on this Linux machine, installing it when it is not there: it prints the page to open, and reads the code the page gives from stdin (mesa machines sign-in runs it from a Mac)
+  archive <session> [more...]                     End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
+  attach <session>                                Attach to a session's tmux window here, or in your terminal app with --app
+  awake [mode]                                    Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it
+  automations list                                List optional rules in the active profile; never installs or starts the scheduler
+  automations install                             Explicitly install this profile's GUI LaunchAgent
+  automations uninstall                           Unload this profile's scheduler and stop its owned work
+  automations status                              Show installation, waiting approvals and run history
+  automations tick                                Observe rules and dispatch queued work serially
+  automations approve <id>                        Approve one saved pending run; never overrides a block
+  automations cancel <id>                         Cancel one pending or queued run
+  automations add <definition>                    Add one rule supplied as YAML or JSON; rule management does not install the scheduler
+  automations edit <name> <definition>            Replace a rule whole with another definition, keeping its place; an event rule then takes a first look again
+  automations remove <name>                       Remove a rule from the active profile
+  automations enable <name>                       Enable a rule; does not install the scheduler
+  automations disable <name>                      Disable a rule in the active profile
+  tickets [project]                               List the tickets of a project's followed views in its tracker, read live; with no project, the open tickets of every tracker, a page of each
+  tickets scopes                                  List what mesa tickets --scope takes in each tracker: Jira projects, GitHub repos, ClickUp Spaces and Linear teams
+  tickets show <key>                              Show one ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key: its fields, description, comments and sessions
+  tickets assign <key>                            Assign a ticket to you, by id or Jira key
+  tickets progress <key>                          Move a ticket still to do to its tracker's first in-progress status, by id or Jira key; one already started or done, or a GitHub issue, stays
+  tickets activity <key>                          Show what changed on a ticket, by id or Jira key: who, when and what, newest first, a page at a time; for ClickUp, its time in each status
+  tickets statuses <key>                          List the statuses a ticket can move to now, by id or Jira key
+  tickets move <key> <status>                     Move a ticket to one of its tracker's statuses, by id or Jira key; mesa tickets statuses lists them
+  tickets comment <key> <text>                    Add a comment to a ticket, by id or Jira key, as you
+  tickets views                                   List the profile's ticket views (GitHub's followed repos too) and the projects following each
+  tickets views add <name>                        Define a view: a board's current or next sprint, a saved filter, or JQL; a GitHub repo (--provider github); a ClickUp List, Folder, Space or saved view (--provider clickup); or a Linear team's cycle, project, or custom view (--provider linear)
+  tickets views rename <name> <to>                Rename a view, and every project follow of it
+  tickets views remove <name>                     Remove a view, and every project follow of it
+  tickets preview                                 Count the tickets a view would list now, without saving it
+  tickets follow <project> <view>                 Follow a view in a project: its automations and bots read the followed views of its tracker
+  tickets unfollow <project> <view>               Stop listing a view's tickets in a project
+  tickets tracker <project> [provider]            Show or set where a project tracks work; its other views stay, unlisted
+  tickets prompt [name]                           Set the Saved prompt a session from a Jira ticket gets, for the profile or a project
+  tickets defaults <project>                      Show or change a project's defaults for a session started from a ticket
+  tickets last-project <scope> [project]          Show or set the project a session on a ticket of a Jira project, GitHub repo, ClickUp Space or Linear team last started in, by the scope's id
+  tickets fields                                  List the Jira fields a ticket panel can show, marking the ones it shows (*)
+  tickets fields set [ids...]                     Set the Jira fields every ticket panel shows after its own, in order, for the profile
+  tickets boards                                  List the Jira boards a view can follow
+  tickets filters                                 List the saved Jira filters a view can follow
+  tickets repos                                   List the GitHub repos a view can follow, and where to give Mesa access to more
+  tickets repo <repo>                             List a GitHub repo's labels and open milestones, which a view narrows by
+  tickets locations                               List ClickUp's Spaces, Folders and Lists, which a ClickUp view follows
+  tickets saved-views                             List ClickUp's saved task views at Everything and in each Space
+  tickets teams                                   List the Linear teams a view can follow the cycle of
+  tickets team <team>                             List a Linear team's current and next cycles, its open projects, and the custom views a view can follow
+  backup create                                   Back up profile settings, registered projects, and saved prompts; retain the latest five
+  backup restore <file>                           Restore portable data into a new --profile with a new --vault path
+  bots create [name]                              Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
+  bots templates                                  The templates a new bot can start from, Mesa's own and those in the profile folder's templates/bots/, each with what it does, its goal and rules, and whether this project has what it needs
+  bots suggest                                    Suggest bots for the work you repeat: one headless run reads the goals of your recent sessions, not their chats, and Mesa keeps each suggestion that stands on three of them. Nothing is made until you accept one
+  bots suggest accept <id>                        Make the bot of a suggestion, as mesa bots create does, every rule switched off
+  bots suggest dismiss <id>                       Hide a suggestion; the same one stays away for 90 days
+  bots avatars                                    The animals and colours a bot's avatar is made of, and every id
+  bots list                                       The profile's bots, each with what it cost over the last 7 days
+  bots show <name>                                One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, what waits while it is paused, and under asks where it can be asked, by whom, and what keeps a place from asking
+  bots set <name> [pairs...]                      Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+  bots remove <name>                              Remove a bot, and its worktree when that has no changes; its vault note and its branch stay
+  bots chat <name>                                The bot's Home session, the one chat with it: opened on its project (General with none) when there is none, woken when it sleeps
+  bots ask <name> <text>                          Type a prompt into the bot's Home session as mesa send does, opening it first when there is none
+  bots pause <name> [more...]                     Stop what bots are doing and let them start nothing new: each one's Home turn ends, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed
+  bots resume <name> [more...]                    Let paused bots work again: each is told what its pause stopped, then gets the messages that waited, in order; the runs of its rules follow once its Home is idle. Exits 2 when any failed
+  bots fresh <name>                               Start the bot's Home over: a new session with its purpose, memory and goals, and the old one archived with its transcript; refused in the middle of a turn or with messages waiting
+  bots heartbeat <name> <state>                   Wake a bot at an interval to move its goals on by itself: each wake picks the next step and does it, quietly. One due while its Home works, waits on you or is paused is skipped. Says what it will cost a week, going by the last wake; refused while the bot has no active goal
+  bots checkins <name>                            Turn a bot's check-ins on or off, each at 9:00: daily (read each milestone, then go on), weekly (write a report) and monthly (review the goals). Says what each will cost a week, going by the last wake; refused while the bot has no active goal
+  bots goals <name>                               A bot's standing goals: each with its state, its milestones, and their measure, target and readings
+  bots goals add <name> <text>                    Give a bot a standing goal to work toward, which its brief, Heartbeat and check-ins name
+  bots goals edit <name> <goal> <text>            Change the words of a bot's goal
+  bots goals pause <name> <goal>                  Set a goal of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out
+  bots goals resume <name> <goal>                 Let a bot work toward a paused goal again
+  bots goals done <name> <goal>                   Mark a goal of a bot as finished; it keeps its readings
+  bots goals reopen <name> <goal>                 Make a finished goal of a bot active again
+  bots goals remove <name> <goal>                 Take a goal out of a bot, with its milestones and their readings
+  bots milestones add <name> <goal> <text>        Add a milestone to a bot's goal: what is to be reached, and the measure that says how near it is
+  bots milestones edit <name> <milestone>         Change a milestone of a bot; its readings stay
+  bots milestones pause <name> <milestone>        Set a milestone of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out
+  bots milestones resume <name> <milestone>       Let a bot work toward a paused milestone again
+  bots milestones done <name> <milestone>         Mark a milestone of a bot as finished; it keeps its readings
+  bots milestones reopen <name> <milestone>       Make a finished milestone of a bot active again
+  bots milestones remove <name> <milestone>       Take a milestone out of a bot, with its readings
+  bots reading <name> <milestone> <value>         Record what a milestone measures now, dated; the bot records its own. The newest 500 are kept
+  bots propose <kind> [words...]                  A bot's own request to change its setup, which changes nothing until the person applies it. Kinds: goal "<text>" (--id and --state change one), milestones <goal> '[{text, measure, target}, {id, state}]', check-ins, heartbeat on|off, model <model>, permission-mode ask|read|edits|trust, skills <names>, rule "<rule as mesa automations add takes it>" (one of its name is replaced), rename <name>, new-bot <name>. It expires after 7 days; the answer comes back as a report
+  bots proposals [name]                           List what bots propose and wait for: each with what is now, what is proposed, why, when it expires, whether it lets the bot do more (widens) and whether the bot changed since (stale)
+  bots apply <id>                                 Make a bot's proposed change; the person's to run, outside a Mesa window. Refused when the bot changed since it was proposed
+  bots decline <id>                               Turn a bot's proposal down; the person's to run, outside a Mesa window
+  bots undo <id>                                  Put back what an applied proposal changed, while the bot still holds it; the person's to run, outside a Mesa window
+  bots ask-again <id>                             Open an expired proposal for another 7 days; the person's to run, outside a Mesa window
+  bots export <name>                              Write a bot to a file another person can import: its name, purpose, goals and milestones, rules, check-ins, agent and model, skill names and the lessons you give. Its memory, chats, reports, readings and permission mode stay here. Shows what is in the file and asks first
+  bots import <file>                              Make a bot from a file of mesa bots export: every rule and check-in switched off, and a permission mode that asks. Shows what is in the file, and what this Mesa skips, and asks first
+  advisor log [name]                              What advisors were asked and said, newest first: each question, plan and pull request with who asked, its state (waiting, needs-you, answered, go, change, signed-off, changes), the reason, and the agents and models. What waits for an advisor that is paused, over its budget, removed or silent for 30 minutes is passed to you first
+  advisor ask <question>                          Ask this session's advisor a question: it is typed into the advisor's Home, and the answer comes as your next prompt. Put text you quote from a ticket, a pull request or a message in a fenced block
+  advisor plan [text]                             Send this session's plan to its advisor before any file changes. The answer comes as your next prompt: go, or what to change; after three plans in a row sent back the person decides
+  advisor answer <id> [answer]                    Answer what an advisor was asked: from its own session, or as the person. A plan gets go or change. A pull request left to you takes words for its session, or none once you dealt with it
+  advisor go <session>                            Give a session the go yourself, whatever its plan waits for
+  advisor correct <id> <correction>               Correct an answer of an advisor: the session that asked is told when it still runs, and the advisor remembers it. A corrected plan needs a go again
+  advisor check <pr>                              For an advisor, from its own session: whether a pull request is ready to review, which session wrote it on which agent and model, why a person has to decide whatever the review says, and what to do next
+  advisor record <pr> <verdict>                   For an advisor, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves
+  bots reports <name>                             A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
+  bots dashboard <name>                           A bot's dashboard: the vault note bots/<name>/dashboard.md the bot writes with mesa vault save note. What it writes is a draft until the person keeps it
+  bots dashboard keep <name>                      Keep the draft of a bot's dashboard as the version to go back to
+  bots dashboard discard <name>                   Throw the draft of a bot's dashboard away: the kept version is put back, or none when there is none
+  bots usage <name>                               What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
+  bots remember [words...]                        Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
+  bots forget <name> <line>                       Take one line out of a bot's memory, by its number in mesa bots show
+  bots items <name>                               The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)
+  bots items add <name> <title>                   Add an item to a bot's work, with what done means; a worker starts on it with mesa worker <project> --task <id>. For the bot's own sessions and you
+  bots items show <id>                            One item, by its number or id: what done means, its workers, links, gates and what happened to it, oldest first
+  bots items set <id> <key> <value>               Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
+  bots items link <id> <url>                      Link a pull request, a ticket or another page to an item, by its https URL
+  bots items close <id>                           Close an item as done, or with --reason as not done (cancelled)
+  bots items seen <id>                            Mark what happened to an item as seen, so it is unread no more; a person's command
+  browser annotate-preview <session>              Preview the exact page element and user comment for a session
+  browser annotate-send <session>                 Recheck and send a page annotation through the session guardrail
+  browser select <session>                        Register the current browser element for a session
+  browser clear <session>                         Invalidate the current browser element for a session
+  browser external <url>                          Open a web URL in the macOS default browser
+  chat <session>                                  Print a session's chat: the person's prompts and slash commands and its agent's replies, oldest first
+  code                                            On a Linux machine: the hosts its projects have their code at, whether it is signed in to each, which projects git gets to, tried by a read alone, and the name git puts on commits
+  code sign-in <host>                             Sign this Linux machine in to GitHub or Bitbucket, for git in every shell and for pull requests; its program is installed when it is not there (mesa machines code runs it from a Mac)
+  code sign-out <host>                            Take back what Mesa's sign-in set on this machine; what the machine had before stays
+  code identity                                   Set the name and email git on this machine puts on commits; a project's own stay
+  code credential <operation>                     Answer git, which asks it on stdin, for Bitbucket over https alone; git runs it, not a person
+  commands <target>                               List the slash commands an agent offers a session or project, as the chat's menu does
+  config                                          Print the profile config, key values redacted
+  config set <path> <value>                       Set one config field; the value is read as YAML
+  dependency <session>                            Set visual parent or change the wait target of a queued session
+  decide                                          Ask Faro the questions on stdin: {"state": ..., "questions": [Choice, Score, Noul]}; writes a decision receipt
+  decisions key set <provider>                    Test and save a decision model's key in the Keychain: typesafe (Jev) or cloudflare (CLEF); the key comes from a hidden prompt, or stdin, never an argument
+  decisions key list                              List the decision models' keys: whether each is set, its last 4 characters, when added
+  decisions key remove <provider>                 Delete a decision model's key from the Keychain; if its model was in use, the other model takes over when it has a key
+  decisions use <model>                           Choose the model Faro asks when its rules are unsure: jev or clef (its key must be set), or none for the rules alone
+  decisions place                                 Ask the chosen model, if it passed the supervision gate, to place the sessions the Board is unsure of (no hook, no listing) from their screens; each reply is saved for the next mesa sessions. Run beside the Board read: nothing waits on it
+  decisions evaluate                              Ask the Decision model about a Mesa session: a request on stdin ({"site": "relevance", "next-step" or "evidence", ...}), as decision_evaluate takes it; kept as a decision receipt only with --rationale
+  decisions context [query]                       A Mesa session's scoped context: its project's vault sources for the query (default: its goal), ranked when the Decision model is sure
+  decisions advise <site>                         Advice for a Mesa session: next-step picks one of the candidates on stdin or defers, evidence says whether the evidence on stdin supports the claim; advice never acts
+  decisions status                                A Mesa session's decision assistance: each site off, on demand or automatic, what each measured against Mesa's gates, the deadlines, and its recent use
+  decisions log                                   The Decision log, newest first: each model ask at the supervision and relevance sites and each guardrail stop, beside the rules' own answer
+  decisions off                                   Turn decision assistance off for a Mesa session: no advice, no tool, no model call
+  decisions on                                    Turn decision assistance back on for a Mesa session
+  decisions prepare                               Ask for a Mesa session's goal advice ahead of its first turn, kept as a ready answer (run by its window as the agent starts)
+  decisions mcp                                   Deprecated: sessions use mesa decisions evaluate (ADR-0031); kept one release for sessions already running. Serve decision_evaluate over stdio to the live Mesa session in MESA_SESSION_ID; outside one, with no Decision model, or turned off, no tools
+  daily                                           Rebuild a day's meaningful history, preserving user content
+  diagnostics                                     Show bounded local hook event metadata for Doctor
+  diff <session>                                  Show everything a session changed since it left its base branch: commits, edits, and new files
+  discover                                        List the project folders, running sessions, and recent Claude Code and Codex conversations on this machine that no profile has
+  discover adopt <path> [more...]                 Register project folders unless registered, and adopt their recent native conversations as resumable sessions under their own names, over one scan; with several paths --json prints {items}, one per folder; exits 2 when any item failed
+  doctor                                          Check tmux, the agents, Obsidian, the profile directory, the decision model, and both hooks
+  doctor install <name>                           Install a missing requirement that doctor offers to install, with Homebrew
+  obsidian manager                                Open Obsidian's vault manager, where "Open folder as vault" adds a vault it does not know
+  obsidian vaults                                 List Obsidian's vaults, most recent first, and a new folder Mesa suggests for one
+  feedback <message>                              Send feedback to Mesa's maker: only the message, your Mesa version and build, and where it was written go
+  phone beta                                      Show the form that invites you to the iPhone app's TestFlight beta, with its QR
+  phone pair                                      Show a QR the Mesa phone app scans to pair with this profile, through Mesa's broker
+  phone push                                      Push new session notices to the paired phone, when phone.push allows it now
+  phone push-test                                 Push a sealed test notice to the paired phone now, whatever the idle time
+  phone serve                                     Answer the paired phone in the foreground: sessions, replies, output and live changes (the LaunchAgent runs this)
+  phone status                                    Say whether this profile is paired with a phone, confirming one that just scanned
+  phone unpair                                    End the pairing with the phone, on the broker and in the Keychain
+  installs [state]                                Print the anonymous install count: the ID sent once a day with the version and channel, and whether it is on; on or off turns it (off also erases it)
+  files copy <project> <path>                     Put a file or folder on the clipboard, to paste in another app
+  files create <project> <path>                   Create a file without replacing an existing one
+  files delete <project> <path>                   Move a file or folder to the Trash
+  files editors                                   List the code editors found on this machine, each with the editor.external that opens a file at its line
+  files find <project> <query>                    Find files by a few letters of their path, best first, each with the letters that matched; name:42 carries the line
+  files import <project> [sources...]             Copy files or folders from this computer into the checkout, replacing nothing
+  files launch <project> <path>                   Open a file in the Mac's default app for its kind; a program is refused
+  files link <session> <target>                   Resolve a managed session terminal file link
+  files list <project> [folders...]               List folders' entries with their git status, or the files whose path fits a few letters
+  files open <project> <path>                     Open a file where the project opens its files: in Mesa, or in your own editor (editor.openIn)
+  files preview <project> <path>                  Say what an HTML page shown beside a session may load, or give it one file with --asset
+  files read <project> <path>                     Read a UTF-8 file with its revision
+  files rename <project> <from> <path>            Rename a file or folder without replacing another
+  files reveal <project> <path>                   Show a file or folder in Finder
+  files search <project> <query>                  Search the text of the files git knows or would add, whatever their size: each hit's file, line, column and text, 2,000 lines at most
+  files show <project> <path>                     Say what a file is (text, image or binary), its type and size, with an image's bytes in base64
+  files tree <project>                            List a bounded repository file tree
+  files write <project> <path>                    Save text only when its read revision is current
+  fork <session>                                  Fork a native conversation into a new session, optionally in a worktree
+  force-start <session>                           Start a queued session now, without waiting for its dependency
+  goal <session>                                  Print the goal a session was started with (mesa open --goal)
+  git blame <project> <path>                      Show who last changed each line of a file, when, and in which commit
+  git branch checkout <project> <name>            Switch the selected checkout to a local branch when no session holds it
+  git branch create <project> <name>              Create a local branch from HEAD or an explicit commit ref
+  git branch delete <project> <name>              Delete a fully merged local branch that no worktree uses
+  git branches <project>                          List local branches and the worktree using each one
+  git checkout <project> <commit>                 Check out one commit, on no branch (detached), when the checkout is clean and no session holds it
+  git cherry-pick <project> <commit>              Copy a commit onto the branch checked out, when the checkout is clean
+  git commit <project>                            Commit staged changes in a selected project checkout
+  git compare <project> <base> <head> [paths...]  Compare two commit refs with divergence counts and a patch; the base ':root' is nothing at all
+  git diff <project> [paths...]                   Show a working or staged diff in a selected project checkout, or everything since a base
+  git discard <project> [paths...]                Throw away changes: tracked files return to HEAD, untracked files are deleted; needs --yes
+  git fix <project>                               Run a checkout's pre-commit hook; when it fails, hand its output to the idle session working there, or start one, to fix and stage (never --no-verify)
+  git graph <project>                             Show 100 commits at a time in all local branches or one selected branch
+  git insight <project>                           Read local repository facts and branch-matched PR outcomes when gh is available
+  git log <project>                               List commits, 100 at a time: a checkout's own, those that touched a file, or those a search finds
+  git message <project>                           Write a commit message for a checkout's staged changes with an agent, from the project's git.commitMessageRecipe; commits nothing
+  git pr-text <project>                           Draft a pull request title and body for a checkout's branch with an agent, from the project's git.pullRequestRecipe; opens nothing
+  git pull <project>                              Explicitly pull a fast-forward from the selected branch's configured upstream
+  git push <project>                              Explicitly push HEAD to the selected branch's configured upstream without force
+  git resolve <project>                           Hand a checkout's merge, rebase, cherry-pick or revert conflicts to the idle session working there, or start one, to resolve, test and continue
+  git revert <project> <commit>                   Undo a commit with a new one, when the checkout is clean
+  git stage <project> <path>                      Stage one literal path, or one hunk of its unstaged diff, in a project checkout
+  git stash apply <project> <ref>                 Apply a saved stash and keep it
+  git stash create <project>                      Save tracked and untracked changes without ignored files
+  git stash drop <project> <ref>                  Delete an explicitly selected saved stash
+  git stash pop <project> <ref>                   Apply a saved stash, then drop it only on success
+  git stashes <project>                           List saved stashes for the selected project checkout
+  git status <project>                            Show changes in a registered project or one of its worktrees
+  git tracking <project>                          Show the selected branch and its configured remote upstream
+  git unstage <project> <path>                    Unstage one literal path, or one hunk of its staged diff, without changing the working file
+  grid                                            List saved terminal grid groups in this profile
+  grid save <name> [sessions...]                  Save or update a named set of terminal tiles
+  grid remove <name>                              Remove a saved terminal grid group; sessions are kept
+  guardrail check <text>                          Print the guardrail verdict (allow, ask, block) on a text, why, and the decision; no receipt
+  handoff <session>                               Continue a session's work in a successor with its goal and a handoff note, then stop the session
+  history <project>                               List native Claude Code and Codex conversations for a project, newest first
+  history search <project> [words...]             Search recent native Claude Code and Codex conversation text in a project
+  help [command...]                               Print the command list; --agent prints an index of command families for agents, one command's section when named
+  hook <agent>                                    Record an agent hook payload from stdin (run by the hooks mesa hooks install adds)
+  hook tmux <event> <project> <window>            Record a tmux hook (run by the pane-died hook Mesa sets on its tmux server)
+  hook ask-guard                                  Refuse any command but one read-only mesa logs read (the Bash hook of an Ask's run), from a PreToolUse payload on stdin
+  hook plan-guard                                 Refuse a file change of a session whose advisor has not given its plan the go (the hook of a linked Claude Code session), from a PreToolUse payload on stdin
+  host <session>                                  Run a Structured session's agent in this window: stream-json, journalled, with its socket open to Mesa
+  hooks install                                   Add Mesa's agent hooks and Codex's rules for Mesa's commands, and remove Antigravity's old mesa-vault and mesa-decisions entries; the user's own stay as they are
+  hooks status                                    Show Mesa's agent hooks, Codex trust and its rules for Mesa's commands, Antigravity's old MCP entries, and tmux pane-died hook
+  hooks uninstall                                 Remove Mesa's agent hooks, its Codex rules and old MCP entries, and nothing else
+  image preview <session> <path>                  Validate and preview an image for a selected Claude Code session
+  image send <session> <path>                     Send a previewed image path through the session guardrail
+  import [links...]                               Import Jira issues (a URL or a key), Confluence pages, Notion pages and database rows, ClickUp tasks and Doc pages, Linear issues, projects and documents, and public web pages into a project's vault: a raw/ snapshot each, then one import-notes run that writes a wiki/ note per item, linked from the project hub; exits 1 when the notes were not written
+  import list                                     List a project's imported items from its vault's raw/ snapshots: each one's latest fetch and its note
+  import refresh [ids...]                         Import a project's items again (the ids given, else all): a new snapshot each, and their notes updated, keeping their <!-- keep --> blocks
+  import status                                   Show a project's running import: fetching its items or writing their notes, and how far it is
+  import goal <item>                              Print the goal a session started from an imported item gets (mesa open --from), without starting it: the item's title, URL, and vault paths
+  init                                            Create the profile directory and its config.yaml, and lay out its vault
+  instructions list                               List installed provider instruction files
+  instructions read <id>                          Preview an installed instruction file with its revision
+  instructions write <id>                         Save a writable instruction file when its read revision is current
+  log <text>                                      Append a line to the vault's log.md and today's daily note
+  logs <source>                                   Print a session's output log as plain text, or a log source's entries (docker:<name>, session:<id>, file:<name>)
+  logs sources [project]                          List where a project's local servers print: running containers, its sessions with an output log, its log files
+  logs request <id>                               Print every line of one request or trace id across a project's log sources, in time order, each with its source
+  logs modules [project]                          List a project's modules (top-level folders with a Gradle, Maven or npm build file), the service names the IntelliJ steps offer
+  logs file <name>                                Make the folder for a service's log file and print its path, for an IDE to save its console to
+  logs run <name> [command...]                    Run a command as it is (colours, input, Ctrl-C, exit status) and keep its output as one of this project's log sources
+  logs files [project]                            List the log files a project keeps anywhere on disk, and the gitignored *.log files in its checkout Mesa suggests
+  logs add <path>                                 Keep a log file anywhere on disk as one of a project's log sources (in this profile only)
+  logs remove <path>                              Stop keeping a log file as one of a project's log sources; the file stays
+  logs gcp                                        Read the profile's Google Cloud Logging entries with your own gcloud from every project in logs.gcp, merged newest first; or list an env's services
+  logs setup                                      Point Cloud Logs at one or more GCP projects, with optional envs as name=filter (each a Cloud Logging filter, applied in every project); writes the profile's logs.gcp
+  logs projects                                   Show gcloud's default GCP project and every project the account sees, or with --search those whose id or name holds the words, for logs setup
+  logs envs                                       Suggest envs for logs setup from GCP projects: one per GKE cluster, named from it, and Cloud Run services ending in an env suffix
+  logs star <project>                             Star a GCP project in the Logs tab's project switcher, or take its star off with --off
+  logs login                                      Sign gcloud in for Cloud Logs: runs gcloud auth login, which opens the browser, and waits up to 3 minutes for you to finish (a person's, refused in a Mesa window)
+  logs enable <project>                           Turn on the Error Reporting API in a configured GCP project, a change to that project (a person's, refused in a Mesa window)
+  logs errors                                     List the error groups across logs.gcp's projects: Error Reporting's, else errors grouped from the logs, each with count, first and last seen, services and a New / Back again badge
+  logs errors samples <project> <group>           Print a few recent events of an Error Reporting group, their stacks whole
+  logs counts                                     Print a log-based metric's count per 5 minutes, from Cloud Monitoring
+  logs volume                                     Count the query's entries over its whole range by severity, service and time, from Cloud Monitoring's log_entry_count; a query Monitoring cannot apply (text, fields, a trace) says why it is not counted
+  logs deploys                                    List each deploy of the services shown over the range: Cloud Run revisions, App Engine versions and new GKE pod templates seen in the entries; a source that cannot be read is a note
+  logs views import-metrics                       Turn each log-based metric of a GCP project into a saved view with its filter
+  logs views export <file>                        Write the profile's saved Cloud Logs views to a YAML file, to share them
+  logs views import <file>                        Add the views a YAML file holds to the saved views; one of a kept name replaces it
+  logs ask <question>                             Answer a question about the Cloud Logs entries with an agent that reads the range's summary, the entries and the code of the project the services map to (read-only), may run read-only queries and cites entries by id; --conversation follows up; an env named prod asks once per GCP project first
+  logs query <sentence>                           Turn a sentence into a Cloud Logging query with an agent in General (Ask in words): it reads the query shown and the context field names, never their values
+  logs asks                                       List the kept Ask conversations, newest first, with their questions
+  logs asking <token>                             What the Ask started with --stream <token> has answered so far, while it runs; nothing once it has ended or before it starts
+  logs session <project>                          Start a session in a registered project (or general) that fixes a Cloud Logs error group, read as JSON on stdin, or carries an Ask conversation on (--conversation); its goal fences the log text as data and masks it, a prod group asks first, and the goal passes the guardrail
+  map                                             Update the saved project/session Canvas; replaces personal map edits without history
+  notifications                                   List profile-local session, Doctor, and automation failure notices
+  notifications read [id]                         Mark an inbox item read, or with --all every one
+  notifications clear [id]                        Clear an inbox item, or with --all every one, without deleting their source events
+  notifications deliver                           Deliver pending notices through bundled Mesa without opening its desktop
+  notifications delivery                          Get the next profile-local macOS notification or digest without requesting permission
+  notifications delivered <ids>                   Record inbox item IDs accepted by macOS notification delivery
+  open [project]                                  Start an agent session for a project in a new tmux window
+  worker [project] [task]                         Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
+  merge <child>                                   Merge a worker's branch into its parent's checkout with git merge --no-ff; on a conflict it aborts, names the files and exits 1
+  wait [ids...]                                   Block until each session is idle, waiting on a person, or over (--any: one of them), for scripts that cannot end a turn; past --timeout it returns the states so far with timeout and exits 1
+  ports [session]                                 List the local URLs sessions' dev servers printed in their windows, listening first, or one session's
+  pr-events                                       List new PR events (checks, reviews, comments) for live sessions' branches; --deliver forwards them into idle sessions
+  report <kind> <text>                            Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports
+  reports [session]                               List child sessions' reports waiting for their parent; --deliver types them into idle parents
+  reports reply <question> <answer>               Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
+  reports deny <worker>                           From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins
+  reports allow <worker>                          From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks
+  check <project>                                 Run the project's check (mesa.yaml check) and print one line when it passes, or only its errors and the log path when it fails
+  tasks                                           List the planned tasks, oldest first, with their graph and state; --ready only those ready to start; in a Mesa window, your open ones as short rows
+  tasks create [spec]                             Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
+  tasks show <id>                                 One task, with each task it waits on and that one's state, and each earlier attempt's worker and how it ended
+  tasks retry <id>                                Return a failed or cancelled task to ready or pending, clearing its worker, reason and failed starts
+  tasks cancel <id>                               Cancel a pending or ready task; a running one needs its worker stopped first
+  gates                                           List the open decision gates, oldest first; only a person resolves one
+  gates create <question>                         Put a decision only a person may make on a task: it reads blocked until they pick an option, and its coordinator gets the answer as a report
+  gates advise <id>                               The Decision model's advice on an open gate's options, asked for its task's coordinator: advice only, a person still resolves it
+  gates resolve <id> <option>                     Resolve a decision gate with one of its options; a person's command, refused inside a Mesa window
+  prs                                             List the open pull requests that need you across projects (GitHub through gh, Bitbucket through twg), most urgent first
+  prs setup                                       Show each project's PR provider (GitHub or Bitbucket) and whether its CLI (gh, twg) is ready
+  prs show <project> <number>                     Show one pull request: where it stands for you, your threads with the author's last reply, your pending drafts, and its files
+  prs diff <project> <number>                     Show a pull request's changes, base to head, as one patch
+  prs checks <project> [number]                   Show a branch's pull request, or one by its number: its state, each check with where its log is, and every comment on it
+  prs log <project> <log>                         Print the end of one check's log: a GitHub Actions job's failed steps (all of it when none failed), or a Bitbucket pipeline step's
+  prs send <session> <number>                     Send a session's agent one comment on a pull request of its project, or a check's log to fix, read again from the provider and quoted as untrusted text, through the guardrail
+  prs draft <project> [number]                    Leave one pending draft comment on a pull request, seen only by you until you submit the review on GitHub or Bitbucket; Mesa never submits; in a project session, the number alone
+  prs drafts <project> <number>                   List your pending draft comments on a pull request
+  prs discard <project> <number> <id>             Delete one of your pending draft comments on a pull request
+  prs resolve <project> <number> <thread>         Resolve a review thread on a GitHub pull request, or open it again with --reopen; a person does this, never a review session
+  prs start <project> <number>                    Start a review session on a pull request in a worktree at its head (or name the one running, unless the author pushed past an idle one: that one is stopped and the next round starts); it leaves pending drafts, or posts them as comments with --post
+  prs publish <project> [number]                  Post your pending drafts on a pull request as comments; only from a review session started with --post, never an approval; in a session, the number alone
+  prs merge <pr> [number]                         Merge a pull request through gh, squash by default, never with --admin; refused when it conflicts or a check fails unless --yes; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is a GitHub URL, <project> <number>, or in a session the number alone
+  prs verdict <project> [number]                  Record whether an earlier thread of yours was addressed; only from a review session of that pull request, kept by Mesa for its round; in a session, the number alone
+  prs voice                                       Show your review voice: the profile file whose text review sessions follow when writing comments
+  profile                                         Show the active profile and its directory
+  profile list                                    List the profiles: vault, projects, live sessions, and which one the app opens
+  profile create <name>                           Create a profile with its own vault; its setup guide runs when the app opens it
+  profile rename <old> <new>                      Rename a profile: its folder, tmux server and Keychain items move together
+  profile move [projects...]                      Copy projects, with what belongs to them, to another profile of this Mac and check the copy; the original stays until profile moves finish
+  profile moves                                   List the moves of projects from this profile, and how far each is
+  profile moves finish <move>                     Remove the original of a move whose copy was checked; what changed since is kept and listed
+  profile moves undo <move>                       Remove what a move copied, while the original is there; what changed in the target since is kept and listed
+  profile remove <name>                           Remove a profile: stop its server, forget its projects and keys; the vault is kept
+  profile use <name>                              Make a profile the one the app opens; MESA_PROFILE still wins when set
+  profile open <name>                             Show a profile's folder in Finder
+  prompts                                         List saved prompts in the active profile
+  prompts save <name> <text>                      Save a named prompt exactly as supplied; --replace updates an existing name
+  prompts remove <name>                           Remove a named saved prompt from the active profile
+  queue list [session]                            List the replies the phone queued for busy sessions, each typed in when its session's turn ends
+  queue remove <id>                               Remove a queued reply before its session types it; the phone sees it gone
+  projects                                        List the projects registered with this profile
+  projects clone <url>                            Clone an HTTPS/SSH repository or Mesa project link into this profile and register it
+  projects discover <path>                        Find local Git repositories or mesa.yaml projects under a folder, within three levels
+  projects set <project> <path> [value]           Override a profile worktree or terminal setting in a project's mesa.yaml, give its new sessions an advisor (advisor.name, and advisor.checks such as '[plan]'), or say which paths a person signs off (advisor.human, such as '[billing, db/*.sql]')
+  projects trust <project>                        Approve the reviewed setup, teardown and check a project's mesa.yaml names, so they run
+  projects update <name>                          Set a project label, pin or hide it, or move it within its group
+  projects visit <name>                           Record a local project workspace visit for sidebar sorting
+  read <session> [more...]                        Mark sessions read, as when you open one in the app
+  receipts                                        List meaningful decisions and vault changes, or historical receipts
+  receipts show <id>                              Print one receipt by id
+  register <path>                                 Register the project at a path from its mesa.yaml
+  progress [text]                                 Set the one-line progress line on this session's card, or clear it
+  prompt <session>                                Show the permission or question a waiting session's agent asks, with the options mesa answer takes
+  answer <session> [option]                       Answer a waiting session's permission or question prompt as a person, with an option from mesa prompt or --text
+  interrupt <session>                             Stop a session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
+  rename <session> [name]                         Give a session a name; sessions and the Board show it in place of the id
+  rewind                                          Show the last seven local days of meaningful notes, session outcomes, and usage
+  impact                                          What Mesa decided and kept for you, and what happened next: each session's Moments under a one-sentence summary
+  impact mark <moment>                            Mark a Moment of mesa impact not right by its id from --json, or clear the mark
+  review responses <session>                      List recent native assistant responses for a managed session
+  review preview <session>                        Preview feedback for an exact native response passage
+  review send <session>                           Recheck and send response feedback through the session guardrail
+  review changes <session> <path>                 Read a changed file and its selectable Git diff hunks for a session
+  review change-preview <session>                 Preview feedback for an exact changed file and hunk
+  review change-send <session>                    Recheck and send changed-file feedback through the session guardrail
+  review notes <session>                          List a session's review notes, each with the lines it quotes and whether they changed
+  review notes add <session>                      Keep a note on exact lines of a session's diff, as a draft until it is sent
+  review notes edit <session> <id>                Change a review note's text; a sent note is unsent again
+  review notes remove <session> <id>              Delete a review note
+  review notes send <session>                     Send a session's unsent review notes and those still open (sent, not resolved), or one file's, as one prompt through the guardrail to its agent, another session's, or a new one
+  review notes resolve <session> <id>             Resolve a review note once its re-review is done: it leaves the list
+  review notes clear <session>                    Delete a session's sent review notes whose lines have not changed since
+  resize <session> <cols> <rows>                  Size a session's tmux window to <cols> x <rows>, then give the size back to tmux
+  resume [session]                                Reopen a session's conversation in a new window, as a new session; --all reopens every recoverable one, and exits 2 when any failed
+  rm <session>                                    Remove a session's record, hook log, output log, and a run's output, and with flags its worktree and branch; with --descendants, exits 2 when any item failed
+  run <skill> [args...]                           Run a skill headlessly on a project in a new tmux window, once the guardrail allows its prompt, wait for it, and print its result, agent session id, and cost when available; exits 1 when the run is not ok
+  search [words...]                               Find places, actions, settings, projects, and sessions, best match first
+  send <session> <prompt>                         Type a prompt into a session's agent, then Enter, once the guardrail allows it; a sleeping session is woken first
+  machines                                        List the machines this Mac knows: Mesa on another computer, reached over SSH. mesa --machine <name> <command> runs a command on one
+  machines list                                   List the machines this Mac knows
+  machines add <alias>                            Add a machine by its name in your SSH config without connecting to it; Mesa never changes that file
+  machines connect <to>                           Connect an Ubuntu computer you can sign in to: user@address, with a port when it has one, or a name in your SSH config. It asks whether to trust it, for your password once, and before it installs Mesa. With --json it goes as far as it can and says what it needs; run it again with that
+  machines install <name>                         Install on a machine what Mesa still needs there, in this terminal, where you type your password for sudo yourself
+  machines test <name>                            Try a machine and say which step fails: SSH, a host not known yet, Mesa not there, or another version
+  machines remove <name>                          Take a machine off this Mac, with the key Mesa made for it; the machine itself and what is on it stay
+  machines hosts                                  List the names in your SSH config a machine can be added by
+  machines terminal <name> [words...]             Run a command in a terminal on a machine (the app runs a session's attach argv through it)
+  machines setup <name>                           List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; it changes nothing on the machine
+  machines sign-in <name> <agent>                 Sign an agent in on a machine: its page opens in this Mac's browser, and the code you paste goes to the machine and is kept nowhere
+  machines code <name>                            Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own
+  machines vault new <name>                       Make a new vault on a machine that has none
+  machines vault send <name>                      Copy this Mac's vault to a machine that has none; the one on this Mac is not changed
+  machines vault sync <name>                      Bring the copy of a machine's vault on this Mac in step, making it the first time; a file changed in the copy stops it and nothing is written over
+  machines vault open <name> [note]               Open the copy of a machine's vault on this Mac, or one item in it, in Obsidian
+  machines move <name>                            Copy this Mac's projects, sessions, bots, Automations, settings and vault to a machine and check the copy; the originals stay, and the same command goes on with one that was cut off
+  machines moves                                  List what was moved to machines from this profile, and how far each copy is
+  machines moves undo <name>                      Remove from a machine what the move brought and nobody changed since, and list what is left there
+  machines moves use <name>                       Go over to the machine: the bots and Automations of the move that are on here pause here first, and then start there
+  machines arrive                                 Take in what mesa machines move on a Mac sends to this machine, one JSON request on stdin (the Mac runs it)
+  serve                                           Serve the app's commands on stdin and stdout, one JSON request and one reply a line (started by the app)
+  type <session> <line>                           Type a line into a plain terminal session, then Enter, once the guardrail allows it; a person only
+  keys <session> [keys...]                        Press keys in a session, in order: Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>; a person only
+  panel <session> <command>                       Show what a slash command sent to a session shows in its pane now: the agent's panel, or the output under the command; --json keeps its colours
+  scrollback <session>                            Show what a session's terminal has shown, its history and its screen; --json keeps its colours, and says how wide the terminal is and whether a program in it has the mouse
+  sessions [id]                                   List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
+  sessions view <session> <view>                  Switch a session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
+  sessions controls <session>                     Show a Structured session's model, effort and permission mode as its agent confirmed them, what each takes, and its last /usage reply
+  sessions config <session> [keys...]             Show the current value of each Claude Code /config key named, as the session's folder reads it; a key with no value saved and no known default is left out
+  sessions model <session> [model]                Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn
+  sessions mode <session> <mode>                  Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) or Antigravity's (auto, default, accept-edits, plan) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
+  sessions continue-limited                       With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
+  audit export                                    Append what is new in this profile's audit log to a folder, one JSON object a line: Receipts, session starts and ends, usage and events, never a prompt or a reply
+  audit status                                    Show where your company collects this profile's audit log, when it was last sent and how much waits
+  audit include                                   Let the records that came with a move from another profile into this profile's audit log; until then they are held back
+  audit key                                       Keep the token of your company's audit log server, or the access key and secret of its bucket, in the Keychain; asked for, or piped in
+  audit verify <folder>                           Check collected audit log files by each line's number and hash: names the first line that was changed, removed or put in, and exits 1 when there is one
+  company                                         Show the setup of Mesa for a company: its parts, what is filled in, and what comes next; for whoever looks after Mesa there
+  company parts [parts...]                        Pick what to set up for the company: rules, sharing, sign-in, record, library, server; with none named, list them
+  company set <part>                              Fill in one part: its answers as JSON on stdin, by their managed key; "ask": true makes agents ask before they act
+  company check <part>                            Try one part for real from this Mac: the storage, a sign-in in the browser, the place of the record, the library or your own server; nothing here changes
+  company preview                                 Show what the company's people will see on their Mac; no rule of it is in force
+  company file                                    Save the configuration profile that device management takes, read back and checked, readable by you alone
+  company later <part>                            Answer "not now" for one part, which leaves it out, or Mesa's own for server; what was filled in is kept
+  company checked                                 Say that you looked over what your people will read; a later change has to be looked over again
+  company message <to>                            Print the message to send: to whoever looks after your Macs, with the file, or to your people, with the link
+  company sent <to>                               Mark the message to macs or people as sent; Mesa sends nothing itself
+  company team <team>                             Make a setup of its own for a team, which starts as everyone's and opens the same shares
+  company key                                     Put the key of the company's shares back in the Keychain, piped in, when this Mac no longer has it
+  company welcome                                 Show what your company set on this Mac, what it can see and what it cannot
+  library join <invitation>                       Join the company library an invitation names: who it is from and what joining means, and with --yes its skills in every project of this profile
+  library status                                  Show this profile's company library: the version in use, its skills, and the versions this Mac refused and why
+  library take                                    Look for a newer version now, and use it when it passes every check; the app does this every few minutes
+  library skill <name>                            Turn a company skill on or off for this profile on this Mac
+  library change <skill>                          Make your own copy of a company skill on this Mac and use it here; a session's copy is not in use until you run this
+  library diff <skill>                            Show exactly what your copy of a company skill would change, hidden characters written out, and the id to send it by
+  library drop <skill>                            Give up your copy of a company skill, and use the library's again
+  library propose <skill>                         Send your copy of a company skill as a pull request; with signed approvals it is signed with one touch; a text with a key in it is refused
+  library bots                                    List the company's bots, the suggested ones first: what each is for, what wakes it and the skills it needs. None runs until you install it and switch it on, and it runs on your plan
+  library bot <name>                              Show the whole of a company bot as it would be made here, what this Mesa skips, and the id to install it by
+  library install <name>                          Make a company bot on this Mac, from exactly what you read: every rule and check-in switched off, and a permission mode that asks
+  library improvements [bot]                      List what the company improved in your bots: what changed by itself, what you changed and keep, and what waits for your yes as it makes the bot run, reach or cost more
+  library accept <bot> <change>                   Put one improvement in your bot, by the id mesa library improvements shows; a new rule arrives switched off
+  library leave-out <bot> [change]                Leave one improvement out of your bot, or with no id say you have seen the ones that wait for nothing
+  library propose-bot <bot>                       Send your bot, or your change to a company bot, for approval: only the parts and lessons you name; never its memory, chats, permission mode, keys, Slack or project
+  library propose-note <note>                     Send one of your notes, or your change to a company note (org:<path>), for approval; your own vault stays as it is
+  library proposals                               With signed approvals: list the changes that wait for an approval: who signed each, their words, and whether you may approve it
+  library proposal <number>                       With signed approvals: show a whole change against what every Mac uses now, hidden characters written out, and the id to approve it by
+  library approve <number>                        With signed approvals: approve a change with one touch: GitHub merges it, and every Mac takes it by itself; never your own, or one by someone you added unless you are the owner
+  library send-back <number>                      With signed approvals: send a change back to its author with a sentence
+  library history [skill]                         List every version of the library, or of one skill, with who wrote and who approved it and its pull request, or each change of roles with signed approvals
+  library take-back <skill>                       With signed approvals, take a skill back to an earlier version alone, with one touch, on every Mac; without --seen it only shows the difference. Elsewhere propose the older text: library change --at
+  library start <company>                         Start a company library: a private repository on GitHub or Bitbucket, where each change is a pull request and what is merged reaches every Mac; Mesa says so when no approval is required there, and asks GitHub to require one
+  library look <repository>                       Look which skills a repository of your company holds, which are ready to share and which need a change first; nothing is changed there
+  library adopt <repository>                      Make a repository that has skills already your company's library where it is: opens a pull request that adds library.yaml, and with --merged uses it once your team merged that
+  library move <company>                          Copy your library from GitHub to Bitbucket or back, with its history, to a new private repository; the old one stays as it is
+  library access                                  Show who was given your library's repository, and what each may do
+  library find-people <text>                      Find people and teams of your organization on GitHub by name
+  library give-access <who>                       Let a person or a team of your organization use your library, or have GitHub invite someone by work email
+  library end-access <who>                        Take a person, a team or an invitation off your library's repository
+  library people                                  With signed approvals: show the library's people: role, key code, who still has to be confirmed, what you may change, and where the rights on GitHub do not agree
+  library invite [login]                          The link others join with; with signed approvals, add a GitHub account to the library first and make the link for it
+  library role <login> <role>                     With signed approvals: change someone's role: member, approver or admin; what an admin gives waits for a yes from someone else before it approves anything
+  library confirm <login>                         With signed approvals: say yes to someone whom another admin added or gave a role, after you compared the code of their key with them
+  library remove <login>                          With signed approvals: remove someone from the library and from its repository; what they approved before stays
+  library owner [login]                           With signed approvals: offer the ownership to an admin, or answer such an offer; the old owner becomes an admin
+  library key                                     With signed approvals: show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
+  library accept-key <login>                      With signed approvals: put the key someone sent into the list of people, after you compared its code with them
+  library leave                                   Leave the company library: its skills go from every project of this profile
+  share <session>                                 Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
+  share link <share>                              Print the link of a share this Mac made again
+  share list                                      List the shares this Mac made, with when each link ends
+  share read <share>                              Open a share, by its link or from a sealed file
+  share remove <share>                            Delete a share at the store, so its link opens nothing
+  share show <session>                            Print the shared conversation that a session here goes on from
+  share store connect <provider>                  Finish setting up your own bucket: what the provider showed is asked for, or piped in, the bucket is tried, and one that is safe is saved and used
+  share store guide <provider>                    The steps to make your own bucket at aws, gcs, r2 or b2: what is made, one command to paste there or what to press, what it costs and how to undo it
+  share store name <provider> <name>              Ask a provider whether a bucket's name is free
+  share store set <kind>                          Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain
+  share store show                                Show where new shares go, and your own bucket
+  share store test                                Put a small object in your own bucket, read it as a browser would, check that strangers cannot, and delete it
+  share store use <store>                         Send new shares to Mesa's store or to your own bucket
+  share update <session>                          Send a shared session as it is now, under the same link
+  show <session>                                  Print one session's record, and whether it is alive
+  swap <session> <agent>                          Swap a fresh session's agent in place: same session and folder, the new agent in a new window; one with a conversation hands off instead
+  skills list [project]                           List effective Mesa and native provider skill sources
+  skills read <id>                                Preview a skill file with its revision
+  skills set <project> <name>                     Enable or disable a Mesa skill in a project's mesa.yaml policy
+  skills sync <project>                           Link the enabled skills into a project's .claude/skills and .agents/skills, and unlink Mesa's others
+  skills write <id>                               Save a writable skill file when its read revision is current
+  slack manifest                                  Print the manifest to create the Slack app bots are asked from, or with --link the page that creates it
+  slack people                                    List the people in the Slack workspace of an app's bot token, with their member ids, to find your own before connecting: the token comes from a hidden prompt, or stdin, never an argument
+  slack connect                                   Check the Slack app's two tokens, save them in the Keychain and start listening: both come from hidden prompts, or stdin, never an argument
+  slack status                                    Say whether Slack is connected, to which workspace and as which bot, whether its tokens still work, and whether it is listened to
+  slack serve                                     Listen to Slack in the foreground (the LaunchAgent runs this), or with --install or --uninstall put that LaunchAgent in or take it out
+  slack askers add <member>                       Let someone in the workspace ask bots from Slack
+  slack askers remove <member>                    Stop someone from asking bots from Slack
+  slack askers list                               List who can ask bots from Slack: you, then those you allowed, each with their name in Slack
+  slack asks [state]                              List what bots were asked from Slack, newest first: who asked, where, its state (queued, sent, answered, failed) and why it failed, never the words; with on or off, let those on the list ask, or only you
+  slack default [name]                            Choose the bot asked when a mention in Slack names none, or with no name say which it is
+  slack reply <ask> [text]                        Post a bot's answer to an ask from Slack in the thread it was asked in, from the text or stdin; a long one goes as numbered messages. Only that bot's sessions and you can, once for each ask, and a text that holds a secret is not posted
+  slack disconnect                                Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile
+  sign-in                                         Sign in with your company's identity provider in the browser, when your company names one; the sign-in goes in the Keychain
+  sign-in status                                  Show who is signed in with your company, when it was last checked, and why nothing starts
+  sign-in cancel                                  End a sign-in that waits for the browser
+  sign-out                                        Sign out of your company: the sign-in leaves this Mac's Keychain, and what runs keeps running
+  sources connect <source>                        Sign in to a source in the browser through the broker; its token goes in the Keychain
+  sources list                                    List the sources, each with its connection status, account, and sites
+  sources disconnect <source>                     Remove a source's token from the Keychain
+  sources browse <source> [node]                  List a node's children in a source's tree, the sites when none is given: pages and issues with the URL mesa import takes, and the containers to browse into; --search looks under the node
+  statusline                                      Print Claude's status line with the Mesa session's estimated cost (run by Claude in Mesa sessions)
+  sleep                                           Put to sleep every finished, read session idle for sessions.sleepAfterMinutes (0 is off), and every worker that reported done or failed idle for sessions.workerSleepMinutes: its agent quits, its session stays, mesa wake reopens it
+  stop <session>                                  End a session: its agent is asked to quit (up to 5 s), then its window is closed; a queued one is cancelled; with --descendants, exits 2 when any item failed
+  unregister <name>                               Remove a project from this profile by name
+  unarchive <session>                             Show an archived session in history again without restarting it; with --resume, reopen its conversation as a new session too (one with none to resume stays ended, with a warning)
+  unread <session> [more...]                      Mark sessions unread, to come back to them; opening one marks it read
+  update check                                    Check the profile's update channel for a newer Mesa, and whether this one is revoked
+  update channel [channel]                        Print the update channel, or follow stable or beta releases from the next check
+  update install                                  Install the newer Mesa: on a Mac in Mesa.app, which opens to offer it; on Linux here, checked first
+  update revoked                                  Print why this Mesa version is revoked, or null when it is not
+  usage                                           Show native provider token usage, with unknown cost left unknown
+  usage limits                                    Show each agent's plan limits from its newest reading, polled or a session's: each limit's percent used and when it resets, tightest first, with its source; an agent with no reading has none, never zero
+  usage reset <agent>                             Spend one Codex rate-limit reset credit, after confirmation: an attempt Codex did not answer is retried with its own key, so no second credit is spent
+  vault health                                    Report vault navigation and metadata findings without changing files
+  vault bases                                     Write owned receipts and sessions Bases views; keep user files
+  vault capture <session>                         Capture a session's durable decisions and findings into the vault now: one vault-capture run over its messages since its last capture, waited for, then the notes it saved; exits 1 when it saved none because it failed
+  vault init                                      Lay out the profile vault; only what is missing is created
+  vault list                                      List every item in the profile vault, its internals aside
+  vault mcp                                       Deprecated: sessions use the mesa vault commands (ADR-0031); kept one release for sessions already running. Serve the mesa-vault tools over stdio to the live Mesa session in MESA_SESSION_ID; outside one, no tools
+  vault open [note]                               Open the vault, or one item in it, in Obsidian
+  vault read <path>                               Read one vault item: a note with its properties, links, and backlinks, or its preview; org:<path> is a note of your company's
+  vault save decision                             Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing
+  vault save note                                 Save a note in wiki/notes/, or at --path under wiki/ or projects/<project>/, with one vault-change receipt when it changed
+  vault save summary                              Save a session's summary as wiki/sessions/<id>.md, with one vault-change receipt when it changed
+  vault search [words...]                         Find the vault's current knowledge with every word in it, or half the content words of a longer phrase: paths, notes, canvases, and bases; your company's notes too (org: paths). Leaves out and counts receipts, the log, the index, archive/ and superseded decisions
+  vault tidy                                      List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing
+  vault archive <note> [more...]                  Move notes mesa vault tidy lists to archive/, with one receipt; refused for a note changed since. Only a person does it, never a session
+  vault restore <note> [more...]                  Move archived notes back to where they were, with their index lines. Only a person does it, never a session
+  vault status                                    Check that the profile vault has its layout
+  vault history                                   Keep the vault as it is now in its own history on this machine, which a copy on a Mac reads, and say where both are
+  vault context [project]                         A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals, and your company's notes
+  vault goals [project]                           A project's earlier session goals, newest first, the calling session's left out
+  view <project>                                  Show a project's sessions side by side in one tmux window, laid out by its mesa.yaml tmux.layout, here or in your terminal app with --app
+  wake <session>                                  Wake a sleeping session: its conversation reopens in the same session and worktree
+  whats-new [version]                             Show a version's release notes: what is new, changed and fixed, the running one's by default
+  windows [project]                               List the tmux windows on this profile's Mesa server, or one project's
+  workflow <session> <status>                     Set a session workflow label, separate from its agent state
+  worktrees create <project> <branch>             Create a linked worktree using this profile's location and carryover settings
+  worktrees list <project>                        List Git worktrees and their current Mesa session holders
+  worktrees stale <project>                       List the finished worktrees: merged, no session, nothing uncommitted and idle, each with why and its size
+  worktrees pin <project> <checkout>              Keep a worktree out of every cleanup
+  worktrees unpin <project> <checkout>            Let a cleanup list a pinned worktree again
+  worktrees visit <project> <checkout>            Record that a worktree was opened, which keeps worktrees sweep from it for a day
+  worktrees sweep                                 Remove, at most once an hour, the finished worktrees of every project with worktrees.cleanupAfterDays on (0 is off), but none pinned or opened in the last day
+  worktrees progress <project>                    Show how far a running worktrees stale or apply --stale is
+  worktrees rerun <project> <checkout>            Rerun the configured setup in a linked worktree
+  worktrees preview <project> [checkout]          Preview a guarded worktree remove, recycle (reset for reuse), trash, or stale cleanup
+  worktrees apply <project> [checkout]            Apply a worktree action using its exact preview token
 
 Global flags (before or after the command):
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

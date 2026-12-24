@@ -1,8 +1,12 @@
+import type { GitGraphCommit } from '@mesa/core';
 import type { CloudFilters } from '../client/projects/logs';
 import type { PrRef } from '../client/projects/prs';
 
 /** What the Logs screen lists: error groups, or entries. */
 export type CloudMode = 'errors' | 'explorer';
+
+/** What the Git tab opens on: a checkout, and in its history one file's commits or a commit. */
+export type GitPlace = { checkout?: string; path?: string; commit?: GitGraphCommit };
 
 /** A project page's tabs; `import` is the one named Context. */
 export type ProjectTab = 'overview' | 'import' | 'git' | 'files' | 'settings';
@@ -41,6 +45,7 @@ export type WorkspaceView =
       name: string;
       tab?: ProjectTab;
       file?: { checkout?: string; path: string; line?: number };
+      git?: GitPlace;
     }
   | { kind: 'session'; id: string }
   /** Connecting a project's PR provider (gh or twg), beside the Reviews list. */

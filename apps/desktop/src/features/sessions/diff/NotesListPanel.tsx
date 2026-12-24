@@ -1,7 +1,6 @@
 import type { ListedNote } from '@mesa/core';
 import { Copy, Eraser } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
-import { Muted } from '@/components/text/Muted';
 import { cn } from '@/lib/utils';
 import { noteLabel } from './noteLabel';
 import { NOTE_STATES, noteState, stateLabel } from './noteState';
@@ -25,15 +24,9 @@ export function NotesListPanel(props: {
   return (
     <aside aria-label="Notes" className="flex max-h-[50%] min-h-0 shrink-0 flex-col border-t">
       <header className="flex items-center gap-1 border-b py-1.5 pr-1.5 pl-3">
-        <span className="text-xs font-medium">Notes</span>
+        <span className="text-xs font-medium">Notes {props.notes.length}</span>
         <span className="ml-auto" />
-        <IconButton
-          label="Copy all notes"
-          icon={Copy}
-          size="icon-xs"
-          disabled={!props.notes.length}
-          onClick={props.onCopy}
-        />
+        <IconButton label="Copy all notes" icon={Copy} size="icon-xs" onClick={props.onCopy} />
         <IconButton
           label="Clear sent notes"
           icon={Eraser}
@@ -42,50 +35,41 @@ export function NotesListPanel(props: {
           onClick={props.onClearSent}
         />
       </header>
-      {!props.notes.length ? (
-        <Muted size="xs" className="px-3 py-4">
-          Hover a line and click its + to write a note.
-        </Muted>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-auto py-1">
-          {files.map((path) => (
-            <section key={path} aria-label={path} className="py-1">
-              <p
-                className="truncate px-3 py-1 font-mono text-xs text-muted-foreground"
-                title={path}
-              >
-                {path}
-              </p>
-              {props.notes
-                .filter((n) => n.path === path)
-                .sort(
-                  (a, b) =>
-                    NOTE_STATES[noteState(a)].order - NOTE_STATES[noteState(b)].order ||
-                    a.line - b.line,
-                )
-                .map((note) => {
-                  const state = noteState(note);
-                  return (
-                    <button
-                      key={note.id}
-                      type="button"
-                      className="grid w-full gap-0.5 px-3 py-1.5 text-left hover:bg-accent"
-                      onClick={() => props.onJump(note)}
-                    >
-                      <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {noteLabel(note)}
-                        <span className={cn('ml-auto', NOTE_STATES[state].tone)}>
-                          {stateLabel(note, props.nameOf)}
-                        </span>
+      <div className="min-h-0 flex-1 overflow-auto py-1">
+        {files.map((path) => (
+          <section key={path} aria-label={path} className="py-1">
+            <p className="truncate px-3 py-1 font-mono text-xs text-muted-foreground" title={path}>
+              {path}
+            </p>
+            {props.notes
+              .filter((n) => n.path === path)
+              .sort(
+                (a, b) =>
+                  NOTE_STATES[noteState(a)].order - NOTE_STATES[noteState(b)].order ||
+                  a.line - b.line,
+              )
+              .map((note) => {
+                const state = noteState(note);
+                return (
+                  <button
+                    key={note.id}
+                    type="button"
+                    className="grid w-full gap-0.5 px-3 py-1.5 text-left hover:bg-accent"
+                    onClick={() => props.onJump(note)}
+                  >
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {noteLabel(note)}
+                      <span className={cn('ml-auto', NOTE_STATES[state].tone)}>
+                        {stateLabel(note, props.nameOf)}
                       </span>
-                      <span className="truncate text-sm">{note.text.split('\n')[0]}</span>
-                    </button>
-                  );
-                })}
-            </section>
-          ))}
-        </div>
-      )}
+                    </span>
+                    <span className="truncate text-sm">{note.text.split('\n')[0]}</span>
+                  </button>
+                );
+              })}
+          </section>
+        ))}
+      </div>
     </aside>
   );
 }

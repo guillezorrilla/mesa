@@ -131,7 +131,14 @@ fn git(call: &Call, id: &str, words: &[&str], values: &[&str]) -> Result<Value, 
 fn session_diff(call: &Call, id: &str, reuse: bool) -> Result<(Value, String), String> {
     kept(id, reuse, || {
         quiet(
-            || Some(crate::sessions::diff::read(call, id, None)),
+            || {
+                Some(crate::sessions::diff::read(
+                    call,
+                    id,
+                    None,
+                    &Default::default(),
+                ))
+            },
             "this session's diff",
         )
     })

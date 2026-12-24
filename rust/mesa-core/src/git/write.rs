@@ -216,30 +216,7 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Result<ExitCode, Failure>
             vec!["branch", "--no-track", "--", name, &oid]
         }
         "checkout" => {
-            // checkoutHolder: the newest unfinished session using the checkout (store.list()).
-            let sessions = crate::profile::context::path_of(call, "sessions");
-            let records: Vec<Value> = crate::sessions::record::store::listed(Path::new(&sessions))?
-                .into_iter()
-                .map(Value::Object)
-                .collect();
-            let project = checkout["project"].as_str().unwrap_or_default();
-            let registry = crate::profile::context::path_of(call, "registry");
-            let registry = crate::projects::registry::registry_read(Path::new(&registry))?;
-            // resolveCheckout found the project registered.
-            let registered = registry
-                .iter()
-                .find(|e| e["name"] == project)
-                .and_then(|e| e["path"].as_str())
-                .unwrap_or_default();
-            let holders = crate::sessions::record::holders::checkout_holders(
-                &records, project, registered, root,
-            );
-            if let Some(holder) = holders.last() {
-                let id = holder["id"].as_str().unwrap_or_default();
-                let why =
-                    format!("session {id} still uses {root}; stop it before switching branches");
-                return Err(refused(why));
-            }
+            not_held(call, &checkout, root)?;
             vec!["switch", "--", name]
         }
         _ => vec!["branch", "-d", "--", name],
@@ -258,6 +235,33 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Result<ExitCode, Failure>
     };
     let data = json!({"checkout": checkout, "name": name, "action": action, "receipt": null});
     Ok(say_data(json, &data, &format!("{done} branch {name}")))
+}
+
+/// Refuses to change what is checked out at `root` under a session that still works there.
+pub(crate) fn not_held(call: &Call, checkout: &Value, root: &str) -> Result<(), Failure> {
+    // checkoutHolder: the newest unfinished session using the checkout (store.list()).
+    let sessions = crate::profile::context::path_of(call, "sessions");
+    let records: Vec<Value> = crate::sessions::record::store::listed(Path::new(&sessions))?
+        .into_iter()
+        .map(Value::Object)
+        .collect();
+    let project = checkout["project"].as_str().unwrap_or_default();
+    let registry = crate::profile::context::path_of(call, "registry");
+    let registry = crate::projects::registry::registry_read(Path::new(&registry))?;
+    // resolveCheckout found the project registered.
+    let registered = registry
+        .iter()
+        .find(|e| e["name"] == project)
+        .and_then(|e| e["path"].as_str())
+        .unwrap_or_default();
+    let holders =
+        crate::sessions::record::holders::checkout_holders(&records, project, registered, root);
+    if let Some(holder) = holders.last() {
+        let id = holder["id"].as_str().unwrap_or_default();
+        let why = format!("session {id} still uses {root}; stop it before switching branches");
+        return Err(refused(why));
+    }
+    Ok(())
 }
 
 /// `patchHunks`: a file's patch split at its `@@` lines, the header before the first (without

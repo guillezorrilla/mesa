@@ -89,9 +89,10 @@ New in 1.1. Run Mesa on a Linux machine of your own, and use it from the Mac app
 - **Connect with one field.** Type `user@address` in **Settings > Machines > Add machine**, say yes to the machine and give your password once. Mesa makes a key of its own and installs itself after your yes. `mesa machines connect`
 - **Or make one, step by step.** Mesa guides you through making one at Google Cloud, AWS, Azure or Hetzner. You make the machine and pay for it.
 - **Bring your work.** One press copies your projects, ended sessions, bots, automations, settings and vault, or what you choose of them. Mesa asks before a file that may hold keys goes, the originals stay on your Mac, and bots start there only when you say so. `mesa machines move`
+- **Connect your code.** Sign the machine in to GitHub or Bitbucket from your Mac's browser. Git then pulls and pushes in every terminal there, and pull requests work. Nothing of your Mac's sign-ins or keys goes along. `mesa machines code`
 - **Its notes on your Mac.** The machine has the vault, and your Mac keeps a copy for reading.
 
-**Tried for real:** a machine at Google Cloud, with Claude Code and Antigravity. **Not tried for real yet:** the steps for AWS, Azure and Hetzner, and Codex on a machine. A company's rules on your Mac do not apply on a machine, and Mesa says so.
+**Tried for real:** a machine at Google Cloud, with Claude Code and Antigravity. **Not tried for real yet:** the steps for AWS, Azure and Hetzner, Codex on a machine, and a sign-in to GitHub or Bitbucket from one. A company's rules on your Mac do not apply on a machine, and Mesa says so.
 
 ## Mesa for a company
 

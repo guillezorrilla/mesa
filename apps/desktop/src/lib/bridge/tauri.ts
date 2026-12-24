@@ -72,6 +72,7 @@ export const tauriPlatform = (machine?: string): Platform => ({
       listen<Parameters<typeof handler>[0]>('machine://status', (event) => handler(event.payload)),
     onVault: (handler) => listen<string>('machine://vault', (event) => handler(event.payload)),
     signIn: (name, agent) => invoke('sign_in_open', { machine: name, agent }),
+    signInCode: (name, host, agree) => invoke('code_sign_in_open', { machine: name, host, agree }),
     install: (name, cols, rows) => invoke('install_open', { machine: name, cols, rows }),
   },
   // An undefined count removes the badge.

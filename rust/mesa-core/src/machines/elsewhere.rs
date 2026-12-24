@@ -81,6 +81,16 @@ fn run(name: &str, args: &[String], json: bool) -> Result<ExitCode, Failure> {
                 "sign in with mesa machines sign-in {name} <agent>"
             )));
         }
+        ["code", what @ ("sign-in" | "sign-out" | "identity"), ..] => {
+            return Err(Failure::usage(format!(
+                "this is mesa machines code {name}, with --{}",
+                if *what == "identity" {
+                    "commit-name"
+                } else {
+                    what
+                }
+            )));
+        }
         _ => {}
     }
     match words.as_slice() {

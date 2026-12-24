@@ -9,6 +9,11 @@ use crate::shared::process::shell_word;
 /// it now and the command that creates the repository as it; none when gh is missing or answers
 /// nothing it can read.
 pub(crate) fn github() -> Vec<Value> {
+    status().map_or_else(Vec::new, |status| listed(&status))
+}
+
+/// What `gh auth status --json hosts` says of github.com, none for a gh that has no such answer.
+pub(crate) fn status() -> Option<Value> {
     let args = [
         "auth",
         "status",
@@ -19,8 +24,7 @@ pub(crate) fn github() -> Vec<Value> {
     ];
     // gh exits 1 when one account's token fails, and still lists every one.
     let ran = crate::shared::process::run("gh", &args, 20);
-    let status = ran.and_then(|ran| serde_json::from_str(&ran.stdout).ok());
-    status.map_or_else(Vec::new, |status| listed(&status))
+    ran.and_then(|ran| serde_json::from_str(&ran.stdout).ok())
 }
 
 /// The accounts of `status`, as `gh auth status --json hosts` writes it.

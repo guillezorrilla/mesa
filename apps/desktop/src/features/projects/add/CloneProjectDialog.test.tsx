@@ -1,7 +1,16 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
-import { expect, test } from 'vitest';
-import { click, deferred, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { expect, test, vi } from 'vitest';
+import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
+import {
+  button,
+  click,
+  deferred,
+  envelope,
+  failure,
+  fakeBridge,
+  renderWithMesa,
+} from '@/lib/testing';
 import { CloneProjectDialog } from './CloneProjectDialog';
 
 test('native checkout confirmation rejects invalid URLs and only clones after explicit submission', async () => {
@@ -63,4 +72,23 @@ test('pending checkout keeps its confirmation open until cloning finishes', asyn
   await act(async () => checkout.resolve(envelope({ name: 'lantern', receipt: null })));
   expect(cloned).toBe('lantern');
   expect(byTestId('clone-project-dialog')).toHaveLength(0);
+});
+
+test('on a machine, one that could not be cloned leads to connecting its host', async () => {
+  const { bridge } = fakeBridge({ 'projects clone': () => failure('could not read Username') });
+  const code = vi.fn();
+  const byTestId = await renderWithMesa(
+    <PlaceContext value={{ ...THIS_MAC, machine: 'tide', code }}>
+      <CloneProjectDialog
+        url="https://example.com/team/lantern.git"
+        onCancel={() => {}}
+        onCloned={async () => {}}
+      />
+    </PlaceContext>,
+    bridge,
+  );
+  expect(button('Connect your code')).toBeUndefined();
+  await click(byTestId('clone-project')[0]);
+  await click(button('Connect your code'));
+  expect(code).toHaveBeenCalledWith('tide', 'https://example.com/team/lantern.git');
 });
