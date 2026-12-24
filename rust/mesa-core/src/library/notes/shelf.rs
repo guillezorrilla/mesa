@@ -91,7 +91,7 @@ fn read(repo: &Repo, state: &State) -> Result<Vec<Note>, String> {
         let change = changes.get(&file.path).filter(|_| newest);
         let at = change.map(|c| crate::shared::state::iso(c.at.saturating_mul(1000)));
         let text = crate::shared::text::untrusted::typeable(&text);
-        let project = crate::vault::reading::list::project_of(&text)?;
+        let project = crate::vault::reading::note::project_of(&text)?;
         let size = text.len() as u64;
         let when = at.clone().unwrap_or_default();
         let mut item = crate::vault::reading::list::listed_as(&path, project, size, when);

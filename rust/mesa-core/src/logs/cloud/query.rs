@@ -244,7 +244,7 @@ pub fn date_parse(text: &str) -> Option<i64> {
     if !(1..=days_in).contains(&day) {
         return None;
     }
-    let days = crate::vault::daily::days_from_civil(year, month, day);
+    let days = crate::shared::calendar::days_from_civil(year, month, day);
     if b.len() == 10 {
         return Some(days * 86_400_000);
     }

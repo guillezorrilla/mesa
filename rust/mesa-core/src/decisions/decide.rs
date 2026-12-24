@@ -539,7 +539,7 @@ pub(crate) fn keep(
         session: id(&scope.session),
         agent,
         actor: id(&scope.actor),
-        decisions: crate::receipts::write::decision_entries_with(decision, &words),
+        decisions: crate::receipts::decision_entries::decision_entries_with(decision, &words),
         inputs: Value::Object(inputs),
         outputs,
         cost: decision.get("costUsd").cloned(),

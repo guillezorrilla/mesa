@@ -79,7 +79,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let vault = Path::new(vault);
-    let done = crate::shared::locked::with_vault_lock(vault, || written(json, vault));
+    let done = crate::vault::lock::with_vault_lock(vault, || written(json, vault));
     Some(
         done.and_then(|d| d)
             .unwrap_or_else(|failure| failure.answer(json)),

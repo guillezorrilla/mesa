@@ -3,6 +3,7 @@
 
 pub mod links;
 pub mod list;
+pub mod note;
 pub mod project_context;
 pub mod read;
 pub mod search;

@@ -109,7 +109,7 @@ pub fn deliver_idle(
                 summary: what.summary,
                 project: row["project"].as_str().map(str::to_owned),
                 session: Some(id.to_owned()),
-                decisions: crate::receipts::write::decision_entries(&placement.decision),
+                decisions: crate::receipts::decision_entries::decision_entries(&placement.decision),
                 inputs: what.inputs,
                 outputs,
                 ..Default::default()

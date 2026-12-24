@@ -9,8 +9,8 @@ use crate::bots::note::Recorded;
 use crate::bots::proposals::summary::summary;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
-use crate::reports::delivery::PROPOSAL;
 use crate::reports::ledger;
+use crate::reports::prompt::PROPOSAL;
 use crate::shared::text::untrusted::short;
 
 /// The longest a proposal's words run in a report.

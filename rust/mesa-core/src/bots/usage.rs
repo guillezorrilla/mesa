@@ -11,7 +11,7 @@ use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::shared::formats::js_json::{number_text, usd};
-use crate::usage::service::{by_model, totals};
+use crate::usage::summary::{by_model, totals};
 
 const DAY_MS: i64 = 86_400_000;
 
