@@ -38,7 +38,7 @@ pub fn patch(at: &Reached, number: f64) -> Result<String, Failure> {
             "pr", "diff", "--repo", &at.repo, "--color", "never", "--", &n,
         ];
         // runText: stdout as it is, else why it failed.
-        match crate::shared::process::run("gh", &args, 60) {
+        match crate::code::programs::gh(&at.repo, &args, 60) {
             Some(ran) if ran.ok => Ok(ran.stdout),
             Some(ran) => {
                 let detail = ran

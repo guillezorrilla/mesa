@@ -216,7 +216,7 @@ Not: onboarding (this Mac's first steps, "Set up Mesa").
 
 ## Code sign-in
 
-A Machine's own sign-in to GitHub or Bitbucket, made from the Mac with `mesa machines code <name>` or Connect your code in the app (ADR-0057). Plain git uses it in every shell there, for https and SSH remotes, and so do Mesa's pull requests. `mesa code` says on the machine which hosts its projects use, how each stands, and which projects git gets to, tried by a read alone. A host Mesa has no sign-in for, and a name of an SSH config the machine does not know, are named.
+A Machine's own sign-in to GitHub or Bitbucket, made from the Mac with `mesa machines code <name>` or Connect your code in the app (ADR-0057). Plain git uses it in every shell there, for https and SSH remotes, and so do Mesa's pull requests. `mesa code` says on the machine which hosts its projects use, how each stands, and which projects git gets to, tried by a read alone. GitHub can have more than one account there: each project uses the one that can read it, kept on the machine and changed with `mesa code use`; `gh` typed there uses its own active account. Bitbucket takes one API token with its email, and a sign-in to Atlassian is an extra. A name of the Mac's SSH config that leads to either host is known there by that host. A host Mesa has no sign-in for, and any other name the machine does not know, are named.
 Not: the company's sign-in (Company sign-in), an agent's sign-in, a Source's connection.
 
 ## Vault copy

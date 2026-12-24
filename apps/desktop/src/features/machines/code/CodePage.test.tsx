@@ -1,95 +1,7 @@
 // @vitest-environment happy-dom
-import type { CodeHost, CodeProject, MachineCode } from '@mesa/core';
-import { act } from 'react';
-import { expect, test, vi } from 'vitest';
-import { createClient } from '@/lib/client';
-import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
-import {
-  button,
-  click,
-  envelope,
-  failure,
-  fakeBridge,
-  fakeFollows,
-  fakeMachines,
-  fakePlatform,
-  renderWithMesa,
-} from '@/lib/testing';
-import { MachineDialog } from '../dialog/MachineDialog';
-
-const project = (name: string, host: string, why: CodeProject['why'] = null): CodeProject => ({
-  name,
-  host,
-  alias: null,
-  ok: !why,
-  why,
-});
-type Known = Exclude<CodeHost, { id: null }>;
-const github = (over: Partial<Known> = {}): Known => ({
-  id: 'github',
-  host: 'github.com',
-  name: 'GitHub',
-  state: 'not-signed-in',
-  account: null,
-  installed: true,
-  terms: [],
-  manage: 'https://github.com/settings/applications',
-  command: 'gh auth login',
-  install: 'apt-get install gh',
-  projects: [project('reef', 'github.com', 'not-signed-in')],
-  ...over,
-});
-const bitbucket = (over: Partial<Known> = {}): Known => ({
-  ...github(),
-  id: 'bitbucket',
-  host: 'bitbucket.org',
-  name: 'Bitbucket',
-  terms: [
-    { name: 'customer agreement', url: 'https://example.com/agreement' },
-    { name: 'privacy policy', url: 'https://example.com/privacy' },
-  ],
-  command: 'twg login',
-  projects: [project('cove', 'bitbucket.org', 'not-signed-in')],
-  ...over,
-});
-const codeOf = (over: Partial<MachineCode> = {}): MachineCode => ({
-  machine: 'tide',
-  terminal: 'ssh -t tide-pool',
-  hosts: [github()],
-  identity: { name: 'Ada', email: 'ada@example.com' },
-  identityHere: { name: 'Ada', email: 'ada@example.com' },
-  waits: [],
-  ...over,
-});
-
-async function open(read: () => MachineCode, answers: Parameters<typeof fakeBridge>[0] = {}) {
-  const mac = fakeBridge({ 'machines code': () => envelope(read()), ...answers });
-  const machines = fakeMachines();
-  const follows = fakeFollows();
-  const written: string[] = [];
-  follows.host.write = async (_, line) => void written.push(line);
-  const onClose = vi.fn();
-  const byTestId = await renderWithMesa(
-    <PlaceContext value={{ ...THIS_MAC, mac: createClient(mac.bridge) }}>
-      <MachineDialog view={{ view: 'code', name: 'tide' }} onView={() => {}} onClose={onClose} />
-    </PlaceContext>,
-    mac.bridge,
-    fakePlatform({ machines: machines.host, follow: follows.host }),
-  );
-  const text = () => byTestId('machine-dialog')[0]?.textContent ?? '';
-  const say = (line: object) => act(async () => follows.push(line));
-  return { mac, machines, written, onClose, text, say };
-}
-const labelled = (label: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
-const paste = async (text: string) => {
-  const input = document.querySelector<HTMLInputElement>('input[type="password"]');
-  if (!input) throw new Error('nothing to paste into');
-  input.value = text;
-  await act(async () => {
-    input.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  });
-};
+import { expect, test } from 'vitest';
+import { button, click, envelope, failure, labelled } from '@/lib/testing';
+import { bitbucket, codeOf, github, open, paste, project } from './codeFixture';
 
 test('GitHub signs in with a code to type in the browser, and its projects are read again', async () => {
   let host = github();
@@ -110,26 +22,29 @@ test('GitHub signs in with a code to type in the browser, and its projects are r
   expect(onClose).toHaveBeenCalled();
 });
 
-test('Bitbucket asks for its terms, a site and one token, all in its row', async () => {
+test('Bitbucket asks for its terms, an email and one token, all in its row', async () => {
   const { mac, machines, say, text, written } = await open(() =>
     codeOf({ hosts: [bitbucket({ installed: false })] }),
   );
-  expect(text()).toContain('covers Jira and Confluence too');
+  expect(text()).toContain('You make one token');
   expect(document.querySelector('a[href="https://example.com/agreement"]')).toBeTruthy();
   expect(machines.calls).toEqual([]);
   await click(labelled('Agree and sign in to Bitbucket'));
   expect(machines.calls).toEqual(['sign in to bitbucket on tide, terms agreed']);
-  await say({ type: 'choose', names: ['lantern', 'harbor'] });
-  await click(button('harbor'));
-  await say({ type: 'token', url: 'https://id.atlassian.com/x', scopes: ['read:repository'] });
-  expect(text()).toContain('read:repository');
-  await paste('invented-token');
+  const url = 'https://id.atlassian.com/x';
+  await say({ type: 'token', url, scopes: ['read:workspace'], uses: ['to know what is yours'] });
+  expect(text()).toContain('read:workspace to know what is yours');
+  await paste('invented-token', 'ada@example.com');
   expect(written.map((line) => JSON.parse(line))).toEqual([
-    { code: 'harbor' },
-    { code: 'invented-token' },
+    { code: 'ada@example.com invented-token' },
   ]);
+  await say({ type: 'again', lacks: 'read:workspace' });
+  expect(text()).toContain('That token does not have read:workspace.');
   await say({ type: 'again' });
-  expect(text()).toContain('That token was not accepted.');
+  expect(text()).toContain('That email and token were not accepted.');
+  // Only the token is typed again.
+  await paste('second-token');
+  expect(JSON.parse(written[1] ?? '')).toEqual({ code: 'ada@example.com second-token' });
   expect(text()).not.toContain('invented-token');
   expect(JSON.stringify(mac.calls)).not.toContain('invented-token');
 });

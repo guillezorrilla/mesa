@@ -48,9 +48,10 @@ pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, Failure> 
     let raw = match which {
         Which::Branch(branch) => {
             strings.push(("branch", branch));
-            gh_graphql(&format!("{BY_BRANCH}{CHECKED}"), &strings, &[])
+            gh_graphql(repo, &format!("{BY_BRANCH}{CHECKED}"), &strings, &[])
         }
         Which::Number(number) => gh_graphql(
+            repo,
             &format!("{BY_NUMBER}{CHECKED}"),
             &strings,
             &[("number", *number)],

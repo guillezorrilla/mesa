@@ -150,11 +150,8 @@ fn github(repo: &str) -> Result<Pulls, &'static str> {
     let args = [
         "pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", FIELDS,
     ];
-    let raw = match crate::prs::list::read_json("gh", &args, 30) {
-        None => return Err("timeout"),
-        Some(Err((reason, _))) => return Err(reason),
-        Some(Ok(raw)) => raw,
-    };
+    let ran = crate::code::programs::gh(repo, &args, 30).ok_or("timeout")?;
+    let raw = crate::prs::list::json_of(ran).map_err(|(reason, _)| reason)?;
     let mut pulls = Pulls::default();
     for pr in raw.as_array().ok_or("invalid-data")? {
         pulls.events.extend(github_events(pr)?);
@@ -269,7 +266,7 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
         "50",
     ];
     let me = match asked {
-        true => Some(crate::prs::bitbucket::me_of(&twg(&["whoami"])?).ok_or("invalid-data")?),
+        true => Some(crate::prs::bitbucket::me(repo).map_err(|(reason, _)| reason)?),
         false => None,
     };
     let ids = crate::prs::bitbucket::open_ids(&twg(&query)?).ok_or("invalid-data")?;

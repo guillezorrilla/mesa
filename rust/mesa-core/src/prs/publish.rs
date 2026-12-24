@@ -191,7 +191,7 @@ fn publish_github(repo: &str, number: f64) -> Result<f64, ReadFailure> {
         return Ok(0.0);
     };
     let id = pending["id"].as_str().ok_or(("invalid-data", None))?;
-    let raw = gh_graphql(SUBMIT, &[("review", id)], &[])?;
+    let raw = gh_graphql(repo, SUBMIT, &[("review", id)], &[])?;
     raw.pointer("/data/submitPullRequestReview/pullRequestReview/id")
         .and_then(Value::as_str)
         .ok_or(("invalid-data", None))?;

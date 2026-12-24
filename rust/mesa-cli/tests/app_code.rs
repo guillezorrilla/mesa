@@ -70,7 +70,8 @@ fn what_the_machine_had_stays() {
         "git@github.com:tide/cove.git",
     );
     let there = hosts.there();
-    there.write("gh.in", "g00d-secret");
+    there.write("gh/pebble", "g00d-secret");
+    there.write("gh.active", "pebble");
     let own = "[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n[user]\n\tname = Reef\n\temail = reef@example.com\n";
     there.write(".gitconfig", own);
     assert_eq!(hosts.host("github")["state"], "unfinished");
@@ -79,12 +80,12 @@ fn what_the_machine_had_stays() {
     assert!(!hosts.two.mac.home.join("opened").exists());
     hosts.pushes("my-app");
     assert_eq!(hosts.code(&["--sign-out", "github"])["ok"], true);
-    assert_eq!(there.read("gh.in"), "g00d-secret");
+    assert_eq!(there.read("gh/pebble"), "g00d-secret");
     assert!(there.read(".gitconfig").starts_with(own));
 }
 
 #[test]
-fn a_token_twg_has_is_left_there_and_only_git_gets_one() {
+fn a_machine_with_both_steps_done_before_goes_on_with_them() {
     let hosts = Hosts::new(
         "https://bitbucket.org/tide/cove.git",
         "git@bitbucket.org:tide/cove.git",
@@ -96,11 +97,26 @@ fn a_token_twg_has_is_left_there_and_only_git_gets_one() {
     let mut sign_in = SignIn::start(&hosts.two, &["code", "tide", "--sign-in", "bitbucket"]);
     let mut lines = sign_in.lines.by_ref().map_while(Result::ok);
     assert!(lines.any(|line| line.contains("\"token\"")));
-    sign_in.code("g00d-secret");
+    sign_in.code("ada@example.com g00d-secret");
     let last = sign_in.lines.by_ref().map_while(Result::ok).last().unwrap();
     assert!(last.contains("\"ok\":true"), "{last}");
     hosts.pushes("lantern-cove");
     hosts.pushes("my-app");
+    // As an earlier Mesa left it: git's token kept, and nothing of whose it is.
+    let file = ".mesa/git/bitbucket.gitconfig";
+    let rules = there.read(file);
+    there.write(file, &rules[..rules.find("[mesa]").unwrap()]);
+    let bitbucket = hosts.host("bitbucket");
+    assert_eq!(bitbucket["state"], "signed-in", "{bitbucket}");
+    assert_eq!(bitbucket["extra"], Value::Null, "{bitbucket}");
+    hosts.pushes("my-app");
+    // Its login ends, and is the one thing asked again.
+    there.write("twg.ended", "");
+    assert_eq!(hosts.host("bitbucket")["state"], "ended");
+    let mut again = SignIn::start(&hosts.two, &["code", "tide", "--sign-in", "bitbucket"]);
+    let last = again.lines.by_ref().map_while(Result::ok).last().unwrap();
+    assert!(last.contains("\"ok\":true"), "{last}");
+    assert_eq!(hosts.host("bitbucket")["state"], "signed-in");
 }
 
 #[test]
@@ -274,7 +290,7 @@ fn a_missing_program_is_put_there_after_its_sum_and_its_terms() {
         &["code", "tide", "--sign-in", "bitbucket", "--agree"],
     );
     assert_eq!(sign_in.next()["type"], "installing");
-    assert_eq!(sign_in.next()["type"], "page");
+    assert_eq!(sign_in.next()["type"], "token");
     let own = std::fs::read_dir(hosts.there().home.join(".local/bin")).unwrap();
     let mut own: Vec<_> = own.map(|entry| entry.unwrap().file_name()).collect();
     own.sort();

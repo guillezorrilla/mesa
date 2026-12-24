@@ -59,7 +59,7 @@ pub fn read(repo: &str) -> Option<Read> {
         format!("name={name}"),
     );
     let args = ["api", "graphql", "-f", &query, "-f", &owner, "-f", &name];
-    let raw = match read_json("gh", &args, 30)? {
+    let raw = match json_of(crate::code::programs::gh(repo, &args, 30)?) {
         Ok(raw) => raw,
         Err(failure) => return Some(Err(failure)),
     };
@@ -67,23 +67,14 @@ pub fn read(repo: &str) -> Option<Read> {
 }
 
 /// `runJson`'s read of one CLI: its stdout as JSON, else `failed` with what it said (execFile's
-/// message when it said nothing) or `invalid-data`. shortcut: `None` past the timeout (core's
-/// `timeout` problem) or for output that is not UTF-8, for the original.
-pub fn read_json(cli: &str, args: &[&str], seconds: u64) -> Option<Result<Value, Failure>> {
-    let ran = crate::shared::process::run(cli, args, seconds)?;
+/// message when it said nothing) or `invalid-data`.
+pub fn json_of(ran: crate::shared::process::Ran) -> Result<Value, Failure> {
     if !ran.ok {
-        let detail = ran
-            .detail()
-            .map(str::to_owned)
-            .unwrap_or_else(|| format!("Command failed: {cli} {}", args.join(" ")));
-        return Some(Err((
-            "failed",
-            Some(crate::shared::formats::schema::js_trim(&detail).to_owned()),
-        )));
+        return Err(("failed", ran.detail().map(str::to_owned)));
     }
     match crate::shared::formats::js_json::parse(&ran.stdout) {
-        Some(Some(raw)) => Some(Ok(raw)),
-        _ => Some(Err(("invalid-data", None))),
+        Some(Some(raw)) => Ok(raw),
+        _ => Err(("invalid-data", None)),
     }
 }
 

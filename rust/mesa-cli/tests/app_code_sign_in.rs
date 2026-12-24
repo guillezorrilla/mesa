@@ -14,6 +14,8 @@ use common::machines::SignIn;
 use common::{holding, message};
 use serde_json::{Value, json};
 
+/// What the person pastes.
+const TOKEN: &str = "ada@example.com g00d-secret";
 const TOKENS: &str = "https://id.atlassian.com/manage-profile/security/api-tokens";
 
 fn start(hosts: &Hosts, host: &str) -> SignIn {
@@ -88,45 +90,55 @@ fn github_works_in_every_shell_after_its_sign_in_and_is_taken_back_whole() {
         left.contains("st = status") && !left.contains(".mesa/git"),
         "{left}"
     );
-    assert!(!hosts.there().home.join("gh.in").exists());
+    assert!(!hosts.there().home.join("gh/pebble").exists());
     assert_eq!(hosts.host("github")["state"], "not-signed-in");
 }
 
 #[test]
-fn bitbucket_takes_a_login_and_a_token_that_is_tried_first() {
+fn bitbucket_takes_an_email_and_a_token_that_are_tried_first() {
     let hosts = Hosts::new(
         "https://ada@bitbucket.org/tide/cove.git",
         "ssh://git@bitbucket.org/tide/cove.git",
     );
-    hosts.there().write(
-        "sites",
-        "◆  Choose a site\n│  ● kelp.example\n│  ○ tide.example\n└\n",
-    );
     let mut sign_in = start(&hosts, "bitbucket");
-    assert_eq!(sign_in.next()["code"], "D841-C7CA");
-    let sites = json!({"type": "choose", "names": ["kelp.example", "tide.example"]});
-    assert_eq!(sign_in.next(), sites);
-    sign_in.code("dune.example");
-    assert_eq!(sign_in.next()["type"], "again");
-    sign_in.code("tide.example");
-    assert_eq!(sign_in.next()["type"], "checking");
     let token = sign_in.next();
     assert_eq!(
         (&token["type"], &token["url"]),
         (&json!("token"), &json!(TOKENS))
     );
-    assert_eq!(hosts.there().read("typed"), "1b5b420a");
-    sign_in.code("wr0ng-secret");
-    assert_eq!(sign_in.next()["type"], "checking");
-    assert_eq!(sign_in.next()["type"], "again");
-    assert_eq!(
-        holding(&hosts.there().home, "wr0ng-secret"),
-        Vec::<PathBuf>::new()
-    );
-    sign_in.code("g00d-secret");
+    assert_eq!(token["scopes"][1], "read:workspace:bitbucket");
+    assert_eq!(token["uses"][1], "to know which pull requests are yours");
+    // Of another person, wrong, alone, and one that may not do all of it.
+    for wrong in [
+        "kelp@example.com g00d-secret",
+        "ada@example.com wr0ng-secret",
+        "g00d-secret",
+    ] {
+        sign_in.code(wrong);
+        assert_eq!(sign_in.next()["type"], "checking");
+        let again = json!({"type": "again", "lacks": null});
+        assert_eq!(sign_in.next(), again, "{wrong}");
+    }
+    for lacks in ["pullrequest", "workspace"] {
+        hosts.there().write("lacks", lacks);
+        sign_in.code(TOKEN);
+        assert_eq!(sign_in.next()["type"], "checking");
+        let scope = format!("read:{lacks}:bitbucket");
+        assert_eq!(sign_in.next()["lacks"], scope);
+    }
+    for secret in ["wr0ng-secret", "g00d-secret"] {
+        let there = holding(&hosts.there().home.join(".mesa"), secret);
+        assert_eq!(there, Vec::<PathBuf>::new());
+    }
+    hosts.there().write("lacks", "");
+    sign_in.code(TOKEN);
     assert_eq!(sign_in.next()["type"], "checking");
     assert_eq!(sign_in.next(), end(true, Value::Null));
-    assert_eq!(hosts.two.mac.read("opened").lines().count(), 2);
+    assert_eq!(hosts.two.mac.read("opened"), format!("{TOKENS}\n"));
+    // Pull requests are read with no Atlassian login.
+    let prs = hosts.there().json(&["prs", "--json"], &[]);
+    assert_eq!(prs["data"]["problems"], json!([]), "{prs}");
+    assert_eq!(prs["data"]["blocked"], json!([]), "{prs}");
 
     hosts.code(&[
         "--commit-name",
@@ -149,7 +161,7 @@ fn bitbucket_takes_a_login_and_a_token_that_is_tried_first() {
     assert_eq!(ended["projects"][0]["why"], "ended", "{ended}");
     let mut again = start(&hosts, "bitbucket");
     assert_eq!(again.next()["type"], "token");
-    again.code("new-secret");
+    again.code("ada@example.com new-secret");
     assert_eq!(finished(again, ""), end(true, Value::Null));
     hosts.pushes("my-app");
     assert_eq!(hosts.code(&["--sign-out", "bitbucket"])["ok"], true);
@@ -160,13 +172,83 @@ fn bitbucket_takes_a_login_and_a_token_that_is_tried_first() {
 }
 
 #[test]
+fn the_atlassian_login_is_an_extra_that_gives_twg_the_token() {
+    let hosts = Hosts::new(
+        "https://bitbucket.org/tide/cove.git",
+        "https://bitbucket.org/tide/cove.git",
+    );
+    let signed = finished(start(&hosts, "bitbucket"), TOKEN);
+    assert_eq!(signed, end(true, Value::Null));
+    assert_eq!(hosts.host("bitbucket")["extra"], false);
+    assert!(!hosts.there().home.join("twg.token").exists());
+    hosts.there().write(
+        "sites",
+        "◆  Choose a site\n│  ● kelp.example\n│  ○ tide.example\n└\n",
+    );
+    let extra = ["code", "tide", "--sign-in", "bitbucket", "--atlassian"];
+    let mut sign_in = SignIn::start(&hosts.two, &extra);
+    assert_eq!(sign_in.next()["code"], "D841-C7CA");
+    let sites = json!({"type": "choose", "names": ["kelp.example", "tide.example"]});
+    assert_eq!(sign_in.next(), sites);
+    sign_in.code("dune.example");
+    assert_eq!(sign_in.next()["type"], "again");
+    sign_in.code("tide.example");
+    assert_eq!(sign_in.next()["type"], "checking");
+    assert_eq!(sign_in.next(), end(true, Value::Null));
+    assert_eq!(hosts.there().read("typed"), "1b5b420a");
+    // The token is twg's own now, for one a person or an agent types.
+    assert_eq!(hosts.there().read("twg.token"), "g00d-secret");
+    assert_eq!(hosts.host("bitbucket")["extra"], true);
+
+    // Without that login all but the extra goes on.
+    hosts.there().write("twg.ended", "");
+    let without = hosts.host("bitbucket");
+    assert_eq!(
+        (&without["state"], &without["extra"]),
+        (&json!("signed-in"), &json!(false))
+    );
+    std::fs::remove_file(hosts.there().home.join("twg.ended")).unwrap();
+    // A new token is given to twg too.
+    hosts.good("bitbucket.org", "new-secret");
+    let renewed = finished(start(&hosts, "bitbucket"), "ada@example.com new-secret");
+    assert_eq!(renewed, end(true, Value::Null));
+    assert_eq!(hosts.there().read("twg.token"), "new-secret");
+    assert_eq!(hosts.host("bitbucket")["extra"], true);
+    assert_eq!(hosts.code(&["--sign-out", "bitbucket"])["ok"], true);
+    assert!(!hosts.there().home.join("twg.token").exists());
+}
+
+#[test]
+fn every_address_of_a_host_works_with_plain_git() {
+    let hosts = Hosts::new(
+        "git@ssh.bitbucket.org:tide/cove.git",
+        "ssh://git@altssh.bitbucket.org:443/tide/cove.git",
+    );
+    let signed = finished(start(&hosts, "bitbucket"), TOKEN);
+    assert_eq!(signed, end(true, Value::Null));
+    hosts.pushes("my-app");
+    for remote in [
+        "git@ssh.bitbucket.org:tide/cove.git",
+        "ssh://git@ssh.bitbucket.org/tide/cove.git",
+        "ssh://git@bitbucket.org:22/tide/cove.git",
+        "git@altssh.bitbucket.org:tide/cove.git",
+    ] {
+        let set = format!("git remote set-url origin {remote}");
+        assert!(hosts.shell("-c", "lantern-cove", &set).status.success());
+        hosts.pushes("lantern-cove");
+        let kept = hosts.shell("-c", "lantern-cove", "git config remote.origin.url");
+        assert_eq!(String::from_utf8_lossy(&kept.stdout).trim(), remote);
+    }
+}
+
+#[test]
 fn the_token_is_given_to_git_for_bitbucket_over_https_alone() {
     let hosts = Hosts::new(
         "https://bitbucket.org/tide/cove.git",
         "https://github.com/tide/cove.git",
     );
     assert_eq!(
-        finished(start(&hosts, "bitbucket"), "g00d-secret"),
+        finished(start(&hosts, "bitbucket"), TOKEN),
         end(true, Value::Null)
     );
     let answer = |operation: &str, asked: &str| {
@@ -226,14 +308,18 @@ fn a_sign_in_that_does_not_end_well_says_why_and_sets_nothing() {
         end(false, json!("lost"))
     );
     hosts.two.answers();
-    // A question Mesa has no answer for.
-    hosts.there().write("sites", "◆  Your site\n│  _\n└\n");
-    assert_eq!(
-        finished(start(&hosts, "bitbucket"), ""),
-        end(false, json!("asks"))
-    );
     assert!(!hosts.there().home.join(".mesa/git").exists());
     assert!(!hosts.there().home.join(".gitconfig").exists());
+    // A question Mesa has no answer for, in the extra: what came before it holds.
+    hosts.there().write("sites", "◆  Your site\n│  _\n└\n");
+    let extra = ["code", "tide", "--sign-in", "bitbucket", "--atlassian"];
+    let asks = finished(SignIn::start(&hosts.two, &extra), TOKEN);
+    assert_eq!(asks, end(false, json!("asks")));
+    let bitbucket = hosts.host("bitbucket");
+    assert_eq!(
+        (&bitbucket["state"], &bitbucket["extra"]),
+        (&json!("signed-in"), &json!(false))
+    );
 }
 
 #[test]

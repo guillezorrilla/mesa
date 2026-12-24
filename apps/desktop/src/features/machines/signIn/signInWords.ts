@@ -11,6 +11,8 @@ const REASONS: Record<string, string> = {
   asks: 'It asks something that Mesa has no answer for.',
   terms: 'Its terms come first.',
   settings: "The machine's settings could not be written.",
+  same: 'That account was signed in already. Sign in to the other one at github.com in your browser, then try again.',
+  old: 'The GitHub program there is too old for two accounts. Update gh on the machine, then try again.',
 };
 
 /** Why a sign-in did not come to its end. */

@@ -70,7 +70,7 @@ fn github(repo: &str, job: &str) -> Result<Log, ReadFailure> {
     let mut said = String::new();
     for part in ["--log-failed", "--log"] {
         let args = ["run", "view", "--repo", repo, "--job", job, part];
-        let ran = crate::shared::process::run("gh", &args, 120).ok_or(("timeout", None))?;
+        let ran = crate::code::programs::gh(repo, &args, 120).ok_or(("timeout", None))?;
         if !ran.ok {
             return Err(("failed", ran.detail().map(|d| d.trim().to_owned())));
         }

@@ -51,6 +51,8 @@ pub(super) fn followed(
     // Codes go only to an agent that asked for one.
     let mut asked = false;
     let mut opened = false;
+    // What the token is to allow, by this Mac's list.
+    let mut allowed: Vec<String> = Vec::new();
     // One that does not open is still said, for the person to open.
     let open = |url: &str| {
         let _ = crate::sessions::input::browser_open::open_external(url);
@@ -88,8 +90,9 @@ pub(super) fn followed(
                     end = Err(Why::NoPage);
                     return Turn::Stop;
                 };
-                if let Said::Token { url, .. } = &said {
+                if let Said::Token { url, scopes, .. } = &said {
                     open(url);
+                    allowed.clone_from(scopes);
                 }
                 asked = true;
                 talk.say(&said);
@@ -97,6 +100,9 @@ pub(super) fn followed(
             Some(Said::Choose(names)) => {
                 asked = true;
                 talk.say(&Said::Choose(names));
+            }
+            Some(Said::Again(lacks)) => {
+                talk.say(&Said::Again(lacks.filter(|lacks| allowed.contains(lacks))));
             }
             Some(said) => talk.say(&said),
         }

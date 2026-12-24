@@ -2,14 +2,18 @@
 //! (ADR-0057): plain git in every shell there, and the host's own program for pull requests.
 
 mod account;
+pub mod bitbucket;
 pub mod command;
+mod credential;
+mod github;
 pub mod hosts;
 pub mod identity;
+mod notes;
+pub mod programs;
 mod projects;
-mod settings;
+pub mod settings;
 mod sign_in;
 mod state;
-pub mod token;
 mod tool;
 mod waits;
 pub mod words;

@@ -1872,6 +1872,11 @@
         "also": {
           "type": "string",
           "description": "The address of a project that is not there yet, whose host is shown too"
+        },
+        "alias": {
+          "type": "string",
+          "multiple": true,
+          "description": "A name of an SSH config elsewhere and the host it leads to, as work=github.com; git here reads it as that host. Repeat it for each"
         }
       },
       "example": "mesa code --json"
@@ -1886,6 +1891,14 @@
         "agree": {
           "type": "boolean",
           "description": "You agree to the terms of the host's program, which bitbucket needs before it is downloaded"
+        },
+        "another": {
+          "type": "boolean",
+          "description": "With github: add another account; the ones there stay"
+        },
+        "atlassian": {
+          "type": "boolean",
+          "description": "With bitbucket: sign in to Atlassian too, for Jira, Confluence, and twg typed by you or an agent"
         }
       },
       "example": "mesa code sign-in github"
@@ -1896,7 +1909,22 @@
       "args": [
         "host"
       ],
+      "flags": {
+        "account": {
+          "type": "string",
+          "description": "With github: only this account; the others stay"
+        }
+      },
       "example": "mesa code sign-out github"
+    },
+    {
+      "name": "code use",
+      "summary": "Choose the GitHub account that a project, or a repository as owner/name, uses on this machine; it is kept when the account can read it",
+      "args": [
+        "project",
+        "account"
+      ],
+      "example": "mesa code use cove kelp"
     },
     {
       "name": "code identity",
@@ -1915,7 +1943,7 @@
     },
     {
       "name": "code credential",
-      "summary": "Answer git, which asks it on stdin, for Bitbucket over https alone; git runs it, not a person",
+      "summary": "Answer git, which asks it on stdin, for GitHub and Bitbucket over https alone; git runs it, not a person",
       "args": [
         "operation"
       ],
@@ -6296,9 +6324,25 @@
           "type": "boolean",
           "description": "With --sign-in: you agree to the terms of the host's program, which bitbucket needs"
         },
+        "another": {
+          "type": "boolean",
+          "description": "With --sign-in github: add another account; the ones there stay"
+        },
+        "atlassian": {
+          "type": "boolean",
+          "description": "With --sign-in bitbucket: sign in to Atlassian too, for Jira, Confluence, and twg typed by you or an agent"
+        },
         "sign-out": {
           "type": "string",
           "description": "Take back what Mesa's sign-in to this host set there"
+        },
+        "use": {
+          "type": "string",
+          "description": "The project whose GitHub account to choose, with --account"
+        },
+        "account": {
+          "type": "string",
+          "description": "With --use: the account the project uses; with --sign-out github: only this account"
         },
         "also": {
           "type": "string",

@@ -151,7 +151,7 @@ pub fn talked(way: &Way, talk: &Talk, agent: &mut HiddenTerminal) -> Result<(), 
             && let Ok(name) = talk.codes.try_recv()
         {
             let Some(keys) = asked.keys(&name) else {
-                talk.say(&Said::Again);
+                talk.say(&Said::Again(None));
                 continue;
             };
             agent.press(&keys).map_err(|_| Why::Refused)?;
@@ -160,7 +160,7 @@ pub fn talked(way: &Way, talk: &Talk, agent: &mut HiddenTerminal) -> Result<(), 
         if let (Some(from), Some(asks)) = (answered_at, way.asks)
             && shown(&bytes[from..]).contains(asks)
         {
-            talk.say(&Said::Again);
+            talk.say(&Said::Again(None));
             (answered_at, until) = (None, Instant::now() + PERSON);
         }
         if way.asks.is_some()

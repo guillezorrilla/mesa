@@ -127,8 +127,9 @@ Commands:
   code                                            On a Linux machine: the hosts its projects have their code at, whether it is signed in to each, which projects git gets to, tried by a read alone, and the name git puts on commits
   code sign-in <host>                             Sign this Linux machine in to GitHub or Bitbucket, for git in every shell and for pull requests; its program is installed when it is not there (mesa machines code runs it from a Mac)
   code sign-out <host>                            Take back what Mesa's sign-in set on this machine; what the machine had before stays
+  code use <project> <account>                    Choose the GitHub account that a project, or a repository as owner/name, uses on this machine; it is kept when the account can read it
   code identity                                   Set the name and email git on this machine puts on commits; a project's own stay
-  code credential <operation>                     Answer git, which asks it on stdin, for Bitbucket over https alone; git runs it, not a person
+  code credential <operation>                     Answer git, which asks it on stdin, for GitHub and Bitbucket over https alone; git runs it, not a person
   commands <target>                               List the slash commands an agent offers a session or project, as the chat's menu does
   config                                          Print the profile config, key values redacted
   config set <path> <value>                       Set one config field; the value is read as YAML

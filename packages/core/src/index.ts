@@ -188,6 +188,7 @@ export type {
   CloudLink,
   CloudPart,
   CloudStand,
+  CodeAccount,
   CodeHost,
   CodeProject,
   CommitName,

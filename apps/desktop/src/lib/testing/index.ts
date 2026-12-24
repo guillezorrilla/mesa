@@ -8,6 +8,7 @@ export {
   fill,
   focusBack,
   goToSessions,
+  labelled,
   layoutWidth,
   menuItems,
   openGrid,

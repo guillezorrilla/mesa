@@ -637,9 +637,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "machines moves undo"
         | "machines moves use"
         | "machines arrive" => crate::machines::command::answer(call),
-        "code" | "code sign-in" | "code sign-out" | "code identity" | "code credential" => {
-            crate::code::command::answer(call)
-        }
+        "code" | "code sign-in" | "code sign-out" | "code use" | "code identity"
+        | "code credential" => crate::code::command::answer(call),
         "phone beta" => crate::phone::beta::answer(call),
         "phone push-test" => crate::phone::push::test(call),
         "phone push" => crate::phone::push::push(call),

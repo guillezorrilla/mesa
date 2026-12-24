@@ -130,11 +130,14 @@ export type MachineSetup = {
 
 /** One line of a sign-in on a machine, an agent's or a code host's (`mesa machines sign-in|code --json`). */
 export type SignInLine =
-  | { type: 'installing' | 'again' | 'checking' }
+  | { type: 'installing' | 'checking' }
+  /** The answer is not taken; a token lacks the permission `lacks`, where it is that. */
+  | { type: 'again'; lacks?: string | null }
   /** The page this Mac opened; its `code` is typed there, and with none the page gives one to paste. */
   | { type: 'page'; url: string; code: string | null }
-  /** The page where the person makes a token that may do `scopes`, to paste here. */
-  | { type: 'token'; url: string; scopes: string[] }
+  /** The page where the person makes a token that may do `scopes`, each for one of `uses`; it is given back
+   *  after their email and a space. */
+  | { type: 'token'; url: string; scopes: string[]; uses: string[] }
   /** One of `names` is to be given back. */
   | { type: 'choose'; names: string[] }
   | { type: 'end'; ok: boolean; reason: string | null };
@@ -145,11 +148,15 @@ export type CodeProject = {
   host: string;
   /** The name of an SSH config its remote has for the host. */
   alias: string | null;
+  /** The account it uses, where the machine has more than one. */
+  account?: string | null;
   ok: boolean;
   why:
     | 'not-signed-in'
     | 'ended'
     | 'no-access'
+    /** More than one account can read it, and the person is to say which. */
+    | 'choose'
     /** Git has a key, an address or a rule of its own for it, which does not work. */
     | 'own-way'
     | 'alias'
@@ -159,6 +166,9 @@ export type CodeProject = {
   /** The host `alias` is for on this Mac, when the machine does not know it. */
   aliasOf?: string | null;
 };
+
+/** A GitHub account on a machine; gh typed there uses the `active` one, and Mesa signs out one it `made`. */
+export type CodeAccount = { name: string; active: boolean; ended: boolean; made: boolean };
 
 /** Where a machine's projects have their code; one with no `id` has no sign-in in Mesa. */
 export type CodeHost = {
@@ -171,6 +181,10 @@ export type CodeHost = {
       id: 'github' | 'bitbucket';
       state: 'signed-in' | 'ended' | 'unfinished' | 'not-signed-in' | 'unknown';
       account: string | null;
+      /** Each of GitHub's. */
+      accounts: CodeAccount[];
+      /** Whether the Atlassian login beside Bitbucket's token is there; null where it is no extra. */
+      extra: boolean | null;
       /** Its program is on the machine. */
       installed: boolean;
       /** What the person agrees to before the program is downloaded. */
