@@ -3,11 +3,12 @@
 
 use serde_json::{Value, json};
 
+use super::row::{bitbucket_check, check};
 use super::{Found, Which};
 use crate::bots::asks::mark::is_marked;
+use crate::prs::bitbucket::{posted, root_of, whole};
 use crate::prs::list::{Failure, https_url};
 use crate::prs::reach::twg;
-use crate::prs::show::{bitbucket_check, check, root_of};
 use crate::shared::formats::js_json::number_text;
 
 pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, Failure> {
@@ -19,16 +20,7 @@ pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, Failure> 
     let Some(number) = number else {
         return Ok(None);
     };
-    let raw = twg(&[
-        "bitbucket",
-        "pull-requests",
-        "get",
-        &number,
-        "--comments",
-        "--statuses",
-        "--repo",
-        repo,
-    ])?;
+    let raw = whole(repo, &number)?;
     let pr = crate::prs::bitbucket::facts(&raw, "").ok_or_else(invalid)?;
     let state = if pr.state == "open" && raw["draft"] == true {
         "draft"
@@ -136,10 +128,7 @@ fn step(repo: &str, pipeline: &str, index: usize, s: &Value) -> Value {
 
 /// Each thread others see: its first comment, with the answers to it.
 fn comments(all: &[Value]) -> Vec<Value> {
-    let posted: Vec<&Value> = all
-        .iter()
-        .filter(|c| c["deleted"] != true && c["pending"] != true)
-        .collect();
+    let posted = posted(all);
     let body = |c: &Value| c["content"]["raw"].as_str().unwrap_or_default().to_owned();
     let bot = |c: &Value| c["user"]["type"] == "app_user" || is_marked(&body(c));
     posted

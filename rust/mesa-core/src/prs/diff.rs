@@ -37,21 +37,7 @@ pub fn patch(at: &Reached, number: f64) -> Result<String, Failure> {
         let args = [
             "pr", "diff", "--repo", &at.repo, "--color", "never", "--", &n,
         ];
-        // runText: stdout as it is, else why it failed.
-        match crate::shared::process::run("gh", &args, 60) {
-            Some(ran) if ran.ok => Ok(ran.stdout),
-            Some(ran) => {
-                let detail = ran
-                    .detail()
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| format!("Command failed: gh {}", args.join(" ")));
-                Err((
-                    "failed",
-                    Some(crate::shared::formats::schema::js_trim(&detail).to_owned()),
-                ))
-            }
-            None => Err(("timeout", None)),
-        }
+        crate::prs::list::read_text("gh", &args, 60).unwrap_or(Err(("timeout", None)))
     } else {
         crate::prs::reach::twg(&["bitbucket", "pull-requests", "diff", &n, "--repo", &at.repo])
             .and_then(|raw| {

@@ -70,21 +70,22 @@ pub fn read(repo: &str) -> Option<Read> {
 /// message when it said nothing) or `invalid-data`. shortcut: `None` past the timeout (core's
 /// `timeout` problem) or for output that is not UTF-8, for the original.
 pub fn read_json(cli: &str, args: &[&str], seconds: u64) -> Option<Result<Value, Failure>> {
+    Some(read_text(cli, args, seconds)?.and_then(
+        |said| match crate::shared::formats::js_json::parse(&said) {
+            Some(Some(raw)) => Ok(raw),
+            _ => Err(("invalid-data", None)),
+        },
+    ))
+}
+
+/// One CLI's stdout as it is, else `failed` with what it said; `None` as for `read_json`.
+pub fn read_text(cli: &str, args: &[&str], seconds: u64) -> Option<Result<String, Failure>> {
     let ran = crate::shared::process::run(cli, args, seconds)?;
-    if !ran.ok {
-        let detail = ran
-            .detail()
-            .map(str::to_owned)
-            .unwrap_or_else(|| format!("Command failed: {cli} {}", args.join(" ")));
-        return Some(Err((
-            "failed",
-            Some(crate::shared::formats::schema::js_trim(&detail).to_owned()),
-        )));
-    }
-    match crate::shared::formats::js_json::parse(&ran.stdout) {
-        Some(Some(raw)) => Some(Ok(raw)),
-        _ => Some(Err(("invalid-data", None))),
-    }
+    Some(if ran.ok {
+        Ok(ran.stdout)
+    } else {
+        Err(("failed", ran.detail().map(str::to_owned)))
+    })
 }
 
 /// Why a read failed (`failed`, `invalid-data`) and what the CLI said.
@@ -103,19 +104,28 @@ fn response(raw: &Value) -> Option<(String, Vec<Pr>)> {
 }
 
 /// `Nodes(...)`: `{nodes: [...]}`.
-fn nodes(v: &Value) -> Option<&Vec<Value>> {
+pub(super) fn nodes(v: &Value) -> Option<&Vec<Value>> {
     v.as_object()?.get("nodes")?.as_array()
 }
 
-fn text(v: &Value, key: &str) -> Option<String> {
+pub(super) fn text(v: &Value, key: &str) -> Option<String> {
     Some(v.as_object()?.get(key)?.as_str()?.to_owned())
 }
 
 /// `Login`: a deleted account's null author is `ghost`.
-fn login(v: &Value, key: &str) -> Option<String> {
+pub(super) fn login(v: &Value, key: &str) -> Option<String> {
     match v.as_object()?.get(key)? {
         Value::Null => Some("ghost".into()),
         a => text(a, "login"),
+    }
+}
+
+/// A nullable integer.
+pub(super) fn line_of(v: &Value) -> Option<Value> {
+    match v {
+        Value::Null => Some(Value::Null),
+        Value::Number(n) if n.as_f64()?.fract() == 0.0 => Some(v.clone()),
+        _ => None,
     }
 }
 

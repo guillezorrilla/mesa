@@ -8,12 +8,15 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::prs::reach::{Reached, unwrap};
-use crate::prs::show::{order_checks, place, rolled_up};
+use crate::prs::show::place;
 
 mod bitbucket;
 mod github;
 pub mod log;
+pub(super) mod row;
 pub mod send;
+
+use row::{order_checks, rolled_up};
 
 /// Which pull request is meant: the newest of a branch, an open one first, or one by its number.
 pub(crate) enum Which<'a> {
