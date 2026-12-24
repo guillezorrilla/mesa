@@ -20,6 +20,7 @@ export function StartPage({ onView }: PageProps) {
   const field = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   const kept = keptDraft();
+  const unfinished = known?.machines.find((machine) => machine.google?.at)?.name;
   const connect = (event: FormEvent) => {
     event.preventDefault();
     const to = field.current?.value.trim();
@@ -61,6 +62,13 @@ export function StartPage({ onView }: PageProps) {
         </RowGroup>
       )}
       <RowGroup title="Or create a new one">
+        <GoRow
+          title="Google Cloud"
+          line={
+            unfinished ? `Go on with ${unfinished} where it stopped` : 'Mesa creates it for you'
+          }
+          onGo={() => onView({ view: 'google', ...(unfinished && { name: unfinished }) })}
+        />
         {CLOUDS.map(({ id, name }) => (
           <GoRow
             key={id}

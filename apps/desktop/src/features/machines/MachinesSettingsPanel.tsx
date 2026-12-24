@@ -1,3 +1,4 @@
+import type { MachineRemoved } from '@mesa/core';
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
@@ -7,6 +8,7 @@ import { SettingSection } from '@/features/settings/SettingSection';
 import { aboutMac, PlaceContext, usePlace } from '@/lib/place/usePlace';
 import { askMac } from './askMac';
 import { MachineRow } from './MachineRow';
+import { OutLink } from './OutLink';
 
 /** Settings > Machines: the list this Mac keeps, whatever the window shows. */
 export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
@@ -15,8 +17,10 @@ export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
   const machines = place.known?.machines ?? [];
   /** The machines that have a copy of this Mac's work, which can be undone. */
   const [copied, setCopied] = useState<string[]>([]);
-  /** One that was taken off the list while Mesa's key could not be taken out there. */
-  const [keyLeft, setKeyLeft] = useState<string>();
+  /** The one that was taken off the list last, and what is left of it. */
+  const [gone, setGone] = useState<MachineRemoved>();
+  /** What Mesa said of the one that was deleted last. */
+  const [deleted, setDeleted] = useState<string>();
   useEffect(() => {
     void askMac(mac, 'machines.moves').then(
       (read) =>
@@ -37,7 +41,8 @@ export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
             place={place}
             copied={copied.includes(machine.name)}
             onOpen={onOpen}
-            onRemoved={(gone) => setKeyLeft(gone.keyLeft && gone.name)}
+            onRemoved={setGone}
+            onDeleted={setDeleted}
           />
         ))}
         <SettingRow
@@ -58,11 +63,18 @@ export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
             </Button>
           }
         >
-          {keyLeft && (
+          {deleted && <Muted role="status">{deleted}</Muted>}
+          {gone?.link && (
+            <div role="status" className="space-y-2">
+              <Muted>{gone.name} goes on costing money until you delete it at Google.</Muted>
+              <OutLink link={gone.link} />
+            </div>
+          )}
+          {gone?.keyLeft && (
             <Muted role="status">
-              The line of Mesa's key could not be taken out on {keyLeft}. It opens nothing any more,
-              as this Mac has forgotten the key. To tidy up, delete the line that ends with "mesa"
-              in ~/.ssh/authorized_keys on the machine.
+              The line of Mesa's key could not be taken out on {gone.name}. It opens nothing any
+              more, as this Mac has forgotten the key. To tidy up, delete the line that ends with
+              "mesa" in ~/.ssh/authorized_keys on the machine.
             </Muted>
           )}
         </SettingRow>

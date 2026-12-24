@@ -91,17 +91,18 @@ fn line(
 }
 
 /// The program and its options for a machine Mesa keeps itself, which must answer with a key in `known`.
-/// One more way to reach it, a gateway's command that Mesa writes, would be an option here.
+/// `gateway` is the option for one that is reached through a command of Mesa's (google/reach.rs).
 fn own(
     tty: &[&str],
     address: &Address,
+    gateway: Option<String>,
     asks: Option<&Asks>,
     known: &Path,
     options: impl IntoIterator<Item = String>,
 ) -> Vec<String> {
     let first = [&["-F", "/dev/null"], tty].concat();
     let env = asks.map(Asks::env).unwrap_or_default();
-    let mut all: Vec<String> = options.into_iter().collect();
+    let mut all: Vec<String> = options.into_iter().chain(gateway).collect();
     all.push(format!("Port={}", address.port));
     all.push(path_option("UserKnownHostsFile", known));
     all.extend(["UpdateHostKeys=no", "HashKnownHosts=no"].map(str::to_owned));
@@ -121,7 +122,14 @@ fn ssh(tty: &str, machine: &Machine) -> Vec<String> {
         "GlobalKnownHostsFile=/dev/null".to_owned(),
     ]);
     let known = key::known_hosts(address);
-    own(&[tty], address, Some(&Asks::Key(address)), &known, options)
+    own(
+        &[tty],
+        address,
+        machine.gateway(),
+        Some(&Asks::Key(address)),
+        &known,
+        options,
+    )
 }
 
 /// `words` as one line that a shell splits again.
@@ -160,14 +168,14 @@ pub fn for_git(machine: &Machine) -> String {
 
 /// Asks a computer for its key and signs in with nothing. The key goes to the file `found` when `theirs`, the
 /// person's own `known_hosts`, does not have it; `ssh` refuses one that is not the one in there.
-pub fn look(address: &Address, found: &Path, theirs: &Path) -> Vec<String> {
+pub fn look(machine: &Machine, address: &Address, found: &Path, theirs: &Path) -> Vec<String> {
     let options = [
         SILENT.to_owned(),
         "PreferredAuthentications=none".to_owned(),
         "StrictHostKeyChecking=accept-new".to_owned(),
         path_option("GlobalKnownHostsFile", theirs),
     ];
-    let mut words = own(&["-T"], address, None, found, options);
+    let mut words = own(&["-T"], address, machine.gateway(), None, found, options);
     words.extend(["--".to_owned(), address.target(), "true".to_owned()]);
     words
 }
@@ -184,11 +192,11 @@ pub fn first(address: &Address, known: &Path, who: First, remote: &str) -> Vec<S
         First::Keys => {
             let options = [SILENT, "PreferredAuthentications=publickey"];
             let options = options.into_iter().chain(strict).map(str::to_owned);
-            own(&["-T", "-n"], address, None, known, options)
+            own(&["-T", "-n"], address, None, None, known, options)
         }
         First::Password => {
             let options = PASSWORD.into_iter().chain(strict).map(str::to_owned);
-            own(&["-T", "-n"], address, Some(&asks), known, options)
+            own(&["-T", "-n"], address, None, Some(&asks), known, options)
         }
     };
     words.extend(["--".to_owned(), address.target(), remote.to_owned()]);

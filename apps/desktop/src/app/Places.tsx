@@ -151,6 +151,7 @@ export function Places({ hosts, children }: { hosts: Hosts; children: ReactNode 
         if (machine) void mac.platform.machines.connect(machine);
       },
       add: () => setDialog({ view: 'start' }),
+      finish: (name) => setDialog({ view: 'google', name }),
       work: (name) => setDialog({ view: 'work', name }),
       undo: (name) => setDialog({ view: 'undo', name }),
     }),

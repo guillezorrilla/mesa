@@ -614,6 +614,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "machines add"
         | "machines connect"
         | "machines install"
+        | "machines create"
+        | "machines delete"
         | "machines test"
         | "machines remove"
         | "machines hosts"

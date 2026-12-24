@@ -6,6 +6,7 @@
 pub mod command;
 mod connect;
 mod elsewhere;
+mod google;
 mod hosts;
 pub(crate) mod link;
 mod own;

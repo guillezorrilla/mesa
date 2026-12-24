@@ -1,0 +1,137 @@
+import type { GoogleLink, GooglePart, GoogleStand } from '@mesa/core';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useAct } from '@/lib/calls/useAct';
+import type { GoogleCreate } from '@/lib/client/mesa/machines';
+import { usePlace } from '@/lib/place/usePlace';
+import { askMac } from '../askMac';
+
+export const PARTS = ['network', 'create', 'connect', 'install'] as const satisfies GooglePart[];
+
+const isPart = (at: GoogleStand['at'] | undefined): at is GooglePart =>
+  PARTS.some((part) => part === at);
+
+/**
+ * Making a machine at Google: looks until there is something to choose from, then does one part after
+ * the other. `first` is one that was not finished, which it goes on with.
+ */
+export function useGoogle(
+  first: string | undefined,
+  on: { done: (name: string) => void; stopped: () => void },
+) {
+  const { mac, known, refreshKnown } = usePlace();
+  const { acting, act } = useAct();
+  const [stand, setStand] = useState<GoogleStand>();
+  /** What there was to choose from when Mesa last looked. */
+  const [choices, setChoices] = useState<GoogleStand>();
+  const [error, setError] = useState<{ message: string; link?: GoogleLink | undefined }>();
+  /** The one being made. */
+  const [name, setName] = useState(first);
+  const [stopping, setStopping] = useState(false);
+  const stop = useRef(false);
+  const left = useRef(false);
+
+  const show = (next: GoogleStand) => {
+    if (next.places) setChoices(next);
+    setStand(next);
+  };
+  const ask = async (given: GoogleCreate) => {
+    setError(undefined);
+    const answer = await askMac(mac, 'machines.create', given);
+    // The window was closed meanwhile.
+    if (left.current) return undefined;
+    if (!answer.ok) setError({ message: answer.error.message });
+    return answer.ok ? answer.data : undefined;
+  };
+  /** Whether nothing of it is left. */
+  const remove = async (of: string) => {
+    setStopping(true);
+    setError(undefined);
+    const answer = await askMac(mac, 'machines.delete', { name: of, yes: true });
+    await refreshKnown();
+    stop.current = false;
+    setStopping(false);
+    if (answer.ok && answer.data.state === 'gone') return true;
+    setError(answer.ok ? answer.data : { message: answer.error.message });
+    return false;
+  };
+  const make = async (given: GoogleCreate & { name: string }) => {
+    let next = given;
+    for (;;) {
+      if (stop.current) {
+        if (await remove(given.name)) on.stopped();
+        return;
+      }
+      const said = await ask({ ...next, yes: true });
+      await refreshKnown();
+      if (left.current) return;
+      if (said) show(said);
+      const goesOn = isPart(said?.at);
+      if (goesOn) setName(given.name);
+      if (stop.current) continue;
+      if (said?.at === 'done') return on.done(given.name);
+      if (!goesOn || said?.why || said?.needs) return;
+      next = { name: given.name };
+    }
+  };
+  const run = (does: () => Promise<void>) =>
+    void act(async () => {
+      await does();
+      return undefined;
+    });
+  const look = (given: { signIn?: boolean } = {}) =>
+    run(async () => {
+      const said = await ask(given);
+      if (said) show(said);
+    });
+
+  const start = useEffectEvent(() => (first ? run(() => make({ name: first })) : look()));
+  useEffect(() => {
+    left.current = false;
+    start();
+    return () => {
+      left.current = true;
+    };
+  }, []);
+
+  const kept = known?.machines.find((machine) => machine.name === name)?.google?.at;
+  return {
+    stand,
+    choices,
+    error,
+    name,
+    busy: acting,
+    stopping,
+    /** The part it is at. */
+    part: isPart(stand?.at) ? stand.at : (kept ?? 'network'),
+    look,
+    create: (given: GoogleCreate & { name: string }) => run(() => make(given)),
+    /** Goes on with the one being made, with what the person gave. */
+    goOn: (given: Pick<GoogleCreate, 'open' | 'trust'> = {}) =>
+      run(async () => {
+        if (name) await make({ name, ...given });
+      }),
+    /** Signs in again, then goes on. */
+    signIn: () =>
+      run(async () => {
+        const said = await ask({ signIn: true });
+        if (said?.at === 'sign-in') setError(said);
+        else if (said && name) await make({ name });
+      }),
+    /** Deletes what was made, once the part that runs has ended: nothing is left out of sight. */
+    stop: () => {
+      stop.current = true;
+      setStopping(true);
+      run(async () => {
+        if (name && (await remove(name))) on.stopped();
+      });
+    },
+    /** Takes back what was made, for another choice. */
+    chooseAgain: () =>
+      run(async () => {
+        if (!name || !(await remove(name))) return;
+        setName(undefined);
+        const said = choices ?? (await ask({}));
+        if (said) show(said);
+      }),
+  };
+}

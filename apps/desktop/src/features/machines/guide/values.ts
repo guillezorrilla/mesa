@@ -1,11 +1,9 @@
-export type Values = { name: string; user: string; project: string; zone: string; ip: string };
+export type Values = { name: string; user: string; ip: string };
 export type Field = keyof Values;
 
 export const NO_VALUES: Values = {
   name: '',
   user: 'mesa',
-  project: '',
-  zone: 'us-central1-a',
   ip: '',
 };
 
@@ -25,7 +23,7 @@ export const clean = (field: Field, value: string) =>
         .replace(/[^A-Za-z0-9._:-]/g, '')
         .replace(/^-+/, '');
 
-const PLACEHOLDER = /<(name|user|project|zone|ip)>/;
+const PLACEHOLDER = /<(name|user|ip)>/;
 
 /** Whether `text` still waits for one of them. */
 export const waits = (text: string) => PLACEHOLDER.test(text);

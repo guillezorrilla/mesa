@@ -34,34 +34,27 @@ export const KEY: GuideStep = {
   ],
 };
 
-const config = (proxy: string) => {
-  const lines = sshLines({
-    alias: '<name>',
-    host: proxy ? '<name>' : '<ip>',
-    user: '<user>',
-    key: '~/.ssh/<name>',
-  });
-  return `cat >> ~/.ssh/config <<'EOF'\n\n${lines}${proxy && `\n  ProxyCommand ${proxy}`}\nEOF`;
-};
+const LINES = sshLines({
+  alias: '<name>',
+  host: '<ip>',
+  user: '<user>',
+  key: '~/.ssh/<name>',
+});
 
 /** The last part: the lines of the SSH config, and the first connection. */
-export const connect = (of: { proxy?: string; moved?: string }): Part => ({
+export const connect = (of: { moved?: string }): Part => ({
   title: 'Connect this Mac to it',
   short: 'Connect',
   steps: [
-    ...(of.proxy
-      ? []
-      : [
-          {
-            title: 'Give its address',
-            line: 'Only to fill in the next step. Mesa does not keep it.',
-            ask: 'ip' as const,
-          },
-        ]),
+    {
+      title: 'Give its address',
+      line: 'Only to fill in the next step. Mesa does not keep it.',
+      ask: 'ip',
+    },
     {
       title: 'Add it to your SSH config',
       line: 'Paste this in Terminal on this Mac. Does the file have a Host <name> already? Then change that one, as SSH takes the first. Mesa never changes that file.',
-      commands: [config(of.proxy ?? '')],
+      commands: [`cat >> ~/.ssh/config <<'EOF'\n\n${LINES}\nEOF`],
     },
     {
       title: 'Sign in once',

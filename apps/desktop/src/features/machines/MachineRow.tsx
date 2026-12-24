@@ -12,14 +12,19 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SettingRow } from '@/features/settings/SettingRow';
 import type { Place } from '@/lib/place/usePlace';
+import { DeleteAsk } from './google/DeleteAsk';
 import { MachineState } from './MachineState';
 import { RulesNote } from './RulesNote';
 import { TestResult } from './TestResult';
 import { useMachineActs } from './useMachineActs';
 import { VaultCopyNote } from './VaultCopyNote';
 
-const wayOf = ({ address, alias, name }: Machine) =>
-  address ?? (alias === name ? 'In your SSH config' : `${alias} in your SSH config`);
+const wayOf = ({ address, alias, name, google, profile }: Machine) => {
+  if (google?.at) return 'Not finished at Google. It may cost money until you delete it.';
+  if (google) return `Google Cloud, kept until you delete it. Profile ${profile}`;
+  const way = address ?? (alias === name ? 'In your SSH config' : `${alias} in your SSH config`);
+  return `${way}. Profile ${profile}`;
+};
 
 /** One machine of the list: how it is reached, and what can be done with it. */
 export function MachineRow(props: {
@@ -31,15 +36,21 @@ export function MachineRow(props: {
   /** Closes the settings, before the window shows something else. */
   onOpen: () => void;
   onRemoved: (gone: MachineRemoved) => void;
+  /** It is gone at Google, with what Mesa says of it. */
+  onDeleted: (message: string) => void;
 }) {
   const { machine, place } = props;
+  const { google } = machine;
   const { name } = machine;
   const { acting, doing, tried, ...acts } = useMachineActs(name, place, props.onRemoved);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<'remove' | 'delete'>();
+  const unfinished = Boolean(google?.at);
+  /** What the red button does: Mesa deletes only a machine it made. */
+  const ends = google ? 'delete' : 'remove';
   const shown = place.machine === name;
   /** Another act takes the question away. */
   const act = (run: () => void) => () => {
-    setAsking(false);
+    setAsking(undefined);
     run();
   };
   const opens = (open: (name: string) => void) => () => {
@@ -50,7 +61,7 @@ export function MachineRow(props: {
     <SettingRow
       icon={Server}
       title={name}
-      description={`${wayOf(machine)}. Profile ${machine.profile}`}
+      description={wayOf(machine)}
       keywords="machine server ssh linux remote"
       control={
         <span className="flex items-center gap-1">
@@ -63,10 +74,10 @@ export function MachineRow(props: {
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`Open ${name}`}
-              onClick={opens(place.show)}
+              aria-label={`${unfinished ? 'Go on with' : 'Open'} ${name}`}
+              onClick={opens(unfinished ? place.finish : place.show)}
             >
-              Open
+              {unfinished ? 'Go on' : 'Open'}
             </Button>
           )}
           {shown && !place.live && (
@@ -84,11 +95,11 @@ export function MachineRow(props: {
             variant="ghost"
             className="text-destructive"
             disabled={acting}
-            aria-expanded={asking}
-            aria-label={`Remove ${name}`}
-            onClick={() => setAsking(!asking)}
+            aria-expanded={asking === ends}
+            aria-label={`${google ? 'Delete' : 'Remove'} ${name}`}
+            onClick={() => setAsking(asking === ends ? undefined : ends)}
           >
-            Remove
+            {google ? 'Delete' : 'Remove'}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -103,9 +114,25 @@ export function MachineRow(props: {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={opens(place.work)}>Agents and your work</DropdownMenuItem>
-              <DropdownMenuItem onSelect={act(acts.test)}>Test the connection</DropdownMenuItem>
-              {!machine.copy && (
+              {!unfinished && (
+                <>
+                  <DropdownMenuItem onSelect={opens(place.work)}>
+                    Agents and your work
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={act(acts.test)}>Test the connection</DropdownMenuItem>
+                </>
+              )}
+              {google && (
+                <>
+                  <DropdownMenuItem onSelect={act(acts.signIn)}>
+                    Sign in to Google again
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setAsking('remove')}>
+                    Forget it without deleting
+                  </DropdownMenuItem>
+                </>
+              )}
+              {!machine.copy && !unfinished && (
                 <DropdownMenuItem onSelect={act(acts.keepNotes)}>
                   Keep a copy of its notes here
                 </DropdownMenuItem>
@@ -124,13 +151,25 @@ export function MachineRow(props: {
           <VaultCopyNote machine={name} copy={machine.copy} />
           {(doing === 'test' || tried?.test) && <TestResult test={tried?.test} />}
           {doing === 'copy' && <Working>Copying its notes, only for reading.</Working>}
+          {doing === 'sign-in' && <Working>Finish in your browser.</Working>}
           <ErrorLine>{tried?.error}</ErrorLine>
-          {asking && (
+          {asking === 'delete' && (
+            <DeleteAsk
+              name={name}
+              place={place}
+              onKeep={() => setAsking(undefined)}
+              onGone={props.onDeleted}
+            />
+          )}
+          {asking === 'remove' && (
             <div className="space-y-2 text-sm">
               <p>
                 Mesa forgets it{machine.address && ', and deletes the key it made for it'}. The
                 machine itself stays, with its sessions, notes and sign-ins, and so does a copy of
-                its notes here. One at a cloud goes on costing until you delete it there.
+                its notes here.{' '}
+                {google
+                  ? 'It goes on costing money, and then you can delete it only at Google.'
+                  : 'One at a cloud goes on costing until you delete it there.'}
               </p>
               <div className="flex gap-2">
                 <Button size="sm" variant="destructive" disabled={acting} onClick={acts.remove}>
@@ -140,7 +179,7 @@ export function MachineRow(props: {
                   size="sm"
                   variant="outline"
                   disabled={acting}
-                  onClick={() => setAsking(false)}
+                  onClick={() => setAsking(undefined)}
                 >
                   Keep it
                 </Button>

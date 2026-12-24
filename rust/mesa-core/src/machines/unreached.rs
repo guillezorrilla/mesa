@@ -112,13 +112,17 @@ impl Cause {
                 "{name} answers, but SSH does not let you in: check that ssh {hand} works without a password."
             ),
             Cause::Stopped => format!(
-                "{name} answers, but Mesa does not start there with the profile {profile}: run ssh {hand} mesa doctor"
+                "{name} answers, but Mesa does not start there with the profile {profile}: run {} 'mesa doctor'",
+                machine.terminal_by_hand()
             ),
             Cause::Refused => {
                 format!("{host} refuses the connection. Is SSH on there, and is the port right?")
             }
             Cause::NoName => format!(
                 "No computer is called {host}. Check the address, and that this Mac is online."
+            ),
+            Cause::Silent if machine.google.is_some() => format!(
+                "{name} does not answer through Google's gateway. Is it on at Google, and is Mesa still signed in there? mesa machines create google --sign-in signs in again."
             ),
             Cause::Silent => {
                 let port = match way {

@@ -8,10 +8,12 @@ import { MachineState } from './MachineState';
 export function PlacesMenu({ onChosen }: { onChosen: () => void }) {
   const place = usePlace();
   if (!place.mac) return null;
+  // One that is still being made at Google has nothing to show yet.
+  const machines = place.known?.machines.filter((machine) => !machine.google?.at) ?? [];
   return (
     <section aria-label="This window shows" className="space-y-1 border-t pt-2">
       <SectionLabel className="px-2">This window shows</SectionLabel>
-      {[undefined, ...(place.known?.machines ?? []).map((machine) => machine.name)].map((name) => {
+      {[undefined, ...machines.map((machine) => machine.name)].map((name) => {
         const on = place.machine === name;
         return (
           <MenuChoice

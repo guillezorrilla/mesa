@@ -6,7 +6,7 @@ import { clean, type Field, NO_VALUES, type Values } from './values';
 export type Draft = { cloud: CloudId; at: number; values: Values };
 
 const KEY = 'mesa.machineGuide';
-const KEPT = ['name', 'user', 'project', 'zone'] as const satisfies readonly Field[];
+const KEPT = ['name', 'user'] as const satisfies readonly Field[];
 
 /** The guide as it was left: its cloud, its page and the values, but no address of a machine. */
 export function keptDraft(): Draft | undefined {

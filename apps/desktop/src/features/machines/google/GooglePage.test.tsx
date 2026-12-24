@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+import type { GoogleDeleted, GoogleStand, Machine } from '@mesa/core';
+import { useState } from 'react';
+import { expect, test } from 'vitest';
+import { createClient } from '@/lib/client';
+import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
+import { button, click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
+import { MachineDialog, type MachineView } from '../dialog/MachineDialog';
+import { MachinesSettingsPanel } from '../MachinesSettingsPanel';
+
+const BILLING = { label: 'Open Google Billing', url: 'https://console.cloud.google.com/billing' };
+const SIGN_IN: GoogleStand = { at: 'sign-in', message: 'Sign in with the account that pays.' };
+const NO_BILLING: GoogleStand = {
+  at: 'billing',
+  why: 'no-billing',
+  message: 'This account has no active billing account.',
+  link: BILLING,
+};
+const CHOOSE: GoogleStand = {
+  at: 'choose',
+  message: 'Choose',
+  account: 'otter@tide.example',
+  name: 'my-machine',
+  places: [
+    { zone: 'us-central1-a', name: 'Iowa' },
+    { zone: 'europe-west3-a', name: 'Frankfurt' },
+  ],
+  billing: [{ id: '0A-1', name: 'Reef' }],
+  projects: [{ id: 'reef-1', name: 'Reef' }],
+};
+const part = (at: GoogleStand['at'], over: Partial<GoogleStand> = {}): GoogleStand => ({
+  at,
+  message: `At ${at}`,
+  name: 'harbor-box',
+  ...over,
+});
+const GONE: GoogleDeleted = { name: 'harbor-box', state: 'gone', message: 'It is gone at Google.' };
+const MADE: Machine = {
+  name: 'harbor-box',
+  address: 'mesa@harbor-box.reef-1',
+  profile: 'default',
+  google: { account: 'otter@tide.example', project: 'reef-1', zone: 'us-central1-a' },
+};
+
+/** `stands` are the answers to each `machines create`, `deletes` to each `machines delete`. */
+async function open(what: MachineView | Machine, stands: GoogleStand[], deletes = [GONE]) {
+  const next = <T,>(of: T[]) => {
+    const said = of.shift();
+    if (!said) throw new Error('one call too many');
+    return envelope(said);
+  };
+  const mac = fakeBridge({
+    'machines create': () => next(stands),
+    'machines delete': () => next(deletes),
+    'machines remove': () =>
+      envelope({ ...MADE, link: { label: 'Open it at Google', url: 'https://x' } }),
+    'machines setup': () => envelope({ name: 'harbor-box', terminal: '', left: 0, steps: [] }),
+    'machines moves': () => envelope([]),
+    'machines hosts': () => envelope([]),
+    projects: () => envelope([]),
+  });
+  const known = { machines: 'view' in what ? [] : [what], version: '1.0.0' };
+  const place = { ...THIS_MAC, mac: createClient(mac.bridge), known };
+  function Opened({ first }: { first: MachineView }) {
+    const [view, setView] = useState(first);
+    return <MachineDialog view={view} onView={setView} onClose={() => {}} />;
+  }
+  await renderWithMesa(
+    <PlaceContext value={place}>
+      {'view' in what ? <Opened first={what} /> : <MachinesSettingsPanel onOpen={() => {}} />}
+    </PlaceContext>,
+    mac.bridge,
+  );
+  const calls = (verb: string) =>
+    mac.calls.filter((call) => call[2] === verb).map((call) => call.slice(3).join(' '));
+  return { calls, text: () => document.body.textContent ?? '' };
+}
+
+test('three steps, with a way to pay in between, and nothing is made before Create', async () => {
+  const { calls, text } = await open({ view: 'google' }, [
+    SIGN_IN,
+    NO_BILLING,
+    NO_BILLING,
+    CHOOSE,
+    part('network'),
+    part('create'),
+    part('connect'),
+    part('install'),
+    part('done'),
+  ]);
+  expect(text()).toContain('Step 1 of 3');
+  await click(button('Sign in to Google'));
+  expect(text()).toContain('Google needs a way to pay');
+  expect(text()).toContain('Mesa never sees your card');
+  expect(document.querySelector(`a[href="${BILLING.url}"]`)).toBeTruthy();
+  await click(button('I added it, look again'));
+  expect(text()).toContain('does not show an active one yet');
+  await click(button('I added it, look again'));
+  expect(text()).toContain('It costs money until you delete it');
+  expect(text()).toContain('also installs Mesa');
+  expect(text()).not.toMatch(/USD|EUR|12 hours/);
+  await fill('google-name', 'Harbor');
+  await click(button('Create'));
+  expect(text()).toContain('A name has small letters');
+  expect(calls('create').join()).not.toContain('--yes');
+  await fill('google-name', 'harbor-box');
+  await click(button('Create'));
+  expect(calls('create').slice(4)).toEqual([
+    'google --name=harbor-box --billing=0A-1 --yes',
+    ...Array(4).fill('google --name=harbor-box --yes'),
+  ]);
+  expect(text()).toContain('harbor-box is connected');
+});
+
+test('what Google refuses is said at its part, and goes on or is chosen again', async () => {
+  const { calls, text } = await open({ view: 'google' }, [
+    CHOOSE,
+    part('network'),
+    part('network', {
+      why: 'billing',
+      message: 'The card may need a look.',
+      link: BILLING,
+      machine: 'none',
+    }),
+    part('create'),
+    part('create', { why: 'place-full', message: 'No machine is free there.', machine: 'none' }),
+  ]);
+  await fill('google-name', 'harbor-box');
+  await click(button('Create'));
+  expect(text()).toContain('The card may need a look.');
+  expect(button('Choose again')).toBeUndefined();
+  await click(button('Try again'));
+  expect(text()).toContain('No machine is free there.');
+  await click(button('Choose again'));
+  expect(calls('delete')).toEqual(['--yes -- harbor-box']);
+  expect(text()).toContain('Step 2 of 3');
+  expect(document.querySelector<HTMLInputElement>('#google-name')?.value).toBe('harbor-box');
+});
+
+test('one that was not finished goes on, asks for a yes, and is deleted by Stop', async () => {
+  const { calls, text } = await open({ view: 'google', name: 'harbor-box' }, [
+    part('connect', { needs: 'yes', fingerprint: 'SHA256:tide', message: 'Compare it.' }),
+    part('install'),
+    part('install', { why: 'install', message: 'The install did not finish.', machine: 'there' }),
+  ]);
+  await click(button('Trust and go on'));
+  expect(calls('create')[1]).toBe('google --name=harbor-box --trust=SHA256:tide --yes');
+  expect(text()).toContain('The install did not finish.');
+  await click(button('Stop and delete it'));
+  expect(calls('delete')).toEqual(['--yes -- harbor-box']);
+  expect(text()).toContain('Add a machine');
+});
+
+test('deleting names what is lost, needs a second yes, and says when it may still cost', async () => {
+  const lost: GoogleDeleted = { name: 'harbor-box', state: 'asks', message: 'Lost: work in reef.' };
+  const unsure: GoogleDeleted = { ...lost, state: 'unsure', message: 'It may still cost money.' };
+  const { calls, text } = await open(MADE, [], [lost, unsure, GONE]);
+  expect(text()).toContain('Google Cloud, kept until you delete it');
+  await click(button('Delete'));
+  expect(text()).toContain('Lost: work in reef.');
+  expect(calls('delete')).toEqual(['-- harbor-box']);
+  await click(button('Delete the machine'));
+  expect(text()).toContain('It may still cost money.');
+  await click(button('Look again'));
+  expect(text()).toContain('It is gone at Google.');
+  expect(calls('delete').slice(1)).toEqual(['--yes -- harbor-box', '--yes -- harbor-box']);
+});

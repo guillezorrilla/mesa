@@ -23,6 +23,8 @@ pub mod company;
 #[allow(dead_code)]
 pub mod door;
 #[allow(dead_code)]
+pub mod google;
+#[allow(dead_code)]
 pub mod http;
 #[allow(dead_code)]
 pub mod identity;

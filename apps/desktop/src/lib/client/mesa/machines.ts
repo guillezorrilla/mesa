@@ -1,4 +1,6 @@
 import type {
+  GoogleDeleted,
+  GoogleStand,
   MachineConnect,
   MachineList,
   MachineRemoved,
@@ -9,6 +11,20 @@ import type {
 import { command, commandWith, commandWithStdin } from '../spec';
 
 type Named = { name: string };
+
+export type GoogleCreate = {
+  name?: string | undefined;
+  place?: string | undefined;
+  /** One the person has; a new one without it. */
+  project?: string | undefined;
+  billing?: string | undefined;
+  signIn?: boolean;
+  /** A yes to rules of others that reach SSH there. */
+  open?: boolean;
+  /** The fingerprint they said yes to. */
+  trust?: string | undefined;
+  yes?: boolean;
+};
 
 const one = <T>(...verb: string[]) =>
   commandWith<Named, T>(({ name }) => ['machines', ...verb, '--', name]);
@@ -32,6 +48,26 @@ export const machinesCommands = {
     ],
     ({ password }) => (password ? `${password}\n` : ''),
   ),
+  /** Creates one at Google, a part each time with `yes`; without it, it only looks. */
+  'machines.create': commandWith<GoogleCreate, GoogleStand>((given) => [
+    'machines',
+    'create',
+    'google',
+    ...(['name', 'place', 'project', 'billing', 'trust'] as const).flatMap((flag) =>
+      given[flag] ? [`--${flag}=${given[flag]}`] : [],
+    ),
+    ...(given.signIn ? ['--sign-in'] : []),
+    ...(given.open ? ['--open-network'] : []),
+    ...(given.yes ? ['--yes'] : []),
+  ]),
+  /** Deletes one that Mesa made, with `yes`; without it, it says what is lost. */
+  'machines.delete': commandWith<Named & { yes?: boolean }, GoogleDeleted>(({ name, yes }) => [
+    'machines',
+    'delete',
+    ...(yes ? ['--yes'] : []),
+    '--',
+    name,
+  ]),
   'machines.test': one<MachineTest>('test'),
   'machines.remove': one<MachineRemoved>('remove'),
   'machines.setup': one<MachineSetup>('setup'),

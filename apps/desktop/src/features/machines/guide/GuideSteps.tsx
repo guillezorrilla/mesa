@@ -1,10 +1,8 @@
-import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ExternalLink } from '@/components/controls/ExternalLink';
 import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Muted } from '@/components/text/Muted';
-import { buttonVariants } from '@/components/ui/button';
 import { Command } from '../Command';
+import { OutLink } from '../OutLink';
 import type { GuideStep } from './clouds/cloud';
 import { fill, type Values, waits } from './values';
 
@@ -28,14 +26,7 @@ export function GuideSteps(props: {
           title={fill(step.title, values)}
           {...(step.line && { line: fill(step.line, values) })}
           action={
-            step.open && (
-              <ExternalLink
-                href={step.open[1]}
-                className={buttonVariants({ size: 'xs', variant: 'outline' })}
-              >
-                {step.open[0]} <ArrowUpRight aria-hidden />
-              </ExternalLink>
-            )
+            step.open && <OutLink size="xs" link={{ label: step.open[0], url: step.open[1] }} />
           }
         >
           {commandsOf(step).map((command) =>
