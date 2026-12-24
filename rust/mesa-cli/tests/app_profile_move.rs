@@ -462,3 +462,14 @@ fn only_a_person_moves_projects() {
     );
     assert_eq!(code, "usage");
 }
+
+#[test]
+fn the_text_counts_right_and_says_what_to_do_with_a_session_that_has_not_ended() {
+    let live = four_projects();
+    let (_, out, err) = live.run(&[&MOVE[..], &["--dry-run"]].concat(), "", &[]);
+    assert!(out.contains("2 projects"), "{out}{err}");
+    for bad in ["2 project,", "1 sessions", "  :", "still running"] {
+        assert!(!out.contains(bad), "{bad:?} in {out}");
+    }
+    assert!(out.contains("End each one with mesa stop, also one whose terminal is gone"));
+}

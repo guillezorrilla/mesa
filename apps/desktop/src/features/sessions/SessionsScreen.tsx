@@ -84,7 +84,7 @@ export function SessionsScreen(
     if (loaded) props.onLoaded?.();
   }, [loaded, props.onLoaded]);
   const [dialog, setDialog] = useState<OpenDialog>();
-  useLookForSelected(props.selectedSession, data, look);
+  const looked = useLookForSelected(props.selectedSession, data, look);
   useDialogRequest(props.archiveSessionRequest, data, 'archive', setDialog);
   useDialogRequest(props.dependencySessionRequest, data, 'dependency', setDialog);
   useDialogRequest(props.shareSessionRequest, data, 'share', setDialog);
@@ -259,7 +259,7 @@ export function SessionsScreen(
         {props.selectedSession ? (
           <SessionRecovery
             row={selected}
-            loaded={Boolean(data)}
+            loaded={looked}
             acting={acting}
             onResume={commands.resume}
             onWake={commands.wake}

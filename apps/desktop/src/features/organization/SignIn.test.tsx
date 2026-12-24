@@ -3,6 +3,7 @@ import type { Config, SignInStatus } from '@mesa/core';
 import { act } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SessionStart } from '@/features/sessions/SessionStart';
+import { SIGN_IN_FIRST, useRun } from '@/lib/calls/useCommand';
 import {
   appearanceConfig,
   click,
@@ -50,8 +51,12 @@ const IN: SignInStatus = {
 function Screen({ asked = true, running = 0 }: { asked?: boolean; running?: number }) {
   const rows = Array.from({ length: running }, () => ({ alive: true }));
   const signIn = useSignIn(asked, rows as never);
+  const run = useRun();
   return (
     <SignInContext value={signIn}>
+      <button type="button" onClick={() => void run('hooks.install')}>
+        Refused
+      </button>
       <SignInBar signIn={signIn} company={company} />
       {company && <SignInRow company={company} signIn={signIn} />}
       <SessionStart projects={PROJECTS} disabled={false} onOpen={() => {}} />
@@ -99,6 +104,22 @@ test('nobody signed in: the bar offers the provider, and nothing starts until it
   expect(canStart()).toBe(true);
   expect(row()).toContain('Ines Moreau');
   expect(row()).toContain('ines@larkfield.example, signed in with Google');
+});
+
+test('what a missing sign-in refuses names no command, and its alert goes once signed in', async () => {
+  let status = OUT;
+  await show(() => status, {
+    'hooks install': () => failure('sign in first: run mesa sign-in', 'sign_in_required'),
+    'sign-in': () => {
+      status = IN;
+      return envelope(IN);
+    },
+  });
+  await click(button('Refused'));
+  const alert = () => document.querySelector('[data-testid="toast"]')?.textContent;
+  expect(alert()).toBe(SIGN_IN_FIRST);
+  await click(button('Sign in with Google'));
+  expect(alert()).toBeUndefined();
 });
 
 test('while the browser is open the bar has the link, and cancelling says nothing more', async () => {

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::journal::{self, End, Journal};
 use super::plan::Plan;
 use super::side::{Fresh, Side};
-use super::words::{counts, ended, list};
+use super::words::{NOT_ENDED, counts, ended, line, list};
 use super::{copy, ends};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -26,14 +26,28 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
             );
             agreed(call, "", &question)?;
             let data = ends::finish(call, id)?;
-            let text = ended(&data, "originals removed");
+            let text = ended(
+                &data,
+                if data["removed"] == 1 {
+                    "original removed"
+                } else {
+                    "originals removed"
+                },
+            );
             (data, text)
         }
         "profile moves undo" => {
             let id = call.arg("move");
             agreed(call, "", &format!("Remove what the move {id} copied?"))?;
             let data = ends::undo(call, id)?;
-            let text = ended(&data, "copies removed");
+            let text = ended(
+                &data,
+                if data["removed"] == 1 {
+                    "copy removed"
+                } else {
+                    "copies removed"
+                },
+            );
             (data, text)
         }
         _ => {
@@ -148,27 +162,14 @@ fn described(data: &Value) -> String {
             lines.push(title.to_owned());
         }
         for unit in list(data, key) {
-            let why = unit["why"]
-                .as_str()
-                .map(|why| format!(": {why}"))
-                .unwrap_or_default();
-            let title = str_of(unit, "title");
-            let title = if title == str_of(unit, "id") {
-                ""
-            } else {
-                title
-            };
-            lines.push(format!("  {}  {title}{why}", str_of(unit, "key")));
+            lines.push(line(unit));
         }
     };
     section(
         "Yours to decide, and left here unless you add --take <name>:",
         "asks",
     );
-    section(
-        "Still running, so they stay until they end; run this again then:",
-        "running",
-    );
+    section(NOT_ENDED, "running");
     section("Stays:", "stays");
     section(
         "The target has another one, and both are left as they are:",

@@ -6,7 +6,7 @@ import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { MoveList } from '@/features/profile/move/MoveList';
-import { listed } from '@/features/profile/move/moveWords';
+import { listed, NOT_ENDED } from '@/features/profile/move/moveWords';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
 import { askMac } from '../askMac';
@@ -127,7 +127,7 @@ export function CheckStep(props: {
           )}
           <MoveGroup title="Stays on this Mac">
             {plan.running.map(({ key, title }) => (
-              <MoveRow key={key} title={title} line="It still runs. Copy again when it ends." />
+              <MoveRow key={key} title={title} line={`${upperFirst(NOT_ENDED)}.`} />
             ))}
             {plan.clashes.map(({ key, title, why }) => (
               <MoveRow

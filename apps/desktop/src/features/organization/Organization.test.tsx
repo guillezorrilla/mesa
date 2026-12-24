@@ -15,8 +15,9 @@ import {
   PROJECTS,
   renderWithMesa,
 } from '@/lib/testing';
-import { namesSessions } from './company';
+import { type Company, namesSessions } from './company';
 import { ManagedBar } from './ManagedBar';
+import { managedName, managedValue } from './managedWords';
 
 const own = () => appearanceConfig({})().data as Config;
 
@@ -99,6 +100,36 @@ test('a flag the company turned off reads Off with a named lock, and opens its p
   expect(words()).toContain('4 settings.');
   expect(words()).toContain('robin@larkfield.example');
   expect(byTestId('audit-state')[0]?.textContent).toBe('Sent 12m ago');
+});
+
+test('bots, Slack, logs, phone, connections and headless runs have a plain name and value', () => {
+  const values: Record<string, unknown> = {
+    'bots.enabled': false,
+    'slack.enabled': true,
+    'logs.mask': true,
+    'logs.gcp': { projects: ['tide-prod'], envs: {} },
+    'logs.fixProjects': { 'tide-prod/api': 'cove' },
+    'phone.pairing': false,
+    'phone.push': 'away',
+    'sources.allowed': ['github', 'web'],
+    'run.permissionMode': 'acceptEdits',
+    'run.allowedTools': [],
+  };
+  const company = { value: (key: string) => values[key] } as unknown as Company;
+  expect(
+    Object.keys(values).map((key) => `${managedName(key)}: ${managedValue(company, key)}`),
+  ).toEqual([
+    'Bots: Off',
+    'Slack: On',
+    'Logs: hide emails and IP addresses from agents: On',
+    'Logs: Google Cloud projects: tide-prod',
+    'Logs: where a fix starts: cove',
+    'Pairing a phone: Off',
+    'Phone: notifications: When away',
+    'Connections you can use: GitHub and Public web pages',
+    'Headless runs: permission mode: Accept edits',
+    'Headless runs: allowed tools: None',
+  ]);
 });
 
 test('naming sessions is locked by its own rule, and by one that leaves nobody to ask', async () => {
