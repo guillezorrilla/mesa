@@ -1,6 +1,6 @@
 import type { ShareStore } from '@mesa/core';
 import { ArrowLeft } from 'lucide-react';
-import { useContext } from 'react';
+import { use } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { SettingsContext } from '../../useSettings';
@@ -10,7 +10,7 @@ import { type Start, useBucketSetup } from './useBucketSetup';
 
 /** Your own bucket, set up in the place of the Sharing page until it works or the person leaves. */
 export function BucketSetup(props: { start: Start; onClose: () => void }) {
-  const reload = useContext(SettingsContext)?.reload;
+  const reload = use(SettingsContext)?.reload;
   const store = useCommand('share.store');
   const run = useRun();
   const setup = useBucketSetup(props.start);

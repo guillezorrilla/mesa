@@ -1,8 +1,8 @@
 import type { AgentLimits } from '@mesa/core';
 import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
-import { useToast } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
+import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { ResetDialog } from './ResetDialog';
 import { availableText, hitWindow, OUTCOME_TITLES } from './resetCredits';
@@ -14,20 +14,20 @@ import { availableText, hitWindow, OUTCOME_TITLES } from './resetCredits';
  */
 export function ResetCallout(props: { agent: AgentLimits; onChanged: () => void }) {
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { acting, act } = useAct();
   const run = useRun();
-  const toast = useToast();
   const credits = props.agent.resetCredits;
   const hit = hitWindow(props.agent);
   if (!credits?.available || !hit) return null;
-  const use = async () => {
-    setBusy(true);
-    const done = await run('usage.reset');
-    setBusy(false);
-    setConfirming(false);
-    if (done) toast(`${OUTCOME_TITLES[done.outcome]}. ${done.words}`, 'confirmation');
-    props.onChanged();
-  };
+  const use = () =>
+    act(async () => {
+      const done = await run('usage.reset');
+      setConfirming(false);
+      props.onChanged();
+      return (
+        done && { text: `${OUTCOME_TITLES[done.outcome]}. ${done.words}`, tone: 'confirmation' }
+      );
+    });
   return (
     <div
       data-testid="reset-callout"
@@ -45,7 +45,7 @@ export function ResetCallout(props: { agent: AgentLimits; onChanged: () => void 
         <ResetDialog
           limit={hit}
           available={credits.available}
-          busy={busy}
+          busy={acting}
           onUse={() => void use()}
           onCancel={() => setConfirming(false)}
         />

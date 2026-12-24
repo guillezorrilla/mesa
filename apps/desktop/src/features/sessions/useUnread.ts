@@ -1,5 +1,5 @@
 import type { TreeRow } from '@mesa/core';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, use, useCallback, useEffect, useRef, useState } from 'react';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 import { useWindowFocused } from '@/lib/window/useWindowFocused';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
@@ -19,7 +19,7 @@ export type Unread = {
 
 /** The sidebar's Unread; none outside the app, where every card shows read. */
 export const UnreadContext = createContext<Unread | undefined>(undefined);
-export const useUnreadContext = () => useContext(UnreadContext);
+export const useUnreadContext = () => use(UnreadContext);
 
 /**
  * Unread sessions (CONTEXT.md, Unread): the session shown in a focused window is read, marked when

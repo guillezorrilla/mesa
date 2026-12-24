@@ -1,9 +1,10 @@
 import { DollarSign, RefreshCw, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useCommand } from '@/lib/calls/useCommand';
+import { useReadAt } from '@/lib/time/useReadAt';
 import { PlanLimitsSection } from './limits/PlanLimitsSection';
 import { CostAlerts } from './spend/CostAlerts';
 import { UsageByAgent } from './spend/UsageByAgent';
@@ -37,16 +38,13 @@ function UsageBody(props: { onClose: () => void; onSession: (id: string) => void
   const [session, setSession] = useState('');
   const [days, setDays] = useState<ChartDays>(30);
   const [mode, setMode] = useState<ChartMode>('cost');
-  const [retained, setRetained] = useState<string[]>([]);
-  const [updated, setUpdated] = useState<Date>();
+  // The sessions of the last all-sessions report, kept while one session's report shows.
+  const [kept, setKept] = useState<string[]>([]);
   const usage = useCommand('usage.list', { session: session || undefined });
   const config = useCommand('config.get');
   const report = usage.data;
-  useEffect(() => {
-    if (!report) return;
-    setUpdated(new Date());
-    if (!session) setRetained([...new Set(report.rows.map((row) => row.session))]);
-  }, [report, session]);
+  const updated = useReadAt(report);
+  const retained = report && !session ? [...new Set(report.rows.map((row) => row.session))] : kept;
   return (
     <>
       <div className="flex items-center justify-between border-b p-4">
@@ -55,7 +53,14 @@ function UsageBody(props: { onClose: () => void; onSession: (id: string) => void
           Usage &amp; Estimated Costs
         </DialogTitle>
         <span className="flex items-center gap-2">
-          <UsageScope value={session} retained={retained} onChange={setSession} />
+          <UsageScope
+            value={session}
+            retained={retained}
+            onChange={(next) => {
+              setKept(retained);
+              setSession(next);
+            }}
+          />
           <IconButton
             label="Refresh"
             icon={RefreshCw}
@@ -94,7 +99,7 @@ function UsageBody(props: { onClose: () => void; onSession: (id: string) => void
       </div>
       <DialogDescription className="border-t px-4 py-3 text-center text-xs">
         Estimates from public list prices, not billing, read from session records in your profile
-        {updated ? `. Updated ${updated.toLocaleTimeString()}` : ''}
+        {updated ? `. Updated ${new Date(updated).toLocaleTimeString()}` : ''}
       </DialogDescription>
     </>
   );
