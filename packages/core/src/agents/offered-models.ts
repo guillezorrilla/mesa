@@ -37,10 +37,6 @@ export function offeredName(offered: AgentModels | undefined, id: string) {
   return /^[a-z]+$/.test(name) ? `${name[0]?.toUpperCase()}${name.slice(1)}` : modelLabel(name);
 }
 
-/** The default as a person reads it, with the model it is now: `Default (Opus 5.6)`. */
-export const defaultName = (offered: AgentModels | undefined) =>
-  offered?.default ? `Default (${offeredName(offered, offered.default)})` : 'Default';
-
 /** A context window in short: 1M, 272K. */
 export const contextSize = (tokens: number) =>
   tokens >= 1_000_000 ? `${Math.floor(tokens / 100_000) / 10}M` : `${Math.round(tokens / 1000)}K`;

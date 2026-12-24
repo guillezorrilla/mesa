@@ -137,7 +137,7 @@ test('a pull request rule takes one of four events and reads as its sentence', a
   for (const label of ['Opened', 'Check fails', 'Review', 'Comment'])
     expect(button(label)).toBeDefined();
   await click(byId('automation-pr-check-failed'));
-  const project = (document.getElementById('automation-project') as HTMLSelectElement).value;
+  const project = document.getElementById('automation-project')?.textContent;
   expect(byTestId('automation-sentence')[0]?.textContent).toBe(
     `When a check fails on a pull request in ${project}, open a session with Claude Code, asks first`,
   );
@@ -394,5 +394,5 @@ test('a project tab lists only its rules as sentences, warns while the scheduler
   expect(calls).toContainEqual(['--json', 'automations', 'install']);
   expect(byTestId('scheduler-step')).toHaveLength(0);
   await click(button('Add automation'));
-  expect((document.getElementById('automation-project') as HTMLSelectElement).value).toBe('tide');
+  expect(document.getElementById('automation-project')?.textContent).toBe('tide');
 });

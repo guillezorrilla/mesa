@@ -6,3 +6,6 @@ export const modelAgents = (models: AgentModelsReport | undefined, set?: string)
   AGENT_NAMES.filter(
     (agent) => agent !== 'antigravity' || models?.antigravity !== undefined || set === agent,
   );
+
+/** The agents a bot can be given. */
+export const BOT_AGENTS: readonly Agent[] = ['claude', 'codex'];

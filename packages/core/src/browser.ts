@@ -22,7 +22,7 @@ export {
   supportsAgentCapability,
   supportsPlanStart,
 } from './agents/names.js';
-export { contextSize, defaultName, offeredModel, offeredName } from './agents/offered-models.js';
+export { contextSize, offeredModel, offeredName } from './agents/offered-models.js';
 export { AGENT_STATES } from './agents/states.js';
 export { cronWords, describeAutomation } from './automations/describe.js';
 export { checkText } from './checks/check-text.js';

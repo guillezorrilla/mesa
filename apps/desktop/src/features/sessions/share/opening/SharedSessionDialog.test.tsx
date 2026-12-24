@@ -2,13 +2,13 @@
 import type { SharedSummary } from '@mesa/core';
 import { expect, test } from 'vitest';
 import {
-  choose,
   click,
   envelope,
   failure,
   fakeBridge,
   fill,
   PROJECTS,
+  pick,
   renderWithMesa,
 } from '@/lib/testing';
 import { SharedSessionDialog } from './SharedSessionDialog';
@@ -116,7 +116,7 @@ test('changes go only into the shared project, whichever other one the person ch
   const { byTestId, start, opens } = await dialog({ link: LINK });
   await click(byTestId('shared-apply-diff')[0]);
   await click(byTestId('shared-change')[0]);
-  await choose(document.getElementById('shared-project') as HTMLSelectElement, SECOND);
+  await pick(document.getElementById('shared-project'), SECOND);
   expect(text(byTestId('shared-holds'))).toContain(`They go only into ${FIRST}`);
   expect(text(byTestId('shared-holds'))).toContain('cannot open, run or change them');
   expect(byTestId('shared-apply-diff')[0]?.hasAttribute('disabled')).toBe(true);

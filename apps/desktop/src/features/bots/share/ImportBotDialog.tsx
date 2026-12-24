@@ -94,10 +94,11 @@ export function ImportBotDialog(props: {
               <Label htmlFor="import-bot-project">Project</Label>
               <ProjectField
                 id="import-bot-project"
-                projects={props.projects ? [...props.projects] : undefined}
+                framed
+                projects={props.projects}
                 general
                 value={project}
-                onChange={({ target }) => setProject(target.value)}
+                onChange={setProject}
               />
             </div>
           </div>

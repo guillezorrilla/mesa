@@ -38,11 +38,11 @@ export function CloudProjectDialog(props: {
     >
       <div className="grid gap-3">
         <ProjectField
-          aria-label="Project"
+          framed
           general
           projects={projects.data}
           value={project}
-          onChange={(event) => setProject(event.currentTarget.value)}
+          onChange={setProject}
         />
         {props.remember && (
           <Label className="gap-2 text-xs font-normal text-muted-foreground">

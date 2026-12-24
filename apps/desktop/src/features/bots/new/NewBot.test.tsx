@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 
 import type { BotSuggestions, BotTemplate } from '@mesa/core';
-import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { beforeEach, expect, test } from 'vitest';
-import { choose, chooseModel, click, fill, PROJECTS, testBot } from '@/lib/testing';
+import { choose, click, fill, PROJECTS, pick, testBot } from '@/lib/testing';
 import { envelope, failure } from '@/lib/testing/replies';
 import { button, named, settled, show } from '../botsFixture';
 
@@ -365,7 +364,7 @@ test('a goal alone makes a bot, named from it with one avatar throughout, and op
   await fill('new-bot-name', '');
   // Typing a name or a goal never draws another animal.
   expect(asked('bots avatars')).toHaveLength(1);
-  await chooseModel(button('Default (Opus 9.1)'), 'Opus 9.1', 'Claude Code');
+  await pick(named('Agent: Claude Code Opus 9.1 (default)'), 'Sonnet 9.1');
   await click(create());
   expect(asked('bots create')).toEqual([
     [
@@ -376,7 +375,7 @@ test('a goal alone makes a bot, named from it with one avatar throughout, and op
       '--avatar=owl-teal',
       '--project=lantern-cove',
       '--agent=claude',
-      '--model=opus',
+      '--model=sonnet',
       '--',
       'keeps-ci-main-2',
     ],
@@ -390,11 +389,12 @@ test('with no project in view a template starts on the first one, and From scrat
   const { byTestId, asked } = await show([], [], answers, 'bbbbbbbb', '');
   await click(named('New bot: CI failures'));
   await settled();
-  const project = () => (named('Project') as HTMLSelectElement).value;
-  expect(project()).toBe(PROJECTS[0]?.name);
+  const project = () =>
+    document.querySelector('button[aria-label^="Project: "]')?.getAttribute('aria-label');
+  expect(project()).toBe(`Project: ${PROJECTS[0]?.name}`);
   expect(asked('bots templates --project').length).toBeGreaterThan(0);
   await click(byTestId('new-bot-start')[0]);
-  expect(project()).toBe(GENERAL_PROJECT);
+  expect(project()).toBe('Project: General');
 });
 
 test('an Advisor advises its project unless another choice is made, which is set once it is made', async () => {

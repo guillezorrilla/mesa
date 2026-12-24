@@ -100,15 +100,16 @@ export const choose = (select: HTMLElement | undefined, value: string) =>
     select?.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
-/** Picks `model` in the list a ModelField's `trigger` opens, by its name; `agent` first, when given. */
-export async function chooseModel(trigger: HTMLElement | undefined, model: string, agent?: string) {
-  await click(trigger);
-  const find = (selector: string, name: string) =>
-    [...document.querySelectorAll<HTMLElement>(selector)].find((each) =>
-      each.textContent?.startsWith(name),
-    );
-  if (agent) await click(find('[role="radio"]', agent));
-  await click(find('[cmdk-item]', model));
+/** Picks `name` in the list a PickerField's `trigger` opens, from `group` when given. */
+export async function pick(trigger: HTMLElement | null | undefined, name: string, group = '') {
+  await click(trigger ?? undefined);
+  const row = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find(
+    (each) =>
+      each.textContent?.startsWith(name) &&
+      each.closest('[cmdk-group]')?.textContent?.startsWith(group),
+  );
+  if (!row) throw new Error(`no ${name} to pick`);
+  await click(row);
 }
 
 export const cells = (row: HTMLElement | undefined) =>

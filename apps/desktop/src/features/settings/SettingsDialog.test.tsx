@@ -10,6 +10,7 @@ import {
   fakeBridge,
   fakePlatform,
   PROJECTS,
+  pick,
   toasts,
 } from '@/lib/testing';
 import { renderSettings } from './settingsFixture';
@@ -529,7 +530,7 @@ test('Projects picks a project and edits its overrides, each row naming the prof
   await click(nav('Projects'));
   const row = (id: string) => document.getElementById(id)?.closest('[data-setting-row]');
   const field = (id: string) => document.getElementById(id) as HTMLInputElement;
-  expect(field('project-settings-project').value).toBe('lantern-cove');
+  expect(field('project-settings-project').textContent).toBe('lantern-cove');
   expect(row('project-worktree-base')?.textContent).toContain('Profile: main');
   expect(row('project-worktree-fetch')?.textContent).toContain('Profile: on');
   expect(row('project-worktree-setup-mode')?.textContent).toContain('Profile: pnpm, install');
@@ -566,7 +567,7 @@ test('Projects picks a project and edits its overrides, each row naming the prof
     ['--', 'lantern-cove', 'terminal.theme', '"mesa-light"'],
   ]);
 
-  await choose(field('project-settings-project'), 'reef');
+  await pick(field('project-settings-project'), 'reef');
   // The old `dark` names Mesa Dark.
   expect(field('project-terminal-theme').value).toBe('mesa-dark');
   expect(

@@ -181,13 +181,14 @@ export function SharedContents(props: {
               <div className="mt-2">
                 <ProjectField
                   id="shared-project"
-                  aria-label="Project to continue in"
+                  label="Project to continue in"
+                  framed
                   general
                   projects={projects}
                   value={project}
                   disabled={starting}
-                  onChange={(event) => {
-                    setPicked(event.target.value);
+                  onChange={(name) => {
+                    setPicked(name);
                     setRefused(undefined);
                   }}
                 />

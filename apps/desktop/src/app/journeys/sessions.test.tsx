@@ -5,7 +5,6 @@ import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 import {
   attached,
-  choose,
   click,
   deferred,
   envelope,
@@ -19,6 +18,7 @@ import {
   impactReport,
   managedRow,
   PROJECTS,
+  pick,
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
@@ -45,7 +45,8 @@ test('empty Sessions starts the selected project with the exact first message an
   expect(byTestId('board-layout')).toHaveLength(0);
   expect(byTestId('sessions-ended')).toHaveLength(0);
   const submit = byTestId('session-start-submit')[0];
-  await choose(document.getElementById('session-start-project') ?? undefined, 'tide');
+  await pick(document.getElementById('session-start-project'), 'tide');
+  await pick(document.getElementById('session-start-agent'), 'Sonnet 9.1');
   const goal = 'Fix the redirect\nthen run tests';
   await fill(byTestId('session-start-goal')[0] as HTMLTextAreaElement, goal);
   await click(submit);
@@ -53,6 +54,9 @@ test('empty Sessions starts the selected project with the exact first message an
     '--json',
     'open',
     '--no-parent',
+    '--agent',
+    'claude',
+    '--model=sonnet',
     `--goal=${goal}`,
     '--',
     'tide',
@@ -69,9 +73,8 @@ test('empty Sessions starts with no first message, and not on a project whose fo
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   const submit = byTestId('session-start-submit')[0];
-  await choose(document.getElementById('session-start-project') ?? undefined, 'tide');
-  expect(submit?.hasAttribute('disabled')).toBe(true);
-  await choose(document.getElementById('session-start-project') ?? undefined, 'lantern-cove');
+  await pick(document.getElementById('session-start-project'), 'tide');
+  expect(document.getElementById('session-start-project')?.textContent).toBe('Projectlantern-cove');
   await fill(byTestId('session-start-goal')[0] as HTMLTextAreaElement, '  \n ');
   expect(submit?.hasAttribute('disabled')).toBe(false);
   await click(submit);
@@ -320,7 +323,7 @@ test('empty Sessions adds other projects to a new session, which then starts in 
     open: () => envelope({ id: 'new00001', project: 'lantern-cove', receipt: null }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await choose(document.getElementById('session-start-project') ?? undefined, 'lantern-cove');
+  await pick(document.getElementById('session-start-project'), 'lantern-cove');
   await click(byTestId('session-with-trigger')[0]);
   expect(byTestId('session-with-option-lantern-cove')).toHaveLength(0);
   await click(byTestId('session-with-option-tide-pool')[0]);

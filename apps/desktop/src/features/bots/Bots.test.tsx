@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { beforeEach, expect, test } from 'vitest';
-import { choose, chooseModel, click, fill, managedRow, press, testBot } from '@/lib/testing';
+import { choose, click, fill, managedRow, pick, press, testBot } from '@/lib/testing';
 import { envelope, failure } from '@/lib/testing/replies';
 import { button, named, settled, show } from './botsFixture';
 
@@ -201,7 +201,7 @@ test('Edit bot saves what changed once, marks what waits, and asks for a yes bef
     'Keeps CI on main green.',
   );
   expect(save().disabled).toBe(true);
-  await chooseModel(named('Model: Default (Opus 9.1)'), 'Opus 9.1');
+  await pick(document.getElementById('bot-model'), 'Sonnet 9.1');
   await settled();
   expect(
     byTestId('edit-bot-dialog')[0]?.textContent?.match(/Waits for its next session/g),
@@ -219,7 +219,18 @@ test('Edit bot saves what changed once, marks what waits, and asks for a yes bef
   );
   await click(save());
   expect(asked('bots set --widen')).toEqual([
-    ['--json', 'bots', 'set', '--widen', '--', 'scout', 'model', 'opus', 'permissionMode', 'trust'],
+    [
+      '--json',
+      'bots',
+      'set',
+      '--widen',
+      '--',
+      'scout',
+      'model',
+      'sonnet',
+      'permissionMode',
+      'trust',
+    ],
   ]);
   expect(asked('bots set --').filter((args) => !args.includes('--check'))).toHaveLength(1);
   expect(byTestId('edit-bot-dialog')).toHaveLength(0);
