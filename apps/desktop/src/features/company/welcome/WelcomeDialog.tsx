@@ -26,7 +26,7 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
   const [key, setKey] = useState('');
   const [secret, setSecret] = useState('');
   const pair = told.needs.recordKey === 'pair';
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ message: string; field: 'record-key' | 'continue' }>();
   const provider = signIn?.status?.provider;
   const signsIn = told.signIn && !!provider && !signIn?.status?.person;
   // Read before, and nothing is left to do.
@@ -39,13 +39,13 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
         const given = pair ? `${key.trim()}\n${secret.trim()}` : key.trim();
         const kept = await call('audit.key', { key: given });
         if (!kept.ok) {
-          setError(kept.error.message);
+          setError({ message: kept.error.message, field: 'record-key' });
           return undefined;
         }
       }
       const read = await call('company.continue');
       if (!read.ok) {
-        setError(read.error.message);
+        setError({ message: read.error.message, field: 'continue' });
         return undefined;
       }
       if (signsIn) void signIn?.start();
@@ -80,7 +80,7 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
           type="password"
           value={key}
           onValue={setKey}
-          wrong={error ? { message: error, field: 'record-key' } : undefined}
+          wrong={error}
         />
       )}
       {pair && (
@@ -108,7 +108,7 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
           )}
         </div>
       )}
-      {error && !told.needs.recordKey && <ErrorLine>{error}</ErrorLine>}
+      {error?.field === 'continue' && <ErrorLine>{error.message}</ErrorLine>}
     </ActionDialog>
   );
 }

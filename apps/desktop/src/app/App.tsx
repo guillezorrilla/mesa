@@ -153,7 +153,7 @@ function AppShell() {
   const tour = useBotsTour({
     bots,
     config: config.data,
-    allowed: settled && !overlay,
+    allowed: settled && !overlay && !bots.off,
     onSaved: () => void config.refresh(),
   });
   const showBack = useCallback(

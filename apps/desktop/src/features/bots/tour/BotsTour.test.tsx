@@ -9,6 +9,7 @@ import {
   itemGroups,
   managedRow,
   PROJECTS,
+  press,
   renderWithMesa,
   testBot,
   testBotDetail,
@@ -57,12 +58,22 @@ const unconnected = {
 };
 
 /** The App with the tour `botsTour` and the bots `had`; creating one adds ci-failures. */
-async function render(botsTour: 'pending' | 'dismissed', had: Bot[] = [], connected = true) {
+async function render(
+  botsTour: 'pending' | 'dismissed',
+  had: Bot[] = [],
+  connected = true,
+  company: Partial<Config> = {},
+  scheduler = true,
+) {
   const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
   const state = { botsTour, bots: had };
   const { bridge, calls } = fakeBridge({
     config: () =>
-      envelope({ ...base, onboarding: { ...base.onboarding, botsTour: state.botsTour } }),
+      envelope({
+        ...base,
+        ...company,
+        onboarding: { ...base.onboarding, botsTour: state.botsTour },
+      }),
     'config set': (args) => {
       if (args.at(-2) === 'onboarding.botsTour') state.botsTour = JSON.parse(args.at(-1) ?? '');
       return envelope({});
@@ -85,7 +96,7 @@ async function render(botsTour: 'pending' | 'dismissed', had: Bot[] = [], connec
         { project: 'lantern-cove', provider: null, state: null },
         { project: 'tide', provider: 'github', state: 'ready' },
       ]),
-    'automations status': () => envelope({ loaded: true, installed: true, runs: [] }),
+    'automations status': () => envelope({ loaded: scheduler, installed: scheduler, runs: [] }),
     'automations add': () => envelope({ receipt: null }),
     'slack status': () => envelope({ connected: false, status: 'disconnected' }),
     'slack manifest': () =>
@@ -186,4 +197,38 @@ test('with a bot there already, the tour starts in its chat', async () => {
 test('a dismissed tour does not show', async () => {
   await render('dismissed');
   expect(welcome()).toBeNull();
+});
+
+test('with bots turned off by a company, nothing offers one and nothing is installed', async () => {
+  const off = {
+    managed: ['bots.enabled', 'org.name'],
+    managedOnly: { org: { name: 'Larkfield' }, bots: { enabled: false } },
+  } as Partial<Config>;
+  const line = 'Larkfield turned bots off.';
+  const { ran } = await render('pending', [], true, off, false);
+  expect(welcome()).toBeNull();
+  expect(document.querySelector('[data-testid="scheduler-step"]')).toBeNull();
+  expect(document.querySelector('[data-testid="starter-bot"]')).toBeNull();
+  expect(named('New bot')).toBeUndefined();
+  expect(document.body.textContent).toContain(line);
+  // The palette still has it: it says why, and opens nothing.
+  await press(document.body, 'k', { metaKey: true });
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((each) =>
+      each.textContent?.includes('New bot'),
+    ),
+  );
+  expect(document.querySelector('[data-testid="new-bot-dialog"]')).toBeNull();
+  const toasts = [...document.querySelectorAll('[data-testid="toast"]')];
+  expect(toasts.map((toast) => toast.textContent).join()).toContain(line);
+  expect(ran('automations install')).toEqual([]);
+  expect(ran('bots create')).toEqual([]);
+});
+
+test('with bots turned off by a company, the ones there are stay in the sidebar', async () => {
+  const off = { managed: ['bots.enabled'], managedOnly: { bots: { enabled: false } } };
+  await render('pending', [scout], true, off as Partial<Config>, false);
+  expect(welcome()).toBeNull();
+  expect(named('Bots')?.textContent).toContain('Ci failures');
+  expect(document.body.textContent).toContain('Your company turned bots off.');
 });

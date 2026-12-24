@@ -1,6 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { reportedState, WAITING_STATES } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
+import { botsOff } from '@/features/organization/company';
 import { ownSession, useNewSessions } from '@/features/sessions/useNewSessions';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { useBotsContext } from '../../../useBots';
@@ -24,7 +25,7 @@ function Offer() {
   const { onboarding, terminal } = config.data ?? {};
   // One tip at a time: Chat's comes first.
   const chat = onboarding?.chatTip === 'pending' && terminal?.sessionView === 'terminal';
-  return onboarding?.slackTip === 'pending' && !chat ? (
+  return onboarding?.slackTip === 'pending' && !chat && !botsOff(config.data) ? (
     <Dialogs onSaved={config.refreshEverywhere} />
   ) : null;
 }

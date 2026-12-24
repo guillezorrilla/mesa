@@ -101,7 +101,7 @@ pub(super) fn answer(call: &Call) -> Result<(Value, String), Failure> {
     };
     let (mut record, mut to_do) = look();
     if goes_on {
-        to_do.run()?;
+        to_do.run(call)?;
         (record, to_do) = look();
         let text = json!({"of": of}).to_string();
         crate::shared::state::written(&file(), text.as_bytes(), 0o600)?;

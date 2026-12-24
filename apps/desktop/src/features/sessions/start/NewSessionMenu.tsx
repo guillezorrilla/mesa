@@ -69,7 +69,7 @@ export function NewSessionMenu(props: {
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        {bots && (
+        {bots && !bots.off && (
           <>
             <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'new' })}>
               <Bot aria-hidden className="size-4" /> New bot

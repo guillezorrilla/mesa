@@ -732,6 +732,55 @@ fn continue_makes_the_work_profile_and_turns_on_what_sends() {
 }
 
 #[test]
+fn continue_takes_a_vault_of_mesa_and_leaves_a_folder_of_the_person_alone() {
+    let live = live();
+    live.tool("id", "echo 501\n");
+    live.managed(json!({"org": {"name": "Larkfield"},
+        "audit": {"sink": {"dir": live.root.join("shared")}, "profiles": ["work"]}}));
+    let vault = live.home.join("Documents/Mesa-work");
+    let go_on = ["company", "welcome", "--continue", "--json"];
+    // Somebody's own notes, open in Obsidian or not.
+    live.write("Documents/Mesa-work/tide.md", "high at six");
+    for obsidian in [false, true] {
+        if obsidian {
+            live.write("Documents/Mesa-work/.obsidian/app.json", "{}");
+        }
+        let said = live.said(&go_on, "", &[]);
+        assert_eq!(said["ok"], false, "{said}");
+        let why = message(&said);
+        assert!(
+            why.contains(vault.to_str().unwrap()) && why.contains("Move or rename it"),
+            "{why}"
+        );
+        assert!(!live.home.join(".mesa/work").exists());
+        assert!(!vault.join("log.md").exists());
+    }
+    std::fs::remove_file(vault.join("tide.md")).unwrap();
+    // Empty but for what Obsidian keeps, then what Mesa wrote, left by a profile that was removed.
+    for _ in 0..2 {
+        let done = json_of(&live, &["company", "welcome", "--continue"]);
+        assert_eq!(done["seen"], true, "{done}");
+        assert!(vault.join("log.md").exists());
+        std::fs::remove_dir_all(live.home.join(".mesa/work")).unwrap();
+        std::fs::remove_dir_all(live.home.join("Library/LaunchAgents")).unwrap();
+    }
+    // The vault another profile uses is not shared.
+    live.json(
+        &[
+            "profile",
+            "create",
+            "tide",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--json",
+        ],
+        &[],
+    );
+    let said = live.said(&go_on, "", &[]);
+    assert!(message(&said).contains("the profile tide"), "{said}");
+}
+
+#[test]
 fn a_company_without_a_record_turns_nothing_on() {
     let live = live();
     let none = json_of(&live, &["company", "welcome"]);

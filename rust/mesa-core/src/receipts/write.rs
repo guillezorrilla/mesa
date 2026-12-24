@@ -113,6 +113,13 @@ pub fn receipt_text(text: &str, secrets: &[String]) -> Option<(String, Vec<Strin
 /// `acceptsMesaWrites`: a vault folder Obsidian opened, or one `mesa vault init` made.
 pub fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
     let meta = fs::symlink_metadata(vault).ok()?;
+    Some((meta.is_dir() && vault.join(".obsidian").exists()) || mesas_own(vault)?)
+}
+
+/// Whether the folder holds nobody's files: it is empty, or Mesa started it. That Obsidian opened it says
+/// nothing about whose notes are in it.
+pub fn mesas_own(vault: &Path) -> Option<bool> {
+    let meta = fs::symlink_metadata(vault).ok()?;
     if !meta.is_dir() {
         return Some(false);
     }
@@ -122,9 +129,9 @@ pub fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
         .collect::<Result<Vec<String>, _>>()
         .ok()?
         .into_iter()
-        .filter(|n| n != ".DS_Store" && n != ".mesa")
+        .filter(|n| n != ".DS_Store" && n != ".mesa" && n != ".obsidian")
         .collect();
-    if entries.is_empty() || entries.iter().any(|n| n == ".obsidian") {
+    if entries.is_empty() {
         return Some(true);
     }
     if !entries.iter().any(|n| n == "log.md") {

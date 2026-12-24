@@ -90,6 +90,24 @@ fn a_command_that_a_switch_turns_off_says_so() {
 }
 
 #[test]
+fn a_bot_is_refused_before_anything_of_it_is_made() {
+    let live = Live::new();
+    live.managed(json!({"bots": {"enabled": false}}));
+    let before = live.said(&["bots", "list", "--json"], "", &[]);
+    for args in [
+        &["bots", "create", "scout", "--template", "ci-failures"][..],
+        &["bots", "create", "scout", "--goal", "Main stays green"],
+    ] {
+        assert_eq!(blocked(&live, args, "", &[]), "bots.enabled", "{args:?}");
+    }
+    assert_eq!(
+        live.said(&["bots", "list", "--json"], "", &[])["data"],
+        before["data"]
+    );
+    assert!(!live.home.join("Library/LaunchAgents").exists());
+}
+
+#[test]
 fn the_install_count_is_off_and_the_updates_go_on() {
     let live = Live::new();
     let (base, heard) = listening(&live);

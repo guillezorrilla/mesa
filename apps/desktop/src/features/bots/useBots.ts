@@ -3,7 +3,8 @@ import { exited } from '@mesa/core/browser';
 import { Play } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { useToast, warningOf } from '@/components/status/Toast';
-import { useOptional, useRun } from '@/lib/calls/useCommand';
+import { botsOff } from '@/features/organization/company';
+import { useCommand, useOptional, useRun } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { botLabel } from './botName';
@@ -42,6 +43,7 @@ export function useBots(props: {
   // Optional: before a profile exists there is no bot to list, and that is no failure.
   const { data, error, refresh } = useOptional('bots.list');
   useSessionEvents(() => void refresh());
+  const off = botsOff(useCommand('config.get').data);
   const [dialog, setDialog] = useState<BotDialogView>();
   const [starting, setStarting] = useState<readonly string[]>([]);
   // Bots that cannot be read are none, so their sessions show under Projects and not nowhere.
@@ -51,6 +53,8 @@ export function useBots(props: {
     const owner = new Map(sessions.map((row) => [row.id, row.managed ? row.bot : undefined]));
     return {
       bots,
+      /** Why there is no new bot and nothing of one starts: the company turned them off. */
+      off,
       sessions,
       /** The bots whose Home session is starting, by name. */
       starting,
@@ -94,12 +98,13 @@ export function useBots(props: {
           },
         });
       },
-      openDialog: (view: BotDialogView) => setDialog(view),
+      openDialog: (view: BotDialogView) =>
+        off && (view.kind === 'new' || view.kind === 'import') ? toast(off) : setDialog(view),
       closeDialog: () => setDialog(undefined),
       openView: navigateLatest,
       refresh,
     };
-  }, [bots, sessions, starting, dialog, navigateLatest, run, toast, refresh]);
+  }, [bots, off, sessions, starting, dialog, navigateLatest, run, toast, refresh]);
 }
 
 export type Bots = ReturnType<typeof useBots>;
