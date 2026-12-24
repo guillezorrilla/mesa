@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest';
-import { button, click, envelope, failure } from '@/lib/testing';
-import { bitbucket, codeOf, github, labelled, open, paste, project } from './codeFixture';
+import { button, click, envelope, failure, labelled } from '@/lib/testing';
+import { bitbucket, codeOf, github, open, paste, project } from './codeFixture';
 
 test('GitHub signs in with a code to type in the browser, and its projects are read again', async () => {
   let host = github();

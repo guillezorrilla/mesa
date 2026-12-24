@@ -4,7 +4,8 @@
 //!   mesa.several          there is more than one account here
 //!   mesa.<repo>.account   the account that repository uses
 //!   mesa.before           gh's active account while another is signed in to (another.rs)
-//!   mesa.email, mesa.me, mesa.missing   whose Bitbucket token it is, and what it may not do (token.rs)
+//!   mesa.email, mesa.me   whose Bitbucket token it is (token.rs)
+//!   mesa.twg              twg was given that token as its own
 
 use super::hosts::Host;
 use super::settings;
@@ -51,6 +52,11 @@ impl Notes {
         if !self.each(key).any(|one| one == value) {
             self.0.push((key.to_owned(), value.to_owned()));
         }
+    }
+
+    /// How many accounts there are.
+    pub fn count(&mut self, accounts: usize) {
+        self.set("mesa.several", (accounts > 1).then_some("true"));
     }
 
     pub fn several(&self) -> bool {

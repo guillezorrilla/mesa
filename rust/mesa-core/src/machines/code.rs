@@ -11,7 +11,7 @@ use super::store::{self, Machine};
 use crate::agents::sign_in::talk::Why;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::code::command::named;
+use crate::code::command::{more, named};
 use crate::code::words;
 use crate::git::remote::{is_alias, one_name, ssh_host};
 
@@ -74,22 +74,9 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
 fn sign_in(call: &Call, machine: &Machine, host: &str) -> Result<ExitCode, Failure> {
     let host = named(host)?;
     let mut command = vec!["code", "sign-in", host.id];
-    for (flag, of) in [
-        ("--agree", None),
-        ("--another", Some("github")),
-        ("--atlassian", Some("bitbucket")),
-    ] {
-        if call.values.given(&flag[2..]) {
-            if of.is_some_and(|of| of != host.id) {
-                return Err(Failure::usage(format!(
-                    "{flag} is for {}",
-                    of.unwrap_or_default()
-                )));
-            }
-            command.push(flag);
-        }
-    }
-    let token = crate::code::token::page(host);
+    command.extend(call.values.given("agree").then_some("--agree"));
+    command.extend(more(call, host)?);
+    let token = crate::code::bitbucket::token::page(host);
     let end = super::sign_in::followed(call, machine, &command, &host.login, token)?;
     match end {
         Err(Why::Terms) if !call.json => {

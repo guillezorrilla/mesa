@@ -3,25 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use super::account::Account;
-use super::choice::{self, Readers, Stuck};
-use super::hosts::{HOSTS, Host};
-use super::notes::Notes;
-use super::projects::{Project, Tried};
-use super::settings;
-
-/// `each` of `all` at once, for what waits on a host.
-pub fn at_once<T: Send, R: Send>(
-    all: impl Iterator<Item = T>,
-    each: impl Fn(T) -> R + Sync,
-) -> Vec<R> {
-    std::thread::scope(|scope| {
-        let each = &each;
-        let asked: Vec<_> = all.map(|one| scope.spawn(move || each(one))).collect();
-        let got = asked.into_iter();
-        got.filter_map(|one| one.join().ok()).collect()
-    })
-}
+use super::choice::{self, Readers};
+use crate::code::account::Account;
+use crate::code::hosts::{HOSTS, Host};
+use crate::code::notes::Notes;
+use crate::code::projects::{Project, Tried};
+use crate::code::settings;
+use crate::shared::at_once::at_once;
 
 /// Gives each project of `its` that has none the account that can read it.
 fn choose(host: &Host, account: &Account, its: Vec<&mut Project>) {
@@ -49,10 +37,12 @@ fn choose(host: &Host, account: &Account, its: Vec<&mut Project>) {
         });
         let peers: Vec<String> = peers.map(|(_, repo)| repo.clone()).collect();
         let user = project.user.as_deref();
-        let settled = choice::settle(host, &repo, &readers, user, &peers);
-        project.choose = settled == Err(Stuck::Several);
-        if let Ok(name) = settled {
-            project.account = Some(name);
+        match choice::settle(host, &repo, &readers, user, &peers) {
+            Ok(name) => {
+                choice::keep(host, &repo, &readers, &name);
+                (project.account, project.stuck) = (Some(name), None);
+            }
+            Err(stuck) => project.stuck = Some(stuck),
         }
     }
 }

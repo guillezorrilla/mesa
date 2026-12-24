@@ -110,6 +110,13 @@ fn a_machine_with_both_steps_done_before_goes_on_with_them() {
     assert_eq!(bitbucket["state"], "signed-in", "{bitbucket}");
     assert_eq!(bitbucket["extra"], Value::Null, "{bitbucket}");
     hosts.pushes("my-app");
+    // Its login ends, and is the one thing asked again.
+    there.write("twg.ended", "");
+    assert_eq!(hosts.host("bitbucket")["state"], "ended");
+    let mut again = SignIn::start(&hosts.two, &["code", "tide", "--sign-in", "bitbucket"]);
+    let last = again.lines.by_ref().map_while(Result::ok).last().unwrap();
+    assert!(last.contains("\"ok\":true"), "{last}");
+    assert_eq!(hosts.host("bitbucket")["state"], "signed-in");
 }
 
 #[test]

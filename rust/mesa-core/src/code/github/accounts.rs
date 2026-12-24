@@ -1,9 +1,11 @@
 //! The GitHub accounts gh has on this machine. gh uses one at a time, the active one, and Mesa never asks it to
 //! use another: it asks for an account's token by name, for the one program that needs it.
 
-use super::account::Login;
-use super::hosts::Host;
-use super::{another, settings};
+use super::another;
+use crate::code::account::Login;
+use crate::code::hosts::Host;
+use crate::code::notes::Notes;
+use crate::code::settings;
 use crate::shared::process::run;
 
 pub struct One {
@@ -39,14 +41,21 @@ pub fn look(host: &Host) -> Option<Vec<One>> {
     if another::repair(host, &all) {
         all = self::all()?;
     }
+    // Signed out by hand; none at all may be a gh that cannot say.
+    let gone: Vec<String> = Notes::of(host)
+        .repositories()
+        .map(|(_, account)| account.to_owned())
+        .filter(|account| !all.is_empty() && !all.iter().any(|one| one.name == *account))
+        .collect();
     settings::change(host, |notes| {
+        gone.iter().for_each(|account| notes.drop_account(account));
         // An earlier Mesa wrote only that it had signed in.
         if let [one] = all.as_slice()
             && notes.get("mesa.login") == Some("true")
         {
             notes.set("mesa.login", Some(&one.name));
         }
-        notes.set("mesa.several", (all.len() > 1).then_some("true"));
+        notes.count(all.len());
     });
     Some(all)
 }

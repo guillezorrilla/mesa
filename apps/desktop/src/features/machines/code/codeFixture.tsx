@@ -87,8 +87,6 @@ export async function open(
   const say = (line: object) => act(async () => follows.push(line));
   return { mac, machines, written, onClose, text, say };
 }
-export const labelled = (label: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
 /** Gives a pasted secret, after an email where one is asked. */
 export const paste = async (text: string, email?: string) => {
   const field = document.querySelector<HTMLInputElement>(

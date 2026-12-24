@@ -106,12 +106,7 @@ export function CodeHostRow(props: {
         />
       )}
       {done && several && (
-        <CodeAccounts
-          machine={machine}
-          accounts={several}
-          onAdd={onAdd}
-          onOut={(name) => props.onOut(name)}
-        />
+        <CodeAccounts machine={machine} accounts={several} onAdd={onAdd} onOut={props.onOut} />
       )}
       <CodeProjects
         host={host}

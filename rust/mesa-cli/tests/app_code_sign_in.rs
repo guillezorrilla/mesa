@@ -199,6 +199,21 @@ fn the_atlassian_login_is_an_extra_that_gives_twg_the_token() {
     // The token is twg's own now, for one a person or an agent types.
     assert_eq!(hosts.there().read("twg.token"), "g00d-secret");
     assert_eq!(hosts.host("bitbucket")["extra"], true);
+
+    // Without that login all but the extra goes on.
+    hosts.there().write("twg.ended", "");
+    let without = hosts.host("bitbucket");
+    assert_eq!(
+        (&without["state"], &without["extra"]),
+        (&json!("signed-in"), &json!(false))
+    );
+    std::fs::remove_file(hosts.there().home.join("twg.ended")).unwrap();
+    // A new token is given to twg too.
+    hosts.good("bitbucket.org", "new-secret");
+    let renewed = finished(start(&hosts, "bitbucket"), "ada@example.com new-secret");
+    assert_eq!(renewed, end(true, Value::Null));
+    assert_eq!(hosts.there().read("twg.token"), "new-secret");
+    assert_eq!(hosts.host("bitbucket")["extra"], true);
     assert_eq!(hosts.code(&["--sign-out", "bitbucket"])["ok"], true);
     assert!(!hosts.there().home.join("twg.token").exists());
 }

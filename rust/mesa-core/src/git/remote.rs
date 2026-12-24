@@ -42,10 +42,11 @@ fn part_ok(part: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-~".contains(&b))
 }
 
-/// A remote as it is written: whether ssh reaches it, its host in small letters, and its path.
+/// A remote as it is written: whether ssh reaches it, its host in small letters and as it is, and its path.
 pub struct Written {
     pub ssh: bool,
     pub host: String,
+    pub name: String,
     pub path: String,
 }
 
@@ -74,6 +75,7 @@ pub fn written(remote: &str) -> Option<Written> {
     Some(Written {
         ssh,
         host: host.to_ascii_lowercase(),
+        name: host.to_owned(),
         path: path.strip_suffix(".git").unwrap_or(path).to_owned(),
     })
 }
@@ -96,8 +98,13 @@ pub fn one_name(host: &str) -> &str {
 
 /// `host/owner/name` of a git remote; none for a local path or anything that is not plainly one.
 pub fn address_of(remote: &str) -> Option<String> {
-    let Written { ssh, host, path } = written(remote)?;
-    let real = ssh.then(|| ssh_host(&host)).flatten().unwrap_or(host);
+    let Written {
+        ssh,
+        host,
+        name,
+        path,
+    } = written(remote)?;
+    let real = ssh.then(|| ssh_host(&name)).flatten().unwrap_or(host);
     let host = one_name(&real);
     let parts: Vec<&str> = path.split('/').collect();
     let whole = is_host(host) && parts.len() >= 2 && parts.iter().all(|part| part_ok(part));

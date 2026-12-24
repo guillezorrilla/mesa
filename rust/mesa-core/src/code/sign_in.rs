@@ -1,12 +1,15 @@
 //! This machine signed in to a host, and out again.
 
 use super::account::{self, Login};
+use super::bitbucket::token;
+use super::github::{accounts, another};
 use super::hosts::Host;
 use super::notes::Notes;
-use super::{accounts, another, projects, settings, token, tool};
+use super::{projects, settings, tool};
 use crate::agents::sign_in::hidden_terminal::HiddenTerminal;
 use crate::agents::sign_in::run::talked;
 use crate::agents::sign_in::talk::{Said, Talk, Why};
+use crate::agents::sign_in::ways::Way;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::process::run;
@@ -29,23 +32,39 @@ pub fn sign_in(call: &Call, host: &Host, agreed: bool, more: bool, talk: &Talk) 
             let repo = repo.as_deref();
             let git = settings::own_helper(host)
                 || token::kept(host).is_some_and(|token| token::works(host, &token, repo));
-            if account::read(host).token != Login::Works || !git {
+            let before = account::read(host);
+            let ask = before.token != Login::Works || !git;
+            if ask {
                 token::ask(host, repo, talk)?;
             }
             settings::turn_on(host).ok_or(Why::Settings)?;
-            if more {
+            // Without the email a token is for, twg needs its login for pull requests too.
+            if more || Notes::of(host).get("mesa.email").is_none() {
                 works(host, talk)?;
-                let kept = token::kept(host);
-                let given = || kept.map_or(Ok(false), |token| token::given(way, &token));
-                if !account::twg_has_its_own() && !given()? {
-                    return Err(Why::Refused);
-                }
-                settings::change(host, |notes| notes.set("mesa.twg", Some("true")))
-                    .ok_or(Why::Settings)?;
+            }
+            if more && !give(host, way)? {
+                return Err(Why::Refused);
+            }
+            if ask && !more && before.login == Login::Works {
+                // The new one, for twg typed there. The page offers it again when that fails.
+                let _ = give(host, way);
             }
         }
     }
     settings::turn_on(host).ok_or(Why::Settings)
+}
+
+/// Gives twg the token as its own, for a person or an agent that types it: whether it has one that works.
+fn give(host: &Host, way: &Way) -> Result<bool, Why> {
+    let has = account::twg_has_its_own()
+        || match token::kept(host) {
+            Some(token) => token::given(way, &token)?,
+            None => false,
+        };
+    if has {
+        settings::change(host, |notes| notes.set("mesa.twg", Some("true"))).ok_or(Why::Settings)?;
+    }
+    Ok(has)
 }
 
 /// Has the program signed in, by its own login where it is not.
@@ -65,8 +84,7 @@ fn works(host: &Host, talk: &Talk) -> Result<(), Why> {
     settings::change(host, |notes| {
         notes.add("mesa.login", name.as_deref().unwrap_or("true"));
     })
-    .ok_or(Why::Settings)?;
-    settings::turn_on(host).ok_or(Why::Settings)
+    .ok_or(Why::Settings)
 }
 
 /// The program's own login. With a terminal to write to and none to read from, gh asks nothing.
@@ -90,6 +108,12 @@ pub fn sign_out(host: &Host) -> Result<(), Failure> {
     let notes = Notes::of(host);
     for made in notes.each("mesa.login") {
         let account = account::read(host);
+        if made == "true" && account.all.len() > 1 {
+            return Err(Failure::usage(format!(
+                "an earlier Mesa did not write down which account it signed in. Sign one out there: gh auth logout --hostname {}",
+                host.host
+            )));
+        }
         let name = match made {
             "true" => account.name.as_deref(),
             name => Some(name),
@@ -146,7 +170,7 @@ pub fn sign_out_of(host: &Host, account: &str) -> Result<(), Failure> {
     }
     settings::change(host, |notes| {
         notes.drop_account(account);
-        notes.set("mesa.several", (all.len() > 2).then_some("true"));
+        notes.count(all.len() - 1);
     })
     .ok_or_else(|| Failure::internal("git's settings could not be written"))
 }

@@ -20,6 +20,7 @@ const HTTPS: &str = r#"#!/bin/sh
 at=${2#https://}; user=
 case "$at" in *@*) user="username=${at%%@*}"; at=${at#*@} ;; esac
 host=${at%%/*}
+[ ! -f "$HOME/silent" ] || { echo "fatal: unable to access '$2': Operation timed out" >&2; exit 128; }
 said=$(printf 'protocol=https\nhost=%s\npath=%s\n%s\n\n' "$host" "${at#*/}" "$user" | git credential fill) || exit 128
 account=
 for good in "$HOME/hosts/$host"/good*; do
@@ -40,6 +41,7 @@ for last; do :; done
 case "$1 $2" in
   '--version ') echo 'gh version 2.108.0 (2026-12-01)' ;;
   'auth status')
+    [ ! -f "$HOME/gh.slow" ] || sleep 60
     all=; code=0
     for one in "$in"/*; do
       [ -f "$one" ] || continue
@@ -93,12 +95,14 @@ case "$1 $2" in
   'bitbucket pull-requests') may pullrequest; echo '[]' ;;
   'doctor --output')
     there=false; ok=false; user=null; [ -f "$in" ] && there=true && ok=true && user='"ada@example.com"'
+    code=200; [ ! -f "$HOME/twg.ended" ] || { ok=false; code=401; }
     status=missing; fine=false
     if [ -n "$TWG_BBC_TOKEN" ]; then
       status=invalid-or-expired; [ "$TWG_BBC_USER" = ada@example.com ] && [ "$TWG_BBC_TOKEN" = "$(cat "$good")" ] && status=valid && fine=true
     elif [ -f "$key" ]; then status=invalid-or-expired; cmp -s "$key" "$good" && status=valid && fine=true; fi
-    echo '{"data":{"auth":{"resolved":{"user":'$user',"tokenPresent":'$there'}},"connectivity":{"ok":'$ok'},"bitbucket":{"status":"'$status'","ok":'$fine'}}}' ;;
+    echo '{"data":{"auth":{"resolved":{"user":'$user',"tokenPresent":'$there'}},"connectivity":{"ok":'$ok',"statusCode":'$code'},"bitbucket":{"status":"'$status'","ok":'$fine'}}}' ;;
   'login ')
+    rm -f "$HOME/twg.ended"
     printf '  Visit: %s\n  Code:  D841-C7CA\n' "$(cat "$HOME/twg.page")"
     ask 'Open in browser?'
     if [ -f "$HOME/sites" ]; then
@@ -147,7 +151,7 @@ impl Hosts {
         there.tool("twg", TWG);
         there.tool(
             "ssh",
-            "[ \"$1\" = -G ] && { echo \"hostname $3\"; exit 0; }\necho 'git@host: Permission denied (publickey).' >&2\nexit 255\n",
+            "[ \"$1\" = -G ] && { echo \"hostname $3\" | tr A-Z a-z; exit 0; }\necho 'git@host: Permission denied (publickey).' >&2\nexit 255\n",
         );
         there.write("gh.page", GITHUB);
         there.write("twg.page", ATLASSIAN);

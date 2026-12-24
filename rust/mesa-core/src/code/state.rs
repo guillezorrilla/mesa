@@ -8,16 +8,21 @@ use super::account::{self, Account, Login};
 use super::hosts::{HOSTS, Host};
 use super::notes::Notes;
 use super::projects::{Project, Tried};
-use super::tries::{at_once, try_all};
-use super::{settings, token};
+use super::{bitbucket::token, github::tries::try_all, settings};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::shared::at_once::at_once;
 
 /// How a host with a sign-in stands, whose projects are `its`.
 fn standing(host: &Host, account: &Account, its: &[Project]) -> &'static str {
+    // With the email a token is for, nothing here needs the login.
+    let login = match Notes::of(host).get("mesa.email") {
+        Some(_) => account.token,
+        None => account.login,
+    };
     // An alias signs in with a key of its own.
     let mut own = its.iter().filter(|p| p.alias.is_none());
-    if [account.login, account.token].contains(&Login::Ended)
+    if [login, account.token].contains(&Login::Ended)
         // gh asks its host itself. The token git has is told by the projects, unless one of them works.
         || (host.token.is_some()
             && own.clone().any(|p| p.tried == Tried::Refused)
@@ -29,11 +34,6 @@ fn standing(host: &Host, account: &Account, its: &[Project]) -> &'static str {
     let git = settings::on(host) || settings::own_helper(host) || reached;
     let git =
         git && (host.token.is_none() || token::kept(host).is_some() || settings::own_helper(host));
-    // With the email a token is for, nothing here needs the login.
-    let login = match Notes::of(host).get("mesa.email") {
-        Some(_) => account.token,
-        None => account.login,
-    };
     match (login, account.token) {
         (Login::Works, Login::Works) if git => "signed-in",
         (Login::Works, _) => "unfinished",
@@ -93,7 +93,9 @@ fn keep_aliases(aliases: &[(String, String)]) {
         all.extend(new.map(|(alias, _)| alias.clone()));
         all.sort();
         all.dedup();
-        all.retain(|alias| crate::git::remote::ssh_host(alias).is_none_or(|real| real == *alias));
+        all.retain(|alias| {
+            crate::git::remote::ssh_host(alias).is_none_or(|real| real.eq_ignore_ascii_case(alias))
+        });
         settings::change(host, |notes| {
             notes.set("mesa.alias", None);
             all.iter().for_each(|alias| notes.add("mesa.alias", alias));
@@ -108,8 +110,12 @@ pub fn read(
     also: Option<&str>,
     aliases: &[(String, String)],
 ) -> Result<Value, Failure> {
-    keep_aliases(aliases);
     let mut all = super::projects::listed(call, aliases)?;
+    // With the names of the hosts themselves that an address has in other letters.
+    let written = all
+        .iter()
+        .filter_map(|project| Some((project.mac_alias.clone()?, project.host.clone())));
+    keep_aliases(&aliases.iter().cloned().chain(written).collect::<Vec<_>>());
     let also = also.and_then(|url| crate::projects::clone::repository_url(url).ok());
     let also = also.and_then(|(url, _)| super::projects::host_of(&url));
     let also = also.map(|(host, _)| {

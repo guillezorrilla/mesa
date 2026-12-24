@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use super::accounts::{self, One};
+use super::github::accounts::{self, One};
 use super::hosts::Host;
 use super::notes::Notes;
 use crate::shared::process::{Ran, run};

@@ -89,8 +89,7 @@ pub fn provider_of(remote: &str) -> Option<(&'static str, String)> {
         "bitbucket.org" => Some("bitbucket"),
         _ => None,
     };
-    let host = host.to_ascii_lowercase();
-    let provider = match known(&host) {
+    let provider = match known(&host.to_ascii_lowercase()) {
         Some(provider) => provider,
         None if url
             .get(..5)
@@ -101,7 +100,7 @@ pub fn provider_of(remote: &str) -> Option<(&'static str, String)> {
         {
             return None;
         }
-        None => known(&crate::git::remote::ssh_host(&host)?)?,
+        None => known(&crate::git::remote::ssh_host(host)?)?,
     };
     Some((provider, repo))
 }

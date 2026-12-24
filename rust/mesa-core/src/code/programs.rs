@@ -4,25 +4,16 @@
 use super::account::{self, Login};
 use super::hosts::{Host, by_id};
 use super::notes::Notes;
-use super::{accounts, bitbucket, choice};
+use super::{bitbucket, github::choice};
 use crate::shared::process::{Ran, run, run_in, run_input_env};
 
-/// What has gh use the account of `repo`. It never falls back to another one.
+/// What has gh use the account of `repo`.
 fn token_of(repo: &str) -> Result<Option<String>, String> {
     let Some(host) = by_id("github") else {
         return Ok(None);
     };
-    let Some(repo) = choice::repository(repo) else {
-        return Ok(None);
-    };
-    let account = choice::of(host, &repo, None).map_err(|stuck| stuck.words(&repo))?;
-    let Some(account) = account else {
-        return Ok(None);
-    };
-    let token = accounts::token(&account);
-    token
-        .map(Some)
-        .ok_or_else(|| format!("gh gave no token for {account}, the account that {repo} uses"))
+    let signed = choice::signed(host, repo, None)?;
+    Ok(signed.map(|(_, token)| token))
 }
 
 fn not_run(why: String) -> Ran {
@@ -61,10 +52,7 @@ pub fn gh_in(cwd: &str, args: &[String], seconds: u64) -> Option<Ran> {
 pub fn twg(args: &[&str], seconds: u64) -> Option<Ran> {
     match bitbucket::env() {
         None => run("twg", args, seconds),
-        Some(env) => {
-            let env = env.each_ref().map(|(key, value)| (*key, value.as_str()));
-            run_input_env("twg", args, seconds, b"", &env)
-        }
+        Some(env) => bitbucket::run(&env, args, seconds),
     }
 }
 

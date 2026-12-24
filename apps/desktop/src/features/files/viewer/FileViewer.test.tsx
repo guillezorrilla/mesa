@@ -2,7 +2,7 @@
 import type { ShownFile } from '@mesa/core';
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
-import { click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { click, envelope, fakeBridge, labelled, renderWithMesa } from '@/lib/testing';
 import { FileViewer } from './FileViewer';
 
 const file = (more: Partial<ShownFile>): ShownFile => ({
@@ -14,8 +14,6 @@ const file = (more: Partial<ShownFile>): ShownFile => ({
   ...more,
 });
 const place = { current: null };
-const labelled = (label: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
 const button = (text: string) =>
   [...document.querySelectorAll('button')].find((each) => each.textContent?.includes(text));
 

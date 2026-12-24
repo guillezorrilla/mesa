@@ -9,6 +9,7 @@ import {
   failure,
   fakeBridge,
   fill,
+  labelled,
   press,
   renderWithMesa,
   textFound,
@@ -28,8 +29,6 @@ const search = (props: { asked?: FileAsked } = {}) => (
     {...props}
   />
 );
-const labelled = (label: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
 const type = (label: string, text: string) => fill(labelled(label) as HTMLInputElement, text);
 const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(260)));
 const rows = () => [

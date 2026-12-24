@@ -5,14 +5,14 @@
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
-use super::bitbucket::{self, Wrong};
-use super::hosts::Host;
-use super::projects::{READ, Tried, reads};
-use super::{account, settings};
+use super::trial::{self, Wrong};
 use crate::agents::sign_in::hidden_terminal::{HiddenTerminal, shown};
 use crate::agents::sign_in::run::PERSON;
 use crate::agents::sign_in::talk::{Said, Talk, Why};
 use crate::agents::sign_in::ways::Way;
+use crate::code::hosts::Host;
+use crate::code::projects::{READ, Tried, reads};
+use crate::code::{account, settings};
 use crate::shared::keychain;
 
 const SERVICE: &str = "mesa-code";
@@ -64,7 +64,7 @@ pub fn ask(host: &Host, repo: Option<&str>, talk: &Talk) -> Result<(), Why> {
         talk.say(&Said::Checking);
         let tried = match pair(&given) {
             Some((email, token)) => {
-                bitbucket::tried(host, email, token, repo).map(|me| (email, token, me))
+                trial::tried(host, email, token, repo).map(|me| (email, token, me))
             }
             None => Err(Wrong::Refused),
         };
@@ -76,6 +76,8 @@ pub fn ask(host: &Host, repo: Option<&str>, talk: &Talk) -> Result<(), Why> {
                 return settings::change(host, |notes| {
                     notes.set("mesa.email", Some(email));
                     notes.set("mesa.me", me.as_deref());
+                    // twg has the one from before.
+                    notes.set("mesa.twg", None);
                 })
                 .ok_or(Why::Settings);
             }

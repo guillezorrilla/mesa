@@ -121,6 +121,11 @@ fn a_new_repository_finds_its_account_and_one_nobody_reads_ends_with_no_prompt()
     );
     assert!(sub.status.success(), "{sub:?}");
 
+    // A name may start with a dot.
+    hosts.repository("github.com/reef/.github", &["kelp"]);
+    let dots = run("git clone -q https://github.com/reef/.github ../dots");
+    assert!(dots.status.success(), "{dots:?}");
+
     // As LFS asks, for a path below the repository's.
     let mut child = hosts
         .there()
@@ -147,6 +152,49 @@ fn a_new_repository_finds_its_account_and_one_nobody_reads_ends_with_no_prompt()
         "{words}"
     );
     assert!(from.elapsed().as_secs() < 40);
+
+    // Nor does git wait for a gh that does not answer.
+    hosts.there().write("gh.slow", "");
+    let from = Instant::now();
+    let slow = run("GIT_TERMINAL_PROMPT=1 git clone -q https://github.com/tide/shared.git ../slow");
+    let words = String::from_utf8_lossy(&slow.stderr).into_owned();
+    assert!(words.contains("did not say which account"), "{words}");
+    assert!(from.elapsed().as_secs() < 25);
+}
+
+#[test]
+fn a_host_that_does_not_answer_is_not_said_to_refuse() {
+    let hosts = two();
+    hosts.there().write("silent", "");
+    assert_eq!(hosts.project("my-app")["why"], "no-answer");
+}
+
+#[test]
+fn an_account_signed_out_by_hand_leaves_its_projects_to_the_other() {
+    let hosts = hosts(
+        "https://github.com/tide/shared.git",
+        "https://github.com/tide/cove.git",
+    );
+    both(&hosts);
+    hosts.code(&["--use", "lantern-cove", "--account", "kelp"]);
+    std::fs::remove_file(hosts.there().home.join("gh/kelp")).unwrap();
+    hosts.pushes("lantern-cove");
+    let shared = hosts.project("lantern-cove");
+    assert_eq!(
+        (&shared["ok"], &shared["account"]),
+        (&json!(true), &Value::Null)
+    );
+}
+
+#[test]
+fn letters_of_another_size_in_an_address_are_the_same_host() {
+    let hosts = hosts("git@GitHub.com:tide/cove.git", "git@Work-GH:reef/kelp.git");
+    hosts.two.mac.write("aliases", "Work-GH github.com\n");
+    both(&hosts);
+    assert_eq!(hosts.project("lantern-cove")["ok"], true);
+    assert_eq!(hosts.project("my-app")["account"], "kelp");
+    hosts.pushes("lantern-cove");
+    hosts.pushes("my-app");
 }
 
 #[test]
@@ -198,6 +246,8 @@ fn an_alias_of_the_macs_is_known_by_its_host_and_says_which_of_two() {
         .two
         .mac
         .write("aliases", "github-reef github.com\nsecret-key 10.0.0.4\n");
+    // As ssh says it of a name it has no host for.
+    hosts.there().tool("ssh", "[ \"$1\" = -G ] && { echo \"hostname $3\"; exit 0; }\necho \"ssh: Could not resolve hostname github-reef\" >&2\nexit 255\n");
     // Its host is shown before the sign-in too, with nothing written there.
     let before = hosts.host("github");
     assert_eq!(before["projects"].as_array().unwrap().len(), 2, "{before}");
@@ -303,6 +353,17 @@ fn a_mesa_that_ended_in_the_middle_puts_the_account_back_at_the_next_look() {
     there.write("gh.active", "kelp");
     hosts.code(&[]);
     assert_eq!(there.read("gh.active").trim(), "kelp");
+
+    // One that had ended and signs in again is a new one too.
+    there.write("gh/dune", "old");
+    there.write("crash", "");
+    ended(&hosts, &["--another"]);
+    until("dune is signed in again", || {
+        there.read("gh.active").trim() == "dune"
+    });
+    std::fs::remove_file(there.home.join("crash")).unwrap();
+    hosts.code(&[]);
+    assert_eq!(there.read("gh.active").trim(), "kelp");
 }
 
 #[test]
@@ -337,6 +398,15 @@ fn a_machine_signed_in_before_gets_the_new_rules_without_a_sign_in() {
         ".gitconfig",
         &format!("[include]\n\tpath = {}\n", file.display()),
     );
+    // Which of two it made is not known, so neither goes.
+    there.write("hosts/github.com/good.kelp", KELP);
+    there.write("gh/kelp", KELP);
+    there.write("gh.active", "kelp");
+    let said = hosts.code(&["--sign-out", "github"]);
+    assert!(message(&said).contains("gh auth logout"), "{said}");
+    assert!(there.home.join("gh/kelp").exists() && there.home.join("gh/pebble").exists());
+    std::fs::remove_file(there.home.join("gh/kelp")).unwrap();
+    there.write("gh.active", "pebble");
     assert_eq!(hosts.host("github")["state"], "signed-in");
     hosts.pushes("lantern-cove");
     assert!(!hosts.two.mac.home.join("opened").exists());
@@ -361,6 +431,10 @@ fn a_helper_of_the_machines_own_stays_the_one_for_what_it_reads() {
     assert_eq!(hosts.project("lantern-cove")["ok"], true);
     assert_eq!(hosts.project("my-app")["account"], "kelp");
     hosts.pushes("my-app");
+    // Pull requests need an account for it, and git does not.
+    let prs = hosts.shell("-c", "my-app", "mesa prs --json");
+    let asked = there.read("gh.api");
+    assert!(asked.contains("owner=tide"), "{asked} {prs:?}");
     std::fs::remove_file(there.home.join("own")).unwrap();
     hosts.pushes("lantern-cove");
     assert!(there.read("own").contains("used"));

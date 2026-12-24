@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import type { CodeAccount } from '@mesa/core';
 import { expect, test } from 'vitest';
-import { button, choose, click, envelope, failure } from '@/lib/testing';
-import { bitbucket, codeOf, github, labelled, open, project } from './codeFixture';
+import { button, choose, click, envelope, failure, labelled } from '@/lib/testing';
+import { bitbucket, codeOf, github, open, project } from './codeFixture';
 
 const account = (name: string, over: Partial<CodeAccount> = {}): CodeAccount => ({
   name,

@@ -5,13 +5,14 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::github::choice::{Stuck, repository};
 use super::hosts::{HOSTS, Host, of};
 use super::notes::Notes;
 use super::settings;
-use super::tries::at_once;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::git::remote::{is_host, one_name, ssh_host, written};
+use crate::shared::at_once::at_once;
 
 pub const READ: Duration = Duration::from_secs(15);
 
@@ -45,8 +46,8 @@ pub struct Project {
     pub tried: Tried,
     /// The account it uses, where there is a choice.
     pub account: Option<String>,
-    /// More than one account can read it, and none is chosen.
-    pub choose: bool,
+    /// Why it has none.
+    pub stuck: Option<Stuck>,
 }
 
 impl Project {
@@ -58,9 +59,12 @@ impl Project {
     fn why(&self, works: bool) -> Option<&'static str> {
         let unknown = self.alias.as_ref() == Some(&self.host);
         Some(match self.tried {
-            _ if self.choose => "choose",
+            _ if self.stuck == Some(Stuck::Several) => "choose",
             Tried::Reached => return None,
+            _ if self.stuck == Some(Stuck::Silent) => "no-answer",
             Tried::NoSuchHost if self.alias.is_some() => "alias",
+            // The Mac's name for the host is known to git here once Mesa's rules are.
+            Tried::NoSuchHost if self.mac_alias.is_some() && !works => "not-signed-in",
             _ if unknown => "alias",
             Tried::NoSuchHost | Tried::NoAnswer => "no-answer",
             _ if self.button().is_none() => "no-button",
@@ -113,13 +117,15 @@ fn one(entry: &Value, aliases: &[(String, String)]) -> Option<Project> {
         (host, mac_alias, alias) = (real.clone(), Some(host), None);
     }
     let written = written(&remote)?;
+    // Git's rules go by the very letters of an address.
+    if written.ssh && alias.is_none() && written.name != written.host && mac_alias.is_none() {
+        mac_alias = of(&host).map(|_| written.name.clone());
+    }
     let at_a_host = of(&host).is_some();
     Some(Project {
         name: entry["name"].as_str()?.to_owned(),
         path: path.to_owned(),
-        repo: at_a_host
-            .then(|| super::choice::repository(&written.path))
-            .flatten(),
+        repo: at_a_host.then(|| repository(&written.path)).flatten(),
         user: (!written.ssh)
             .then(|| url::Url::parse(remote.trim()).ok())
             .flatten()
@@ -130,7 +136,7 @@ fn one(entry: &Value, aliases: &[(String, String)]) -> Option<Project> {
         mac_alias,
         tried: Tried::NoAnswer,
         account: None,
-        choose: false,
+        stuck: None,
     })
 }
 
@@ -151,10 +157,14 @@ pub fn any_at(call: &Call, host: &Host) -> Option<String> {
 /// The host of `remote`, and the alias it has for it.
 pub fn host_of(remote: &str) -> Option<(String, Option<String>)> {
     let remote = written(remote)?;
-    let real = remote.ssh.then(|| ssh_host(&remote.host)).flatten();
-    let real = one_name(real.as_deref().unwrap_or(&remote.host)).to_owned();
+    let real = remote.ssh.then(|| ssh_host(&remote.name)).flatten();
+    let mut real = one_name(real.as_deref().unwrap_or(&remote.host)).to_owned();
     let alias = remote.ssh && (real != one_name(&remote.host) || !is_host(&remote.host));
-    Some((real, alias.then_some(remote.host)))
+    if real == remote.host && of(&real).is_none() {
+        // As it is written, for a Mac whose SSH config has the name: ssh reads one in its very letters.
+        real.clone_from(&remote.name);
+    }
+    Some((real, alias.then_some(remote.name)))
 }
 
 /// Reads `repo` of `host` as `user` with `token`, whatever else git would sign in with here.

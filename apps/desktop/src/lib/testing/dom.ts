@@ -157,3 +157,7 @@ export const radio = (words: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
     (own) => own.textContent === words,
   );
+
+/** The first element with that aria-label. */
+export const labelled = (label: string) =>
+  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;

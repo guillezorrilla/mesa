@@ -1,42 +1,13 @@
-//! Bitbucket with an email and an API token alone: what twg is given of them, for its one run, and what the
-//! token may do.
+//! A new token tried at Bitbucket before it is kept: whether it is taken, and what it may do.
 
 use serde_json::Value;
 
-use super::hosts::{Host, by_id};
-use super::notes::Notes;
-use super::projects::{self, Tried};
-use super::{settings, token};
-use crate::shared::process::{Ran, run_input_env};
+use super::{Env, run, token, with};
+use crate::code::hosts::Host;
+use crate::code::projects::{self, Tried};
+use crate::shared::process::Ran;
 
 const SECONDS: u64 = 30;
-
-/// twg's own variables for a token of Bitbucket's and whose it is.
-fn with(email: &str, token: &str) -> [(&'static str, String); 2] {
-    [
-        ("TWG_BBC_USER", email.to_owned()),
-        ("TWG_BBC_TOKEN", token.to_owned()),
-    ]
-}
-
-/// What twg is run with here; none where it has a token of its own.
-pub fn env() -> Option<[(&'static str, String); 2]> {
-    let host = by_id("bitbucket")?;
-    let notes = Notes::of(host);
-    let email = notes.get("mesa.email")?;
-    Some(with(email, &token::kept(host)?))
-}
-
-/// The account id behind the kept token, as a member of the workspace of `repo` has it.
-pub fn me(repo: &str) -> Option<String> {
-    let host = by_id("bitbucket")?;
-    if let Some(me) = Notes::of(host).get("mesa.me") {
-        return Some(me.to_owned());
-    }
-    let me = member(&env()?, repo).ok().flatten()?;
-    let _ = settings::change(host, |notes| notes.set("mesa.me", Some(&me)));
-    Some(me)
-}
 
 /// What is wrong with a token.
 pub enum Wrong {
@@ -45,12 +16,9 @@ pub enum Wrong {
     Lacks(&'static str),
 }
 
-type Env = [(&'static str, String); 2];
-
 fn twg(env: &Env, args: &[&str]) -> Option<Ran> {
-    let env = env.each_ref().map(|(key, value)| (*key, value.as_str()));
     let args = [args, &["--output", "json", "--output-summary", "none"]].concat();
-    run_input_env("twg", &args, SECONDS, b"", &env)
+    run(env, &args, SECONDS)
 }
 
 /// Its answer, or that the token lacks `scope`, which this call needs.
@@ -65,7 +33,7 @@ fn asked(env: &Env, args: &[&str], scope: &'static str) -> Result<Value, Wrong> 
     }
 }
 
-fn member(env: &Env, repo: &str) -> Result<Option<String>, Wrong> {
+pub fn member(env: &Env, repo: &str) -> Result<Option<String>, Wrong> {
     let inbox = ["bitbucket", "inbox", "--repo", repo, "--limit", "1"];
     let inbox = asked(env, &inbox, "read:pullrequest:bitbucket")?;
     let Some(uuid) = inbox["currentUser"]["uuid"].as_str() else {
@@ -105,7 +73,9 @@ pub fn tried(
         });
     }
     let Some(repo) = repo else {
-        return Ok(None);
+        // A workspace that anyone may see.
+        let get = ["bitbucket", "workspace", "get", "-w", "atlassian"];
+        return asked(&env, &get, "read:workspace:bitbucket").map(|_| None);
     };
     match projects::reads(host, repo, token::USER, token, projects::READ) {
         Tried::Refused | Tried::Unsigned => return Err(Wrong::Refused),

@@ -57,25 +57,27 @@ fn state(call: &Call) -> Result<ExitCode, Failure> {
 fn alias(given: &str) -> Option<(String, String)> {
     let (alias, host) = given.split_once('=')?;
     let known = crate::git::remote::is_alias(alias) && super::hosts::of(host).is_some();
-    known.then(|| (alias.to_lowercase(), host.to_owned()))
+    known.then(|| (alias.to_owned(), host.to_owned()))
 }
 
-/// A flag of one host alone.
-pub fn more(call: &Call) -> Result<bool, Failure> {
-    let host = call.arg("host");
-    for (flag, of) in [("another", "github"), ("atlassian", "bitbucket")] {
-        if call.values.given(flag) && host != of {
-            return Err(Failure::usage(format!("--{flag} is for {of}")));
-        }
-    }
-    Ok(call.values.given("another") || call.values.given("atlassian"))
+/// The flag a call has for the extra of `host`; one of another host is refused.
+pub fn more(call: &Call, host: &Host) -> Result<Option<&'static str>, Failure> {
+    let flags = [("--another", "github"), ("--atlassian", "bitbucket")];
+    let Some((flag, of)) = flags
+        .into_iter()
+        .find(|(flag, _)| call.values.given(&flag[2..]))
+    else {
+        return Ok(None);
+    };
+    let its = (host.id == of).then_some(Some(flag));
+    its.ok_or_else(|| Failure::usage(format!("{flag} is for {of}")))
 }
 
 fn sign_in(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("Signing in")?;
     on_a_machine()?;
     let host = named(call.arg("host"))?;
-    let more = more(call)?;
+    let more = more(call, host)?.is_some();
     let talk = Talk::new(call.json);
     let done = super::sign_in::sign_in(call, host, call.values.given("agree"), more, &talk);
     talk.say(&Said::End(done));
@@ -117,7 +119,7 @@ pub fn signed_out(host: &Host, account: Option<&str>) -> String {
 fn use_account(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("Choosing an account")?;
     on_a_machine()?;
-    let data = super::choice::choose(call, call.arg("project"), call.arg("account"))?;
+    let data = super::github::choice::choose(call, call.arg("project"), call.arg("account"))?;
     let text = format!(
         "{} uses {} now.",
         call.arg("project"),

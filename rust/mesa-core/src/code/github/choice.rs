@@ -2,20 +2,20 @@
 //! it, found by a read alone and kept (notes.rs). Where several can, the one its address points to, and else the
 //! person says.
 
+use std::sync::mpsc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::account::Login;
 use super::accounts::{self, One};
-use super::hosts::{Host, by_id};
-use super::notes::Notes;
-use super::projects::{self, Tried};
-use super::settings;
-use super::tries::at_once;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::git::remote::address_of;
+use crate::code::account::Login;
+use crate::code::hosts::{Host, by_id};
+use crate::code::notes::Notes;
+use crate::code::projects::{self, Tried};
+use crate::code::settings;
+use crate::shared::at_once::at_once;
 
 /// For all the accounts together, as git waits for it.
 const READS: Duration = Duration::from_secs(10);
@@ -54,8 +54,12 @@ pub fn repository(path: &str) -> Option<String> {
     let mut parts = path.trim_matches('/').split('/');
     let (owner, name) = (parts.next()?, parts.next()?);
     let name = name.strip_suffix(".git").unwrap_or(name);
-    let address = address_of(&format!("https://github.com/{owner}/{name}"))?;
-    address.strip_prefix("github.com/").map(str::to_owned)
+    // A name may start with a dot, as `.github` does.
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
+    let ok = |part: &str| (1..=100).contains(&part.len()) && part.bytes().all(plain);
+    let whole =
+        ok(owner) && ok(name) && !owner.starts_with(['.', '-']) && ![".", ".."].contains(&name);
+    whole.then(|| format!("{owner}/{name}"))
 }
 
 pub fn readers(host: &Host, repo: &str, all: &[One]) -> Readers {
@@ -81,7 +85,7 @@ fn agreed<'a>(mut accounts: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     accounts.all(|one| one == first).then_some(first)
 }
 
-/// The account of `readers` for `repo`, kept when it is sure. `user` is the name its address has, and `peers`
+/// The account of `readers` for `repo`. `user` is the name its address has, and `peers`
 /// the repositories whose addresses have the same alias.
 pub fn settle(
     host: &Host,
@@ -91,51 +95,86 @@ pub fn settle(
     peers: &[String],
 ) -> Result<String, Stuck> {
     let notes = Notes::of(host);
-    let owner = |repo: &str| repo.split('/').next().unwrap_or_default().to_lowercase();
-    let its = owner(repo);
     let points = [
         user,
         agreed(peers.iter().filter_map(|peer| notes.account(peer))),
-        Some(its.as_str()),
-        agreed(
-            notes
-                .repositories()
-                .filter(|(other, _)| owner(other) == its)
-                .map(|(_, account)| account),
-        ),
+        repo.split('/').next(),
     ];
     let named = |point: &str| {
         let mut names = readers.names.iter();
         names.find(|name| name.eq_ignore_ascii_case(point))
     };
-    let found = match readers.names.as_slice() {
-        [] if readers.silent => return Err(Stuck::Silent),
-        [] => return Err(Stuck::Nobody),
-        [one] => one,
-        _ => points
-            .into_iter()
-            .flatten()
-            .find_map(named)
-            .ok_or(Stuck::Several)?,
-    };
-    // One that could not be asked may read it too.
-    if !readers.silent {
-        let _ = settings::change(host, |notes| notes.keep(repo, found));
+    match readers.names.as_slice() {
+        [] if readers.silent => Err(Stuck::Silent),
+        [] => Err(Stuck::Nobody),
+        [one] => Ok(one.clone()),
+        _ => {
+            let mut points = points.into_iter().flatten();
+            points.find_map(named).cloned().ok_or(Stuck::Several)
+        }
     }
-    Ok(found.clone())
 }
 
-/// The account that `repo` uses, found when none is kept; none where gh's own is the only one.
-pub fn of(host: &Host, repo: &str, user: Option<&str>) -> Result<Option<String>, Stuck> {
+/// Keeps `account` for `repo`, unless one that could not be asked may read it too.
+pub fn keep(host: &Host, repo: &str, readers: &Readers, account: &str) {
+    if !readers.silent {
+        let _ = settings::change(host, |notes| notes.keep(repo, account));
+    }
+}
+
+/// The account for a repository that has none kept, as git waits for it.
+fn find(host: &'static Host, repo: &str, user: Option<&str>) -> Result<String, Stuck> {
+    let (done, found) = mpsc::channel();
+    let (repo, user) = (repo.to_owned(), user.map(str::to_owned));
+    std::thread::spawn(move || {
+        let look = || {
+            let all = accounts::all().ok_or(Stuck::Silent)?;
+            let readers = readers(host, &repo, &all);
+            let account = settle(host, &repo, &readers, user.as_deref(), &[])?;
+            // Anyone may have written the name in an address, as a submodule's. And what is kept is taken from
+            // a helper of the machine's own.
+            let sure = user.is_none() || readers.names.len() == 1;
+            if sure && !settings::own_helper(host) {
+                keep(host, &repo, &readers, &account);
+            }
+            Ok(account)
+        };
+        let _ = done.send(look());
+    });
+    found.recv_timeout(READS).unwrap_or(Err(Stuck::Silent))
+}
+
+/// The account for the repository that `path` names, and its token; none where gh's own is the only one. It never
+/// falls back to another account.
+pub fn signed(
+    host: &'static Host,
+    path: &str,
+    user: Option<&str>,
+) -> Result<Option<(String, String)>, String> {
     let notes = Notes::of(host);
-    if let Some(account) = notes.account(repo) {
-        return Ok(Some(account.to_owned()));
+    let Some(repo) = repository(path) else {
+        return match notes.several() {
+            true => Err("the address names no repository of GitHub's".to_owned()),
+            false => Ok(None),
+        };
+    };
+    let kept = notes.account(&repo);
+    let account = match kept {
+        Some(account) => account.to_owned(),
+        None if !notes.several() => return Ok(None),
+        None => find(host, &repo, user).map_err(|stuck| stuck.words(&repo))?,
+    };
+    if let Some(token) = accounts::token(&account) {
+        return Ok(Some((account, token)));
     }
-    if !notes.several() {
-        return Ok(None);
+    // One signed out by hand is forgotten, and its repositories find another.
+    accounts::look(host);
+    if kept.is_some() && Notes::of(host).account(&repo).is_none() {
+        return signed(host, path, user);
     }
-    let all = accounts::all().ok_or(Stuck::Silent)?;
-    settle(host, repo, &readers(host, repo, &all), user, &[]).map(Some)
+    Err(format!(
+        "gh gave no token for {account}, the account that {repo} uses"
+    ))
 }
 
 /// `mesa code use`: the person's own choice for a project, or for a repository as `owner/name`. It is tried first.
@@ -201,7 +240,19 @@ mod tests {
         ] {
             assert_eq!(repository(path).as_deref(), Some("tide/cove"), "{path}");
         }
-        for path in ["", "tide", "tide/../cove", "ti\"de/cove", "tide/.git"] {
+        assert_eq!(
+            repository("tide/.github.git").as_deref(),
+            Some("tide/.github")
+        );
+        for path in [
+            "",
+            "tide",
+            "tide/../cove",
+            "ti\"de/cove",
+            "tide/.git",
+            ".tide/cove",
+            "-t/cove",
+        ] {
             assert_eq!(repository(path), None, "{path}");
         }
     }

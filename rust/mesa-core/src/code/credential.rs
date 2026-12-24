@@ -3,8 +3,9 @@
 
 use std::io::Read;
 
-use super::hosts::{Host, of};
-use super::{accounts, choice, token};
+use super::bitbucket::token;
+use super::github::choice;
+use super::hosts::of;
 
 pub fn answer(operation: &str) {
     let mut asked = String::new();
@@ -25,8 +26,7 @@ pub fn answer(operation: &str) {
         }
         return;
     }
-    let repo = said("path").and_then(choice::repository);
-    match github(host, repo.as_deref(), said("username")) {
+    match choice::signed(host, said("path").unwrap_or_default(), said("username")) {
         Ok(Some((account, token))) => println!("username={account}\npassword={token}"),
         // gh's one account, as gh itself answers.
         Ok(None) => {
@@ -42,22 +42,4 @@ pub fn answer(operation: &str) {
             println!("quit=1");
         }
     }
-}
-
-/// The account for `repo` and its token; none where gh has one account alone.
-fn github(
-    host: &Host,
-    repo: Option<&str>,
-    user: Option<&str>,
-) -> Result<Option<(String, String)>, String> {
-    let Some(repo) = repo else {
-        return Ok(None);
-    };
-    let account = choice::of(host, repo, user).map_err(|stuck| stuck.words(repo))?;
-    let Some(account) = account else {
-        return Ok(None);
-    };
-    let token = accounts::token(&account)
-        .ok_or_else(|| format!("gh gave no token for {account}, the account that {repo} uses"))?;
-    Ok(Some((account, token)))
 }
