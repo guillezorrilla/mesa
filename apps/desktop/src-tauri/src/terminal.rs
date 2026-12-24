@@ -157,9 +157,10 @@ fn attach_argv(
 ) -> Result<Vec<String>, String> {
     let args = ["--json", "attach", "--print", "--", session_id].map(String::from);
     match machine {
-        Some(machine) => {
-            machines::terminal(machine, argv_of(&machines.run(machine, &args, None)?)?)
-        }
+        Some(machine) => machines::terminal(
+            machine,
+            argv_of(&machines.run(machine, &args, None, None)?)?,
+        ),
         None => argv_of(&bridge::run(&args, None)?),
     }
 }
