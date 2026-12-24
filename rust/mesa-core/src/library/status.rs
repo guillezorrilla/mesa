@@ -94,7 +94,7 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
     }));
     if state.way == Way::PullRequests {
         let url = v.url.iter().map(|url| format!(", {url}"));
-        let by = approval(v.approver.as_deref());
+        let by = approval(v.number, v.approver.as_deref());
         lines.insert(1, format!("  {by}{}", url.collect::<String>()));
     }
     if state.asks_approval == Some(false) {

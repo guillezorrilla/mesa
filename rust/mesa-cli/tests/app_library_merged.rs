@@ -66,6 +66,12 @@ fn what_is_merged_reaches_this_mac() {
     );
     company.join();
     assert!(company.says().contains("0.3 m"));
+    // Nobody approves the first one.
+    let (_, out, _) = company.live.run(&["library", "status"], "", &[]);
+    assert!(
+        out.contains("the first version") && !out.contains("no approval"),
+        "{out}"
+    );
     let commit = company.merge("Add more", &[(SKILL, &skill("Add 0.5 m."))]);
     says(&company, &commit, &["cy"], ("OPEN", ""));
     let state = company.takes(2);

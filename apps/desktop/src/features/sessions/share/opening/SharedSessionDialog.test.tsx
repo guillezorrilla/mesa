@@ -57,6 +57,7 @@ async function dialog(
       return options.read ?? envelope(shared());
     },
     'projects clone': () => envelope({ name: SECOND, receipt: null }),
+    'hooks install': () => envelope({ codex: { changed: false }, receipt: null }),
     open: (_, stdin) => {
       stdins.push(stdin);
       return options.open?.() ?? envelope({ id: 'aaaaaaaa', receipt: null });
@@ -200,6 +201,23 @@ test('a start that refuses the changes says why, and the next goes without them'
   expect(opened).toEqual([]);
   await click(start());
   expect(opens()[1]).not.toContain('--apply-diff');
+});
+
+test('missing hooks are said without a command, and a button installs them', async () => {
+  const { byTestId, calls, start } = await dialog({
+    link: LINK,
+    open: () =>
+      failure('Run mesa hooks install, or pass --goal', 'agent_unavailable', {
+        reason: 'hooks_install',
+      }),
+  });
+  await click(start());
+  expect(text(byTestId('shared-refused'))).toBe(
+    "The agent would not know that this session is shared. Install Mesa's hooks first.",
+  );
+  await click(byTestId('shared-install-hooks')[0]);
+  expect(calls.at(-1)).toEqual(['--json', 'hooks', 'install']);
+  expect(byTestId('shared-refused')).toEqual([]);
 });
 
 test('a link that opens nothing says why, and only a broken one asks for another', async () => {

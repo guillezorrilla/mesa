@@ -50,9 +50,9 @@ pub(super) fn shown(call: &Call, draft: Option<&Draft>) -> (Value, String) {
                 .as_str()
                 .unwrap_or_default()
         ),
-        (Some(_), _) => {
+        (Some(_), _) => steps::after_file(call, draft).unwrap_or_else(|| {
             "Everything is filled in: mesa company preview, then mesa company file".into()
-        }
+        }),
         (_, Some(row)) => format!(
             "Next: mesa company set {}",
             row["id"].as_str().unwrap_or_default()

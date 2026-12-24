@@ -113,6 +113,8 @@ fn what_is_on_the_mac_is_on_the_machine_and_the_mac_is_as_it_was() {
         Path::new("notes.txt")
     );
 
+    let usage = two.there.read(".mesa/default/usage/2026-01.json");
+    assert!(usage.contains("a1a1a1a1-row"), "{usage}");
     let list = two.there.json(&["projects", "--json"], &[]);
     let project = list["data"]
         .as_array()
