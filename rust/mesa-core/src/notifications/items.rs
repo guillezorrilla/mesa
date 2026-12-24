@@ -1,5 +1,5 @@
-//! The notices the Inbox shows that no hook raised (notifications/inbox-items.ts): Doctor's findings,
-//! releases, automation runs, bots' asks and budgets, and open gates.
+//! The notices the Inbox reads out of other state each time (notifications/inbox-items.ts): Doctor's
+//! findings, releases, automation runs, what bots and Slack ask, and open gates.
 
 use std::path::PathBuf;
 

@@ -1,7 +1,8 @@
 //! A native conversation's messages and the steps between them, as each agent's transcripts read
 //! them (agents/transcripts.ts messageOf, agents/steps.ts readTurns, agents/claude/transcripts.ts
-//! messages, agents/claude/steps.ts claudeStepEvents), Codex's lines through codex_turns.rs. `None` is unsure: a line JSON.parse and serde_json might
-//! read apart, a cut that would split a surrogate pair, a path Node resolves against its own cwd.
+//! messages, agents/claude/steps.ts claudeStepEvents); codex_turns.rs reads Codex's lines. `None` is
+//! unsure: a line JSON.parse and serde_json might read apart, a cut that would split a surrogate
+//! pair, a path Node resolves against its own cwd.
 
 use std::collections::HashMap;
 use std::fs;

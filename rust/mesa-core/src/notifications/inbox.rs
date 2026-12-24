@@ -523,7 +523,7 @@ pub(super) enum Op {
 }
 
 /// A call's answer: its data and text, or a MesaError's code and message.
-pub(super) type Outcome = Result<(Value, String), (&'static str, String)>;
+type Outcome = Result<(Value, String), (&'static str, String)>;
 
 /// `markDelivered`.
 fn mark_delivered(

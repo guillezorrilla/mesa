@@ -1,5 +1,6 @@
-//! What a Codex rollout's lines say (agents/codex/transcripts.ts and steps.ts `codexStepEvents`): its
-//! messages, its calls as steps, and the edits a patch makes.
+//! What each line of a Codex rollout says (agents/codex/transcripts.ts and steps.ts
+//! `codexStepEvents`): a message, a call as steps, the edits a patch makes. codex_rollout.rs reads
+//! whether its latest turn goes on.
 
 use serde_json::{Map, Value, json};
 
