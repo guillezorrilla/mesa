@@ -5,7 +5,7 @@ import { IconButton } from '@/components/controls/IconButton';
 import { FileArea } from '@/features/files/area/FileArea';
 import type { FileTabs } from '@/features/files/tabs/fileTabs';
 import { useTabsState } from '@/features/files/tabs/useFileTabs';
-import { SessionFilesContext } from './sessionFiles';
+import { SessionFilesContext } from './files/sessionFiles';
 import { branchOf, type PanelContext, projectOf, SIDE_PANELS } from './sidePanels';
 import { useClosedPanels } from './useClosedPanels';
 import type { SidePaneView } from './useSidePane';
@@ -44,7 +44,7 @@ export function SessionArea(props: {
         project={projectOf(row) ?? ''}
         branch={branchOf(row)}
         tools={tools}
-        onOpenFile={view.findFile}
+        onOpenFile={view.quickOpen.show}
         onMenu={setMenuOpen}
         onWebLink={files?.web}
         onPreview={files && ((path) => files.preview(row.id, path))}

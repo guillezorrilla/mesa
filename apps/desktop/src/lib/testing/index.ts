@@ -32,7 +32,7 @@ export {
   fakeTerminals,
   fakeUpdates,
 } from './fakePlatform';
-export { fileListing, shownAsText } from './files';
+export { fileListing, filesFound, shownAsText, textFound } from './files';
 export {
   asking,
   busy,

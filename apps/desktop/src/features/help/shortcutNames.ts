@@ -38,6 +38,7 @@ export const FIXED: (readonly [string, string])[] = [
   ['Keyboard shortcuts', FIXED_SHORTCUTS.keyboardShortcuts],
   ['Send feedback', FIXED_SHORTCUTS.sendFeedback],
   ['Switch session between Terminal and Chat', FIXED_SHORTCUTS.toggleChat],
+  ['Find in the terminal', FIXED_SHORTCUTS.findInTerminal],
   ...PROJECT,
   ...FILE_AREA,
   ...SIDE_PANE,

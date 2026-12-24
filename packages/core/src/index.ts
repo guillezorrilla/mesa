@@ -89,7 +89,11 @@ export type {
   FileMatches,
   FileSearch,
   FileStatus,
+  FilesFound,
+  FoundFile,
   ShownFile,
+  TextHit,
+  TextRange,
 } from './files/browse.js';
 export type {
   FileChange,

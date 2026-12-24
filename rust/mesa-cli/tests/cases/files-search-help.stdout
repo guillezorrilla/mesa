@@ -1,11 +1,15 @@
 Usage: mesa files search <project> <query> [flags]
 
-Search filenames or UTF-8 file contents
+Search the text of the files git knows or would add, whatever their size: each hit's file, line, column and text, 2,000 lines at most
 
 Flags:
   --checkout <string>  Select a linked worktree path
-  --content            Search text content instead of names
-  --folder <string>    Only in this folder of the checkout
+  --regex              The query is an extended regular expression
+  --case               Match upper and lower case as written
+  --word               Match whole words only
+  --in <string>        Only in this folder, file or glob; several with commas between, and ! before one to leave out
+  --not <string>       Leave out this folder, file or glob; several with commas between
+  --latest <string>    A name of your own: the search still running under it ends
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

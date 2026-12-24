@@ -1,11 +1,13 @@
-//! `mesa files list`: the entries of the folders asked for, or the files whose path holds a filter,
+//! `mesa files list`: the entries of the folders asked for, or the files that fit a filter,
 //! each with its git status. A folder is read alone, so there is no depth or count to stop at.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::marks::{Marks, status_of};
+use super::find::listing::Listing;
+use super::find::{Query, ranked};
+use super::marks::{Marks, letter_of, status_of};
 use crate::cli::output::Failure;
 use crate::projects::files::Want;
 use crate::shared::text::collate::natural_cmp;
@@ -145,44 +147,32 @@ fn chain_end(root: &str, marks: &Marks, path: &str) -> String {
     end
 }
 
-/// The files git knows or would add whose path holds `filter`, those whose name does first, and
-/// whether there were more than it gives.
-pub fn matching(root: &str, marks: &Marks, filter: &str) -> Result<(Vec<Value>, bool), Failure> {
-    let filter = filter.trim().to_lowercase();
-    if filter.is_empty() {
+/// The files git knows or would add that fit `filter`, best first, each with the letters that matched
+/// as `ranges`, and whether there were more than it gives.
+pub fn matching(
+    root: &str,
+    marks: &Marks,
+    filter: &str,
+    recents: &[String],
+) -> Result<(Vec<Value>, bool), Failure> {
+    let query = Query::new(filter);
+    if query.is_empty() {
         return Err(Failure::usage("the filter is empty"));
     }
-    let args = [
-        "ls-files",
-        "-z",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-        "--deduplicate",
-    ];
-    let listed = crate::git::command::must(root, &args, "cannot list the files", 15)?;
-    let named = |path: &str| {
-        let name = path.rsplit('/').next().unwrap_or(path);
-        name.to_lowercase().contains(&filter)
-    };
-    let mut paths: Vec<(bool, &str)> = listed
-        .split('\0')
-        .filter(|path| path.to_lowercase().contains(&filter))
-        .map(|path| (named(path), path))
-        .collect();
-    paths
-        .sort_by(|(a_named, a), (b_named, b)| b_named.cmp(a_named).then_with(|| natural_cmp(a, b)));
+    let listing = Listing::known(root, marks)?;
     // Git lists symlinks and submodules too, which the tree leaves out.
-    let shown = |path: &&str| match std::fs::symlink_metadata(Path::new(root).join(path)) {
+    let shown = |path: &str| match std::fs::symlink_metadata(Path::new(root).join(path)) {
         Ok(stat) => stat.is_file(),
         Err(_) => marks.change(path).is_some(),
     };
-    let mut entries: Vec<Value> = paths
-        .into_iter()
-        .map(|(_, path)| path)
-        .filter(shown)
+    let mut entries: Vec<Value> = ranked(&query, listing.files(), recents)
+        .filter(|file| shown(file.path))
         .take(MAX_MATCHES + 1)
-        .map(|path| entry(root, marks, path, false))
+        .map(|file| {
+            let mut entry = entry(root, marks, file.path, false);
+            entry["ranges"] = json!(query.ranges(file.path));
+            entry
+        })
         .collect();
     let truncated = entries.len() > MAX_MATCHES;
     entries.truncate(MAX_MATCHES);
@@ -192,14 +182,8 @@ pub fn matching(root: &str, marks: &Marks, filter: &str) -> Result<(Vec<Value>, 
 /// Each entry as the CLI prints it: its status letter and its path, a folder's with its slash.
 pub fn lines(entries: &[Value]) -> Vec<String> {
     let letter = |entry: &Value| match entry["status"].as_str() {
-        Some("modified") => "M",
-        Some("added") => "A",
-        Some("untracked") => "U",
-        Some("deleted") => "D",
-        Some("conflicted") => "!",
-        Some(_) => "i",
-        None if entry["changed"] == true => "*",
-        None => " ",
+        None if entry["changed"] == true => '*',
+        status => letter_of(status.unwrap_or_default()),
     };
     entries
         .iter()

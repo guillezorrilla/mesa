@@ -1,8 +1,7 @@
 import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { useCommand } from '@/lib/calls/useCommand';
-import { useFilePanes } from './browse/useFilePanes';
-import type { FileAsked } from './browse/useFileSearch';
+import type { FilesPane } from './browse/useFilesPane';
 import type { FileTabs } from './tabs/fileTabs';
 import { type FileTarget, isFile } from './tabs/tab';
 import { useTabsState } from './tabs/useFileTabs';
@@ -15,16 +14,20 @@ export type FilesTabProps = {
   project: string;
   /** The project's own folder, which a file opened there does not name. */
   root?: string;
+  /** The checkout picked, empty for the project's own folder: the page's, for its Quick Open too. */
+  checkout: string;
+  onCheckout: (checkout: string) => void;
   tabs: FileTabs;
+  side: FilesPane;
   target?: FileTarget;
+  /** Shows Quick Open. */
+  onGoTo?: () => void;
 };
 
-/** What the Files tab shows: its checkout, its side pane and what Search was asked, and the open file. */
-export function useFilesTab({ project, root, tabs, target }: FilesTabProps) {
-  const [checkout, setCheckout] = useState('');
-  const { pane, setPane, focusPane, goToInput, searchInput } = useFilePanes();
-  // What the tree asked Search for; each time counts, so Search starts over on it.
-  const [asked, setAsked] = useState<FileAsked & { times: number }>();
+/** What the Files tab shows: the tree's settings and the open file. */
+export function useFilesTab(props: FilesTabProps) {
+  const { project, root, checkout, tabs, target } = props;
+  const goToInput = useRef<HTMLInputElement>(null);
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const state = useTabsState(tabs);
   const shown = state.tabs.find((tab) => tab.id === state.active);
@@ -32,7 +35,7 @@ export function useFilesTab({ project, root, tabs, target }: FilesTabProps) {
   const here = checkout || undefined;
   const goTo = useEffectEvent((to: FileTarget) => {
     const own = to.checkout === root ? undefined : to.checkout;
-    setCheckout(own ?? '');
+    props.onCheckout(own ?? '');
     void tabs.open({ ...to, checkout: own });
   });
   useEffect(() => {
@@ -42,19 +45,7 @@ export function useFilesTab({ project, root, tabs, target }: FilesTabProps) {
     goTo(target);
   }, [target]);
   return {
-    checkout,
-    setCheckout,
-    pane,
-    setPane,
-    focusPane,
     goToInput,
-    searchInput,
-    asked,
-    /** Shows Search on what the tree asks for. */
-    search: (next: FileAsked) => {
-      setAsked((last) => ({ ...next, times: (last?.times ?? 0) + 1 }));
-      focusPane('search');
-    },
     /** The file shown, when it is one of the checkout the tree is on. */
     file: isFile(shown) && shown.checkout === here ? shown : undefined,
     written: state.written,

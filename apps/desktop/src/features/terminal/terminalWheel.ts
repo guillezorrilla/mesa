@@ -40,7 +40,7 @@ const cellAt = (at: number, start: number, size: number, count: number) =>
   size ? Math.min(count, Math.max(1, Math.floor(((at - start) * count) / size) + 1)) : 1;
 
 /** What the session terminal shows now, read on each wheel event. */
-export type WheelView = {
+export type TerminalView = {
   /** tmux asked for mouse reports (xterm's mouse tracking is on). */
   mouse: boolean;
   /** An alternate screen is up, as an agent's TUI keeps one. */
@@ -51,8 +51,17 @@ export type WheelView = {
   box?: { left: number; top: number; width: number; height: number };
 };
 
+/** The 1-based cell under the pointer, the first with no box to measure. */
+export const cellUnder = (
+  { box, rows, cols }: TerminalView,
+  pointer: Pick<MouseEvent, 'clientX' | 'clientY'>,
+) => ({
+  col: box ? cellAt(pointer.clientX, box.left, box.width, cols) : 1,
+  row: box ? cellAt(pointer.clientY, box.top, box.height, rows) : 1,
+});
+
 export type WheelDeps = {
-  view: () => WheelView;
+  view: () => TerminalView;
   /** The Scroll Speed preference now. */
   speed: () => number;
   /** Writes reports to the terminal's tmux client. */
@@ -88,8 +97,7 @@ export function wheelForwarder(deps: WheelDeps) {
       const step = wheelLines(event, rowHeight, view.rows, deps.speed(), carry);
       carry = step.carry;
       if (step.lines) {
-        const col = box ? cellAt(event.clientX, box.left, box.width, view.cols) : 1;
-        const row = box ? cellAt(event.clientY, box.top, box.height, view.rows) : 1;
+        const { col, row } = cellUnder(view, event);
         pending += wheelReports(step.lines, col, row);
         frame ||= deps.frames.request(flush);
       }

@@ -208,7 +208,7 @@ fn doctor_says_what_is_wrong_with_it() {
 }
 
 /// What still answers, or runs and waits, while the file is broken.
-const ANSWERS: [&str; 36] = [
+const ANSWERS: [&str; 37] = [
     "about",
     "about licenses",
     "help",
@@ -223,6 +223,7 @@ const ANSWERS: [&str; 36] = [
     "show",
     "chat",
     "panel",
+    "scrollback",
     "prompt",
     "logs",
     "windows",

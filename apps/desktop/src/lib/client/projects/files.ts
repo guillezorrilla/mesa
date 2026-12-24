@@ -8,11 +8,23 @@ import type {
   FileOpened,
   FilePreview,
   FileSearch,
+  FilesFound,
   FoundEditor,
   ShownFile,
   WorkspaceFile,
 } from '@mesa/core';
 import { command, commandWith, commandWithStdin, type Recorded } from '../spec';
+
+/** What to search a checkout's text for, and where: globs with commas between, `!` before one to leave out. */
+export type TextQuery = {
+  project: string;
+  checkout?: string;
+  query: string;
+  regex: boolean;
+  case: boolean;
+  word: boolean;
+  within?: string;
+};
 
 const at = (checkout?: string) => (checkout ? ['--checkout', checkout] : []);
 
@@ -28,7 +40,8 @@ export const filesCommands = {
       ...folders,
     ],
   ),
-  'files.find': commandWith<{ project: string; checkout?: string; filter: string }, FileMatches>(
+  /** The tree's filter: `files.find` with each file as the tree lists it. */
+  'files.filter': commandWith<{ project: string; checkout?: string; filter: string }, FileMatches>(
     ({ project, checkout, filter }) => [
       'files',
       'list',
@@ -87,19 +100,35 @@ export const filesCommands = {
     project,
     ...sources,
   ]),
-  'files.search': commandWith<
-    { project: string; checkout?: string; query: string; content?: boolean; folder?: string },
-    FileSearch
-  >(({ project, checkout, query, content, folder }) => [
+  /** The files a few letters fit; `skipIgnored` answers without waiting for those git ignores. */
+  'files.find': commandWith<
+    { project: string; checkout?: string; query: string; skipIgnored?: boolean },
+    FilesFound
+  >(({ project, checkout, query, skipIgnored }) => [
     'files',
-    'search',
+    'find',
     ...at(checkout),
-    ...(content ? ['--content'] : []),
-    ...(folder ? [`--folder=${folder}`] : []),
+    ...(skipIgnored ? ['--skip-ignored'] : []),
     '--',
     project,
     query,
   ]),
+  /** The lines that hold a text; one under a name in `latest` ends the last under it. */
+  'files.search': commandWith<TextQuery & { latest: string }, FileSearch>(
+    ({ project, checkout, query, regex, case: exact, word, within, latest }) => [
+      'files',
+      'search',
+      ...at(checkout),
+      ...(regex ? ['--regex'] : []),
+      ...(exact ? ['--case'] : []),
+      ...(word ? ['--word'] : []),
+      ...(within ? [`--in=${within}`] : []),
+      `--latest=${latest}`,
+      '--',
+      project,
+      query,
+    ],
+  ),
   'files.read': commandWith<
     { project: string; checkout?: string; path: string; line?: number },
     WorkspaceFile & { targetLine?: number }

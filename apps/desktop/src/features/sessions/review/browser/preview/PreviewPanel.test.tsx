@@ -11,7 +11,7 @@ import {
   fakePlatform,
   renderWithMesa,
 } from '@/lib/testing';
-import { SessionFilesContext } from '../../../pane/sessionFiles';
+import { SessionFilesContext } from '../../../pane/files/sessionFiles';
 import { BrowserPanel } from '../BrowserPanel';
 
 const PAGE = { project: 'lantern-cove', checkout: '/w/reef', path: 'docs/tides.html' };

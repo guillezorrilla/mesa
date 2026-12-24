@@ -257,9 +257,14 @@ fn files_search_json() {
 fn files_search_text() {
     case(
         "files-search-text",
-        &["files", "search", "lantern-cove", "M"],
+        &["files", "search", "lantern-cove", "lantern"],
         0,
     );
+}
+
+#[test]
+fn files_find_help() {
+    case("files-find-help", &["files", "find", "--help"], 0);
 }
 
 #[test]
@@ -497,13 +502,130 @@ fn a_folder_that_became_a_file_does_not_stop_the_others() {
 #[test]
 fn a_filter_finds_files_in_folders_never_opened() {
     let live = tree();
-    let args = ["files", "list", "lantern-cove", "--filter", "S"];
+    let args = ["files", "list", "lantern-cove", "--filter", "d9"];
     let found = json(&live, &args, &[]);
-    let found = rows(&found["data"]["entries"]);
-    // A name that holds it comes before a folder that does, and what git ignores is left out.
-    let at = |row: &str| found.iter().position(|r| r == row);
-    assert!(at("notes.txt untracked").unwrap() < at("docs/9.md").unwrap());
-    assert!(!found.iter().any(|row| row.starts_with("dist")));
+    let entry = &found["data"]["entries"][0];
+    assert_eq!(
+        (&entry["path"], &entry["ranges"]),
+        (&json!("docs/9.md"), &json!([[0, 1], [5, 6]]))
+    );
+    // What git ignores is left out.
+    let args = ["files", "list", "lantern-cove", "--filter", "dist"];
+    assert_eq!(json(&live, &args, &[])["data"]["entries"], json!([]));
+}
+
+#[test]
+fn a_file_is_found_by_a_few_letters_with_its_line_and_the_ignored_ones_last() {
+    let live = tree();
+    let root = live.home.join("code/lantern-cove");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    for name in [
+        "src/LampEditor.ts",
+        "src/LampEditorView.ts",
+        "dist/LampEditor.ts",
+    ] {
+        std::fs::write(root.join(name), "lamp\n").unwrap();
+    }
+    let find = |args: &[&str]| {
+        let args = [&["files", "find", "lantern-cove"], args].concat();
+        json(&live, &args, &[])["data"].clone()
+    };
+    let paths = |found: &Value| -> Vec<String> {
+        let hits = found["hits"].as_array().unwrap();
+        hits.iter()
+            .map(|hit| hit["path"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let found = find(&["lmpedtr:42"]);
+    assert_eq!(
+        paths(&found),
+        [
+            "src/LampEditor.ts",
+            "src/LampEditorView.ts",
+            "dist/LampEditor.ts"
+        ]
+    );
+    assert_eq!(
+        (&found["line"], &found["hits"][2]["status"]),
+        (&json!(42), &json!("ignored"))
+    );
+    assert_eq!(
+        find(&["lampeditor", "--skip-ignored"])["hits"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    // Opened, it comes first of what fits as well, and before a word is typed.
+    let open = [
+        "files",
+        "open",
+        "lantern-cove",
+        "src/LampEditorView.ts",
+        "--decide",
+    ];
+    json(&live, &open, &[]);
+    assert_eq!(paths(&find(&["lmpedtr"]))[0], "src/LampEditorView.ts");
+    assert_eq!(paths(&find(&[""]))[0], "src/LampEditorView.ts");
+}
+
+#[test]
+fn a_search_reads_big_files_takes_any_query_and_stays_in_its_scope() {
+    let live = tree();
+    let root = live.home.join("code/lantern-cove");
+    let long = "harbor\n".repeat(20_000);
+    std::fs::write(root.join("big.txt"), format!("{long}--oak Oak(1)\n")).unwrap();
+    std::fs::write(root.join("docs/oak.md"), "an oaken --oak\n").unwrap();
+    std::fs::write(root.join("oak.bin"), b"--oak\0").unwrap();
+    let search = |args: &[&str]| -> Value {
+        let args = [&["files", "search", "--json"], args].concat();
+        let (_, out, err) = live.run(&args, "", &[]);
+        serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"))
+    };
+    let places = |said: &Value| -> Vec<String> {
+        let files = said["data"]["files"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{said}"));
+        let place = |file: &Value| {
+            let hit = &file["hits"][0];
+            format!(
+                "{}:{}:{}",
+                file["path"].as_str().unwrap(),
+                hit["line"],
+                hit["column"]
+            )
+        };
+        files.iter().map(place).collect()
+    };
+    let dashed = search(&["--case", "--", "lantern-cove", "--oak"]);
+    assert_eq!(places(&dashed), ["big.txt:20001:1", "docs/oak.md:1:10"]);
+    let hit = &dashed["data"]["files"][1]["hits"][0];
+    assert_eq!(
+        (&hit["text"], &hit["ranges"]),
+        (&json!("an oaken --oak"), &json!([[9, 14]]))
+    );
+    assert_eq!(
+        places(&search(&["lantern-cove", "Oak\\(", "--regex", "--case"])),
+        ["big.txt:20001:7"]
+    );
+    assert_eq!(
+        places(&search(&["lantern-cove", "oak", "--word", "--in", "docs"])),
+        ["docs/oak.md:1:12"]
+    );
+    assert_eq!(
+        places(&search(&["lantern-cove", "oak", "--not", "*.md"])),
+        ["big.txt:20001:3"]
+    );
+    let many = search(&["lantern-cove", "harbor"]);
+    assert_eq!(
+        (&many["data"]["total"], &many["data"]["cut"]),
+        (&json!(20_000), &json!(18_000))
+    );
+    let wrong = search(&["lantern-cove", "oak(", "--regex"]);
+    assert!(
+        message(&wrong).starts_with("invalid regular expression: "),
+        "{wrong}"
+    );
 }
 
 #[test]

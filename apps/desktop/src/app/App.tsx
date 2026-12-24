@@ -23,6 +23,7 @@ import { NavigateContext } from '@/lib/window/useNavigate';
 import { LoadingScreen } from './LoadingScreen';
 import { QuitDialog } from './QuitDialog';
 import { StatusBar } from './StatusBar';
+import { filesInView } from './shell/filesInView';
 import { useAppShell } from './shell/useAppShell';
 import { WorkspaceDialogs } from './shell/WorkspaceDialogs';
 import { WorkspaceSidebar } from './sidebar/WorkspaceSidebar';
@@ -173,6 +174,8 @@ function AppShell() {
                 sessions={sessions}
                 prompts={view.kind === 'session' ? prompts.data : undefined}
                 canShare={view.kind === 'session'}
+                files={filesInView(view, sessions)}
+                onFile={(open) => requests.askFile({ open })}
                 shortcuts={shortcuts}
                 returnFocus={search.returnFocus}
                 onSelect={shell.choose}

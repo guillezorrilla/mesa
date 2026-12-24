@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
+import type { Jump } from '../tabs/tab';
 import { editorOptions } from './editorOptions';
 import type { Monaco, TextModel, ViewState } from './monaco/loadMonaco';
 import type { EditorSettings } from './useEditorSettings';
@@ -17,8 +18,8 @@ export function CodeEditor(props: {
   label: string;
   settings: EditorSettings;
   readOnly?: boolean;
-  /** The line to put the cursor on, once for each new object. */
-  jump?: { line: number };
+  /** Where to put the cursor, and what to select there, once for each new object. */
+  jump?: Jump;
   onJumped?: () => void;
   onBlur?: () => void;
 }) {
@@ -79,9 +80,18 @@ export function CodeEditor(props: {
   useEffect(() => {
     const shown = editor.current;
     if (!jump || !shown) return;
-    const lineNumber = Math.min(jump.line, model.getLineCount());
-    shown.setPosition({ lineNumber, column: 1 });
-    shown.revealLineInCenter(lineNumber);
+    if (jump.line) {
+      const line = Math.min(jump.line, model.getLineCount());
+      const { column = 1, length = 0 } = jump;
+      const range = {
+        startLineNumber: line,
+        startColumn: column,
+        endLineNumber: line,
+        endColumn: column + length,
+      };
+      shown.setSelection(range);
+      shown.revealRangeInCenter(range);
+    }
     shown.focus();
     jumped();
   }, [jump, model]);

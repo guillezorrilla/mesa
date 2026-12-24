@@ -2,7 +2,6 @@ import type {
   AdvertisedUrl,
   Agent,
   Answered,
-  Attached,
   ConversationSearch,
   CrewRow,
   DecisionDeliveryStatus,
@@ -21,7 +20,6 @@ import type {
   SessionChat,
   SessionControls,
   SessionImage,
-  SessionLog,
   SessionMerge,
   SessionModel,
   SessionRecord,
@@ -288,24 +286,6 @@ export const sessionsCommands = {
     note,
     ...(keep ? ['--keep'] : []),
     ...(agent ? ['--agent', agent] : []),
-    '--',
-    id,
-  ]),
-  'sessions.logs': commandWith<{ id: string; tail: number }, SessionLog>(({ id, tail }) => [
-    'logs',
-    '--tail',
-    String(tail),
-    '--',
-    id,
-  ]),
-  'sessions.resize': commandWith<
-    { id: string; cols: number; rows: number },
-    { session: string; target: string; cols: number; rows: number }
-  >(({ id, cols, rows }) => ['resize', '--', id, String(cols), String(rows)]),
-  // The user's terminal app (terminal.app); the app's own terminal runs `attach --print`'s argv.
-  'sessions.attach': commandWith<{ id: string }, Attached>(({ id }) => [
-    'attach',
-    '--app',
     '--',
     id,
   ]),

@@ -2319,6 +2319,25 @@
       "example": "mesa files editors"
     },
     {
+      "name": "files find",
+      "summary": "Find files by a few letters of their path, best first, each with the letters that matched; name:42 carries the line",
+      "args": [
+        "project",
+        "query"
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        },
+        "skip-ignored": {
+          "type": "boolean",
+          "description": "Leave out the files git ignores, which come last"
+        }
+      },
+      "example": "mesa files find lantern-cove comp/btn"
+    },
+    {
       "name": "files import",
       "summary": "Copy files or folders from this computer into the checkout, replacing nothing",
       "args": [
@@ -2363,7 +2382,7 @@
     },
     {
       "name": "files list",
-      "summary": "List folders' entries with their git status, or the files whose path holds a text",
+      "summary": "List folders' entries with their git status, or the files whose path fits a few letters",
       "args": [
         "project",
         "folders..."
@@ -2375,7 +2394,7 @@
         },
         "filter": {
           "type": "string",
-          "description": "List the files whose path holds this text instead, at most 200"
+          "description": "List the files whose path fits these letters instead, best first, at most 200"
         }
       },
       "example": "mesa files list lantern-cove src docs"
@@ -2499,7 +2518,7 @@
     },
     {
       "name": "files search",
-      "summary": "Search filenames or UTF-8 file contents",
+      "summary": "Search the text of the files git knows or would add, whatever their size: each hit's file, line, column and text, 2,000 lines at most",
       "args": [
         "project",
         "query"
@@ -2509,16 +2528,32 @@
           "type": "string",
           "description": "Select a linked worktree path"
         },
-        "content": {
+        "regex": {
           "type": "boolean",
-          "description": "Search text content instead of names"
+          "description": "The query is an extended regular expression"
         },
-        "folder": {
+        "case": {
+          "type": "boolean",
+          "description": "Match upper and lower case as written"
+        },
+        "word": {
+          "type": "boolean",
+          "description": "Match whole words only"
+        },
+        "in": {
           "type": "string",
-          "description": "Only in this folder of the checkout"
+          "description": "Only in this folder, file or glob; several with commas between, and ! before one to leave out"
+        },
+        "not": {
+          "type": "string",
+          "description": "Leave out this folder, file or glob; several with commas between"
+        },
+        "latest": {
+          "type": "string",
+          "description": "A name of your own: the search still running under it ends"
         }
       },
-      "example": "mesa files search lantern-cove readme"
+      "example": "mesa files search lantern-cove 'lamp\\(' --regex --in src"
     },
     {
       "name": "files show",
@@ -6027,6 +6062,24 @@
         "command"
       ],
       "example": "mesa panel a1b2c3d4 /usage"
+    },
+    {
+      "name": "scrollback",
+      "summary": "Show what a session's terminal has shown, its history and its screen; --json keeps its colours, and says how wide the terminal is and whether a program in it has the mouse",
+      "args": [
+        "session"
+      ],
+      "flags": {
+        "lines": {
+          "type": "string",
+          "description": "Only the last lines, this many"
+        },
+        "plain": {
+          "type": "boolean",
+          "description": "Leave the colours out of --json too"
+        }
+      },
+      "example": "mesa scrollback a1b2c3d4 --lines 200 --plain"
     },
     {
       "name": "sessions",

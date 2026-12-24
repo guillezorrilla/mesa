@@ -1,4 +1,11 @@
-import { type ReactNode, type Ref, useImperativeHandle, useRef } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+} from 'react';
 import { TextLink } from '@/components/controls/TextLink';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { READING } from '@/components/text/prose';
@@ -44,6 +51,15 @@ export function RenderedFile(props: {
   const outline = useOutline(scroller, article, text);
   const keepPlace = usePlaceKept({ scroller, article, text, buffer });
   useImperativeHandle(props.ref, () => ({ find: find.show }));
+
+  // Opened from the keyboard, it takes it, as the editor does.
+  const takeKeyboard = useEffectEvent(() => {
+    scroller.current?.focus();
+    tabs.jumped(id);
+  });
+  useEffect(() => {
+    if (tab.jump) takeKeyboard();
+  }, [tab.jump]);
 
   const open = (path: string) => void tabs.open({ checkout, path });
   const link = (href: string, children: ReactNode) => {

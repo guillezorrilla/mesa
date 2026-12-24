@@ -3,7 +3,18 @@ import { nameOf } from '@/features/git/changes/gitChanges';
 import { readKept, writeKept } from '@/lib/keptValue';
 
 /** A file to open: `checkout` none is the project's own folder. */
-export type FileTarget = { checkout?: string; path: string; line?: number };
+export type FileTarget = {
+  checkout?: string;
+  path: string;
+  line?: number;
+  /** From 1, with the `length` to select from there on. */
+  column?: number;
+  length?: number;
+  /** Puts the keyboard in the file, with no line to go to. */
+  focus?: boolean;
+};
+/** Where the editor goes once: without a line it only takes the keyboard. */
+export type Jump = Pick<FileTarget, 'line' | 'column' | 'length'>;
 /** What a file's tab shows: its source to edit, it rendered, or it against another text. */
 export type FileView = 'edit' | 'rendered' | 'changes' | 'compare';
 
@@ -29,7 +40,7 @@ export type FileTab = {
   saving: boolean;
   /** The file changed under unsaved edits (`disk` is what it holds now), or is gone. */
   conflict?: { disk?: Pick<WorkspaceFile, 'text' | 'revision'> };
-  jump?: { line: number };
+  jump?: Jump;
 };
 /** A tab that is no file: a tool of the session (features/sessions/pane). */
 export type ToolTab = { id: string; tool: true };

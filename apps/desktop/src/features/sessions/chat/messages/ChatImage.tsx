@@ -1,7 +1,7 @@
 import { type ReactNode, use } from 'react';
 import { FileImage } from '@/features/files/viewer/FileImage';
 import { useOptional } from '@/lib/calls/useCommand';
-import { type SessionFiles, SessionFilesContext } from '../../pane/sessionFiles';
+import { type SessionFiles, SessionFilesContext } from '../../pane/files/sessionFiles';
 
 /** An image a chat names by its path, read from its session's folder; `children` when there is none. */
 export function ChatImage(props: { target: string; alt: string; children: ReactNode }) {

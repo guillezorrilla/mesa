@@ -3,7 +3,7 @@ import { type ReactNode, use } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { isHtml } from '@/features/files/isHtml';
 import { wayOf } from '@/features/files/useOpenFile';
-import { SessionFilesContext } from '../../pane/sessionFiles';
+import { SessionFilesContext } from '../../pane/files/sessionFiles';
 
 /** A file named in a chat, opened beside the session; plain text where there is no session. */
 export function FileLink(props: { target: string; children: ReactNode }) {

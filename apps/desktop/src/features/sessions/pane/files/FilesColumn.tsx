@@ -1,12 +1,13 @@
 import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
-import { use, useEffect, useRef } from 'react';
+import { use, useRef } from 'react';
+import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTab } from '@/features/files/tabs/tab';
 import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
 import { FileTree } from '@/features/files/tree/FileTree';
 import { useCommand } from '@/lib/calls/useCommand';
-import { PanelBody } from './PanelBody';
+import { PanelBody } from '../PanelBody';
+import { areaOf } from '../useSidePanel';
 import { SessionFilesContext } from './sessionFiles';
-import { areaOf } from './useSidePanel';
 
 /** The files of the session's own worktree, each opened beside the session. */
 export function FilesColumn(props: {
@@ -15,8 +16,7 @@ export function FilesColumn(props: {
   checkout?: string;
   /** The file shown in the file area. */
   file?: FileTab;
-  /** A new one puts the keyboard in the field that finds a file. */
-  asked?: object;
+  onSearch: (asked: FileAsked) => void;
 }) {
   const { session, project, checkout, file } = props;
   const files = use(SessionFilesContext);
@@ -24,13 +24,6 @@ export function FilesColumn(props: {
   const { written } = useTabsState(tabs);
   const field = useRef<HTMLInputElement>(null);
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
-  // Coming back to the session runs this again: only a new one moves the keyboard.
-  const answered = useRef<object>(undefined);
-  useEffect(() => {
-    if (!props.asked || answered.current === props.asked) return;
-    answered.current = props.asked;
-    field.current?.focus();
-  }, [props.asked]);
   return (
     <PanelBody label="Session files">
       <FileTree
@@ -43,6 +36,7 @@ export function FilesColumn(props: {
         onPreview={(path) => files?.preview(session, path)}
         onMoved={(from, to) => tabs.moved(checkout, from, to)}
         onRestored={() => file && void tabs.reload(file.id)}
+        onSearch={props.onSearch}
         inputRef={field}
         fontSize={appearance.fileTreeFontSize}
       />

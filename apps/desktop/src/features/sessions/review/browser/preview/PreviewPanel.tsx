@@ -6,8 +6,8 @@ import { useToast } from '@/components/status/Toast';
 import { CutStartText } from '@/components/text/CutStartText';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import type { PreviewPage } from '@/lib/bridge/platform';
+import { SessionFilesContext } from '../../../pane/files/sessionFiles';
 import { PanelBody } from '../../../pane/PanelBody';
-import { SessionFilesContext } from '../../../pane/sessionFiles';
 import { PreviewWant } from './PreviewWant';
 import { usePreview } from './usePreview';
 

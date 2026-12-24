@@ -88,7 +88,7 @@ export function FileTree(props: FileTreeProps) {
             )}
             {!rows.length && !tree.error && !tree.reading && (
               <Muted size="xs" className="p-2">
-                {tree.filter ? 'No file has that in its name.' : 'No files here yet.'}
+                {tree.filter ? 'No file fits that.' : 'No files here yet.'}
               </Muted>
             )}
           </div>

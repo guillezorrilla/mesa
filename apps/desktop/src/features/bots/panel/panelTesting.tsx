@@ -68,7 +68,7 @@ export async function showPanel(
   function Pane() {
     const row = sessions.find(({ id }) => id === selected);
     const side = useSidePanel(selected, row?.project ?? '');
-    const view = useSidePane({ row, side });
+    const view = useSidePane({ row, side, onOpenFile: () => {} });
     return (
       <SidePane
         view={view}

@@ -30,7 +30,7 @@ export function createFileRead(deps: {
   const readNow = async (id: string, tab: FileTab, asked: boolean): Promise<void> => {
     // One asked for at a line, or as its source, is read as text.
     const viewed =
-      tab.jump || tab.source
+      tab.jump?.line || tab.source
         ? undefined
         : await call('files.show', { ...place(tab), anySize: tab.anySize });
     if (viewed?.ok && viewed.data.kind !== 'text' && find(id)?.path === tab.path) {
@@ -69,7 +69,7 @@ export function createFileRead(deps: {
       readOnly,
       revision,
       error: undefined,
-      view: now.jump ? 'edit' : firstView(tab.path, text.length, markdown),
+      view: now.jump?.line ? 'edit' : firstView(tab.path, text.length, markdown),
     });
   };
 

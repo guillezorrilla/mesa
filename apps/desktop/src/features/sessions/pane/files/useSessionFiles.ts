@@ -4,9 +4,9 @@ import { useOpenFile } from '@/features/files/useOpenFile';
 import type { PreviewPage } from '@/lib/bridge/platform';
 import { useCall } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
+import { checkoutOf, projectOf } from '../sidePanels';
+import { areaOf } from '../useSidePanel';
 import type { SessionFiles } from './sessionFiles';
-import { checkoutOf, projectOf } from './sidePanels';
-import { areaOf } from './useSidePanel';
 
 /** What opens the files of the sessions in `rows`, each from its own worktree. */
 export function useSessionFiles(props: {

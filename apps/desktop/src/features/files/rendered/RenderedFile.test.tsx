@@ -115,6 +115,13 @@ test('a file over 1 MB opens as its source and is rendered when asked', async ()
   expect(text()?.querySelector('h1')?.textContent).toBe('Tides');
 });
 
+test('opened for the keyboard, the text has it', async () => {
+  const { text } = await shown();
+  await act(() => tabs.open({ path: 'docs/tides.md', focus: true }));
+  expect(view()).toBe('Rendered');
+  expect(document.activeElement).toBe(text());
+});
+
 test('the text starts where its source was scrolled to', async () => {
   const { text } = await shown();
   await key({ key: 'v', shiftKey: true });
