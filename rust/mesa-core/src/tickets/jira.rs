@@ -873,20 +873,19 @@ pub fn move_to(s: &Sources, site_name: Option<&str>, key: &str, to: &Value) -> G
 /// takes its own document format, so Markdown in it stays as typed.
 pub fn comment(s: &Sources, site_name: Option<&str>, key: &str, text: &str) -> Got<()> {
     let site = got!(site_of(s, site_name));
-    let paragraphs: Vec<Value> = text
-        .split("\n\n")
-        .filter(|p| !p.trim().is_empty())
+    let lines: Vec<&str> = text.lines().collect();
+    let paragraphs: Vec<Value> = lines
+        .split(|line| line.trim().is_empty())
+        .filter(|p| !p.is_empty())
         .map(|p| {
-            let mut line: Vec<Value> = Vec::new();
-            for (at, words) in p.lines().enumerate() {
+            let mut content: Vec<Value> = Vec::new();
+            for (at, words) in p.iter().enumerate() {
                 if at > 0 {
-                    line.push(json!({"type": "hardBreak"}));
+                    content.push(json!({"type": "hardBreak"}));
                 }
-                if !words.is_empty() {
-                    line.push(json!({"type": "text", "text": words}));
-                }
+                content.push(json!({"type": "text", "text": words}));
             }
-            json!({"type": "paragraph", "content": line})
+            json!({"type": "paragraph", "content": content})
         })
         .collect();
     let body = json!({"body": {"type": "doc", "version": 1, "content": paragraphs}});

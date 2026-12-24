@@ -9,7 +9,7 @@ Classic and granular scopes, space-separated, exactly as the broker asks for the
 | Scope | For |
 | --- | --- |
 | `read:jira-work` | Jira projects, issues, comments |
-| `write:jira-work` | assigning a ticket to the signed-in person (#695) moving it to another status, and commenting on it (#1581), the three writes |
+| `write:jira-work` | assigning a ticket to the signed-in person (#695), moving it to another status, and commenting on it (#1581), the three writes |
 | `read:jira-user` | Jira users named on issues |
 | `read:board-scope:jira-software` | Jira boards, for a ticket view (#693) |
 | `read:sprint:jira-software` | a board's active and future sprints, for a ticket view |

@@ -19,6 +19,8 @@ export function TicketPost(props: {
   /** When, ISO 8601. */
   at?: string | undefined;
   text: string;
+  /** Said in place of no text. */
+  none: string;
   /** Under a line at its foot: the ticket's fields. */
   footer?: ReactNode;
 }) {
@@ -34,11 +36,11 @@ export function TicketPost(props: {
           </span>
         </header>
       )}
-      <div className="min-w-0 max-w-[72ch] break-words text-sm leading-relaxed [&_.task-list-item]:-ml-5 [&_.task-list-item]:list-none [&_:is(h1,h2,h3,h4)]:mt-3 [&_:is(h1,h2,h3,h4)]:font-semibold [&_:is(p,ul,ol,pre,h1,h2,h3,h4)]:mb-2 [&_:is(ul,ol)]:pl-5 [&_code]:rounded [&_code]:bg-foreground/7 [&_code]:px-1 [&_code]:py-px [&_code]:text-[0.9em] [&_input]:mr-2 [&_input]:align-[-2px] [&_input]:accent-primary [&_li]:mb-1 [&_ol]:list-decimal [&_pre]:overflow-x-auto [&_ul]:list-disc [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+      <div className="min-w-0 max-w-[72ch] break-words text-sm leading-relaxed [&_:is(h1,h2,h3,h4)]:mt-3 [&_:is(h1,h2,h3,h4)]:font-semibold [&_:is(p,ul,ol,pre,h1,h2,h3,h4)]:mb-2 [&_:is(ul,ol)]:pl-5 [&_code]:rounded [&_code]:bg-foreground/7 [&_code]:px-1 [&_code]:py-px [&_code]:text-[0.9em] [&_li]:mb-1 [&_ol]:list-decimal [&_pre]:overflow-x-auto [&_ul]:list-disc [&>:first-child]:mt-0 [&>:last-child]:mb-0">
         {props.text ? (
           <MarkdownView text={props.text} link={link} gfm />
         ) : (
-          <Muted>No description.</Muted>
+          <Muted>{props.none}</Muted>
         )}
       </div>
       {props.footer && <footer className="mt-1 border-t pt-3.5">{props.footer}</footer>}

@@ -66,6 +66,21 @@ export function MarkdownView(props: {
             <table>{children}</table>
           </div>
         ),
+        // A task box stands where its item's bullet would be.
+        li: ({ className, children }) => (
+          <li className={className === 'task-list-item' ? '-ml-5 list-none' : undefined}>
+            {children}
+          </li>
+        ),
+        input: ({ checked }) => (
+          <input
+            type="checkbox"
+            disabled
+            checked={checked}
+            aria-label={checked ? 'Done' : 'Not done'}
+            className="mr-2 align-[-2px] accent-primary"
+          />
+        ),
         a: ({ href, children }) =>
           (href === undefined ? undefined : props.link?.(href, children)) ?? (
             <span className="underline">{children}</span>

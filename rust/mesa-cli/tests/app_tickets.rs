@@ -463,6 +463,16 @@ fn tickets_comment_in_every_tracker() {
 }
 
 #[test]
+fn tickets_comment_in_jira_is_a_paragraph_for_each_blank_line() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    trackers.json(&live, &["tickets", "comment", "jira:HBR-1", "a\r\n\r\n\nb"]);
+    let asked = trackers.asked();
+    let sent = r#""content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]},{"type":"paragraph","content":[{"type":"text","text":"b"}]}]"#;
+    assert!(asked.last().unwrap().contains(sent), "{asked:?}");
+}
+
+#[test]
 fn tickets_comment_help() {
     case("tickets-comment-help", &["tickets", "comment", "--help"], 0);
 }

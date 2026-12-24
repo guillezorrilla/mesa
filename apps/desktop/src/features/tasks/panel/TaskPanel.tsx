@@ -4,6 +4,7 @@ import { ExternalLink, X } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { TicketFieldsMenu } from '@/features/tickets/jira/TicketFieldsMenu';
+import { rowId } from '@/features/tickets/list/GroupedTickets';
 import { CommentBox } from '@/features/tickets/panel/CommentBox';
 import { ParentLine } from '@/features/tickets/panel/ParentLine';
 import { StatusMenu } from '@/features/tickets/panel/StatusMenu';
@@ -134,8 +135,8 @@ export function TaskPanel(props: {
         />
         {full && (
           <CommentBox
-            key={ticket.id}
             on={read.start.label}
+            draft={rowId(ticket)}
             busy={read.acting}
             onComment={read.comment}
           />

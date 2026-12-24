@@ -416,7 +416,7 @@ test('on the board a card dragged to another status moves its ticket, one its tr
   expect(label('Layout')?.textContent).toBe('ListBoard');
 });
 
-test('a comment written on the open ticket is added to it, and one its tracker refuses stays in the box', async () => {
+test('a comment written on the open ticket is added to it, and one its tracker refuses is still there after the panel closes', async () => {
   let refuse = true;
   const { byTestId, words } = await tasks({
     'tickets comment': () =>
@@ -426,8 +426,10 @@ test('a comment written on the open ticket is added to it, and one its tracker r
   const box = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]');
   expect(button('Comment')?.hasAttribute('disabled')).toBe(true);
   await fill(box(), 'Seen at the pier');
-  await press(box(), 'Escape');
   await click(button('Comment'));
+  await press(box(), 'Escape');
+  expect(box()).toBeNull();
+  await click(byTestId('ticket-row')[0]);
   expect(box()?.value).toBe('Seen at the pier');
   refuse = false;
   await click(button('Comment'));

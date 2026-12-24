@@ -24,6 +24,7 @@ export function TicketPosts(props: {
           did="opened this"
           at={full.created}
           text={full.description}
+          none="No description."
           footer={props.fields}
         />
       </section>
@@ -40,6 +41,7 @@ export function TicketPosts(props: {
               did="commented"
               at={comment.created}
               text={comment.markdown}
+              none="No text Mesa can show."
             />
           ))
         ) : (

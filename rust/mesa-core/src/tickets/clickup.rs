@@ -706,6 +706,20 @@ fn task(src: &Sources, key: &str, at: Option<&str>) -> Got<(Value, String)> {
     Some(Err(missing?))
 }
 
+/// The path of task `key`'s comments, with the parts of `query` that say something.
+fn comment_path(key: &str, query: &[String]) -> String {
+    let query: Vec<&str> = query
+        .iter()
+        .map(String::as_str)
+        .filter(|q| !q.is_empty())
+        .collect();
+    if query.is_empty() {
+        format!("/v2/task/{key}/comment")
+    } else {
+        format!("/v2/task/{key}/comment?{}", query.join("&"))
+    }
+}
+
 /// `clickupComments`: every comment on a task, oldest first, ClickUp answering 25 at a time,
 /// newest first.
 pub(super) fn comments(src: &Sources, key: &str, workspace: &str, what: &str) -> Got<Vec<Value>> {
@@ -717,13 +731,8 @@ pub(super) fn comments(src: &Sources, key: &str, workspace: &str, what: &str) ->
         let query: Vec<String> = [Some(custom(workspace)), from]
             .into_iter()
             .flatten()
-            .filter(|q| !q.is_empty())
             .collect();
-        let path = if query.is_empty() {
-            format!("/v2/task/{key}/comment")
-        } else {
-            format!("/v2/task/{key}/comment?{}", query.join("&"))
-        };
+        let path = comment_path(key, &query);
         let page = got!(clickup(
             src,
             &path,
@@ -899,13 +908,8 @@ fn workspace_of(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
 
 /// The row's `comment`: `text` as a comment on task `key`.
 pub fn comment(src: &Sources, key: &str, at: Option<&str>, text: &str) -> Got<()> {
-    let custom = custom(&got!(workspace_of(src, key, at)));
-    let query = if custom.is_empty() {
-        String::new()
-    } else {
-        format!("?{custom}")
-    };
-    let path = format!("/v2/task/{key}/comment{query}");
+    let workspace = got!(workspace_of(src, key, at));
+    let path = comment_path(key, &[custom(&workspace)]);
     let body = json!({"comment_text": text, "notify_all": false});
     let body = crate::shared::formats::js_json::compact(&body);
     got!(clickup_post(

@@ -76,7 +76,8 @@ export function useTicketDetail(ticket: PanelTicket, onChanged: (to?: TicketStat
       let added = false;
       await act(async () => {
         added = !!(await run('tickets.comment', { id: ticket.id, site: ticket.site, text }));
-        if (added) await detail.refresh();
+        // Also after a failure: an answer lost on the way back may still have added it.
+        await detail.refresh();
         return undefined;
       });
       return added;
