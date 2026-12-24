@@ -1,6 +1,6 @@
 import type { DoctorReport, InboxFix, InboxItem } from '@mesa/core';
 import { Bell, Settings2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useToast, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { codexReviewMessage, useUpdateHooks } from '@/features/hooks/useUpdateHo
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
+import { useEvery } from '@/lib/time/useEvery';
 import { ClearNotificationsDialog } from './ClearNotificationsDialog';
 import { NotificationRow } from './NotificationRow';
 
@@ -46,14 +47,12 @@ export function NotificationsMenu(props: {
   }
   const items = inbox.data ?? [];
   const unread = items.filter((item) => !item.read);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: opening the menu, a session, or a new Doctor report asks for a fresh list.
+  // Opening the menu, a session, or a new Doctor report asks for a fresh list.
+  const reread = useEffectEvent(() => void inbox.refresh());
   useEffect(() => {
-    if (props.open || props.doctor || props.session) void inbox.refresh();
+    if (props.open || props.doctor || props.session) reread();
   }, [props.open, props.doctor, props.session]);
-  useEffect(() => {
-    const timer = window.setInterval(() => void inbox.refresh(), 60_000);
-    return () => window.clearInterval(timer);
-  }, [inbox.refresh]);
+  useEvery(inbox.refresh, 60_000);
   const mark = async (
     name: 'notifications.read' | 'notifications.clear',
     list: InboxItem[],
@@ -70,17 +69,18 @@ export function NotificationsMenu(props: {
     }
     await inbox.refresh();
   };
-  const seen = items.filter(
-    (item) => !item.read && item.target.kind === 'session' && item.target.id === props.session,
-  );
   // Each notice is marked once: a read that fails is not retried on every refresh.
   const marked = useRef(new Set<string>());
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each fresh list is checked once.
-  useEffect(() => {
-    const unmarked = seen.filter((item) => !marked.current.has(item.id));
+  const markSeen = useEffectEvent((list: readonly InboxItem[], session: string | undefined) => {
+    const unmarked = list.filter(
+      ({ id, read, target }) =>
+        !read && target.kind === 'session' && target.id === session && !marked.current.has(id),
+    );
     for (const item of unmarked) marked.current.add(item.id);
     if (unmarked.length) void mark('notifications.read', unmarked, true);
-  }, [inbox.data, props.session]);
+  });
+  // Each fresh list is checked once.
+  useEffect(() => markSeen(inbox.data ?? [], props.session), [inbox.data, props.session]);
   const openSettings = useOpenSettings();
   const open = (item: InboxItem) => {
     if (!item.read) void mark('notifications.read', [item]);

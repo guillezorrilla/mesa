@@ -6,7 +6,7 @@ import {
   agentCapabilityReport,
 } from '@mesa/core/browser';
 import { RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAct } from '@/lib/calls/useAct';
 import { type CommandState, useCommand, useRun } from '@/lib/calls/useCommand';
+import { useEvery } from '@/lib/time/useEvery';
 import { cn } from '@/lib/utils';
 import { DoctorChecksPanel } from './DoctorChecksPanel';
 
@@ -28,10 +29,7 @@ export function DoctorScreen({ doctor }: { doctor: CommandState<DoctorReport> })
   const windows = useCommand('windows.list');
   const [eventFilter, setEventFilter] = useState('');
   const diagnostics = useCommand('diagnostics.list', { event: eventFilter });
-  useEffect(() => {
-    const timer = setInterval(() => void diagnostics.refresh(), 5_000);
-    return () => clearInterval(timer);
-  }, [diagnostics.refresh]);
+  useEvery(diagnostics.refresh, 5_000);
   const hooks = useCommand('hooks.status');
   const hooksInstalled =
     hooks.data?.installed &&
