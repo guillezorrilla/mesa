@@ -214,6 +214,7 @@ export type { ProjectRow } from './projects/projects.js';
 export type { ProjectSort } from './projects/sort.js';
 export type { SavedPrompt } from './prompts/prompts.js';
 export type { Bucket } from './prs/buckets.js';
+export type { CheckedRun, CheckLog, PrChecks, PrComment } from './prs/checks.js';
 export type { MergeMethod } from './prs/merge-methods.js';
 export type { PrDraft } from './prs/reader.js';
 export type { PrDetail, PrList, PrPatch, PrRow, PrSetupRow } from './prs/service.js';

@@ -6,9 +6,10 @@ import { type FileRequest, useQuickOpen } from '@/features/files/quick/useQuickO
 import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTarget } from '@/features/files/tabs/tab';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
+import { useFailingChecks } from '@/features/prs/checks/useFailingChecks';
 import { useShortcutKeys } from '@/lib/keyboard/useShortcutKeys';
 import { usePaneFocus } from './keyboard/usePaneFocus';
-import { panelOf, projectOf, SIDE_PANELS, type SidePanelId } from './sidePanels';
+import { branchOf, panelOf, projectOf, SIDE_PANELS, type SidePanelId } from './sidePanels';
 import { useCoordinates } from './useCoordinates';
 import { usePaneLayout } from './usePaneLayout';
 import { useSelfOpening } from './useSelfOpening';
@@ -33,7 +34,12 @@ export function useSidePane(props: {
   const { row, side, logs } = props;
   const coordinates = useCoordinates(row?.id, row?.lastState.state);
   const bot = useBotsContext()?.ofSession(row?.id);
-  const facts = row && { row, coordinates, bot, logs };
+  const checksFail = useFailingChecks(
+    row && projectOf(row),
+    row && branchOf(row),
+    side.open === 'checks',
+  );
+  const facts = row && { row, coordinates, bot, logs, checksFail };
   // A chat has the shared conversation in it: the panel waits for the terminal.
   const inChat = (panel?: SidePanelId) => Boolean(props.chat) && panel === 'shared';
   const column = row && !inChat(side.open) ? side.open : undefined;

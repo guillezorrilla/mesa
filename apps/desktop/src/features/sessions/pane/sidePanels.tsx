@@ -6,6 +6,7 @@ import {
   GitCompareArrows,
   Globe,
   Link2,
+  ListChecks,
   type LucideIcon,
   ScrollText,
   Search,
@@ -26,6 +27,7 @@ import { crewStamp } from '../crew/crewPlan';
 import { DiffPanel } from '../diff/DiffPanel';
 import { BrowserPanel } from '../review/browser/BrowserPanel';
 import { SharedPanel } from '../share/SharedPanel';
+import { ChecksColumn } from './checks/ChecksColumn';
 import { FilesColumn } from './files/FilesColumn';
 import { SearchColumn } from './files/SearchColumn';
 
@@ -45,10 +47,12 @@ type PanelFacts = {
   bot?: Bot;
   /** Its Logs stream and actions, while its project shows the Logs panel. */
   logs?: LogsActions;
+  /** A check fails on its branch's pull request. */
+  checksFail?: boolean;
 };
 
 /** What a panel's content is drawn from. */
-export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
+export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot' | 'checksFail'> & {
   rows?: readonly TreeRow[];
   target: PanelTarget;
   /** The Crew panel's Send and Stop. */
@@ -212,6 +216,22 @@ const PANELS = [
     },
   },
   {
+    id: 'checks',
+    label: 'Checks',
+    place: 'column',
+    icon: ListChecks,
+    shortcut: 'Mod+Shift+H',
+    available: ({ row }) => Boolean(projectOf(row) && branchOf(row)),
+    alert: ({ checksFail }) => (checksFail ? 'a check fails' : undefined),
+    render: ({ row }) => {
+      const project = projectOf(row);
+      const branch = branchOf(row);
+      return (
+        project && branch && <ChecksColumn session={row.id} project={project} branch={branch} />
+      );
+    },
+  },
+  {
     id: 'crew',
     label: 'Crew',
     place: 'column',
@@ -258,6 +278,7 @@ export type SidePanelId =
   | 'files'
   | 'search'
   | 'diff'
+  | 'checks'
   | 'crew'
   | 'browser'
   | 'logs';
