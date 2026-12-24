@@ -2,6 +2,7 @@ import type { ShareStore, ShareStoreTest } from '@mesa/core';
 import { type ReactNode, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import { BucketChecks } from './BucketChecks';
 import type { Start } from './setup/useBucketSetup';
@@ -10,7 +11,7 @@ import type { Start } from './setup/useBucketSetup';
 export function BucketFacts(props: { store: ShareStore; onSetUp: (start: Start) => void }) {
   const { bucket, setup, key } = props.store;
   const call = useCall();
-  const [checking, setChecking] = useState(false);
+  const { acting: checking, act } = useAct();
   const [tested, setTested] = useState<ShareStoreTest>();
   const [failure, setFailure] = useState<string>();
   if (!bucket) return null;
@@ -28,14 +29,14 @@ export function BucketFacts(props: { store: ShareStore; onSetUp: (start: Start) 
         ...(provider === 'r2' && setup?.place ? { place: setup.place } : {}),
       },
     });
-  const check = async () => {
-    setChecking(true);
-    setFailure(undefined);
-    const done = await call('share.store.test');
-    if (done.ok) setTested(done.data);
-    else setFailure(done.error.message);
-    setChecking(false);
-  };
+  const check = () =>
+    act(async () => {
+      setFailure(undefined);
+      const done = await call('share.store.test');
+      if (done.ok) setTested(done.data);
+      else setFailure(done.error.message);
+      return undefined;
+    });
   const works = tested && (tested.passed ? ', works' : ', see below');
   const change = (label: string, name: string, make: 'rule' | 'key') =>
     provider && (
