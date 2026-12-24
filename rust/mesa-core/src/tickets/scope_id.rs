@@ -30,14 +30,14 @@ impl ScopeId {
     /// `given` as a scope's id, each part safe in a query; none when it is not one.
     pub(super) fn parse(given: &str) -> Option<ScopeId> {
         let (tracker, own) = given.split_once(':')?;
-        let (tracker, _) = views::PROVIDERS.iter().find(|(id, _)| *id == tracker)?;
+        let tracker = views::provider_id(tracker)?;
         let parts: Vec<&str> = own.split('/').collect();
         let word = |text: &&str| {
             let safe = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
             !text.is_empty() && text.bytes().all(safe)
         };
         let number = |text: &str| text.parse::<u64>().is_ok();
-        let (place, kind, id) = match (*tracker, parts.as_slice()) {
+        let (place, kind, id) = match (tracker, parts.as_slice()) {
             ("github", _) if is_repo_name(own) => ("", "repo", own),
             ("github", _) => return None,
             (_, parts) if !parts.iter().all(word) => return None,

@@ -2,8 +2,8 @@ import { useCommand } from '@/lib/calls/useCommand';
 import { GiveAccessLink } from './GiveAccessLink';
 
 /**
- * Under the ticket settings' tracker row for GitHub: how many repos Mesa can read, and Manage access, which
- * opens Mesa's GitHub App installation page to give it more (or fewer).
+ * Under the ticket settings' tracker row for GitHub: how many repos Mesa can read, and Manage access,
+ * which opens Mesa's GitHub App installation page to give it more (or fewer).
  */
 export function GithubSettingsRow() {
   const repos = useCommand('tickets.repos');

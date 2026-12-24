@@ -15,7 +15,7 @@ use crate::sources::calls::{clickup, clickup_post, nullish, text_of};
 use crate::sources::fetch::{Got, Sources};
 use crate::sources::items::links::is_clickup_id as is_id;
 use crate::tickets::jira::got;
-use crate::tickets::panel::label;
+use crate::tickets::label::label;
 use crate::tickets::scope_id::{self, ScopeId};
 
 const KINDS: [&str; 4] = ["list", "folder", "space", "view"];

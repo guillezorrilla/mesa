@@ -11,7 +11,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{linear, nullish, text_of};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
-use crate::tickets::panel::label;
+use crate::tickets::label::label;
 use crate::tickets::scope_id::{self, ScopeId};
 
 /// How many teams, projects or custom views one read lists.

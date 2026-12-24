@@ -22,17 +22,15 @@ fn view_query(call: &Call) -> Result<Query, ExitCode> {
     let json = call.json;
     let text = |name: &str| call.values.value(name);
     let given = text("provider").unwrap_or("jira");
-    let wanted = crate::shared::formats::schema::js_trim(given).to_lowercase();
+    let provider = ticket_views::provider_of(json, given)?;
     let own: [(&str, &[&str]); 4] = [
         ("jira", &["board", "sprint", "filter", "jql", "site"]),
         ("github", &["repo", "project", "label", "milestone"]),
         ("clickup", &["list", "folder", "space", "view", "workspace"]),
         ("linear", &["team", "cycle", "linear-project", "view"]),
     ];
-    let Some(&(provider, mine)) = own.iter().find(|(id, _)| *id == wanted) else {
-        let message = format!("no ticket provider {given}; one of jira, github, clickup, linear");
-        return Err(usage_error(json, &message));
-    };
+    let of = own.iter().find(|(id, _)| *id == provider);
+    let mine = of.map_or(&[][..], |(_, flags)| *flags);
     for (other, flags) in own {
         let named: Vec<String> = flags
             .iter()
@@ -328,10 +326,7 @@ pub(crate) fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
     for record in crate::sessions::record::store::readable(std::path::Path::new(&dir))? {
         let from = &record.get("from").cloned().unwrap_or(Value::Null);
         let provider = from["source"].as_str().unwrap_or_default();
-        if !ticket_views::PROVIDERS
-            .iter()
-            .any(|(id, _)| *id == provider)
-        {
+        if ticket_views::provider_id(provider).is_none() {
             continue;
         }
         if record.get("endedAt").is_some_and(|e| !e.is_null()) {
@@ -801,7 +796,7 @@ fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
     let (tracker, followed) = ticket_views::read_views(&file, key);
     let tracker = tracker.unwrap_or_default();
     let tracker = tracker.as_str();
-    if !ticket_views::PROVIDERS.iter().any(|(id, _)| *id == tracker) {
+    if ticket_views::provider_id(tracker).is_none() {
         let message =
             format!("{key}'s tracker {tracker} is not one of jira, github, clickup, linear");
         return Err(crate::cli::output::fail(json, "invalid_config", &message));

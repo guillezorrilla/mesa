@@ -2,10 +2,10 @@ import { useDraggable } from '@dnd-kit/core';
 import type { ListedTicket } from '@mesa/core';
 import { Assignees } from '@/features/tickets/list/Assignees';
 import { cn } from '@/lib/utils';
-import { PriorityBadge } from './PriorityBadge';
-import { rowId } from './rowId';
-import { SessionChip } from './SessionChip';
-import { TicketKey } from './TicketKey';
+import { PriorityBadge } from '../list/PriorityBadge';
+import { rowId } from '../list/rowId';
+import { SessionChip } from '../list/SessionChip';
+import { TicketKey } from '../list/TicketKey';
 
 /** A ticket on the board: its key, title, priority, session and assignee; raised while dragged. */
 export function BoardCard(props: {

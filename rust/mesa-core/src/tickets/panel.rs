@@ -42,15 +42,6 @@ pub(super) fn show(
     Some(say_data(json, &data, &text(&data)))
 }
 
-/// A label as a panel shows it, with its color where the tracker gives one.
-pub(super) fn label(name: &Value, color: &Value) -> Value {
-    let mut out = json!({"name": name});
-    if color.as_str().is_some_and(|c| !c.is_empty()) {
-        out["color"] = color.clone();
-    }
-    out
-}
-
 fn s(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }

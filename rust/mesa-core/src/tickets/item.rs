@@ -20,7 +20,7 @@ use crate::tickets::{clickup, github as github_tickets, jira, linear, panel, vie
 pub fn qualified(input: &str) -> Option<(&'static str, &str)> {
     let at = input.find(':').filter(|at| *at > 0)?;
     let named = crate::shared::formats::schema::js_trim(&input[..at]).to_lowercase();
-    let (id, _) = views::PROVIDERS.iter().find(|(id, _)| *id == named)?;
+    let id = views::provider_id(&named)?;
     Some((
         id,
         crate::shared::formats::schema::js_trim(&input[at + 1..]),

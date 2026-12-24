@@ -6,6 +6,7 @@ pub mod clickup;
 pub mod github;
 pub mod item;
 pub mod jira;
+mod label;
 pub mod last_project;
 pub mod linear;
 mod panel;

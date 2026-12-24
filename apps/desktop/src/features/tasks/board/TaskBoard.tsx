@@ -12,10 +12,10 @@ import { groupByStatus, statusGroupId } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
+import { type Grouping, groupTickets } from '../list/groupTickets';
+import { rowId } from '../list/rowId';
 import { BoardCard } from './BoardCard';
 import { BoardColumn, type Column } from './BoardColumn';
-import { type Grouping, groupTickets } from './groupTickets';
-import { rowId } from './rowId';
 
 const idOf = ({ name, category }: TicketStatus) => statusGroupId(name, category);
 

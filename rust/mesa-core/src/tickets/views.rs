@@ -391,17 +391,17 @@ pub fn provider_name(id: &str) -> &'static str {
         .map_or("", |(_, n)| n)
 }
 
+/// The provider whose id is `id`.
+pub(super) fn provider_id(id: &str) -> Option<&'static str> {
+    PROVIDERS.iter().map(|(p, _)| *p).find(|p| *p == id)
+}
+
 /// `providerOf`: `id` as a provider, or core's usage error listing them.
 pub(super) fn provider_of(json: bool, id: &str) -> Result<&'static str, ExitCode> {
-    let wanted = schema::js_trim(id).to_lowercase();
-    PROVIDERS
-        .iter()
-        .find(|(p, _)| *p == wanted)
-        .map(|(p, _)| *p)
-        .ok_or_else(|| {
-            let message = format!("no ticket provider {id}; one of jira, github, clickup, linear");
-            usage_error(json, &message)
-        })
+    provider_id(&schema::js_trim(id).to_lowercase()).ok_or_else(|| {
+        let message = format!("no ticket provider {id}; one of jira, github, clickup, linear");
+        usage_error(json, &message)
+    })
 }
 
 /// A JS template's `${n}` of a number or a string.

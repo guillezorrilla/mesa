@@ -9,11 +9,10 @@ import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { TrackerIcon } from './TrackerIcon';
 import { TRACKER_IDS, TRACKERS } from './trackers';
 
-/** `n` of `unit`, such as "1 view" or "3 repos". */
 /**
- * Choosing or changing where a project tracks work, from Tasks' ticket settings: the trackers, the current one marked
- * Now, and what happens: the old views stay saved and unlisted, switching back restores them, and
- * sessions already started keep running.
+ * Choosing or changing where a project tracks work, from Tasks' ticket settings: the trackers, the
+ * current one marked Now, and what happens: the old views stay saved and unlisted, switching back
+ * restores them, and sessions already started keep running.
  */
 export function SwitchTrackerDialog(props: {
   project: string;

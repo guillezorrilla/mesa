@@ -11,7 +11,7 @@ use crate::cli::output::Failure;
 use crate::sources::calls::{github, github_patch};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
-use crate::tickets::panel::label;
+use crate::tickets::label::label;
 
 const ISSUES: usize = 100;
 const PAGES: usize = 3;
