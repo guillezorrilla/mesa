@@ -19,9 +19,6 @@ use crate::shared::formats::js_json::truthy;
 
 /// A switch marker older than this is a crashed switch's, and a new switch takes it over.
 const STALE_SWITCH_MS: i64 = 2 * 60_000;
-/// How long the stopped process has to leave claude's listing before the switch gives up.
-const GONE_WAIT_MS: u64 = 5000;
-const POLL_MS: u64 = 250;
 /// signals/state.ts PROCESS.
 const PROCESS: f64 = 0.85;
 
@@ -197,28 +194,14 @@ fn switch(
         crate::sessions::end::stop::quit_agent(call, &r, view == "structured", true)
             .map_err(tmux)?;
         // shortcut: Codex and Antigravity list no processes, so their stop is the pane's.
-        let mut waited = 0;
-        if agent == "claude" {
-            loop {
-                let listed = crate::sessions::native::discover::claude_listed()
-                    .ok_or_else(|| lost("claude's listing does not read"))?;
-                let running = listed.into_iter().find(|p| {
-                    p.id == conversation && p.pid.is_some_and(|pid| pid > 0.0) && !p.stopped
-                });
-                let Some(running) = running else {
-                    break;
-                };
-                if waited >= GONE_WAIT_MS {
-                    let pid = crate::shared::formats::js_json::number_text(
-                        running.pid.unwrap_or_default(),
-                    );
-                    return Err(refuse(&format!(
-                        "still has claude running its conversation (pid {pid}); stop it first"
-                    )));
-                }
-                std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
-                waited += POLL_MS;
-            }
+        if agent == "claude"
+            && let Some(pid) = crate::sessions::native::discover::claude_gone(conversation)
+                .ok_or_else(|| lost("claude's listing does not read"))?
+        {
+            let pid = crate::shared::formats::js_json::number_text(pid);
+            return Err(refuse(&format!(
+                "still has claude running its conversation (pid {pid}); stop it first"
+            )));
         }
         gone.set(true);
         // Stamped once the old process is gone, so its SessionEnd falls before it.
