@@ -9,8 +9,7 @@ it('finds web addresses without the punctuation after them, and files with a lin
 });
 
 it('leaves a file inside a web address, and one with no line, alone', () => {
-  expect(terminalLinks("https://example.com/x('a.ts:3 and src/app.ts")).toEqual([
-    { kind: 'web', target: 'https://example.com/x(', at: 0 },
-    { kind: 'file', target: 'a.ts:3', at: 23 },
+  expect(terminalLinks('https://example.com/x(a.ts:3 and src/app.ts')).toEqual([
+    { kind: 'web', target: 'https://example.com/x(a.ts:3', at: 0 },
   ]);
 });

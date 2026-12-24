@@ -81,7 +81,7 @@ export function Terminal(props: {
     () => terminalPalette({ theme: preferences.theme, colors }, dark),
     [preferences.theme, colors, dark],
   );
-  const firstColors = useEffectEvent(() => xtermColors(palette));
+  const colorsNow = useEffectEvent(() => xtermColors(palette));
   const inputFor = useEffectEvent((event: KeyboardEvent, selected: boolean) =>
     terminalInputForKey(event, preferences, selected),
   );
@@ -102,7 +102,7 @@ export function Terminal(props: {
       fontSize: 13,
       cursorBlink: true,
       macOptionClickForcesSelection: true,
-      ...firstColors(),
+      ...colorsNow(),
     });
     xterm.current = term;
     const fit = new FitAddon();
