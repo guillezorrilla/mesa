@@ -22,6 +22,8 @@ export function TicketStartPanel(props: {
   /** After a start or a saved option: the list reads again. */
   onChanged: () => void;
   onSession: (id: string) => void;
+  /** Whether a start's steps are running: what holds the panel stays until they end. */
+  onStarting?: (starting: boolean) => void;
 }) {
   const { ticket } = props;
   const { steps, session, startTicket, reset } = useStartTicket(props.project);
@@ -31,8 +33,12 @@ export function TicketStartPanel(props: {
   // list read a saved change again picks it up once the read lands.
   const [changed, setChanged] = useState<Partial<StartOptions>>({});
   const options = { ...initialOptions(props.defaults, ticket, props.prompt), ...changed };
-  const start = (kind: TicketStart) =>
-    void startTicket(ticket, options, kind).then((ok) => ok && props.onChanged());
+  const start = (kind: TicketStart) => {
+    props.onStarting?.(true);
+    void startTicket(ticket, options, kind)
+      .then((ok) => ok && props.onChanged())
+      .finally(() => props.onStarting?.(false));
+  };
   const change = (change: Partial<StartOptions>) => {
     setChanged((was) => ({ ...was, ...change }));
     const { prompt, ...defaults } = change;

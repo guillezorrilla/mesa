@@ -41,6 +41,7 @@ export function FollowClickupDialog(props: FollowDialogProps) {
   return (
     <FollowDialogFrame
       tracker="clickup"
+      project={props.project}
       title="Follow ClickUp tasks"
       description="They show up in this tab, subtasks included."
       view={view}

@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
-use crate::sources::calls::github;
+use crate::sources::calls::{github, github_patch};
 use crate::sources::fetch::{Got, Sources};
 use crate::tickets::jira::got;
 
@@ -626,7 +626,7 @@ pub fn show(s: &Sources, key: &str) -> Got<Value> {
     Some(Ok(out))
 }
 
-/// The row's `assign`, Mesa's one write to GitHub: the person added beside the issue's other
+/// The row's `assign`: the person added beside the issue's other
 /// assignees, by the name the answer gives.
 pub fn assign(s: &Sources, key: &str) -> Got<String> {
     let path = issue_path(key)?;
@@ -657,6 +657,48 @@ pub fn assign(s: &Sources, key: &str) -> Got<String> {
         .filter(|n| !n.is_empty())
         .unwrap_or(login);
     Some(Ok(name.to_owned()))
+}
+
+/// The row's `reachable`: issue `key`'s state, and the other one.
+pub fn reachable(s: &Sources, key: &str) -> Got<Value> {
+    let what = format!("GitHub issue {key}");
+    let raw = got!(github(s, &issue_path(key)?, &what, None, issue_ok));
+    if raw.get("pull_request").is_some() {
+        let message = format!("{key} is a pull request: Mesa moves GitHub issues");
+        return Some(Err(Failure::new("usage", message)));
+    }
+    let open = json!({"id": "open", "name": "Open", "category": "new"});
+    let closed = json!({"id": "closed", "name": "Closed", "category": "done"});
+    let (now, other) = if raw["state"] == "open" {
+        (open, closed)
+    } else {
+        (closed, open)
+    };
+    Some(Ok(
+        json!({"status": now["name"], "category": now["category"], "to": [other]}),
+    ))
+}
+
+/// The row's `move_to`: issue `key` closed or opened again, as `to` (of `reachable`) says.
+pub fn move_to(s: &Sources, key: &str, to: &Value) -> Got<String> {
+    let name = to["name"].as_str()?;
+    let body = crate::shared::formats::js_json::compact(&json!({"state": to["id"]}));
+    let what = format!("Moving {key} to {name}");
+    let after = got!(github_patch(s, &issue_path(key)?, &what, &body, issue_ok));
+    if after["state"] != to["id"] {
+        let message = format!("GitHub did not move {key} to {name}");
+        return Some(Err(Failure::internal(message)));
+    }
+    Some(Ok(name.to_owned()))
+}
+
+/// The row's `comment`: `text` as a comment on issue `key`.
+pub fn comment(s: &Sources, key: &str, text: &str) -> Got<()> {
+    let path = format!("{}/comments", issue_path(key)?);
+    let body = crate::shared::formats::js_json::compact(&json!({"body": text}));
+    let what = format!("Commenting on {key}");
+    got!(github(s, &path, &what, Some(&body), Value::is_object));
+    Some(Ok(()))
 }
 
 /// github-issue.ts `githubIssue`: issue `r` (owner/repo/123) as an item, its facts, body and

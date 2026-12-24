@@ -9,11 +9,12 @@ import { freeName } from './freeName';
  * until complete): Only mine (off at first, so every ticket shows) and Hide done (on at first) on
  * top of it, its name (`typed`, else `base` made free among the profile's views), and Follow,
  * which adds the view and follows it in `project` (or follows view `existing` as it is), then
- * `onFollowed`. `toggles` are the frame's toggle props.
+ * `onFollowed` with its name; with no project the view is only added. `toggles` are the frame's
+ * toggle props.
  */
 export function useFollowView(
-  project: string,
-  onFollowed: () => void,
+  project: string | undefined,
+  onFollowed: (view: string) => void,
   query: ViewQuery | undefined,
   base: string,
   typed = '',
@@ -37,7 +38,8 @@ export function useFollowView(
     void act(async () => {
       const target =
         existing ?? (view && (await run('tickets.viewsAdd', { view: { ...view, name } }))?.name);
-      if (target && (await run('tickets.follow', { project, view: target }))) onFollowed();
+      if (target && (!project || (await run('tickets.follow', { project, view: target }))))
+        onFollowed(target);
       return undefined;
     });
   return {

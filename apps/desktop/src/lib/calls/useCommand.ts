@@ -294,6 +294,12 @@ function useRead<K extends CommandName>(
 
   const mutate = useCallback(
     (update: (data: DataOf<K>) => DataOf<K>) => {
+      // The arguments changed since: the read in flight is another's, and must still land.
+      if (key !== currentKey.current) {
+        const last = cached.get(key) as DataOf<K> | undefined;
+        if (last !== undefined) cached.set(key, update(last));
+        return;
+      }
       request.current++;
       setState((last) => {
         const shown = last.key === key ? last.data : (cached.get(key) as DataOf<K> | undefined);

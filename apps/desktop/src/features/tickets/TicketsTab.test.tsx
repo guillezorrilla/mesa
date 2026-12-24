@@ -104,18 +104,18 @@ test('the list groups tickets by status name, Ready apart from In Progress, and 
   const groups = [...document.querySelectorAll('[role="listbox"] [aria-expanded]')].map(
     (g) => g.textContent,
   );
-  expect(groups).toEqual(['In Progress1', 'Ready1', 'To Do1']);
-  expect(byTestId('ticket-row')[0]?.textContent).toContain('LC-1Retry the tide feedLive');
+  expect(groups).toEqual(['To Do1', 'In Progress1', 'Ready1']);
+  expect(byTestId('ticket-row')[1]?.textContent).toContain('LC-1Retry the tide feedLive');
   expect(byTestId('view-switcher')[0]?.textContent).toContain('sprintTide 7');
 
-  await click(byTestId('ticket-row')[2]);
+  await click(byTestId('ticket-row')[0]);
   const panel = () => byTestId('ticket-panel')[0]?.textContent ?? '';
   expect(panel()).toContain('Show the next high tide');
   expect(panel()).toContain('Harbor staff ask for the next high tide.');
   expect(panel()).toContain('Use the wind card style.');
   expect(panel()).toContain('SprintTide 7');
   await click(button('Assign to me'));
-  expect(words(calls)).toContain('tickets assign -- jira:LC-2');
+  expect(words(calls)).toContain('tickets assign --site=cloud-1 -- jira:LC-2');
 });
 
 /** A Tickets tab over one ticket, LC-2, whose start runs every step. */
@@ -152,7 +152,7 @@ async function startable(answers: Record<string, (args: string[]) => unknown> = 
 test('Start goal starts at once with the project defaults, then opens the session on its own', async () => {
   const { byTestId, opened, started } = await startable();
   expect(byTestId('start-summary')[0]?.textContent).toBe(
-    'Runs in a new worktree on lc-2-show-the-next-high-tide · your rules: Ticket flow',
+    'Runs in a new worktree on lc-2-show-the-next-high-tide, your rules: Ticket flow',
   );
   // Assign to me is a check in view, not only under Options.
   const assign = document.getElementById('bar-assign');
@@ -163,7 +163,7 @@ test('Start goal starts at once with the project defaults, then opens the sessio
   await click(document.getElementById('bar-assign') ?? undefined);
   await click(byTestId('start-goal')[0]);
   expect(started()).toEqual([
-    'tickets assign -- jira:LC-2',
+    'tickets assign --site=cloud-1 -- jira:LC-2',
     'import --project lantern-cove --no-notes -- https://lantern-cove.atlassian.net/browse/LC-2',
     'import goal --project lantern-cove --prompt=Ticket flow --as=goal -- LC-2',
     'open --from=LC-2 --exact-goal --no-parent --goal=/goal Fix it fast.\n\nWork on LC-2 --worktree -- lantern-cove',
@@ -201,8 +201,8 @@ test('Move to In Progress, switched on in Options, moves the ticket after assign
   await click(byTestId('start-goal')[0]);
   const steps = words(calls).filter((w) => /^(tickets (assign|progress)|import --|open)/.test(w));
   expect(steps).toEqual([
-    'tickets assign -- jira:LC-2',
-    'tickets progress -- jira:LC-2',
+    'tickets assign --site=cloud-1 -- jira:LC-2',
+    'tickets progress --site=cloud-1 -- jira:LC-2',
     'import --project lantern-cove --no-notes -- https://lantern-cove.atlassian.net/browse/LC-2',
     'open --from=LC-2 --exact-goal --no-parent --goal=/goal Fix it fast.\n\nWork on LC-2 --worktree -- lantern-cove',
   ]);
@@ -551,6 +551,7 @@ test('an existing Jira project shows its tab as before: no tracker choice, icon 
     'To Do1',
     'LC-2Show the next high tide?',
     'Tickets',
+    'To Do',
     'Assign to me',
     'Assign LC-2 to me',
     'Options',

@@ -85,12 +85,12 @@ export function WorkspaceMain(props: {
   );
   const sessionView = view.kind === 'session';
   const startView = view.kind === 'sessions';
-  // Logs and Reviews fill the area; their panes scroll on their own.
+  // Logs, Reviews and Tasks fill the area; their panes scroll on their own.
   const logsView = view.kind === 'logs';
   return (
     <main
       className={
-        sessionView || isReviews(view)
+        sessionView || isReviews(view) || view.kind === 'tasks'
           ? 'min-w-0 flex-1 overflow-hidden'
           : logsView
             ? 'flex min-w-0 flex-1 overflow-hidden'
@@ -203,7 +203,8 @@ export function WorkspaceMain(props: {
       {view.kind === 'tasks' && (
         <TasksScreen
           projects={projects.data ?? []}
-          onProject={(name) => navigate({ kind: 'project', name, tab: 'tickets' })}
+          sessions={props.sessions}
+          onSession={(id) => navigate({ kind: 'session', id })}
         />
       )}
       {view.kind === 'map' && (

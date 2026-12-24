@@ -1,8 +1,7 @@
-//! tickets/ticket.ts `ticketActions` and the CLI's tickets show, assign and progress
+//! tickets/ticket.ts `ticketActions` and the CLI's tickets show, assign, progress, statuses, move and comment
 //! (commands/tickets/ticket.ts): one ticket by its id (jira:LC-12, github:owner/repo#12,
 //! clickup:DOCK-112, linear:ENG-123) or a bare Jira key, its panel read through its provider's
-//! row, assigned to the person, or moved to its first in-progress status, each write with a
-//! receipt. Each provider's reads and writes are its own module's.
+//! row, assigned to the person, or moved to another status, each write with a receipt. Each provider's reads and writes are its own module's.
 
 use std::process::ExitCode;
 
@@ -12,6 +11,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::receipts::write::{self as receipt_write, Action};
 use crate::sources::fetch::{Got, Sources};
+use crate::tickets::jira::got;
 use crate::tickets::service::{or_code, or_fail};
 use crate::{tickets::clickup, tickets::github as github_tickets, tickets::jira, tickets::linear};
 
@@ -69,7 +69,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if call.name == "tickets show" {
         return show(call, &src, provider, &key, at);
     }
-    // tickets assign and tickets progress.
+    if call.name == "tickets statuses" {
+        let found = or_fail!(json, reachable(&src, provider, &key, at));
+        return Some(statuses(json, &key, &found));
+    }
+    // tickets assign, comment, progress and move.
     write(call, &src, provider, &key, at)
 }
 
@@ -188,7 +192,98 @@ fn place(src: &Sources, provider: &str, at: Option<&str>) -> Got<String> {
     }
 }
 
-/// `assign` and `progress`: the write through the provider's row, with a receipt when it
+/// The row's `reachable`: the ticket's `status` and its `category`, and in `to` each status it can move
+/// to now, in its tracker's order.
+fn reachable(src: &Sources, provider: &str, key: &str, at: Option<&str>) -> Got<Value> {
+    match provider {
+        "jira" => jira::reachable(src, at, key),
+        "github" => github_tickets::reachable(src, key),
+        "linear" => linear::reachable(src, key),
+        _ => clickup::reachable(src, key, at),
+    }
+}
+
+/// The ticket moved to `next`, one of `from`'s `to`; with none it stays.
+fn moved(
+    src: &Sources,
+    provider: &str,
+    key: &str,
+    at: Option<&str>,
+    from: &Value,
+    next: Option<&Value>,
+) -> Got<Value> {
+    let Some(next) = next else {
+        return Some(Ok(json!({"moved": false, "status": from["status"]})));
+    };
+    let status = got!(match provider {
+        "jira" => jira::move_to(src, at, key, next),
+        "github" => github_tickets::move_to(src, key, next),
+        "linear" => linear::move_to(src, key, next),
+        _ => clickup::move_to(src, key, s(&from["in"]), next),
+    });
+    Some(Ok(json!({"moved": true, "status": status})))
+}
+
+/// `progress`: a ticket still to do moved to its tracker's first in-progress status; one already
+/// started or done stays.
+fn progress(src: &Sources, provider: &str, key: &str, at: Option<&str>) -> Got<Value> {
+    // GitHub Issues has no in-progress status: an issue is open or closed, so it stays.
+    if provider == "github" {
+        return Some(Ok(json!({"moved": false})));
+    }
+    let from = got!(reachable(src, provider, key, at));
+    let next = from["to"]
+        .as_array()?
+        .iter()
+        .find(|to| from["category"] == "new" && to["category"] == "indeterminate");
+    moved(src, provider, key, at, &from, next)
+}
+
+/// `move`: the ticket moved to the status named `name`, whatever its case; one already there stays.
+fn move_named(
+    src: &Sources,
+    provider: &str,
+    key: &str,
+    at: Option<&str>,
+    name: &str,
+) -> Got<Value> {
+    let from = got!(reachable(src, provider, key, at));
+    let same = |status: &Value| crate::tickets::views::same(s(status), name);
+    if same(&from["status"]) {
+        return moved(src, provider, key, at, &from, None);
+    }
+    let to = from["to"].as_array()?;
+    if let Some(next) = to.iter().find(|to| same(&to["name"])) {
+        return moved(src, provider, key, at, &from, Some(next));
+    }
+    let can: Vec<&str> = to.iter().map(|to| s(&to["name"])).collect();
+    let rest = if can.is_empty() {
+        "to no other status".to_owned()
+    } else {
+        format!("to {}", can.join(", "))
+    };
+    Some(Err(Failure::new(
+        "usage",
+        format!("{key} cannot move to {name} now; it can move {rest}"),
+    )))
+}
+
+/// `statuses`: what `found` (`reachable`) says, its current status left out of the others.
+fn statuses(json: bool, key: &str, found: &Value) -> ExitCode {
+    let mut to = found["to"].as_array().cloned().unwrap_or_default();
+    to.retain(|x| x["name"] != found["status"]);
+    for x in &mut to {
+        if let Some(x) = x.as_object_mut() {
+            x.remove("id");
+        }
+    }
+    let mut lines = vec![format!("{key} is in {}", s(&found["status"]))];
+    lines.extend(to.iter().map(|x| s(&x["name"]).to_owned()));
+    let data = json!({"key": key, "status": found["status"], "statuses": to});
+    say_data(json, &data, &lines.join("\n"))
+}
+
+/// `assign`, `comment`, `progress` and `move`: the write through the provider's row, with a receipt when it
 /// changed something.
 fn write(
     call: &Call,
@@ -208,7 +303,16 @@ fn write(
         .find(|(id, _)| *id == provider)
         .map_or(provider, |p| p.1);
     // The recorder's `succeeded`: a vault whose folder does not read takes no receipt, warned.
-    let record = |action: Action| {
+    let record = |summary: String, outputs: Value| {
+        let action = Action {
+            kind_type: "action",
+            kind: "connection",
+            summary,
+            project: None,
+            inputs: json!({"id": outputs["id"], "where": outputs["where"]}),
+            outputs,
+            ..Default::default()
+        };
         let vault = receipt_write::vault_of(Some(&config))
             .unwrap_or_else(|| Err("no receipt: the vault does not read".into()));
         let argv = crate::cli::dispatch::argv().unwrap_or_default();
@@ -222,7 +326,6 @@ fn write(
     let place = or_fail!(json, place(src, provider, at));
     let id = format!("{provider}:{key}");
     let mut outputs = json!({"id": id, "where": place});
-    let inputs = outputs.clone();
     if call.name == "tickets assign" {
         let assignee = or_fail!(
             json,
@@ -234,16 +337,7 @@ fn write(
             }
         );
         let summary = format!("Assigned {key} to you in {name}");
-        let action = Action {
-            kind_type: "action",
-            kind: "connection",
-            summary,
-            project: None,
-            inputs,
-            outputs,
-            ..Default::default()
-        };
-        let kept = record(action);
+        let kept = record(summary, outputs);
         let text = format!("Assigned {key} to {assignee}");
         return Some(receipt_write::recorded(
             json,
@@ -252,14 +346,36 @@ fn write(
             kept,
         ));
     }
+    if call.name == "tickets comment" {
+        let words = call.arg("text").trim();
+        if words.is_empty() {
+            let message = "a comment needs some text".to_owned();
+            return Some(Failure::new("usage", message).answer(json));
+        }
+        or_fail!(
+            json,
+            match provider {
+                "jira" => jira::comment(src, at, key, words),
+                "github" => github_tickets::comment(src, key, words),
+                "linear" => linear::comment(src, key, words),
+                _ => clickup::comment(src, key, at, words),
+            }
+        );
+        let text = format!("Commented on {key}");
+        let kept = record(format!("{text} in {name}"), outputs);
+        return Some(receipt_write::recorded(
+            json,
+            json!({"key": key}),
+            &text,
+            kept,
+        ));
+    }
     let result = or_fail!(
         json,
-        match provider {
-            "jira" => jira::start(src, at, key),
-            // GitHub Issues has no in-progress status: an issue is open or closed, so it stays.
-            "github" => Some(Ok(json!({"moved": false}))),
-            "linear" => linear::start(src, key),
-            _ => clickup::progress(src, key, at),
+        if call.name == "tickets move" {
+            move_named(src, provider, key, at, call.arg("status"))
+        } else {
+            progress(src, provider, key, at)
         }
     );
     let mut data = json!({"key": key});
@@ -272,16 +388,7 @@ fn write(
         let status = status.unwrap_or_default();
         outputs["status"] = json!(status);
         let summary = format!("Moved {key} to {status} in {name}");
-        let action = Action {
-            kind_type: "action",
-            kind: "connection",
-            summary,
-            project: None,
-            inputs,
-            outputs,
-            ..Default::default()
-        };
-        (record(action), format!("Moved {key} to {status}"))
+        (record(summary, outputs), format!("Moved {key} to {status}"))
     } else {
         let tail = status
             .filter(|t| !t.is_empty())

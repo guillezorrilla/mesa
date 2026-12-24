@@ -9,11 +9,11 @@ export type AccessStatus =
   | { step: 'none' };
 
 /**
- * The repos Mesa's GitHub App can read for `project` (its remote first), and giving it access to
+ * The repos Mesa's GitHub App can read (`project`'s remote first), and giving it access to
  * more: `start` as the person opens the app's installation page on GitHub, then, when they come
  * back to the window, the list reads again and says which repos are new (or that none are).
  */
-export function useRepoAccess(project: string) {
+export function useRepoAccess(project?: string) {
   const repos = useCommand('tickets.repos', { project });
   const [status, setStatus] = useState<AccessStatus>({ step: 'idle' });
   const before = useRef<string[]>([]);

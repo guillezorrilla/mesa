@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::js_trim;
-use crate::sources::calls::{clickup, nullish, text_of};
+use crate::sources::calls::{clickup, clickup_post, nullish, text_of};
 use crate::sources::fetch::{Got, Sources, not_connected};
 use crate::tickets::jira::got;
 use crate::tickets::scope_id::{self, ScopeId};
@@ -706,6 +706,20 @@ fn task(src: &Sources, key: &str, at: Option<&str>) -> Got<(Value, String)> {
     Some(Err(missing?))
 }
 
+/// The path of task `key`'s comments, with the parts of `query` that say something.
+fn comment_path(key: &str, query: &[String]) -> String {
+    let query: Vec<&str> = query
+        .iter()
+        .map(String::as_str)
+        .filter(|q| !q.is_empty())
+        .collect();
+    if query.is_empty() {
+        format!("/v2/task/{key}/comment")
+    } else {
+        format!("/v2/task/{key}/comment?{}", query.join("&"))
+    }
+}
+
 /// `clickupComments`: every comment on a task, oldest first, ClickUp answering 25 at a time,
 /// newest first.
 pub(super) fn comments(src: &Sources, key: &str, workspace: &str, what: &str) -> Got<Vec<Value>> {
@@ -717,13 +731,8 @@ pub(super) fn comments(src: &Sources, key: &str, workspace: &str, what: &str) ->
         let query: Vec<String> = [Some(custom(workspace)), from]
             .into_iter()
             .flatten()
-            .filter(|q| !q.is_empty())
             .collect();
-        let path = if query.is_empty() {
-            format!("/v2/task/{key}/comment")
-        } else {
-            format!("/v2/task/{key}/comment?{}", query.join("&"))
-        };
+        let path = comment_path(key, &query);
         let page = got!(clickup(
             src,
             &path,
@@ -888,13 +897,33 @@ pub fn place(src: &Sources, at: Option<&str>) -> Got<String> {
         .to_owned()))
 }
 
-/// The row's `assign`: the person added beside the task's other assignees, by their name.
-pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
+/// The Workspace task `key` is in; empty for a task's own id, which needs none.
+fn workspace_of(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     let links = got!(links_of(src, key, at));
-    let workspace = match links.as_slice() {
+    Some(Ok(match links.as_slice() {
         [one] => one.clone(),
         _ => got!(task(src, key, at)).1,
-    };
+    }))
+}
+
+/// The row's `comment`: `text` as a comment on task `key`.
+pub fn comment(src: &Sources, key: &str, at: Option<&str>, text: &str) -> Got<()> {
+    let workspace = got!(workspace_of(src, key, at));
+    let path = comment_path(key, &[custom(&workspace)]);
+    let body = json!({"comment_text": text, "notify_all": false});
+    let body = crate::shared::formats::js_json::compact(&body);
+    got!(clickup_post(
+        src,
+        &path,
+        &format!("Commenting on {key}"),
+        &body
+    ));
+    Some(Ok(()))
+}
+
+/// The row's `assign`: the person added beside the task's other assignees, by their name.
+pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
+    let workspace = got!(workspace_of(src, key, at));
     let user = got!(me(src));
     let id: f64 = user["id"].as_str()?.parse().ok()?;
     let body = crate::shared::formats::js_json::compact(
@@ -917,22 +946,16 @@ pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     Some(Ok(s(&user["name"]).to_owned()))
 }
 
-/// The row's `progress`: a task still open moved to its List's first custom status, in
-/// ClickUp's order.
-pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
+/// The row's `reachable`: task `key`'s status, and its List's, that one too, in ClickUp's order; `in` is the
+/// Workspace it was found in.
+pub fn reachable(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
     let (found, workspace) = got!(task(src, key, at));
     let now = &found["status"];
-    let stays = Some(Ok(json!({"moved": false, "status": now["status"]})));
-    let list = found["list"]["id"].as_str().filter(|l| !l.is_empty());
-    let Some(list) = list.filter(|_| category(&now["type"]) == "new") else {
-        return stays;
-    };
-    let statuses = got!(clickup(
-        src,
-        &format!("/v2/list/{list}"),
-        &format!("The List of {key}"),
-        None,
-        |b| {
+    let mut to: Vec<(f64, Value)> = Vec::new();
+    if let Some(list) = found["list"]["id"].as_str().filter(|l| !l.is_empty()) {
+        let path = format!("/v2/list/{list}");
+        let what = format!("The List of {key}");
+        let read = got!(clickup(src, &path, &what, None, |b| {
             list_of(&b["statuses"], |x| {
                 x.is_object()
                     && text_of(x, "status")
@@ -941,32 +964,35 @@ pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
                         crate::shared::formats::js_json::number_value(o).is_finite()
                     })
             })
-        }
-    ));
-    let mut custom: Vec<(f64, &Value)> = Vec::new();
-    for x in statuses["statuses"].as_array()? {
-        let at = crate::shared::formats::js_json::number_value(&x["orderindex"]);
-        if x["type"] == "custom" {
-            custom.push((at, x));
+        }));
+        for x in read["statuses"].as_array()? {
+            let order = crate::shared::formats::js_json::number_value(&x["orderindex"]);
+            let mut status = json!({"name": x["status"], "category": category(&x["type"])});
+            if x["color"].is_string() {
+                status["color"] = x["color"].clone();
+            }
+            to.push((order, status));
         }
     }
-    custom.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-    let Some((_, next)) = custom.first() else {
-        return stays;
-    };
-    let name = s(&next["status"]);
+    to.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let to: Vec<Value> = to.into_iter().map(|(_, status)| status).collect();
+    Some(Ok(
+        json!({"status": now["status"], "category": category(&now["type"]), "in": workspace, "to": to}),
+    ))
+}
+
+/// The row's `move_to`: task `key` in `workspace` set to the status `to` (of `reachable`).
+pub fn move_to(src: &Sources, key: &str, workspace: &str, to: &Value) -> Got<String> {
+    let name = s(&to["name"]);
     let body = crate::shared::formats::js_json::compact(&json!({"status": name}));
-    let path = task_path(key, &workspace, &[]);
     let after = got!(clickup(
         src,
-        &path,
+        &task_path(key, workspace, &[]),
         &format!("Moving {key} to {name}"),
         Some(&body),
         task_ok
     ));
-    Some(Ok(
-        json!({"moved": true, "status": after["status"]["status"]}),
-    ))
+    Some(Ok(s(&after["status"]["status"]).to_owned()))
 }
 
 /// `String(ms)` of a ClickUp time when truthy: a task's or page's revision.

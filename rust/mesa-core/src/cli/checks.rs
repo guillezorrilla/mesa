@@ -103,7 +103,8 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
             format!("unknown source {source}; one of atlassian, notion, clickup, linear, github")
         }
         // A ref with a provider: prefix is read apart; a bare one is a Jira key.
-        "tickets assign" | "tickets progress" | "tickets show" => {
+        "tickets assign" | "tickets progress" | "tickets move" | "tickets statuses"
+        | "tickets comment" | "tickets show" => {
             let key = call.arg("key");
             if key.contains(':') || jira_key(crate::shared::formats::schema::js_trim(key)) {
                 return Ok(None);

@@ -38,6 +38,7 @@ export function FollowLinearDialog(props: FollowDialogProps) {
   return (
     <FollowDialogFrame
       tracker="linear"
+      project={props.project}
       title="Follow Linear issues"
       description="They show up in this tab and stay current as cycles change."
       view={view}

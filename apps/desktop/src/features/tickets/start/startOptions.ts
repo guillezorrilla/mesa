@@ -7,6 +7,8 @@ export type StartTicket = {
   key: string;
   /** Its id across trackers (jira:LC-12), which assigns it. */
   id: string;
+  /** The site it is on, where its tracker has several. */
+  site?: string | undefined;
   /** Its key as the tab shows it (#12 for GitHub). */
   label: string;
   provider: ProviderId;
@@ -69,4 +71,4 @@ export const describeOptions = (ticket: StartTicket, options: StartOptions) =>
     options.prompt && `your rules: ${options.prompt}`,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
