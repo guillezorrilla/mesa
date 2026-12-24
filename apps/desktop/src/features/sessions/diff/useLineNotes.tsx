@@ -162,7 +162,7 @@ export function useLineNotes(path: string | undefined, rows: DiffRow[], notes: D
         </div>
       ) : null;
     return { slots, before };
-  }, [path, mine, shown, open, drag, mark, acting, add, edit, remove, resolve, nameOf]);
+  }, [path, mine, shown, open, drag, mark, acting, add, edit, remove, resolve, nameOf, setMark]);
 
   return {
     ...view,
