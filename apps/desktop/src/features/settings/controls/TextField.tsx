@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useResetState } from '@/lib/useResetState';
 import { Held } from '../Held';
 import { useSettings } from '../useSettings';
 
@@ -21,12 +21,8 @@ export function TextField(props: {
   onSave: (value: unknown) => void;
 }) {
   const { acting } = useSettings();
-  const [draft, setDraft] = useState(props.value);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    setDraft(props.value);
-    setError('');
-  }, [props.value]);
+  const [draft, setDraft] = useResetState(props.value, props.value);
+  const [error, setError] = useResetState('', props.value);
   const commit = () => {
     if (draft === props.value) return;
     const parsed = props.parse ? props.parse(draft) : { value: draft };
