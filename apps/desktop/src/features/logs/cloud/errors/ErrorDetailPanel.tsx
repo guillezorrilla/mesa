@@ -68,8 +68,8 @@ export function ErrorDetailPanel(props: {
   const json = jsonObject(splitMessage(raw).head);
   const afterDeploy = startedAfter(group, props.deploys);
   // The range the chart spans, as core counts it: `since` back from now.
-  const to = useNow();
-  const from = Date.parse(sinceTime(props.filters.since ?? '1h', new Date(to)));
+  const now = useNow();
+  const from = Date.parse(sinceTime(props.filters.since ?? '1h', new Date(now)));
   const explore = (extra?: string) =>
     props.onExplore({
       ...props.filters,
@@ -96,8 +96,8 @@ export function ErrorDetailPanel(props: {
             <ServiceDot key={service} service={service} colorKey={`${group.project}/${service}`} />
           ))}
           <span>{group.project}</span>
-          <span>first {dayTime(group.firstSeen, to)}</span>
-          <span>last {dayTime(group.lastSeen, to)}</span>
+          <span>first {dayTime(group.firstSeen, now)}</span>
+          <span>last {dayTime(group.lastSeen, now)}</span>
           {group.reported && (
             <span>{group.reported.count.toLocaleString()} in all envs (Error Reporting)</span>
           )}
@@ -148,7 +148,7 @@ export function ErrorDetailPanel(props: {
               className="h-12 gap-0.5 [&>span]:w-2"
               label={`${group.count} errors over the range`}
             />
-            <DeployMarkers deploys={deploysOf(group, props.deploys)} from={from} to={to} />
+            <DeployMarkers deploys={deploysOf(group, props.deploys)} from={from} to={now} />
           </div>
         </Section>
       )}
