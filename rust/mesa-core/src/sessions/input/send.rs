@@ -379,7 +379,15 @@ pub fn sent_with(
         return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     let agent = sender.is_some() || window.is_some() || in_window;
-    if waiting(&r) && !answered && (agent || !force) {
+    // The record is as the last look at the session left it: a Chat's journal says it was answered.
+    let done = || {
+        r["view"] == "structured"
+            && matches!(
+                crate::sessions::host::structured::found(call, &r),
+                Some(None)
+            )
+    };
+    if waiting(&r) && !answered && (agent || !force) && !done() {
         let state = r["lastState"]["state"].as_str().unwrap_or_default();
         let message = if agent {
             format!("session {id} is {state}; a person answers it there (mesa attach {id})")

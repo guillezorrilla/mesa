@@ -4,13 +4,13 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::reading::prompt_readers::MOST_CHOICES;
+
 const COMMAND: &str = "item/commandExecution/requestApproval";
 const FILE: &str = "item/fileChange/requestApproval";
 const PERMISSIONS: &str = "item/permissions/requestApproval";
 const QUESTION: &str = "item/tool/requestUserInput";
 const FORM: &str = "mcpServer/elicitation/request";
-/// The most answers a question card shows (agents/reading/prompt_readers.rs asked_question).
-const MOST_CHOICES: usize = 8;
 
 /// What a person is asked.
 #[derive(Debug, Default)]
@@ -102,8 +102,8 @@ pub(crate) fn read(raw: &Value) -> Option<Asked> {
                 let reply = result(raw, json!({"answers": {}}));
                 return Some(Asked::Refused(reply, why.into()));
             }
-            let questions = list(&p["questions"]).map(|q| {
-                json!({"question": q["question"], "header": q["header"], "options": list(&q["options"]).collect::<Vec<_>>()})
+            let questions = list(&p["questions"]).zip(wordings(p)).map(|(q, asked)| {
+                json!({"question": asked, "header": q["header"], "options": list(&q["options"]).collect::<Vec<_>>()})
             });
             Card {
                 questions: questions.collect(),
@@ -164,17 +164,14 @@ fn result(raw: &Value, result: Value) -> Value {
 /// `input`, as AskUserQuestion gives them back.
 pub(crate) fn accept(raw: &Value, input: &Value, always: bool) -> Value {
     let p = &raw["params"];
-    let answered = |question: &Value| {
-        let answer = question.as_str().map(|q| &input["answers"][q]);
-        answer.and_then(Value::as_str).unwrap_or_default()
-    };
+    let answered = |question: &str| input["answers"][question].as_str().unwrap_or_default();
     let given = match raw["method"].as_str().unwrap_or_default() {
         PERMISSIONS => {
             let scope = if always { "session" } else { "turn" };
             json!({"permissions": p["permissions"], "scope": scope})
         }
-        QUESTION => json!({"answers": answers(p, |q| answered(&q["question"]))}),
-        FORM => json!({"action": "accept", "content": filled(p, answered(&json!(question(p))))}),
+        QUESTION => json!({"answers": answers(p, answered)}),
+        FORM => json!({"action": "accept", "content": filled(p, answered(&question(p)))}),
         _ => {
             let remembered = remembered(p).filter(|_| always);
             let decision = remembered.map_or(json!("accept"), |(decision, _)| decision);
@@ -196,10 +193,32 @@ pub(crate) fn decline(raw: &Value, why: &str) -> (Value, bool) {
     (result(raw, given), heard)
 }
 
-/// Each question's answer by its id.
-fn answers<'a>(p: &'a Value, answer: impl Fn(&'a Value) -> &'a str) -> Map<String, Value> {
+/// What each question of `p` is asked as: answers come back by it, so one asked twice is numbered.
+fn wordings(p: &Value) -> Vec<String> {
+    let mut asked: Vec<String> = Vec::new();
+    for q in list(&p["questions"]) {
+        let words = q["question"].as_str().unwrap_or_default();
+        let mut unique = words.to_owned();
+        let mut at = 2;
+        while asked.contains(&unique) {
+            unique = format!("{words} ({at})");
+            at += 1;
+        }
+        asked.push(unique);
+    }
+    asked
+}
+
+/// Each question's answer by its id, `answer` told what it is asked as.
+fn answers<'a>(p: &Value, answer: impl Fn(&str) -> &'a str) -> Map<String, Value> {
     list(&p["questions"])
-        .filter_map(|q| Some((text(&q["id"])?.to_owned(), json!({"answers": [answer(q)]}))))
+        .zip(wordings(p))
+        .filter_map(|(q, asked)| {
+            Some((
+                text(&q["id"])?.to_owned(),
+                json!({"answers": [answer(&asked)]}),
+            ))
+        })
         .collect()
 }
 
@@ -413,6 +432,16 @@ mod tests {
             said,
             json!({"id": 7, "result": {"answers": {"boat": {"answers": ["Tern"]}}}})
         );
+        let twice = request(
+            QUESTION,
+            json!({"questions": [{"id": "a", "question": "Which port?"}, {"id": "b", "question": "Which port?"}]}),
+        );
+        let said = accept(
+            &twice,
+            &json!({"answers": {"Which port?": "North", "Which port? (2)": "South"}}),
+            false,
+        );
+        assert_eq!(said["result"]["answers"]["b"]["answers"], json!(["South"]));
         let (said, heard) = decline(&raw, "Neither");
         assert_eq!(
             said["result"]["answers"]["boat"]["answers"],

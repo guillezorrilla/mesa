@@ -283,7 +283,7 @@ impl Stream {
                 }
             }
             // A plan is what its Plan mode says in the end.
-            Some("agentMessage" | "plan") => {
+            Some("agentMessage") => {
                 self.live.clear();
                 self.close_run(at);
                 self.add(at, text, "agent");

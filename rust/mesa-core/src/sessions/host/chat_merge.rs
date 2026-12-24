@@ -77,7 +77,7 @@ fn near(a: &Value, b: &Value) -> Option<bool> {
     Some(
         (crate::shared::formats::schema::iso_ms(a)? - crate::shared::formats::schema::iso_ms(b)?)
             .abs()
-            <= 5_000,
+            <= SLACK_MS,
     )
 }
 

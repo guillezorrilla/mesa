@@ -101,7 +101,11 @@ pub struct Asked {
     pub choices: Vec<Value>,
 }
 
-/// `askedQuestion`: the one question AskUserQuestion's input asks, with 1 to 8 labelled answers.
+/// The most answers a question card shows.
+pub const MOST_CHOICES: usize = 8;
+
+/// `askedQuestion`: the one question AskUserQuestion's input asks, with 1 to MOST_CHOICES labelled
+/// answers.
 pub fn asked_question(input: Option<&Value>) -> Option<Asked> {
     let questions = field(input, "questions")?.as_array()?;
     let [asked] = questions.as_slice() else {
@@ -109,7 +113,7 @@ pub fn asked_question(input: Option<&Value>) -> Option<Asked> {
     };
     let text = field(Some(asked), "question")?.as_str()?;
     let options = field(Some(asked), "options")?.as_array()?;
-    if options.is_empty() || options.len() > 8 {
+    if options.is_empty() || options.len() > MOST_CHOICES {
         return None;
     }
     let mut choices = Vec::new();

@@ -287,7 +287,8 @@ impl Runner {
         let Some(thread) = c.thread_id.clone().filter(|_| !c.starting) else {
             return c.waiting.push(message);
         };
-        let command = codex::command(&message.text);
+        // Its requests take no image: with one, the words go as a message.
+        let command = codex::command(&message.text).filter(|_| message.images.is_empty());
         if let Some(turn) = c.turn_id.clone() {
             // A command is a turn of its own, after this one.
             if command.is_some() {
@@ -339,14 +340,13 @@ impl Runner {
     /// Answers a permission request by its id; `permissions`, Claude's suggestions or what Codex
     /// remembers, make it "allow always".
     pub fn allow(&self, request_id: &str, input: &Value, permissions: Option<&Value>) {
-        let always = permissions.is_some_and(|p| p.as_array().is_some_and(|l| !l.is_empty()));
+        let permissions = permissions.filter(|p| p.as_array().is_some_and(|l| !l.is_empty()));
+        let always = permissions.is_some();
         if self.acp(|acp| acp.allow(request_id, input, always)) {
             return;
         }
-        let permissions = permissions.filter(|p| p.as_array().is_some_and(|l| !l.is_empty()));
         if let Some(mut c) = self.codex() {
             if let Some(asked) = c.awaiting.remove(request_id) {
-                let always = permissions.is_some();
                 self.write(&codex::requests::accept(&asked, input, always));
             }
             return;

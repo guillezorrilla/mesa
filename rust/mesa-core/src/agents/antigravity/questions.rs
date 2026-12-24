@@ -6,9 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::antigravity::lines::question;
 use crate::agents::one_by_one::OneByOne;
-
-/// The most answers a question card shows (agents/reading/prompt_readers.rs).
-const MOST: usize = 8;
+use crate::agents::reading::prompt_readers::MOST_CHOICES;
 
 struct Question {
     /// Its field in the form, and the one that takes typed words.
@@ -56,7 +54,7 @@ fn read(fields: &Map<String, Value>, key: &str, field: &Value) -> Option<Questio
             }
         })
         .collect::<Option<_>>()?;
-    if options.is_empty() || options.len() > MOST {
+    if options.is_empty() || options.len() > MOST_CHOICES {
         return None;
     }
     let other = format!("{key}_other");
