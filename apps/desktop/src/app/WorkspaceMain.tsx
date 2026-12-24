@@ -1,5 +1,5 @@
 import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { AboutScreen } from '@/features/about/AboutScreen';
@@ -78,14 +78,11 @@ export function WorkspaceMain(props: {
   const { machine } = usePlace();
   // A machine has a setup of its own, so it gets the first run only when it is asked for again.
   const unready = config.data?.onboarding?.status !== 'active' && machine;
-  const openFileLink = useCallback(
-    (session: string, target: string) => {
-      void run('files.link', { session, target }).then((file) => {
-        if (file) navigate({ kind: 'project', name: file.project, file });
-      });
-    },
-    [navigate, run],
-  );
+  const openFileLink = (session: string, target: string) => {
+    void run('files.link', { session, target }).then((file) => {
+      if (file) navigate({ kind: 'project', name: file.project, file });
+    });
+  };
   const sessionView = view.kind === 'session';
   const startView = view.kind === 'sessions';
   // Logs, Reviews and Tasks fill the area; their panes scroll on their own.

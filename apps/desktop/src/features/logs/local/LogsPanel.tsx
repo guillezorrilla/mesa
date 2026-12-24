@@ -1,7 +1,7 @@
 import type { LogAsk } from '@mesa/core';
 import { errorGroups, isMuted, logMessage, sourceLabel } from '@mesa/core/browser';
 import { Radio } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { PanelBody } from '@/features/sessions/pane/PanelBody';
 import { useKept } from '@/lib/keptValue';
@@ -40,18 +40,9 @@ export function LogsPanel(props: { logs: LogsActions }) {
   const [openGroups, toggleGroup] = useToggleSet();
   const [addingSource, setAddingSource] = useState(false);
   const entries = watch.entries ?? [];
-  const visible = useMemo(
-    () => entries.filter((entry) => !isMuted(entry, mutes.mutes)),
-    [entries, mutes.mutes],
-  );
-  const shown = useMemo(
-    () => shownEntries(visible, { level: watch.level, text, request }),
-    [visible, watch.level, text, request],
-  );
-  const groups = useMemo(
-    () => (watch.level === 'error' ? errorGroups(shown) : undefined),
-    [watch.level, shown],
-  );
+  const visible = entries.filter((entry) => !isMuted(entry, mutes.mutes));
+  const shown = shownEntries(visible, { level: watch.level, text, request });
+  const groups = watch.level === 'error' ? errorGroups(shown) : undefined;
   const source = watch.sources?.find((each) => each.id === watch.source);
   /** Sends `message` to the agent, or starts a session with it; true once it went. */
   const deliver = (message: string) => {

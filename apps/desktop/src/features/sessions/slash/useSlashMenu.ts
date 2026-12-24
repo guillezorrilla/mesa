@@ -1,5 +1,5 @@
 import type { SlashCommand } from '@mesa/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { useMenuKeys } from '../chat/composer/useMenuKeys';
 import { completion, slashGroups, slashQuery } from './slashMatches';
@@ -26,10 +26,7 @@ export function useSlashMenu(session: string, text: string, setText: (text: stri
       live = false;
     };
   }, [wanted, session, call]);
-  const groups = useMemo(
-    () => (query === undefined ? [] : slashGroups(commands, query)),
-    [commands, query],
-  );
+  const groups = query === undefined ? [] : slashGroups(commands, query);
   const { open, ...keys } = useMenuKeys({
     items: groups.flatMap((g) => g.items),
     query,

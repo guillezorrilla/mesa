@@ -1,6 +1,5 @@
 import type { CopyFormat, ErrorGroup, ServerLogEntry } from '@mesa/core';
 import { copyText, groupSummaryText } from '@mesa/core/browser';
-import { useCallback } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 
@@ -12,23 +11,15 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 export function useCopy(source: string) {
   const toast = useToast();
   const { clipboard } = usePlatform();
-  const put = useCallback(
-    (text: string, what: string) => {
-      void clipboard.write(text).then(() => toast(`Copied ${what}`, 'confirmation'));
-    },
-    [clipboard, toast],
-  );
-  const copy = useCallback(
-    (entries: readonly ServerLogEntry[], format: CopyFormat) =>
-      put(
-        copyText(entries, format, { source }),
-        entries.length === 1 ? 'the line' : `${entries.length} lines`,
-      ),
-    [put, source],
-  );
-  const copyGroup = useCallback(
-    (group: ErrorGroup<ServerLogEntry>) => put(groupSummaryText(group, { source }), 'the summary'),
-    [put, source],
-  );
+  const put = (text: string, what: string) => {
+    void clipboard.write(text).then(() => toast(`Copied ${what}`, 'confirmation'));
+  };
+  const copy = (entries: readonly ServerLogEntry[], format: CopyFormat) =>
+    put(
+      copyText(entries, format, { source }),
+      entries.length === 1 ? 'the line' : `${entries.length} lines`,
+    );
+  const copyGroup = (group: ErrorGroup<ServerLogEntry>) =>
+    put(groupSummaryText(group, { source }), 'the summary');
   return { copy, copyGroup, put };
 }

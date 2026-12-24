@@ -1,7 +1,7 @@
 import type { CloudErrorGroup } from '@mesa/core';
 import { groupKey } from '@mesa/core/browser';
 import { RefreshCw, Sparkles } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
@@ -64,11 +64,8 @@ export function CloudErrorsPanel(props: {
   const stale = waiting && shown !== errors.data;
   const groups = shown?.groups;
   const incidents = shown?.incidents;
-  const byKey = useMemo(() => new Map((groups ?? []).map((g) => [groupKey(g), g])), [groups]);
-  const items = useMemo(
-    () => errorItems(byKey, incidents ?? [], sort, newOnly),
-    [byKey, incidents, sort, newOnly],
-  );
+  const byKey = new Map((groups ?? []).map((g) => [groupKey(g), g]));
+  const items = errorItems(byKey, incidents ?? [], sort, newOnly);
   const first = items[0];
   const chosenKey =
     selected && byKey.has(selected)
@@ -77,10 +74,7 @@ export function CloudErrorsPanel(props: {
         ? first.incident.origin
         : first?.key;
   const chosen = chosenKey ? byKey.get(chosenKey) : undefined;
-  const related = useMemo(
-    () => (chosenKey ? relatedOf(chosenKey, incidents ?? [], byKey) : []),
-    [chosenKey, incidents, byKey],
-  );
+  const related = chosenKey ? relatedOf(chosenKey, incidents ?? [], byKey) : [];
   const refresh = () => {
     setCancelled(undefined);
     void errors.refresh();

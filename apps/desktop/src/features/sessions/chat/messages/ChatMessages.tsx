@@ -35,19 +35,12 @@ export function ChatMessages(props: {
   const { chat, run, working } = props;
   const messages = useMemo(() => chat?.messages ?? [], [chat]);
   const edited = turnEdits(messages);
-  const cards = useMemo(
-    () => (props.cards ? commandCards(messages) : { cards: new Map(), folded: new Set() }),
-    [props.cards, messages],
-  );
+  const cards = props.cards ? commandCards(messages) : { cards: new Map(), folded: new Set() };
   const newestCard = [...cards.cards.keys()].at(-1);
   const activity = chat?.activity;
-  const all = useMemo<HomeRow[]>(
-    () =>
-      activity
-        ? homeRows(messages, activity, working)
-        : messages.map((message) => ({ kind: 'message', message })),
-    [messages, activity, working],
-  );
+  const all: HomeRow[] = activity
+    ? homeRows(messages, activity, working)
+    : messages.map((message) => ({ kind: 'message', message }));
   const rows = run ? runRows(all, run.id) : all;
   // A run from before what is read: further back, until it is there or nothing is older.
   const missing = Boolean(run && chat?.more && !rows);

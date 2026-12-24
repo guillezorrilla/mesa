@@ -1,5 +1,5 @@
 import type { CloudLogEntry } from '@mesa/core';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { CloudFilters } from '@/lib/client/projects/logs';
 
@@ -22,7 +22,7 @@ export function useOlderEntries(
   }>({ entries: [], end: false });
   const [busy, setBusy] = useState(false);
   const mine = older.of === first ? older : NONE;
-  const entries = useMemo(() => [...(first ?? []), ...mine.entries], [first, mine.entries]);
+  const entries = [...(first ?? []), ...mine.entries];
   return {
     entries,
     busy,

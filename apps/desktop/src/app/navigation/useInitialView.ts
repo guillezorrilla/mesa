@@ -1,13 +1,6 @@
 import type { Config, ProjectRow, TreeRow } from '@mesa/core';
 import { activeSession, asleep, recoverable } from '@mesa/core/browser';
-import {
-  type Dispatch,
-  type SetStateAction,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type Dispatch, type SetStateAction, useLayoutEffect, useRef, useState } from 'react';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /**
@@ -30,7 +23,7 @@ export function useInitialView(props: {
   const openedFirstView = useRef(false);
   const openedInitialSession = useRef(false);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
-  const onSessionsLoaded = useCallback(() => setSessionsLoaded(true), []);
+  const onSessionsLoaded = () => setSessionsLoaded(true);
   useLayoutEffect(() => {
     if ((!config && !needsProfileSetup) || openedFirstView.current) return;
     openedFirstView.current = true;

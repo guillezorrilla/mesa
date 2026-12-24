@@ -1,6 +1,5 @@
 import type { PrDetail } from '@mesa/core';
 import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
-import { useMemo } from 'react';
 import { Stat } from '@/components/figures/Stat';
 import { Muted } from '@/components/text/Muted';
 import { DiffViewToggles } from '@/features/git/diff/DiffViewToggles';
@@ -18,7 +17,7 @@ export function PrFilesTab(props: { pr: PrDetail }) {
   const { pr } = props;
   const diff = useCommand('prs.diff', { project: pr.project, number: pr.number });
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
-  const files = useMemo(() => diffFiles(diff.data?.rows ?? []), [diff.data]);
+  const files = diffFiles(diff.data?.rows ?? []);
   const view = useDiffView(files);
   if (!pr.files.length) return <Muted className="py-4">No changed files.</Muted>;
   if (!view.file)

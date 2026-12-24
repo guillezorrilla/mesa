@@ -7,7 +7,7 @@ import {
   sessionTitle,
   WAITING_STATES,
 } from '@mesa/core/browser';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Muted } from '@/components/text/Muted';
 import { StateBadge } from '@/features/sessions/state/StateBadge';
@@ -34,10 +34,7 @@ export function OfficeScreen(props: {
   onSession: (id: string) => void;
 }) {
   const { sessions } = props;
-  const rooms = useMemo(
-    () => officeRooms(sessions, props.projects ?? []),
-    [sessions, props.projects],
-  );
+  const rooms = officeRooms(sessions, props.projects ?? []);
   const [peeked, setPeeked] = useState<string>();
   const holder = useRef<HTMLDivElement>(null);
   const pane = useElementSize(holder, kept);
