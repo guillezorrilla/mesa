@@ -49,7 +49,8 @@ export function FileHeader(props: {
           : '';
   return (
     <div className="@container shrink-0 border-b px-3">
-      {/* Too narrow for the path and the controls, these go under it. */}
+      {/* Too narrow for the path and the controls, these go under it. What stands beside the path is
+          cut long before it is. */}
       <div className="flex min-h-10 flex-wrap items-center gap-x-2">
         <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-1">
           <CutStartText
@@ -60,7 +61,7 @@ export function FileHeader(props: {
           <IconButton label="Copy path" icon={Copy} size="icon-xs" onClick={props.onCopyPath} />
           {props.branch && (
             <span
-              className="flex min-w-0 shrink-[2] items-center gap-1 text-muted-foreground text-xs"
+              className="flex min-w-0 shrink-[6] items-center gap-1 text-muted-foreground text-xs"
               title={`On branch ${props.branch}`}
             >
               <GitBranch aria-hidden className="size-3.5 shrink-0" />

@@ -11,11 +11,15 @@ use super::show::MAX_DRAWN as MAX;
 use crate::cli::output::Failure;
 use crate::projects::files::Want;
 
-/// The page at `path`: the folder it is free to load from, and a revision that changes with its text.
+/// The page at `path`: the folder it is free to load from, and a revision that changes with its text and
+/// with the files below that folder its text names.
 pub fn page(checkout: &Value, root: &str, path: &str) -> Result<Value, Failure> {
-    let bytes = read(root, page_path(path)?)?;
+    let mut bytes = read(root, page_path(path)?)?;
+    let folder = folder_of(path);
+    let parts = super::parts::stamps(root, path, folder, &String::from_utf8_lossy(&bytes));
+    bytes.extend(parts.bytes());
     let revision = crate::shared::hash::sha256(&bytes);
-    Ok(json!({"checkout": checkout, "path": path, "folder": folder_of(path), "revision": revision}))
+    Ok(json!({"checkout": checkout, "path": path, "folder": folder, "revision": revision}))
 }
 
 /// The file `asset` for the page at `path`: its type and bytes, or as `asks` the folder that has to be
@@ -44,7 +48,7 @@ pub fn asset(root: &str, path: &str, asset: &str, allowed: &[&str]) -> Result<Va
     Ok(json!({"path": asset, "type": super::show::web_type(asset), "bytes": bytes}))
 }
 
-fn page_path(path: &str) -> Result<&str, Failure> {
+pub(super) fn page_path(path: &str) -> Result<&str, Failure> {
     let name = path.to_lowercase();
     if name.ends_with(".html") || name.ends_with(".htm") {
         return Ok(path);

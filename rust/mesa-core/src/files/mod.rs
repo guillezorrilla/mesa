@@ -15,9 +15,11 @@ mod import;
 mod list;
 mod mac;
 mod marks;
+mod parts;
 mod preview;
 mod search;
 pub(crate) mod show;
+mod stamp;
 mod table;
 pub(crate) mod trash;
 
@@ -83,7 +85,10 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let any_size = call.values.given("any-size");
             let shown = match call.values.value("rev") {
                 Some(rev) => show::show_at(&checkout, &root, path, rev, any_size),
-                None => show::show(&checkout, &root, path, any_size),
+                None => {
+                    let known = call.values.value("known");
+                    show::show(&checkout, &root, path, any_size, known)
+                }
             }?;
             let text = format!(
                 "{path}: {}, {}, {} bytes",

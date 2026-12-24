@@ -755,8 +755,13 @@ fn a_files_history_follows_its_rename_and_blame_names_each_lines_commit() {
     // What a diff of the commit starts from: the one before it.
     let before = &log["data"]["commits"][1]["oid"];
     assert_eq!(ranges[1]["commit"]["parents"], serde_json::json!([before]));
-    let new = cove.git("blame", &["nope.ts"]);
-    assert!(message(&new).starts_with("cannot blame nope.ts"), "{new}");
+    // A file no commit has is told apart, as the app shows nothing for it.
+    cove.put("new.ts", "calm\n");
+    let new = cove.git("blame", &["new.ts"]);
+    assert!(message(&new).starts_with("cannot blame new.ts"), "{new}");
+    assert_eq!(new["error"]["code"], "not_found");
+    let past = cove.git("blame", &["src/tide table.ts", "--line", "99"]);
+    assert_eq!(past["error"]["code"], "usage");
 }
 
 #[test]

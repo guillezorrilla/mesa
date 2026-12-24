@@ -53,6 +53,29 @@ test('the session in view takes the keyboard once attached; another stays put', 
   expect(focused()).toBe(true);
 });
 
+test('a terminal attaches once its font is there, so its rows are measured in it', async () => {
+  const terminals = fakeTerminals();
+  let arrives = () => {};
+  const font = new Promise<void>((resolve) => {
+    arrives = resolve;
+  });
+  const load = vi.fn((_font: string) => font);
+  Object.defineProperty(document, 'fonts', { value: { load }, configurable: true });
+  try {
+    const platform = fakePlatform({ terminal: terminals.host });
+    await renderWithMesa(<Terminal sessionId="aaaaaaaa" />, fakeBridge().bridge, platform);
+    await act(async () => {});
+    expect(load.mock.calls[0]?.[0]).toMatch(/^\d+px .*monospace/);
+    expect(terminals.calls).toEqual([]);
+    await act(async () => arrives());
+    await attached();
+    expect(terminals.calls.some((call) => call[0] === 'open')).toBe(true);
+    expect(xterms.at(-1)?.options.fontFamily).toContain('monospace');
+  } finally {
+    Reflect.deleteProperty(document, 'fonts');
+  }
+});
+
 test('Cmd+C with nothing selected in xterm is taken and sends nothing to the pty', async () => {
   const terminals = fakeTerminals();
   const platform = fakePlatform({ terminal: terminals.host });

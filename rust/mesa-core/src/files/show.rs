@@ -114,22 +114,34 @@ pub fn show_at(
     Ok(shown)
 }
 
-pub fn show(checkout: &Value, root: &str, path: &str, any_size: bool) -> Result<Value, Failure> {
+/// What the file on disk is. One still at the revision `known` is `unchanged`, without its bytes.
+pub fn show(
+    checkout: &Value,
+    root: &str,
+    path: &str,
+    any_size: bool,
+    known: Option<&str>,
+) -> Result<Value, Failure> {
     let target = super::target(root, path, Want::File)?;
     let failed = |e: std::io::Error| {
         Failure::internal(crate::shared::state::node_error(&e, "open", &target))
     };
     let mut file = std::fs::File::open(&target).map_err(failed)?;
-    let size = file.metadata().map_err(failed)?.len();
+    let there = file.metadata().map_err(failed)?;
+    let (size, revision) = (there.len(), super::stamp::stamp(&there));
     let mut bytes = Vec::new();
     file.by_ref()
         .take(SNIFFED)
         .read_to_end(&mut bytes)
         .map_err(failed)?;
     let (kind, mime) = kind_of(path, &bytes);
-    let mut shown =
-        json!({"checkout": checkout, "path": path, "kind": kind, "type": mime, "size": size});
-    if type_drawn(path).is_some() && (any_size || size <= MAX_DRAWN) {
+    let mut shown = json!({
+        "checkout": checkout, "path": path, "kind": kind, "type": mime, "size": size,
+        "revision": revision,
+    });
+    if known == Some(revision.as_str()) {
+        shown["unchanged"] = json!(true);
+    } else if type_drawn(path).is_some() && (any_size || size <= MAX_DRAWN) {
         file.read_to_end(&mut bytes).map_err(failed)?;
         shown["bytes"] = json!(crate::shared::formats::base64url::standard(&bytes));
     }

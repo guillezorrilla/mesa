@@ -57,6 +57,29 @@ fn a_page_has_its_own_folder_and_a_revision_that_follows_its_text() {
 }
 
 #[test]
+fn its_revision_follows_the_files_beside_it_that_it_names() {
+    let live = home();
+    let root = live.home.join("code/lantern-cove/docs");
+    let page = "<link href='css/tides.css?v=1'><img src=\"a%20boat.png\"><img src=../shared/logo.svg>\
+                <a href=other.html>other</a><p style='background: url(sea.png)'>";
+    std::fs::write(root.join("reports/tides.html"), page).unwrap();
+    let revision = || preview(&live, PAGE, &[])["data"]["revision"].clone();
+    let mut last = revision();
+    assert_eq!(revision(), last);
+    for part in ["css/tides.css", "a boat.png", "sea.png"] {
+        std::fs::write(root.join("reports").join(part), "changed now").unwrap();
+        let now = revision();
+        assert_ne!(now, last, "{part}");
+        last = now;
+    }
+    // Another page, a file the page does not name, and one of another folder are not its own.
+    for other in ["reports/other.html", "reports/notes.txt", "shared/logo.svg"] {
+        std::fs::write(root.join(other), "changed now").unwrap();
+        assert_eq!(revision(), last, "{other}");
+    }
+}
+
+#[test]
 fn it_loads_what_is_below_its_folder() {
     let live = home();
     let css = preview(&live, PAGE, &["--asset", "docs/reports/css/tides.css"]);

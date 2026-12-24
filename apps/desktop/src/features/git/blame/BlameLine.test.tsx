@@ -59,6 +59,6 @@ test('a new file, and one outside Git, show no blame and offer no history', asyn
   );
   expect(document.body.textContent).not.toMatch(/Not committed yet|File history/);
   document.body.innerHTML = '';
-  await shown(() => failure('usage', 'cannot blame lamp.ts: no such path in HEAD'));
-  expect(document.body.textContent).not.toMatch(/Not committed yet|File history/);
+  await shown(() => failure('not_found', 'cannot blame lamp.ts: no such path in HEAD'));
+  expect(document.body.textContent).not.toMatch(/Not committed yet|File history|cannot blame/);
 });

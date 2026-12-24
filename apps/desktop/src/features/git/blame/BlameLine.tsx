@@ -11,7 +11,7 @@ export function BlameLine({ line, ...file }: FileAt & { line: number }) {
   const range = ranges?.find((each) => each.line <= line && line <= each.end);
   if (!range) return null;
   const { commit } = range;
-  const look = 'min-w-0 shrink-[4] truncate text-muted-foreground text-xs @max-md:hidden';
+  const look = 'min-w-24 shrink-[6] truncate text-muted-foreground text-xs @max-md:hidden';
   if (!commit) return <span className={look}>Not committed yet</span>;
   const text = `${commit.author}, ${shortAgo(commit.authoredAt, now)}: ${commit.subject}`;
   return (

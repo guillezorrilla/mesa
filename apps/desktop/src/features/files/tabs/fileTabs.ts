@@ -6,6 +6,7 @@ import { colourAs } from '../editor/monaco/loadMonaco';
 import { bufferOf, type FileBuffer, type Kept, takeText, textOf } from './buffer';
 import { createFileRead } from './fileRead';
 import { createPlaces } from './places';
+import { redrawImage } from './redrawImage';
 import { type FileTab, type FileTarget, type FileView, idOf } from './tab';
 import { createTabList } from './tabList';
 
@@ -90,6 +91,7 @@ export function createFileTabs(deps: {
   /** Looks at the disk: a file with no edits takes what is there, one with edits asks. */
   const check = async (id: string, look: Call = call) => {
     const tab = find(id);
+    if (tab?.viewed) return redrawImage(list, tab, place(tab), look);
     const buffer = buffers.get(id);
     if (!tab?.revision || !buffer || buffer.writing) return;
     const known = tab.conflict?.disk?.revision ?? tab.revision;
