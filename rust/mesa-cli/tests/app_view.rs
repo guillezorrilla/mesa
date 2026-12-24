@@ -194,8 +194,10 @@ fn a_session_stopped_in_its_sleep_comes_back_in_the_mode_it_slept_in() {
 fn a_session_woken_as_it_falls_asleep_has_one_window_and_stays() {
     let id = "c0dea016";
     let (live, name) = named(id, AUTO, json!({}));
-    // An agent that takes its time to quit.
+    // An agent that takes its time to quit, its mode gone from its screen meanwhile.
     let target = format!("=mesa:={name}");
+    let slow =
+        format!("echo '{AUTO}'; exec perl -e '$|=1; <STDIN>; print qq(\\e[2J\\e[H); sleep 60'");
     let slow = [
         "-L",
         "mesa-default",
@@ -203,7 +205,7 @@ fn a_session_woken_as_it_falls_asleep_has_one_window_and_stays() {
         "-k",
         "-t",
         &target,
-        "exec sleep 60",
+        &slow,
     ];
     assert!(live.tmux(&slow).status.success());
     let set = live.json(
@@ -217,7 +219,7 @@ fn a_session_woken_as_it_falls_asleep_has_one_window_and_stays() {
             !record(&live, id)["sleeping"].is_null()
         });
         // Past the Escape and the /exit, which are for the old one; then a wake that failed before.
-        std::thread::sleep(std::time::Duration::from_secs(2));
+        std::thread::sleep(std::time::Duration::from_secs(1));
         let dead = [
             "-L",
             "mesa-default",
@@ -238,5 +240,9 @@ fn a_session_woken_as_it_falls_asleep_has_one_window_and_stays() {
         sleep.join().unwrap();
     });
     assert_eq!(windows(&live, &name), [false]);
-    assert!(record(&live, id)["sleeping"].is_null());
+    let woken = record(&live, id);
+    assert!(woken["sleeping"].is_null() && woken["switching"].is_null());
+    assert_eq!(woken["events"].as_array().unwrap().len(), 1, "{woken}");
+    let argv = once(&live, "argv", "--resume");
+    assert!(argv.contains("--permission-mode auto"), "{argv}");
 }

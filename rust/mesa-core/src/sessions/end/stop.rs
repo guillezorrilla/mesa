@@ -65,11 +65,17 @@ pub fn quit_agent(
     let Some(first) = first else {
         return Ok("gone");
     };
+    // tmux 3.8 names no pid for a pane whose process exited.
+    let ours = |w: &Value| w["panePid"].is_null() || w["panePid"] == first["panePid"];
     let agent = r["agent"].as_str().unwrap_or_default();
     if !force && first["dead"] != true && agent != "terminal" {
         // askToQuit: Escape first, as it dismisses a pending prompt the quit's Enter would answer.
         crate::sessions::window::tmux::on_window(&socket, target, "send-keys", &["Escape"])?;
         std::thread::sleep(Duration::from_millis(ESCAPE_SETTLE_MS));
+        // A wake since then closed this agent's window and opened its own.
+        if found_window(call, r)?.is_none_or(|w| !ours(&w)) {
+            return Ok("gone");
+        }
         let delay = crate::sessions::input::send::submit_delay(agent);
         match crate::sessions::window::tmux::send_text(&socket, target, "/exit", false, delay) {
             Ok(()) => until_dead(call, r)?,
@@ -93,8 +99,7 @@ pub fn quit_agent(
         });
     }
     // A wake during the wait opened a window of the same name, which is not this agent's.
-    let last = found_window(call, r)?
-        .filter(|w| w["panePid"].is_null() || w["panePid"] == first["panePid"]);
+    let last = found_window(call, r)?.filter(ours);
     if last.is_some() {
         // killIfThere: a window gone since is the goal.
         match crate::sessions::window::tmux::on_window(&socket, target, "kill-window", &[]) {
@@ -557,7 +562,10 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
                 continue;
             }
         };
-        match quit_agent(call, &record, false, false) {
+        // As it was awake: its mode is read from its screen now.
+        let mut awake = record.clone();
+        awake["sleeping"].take();
+        match quit_agent(call, &awake, false, false) {
             Ok(_) => slept.push(id),
             Err(error) => {
                 let _ = crate::sessions::record::store::update(dir, &id, |current| {

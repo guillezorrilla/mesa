@@ -15,6 +15,9 @@ use crate::cli::output::{say_data, usage_error};
 
 /// DISCOVERY_DAYS.
 const DAYS: u64 = 30;
+/// How long a stopped Claude Code has to leave its listing.
+const GONE_WAIT_MS: u64 = 5000;
+const POLL_MS: u64 = 250;
 const DAY_MS: i64 = 86_400_000;
 /// How many conversations a scan lists.
 const LIMIT: usize = 300;
@@ -184,6 +187,22 @@ pub(crate) fn claude_listed() -> Option<Vec<Listed>> {
     match crate::shared::formats::js_json::parse(&ran.stdout)? {
         Some(Value::Array(list)) => claude_listing(&list),
         _ => Some(Vec::new()),
+    }
+}
+
+/// Waits up to GONE_WAIT_MS for Claude's process of `conversation` to leave its listing: the pid of
+/// one that did not. `None` when the listing does not read.
+pub(crate) fn claude_gone(conversation: &str) -> Option<Option<f64>> {
+    let mut waited = 0;
+    loop {
+        let running = claude_listed()?
+            .into_iter()
+            .find(|p| p.id == conversation && p.pid.is_some_and(|pid| pid > 0.0) && !p.stopped);
+        if running.is_none() || waited >= GONE_WAIT_MS {
+            return Some(running.and_then(|p| p.pid));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
+        waited += POLL_MS;
     }
 }
 
