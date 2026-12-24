@@ -1,6 +1,6 @@
 import type { DoctorReport, InboxFix, InboxItem } from '@mesa/core';
 import { Bell, Settings2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useToast, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { codexReviewMessage, useUpdateHooks } from '@/features/hooks/useUpdateHo
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
+import { useEvery } from '@/lib/time/useEvery';
 import { ClearNotificationsDialog } from './ClearNotificationsDialog';
 import { NotificationRow } from './NotificationRow';
 
@@ -46,14 +47,12 @@ export function NotificationsMenu(props: {
   }
   const items = inbox.data ?? [];
   const unread = items.filter((item) => !item.read);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: opening the menu, a session, or a new Doctor report asks for a fresh list.
+  // Opening the menu, a session, or a new Doctor report asks for a fresh list.
+  const reread = useEffectEvent(() => void inbox.refresh());
   useEffect(() => {
-    if (props.open || props.doctor || props.session) void inbox.refresh();
+    if (props.open || props.doctor || props.session) reread();
   }, [props.open, props.doctor, props.session]);
-  useEffect(() => {
-    const timer = window.setInterval(() => void inbox.refresh(), 60_000);
-    return () => window.clearInterval(timer);
-  }, [inbox.refresh]);
+  useEvery(inbox.refresh, 60_000);
   const mark = async (
     name: 'notifications.read' | 'notifications.clear',
     list: InboxItem[],

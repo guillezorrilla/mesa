@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 
@@ -15,12 +15,12 @@ export function useQueuedMessages(session: string) {
   const run = useRun();
   useSessionEvents(() => void read.refresh());
   const waiting = Boolean(read.data?.length);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read.refresh changes only with the session.
+  const reread = useEffectEvent(() => void read.refresh());
   useEffect(() => {
     if (!waiting) return;
-    const timer = window.setInterval(() => void read.refresh(), WAITING_POLL_MS);
+    const timer = window.setInterval(() => reread(), WAITING_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [waiting, session]);
+  }, [waiting]);
   const remove = async (id: string) => {
     // Gone at once once the Mac removed it; a failure (typed already) toasts, and the read shows why.
     if (await run('queue.remove', { id })) read.mutate((list) => list.filter((m) => m.id !== id));
