@@ -35,7 +35,7 @@ export function ProjectActionsMenu(props: {
               disabled={action.disabled}
               onSelect={action.onSelect}
             >
-              {action.icon && <action.icon aria-hidden />}
+              {action.icon && <action.icon aria-hidden className="size-4" />}
               {action.label}
             </DropdownMenuItem>
           ))}

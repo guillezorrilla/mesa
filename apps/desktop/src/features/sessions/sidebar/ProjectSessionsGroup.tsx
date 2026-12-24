@@ -95,7 +95,8 @@ export function ProjectSessionsGroup(props: {
             className="bg-muted font-medium text-[11px] text-muted-foreground leading-4 tabular-nums"
           />
         )}
-        <span className="flex shrink-0 items-center opacity-0 focus-within:opacity-100 group-hover/project:opacity-100 has-[[data-state=open]]:opacity-100">
+        {/* No room of their own until they show, so the count stays at the edge. */}
+        <span className="flex max-w-0 shrink-0 items-center overflow-hidden focus-within:max-w-none focus-within:overflow-visible group-hover/project:max-w-none group-hover/project:overflow-visible has-[[data-state=open]]:max-w-none">
           <LiveActions>
             <ProjectActionsMenu
               project={project}

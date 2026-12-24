@@ -25,7 +25,7 @@ export function SidebarMoreMenu(props: {
             className="aria-[current=page]:bg-accent"
             onSelect={open}
           >
-            <Icon aria-hidden /> {label}
+            <Icon aria-hidden className="size-4" /> {label}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

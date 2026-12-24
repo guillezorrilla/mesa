@@ -1,4 +1,5 @@
 import { PanelLeft, Search } from 'lucide-react';
+import type { MouseEvent } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { CountPill } from '@/components/figures/CountPill';
 import { Kbd } from '@/components/text/Kbd';
@@ -11,7 +12,7 @@ export function SidebarTop(props: {
   places: readonly SidebarPlace[];
   searchShortcut: string;
   onSearch: () => void;
-  onCollapse: () => void;
+  onCollapse: (event: MouseEvent) => void;
 }) {
   return (
     <div data-testid="sidebar-top" className="shrink-0 border-b p-2">

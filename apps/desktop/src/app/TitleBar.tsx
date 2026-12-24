@@ -49,7 +49,7 @@ export function TitleBar(props: {
         <img src={mesaLogo} alt="" aria-hidden className="size-10 object-contain" />
         Mesa
       </h1>
-      <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center justify-end">
         <NewSessionMenu
           projects={props.projects}
           current={props.currentProject}

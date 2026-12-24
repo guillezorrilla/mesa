@@ -1,5 +1,5 @@
 import { MoreHorizontal, PanelLeft, Search, SlidersHorizontal } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { CountPill } from '@/components/figures/CountPill';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SidebarMoreMenu } from '../SidebarMoreMenu';
@@ -20,7 +20,7 @@ export function SidebarRail(props: {
   more: readonly SidebarPlace[];
   bots: readonly RailItem[];
   projects: readonly RailItem[];
-  onExpand: () => void;
+  onExpand: (event: MouseEvent) => void;
   onSearch: () => void;
   onSettings: () => void;
 }) {

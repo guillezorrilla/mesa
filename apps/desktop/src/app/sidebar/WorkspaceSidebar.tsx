@@ -1,6 +1,6 @@
 import type { ProjectRow, ProjectSort, TreeRow } from '@mesa/core';
 import { MoreHorizontal, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { MenuRow } from '@/components/controls/MenuRow';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
@@ -80,10 +80,10 @@ export function WorkspaceSidebar(props: {
   useUnfoldOnNewSession(groups.active, setClosedProjects);
   const selection = useSessionSelection(order, view.kind === 'session' ? view.id : undefined);
   const aside = useRef<HTMLElement>(null);
-  // The button pressed gives way to the other layout's, which takes the keyboard.
+  // Pressed with the keyboard, the button gives way to the other layout's, which takes the focus.
   const pressed = useRef(false);
-  const collapse = () => {
-    pressed.current = true;
+  const collapse = (event: MouseEvent) => {
+    pressed.current = event.detail === 0;
     props.onCollapse();
   };
   useEffect(() => {
