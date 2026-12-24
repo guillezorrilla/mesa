@@ -9,6 +9,7 @@ mod cli;
 mod company;
 mod decisions;
 mod doctor;
+mod files;
 mod git;
 mod hooks;
 mod impact;

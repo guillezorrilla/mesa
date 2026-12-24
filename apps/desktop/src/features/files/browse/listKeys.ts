@@ -7,14 +7,12 @@ const STEP: Record<string, (at: number, last: number) => number> = {
   End: (_, last) => last,
 };
 
-/** Arrow, Home and End keys move focus among the `button[data-file-row]` siblings of a list. */
-export function moveListFocus(event: KeyboardEvent<HTMLButtonElement>) {
+/** Arrow, Home and End keys move focus from `row` among the `button[data-file-row]` siblings of a list. */
+export function moveListFocus(event: KeyboardEvent, row: Element = event.currentTarget) {
   const buttons = [
-    ...(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
-      'button[data-file-row]',
-    ) ?? []),
+    ...(row.parentElement?.querySelectorAll<HTMLButtonElement>('button[data-file-row]') ?? []),
   ];
-  const at = buttons.indexOf(event.currentTarget);
+  const at = buttons.indexOf(row as HTMLButtonElement);
   const step = STEP[event.key];
   if (at < 0 || !step) return;
   event.preventDefault();

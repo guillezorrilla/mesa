@@ -55,6 +55,16 @@ export const tauriPlatform = (machine?: string): Platform => ({
         ? listen<string>('machine://sessions', (event) => event.payload === machine && handler())
         : listen('sessions://changed', () => handler()),
   },
+  files: {
+    onChanged: async (folders, handler) => {
+      const watchId = await invoke<string>('files_watch', { folders });
+      const unlisten = await listen(`files://changed/${watchId}`, () => handler());
+      return () => {
+        unlisten();
+        void invoke('files_unwatch', { watchId });
+      };
+    },
+  },
   machines: {
     show: (name) => invoke('machine_show', { machine: name }),
     connect: (name) => invoke('machine_connect', { machine: name }),

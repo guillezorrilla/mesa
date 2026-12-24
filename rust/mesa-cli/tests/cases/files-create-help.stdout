@@ -5,6 +5,7 @@ Create a file without replacing an existing one
 Flags:
   --checkout <string>  Select a linked worktree path
   --text <string>      Initial UTF-8 text
+  --folder             Create a folder instead of a file
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

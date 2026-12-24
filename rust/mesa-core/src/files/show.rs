@@ -1,0 +1,79 @@
+//! `mesa files show`: what a file is (text, an image, or another binary), its type and size, and an
+//! image's bytes, so the app draws it with no address of its own to the disk.
+
+use std::io::Read;
+
+use serde_json::{Value, json};
+
+use crate::cli::output::Failure;
+use crate::projects::files::Want;
+
+/// An image over this is given without its bytes until it is asked for (`--any-size`).
+const MAX_IMAGE: u64 = 50 * 1024 * 1024;
+/// How much of a file says whether it is text.
+const SNIFFED: u64 = 8 * 1024;
+
+const IMAGES: [(&str, &str); 6] = [
+    ("png", "image/png"),
+    ("jpg", "image/jpeg"),
+    ("jpeg", "image/jpeg"),
+    ("gif", "image/gif"),
+    ("webp", "image/webp"),
+    ("svg", "image/svg+xml"),
+];
+const BINARIES: [(&str, &str); 14] = [
+    ("pdf", "application/pdf"),
+    ("zip", "application/zip"),
+    ("gz", "application/gzip"),
+    ("tar", "application/x-tar"),
+    ("mp4", "video/mp4"),
+    ("mov", "video/quicktime"),
+    ("webm", "video/webm"),
+    ("mp3", "audio/mpeg"),
+    ("wav", "audio/wav"),
+    ("m4a", "audio/mp4"),
+    ("woff2", "font/woff2"),
+    ("ttf", "font/ttf"),
+    ("ico", "image/x-icon"),
+    ("heic", "image/heic"),
+];
+
+pub fn show(checkout: &Value, root: &str, path: &str, any_size: bool) -> Result<Value, Failure> {
+    let target = super::target(root, path, Want::File)?;
+    let failed = |e: std::io::Error| {
+        Failure::internal(crate::shared::state::node_error(&e, "open", &target))
+    };
+    let mut file = std::fs::File::open(&target).map_err(failed)?;
+    let size = file.metadata().map_err(failed)?.len();
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(SNIFFED)
+        .read_to_end(&mut bytes)
+        .map_err(failed)?;
+    let extension = path.rsplit('.').next().unwrap_or_default().to_lowercase();
+    let known = |types: &[(&str, &'static str)]| {
+        let found = types.iter().find(|(e, _)| *e == extension);
+        found.map(|(_, mime)| *mime)
+    };
+    let (kind, mime) = match known(&IMAGES) {
+        Some(mime) => ("image", mime),
+        None if is_text(&bytes) => ("text", "text/plain"),
+        None => (
+            "binary",
+            known(&BINARIES).unwrap_or("application/octet-stream"),
+        ),
+    };
+    let mut shown =
+        json!({"checkout": checkout, "path": path, "kind": kind, "type": mime, "size": size});
+    if kind == "image" && (any_size || size <= MAX_IMAGE) {
+        file.read_to_end(&mut bytes).map_err(failed)?;
+        shown["bytes"] = json!(crate::shared::formats::base64url::standard(&bytes));
+    }
+    Ok(shown)
+}
+
+/// No NUL, and UTF-8 but for a character the sniffing cut.
+fn is_text(bytes: &[u8]) -> bool {
+    !bytes.contains(&0)
+        && std::str::from_utf8(bytes).map_or_else(|e| e.error_len().is_none(), |_| true)
+}

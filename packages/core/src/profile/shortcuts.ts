@@ -17,6 +17,7 @@ export type Shortcuts = Record<ShortcutAction, string>;
 export const FIXED_SHORTCUTS = {
   keyboardShortcuts: 'Mod+/',
   goToFile: 'Mod+P',
+  filterFiles: 'Mod+F',
   findInFiles: 'Mod+Shift+F',
   startSession: 'Mod+Enter',
   sendFeedback: 'Mod+Enter',
