@@ -195,7 +195,7 @@ fn health(call: &Call) -> Result<ExitCode, ExitCode> {
 /// frontmatter is a mapping or none, `None` for invalid frontmatter (an opening fence with no
 /// closing one too, or YAML that does not parse).
 fn note(text: &str) -> Option<(&str, usize)> {
-    let Some((yaml, body)) = crate::vault::reading::list::fences(text) else {
+    let Some((yaml, body)) = crate::vault::reading::note::fences(text) else {
         let open = text.starts_with("---\n") || text.starts_with("---\r\n");
         return (!open).then_some((text, 0));
     };

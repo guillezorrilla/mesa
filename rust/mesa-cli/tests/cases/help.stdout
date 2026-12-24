@@ -164,11 +164,12 @@ Commands:
   files copy <project> <path>                Put a file or folder on the clipboard, to paste in another app
   files create <project> <path>              Create a file without replacing an existing one
   files delete <project> <path>              Move a file or folder to the Trash
+  files editors                              List the code editors found on this machine, each with the editor.external that opens a file at its line
   files import <project> [sources...]        Copy files or folders from this computer into the checkout, replacing nothing
   files launch <project> <path>              Open a file in the Mac's default app for its kind; a program is refused
   files link <session> <target>              Resolve a managed session terminal file link
   files list <project> [folders...]          List folders' entries with their git status, or the files whose path holds a text
-  files open <project> <path>                Open a checked file in the configured external editor
+  files open <project> <path>                Open a file where the project opens its files: in Mesa, or in your own editor (editor.openIn)
   files read <project> <path>                Read a UTF-8 file with its revision
   files rename <project> <from> <path>       Rename a file or folder without replacing another
   files reveal <project> <path>              Show a file or folder in Finder

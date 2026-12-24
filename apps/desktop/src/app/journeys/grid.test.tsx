@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { GridGroup } from '@mesa/core';
-import { DEFAULT_SHORTCUTS } from '@mesa/core/browser';
+import { DEFAULT_SHORTCUTS, DEFAULT_TERMINAL_PREFERENCES } from '@mesa/core/browser';
 import { act } from 'react';
 import { expect, test } from 'vitest';
 import {
@@ -24,6 +24,7 @@ test('grid project tabs, zoom and saved groups retain exact terminal clients', a
     config: () =>
       envelope({
         shortcuts: DEFAULT_SHORTCUTS,
+        terminal: DEFAULT_TERMINAL_PREFERENCES,
         grid: { groups },
       }),
     sessions: () => envelope([managedRow('aaaaaaaa'), managedRow('bbbbbbbb', { project: 'tide' })]),

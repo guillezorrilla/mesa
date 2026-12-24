@@ -9,6 +9,8 @@ import { isStaged } from './fileStatus';
 import type { TreeRow } from './treeRows';
 
 export type RowAction =
+  | 'open-mesa'
+  | 'open-external'
   | 'new-file'
   | 'new-folder'
   | 'stage'
@@ -28,6 +30,12 @@ export function FileRowMenu(props: {
   /** It is, or holds, the open file with changes not saved: moving it would lose them. */
   unsaved: boolean;
   busy: boolean;
+  /** It opens beside a session. */
+  beside?: boolean;
+  /** The name of the person's own editor, once one is chosen. */
+  editor?: string;
+  /** Contents can be searched from here. */
+  searches: boolean;
   onAction: (action: RowAction) => void;
   /** Once it has closed, for the focus to go somewhere. */
   onClosed: () => void;
@@ -55,6 +63,13 @@ export function FileRowMenu(props: {
         props.onClosed();
       }}
     >
+      {entry?.kind === 'file' && !gone && (
+        <>
+          {item('open-mesa', props.beside ? 'Open beside' : 'Open in Mesa')}
+          {props.editor && item('open-external', `Open in ${props.editor}`)}
+          <ContextMenuSeparator />
+        </>
+      )}
       {item('new-file', 'New file...')}
       {item('new-folder', 'New folder...')}
       {entry && (
@@ -75,7 +90,7 @@ export function FileRowMenu(props: {
           {item('copy-relative', 'Copy relative path')}
           <ContextMenuSeparator />
           {item('reveal', 'Reveal in Finder', away)}
-          {item('find', 'Find in folder...', gone && entry.kind === 'directory')}
+          {props.searches && item('find', 'Find in folder...', gone && entry.kind === 'directory')}
         </>
       )}
     </ContextMenuContent>

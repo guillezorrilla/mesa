@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
 /** Runs `refresh` each time `stamp` changes after the first render: a panel's read again. */
 export function useRefreshOnStamp(stamp: string, refresh: () => unknown) {
   const seen = useRef(stamp);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new stamp reads again.
+  const reread = useEffectEvent(() => void refresh());
   useEffect(() => {
-    if (stamp !== seen.current) void refresh();
+    if (stamp !== seen.current) reread();
     seen.current = stamp;
   }, [stamp]);
 }

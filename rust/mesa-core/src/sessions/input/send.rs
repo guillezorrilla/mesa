@@ -472,7 +472,7 @@ pub fn sent_with(
                 .and_then(|w| w["id"].as_str())
                 .map(str::to_owned),
             status,
-            decisions: crate::receipts::write::decision_entries(&check.decision),
+            decisions: crate::receipts::decision_entries::decision_entries(&check.decision),
             inputs: Value::Object(inputs),
             outputs,
             cost: None,

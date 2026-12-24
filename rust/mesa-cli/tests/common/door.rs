@@ -1,4 +1,4 @@
-//! A computer nobody has connected yet (ADR-0053), behind a fake `ssh` that keeps OpenSSH's own rules: whose key
+//! A computer nobody has connected yet (ADR-0055), behind a fake `ssh` that keeps OpenSSH's own rules: whose key
 //! it answers with, who may sign in and how, and what it asks of its askpass. Commands then run there in
 //! another invented home through a shell, as sshd would.
 

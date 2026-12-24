@@ -1,4 +1,4 @@
-//! The app cases of connecting a machine (ADR-0053): `mesa machines connect`, over a fake `ssh` that keeps
+//! The app cases of connecting a machine (ADR-0055): `mesa machines connect`, over a fake `ssh` that keeps
 //! OpenSSH's own rules of keys and sign-ins.
 #![cfg(debug_assertions)]
 

@@ -2,6 +2,7 @@ import type { MachineMove } from '@mesa/core';
 import { useCallback, useEffect, useState } from 'react';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
+import { useEvery } from '@/lib/time/useEvery';
 import { answered, askMac } from '../askMac';
 
 const LOOK_MS = 1000;
@@ -30,11 +31,7 @@ export function useMachineMove(name: string) {
   }, [mac, name]);
   useEffect(() => void look(), [look]);
   const busy = copying || !!read?.move?.progress;
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(() => void look(), LOOK_MS);
-    return () => clearInterval(timer);
-  }, [busy, look]);
+  useEvery(look, busy ? LOOK_MS : undefined);
   const copy = async (choice: MachineMoveChoice) => {
     setError(undefined);
     setCopying(true);

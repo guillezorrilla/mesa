@@ -12,7 +12,10 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
+use crate::shared::calendar::{days_from_civil, days_in};
 use crate::shared::formats::schema::is_js_space;
+use crate::shared::text::one_line::one_line;
+use crate::vault::lock::vault_lock;
 
 const START: &str = "<!-- mesa:daily:start -->";
 const END: &str = "<!-- mesa:daily:end -->";
@@ -164,33 +167,6 @@ fn in_vault(vault: &Path, path: &str) -> Result<PathBuf, Failure> {
     match crate::vault::scope::out_of_scope(&root, path) {
         Some((Some(why), _)) => Err(Failure::new("usage", format!("vault path {path} is {why}"))),
         _ => Ok(vault.join(path)),
-    }
-}
-
-/// `withVaultLock`: `f` holding `.mesa/lock`; a held lock is the original's to wait on.
-pub(crate) fn under_lock<R>(vault: &Path, f: impl FnOnce() -> Option<R>) -> Option<R> {
-    let mesa = vault.join(".mesa");
-    fs::create_dir_all(&mesa).ok()?;
-    crate::shared::state::locked_at(&mesa.join("lock"), f)?
-}
-
-/// `withVaultLock` as core waits on it (20 tries 250 ms apart), with its errors: the vault's
-/// lockedBy, or the lock folder that cannot be made.
-pub(crate) fn vault_lock<R>(
-    vault: &Path,
-    f: impl FnOnce() -> Result<R, Failure>,
-) -> Result<R, Failure> {
-    let mesa = vault.join(".mesa");
-    let shown = mesa.display().to_string();
-    fs::create_dir_all(&mesa).map_err(|e| failed(&e, "mkdir", &shown))?;
-    let lock = mesa.join("lock");
-    match crate::shared::state::waited(&lock, 20, 250, f) {
-        Some(Ok(done)) => done,
-        Some(Err(())) => Err(crate::shared::state::locked_by("the vault", &lock, "vault")),
-        None => {
-            let e = std::io::Error::from_raw_os_error(13);
-            Err(failed(&e, "open", &lock.display().to_string()))
-        }
     }
 }
 
@@ -498,50 +474,6 @@ fn real_day(value: &str) -> bool {
     form && (1..=12).contains(&month) && day >= 1 && day <= days_in(year, month)
 }
 
-pub(crate) fn days_in(year: i64, month: i64) -> i64 {
-    match month {
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
-
-/// Howard Hinnant's days_from_civil: days since 1970-01-01.
-pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-/// `oneLine`: every run of whitespace holding a line break becomes one space, then a trim.
-pub(crate) fn one_line(text: &str) -> String {
-    let mut out = String::new();
-    let mut run = String::new();
-    let flush = |run: &mut String, out: &mut String| {
-        if run.contains(['\r', '\n']) {
-            out.push(' ');
-        } else {
-            out.push_str(run);
-        }
-        run.clear();
-    };
-    for c in text.chars() {
-        if is_js_space(c) {
-            run.push(c);
-        } else {
-            flush(&mut run, &mut out);
-            out.push(c);
-        }
-    }
-    flush(&mut run, &mut out);
-    crate::shared::formats::schema::js_trim(&out).to_string()
-}
-
 /// `!outOfScope(vault, target)` for a receipt's target.
 fn in_scope(vault: &Path, target: &str) -> bool {
     let root = vault.to_string_lossy();
@@ -576,11 +508,6 @@ fn find(haystack: &[u8], needle: &str, from: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn one_line_folds_breaks_only() {
-        assert_eq!(one_line("  a \n\t b\r\nc  d "), "a b c  d");
-    }
 
     #[test]
     fn reads_log_lines_as_core_does() {

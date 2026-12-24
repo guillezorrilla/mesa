@@ -37,7 +37,7 @@ export function FileTree(props: FileTreeProps) {
         onReveal={commands.onReveal}
         onCreate={() => commands.act('new-file')}
         onGo={() => void commands.go()}
-        onSearch={() => props.onSearch({ query: tree.filter.trim() })}
+        onSearch={props.onSearch && (() => props.onSearch?.({ query: tree.filter.trim() }))}
       />
       <ContextMenu>
         <ContextMenuTrigger asChild>
@@ -96,6 +96,9 @@ export function FileTree(props: FileTreeProps) {
         <FileRowMenu
           row={menu.row}
           unsaved={menu.unsaved}
+          beside={props.beside}
+          editor={menu.editor}
+          searches={Boolean(props.onSearch)}
           busy={acting}
           onAction={menu.onAction}
           onClosed={menu.onClosed}

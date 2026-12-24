@@ -4,6 +4,7 @@ import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 import {
   click,
+  editorConfig,
   envelope,
   fakeBridge,
   fakeFileDrops,
@@ -197,6 +198,22 @@ test('Delete asks first, and a file with changes not saved is neither moved nor 
     document.querySelector<HTMLElement>('[data-testid="confirm-file-delete"]') ?? undefined,
   );
   expect(ran(calls, 'files delete')).toEqual([['--', 'lantern-cove', 'a.ts']]);
+});
+
+test('the menu opens a file in Mesa or in the editor chosen, as Shift Cmd click does the other one', async () => {
+  const { onOpen } = await show([folder('src'), { path: 'a.ts', kind: 'file' }], {
+    config: editorConfig({ external: ['/usr/local/bin/code', '-g', '{file}:{line}'] }),
+  });
+  await choose('a.ts', 'Open in Mesa');
+  expect(onOpen).toHaveBeenLastCalledWith({ path: 'a.ts' }, { in: 'mesa' });
+  await choose('a.ts', 'Open in VS Code');
+  expect(onOpen).toHaveBeenLastCalledWith({ path: 'a.ts' }, { in: 'external' });
+  await act(async () => {
+    row('a.ts')?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, metaKey: true, shiftKey: true }),
+    );
+  });
+  expect(onOpen).toHaveBeenLastCalledWith({ path: 'a.ts' }, { other: true });
 });
 
 test('the menu acts on the row under it', async () => {

@@ -1,7 +1,7 @@
 import type { CloudAsk, CloudLogEntry } from '@mesa/core';
 import { entryGroup, queryFields, serviceRefOf, withOwn } from '@mesa/core/browser';
 import { PanelLeftOpen, PanelRightOpen } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { ReadingBar } from '@/components/status/ReadingBar';
 import { useToast } from '@/components/status/Toast';
@@ -10,6 +10,7 @@ import { useCall, useOptional } from '@/lib/calls/useCommand';
 import type { CloudAsked, CloudFilters } from '@/lib/client/projects/logs';
 import { useLatest } from '@/lib/useLatest';
 import { clampWidth, type WidthBounds } from '@/lib/window/useKeptWidth';
+import { useWindowWidth } from '@/lib/window/useWindowWidth';
 import { ClaudePanel } from '../ask/ClaudePanel';
 import { useCloudCopy } from '../entries/useCloudCopy';
 import { useOlderEntries } from '../entries/useOlderEntries';
@@ -66,9 +67,10 @@ export function CloudExplorerPanel(props: {
   const [focus, setFocus] = useState<string>();
   const [claude, setClaude] = useLogsKept('explorer.claude', true);
   const [claudeKept, keepClaude] = useLogsKept('claude.width', CLAUDE_WIDTH.initial);
+  const half = Math.round(useWindowWidth() / 2);
   const claudeBounds = {
     ...CLAUDE_WIDTH,
-    max: Math.max(CLAUDE_WIDTH.min, Math.round(window.innerWidth / 2)),
+    max: Math.max(CLAUDE_WIDTH.min, half),
   };
   const claudeWidth = clampWidth(claudeBounds, claudeKept);
   const [draft, setDraft] = useState(props.draft);
@@ -85,10 +87,7 @@ export function CloudExplorerPanel(props: {
   const volume = useOptional('logs.volume', props.filters);
   const kinds = useServiceKinds(props.filters.env, volume.data);
   const service = useCloudLogsConfig().gcp?.service;
-  const fields = useMemo(
-    () => queryFields(older.entries, (ref) => kinds.get(ref) ?? undefined, { service }),
-    [older.entries, kinds, service],
-  );
+  const fields = queryFields(older.entries, (ref) => kinds.get(ref) ?? undefined, { service });
   const apply = (filters: CloudFilters) => {
     setQuery(filters.filter ?? '');
     setWritten(false);
@@ -104,32 +103,29 @@ export function CloudExplorerPanel(props: {
   };
   const edited = !written && query.trim() !== ran.trim();
   const lastCited = props.conversation?.turns.at(-1)?.cited;
-  const cited = useMemo(() => new Set(lastCited ?? []), [lastCited]);
-  const picked = useMemo(() => [...selected], [selected]);
-  const shown = useMemo(() => [...new Set((entries ?? []).map(serviceRefOf))], [entries]);
+  const cited = new Set(lastCited ?? []);
+  const picked = [...selected];
+  const shown = [...new Set((entries ?? []).map(serviceRefOf))];
   // The rows keep one actions object; what it calls is read from here at the time of the click.
   const latest = useLatest({ add, fix: cloudSession.fix, copy, copyText, setClaude });
-  const actions = useMemo<EntryActions>(
-    () => ({
-      onSelect: (entry) =>
-        setSelected((now) => {
-          const next = new Set(now);
-          if (!next.delete(entry.id)) next.add(entry.id);
-          return next;
-        }),
-      onShow: (entry) => latest.current.add(matchingClause(entry)),
-      onHide: (entry) => latest.current.add(matchingClause(entry), true),
-      onAsk: (entry) => {
-        setSelected(new Set([entry.id]));
-        latest.current.setClaude(true);
-        setDraft(`Explain this entry [${entry.id}]`);
-      },
-      onFix: (entry) => latest.current.fix(entryGroup(entry)),
-      onCopy: (entry, format) => latest.current.copy([entry], format),
-      onCopyText: (text, what) => latest.current.copyText(text, what),
-    }),
-    [latest],
-  );
+  const actions: EntryActions = {
+    onSelect: (entry) =>
+      setSelected((now) => {
+        const next = new Set(now);
+        if (!next.delete(entry.id)) next.add(entry.id);
+        return next;
+      }),
+    onShow: (entry) => latest.current.add(matchingClause(entry)),
+    onHide: (entry) => latest.current.add(matchingClause(entry), true),
+    onAsk: (entry) => {
+      setSelected(new Set([entry.id]));
+      latest.current.setClaude(true);
+      setDraft(`Explain this entry [${entry.id}]`);
+    },
+    onFix: (entry) => latest.current.fix(entryGroup(entry)),
+    onCopy: (entry, format) => latest.current.copy([entry], format),
+    onCopyText: (text, what) => latest.current.copyText(text, what),
+  };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <QueryField

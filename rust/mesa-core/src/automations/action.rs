@@ -38,7 +38,8 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
     let argv = crate::cli::dispatch::argv()?;
     let mut decisions = Vec::new();
     if crate::shared::formats::js_json::truthy(&run["trigger"]["decision"]) {
-        decisions = crate::receipts::write::decision_entries(&run["trigger"]["decision"]);
+        decisions =
+            crate::receipts::decision_entries::decision_entries(&run["trigger"]["decision"]);
     }
     let mut inputs = json!({
         "automation": {"rule": name, "run": run["id"]},
@@ -203,7 +204,9 @@ fn gate(
         scope(project),
         [false, approved, false],
     )?;
-    decisions.extend(crate::receipts::write::decision_entries(&check.decision));
+    decisions.extend(crate::receipts::decision_entries::decision_entries(
+        &check.decision,
+    ));
     Some(match gate {
         crate::decisions::guardrail::gate::Gate::Through(_) => Ok(()),
         crate::decisions::guardrail::gate::Gate::Blocked(message) => {

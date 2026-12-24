@@ -1,4 +1,4 @@
-//! `mesa machines connect` (ADR-0053): from `user@address`, or a name of the person's SSH config, to a machine
+//! `mesa machines connect` (ADR-0055): from `user@address`, or a name of the person's SSH config, to a machine
 //! with Mesa on it. Each run goes as far as it can and says where it stands; what it needs of the person comes
 //! with the next run, so a try again goes on from the step that stopped.
 

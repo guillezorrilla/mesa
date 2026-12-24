@@ -13,7 +13,7 @@ mod import;
 mod list;
 mod mac;
 mod marks;
-mod show;
+pub(crate) mod show;
 pub(crate) mod trash;
 
 pub fn answer(call: &Call) -> ExitCode {

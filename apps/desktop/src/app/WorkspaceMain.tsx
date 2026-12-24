@@ -1,5 +1,5 @@
 import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { AboutScreen } from '@/features/about/AboutScreen';
@@ -30,7 +30,7 @@ import type { SessionPreset } from '@/features/sessions/start/useStartSession';
 import { SmarterDecisionsTip } from '@/features/settings/decisions/SmarterDecisionsTip';
 import { TasksScreen } from '@/features/tasks/TasksScreen';
 import { VaultScreen } from '@/features/vault/VaultScreen';
-import { type CommandState, useRun } from '@/lib/calls/useCommand';
+import type { CommandState } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import { isReviews, type ProjectTab, type WorkspaceView } from '@/lib/window/workspaceView';
@@ -53,7 +53,6 @@ export function WorkspaceMain(props: {
   sessions: readonly TreeRow[];
   onRowsChange: (rows: TreeRow[]) => void;
   onSessionsLoaded: () => void;
-  filesDirty: boolean;
   onFilesDirtyChange: (dirty: boolean) => void;
   /** The project Reviews is narrowed to, empty for all. */
   reviewsProject: string;
@@ -70,22 +69,14 @@ export function WorkspaceMain(props: {
   dependencySessionRequest?: SessionRequest;
   shareSessionRequest?: SessionRequest;
   promptInsertRequest?: { session: string; text: string };
+  findFileRequest?: object;
 }) {
   const { view, project, navigate, config, projects, prompts, needsProfileSetup } = props;
   // Each project's tab, so going back to one keeps it.
   const [projectTabs, setProjectTabs] = useState<Record<string, ProjectTab>>({});
-  const run = useRun();
   const { machine } = usePlace();
   // A machine has a setup of its own, so it gets the first run only when it is asked for again.
   const unready = config.data?.onboarding?.status !== 'active' && machine;
-  const openFileLink = useCallback(
-    (session: string, target: string) => {
-      void run('files.link', { session, target }).then((file) => {
-        if (file) navigate({ kind: 'project', name: file.project, file });
-      });
-    },
-    [navigate, run],
-  );
   const sessionView = view.kind === 'session';
   const startView = view.kind === 'sessions';
   // Logs, Reviews and Tasks fill the area; their panes scroll on their own.
@@ -134,7 +125,7 @@ export function WorkspaceMain(props: {
           savedPrompts={prompts.data}
           promptInsertRequest={props.promptInsertRequest}
           onSelectSession={(id) => navigate({ kind: 'session', id })}
-          onFileLink={openFileLink}
+          findFileRequest={props.findFileRequest}
         />
       </div>
       {view.kind === 'project' &&
@@ -145,7 +136,6 @@ export function WorkspaceMain(props: {
             view={view}
             lastTab={projectTabs[project.name]}
             onTabChange={(tab) => setProjectTabs((tabs) => ({ ...tabs, [project.name]: tab }))}
-            filesDirty={props.filesDirty}
             onFilesDirtyChange={props.onFilesDirtyChange}
             sessions={props.sessions}
             onSession={(id) => navigate({ kind: 'session', id })}

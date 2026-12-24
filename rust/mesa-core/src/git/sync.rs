@@ -58,7 +58,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             summary,
             project,
             status,
-            decisions: crate::receipts::write::decision_entries(&check.decision),
+            decisions: crate::receipts::decision_entries::decision_entries(&check.decision),
             inputs: Value::Object(inputs.clone()),
             outputs,
             ..Default::default()

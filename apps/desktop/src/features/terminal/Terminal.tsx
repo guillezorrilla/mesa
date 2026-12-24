@@ -6,6 +6,7 @@ import {
 } from '@mesa/core/browser';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal as Xterm } from '@xterm/xterm';
+import { type OpenWay, wayOf } from '@/features/files/useOpenFile';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react';
 import { fromBase64 } from '@/lib/bridge/bytes';
@@ -52,7 +53,7 @@ export function Terminal(props: {
   focus?: boolean;
   /** A phone holds its window at the phone's size (the row's `held`). */
   held?: boolean;
-  onFileLink?: (session: string, target: string) => void;
+  onFileLink?: (session: string, target: string, way: OpenWay) => void;
   onWebLink?: (session: string, url: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -80,8 +81,10 @@ export function Terminal(props: {
   );
   const scrollSpeed = useEffectEvent(() => preferences.scrollSpeed);
   const wantsFocus = useEffectEvent(() => props.focus);
-  const follow = useEffectEvent(({ kind, target }: TerminalLink) =>
-    (kind === 'web' ? props.onWebLink : props.onFileLink)?.(props.sessionId, target),
+  const follow = useEffectEvent(({ kind, target }: TerminalLink, way: OpenWay) =>
+    kind === 'web'
+      ? props.onWebLink?.(props.sessionId, target)
+      : props.onFileLink?.(props.sessionId, target, way),
   );
   const platform = usePlatform();
   const run = useRun();
@@ -169,7 +172,7 @@ export function Terminal(props: {
               start: { x: link.at + 1, y: lineNumber },
               end: { x: link.at + link.target.length, y: lineNumber },
             },
-            activate: () => follow(link),
+            activate: (event: MouseEvent) => follow(link, wayOf(event)),
           })),
         );
       },

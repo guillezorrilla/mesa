@@ -4,6 +4,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { type OpenWay, wayOf } from '../useOpenFile';
 import { moveListFocus } from './listKeys';
 import { type FileAsked, useFileSearch } from './useFileSearch';
 
@@ -17,7 +18,7 @@ export function FileSearch(props: {
   /** What it opens on: a text is searched for at once, in the contents; a folder waits for one. */
   asked?: FileAsked;
   inputRef: RefObject<HTMLInputElement | null>;
-  onOpen: (target: { path: string; line?: number }) => void;
+  onOpen: (target: { path: string; line?: number }, way?: OpenWay) => void;
   /** The profile's file tree text size in px. */
   fontSize: number;
 }) {
@@ -91,11 +92,11 @@ export function FileSearch(props: {
               onKeyDown={moveListFocus}
               className="block w-full rounded-md px-2 py-1 text-left hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring"
               // A name has no line in the file, which then opens as what it is.
-              onClick={() =>
-                props.onOpen({
-                  path: hit.path,
-                  line: found.mode === 'content' ? hit.line : undefined,
-                })
+              onClick={(event) =>
+                props.onOpen(
+                  { path: hit.path, line: found.mode === 'content' ? hit.line : undefined },
+                  wayOf(event),
+                )
               }
             >
               <span className="font-mono">

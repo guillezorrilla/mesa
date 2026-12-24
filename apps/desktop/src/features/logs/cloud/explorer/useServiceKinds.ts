@@ -1,5 +1,4 @@
 import type { CloudVolume } from '@mesa/core';
-import { useMemo } from 'react';
 import { useOptional } from '@/lib/calls/useCommand';
 
 /**
@@ -9,14 +8,10 @@ import { useOptional } from '@/lib/calls/useCommand';
 export function useServiceKinds(env: string | undefined, volume: CloudVolume | undefined) {
   const kinds = useOptional('logs.gcpServices', { env });
   const counted = volume?.counted ? volume.services : undefined;
-  return useMemo(
-    () =>
-      new Map<string, string | null>(
-        [...(kinds.data?.services ?? []), ...(counted ?? [])].map((s) => [
-          `${s.project}/${s.name}`,
-          s.kind,
-        ]),
-      ),
-    [kinds.data, counted],
+  return new Map<string, string | null>(
+    [...(kinds.data?.services ?? []), ...(counted ?? [])].map((s) => [
+      `${s.project}/${s.name}`,
+      s.kind,
+    ]),
   );
 }

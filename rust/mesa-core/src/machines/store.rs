@@ -1,5 +1,5 @@
 //! The machines this Mac knows, in `~/.mesa/.machines.json`: a name, the way there and the profile
-//! there. The way is a name in the person's SSH config, or an address Mesa keeps itself (own/, ADR-0053).
+//! there. The way is a name in the person's SSH config, or an address Mesa keeps itself (own/, ADR-0055).
 
 use std::path::{Path, PathBuf};
 

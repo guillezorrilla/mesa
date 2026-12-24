@@ -17,4 +17,4 @@ export function pressed(
 export const keyCaps = (shortcut: string) =>
   shortcut
     .split('+')
-    .map((part) => ({ Mod: '⌘', Shift: '⇧', Alt: '⌥' })[part] ?? part.toUpperCase());
+    .map((part) => ({ Mod: '⌘', Shift: '⇧', Alt: '⌥', Ctrl: '⌃' })[part] ?? part.toUpperCase());

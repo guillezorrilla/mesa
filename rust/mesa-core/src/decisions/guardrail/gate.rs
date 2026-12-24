@@ -2,7 +2,7 @@
 //! faro.ts `guardrail.gate` with a recorder): it goes on when allowed, past an ask with `--yes` or
 //! a person's yes at the terminal, and past a block or an ask with `--force`; otherwise it is
 //! guardrail_blocked. A stop or an override goes to the Decision log (decisions/log.ts `append`),
-//! and the Decision to the action's receipt (receipts/write.rs `decision_entries`).
+//! and the Decision to the action's receipt (receipts/decision_entries.rs).
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;

@@ -10,8 +10,9 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::sessions::native::history::{codex_home, env_dir, file_head};
+use crate::sessions::native::history::{codex_home, env_dir};
 use crate::sessions::start::launch::Ctx;
+use crate::shared::file_ends::file_head;
 
 /// ADOPTION_WARNING.
 const WARNING: &str =

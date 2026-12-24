@@ -47,7 +47,7 @@ pub fn resets_at(text: &str, now_ms: i64) -> Option<i64> {
     let wall_now = now_ms + offset(now_ms)?;
     let (year, month, today, _) = crate::shared::state::civil(wall_now);
     let wall = |y: i64, mo: i64, d: i64| {
-        crate::vault::daily::days_from_civil(y, mo, d) * DAY_MS + (h * 60 + m) * 60_000
+        crate::shared::calendar::days_from_civil(y, mo, d) * DAY_MS + (h * 60 + m) * 60_000
     };
     let wall = match day {
         Some(day) => {

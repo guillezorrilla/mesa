@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use serde_json::{Value, json};
 
 use crate::release::semver;
-use crate::sessions::native::history::last_matching_line;
+use crate::shared::file_ends::last_matching_line;
 
 /// The first Claude Code whose `claude -p --resume` takes a Code Mode conversation (its changelog).
 pub const RESUMES: &str = "2.1.339";

@@ -9,7 +9,7 @@ export function FilesEmptyState(props: { onGoTo: () => void; onSearch: () => voi
     <div className="grid flex-1 place-items-center">
       <div className="flex flex-col items-center gap-4 text-sm text-muted-foreground">
         <FileX aria-hidden className="size-10 opacity-60" strokeWidth={1.5} />
-        <p>Pick a file from the tree to edit it.</p>
+        <p>Pick a file from the tree to read it.</p>
         <div className="flex gap-2 text-xs">
           <button type="button" className={chip} onClick={props.onGoTo}>
             {keyCaps(FIXED_SHORTCUTS.goToFile).join('')} to go to file

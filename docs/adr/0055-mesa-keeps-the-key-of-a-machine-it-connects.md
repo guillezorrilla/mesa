@@ -1,4 +1,4 @@
-# ADR-0053: Mesa connects a machine itself, with a key and files of its own
+# ADR-0055: Mesa connects a machine itself, with a key and files of its own
 
 Status: accepted, amends ADR-0048 (how a machine is named, and what Mesa holds) and ADR-0050 (installing, and what the setup asks)
 Date: 2026-12-24
@@ -37,3 +37,5 @@ ADR-0048 took a machine by its alias in the person's SSH config, and held neithe
 ## Evidence
 
 `rust/mesa-cli/tests/app_machine_connect.rs`, with a stand-in for `ssh`: a name that works, a first connection, a wrong password, a key that changes before the password, a question written by the machine, a cut-off install that goes on, a removal, and the two files in `~/.ssh` byte for byte the same.
+
+On 2026-12-24, over real OpenSSH between two local containers (OpenSSH 9.2 to Ubuntu 24.04 with systemd) with invented content: from `user@address` with a password to the install, a copied project with its uncommitted change, and a session of a stand-in agent. A wrong fingerprint sent no password, a wrong password could be tried again, a machine with new host keys was refused, and the password was in no file of the home. Removing took the line out of `authorized_keys`.

@@ -2,12 +2,14 @@
 import type { ManagedRow } from '@mesa/core';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { FileTabsRoot } from '@/features/files/tabs/useFileTabs';
 import type { BrowserHost } from '@/lib/bridge/platform';
 import {
   click,
   envelope,
   fakeBridge,
   fakePlatform,
+  fileListing,
   fill,
   layoutWidth,
   managedRow,
@@ -16,9 +18,10 @@ import {
   renderWithMesa,
   sessionDiff,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 import { SidePane } from './SidePane';
 import { useSidePane } from './useSidePane';
-import { useSidePanel } from './useSidePanel';
+import { areaOf, useSidePanel } from './useSidePanel';
 
 const NO_CREW = { send: () => {}, stop: () => {}, select: () => {}, setupsOf: () => [] };
 const WIDE = window.innerWidth;
@@ -38,7 +41,12 @@ let settle: () => void = () => {};
 let toChat: (chat: boolean) => void = () => {};
 
 /** Two sessions of one project, the selected one's composer, and its side pane. */
-function Screen(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boolean }) {
+const Screen = (props: Parameters<typeof Sessions>[0]) => (
+  <FileTabsRoot>
+    <Sessions {...props} />
+  </FileTabsRoot>
+);
+function Sessions(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boolean }) {
   const [selected, setSelected] = useState('aaaaaaaa');
   const [idle, setIdle] = useState(false);
   select = setSelected;
@@ -50,14 +58,15 @@ function Screen(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boole
     managedRow('aaaaaaaa', { lastState: state, ...props.row } as never),
     managedRow('bbbbbbbb'),
   ];
-  side = useSidePanel(selected);
+  const row = rows.find(({ id }) => id === selected);
+  side = useSidePanel(selected, row?.project ?? '');
   const view = useSidePane({
-    row: rows.find((row) => row.id === selected),
+    row,
     side,
     chat,
   });
   return (
-    <section>
+    <section data-room>
       <div ref={view.session} inert={view.covers} data-testid="session">
         <textarea data-session-input aria-label="Composer" />
         <button type="button" aria-label="Toggle" onClick={view.button?.toggle} />
@@ -65,7 +74,7 @@ function Screen(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boole
       <SidePane
         view={view}
         rows={rows}
-        panes={side.panes}
+        side={side}
         selectedSession={selected}
         crew={NO_CREW}
         fill={props.fill}
@@ -88,7 +97,8 @@ const changes = () => labelled('Session changes') as HTMLElement;
 const show = (panel: Parameters<typeof side.show>[0]) => act(async () => side.show(panel));
 const switched = () =>
   [...document.querySelectorAll<HTMLElement>('[aria-label="Side panels"] button')].map(
-    (button) => `${button.getAttribute('aria-label')}${button.textContent ? '*' : ''}`,
+    (button) =>
+      `${button.getAttribute('aria-label')}${button.getAttribute('aria-pressed') === 'true' ? '*' : ''}`,
   );
 const command = (key: string, shiftKey = true) =>
   act(async () => {
@@ -185,8 +195,14 @@ test('a hidden Browser hides its native view and shows it again as it was; closi
   await click(labelled('Browser'));
   expect(log.slice(mark)).toEqual(['show aaaaaaaa']);
 
+  // Put away with its tabs kept, its page only hides.
   mark = log.length;
-  await click(labelled('Close side pane'));
+  await click(labelled('Close file area'));
+  expect(log.slice(mark)).toEqual(['hide aaaaaaaa']);
+  await show('browser');
+
+  mark = log.length;
+  await click(labelled('Close Browser'));
   expect(labelled('Session browser')).toBeUndefined();
   expect(log.slice(mark)).toEqual(['hide aaaaaaaa', 'close aaaaaaaa']);
 
@@ -194,19 +210,19 @@ test('a hidden Browser hides its native view and shows it again as it was; closi
   await show('browser');
   await show('diff');
   mark = log.length;
-  await click(labelled('Close side pane'));
+  await click(labelled('Close Browser'));
   expect(log.slice(mark)).toEqual(['close aaaaaaaa']);
 });
 
-test('the switch lists what the session can show, the open one by name, and keeps each panel as it was', async () => {
+test('the switch lists what the session can show, marks the open ones, and keeps each panel as it was', async () => {
   await renderWithMesa(<Screen />, bridge().bridge);
   await show('diff');
   // No worker and no Logs stream here, so neither is listed.
-  expect(switched()).toEqual(['Diff*', 'Browser']);
+  expect(switched()).toEqual(['Files', 'Diff*', 'Browser']);
   await press(changes(), 'j');
   const opened = document.querySelector('section[aria-label="notes.txt"]');
   await click(labelled('Browser'));
-  expect(switched()).toEqual(['Diff', 'Browser*']);
+  expect(switched()).toEqual(['Files', 'Diff', 'Browser*']);
   await fill(labelled('Browser address') as HTMLInputElement, 'https://reef.test');
   await click(labelled('Diff'));
   expect(document.querySelector('section[aria-label="notes.txt"]')).toBe(opened);
@@ -228,14 +244,19 @@ test('a session with a worker, or with tasks of its own, has a Crew', async () =
 });
 
 test("the session bar's button opens the pane on the panel last shown, and closes it", async () => {
-  await renderWithMesa(<Screen />, bridge().bridge);
+  await renderWithMesa(<Screen row={{ children: ['cccccccc'] } as never} />, bridge().bridge);
   await click(labelled('Toggle'));
-  expect(switched()).toContain('Diff*');
-  await click(labelled('Browser'));
+  expect(switched()).toContain('Files*');
+  await click(labelled('Crew'));
   await click(labelled('Toggle'));
   expect(pane().checkVisibility()).toBe(false);
   await click(labelled('Toggle'));
-  expect(switched()).toContain('Browser*');
+  expect(switched()).toContain('Crew*');
+  // A diff is read beside the column, which stays, and stays closed when it was.
+  await command('D');
+  expect(switched()).toEqual(expect.arrayContaining(['Diff*', 'Crew*']));
+  await click(labelled('Toggle'));
+  expect(switched().filter((name) => name.endsWith('*'))).toEqual(['Diff*']);
 });
 
 test('with no terminal beside it, the pane fills the session area', async () => {
@@ -246,25 +267,24 @@ test('with no terminal beside it, the pane fills the session area', async () => 
   expect(labelled('Resize side pane')).toBeUndefined();
 });
 
-test('dragging the edge widens the pane as far as the session keeps 256px, one width per project', async () => {
-  // The width the Diff kept before the panels shared one.
-  localStorage.setItem('mesa.diff.width', '720');
+test('dragging the edge widens the pane as far as the session keeps 376px, one width per project', async () => {
   await renderWithMesa(<Screen />, bridge().bridge);
   await show('diff');
-  const handle = () => labelled('Resize side pane') as HTMLElement;
-  expect(pane().style.width).toBe('720px');
+  const handle = () => labelled('Resize file area') as HTMLElement;
+  const width = () => document.querySelector<HTMLElement>('[data-part="area"]')?.style.width;
+  expect(width()).toBe('640px');
   layoutWidth(pane().parentElement, 1100);
   await pointer(handle(), 'pointerdown', { clientX: 700 });
   await pointer(document, 'pointermove', { clientX: 600 });
-  expect(handle().getAttribute('aria-valuenow')).toBe('820');
+  expect(handle().getAttribute('aria-valuenow')).toBe('724');
   await pointer(document, 'pointermove', { clientX: 100 });
-  expect(handle().getAttribute('aria-valuenow')).toBe('844');
+  expect(handle().getAttribute('aria-valuenow')).toBe('724');
   await pointer(document, 'pointerup', { clientX: 100 });
   await click(labelled('Browser'));
-  expect(pane().style.width).toBe('844px');
+  expect(width()).toBe('724px');
   await act(async () => select('bbbbbbbb'));
   await show('browser');
-  expect(pane().style.width).toBe('844px');
+  expect(width()).toBe('724px');
 });
 
 test('the keys open a panel, cross to the session and back, and Escape returns to the session', async () => {
@@ -275,7 +295,7 @@ test('the keys open a panel, cross to the session and back, and Escape returns t
   await command('j', false);
   expect(side.open).toBeUndefined();
   await command('D');
-  expect(side.open).toBe('diff');
+  expect(side.tool).toBe('diff');
   expect(document.activeElement).toBe(changes());
   await command('j', false);
   expect(document.activeElement).toBe(composer);
@@ -289,13 +309,13 @@ test('the keys open a panel, cross to the session and back, and Escape returns t
   await press(changes(), 'Escape');
   expect(document.activeElement).toBe(composer);
   await command('B');
-  expect(side.open).toBe('browser');
+  expect(side.tool).toBe('browser');
   // No Crew to show: its key does nothing.
   await command('C');
-  expect(side.open).toBe('browser');
+  expect(side.tool).toBe('browser');
   // Nor is any panel on R.
   await command('R');
-  expect(side.open).toBe('browser');
+  expect(side.tool).toBe('browser');
 });
 
 test('full width covers the session until Escape', async () => {
@@ -307,17 +327,18 @@ test('full width covers the session until Escape', async () => {
   expect(document.querySelector('[data-testid="session"]')?.hasAttribute('inert')).toBe(true);
   await press(changes(), 'Escape');
   expect(pane().dataset.full).toBeUndefined();
-  expect(side.open).toBe('diff');
+  expect(side.tool).toBe('diff');
   expect(document.activeElement).toBe(labelled('Composer'));
 });
 
 test('the menu lists the panels with their keys and moves the pane to the other side, remembered', async () => {
   await renderWithMesa(<Screen />, bridge().bridge);
-  await show('diff');
+  await show('files');
   const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   await press(labelled('Side pane menu'), 'Enter');
   // Each item's words and its key, the modifiers' symbols left out.
   expect(items().map((item) => item.textContent?.replace(/[^ -~]/g, ''))).toEqual([
+    'FilesE',
     'DiffD',
     'BrowserB',
     'Back to the sessionJ',
@@ -325,10 +346,46 @@ test('the menu lists the panels with their keys and moves the pane to the other 
     'Full widthM',
   ]);
   await click(items().find((item) => item.textContent === 'Move to the left'));
-  expect(pane().className).toContain('border-r');
+  expect(pane().className).toContain('flex-row-reverse');
   await renderWithMesa(<Screen />, bridge().bridge);
   await show('diff');
-  expect(pane().className).toContain('border-r');
+  expect(pane().className).toContain('flex-row-reverse');
+});
+
+test('a file opens beside the session, stays there while another is selected, and Mod+P finds one', async () => {
+  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
+  const { bridge: mesa } = fakeBridge({
+    'files list': fileListing(() => [{ path: 'reef.md', kind: 'file' }]),
+    'files read': () =>
+      envelope({ checkout, path: 'reef.md', text: '# Reef', revision: 'a'.repeat(64), lines: 1 }),
+  });
+  await renderWithMesa(<Screen />, mesa);
+  await command('p', false);
+  expect(side.open).toBe('files');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Go to file and line');
+  await act(async () => void side.files.open({ path: 'reef.md' }));
+  expect((await shownEditor()).text()).toBe('# Reef');
+  // The column stays beside it.
+  expect(side.open).toBe('files');
+  await act(async () => select('bbbbbbbb'));
+  expect(labelled('File area')?.checkVisibility()).toBe(false);
+  await act(async () => select('aaaaaaaa'));
+  expect((await shownEditor()).text()).toBe('# Reef');
+});
+
+test('the file shown beside a session before a restart is read again', async () => {
+  const { key } = areaOf('aaaaaaaa', managedRow('aaaaaaaa').project ?? '');
+  localStorage.setItem(
+    key,
+    JSON.stringify({ tabs: [{ path: 'reef.md' }], active: 'file::reef.md' }),
+  );
+  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
+  const { bridge: mesa } = fakeBridge({
+    'files read': () =>
+      envelope({ checkout, path: 'reef.md', text: '# Reef', revision: 'a'.repeat(64), lines: 1 }),
+  });
+  await renderWithMesa(<Screen />, mesa);
+  expect((await shownEditor()).text()).toBe('# Reef');
 });
 
 test('in a narrow window the pane takes the whole width, and Session puts it away as it was', async () => {

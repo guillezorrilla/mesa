@@ -1,6 +1,5 @@
 import type { MessagePart } from '@mesa/core';
 import { messageParts } from '@mesa/core/browser';
-import { useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { LogStack } from './LogStack';
 
@@ -52,7 +51,7 @@ export function MessageBody(props: {
   stack?: string | null;
   onRequest?: (id: string) => void;
 }) {
-  const parts = useMemo(() => messageParts(props.message), [props.message]);
+  const parts = messageParts(props.message);
   return (
     <div className="min-w-0">
       <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">

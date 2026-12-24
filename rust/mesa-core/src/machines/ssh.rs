@@ -1,7 +1,7 @@
 //! The one place that writes an `ssh` command line. What varies in it is where to and the profile, both
 //! checked (store.rs), and for a terminal the machine's own tmux arguments, each quoted.
 //!
-//! A machine added by a name goes by the person's SSH config. One that Mesa keeps itself (ADR-0053) goes
+//! A machine added by a name goes by the person's SSH config. One that Mesa keeps itself (ADR-0055) goes
 //! by nothing but what is written here: no config is read, and a config file is never made.
 
 use std::path::Path;

@@ -188,6 +188,11 @@ fn project_schema(full: bool) -> S {
             ])),
         ),
         ("terminal", opt(obj(vec![("theme", opt(Enum(themes)))]))),
+        // Where a file of the project opens (projects/open_file.rs).
+        (
+            "editor",
+            opt(obj(vec![("openIn", opt(Enum(&["mesa", "external"])))])),
+        ),
         ("logs", opt(obj(vec![("panel", opt(Bool))]))),
         // Whether its sessions may be shared, or only to the person's own store
         // (sessions/share/seal/sealing.rs).
