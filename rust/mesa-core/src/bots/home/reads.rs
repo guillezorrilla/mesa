@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::sessions::run::skill::SECRET_FILES;
+use crate::sessions::run::headless::SECRET_FILES;
 
 /// What the folders may add to the one shell line tmux takes (launch.rs `command_refusal`).
 /// shortcut: a folder past it still asks; pass them in a settings file if someone has that many.

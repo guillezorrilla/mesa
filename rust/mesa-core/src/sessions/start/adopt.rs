@@ -74,7 +74,7 @@ fn adopted(call: &Call, config: Value) -> Result<ExitCode, Failure> {
             record["agent"].as_str().unwrap_or_default(),
             record["id"].as_str().unwrap_or_default()
         );
-        let (receipt, unkept) = crate::sessions::start::open::guardrail_receipt(
+        let (receipt, unkept) = crate::sessions::start::receipt::guardrail_receipt(
             &ctx,
             &record,
             None,

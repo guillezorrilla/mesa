@@ -53,7 +53,9 @@ pub(in crate::profile::moves::machine) fn key_like(rel: &str) -> bool {
             _ => name == *pattern,
         },
     };
-    crate::sessions::run::skill::SECRET_FILES.iter().any(fits)
+    crate::sessions::run::headless::SECRET_FILES
+        .iter()
+        .any(fits)
 }
 
 /// Why the file at `path`, `rel` in its project, looks like it holds keys.

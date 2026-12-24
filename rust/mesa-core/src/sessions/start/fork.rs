@@ -335,7 +335,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
     outputs.insert("parent".into(), json!(id));
     let new = record["id"].as_str().unwrap_or_default().to_owned();
     let summary = format!("Forked session {id} as {new}");
-    let (receipt, unkept) = crate::sessions::start::open::guardrail_receipt(
+    let (receipt, unkept) = crate::sessions::start::receipt::guardrail_receipt(
         &ctx,
         &record,
         None,

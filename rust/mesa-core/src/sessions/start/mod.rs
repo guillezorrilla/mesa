@@ -9,6 +9,7 @@ pub mod launch;
 pub mod open;
 pub mod open_command;
 pub mod queue;
+pub mod receipt;
 pub mod resume;
 pub mod setup;
 pub mod swap;

@@ -281,7 +281,7 @@ pub fn resume(
         inputs.insert("id".into(), json!(id));
         inputs
     };
-    let (receipt, unkept) = crate::sessions::start::open::guardrail_receipt(
+    let (receipt, unkept) = crate::sessions::start::receipt::guardrail_receipt(
         ctx,
         &record,
         None,
