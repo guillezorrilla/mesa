@@ -6,12 +6,15 @@ pub struct Way {
     /// The words after its program.
     pub words: &'static [&'static str],
     /// The host and path its page is at. No other address is opened.
-    pages: &'static [(&'static str, &'static str)],
+    pub pages: &'static [(&'static str, &'static str)],
     /// What the address must say, for a host where other programs sign in too.
-    says: &'static [(&'static str, &'static str)],
+    pub says: &'static [(&'static str, &'static str)],
     /// What it prints when it waits for the code its page gives; none when the person types its own
     /// code on the page.
     pub asks: Option<&'static str>,
+    /// What else it asks beside the page, each once and in this order, with the key that answers it. What a
+    /// way with any asks after them is a choice for the person.
+    pub keys: &'static [(&'static str, &'static str)],
 }
 
 /// Read off each program on 2026-12-23: Claude Code 2.1.357, Antigravity 1.6.3, Codex 0.180.0.
@@ -26,6 +29,7 @@ pub const WAYS: [Way; 3] = [
         ],
         says: &[],
         asks: Some("Paste code here"),
+        keys: &[],
     },
     Way {
         agent: "antigravity",
@@ -40,6 +44,7 @@ pub const WAYS: [Way; 3] = [
             ("redirect_uri", "https://antigravity.google/oauth-callback"),
         ],
         asks: Some("Paste the authorization code"),
+        keys: &[],
     },
     Way {
         agent: "codex",
@@ -47,6 +52,7 @@ pub const WAYS: [Way; 3] = [
         pages: &[("auth.openai.com", "/codex/device")],
         says: &[],
         asks: None,
+        keys: &[],
     },
 ];
 

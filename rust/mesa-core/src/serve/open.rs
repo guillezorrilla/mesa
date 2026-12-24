@@ -110,12 +110,15 @@ impl Open {
         self.keep(id, Waits::Starting);
     }
 
-    /// Runs `args`, a chat's follow or an agent's sign-in and nothing else, giving each line it prints; its exit code.
+    /// Runs `args`, a chat's follow or a sign-in and nothing else, giving each line it prints; its exit code.
     pub fn follow(&self, id: &Value, args: &[String], line: impl Fn(&str)) -> Result<u8, String> {
         let words: Vec<&str> = args.iter().map(String::as_str).collect();
         let flags = words.iter().take_while(|w| **w != "--");
         let chat = words.first() == Some(&"chat") && flags.clone().any(|w| *w == "--follow");
-        if !chat && !words.starts_with(&["agents", "sign-in"]) {
+        if !chat
+            && !words.starts_with(&["agents", "sign-in"])
+            && !words.starts_with(&["code", "sign-in"])
+        {
             return Err("only a chat or a sign-in is followed".to_owned());
         }
         let exe = crate::shared::self_path::exe().ok_or("cannot find mesa")?;
@@ -176,6 +179,7 @@ mod tests {
             &["chat", "ab12cd34"],
             &["chat", "--", "--follow"],
             &["agents", "accounts"],
+            &["code"],
         ] {
             let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
             assert!(open.follow(&serde_json::json!(1), &args, |_| {}).is_err());

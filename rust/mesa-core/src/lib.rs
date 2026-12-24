@@ -6,6 +6,7 @@ mod audit;
 mod automations;
 mod bots;
 mod cli;
+mod code;
 mod company;
 mod decisions;
 mod doctor;

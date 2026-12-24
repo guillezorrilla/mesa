@@ -1,0 +1,230 @@
+//! The app cases of what a machine's projects need of their hosts (ADR-0056), and of the programs put there.
+#![cfg(debug_assertions)]
+
+#[allow(dead_code)]
+mod common;
+
+use common::code_hosts::Hosts;
+use common::http;
+use common::machines::SignIn;
+use ring::digest::{SHA256, digest};
+use serde_json::{Value, json};
+
+/// The last line of a sign-in.
+fn ended(hosts: &Hosts, args: &[&str]) -> Value {
+    let args = [&["code", "tide", "--sign-in"], args].concat();
+    let mut sign_in = SignIn::start(&hosts.two, &args);
+    let last = sign_in.lines.by_ref().map_while(Result::ok).last().unwrap();
+    serde_json::from_str(&last).unwrap()
+}
+
+#[test]
+fn each_project_that_git_does_not_reach_is_named_with_why() {
+    let hosts = Hosts::new(
+        "git@work-gh:tide/cove.git",
+        "https://git.example.com/tide/cove.git",
+    );
+    hosts.good("git.example.com", "x");
+    let said = hosts.code(&[]);
+    let all = said["data"]["hosts"].as_array().unwrap();
+    let why = |host: &str| {
+        let host = all.iter().find(|h| h["host"] == host);
+        host.unwrap_or_else(|| panic!("{said}"))["projects"][0]["why"].clone()
+    };
+    assert_eq!(why("work-gh"), "alias");
+    assert_eq!(why("git.example.com"), "no-button");
+    let text = hosts.two.mac.run(&["machines", "code", "tide"], "", &[]).1;
+    assert!(text.contains("its remote says work-gh"), "{text}");
+    assert!(text.contains("no sign-in for git.example.com"), "{text}");
+}
+
+#[test]
+fn a_repository_the_account_may_not_see_is_not_a_missing_sign_in() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "https://github.com/kelp/hidden.git",
+    );
+    assert_eq!(ended(&hosts, &["github"])["ok"], true);
+    let github = hosts.host("github");
+    let project = |name: &str| {
+        let all = github["projects"].as_array().unwrap();
+        all.iter().find(|p| p["name"] == name).unwrap()["why"].clone()
+    };
+    assert_eq!(project("lantern-cove"), Value::Null);
+    assert_eq!(project("my-app"), "no-access");
+    hosts.good("github.com", "another");
+    assert_eq!(hosts.host("github")["state"], "ended");
+}
+
+#[test]
+fn what_the_machine_had_stays() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "git@github.com:tide/cove.git",
+    );
+    let there = hosts.there();
+    there.write("gh.in", "g00d-secret");
+    let own = "[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n[user]\n\tname = Reef\n\temail = reef@example.com\n";
+    there.write(".gitconfig", own);
+    assert_eq!(hosts.host("github")["state"], "unfinished");
+    // Signed in already, so no page opens.
+    assert_eq!(ended(&hosts, &["github"])["ok"], true);
+    assert!(!hosts.two.mac.home.join("opened").exists());
+    hosts.pushes("my-app");
+    assert_eq!(hosts.code(&["--sign-out", "github"])["ok"], true);
+    assert_eq!(there.read("gh.in"), "g00d-secret");
+    assert!(there.read(".gitconfig").starts_with(own));
+}
+
+#[test]
+fn a_name_and_an_email_are_offered_and_set_only_when_asked() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "https://github.com/tide/cove.git",
+    );
+    hosts.two.mac.write(
+        ".gitconfig",
+        "[user]\n\tname = Ada Reef\n\temail = ada@example.com\n",
+    );
+    let said = hosts.code(&[]);
+    assert_eq!(
+        said["data"]["identity"],
+        json!({"name": null, "email": null})
+    );
+    assert_eq!(said["data"]["identityHere"]["email"], "ada@example.com");
+    assert!(!hosts.there().home.join(".gitconfig").exists());
+    let bad = hosts.code(&["--commit-name", "Ada\nReef"]);
+    assert_eq!(bad["ok"], false, "{bad}");
+    hosts.code(&["--commit-name", "Ada", "--commit-email", "ada@example.com"]);
+    let set = hosts.code(&[])["data"]["identity"].clone();
+    assert_eq!(set, json!({"name": "Ada", "email": "ada@example.com"}));
+}
+
+#[test]
+fn bots_that_wait_for_a_sign_in_are_named() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "https://github.com/tide/cove.git",
+    );
+    let bot = [
+        "bots",
+        "create",
+        "scout",
+        "--project",
+        "lantern-cove",
+        "--purpose",
+        "Watch the tide",
+        "--json",
+    ];
+    hosts.there().json(&bot, &[]);
+    let waits = hosts.code(&[])["data"]["waits"].clone();
+    assert_eq!(waits[0]["name"], "scout", "{waits}");
+    assert_eq!(waits[0]["host"], "GitHub", "{waits}");
+    ended(&hosts, &["github"]);
+    assert_eq!(hosts.code(&[])["data"]["waits"], json!([]));
+}
+
+/// The makers' servers, with a program in each: `wrong` publishes another sum.
+fn makers(hosts: &Hosts, wrong: bool) {
+    let there = hosts.there();
+    let intel = std::env::consts::ARCH == "x86_64";
+    let (gh_arch, twg_arch) = if intel {
+        ("amd64", "x64")
+    } else {
+        ("arm64", "arm64")
+    };
+    let inside = format!("gh_9.0.1_linux_{gh_arch}");
+    let gh = std::fs::read(there.bin.join("gh")).unwrap();
+    let twg = std::fs::read(there.bin.join("twg")).unwrap();
+    let packed = there.root.join("packed");
+    std::fs::create_dir_all(packed.join(&inside).join("bin")).unwrap();
+    std::fs::write(packed.join(&inside).join("bin/gh"), gh).unwrap();
+    let tar = std::process::Command::new("tar")
+        .args(["-czf", "gh.tar.gz", &inside])
+        .current_dir(&packed)
+        .status();
+    assert!(tar.unwrap().success());
+    let packed = std::fs::read(packed.join("gh.tar.gz")).unwrap();
+    for tool in ["gh", "twg"] {
+        std::fs::remove_file(there.bin.join(tool)).unwrap();
+    }
+    let sum = move |file: &[u8]| match wrong {
+        true => "0".repeat(64),
+        false => digest(&SHA256, file)
+            .as_ref()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+    };
+    let log = there.home.join("asked");
+    let base = http::serve(there, move |request| {
+        let path = request.line.split(' ').nth(1)?.to_owned();
+        let mut asked = std::fs::read_to_string(&log).unwrap_or_default();
+        asked.push_str(&format!("{path}\n"));
+        std::fs::write(&log, asked).unwrap();
+        let from = "/github.com/cli/cli/releases";
+        let file = format!("{inside}.tar.gz");
+        let twg_file = format!("twg-linux-{twg_arch}-v9.0.2");
+        let atlassian = "/teamwork-graph.atlassian.com/cli";
+        let body = if path == format!("{from}/latest") {
+            let to = "Location: https://github.com/cli/cli/releases/tag/v9.0.1\r\n";
+            return Some((302, to.to_owned(), Vec::new()));
+        } else if path == format!("{from}/download/v9.0.1/{file}") {
+            packed.clone()
+        } else if path == format!("{from}/download/v9.0.1/gh_9.0.1_checksums.txt") {
+            format!("{}  {file}\n", sum(&packed)).into_bytes()
+        } else if path == format!("{atlassian}/install") {
+            b"DEFAULT_VERSION=\"9.0.2\"\n".to_vec()
+        } else if path == format!("{atlassian}/{twg_file}") {
+            twg.clone()
+        } else if path == format!("{atlassian}/SHA256SUMS-v9.0.2") {
+            format!("{}  {twg_file}\n", sum(&twg)).into_bytes()
+        } else {
+            return Some((404, String::new(), Vec::new()));
+        };
+        Some((200, String::new(), body))
+    });
+    there.write("more-env", &format!("export MESA_TEST_BASE_URL={base}\n"));
+}
+
+#[test]
+fn a_missing_program_is_put_there_after_its_sum_and_its_terms() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "https://bitbucket.org/tide/cove.git",
+    );
+    makers(&hosts, false);
+    assert_eq!(hosts.host("bitbucket")["installed"], false);
+    assert_eq!(ended(&hosts, &["bitbucket"])["reason"], "terms");
+    assert!(
+        !hosts.there().home.join("asked").exists(),
+        "downloaded before the terms"
+    );
+    assert_eq!(ended(&hosts, &["github"])["ok"], true);
+    let mut sign_in = SignIn::start(
+        &hosts.two,
+        &["code", "tide", "--sign-in", "bitbucket", "--agree"],
+    );
+    assert_eq!(sign_in.next()["type"], "installing");
+    assert_eq!(sign_in.next()["type"], "page");
+    let own = std::fs::read_dir(hosts.there().home.join(".local/bin")).unwrap();
+    let mut own: Vec<_> = own.map(|entry| entry.unwrap().file_name()).collect();
+    own.sort();
+    assert_eq!(own, ["gh", "twg"]);
+}
+
+#[test]
+fn a_program_that_is_not_its_makers_is_not_put_there() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "https://bitbucket.org/tide/cove.git",
+    );
+    makers(&hosts, true);
+    assert_eq!(ended(&hosts, &["github"])["reason"], "checksum");
+    assert_eq!(
+        ended(&hosts, &["bitbucket", "--agree"])["reason"],
+        "checksum"
+    );
+    assert!(!hosts.there().home.join(".local/bin/gh").exists());
+    assert!(!hosts.there().home.join(".local/bin/twg").exists());
+}

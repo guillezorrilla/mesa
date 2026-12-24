@@ -5,7 +5,7 @@
 
 pub mod accounts;
 pub mod command;
-mod hidden_terminal;
-mod run;
+pub mod hidden_terminal;
+pub mod run;
 pub mod talk;
 pub mod ways;

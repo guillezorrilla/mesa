@@ -25,6 +25,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "machines terminal" => terminal(call),
         "machines setup" => super::setup::answer(call),
         "machines sign-in" => super::sign_in::answer(call),
+        "machines code" => super::code::answer(call),
         "machines vault new"
         | "machines vault send"
         | "machines vault sync"
