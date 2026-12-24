@@ -15,7 +15,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::machines::store::{self, Machine};
 use crate::profile::moves::item::{Shelf, Unit};
-use crate::profile::moves::journal::Journal;
+use crate::profile::moves::journal::{Journal, State};
 use crate::profile::moves::kinds;
 use crate::profile::moves::names::Names;
 use crate::profile::moves::plan::Step;
@@ -89,10 +89,7 @@ impl Plan {
             .iter()
             .map(|t| (*t).to_owned())
             .collect();
-        let journal = Journal::to_machine(&from, &machine.name)?;
-        if let Some(journal) = &journal {
-            super::ends::not_undoing(journal, &machine.name)?;
-        }
+        let mut journal = Journal::to_machine(&from, &machine.name)?;
         let registry: Vec<Value> = lists::all(&from, List::Registry)?.into_values().collect();
         let projects = chosen(call, &registry)?;
 
@@ -100,6 +97,16 @@ impl Plan {
         let first: Seen = there.ask(&Ask::Look {
             folders: Vec::new(),
         })?;
+        if let Some(journal) = &mut journal {
+            let undoing = super::ends::not_undoing(journal, &machine.name);
+            // A machine that was made again under this name: nothing of the old one is there.
+            if first.vault.is_none() && (journal.state == State::Copied || undoing.is_err()) {
+                journal.kept.clear();
+                journal.machine = None;
+            } else {
+                undoing?;
+            }
+        }
         let home = crate::profile::context::home();
         let root = from.root.display().to_string();
         let paths: Vec<&str> = registry.iter().filter_map(|e| e["path"].as_str()).collect();

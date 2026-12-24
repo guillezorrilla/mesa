@@ -93,6 +93,19 @@ fn undo_leaves_off_there_what_a_person_changed() {
 }
 
 #[test]
+fn undo_ends_when_a_person_removed_a_bot_there() {
+    let two = copied();
+    two.mac.json(&USE, &[]);
+    let gone = ["bots", "remove", "scout", "--stop", "--json"];
+    two.there.json(&gone, &[]);
+    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+    two.mac.json(&undo, &[]);
+    assert_eq!(on(&two.there), Vec::<String>::new());
+    // And the next copy is not in its way.
+    go(&two, &[]);
+}
+
+#[test]
 fn nothing_is_on_in_both_when_the_connection_drops() {
     let two = copied();
     two.mode("refuse");

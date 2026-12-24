@@ -187,3 +187,16 @@ test('undo asks first, and says what stays there', async () => {
   expect(text()).toContain('New.txt is new there');
   expect(text()).toContain('Still paused on this Mac: scout.');
 });
+
+test('an undo that was cut off is done again before anything else', async () => {
+  const { text, sent } = await open({
+    'machines moves': () => envelope([moved({ undoing: true })]),
+    'machines moves undo': () => failure('tide does not answer'),
+  });
+  expect(text()).toContain('Undoing the copy to tide stopped');
+  expect(button('Use tide')).toBeUndefined();
+  await click(button('Undo the copy'));
+  await click(button('Remove the copy'));
+  expect(sent('undo')).toHaveLength(1);
+  expect(text()).toContain('tide does not answer');
+});

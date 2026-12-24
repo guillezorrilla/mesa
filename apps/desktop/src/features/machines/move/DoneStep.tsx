@@ -61,7 +61,10 @@ export function DoneStep(props: Props) {
       const answer = await mac?.call('machines.moves.undo', { name }).catch(() => undefined);
       changed(name);
       if (answer?.ok) setUndone(answer.data);
-      else setError(answer?.error.message ?? NO_ANSWER);
+      else {
+        setError(answer?.error.message ?? NO_ANSWER);
+        await onChanged();
+      }
       return undefined;
     });
 
@@ -95,6 +98,20 @@ export function DoneStep(props: Props) {
       Undo the copy
     </Button>
   );
+  if (move.undoing)
+    return (
+      <MachinePage
+        title={`Undoing the copy to ${name} stopped`}
+        line="Part of the copy may still be there. This Mac still has everything."
+        foot={
+          <div className="flex justify-end">
+            <Button onClick={() => setUndoing(true)}>Undo the copy</Button>
+          </div>
+        }
+      >
+        <Muted>Undo it again when {name} answers. After that you can copy again.</Muted>
+      </MachinePage>
+    );
   if (!whole)
     return (
       <MachinePage

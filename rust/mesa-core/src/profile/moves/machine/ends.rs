@@ -14,6 +14,7 @@ use crate::machines::store;
 use crate::profile::moves::ends::ended;
 use crate::profile::moves::item::Shelf;
 use crate::profile::moves::journal::{self, End, Journal};
+use crate::profile::moves::shelves::lists::List;
 use crate::profile::moves::side::Side;
 
 /// The move to the machine `name`, or that there is none.
@@ -130,18 +131,38 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
             }
         }
         drop(titles);
-        // One that stays, as a person changed it there, is not left on: it may be turned on again here.
-        for (kind, off, names) in own.on.iter().flat_map(|on| {
-            [
-                ("bot", ["bots", "pause"], &on.bots),
-                ("automation", ["automations", "disable"], &on.automations),
-            ]
-        }) {
-            let stay = |name: &&String| {
-                let key = format!("{kind}:{name}");
-                kept.iter().any(|unit| unit.eq_ignore_ascii_case(&key))
-            };
-            for name in names.iter().filter(stay) {
+        // What went can be copied again later.
+        journal.kept.retain(|k| {
+            let of = own.needs.get(&k.unit).and_then(|needs| needs.first());
+            let of = of.filter(|_| k.unit.starts_with("file:"));
+            kept.contains(&k.unit) || of.is_some_and(|of| kept.contains(of))
+        });
+        // One that stays, as a person changed it there, is not left on: it may be turned on again here. A
+        // bot's own Automations are part of its unit.
+        let entry = |list, name: &str| Shelf::List(list, name.to_lowercase());
+        let stays_there = |list, name: &str| {
+            let shelf = entry(list, name);
+            journal.kept.iter().any(|k| k.shelf == shelf)
+        };
+        let mut left = own.on.clone().unwrap_or_default();
+        left.bots.retain(|name| stays_there(List::Bots, name));
+        left.automations
+            .retain(|name| stays_there(List::Automations, name));
+        for (list, off, names) in [
+            (List::Bots, ["bots", "pause"], &left.bots),
+            (
+                List::Automations,
+                ["automations", "disable"],
+                &left.automations,
+            ),
+        ] {
+            let shelves: Vec<Shelf> = names.iter().map(|name| entry(list, name)).collect();
+            // One that a person removed there is on nowhere.
+            for (name, _) in names
+                .iter()
+                .zip(there.prints(&shelves)?)
+                .filter(|(_, print)| print.is_some())
+            {
                 let said = there.run(&[off[0], off[1], "--", name], String::new())?;
                 if let Some(why) = super::start::refused(&said) {
                     let why = crate::machines::link::plain(&why);
@@ -150,23 +171,14 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
                 }
             }
         }
-        // What went can be copied again later.
-        journal.kept.retain(|k| {
-            let of = own.needs.get(&k.unit).and_then(|needs| needs.first());
-            let of = of.filter(|_| k.unit.starts_with("file:"));
-            kept.contains(&k.unit) || of.is_some_and(|of| kept.contains(of))
-        });
-        // What went is not to be started there again.
         if let Some(own) = &mut journal.machine {
             own.undoing = false;
-            let stays = |kind: &str, name: &str| {
-                let key = format!("{kind}:{name}");
-                kept.iter().any(|unit| unit.eq_ignore_ascii_case(&key))
-            };
-            for on in own.on.iter_mut().chain([&mut own.waits]) {
-                on.bots.retain(|name| stays("bot", name));
-                on.automations.retain(|name| stays("automation", name));
-            }
+            // What went is not to be started there again.
+            own.waits.bots.retain(|name| left.bots.contains(name));
+            own.waits
+                .automations
+                .retain(|name| left.automations.contains(name));
+            own.on = own.on.take().map(|_| left);
         }
         // A new vault's own notes are in the place of those that went.
         if let Some(notes) = notes {

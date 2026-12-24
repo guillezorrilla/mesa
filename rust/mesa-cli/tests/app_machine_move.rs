@@ -428,6 +428,18 @@ fn undo_removes_what_came_and_leaves_what_changed_there() {
 }
 
 #[test]
+fn a_machine_made_again_under_its_name_gets_all_of_it() {
+    let two = two();
+    go(&two, &[]);
+    for gone in [".mesa/default", "vault", "code", ".claude"] {
+        std::fs::remove_dir_all(two.there.home.join(gone)).unwrap();
+    }
+    go(&two, &[]);
+    assert!(odd(&two.there).join("notes.txt").exists());
+    assert!(two.there.home.join("vault/wiki/Boat list.md").exists());
+}
+
+#[test]
 fn a_vault_that_was_taken_back_in_part_is_filled_again() {
     let two = two();
     go(&two, &[]);

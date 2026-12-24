@@ -65,6 +65,7 @@ fn list(call: &Call) -> Result<(Value, String), Failure> {
             row["without"] = json!(own.without);
             row["connect"] = json!(own.connect);
             row["used"] = json!(own.used);
+            row["undoing"] = json!(own.undoing);
         }
         row["progress"] = progress::progress(&side, &journal.id);
         row
