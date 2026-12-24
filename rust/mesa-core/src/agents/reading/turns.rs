@@ -11,6 +11,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::reading::codex_command::{self, script_output};
 use crate::sessions::native::history::parsed;
 use crate::shared::formats::schema::{is_js_space, js_trim};
 
@@ -58,6 +59,8 @@ pub struct Step {
     pub id: String,
     pub status: &'static str,
     pub kind: StepKind,
+    /// When a transcript's line started it.
+    pub at: Option<String>,
 }
 
 /// Steps, each with how many messages (or replies) come before it.
@@ -128,7 +131,9 @@ pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Mes
         };
         for event in events {
             match event {
-                Event::Start(step) => {
+                Event::Start(mut step) => {
+                    let at = entry.as_ref().and_then(|e| e.get("timestamp"));
+                    step.at = at.and_then(Value::as_str).map(str::to_owned);
                     by_id.insert(step.id.clone(), steps.len());
                     steps.push((step, messages.len()));
                 }
@@ -458,6 +463,7 @@ pub fn block_events(
                     kind: StepKind::Thought {
                         text: keep(text(block.get("thinking")))?,
                     },
+                    at: None,
                 }));
             }
         }
@@ -465,11 +471,17 @@ pub fn block_events(
     Some(events)
 }
 
+/// Whether call `id` started `step`.
+pub fn of_call(step: &Step, id: &str) -> bool {
+    step.id
+        .strip_prefix(id)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
+}
+
 /// finishSteps for one step: a call's result finishes the step it started (a patch's edits are
 /// `<id>:<n>`); a thought has none.
 pub fn finish(step: &mut Step, id: &str, failed: bool, output: &str) -> Option<()> {
-    let ours = step.id == id || step.id.strip_prefix(id).is_some_and(|r| r.starts_with(':'));
-    if !ours || matches!(step.kind, StepKind::Thought { .. }) {
+    if !of_call(step, id) || matches!(step.kind, StepKind::Thought { .. }) {
         return Some(());
     }
     step.status = if failed { "failed" } else { "done" };
@@ -559,6 +571,7 @@ fn claude_tool(block: &Value, cwd: &str) -> Option<Option<Step>> {
                 removed,
                 hunk,
             },
+            at: None,
         }));
     }
     let (kind, key) = claude_kind(name);
@@ -570,7 +583,13 @@ fn claude_tool(block: &Value, cwd: &str) -> Option<Option<Step>> {
     Some(Some(tool(id, kind, name, target, "running")))
 }
 
-fn tool(id: &str, kind: &'static str, name: &str, target: String, status: &'static str) -> Step {
+pub(super) fn tool(
+    id: &str,
+    kind: &'static str,
+    name: &str,
+    target: String,
+    status: &'static str,
+) -> Step {
     Step {
         id: id.to_owned(),
         status,
@@ -580,11 +599,12 @@ fn tool(id: &str, kind: &'static str, name: &str, target: String, status: &'stat
             target,
             output: String::new(),
         },
+        at: None,
     }
 }
 
 /// Codex's tools by kind; any other name is `other`.
-fn codex_kind(name: &str) -> &'static str {
+pub(super) fn codex_kind(name: &str) -> &'static str {
     match name {
         "shell" | "exec" | "exec_command" | "local_shell" => "command",
         "update_plan" => "plan",
@@ -614,10 +634,11 @@ fn codex_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
             if !field("call_id").is_empty() =>
         {
             let output = result_text(payload.get("output"))?;
+            let (printed, failed) = script_output(&output);
             vec![Event::Result {
                 id: field("call_id").to_owned(),
-                failed: exit_failed(&output),
-                output,
+                failed: failed || exit_failed(printed),
+                output: printed.to_owned(),
             }]
         }
         Some("web_search_call") if !field("id").is_empty() => {
@@ -648,6 +669,7 @@ fn codex_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
                 kind: StepKind::Thought {
                     text: keep(&summary)?,
                 },
+                at: None,
             })]
         }
         _ => Vec::new(),
@@ -698,16 +720,12 @@ fn given<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
     map.get(key).filter(|v| !v.is_null())
 }
 
-/// `commandLine`: an argv's last word after `bash -lc`, or the string itself, on one line.
+/// `commandLine`: an argv's command, out of the shell it runs in, or the string itself, on one line.
 fn command_line(command: Option<&Value>) -> String {
     match command {
         Some(Value::Array(words)) => {
             let words: Vec<&str> = words.iter().map(|w| w.as_str().unwrap_or("")).collect();
-            if words.len() == 3 && words[0] == "bash" {
-                first_line_of(words[2])
-            } else {
-                first_line_of(&words.join(" "))
-            }
+            first_line_of(&codex_command::of_words(&words))
         }
         other => first_line(other),
     }
@@ -738,6 +756,9 @@ fn codex_call(payload: &Value) -> Option<Vec<Step>> {
     if name == "apply_patch" {
         return patch_edits(id, input);
     }
+    if name == "exec" && payload.get("type") == Some(&json!("custom_tool_call")) {
+        return codex_command::script_steps(id, input);
+    }
     let kind = codex_kind(name);
     let target = if payload.get("type") == Some(&json!("local_shell_call")) {
         command_line(payload.get("action").and_then(|a| a.get("command")))
@@ -761,7 +782,7 @@ fn codex_call(payload: &Value) -> Option<Vec<Step>> {
 }
 
 /// patchEdits: each file an apply_patch patch adds, deletes or updates, as an edit.
-fn patch_edits(id: &str, patch: &str) -> Option<Vec<Step>> {
+pub(super) fn patch_edits(id: &str, patch: &str) -> Option<Vec<Step>> {
     let mut edits: Vec<(String, Vec<String>)> = Vec::new();
     for line in patch.split('\n') {
         let named = ["*** Add File: ", "*** Delete File: ", "*** Update File: "]
@@ -794,6 +815,7 @@ fn patch_edits(id: &str, patch: &str) -> Option<Vec<Step>> {
                     removed: lines.iter().filter(|l| l.starts_with('-')).count(),
                     hunk: lines.into_iter().take(HUNK_LINES).collect(),
                 },
+                at: None,
             })
             .collect(),
     )

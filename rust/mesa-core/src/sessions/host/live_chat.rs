@@ -1,15 +1,19 @@
 //! A Structured session's chat (sessions/host/live-chat.ts `liveChat`, ADR-0029): its
 //! transcript's chat with its journal folded in (sessions/native/stream-chat.ts for Claude's
-//! stream-json, codex-stream-chat.ts for Codex's app-server events) and merged after it
-//! (merge-chat.ts), and the prompt Claude suggests next. `None` is unsure.
+//! stream-json, codex-stream-chat.ts for Codex's app-server events) and merged with it
+//! (chat_merge.rs), and the prompt Claude suggests next. `None` is unsure.
 
+use std::collections::HashSet;
+use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::reading::codex_command;
 use crate::agents::reading::turns::{Event, HUNK_LINES, Step, StepKind, first_line_of, keep};
 use crate::cli::dispatch::Call;
 use crate::cli::output::fail;
+use crate::sessions::host::chat_merge::{History, Hosted, beside, merge};
 use crate::shared::formats::schema::js_trim;
 
 /// StreamChat: finished items, the run in progress, the reply streaming, the command waiting on
@@ -17,6 +21,11 @@ use crate::shared::formats::schema::js_trim;
 struct Stream {
     items: Vec<Value>,
     run: Vec<Step>,
+    /// The runs closed with a call still going, each with its item and time: its result comes later,
+    /// as a message sent mid-turn closes the run around it.
+    going: Vec<(usize, Vec<Step>, String)>,
+    /// The steps already in the chat: an agent may name one again.
+    begun: HashSet<String>,
     live: String,
     command: Option<usize>,
     seq: usize,
@@ -28,9 +37,35 @@ impl Stream {
     fn close_run(&mut self, at: &str) {
         let steps: Vec<&Step> = self.run.iter().collect();
         if let Some(run) = crate::sessions::native::chat::chat_run(&steps, Some(at)) {
+            let steps = std::mem::take(&mut self.run);
+            if steps.iter().any(|s| s.status == "running") {
+                self.going.push((self.items.len(), steps, at.to_owned()));
+            }
             self.items.push(run);
-            self.run.clear();
         }
+    }
+
+    /// A step the open run starts, once.
+    fn begin(&mut self, step: Step) {
+        if self.begun.insert(step.id.clone()) {
+            self.run.push(step);
+        }
+    }
+
+    /// What `change` does to the steps still in hand, the closed runs' items read again.
+    fn change(&mut self, mut change: impl FnMut(&mut Step) -> Option<()>) -> Option<()> {
+        self.run.iter_mut().try_for_each(&mut change)?;
+        for (item, steps, at) in &mut self.going {
+            steps.iter_mut().try_for_each(&mut change)?;
+            let steps: Vec<&Step> = steps.iter().collect();
+            self.items[*item] = crate::sessions::native::chat::chat_run(&steps, Some(at))?;
+        }
+        Some(())
+    }
+
+    /// A call's result, in the run that has it.
+    fn finish(&mut self, id: &str, failed: bool, output: &str) -> Option<()> {
+        self.change(|step| crate::agents::reading::turns::finish(step, id, failed, output))
     }
 
     /// add: one more message, numbered by the fold.
@@ -75,11 +110,12 @@ impl Stream {
 
     /// endStreamChatTurn: nothing live or running any more.
     fn end_turn(&mut self, at: &str, text: &str, error: bool, turns: Option<f64>) {
-        for step in &mut self.run {
-            if !matches!(step.kind, StepKind::Thought { .. }) && step.status == "running" {
+        self.change(|step| {
+            if step.status == "running" {
                 step.status = "failed";
             }
-        }
+            Some(())
+        });
         self.close_run(at);
         if !js_trim(&self.live).is_empty() {
             let live = std::mem::take(&mut self.live);
@@ -129,7 +165,7 @@ impl Stream {
                     )?;
                     for event in events {
                         if let Event::Start(step) = event {
-                            self.run.push(step);
+                            self.begin(step);
                         }
                     }
                 }
@@ -144,9 +180,7 @@ impl Stream {
                     "",
                 )? {
                     if let Event::Result { id, failed, output } = event {
-                        for step in &mut self.run {
-                            crate::agents::reading::turns::finish(step, &id, failed, &output)?;
-                        }
+                        self.finish(&id, failed, &output)?;
                     }
                 }
             }
@@ -181,9 +215,6 @@ impl Stream {
     /// started: an item's steps in the run, once each.
     fn started(&mut self, item: &Value) -> Option<()> {
         let id = item["id"].as_str()?;
-        if self.run.iter().any(|s| s.id == id) {
-            return Some(());
-        }
         let tool = |kind, name: String, target: String| {
             vec![Step {
                 id: id.to_owned(),
@@ -194,12 +225,14 @@ impl Stream {
                     target,
                     output: String::new(),
                 },
+                at: None,
             }]
         };
         let text = |k: &str| item[k].as_str().unwrap_or("");
         let steps = match item["kind"].as_str() {
             Some("commandExecution") => {
-                tool("command", "shell".into(), first_line_of(text("command")))
+                let command = codex_command::of_line(text("command"));
+                tool("command", "shell".into(), first_line_of(&command))
             }
             Some("fileChange") => item["changes"]
                 .as_array()
@@ -225,7 +258,9 @@ impl Stream {
             Some("webSearch") => tool("web", "web_search".into(), first_line_of(text("query"))),
             _ => Vec::new(),
         };
-        self.run.extend(steps);
+        for step in steps {
+            self.begin(step);
+        }
         Some(())
     }
 
@@ -237,23 +272,25 @@ impl Stream {
                 id: id.to_owned(),
                 status: "done",
                 kind: StepKind::Thought { text: keep(text)? },
+                at: None,
             })
         };
         match item["kind"].as_str() {
             Some("agentMessage") if item["phase"] == "commentary" => {
                 self.live.clear();
                 if !js_trim(text).is_empty() {
-                    self.run.push(thought(text)?);
+                    self.begin(thought(text)?);
                 }
             }
-            Some("agentMessage") => {
+            // A plan is what its Plan mode says in the end.
+            Some("agentMessage" | "plan") => {
                 self.live.clear();
                 self.close_run(at);
                 self.add(at, text, "agent");
             }
             Some("reasoning") => {
                 if !js_trim(text).is_empty() {
-                    self.run.push(thought(text)?);
+                    self.begin(thought(text)?);
                 }
             }
             Some("contextCompaction") => self.with_command("output", json!("Context compacted")),
@@ -270,9 +307,7 @@ impl Stream {
                     Some("mcpToolCall") => item["error"].as_str().unwrap_or(""),
                     _ => "",
                 };
-                for step in &mut self.run {
-                    crate::agents::reading::turns::finish(step, id, failed, output)?;
-                }
+                self.finish(id, failed, output)?;
             }
         }
         Some(())
@@ -350,6 +385,7 @@ fn change_edit(id: String, change: &Value) -> Step {
             removed,
             hunk,
         },
+        at: None,
     }
 }
 
@@ -395,11 +431,27 @@ fn parse_event(agent: &str, line: &str) -> Option<Value> {
     }
 }
 
+/// What a message Mesa sent says, with the names of the images sent beside it.
+fn said(sent: &Value) -> String {
+    let text = sent["text"].as_str().unwrap_or_default().to_owned();
+    let images = sent["images"].as_array().into_iter().flatten();
+    let images = images.filter_map(|path| Path::new(path.as_str()?).file_name()?.to_str());
+    let images: Vec<String> = images.map(|name| format!("Image: {name}")).collect();
+    let parts = [text, images.join("\n")];
+    parts
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 /// journalItems: the journal folded into chat items, oldest first.
 fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
     let mut s = Stream {
         items: Vec::new(),
         run: Vec::new(),
+        going: Vec::new(),
+        begun: HashSet::new(),
         live: String::new(),
         command: None,
         seq: 0,
@@ -408,8 +460,9 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
     for (at, sent, event) in entries(lines)? {
         let kind = sent.as_ref().and_then(|s| s["type"].as_str());
         if let Some(sent) = &sent {
-            if kind == Some("user") && sent["text"].as_str().is_some_and(|t| !t.is_empty()) {
-                s.sent(sent["text"].as_str()?, &at);
+            let said = said(sent);
+            if kind == Some("user") && !said.is_empty() {
+                s.sent(&said, &at);
             } else if kind == Some("model") && agent == "claude" {
                 // `/model` (claude answers its control request, not the chat), then `/effort`.
                 if let Some(model) = sent["model"].as_str() {
@@ -433,16 +486,13 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
 }
 
 /// journalSuggestion: Claude's newest suggestion since the last message sent and turn start.
-fn suggestion(lines: &[&str], agent: &str) -> Option<Option<String>> {
-    if agent != "claude" {
-        return Some(None);
-    }
+fn suggestion(lines: &[&str]) -> Option<Option<String>> {
     let mut found = None;
     for (_, sent, event) in entries(lines)? {
         if sent.as_ref().is_some_and(|s| s["type"] == "user") {
             found = None;
         } else if let Some(event) = event {
-            let e = parse_event(agent, &event)?;
+            let e = parse_event("claude", &event)?;
             match e["type"].as_str() {
                 Some("init") => found = None,
                 Some("suggestion") => {
@@ -454,133 +504,6 @@ fn suggestion(lines: &[&str], agent: &str) -> Option<Option<String>> {
         }
     }
     Some(found)
-}
-
-/// near: either stamp unknown, or within five seconds; `None` when one does not read here.
-fn near(a: &Value, b: &Value) -> Option<bool> {
-    let (Some(a), Some(b)) = (
-        a.as_str().filter(|s| !s.is_empty()),
-        b.as_str().filter(|s| !s.is_empty()),
-    ) else {
-        return Some(true);
-    };
-    Some(
-        (crate::shared::formats::schema::iso_ms(a)? - crate::shared::formats::schema::iso_ms(b)?)
-            .abs()
-            <= 5_000,
-    )
-}
-
-/// same: a run's id or a shared step, else who said what, within moments.
-fn same(a: &Value, b: &Value) -> Option<bool> {
-    if a["from"] != b["from"] {
-        return Some(false);
-    }
-    if a["from"] == "steps" {
-        let ids = |v: &Value| -> Vec<Value> {
-            v["steps"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|s| s["id"].clone())
-                .collect()
-        };
-        let theirs = ids(b);
-        return Some(a["id"] == b["id"] || ids(a).iter().any(|i| theirs.contains(i)));
-    }
-    if a["text"] != b["text"] {
-        return Some(false);
-    }
-    near(&a["at"], &b["at"])
-}
-
-/// mergeChat: the transcript's chat with the stream's items past its end, kept once where they
-/// overlap longest.
-fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
-    if live.is_empty() {
-        return Some(history);
-    }
-    let matches = |at: usize, from: usize, length: usize| -> Option<bool> {
-        for i in 0..length {
-            if !same(&history[at + i], &live[from + i])? {
-                return Some(false);
-            }
-        }
-        Some(true)
-    };
-    for start in 0..history.len() {
-        let overlap = live.len().min(history.len() - start);
-        if matches(start, 0, overlap)? {
-            let rest = live[overlap..].to_vec();
-            return Some(history.into_iter().chain(rest).collect());
-        }
-    }
-    if !history.is_empty() {
-        for from in 1..live.len() {
-            let overlap = history.len().min(live.len() - from);
-            if matches(0, from, overlap)? {
-                let rest = live[from + overlap..].to_vec();
-                return Some(history.into_iter().chain(rest).collect());
-            }
-        }
-    }
-    let since = history
-        .first()
-        .and_then(|h| h["at"].as_str())
-        .filter(|s| !s.is_empty());
-    let mut kept = Vec::new();
-    for item in &live {
-        let at = item["at"].as_str().filter(|s| !s.is_empty());
-        let before = matches!((since, at), (Some(s), Some(a)) if crate::shared::text::collate::js_cmp(a, s).is_lt());
-        let mut had = false;
-        for h in &history {
-            if same(h, item)? {
-                had = true;
-                break;
-            }
-        }
-        if !before && !had {
-            kept.push(item.clone());
-        }
-    }
-    Some(history.into_iter().chain(kept).collect())
-}
-
-/// When a host ran the conversation: from each of its starts to the last event before the next.
-fn hosted(lines: &[&str]) -> Option<Vec<(i64, i64)>> {
-    let mut spans: Vec<(i64, i64)> = Vec::new();
-    for (at, _, event) in entries(lines)? {
-        let Some(event) = event else { continue };
-        let at = crate::shared::formats::schema::iso_ms(&at)?;
-        match spans.last_mut() {
-            Some(span) if !event.contains(r#""subtype":"init""#) => span.1 = at,
-            _ => spans.push((at, at)),
-        }
-    }
-    Some(spans)
-}
-
-/// The journal's `items` with what `history` has from outside the `spans` it covers, by time:
-/// Antigravity's transcript gives its tool calls no ids to match them by, as `merge` does.
-fn beside(history: Vec<Value>, items: Vec<Value>, spans: &[(i64, i64)]) -> Vec<Value> {
-    let at = |item: &Value| {
-        item["at"]
-            .as_str()
-            .and_then(crate::shared::formats::schema::iso_ms)
-    };
-    // The transcript is written a moment before or after the journal.
-    let covered = |at: i64| {
-        spans
-            .iter()
-            .any(|(from, to)| (from - 5_000..=to + 5_000).contains(&at))
-    };
-    let mut all: Vec<Value> = history
-        .into_iter()
-        .filter(|item| !at(item).is_some_and(covered))
-        .chain(items)
-        .collect();
-    all.sort_by_key(|item| at(item).unwrap_or(i64::MAX));
-    all
 }
 
 /// LiveChatDeps.folder of record `r`: the folder its steps name files against; `Err` when
@@ -608,90 +531,62 @@ pub fn folder(call: &Call, r: &Map<String, Value>) -> Option<Result<String, Exit
     }
 }
 
-/// `history` (oldest first) with journal `lines` of `agent`'s session merged in, and the
-/// suggestion.
-pub fn folded(lines: &[&str], folder: &str, agent: &str, history: Vec<Value>) -> Option<Folded> {
-    let items = journal_items(lines, folder, agent)?;
-    if agent == "antigravity" && !history.is_empty() {
-        return Some((beside(history, items, &hosted(lines)?), None));
+/// When a host ran the conversation of `agent`, from its journal; never for Claude, whose
+/// transcript names what the journal does.
+pub fn hosted(lines: &[&str], agent: &str) -> Option<Hosted> {
+    if agent == "claude" {
+        return Some(Hosted::default());
     }
-    Some((merge(history, items)?, suggestion(lines, agent)?))
+    let entries = entries(lines)?;
+    let events = entries
+        .iter()
+        .filter_map(|(at, _, event)| Some((at.as_str(), event.as_deref()?)));
+    Some(Hosted::of(events))
 }
 
-/// liveChat for Structured record `r`: `history` (oldest first) with its journal merged in, and
-/// the suggestion; `Err` when its folder is refused (as `folder`).
+/// `history` with journal `lines` of `agent`'s session merged in, and the suggestion.
+pub fn folded(lines: &[&str], folder: &str, agent: &str, history: &History) -> Option<Folded> {
+    let items = journal_items(lines, folder, agent)?;
+    if agent == "claude" {
+        return Some((merge(history.items.clone(), items)?, suggestion(lines)?));
+    }
+    Some((beside(history, items), None))
+}
+
+/// liveChat for Structured record `r`: `history` with its journal's `lines` merged in, and the
+/// suggestion; `Err` when its folder is refused (as `folder`).
 pub fn fold(
     call: &Call,
     r: &Map<String, Value>,
-    id: &str,
-    history: Vec<Value>,
+    lines: &[&str],
+    history: &History,
 ) -> Option<Result<Folded, ExitCode>> {
     let folder = match folder(call, r)? {
         Ok(folder) => folder,
         Err(code) => return Some(Err(code)),
     };
-    let text = crate::sessions::host::session::read_journal(
-        &crate::sessions::host::session::journal_file(call, id),
-    )?;
-    Some(Ok(folded(
-        &crate::sessions::host::session::journal_lines(&text),
-        &folder,
-        r.get("agent").and_then(Value::as_str).unwrap_or_default(),
-        history,
-    )?))
+    let agent = r.get("agent").and_then(Value::as_str).unwrap_or_default();
+    Some(Ok(folded(lines, &folder, agent, history)?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn antigravitys_terminal_turns_stay_beside_its_hosted_ones() {
-        let m = |id: &str, at: &str| json!({"id": id, "at": format!("2026-12-01T{at}Z"), "text": id, "from": "agent"});
-        let history = vec![
-            m("typed", "09:00:00.000"),
-            m("same", "10:00:30.000"),
-            m("typed again", "11:00:00.000"),
-        ];
-        let init = r#""event":{"type":"system","subtype":"init","session_id":"c"}"#;
-        let said = r#""event":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hosted"}]}}"#;
-        let lines = [
-            format!(r#"{{"at":"2026-12-01T10:00:00.000Z",{init}}}"#),
-            format!(r#"{{"at":"2026-12-01T10:00:31.000Z",{said}}}"#),
-            format!(r#"{{"at":"2026-12-01T12:00:00.000Z",{init}}}"#),
-        ];
-        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-        let (items, _) = folded(&lines, "/w", "antigravity", history).unwrap();
-        let said: Vec<_> = items.iter().map(|i| i["text"].as_str().unwrap()).collect();
-        assert_eq!(said, ["typed", "hosted", "typed again"]);
+    fn lines<'a>(entries: &'a [String]) -> Vec<&'a str> {
+        entries.iter().map(String::as_str).collect()
+    }
+
+    fn event(at: &str, event: Value) -> String {
+        json!({"at": format!("2026-12-01T{at}.000Z"), "event": event}).to_string()
+    }
+
+    fn sent(at: &str, sent: Value) -> String {
+        json!({"at": format!("2026-12-01T{at}.000Z"), "sent": sent}).to_string()
     }
 
     #[test]
-    fn a_message_sent_mid_turn_is_there_once() {
-        let m = |text: &str, from: &str, at: &str| json!({"id": text, "at": format!("2026-12-01T00:{at}.000Z"), "text": text, "from": from});
-        let mid = m("and the note", "you", "01:00");
-        let (first, last) = (m("one", "agent", "00:00"), m("two", "agent", "02:00"));
-        let more = m("three", "agent", "09:00");
-        let live = vec![
-            mid.clone(),
-            m("other", "agent", "01:30"),
-            last.clone(),
-            more,
-        ];
-        let merged = merge(vec![first, mid, last], live).unwrap();
-        let said: Vec<_> = merged.iter().map(|i| i["text"].as_str().unwrap()).collect();
-        assert_eq!(said.iter().filter(|t| **t == "and the note").count(), 1);
-        assert_eq!(said[1], "and the note");
-    }
-
-    #[test]
-    fn merges_past_the_overlap_and_folds_a_turn() {
-        let m = |text: &str| json!({"id": text, "at": "2026-12-01T00:00:00.000Z", "text": text, "from": "agent"});
-        let merged = merge(vec![m("a"), m("b")], vec![m("b"), m("c")]).unwrap();
-        assert_eq!(
-            merged.iter().map(|v| v["text"].clone()).collect::<Vec<_>>(),
-            ["a", "b", "c"]
-        );
+    fn folds_a_command() {
         let lines = [
             r#"{"at":"x","sent":{"type":"user","text":"/usage"}}"#,
             r#"{"at":"y","event":{"type":"result","subtype":"success","is_error":false,"result":"out","num_turns":0}}"#,
@@ -699,5 +594,58 @@ mod tests {
         let items = journal_items(&lines, "/w", "claude").unwrap();
         assert_eq!(items[0]["output"], "out");
         assert_eq!(items[0]["id"], "stream:0");
+    }
+
+    #[test]
+    fn a_result_reaches_the_step_a_message_came_after() {
+        let call = json!({"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "mkdir boats"}});
+        let asked =
+            json!({"type": "assistant", "message": {"role": "assistant", "content": [call]}});
+        let denied = json!({"type": "tool_result", "tool_use_id": "c1", "content": "denied", "is_error": true});
+        let entries = [
+            event("10:00:01", asked.clone()),
+            sent("10:00:02", json!({"type": "user", "text": "Leave it"})),
+            event(
+                "10:00:03",
+                json!({"type": "user", "message": {"role": "user", "content": [denied]}}),
+            ),
+            // Antigravity names a call again when its answer comes.
+            event("10:00:04", asked),
+        ];
+        let items = journal_items(&lines(&entries), "/w", "antigravity").unwrap();
+        assert_eq!(items.len(), 2, "{items:?}");
+        assert_eq!(items[0]["steps"][0]["status"], "failed");
+        assert_eq!(items[1]["text"], "Leave it");
+    }
+
+    #[test]
+    fn a_codex_command_is_the_command_itself() {
+        let item = json!({"type": "commandExecution", "id": "exec-1", "status": "completed",
+            "command": "/bin/zsh -lc \"touch tide.txt && ls\"", "exitCode": 0, "aggregatedOutput": ""});
+        let entries = [
+            event(
+                "10:00:00",
+                json!({"method": "item/started", "params": {"item": item}}),
+            ),
+            event(
+                "10:00:01",
+                json!({"method": "item/completed", "params": {"item": item}}),
+            ),
+        ];
+        let items = journal_items(&lines(&entries), "/w", "codex").unwrap();
+        assert_eq!(items[0]["steps"].as_array().unwrap().len(), 1);
+        assert_eq!(items[0]["steps"][0]["line"], "shell touch tide.txt && ls");
+        assert_eq!(items[0]["steps"][0]["status"], "done");
+    }
+
+    #[test]
+    fn a_message_names_the_images_sent_with_it() {
+        let images = json!(["/w/tide chart.png"]);
+        let entries = [sent(
+            "10:00:00",
+            json!({"type": "user", "text": "Read it", "images": images}),
+        )];
+        let items = journal_items(&lines(&entries), "/w", "codex").unwrap();
+        assert_eq!(items[0]["text"], "Read it\n\nImage: tide chart.png");
     }
 }

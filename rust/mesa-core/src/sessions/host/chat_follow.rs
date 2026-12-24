@@ -205,9 +205,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 break;
             };
             let lines = crate::sessions::host::session::journal_lines(&text);
-            let history = read.history.clone();
             let Some((items, suggestion)) =
-                crate::sessions::host::live_chat::folded(&lines, &folder, &agent, history)
+                crate::sessions::host::live_chat::folded(&lines, &folder, &agent, &read.history)
             else {
                 break;
             };

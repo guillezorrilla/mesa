@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::agents::reading::turns::{Step, StepKind};
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
+use crate::sessions::host::chat_merge::History;
 use crate::sessions::native::responses::{Responses, Said};
 use crate::shared::formats::schema::js_trim;
 
@@ -205,8 +206,9 @@ pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
 }
 
 /// chatMessages with prompts and steps: the newest `count` replies, newest first, with what the
-/// person said and the runs placed among them, and whether older replies exist.
-fn chat_messages(read: &Responses, count: usize) -> Option<(Vec<Value>, bool)> {
+/// person said and the runs placed among them, and whether older replies exist. A run is at the time
+/// of the reply it led to, or `dated` by its own last step.
+fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Value>, bool)> {
     let run_before = |newer: usize, at: Option<&str>| {
         let mut steps: Vec<&Step> = read
             .steps
@@ -215,7 +217,8 @@ fn chat_messages(read: &Responses, count: usize) -> Option<(Vec<Value>, bool)> {
             .map(|(s, _)| s)
             .collect();
         steps.reverse();
-        chat_run(&steps, at)
+        let own = steps.last().and_then(|step| step.at.as_deref());
+        chat_run(&steps, if dated { own } else { at })
     };
     let said_before = |newer: usize| -> Option<Vec<Value>> {
         // Prompts first, then commands, as the two lists are; then by time, newest first.
@@ -273,7 +276,7 @@ fn chat_messages(read: &Responses, count: usize) -> Option<(Vec<Value>, bool)> {
 /// journal) and the chat as liveChat gives it.
 pub struct Read {
     pub record: Map<String, Value>,
-    pub history: Vec<Value>,
+    pub history: History,
     pub data: Value,
 }
 
@@ -285,7 +288,7 @@ pub fn read(call: &Call) -> Option<Result<Read, ExitCode>> {
 
 /// A session's chat, oldest first: its transcript's (`history`), and with its journal folded in.
 pub(crate) struct Chat {
-    history: Vec<Value>,
+    history: History,
     pub messages: Vec<Value>,
     /// Whether older messages were left out.
     pub more: bool,
@@ -310,15 +313,36 @@ pub(crate) fn chat_of(
     let json = call.json;
     let unread = |what: &str| unread(json, id, what);
     let limit = count.saturating_add(1);
-    let read = crate::sessions::native::responses::read_last(record, id, limit, json, bytes)
+    let mut read = crate::sessions::native::responses::read_last(record, id, limit, json, bytes)
         .ok_or_else(|| unread("transcript"))??;
-    let (mut messages, more) = chat_messages(&read, count).ok_or_else(|| unread("chat"))?;
+    let structured = record.get("view") == Some(&json!("structured"));
+    let journal = if structured {
+        let file = crate::sessions::host::session::journal_file(call, id);
+        crate::sessions::host::session::read_journal(&file).ok_or_else(|| unread("journal"))?
+    } else {
+        String::new()
+    };
+    let lines = crate::sessions::host::session::journal_lines(&journal);
+    let agent = record.get("agent").and_then(Value::as_str);
+    let hosted = crate::sessions::host::live_chat::hosted(&lines, agent.unwrap_or_default())
+        .ok_or_else(|| unread("journal"))?;
+    read.steps
+        .retain(|(step, _)| !hosted.covers(step.at.as_deref()));
+    let (mut messages, more) =
+        chat_messages(&read, count, !hosted.never()).ok_or_else(|| unread("chat"))?;
     messages.reverse();
-    let history = messages.clone();
+    let oldest = messages.iter().find_map(|m| m["at"].as_str());
+    let since = oldest.filter(|_| more).map(str::to_owned);
+    messages.retain(|m| m["from"] == "steps" || !hosted.covers(m["at"].as_str()));
+    let history = History {
+        items: messages.clone(),
+        since,
+    };
     let mut suggestion = None;
-    if record.get("view") == Some(&json!("structured")) {
-        (messages, suggestion) = crate::sessions::host::live_chat::fold(call, record, id, messages)
-            .ok_or_else(|| unread("journal"))??;
+    if structured {
+        (messages, suggestion) =
+            crate::sessions::host::live_chat::fold(call, record, &lines, &history)
+                .ok_or_else(|| unread("journal"))??;
     }
     Ok(Chat {
         history,
@@ -443,6 +467,7 @@ mod tests {
                 target: String::new(),
                 output: String::new(),
             },
+            at: None,
         };
         let script = tool("script");
         assert_eq!(run_sentence(&[&script]), "Ran a script");

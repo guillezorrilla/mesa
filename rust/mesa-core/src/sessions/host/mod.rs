@@ -2,6 +2,7 @@
 
 mod antigravity_events;
 pub mod chat_follow;
+pub mod chat_merge;
 pub mod client;
 pub mod controls;
 pub mod live_chat;
