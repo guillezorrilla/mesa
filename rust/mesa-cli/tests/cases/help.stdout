@@ -161,13 +161,19 @@ Commands:
   phone status                               Say whether this profile is paired with a phone, confirming one that just scanned
   phone unpair                               End the pairing with the phone, on the broker and in the Keychain
   installs [state]                           Print the anonymous install count: the ID sent once a day with the version and channel, and whether it is on; on or off turns it (off also erases it)
+  files copy <project> <path>                Put a file or folder on the clipboard, to paste in another app
   files create <project> <path>              Create a file without replacing an existing one
-  files delete <project> <path>              Delete exactly one current-revision file
+  files delete <project> <path>              Move a file or folder to the Trash
+  files import <project> [sources...]        Copy files or folders from this computer into the checkout, replacing nothing
+  files launch <project> <path>              Open a file in the Mac's default app for its kind; a program is refused
   files link <session> <target>              Resolve a managed session terminal file link
+  files list <project> [folders...]          List folders' entries with their git status, or the files whose path holds a text
   files open <project> <path>                Open a checked file in the configured external editor
   files read <project> <path>                Read a UTF-8 file with its revision
-  files rename <project> <from> <path>       Rename a file without replacing another
+  files rename <project> <from> <path>       Rename a file or folder without replacing another
+  files reveal <project> <path>              Show a file or folder in Finder
   files search <project> <query>             Search filenames or UTF-8 file contents
+  files show <project> <path>                Say what a file is (text, image or binary), its type and size, with an image's bytes in base64
   files tree <project>                       List a bounded repository file tree
   files write <project> <path>               Save text only when its read revision is current
   fork <session>                             Fork a native conversation into a new session, optionally in a worktree

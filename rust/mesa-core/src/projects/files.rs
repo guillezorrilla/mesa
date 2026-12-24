@@ -65,7 +65,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let root = checkout["path"].as_str()?.to_owned();
             let skip = ignored(&root);
             let mut entries = Vec::new();
-            let truncated = match walk(&root, &skip, &mut |entry| {
+            let truncated = match walk(&root, "", &skip, &mut |entry| {
                 entries.push(entry);
                 false
             }) {
@@ -106,9 +106,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(usage_error(json, "search query is required"));
             }
             let root = checkout["path"].as_str()?.to_owned();
+            let folder = call.values.value("folder").unwrap_or_default();
+            let folder = folder.trim_end_matches('/');
+            if !folder.is_empty()
+                && let Err((code, message)) = checked(&root, folder, Want::Folder)?
+            {
+                return Some(fail(json, code, &message));
+            }
             let skip = ignored(&root);
             let mut hits = Vec::new();
-            let walked = walk(&root, &skip, &mut |entry| {
+            let walked = walk(&root, folder, &skip, &mut |entry| {
                 let path = entry["path"].as_str().unwrap_or_default();
                 if entry["kind"] != "file" {
                     return false;
@@ -179,9 +186,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "files rename" => format!("renamed {} to {path}", call.one("from")?),
                 _ => format!("deleted {path}"),
             };
-            let action = call.name.trim_start_matches("files ");
+            let action = match call.name.trim_start_matches("files ") {
+                "create" if call.values.given("folder") => "create-folder",
+                action => action,
+            };
             let text_flag = call.values.value("text").unwrap_or_default();
-            let revision = call.values.value("revision").unwrap_or_default();
+            let revision = call.values.value("revision");
             let from = call.one("from").unwrap_or_default();
             let changed = change(action, checkout, path, from, text_flag, revision);
             Some(changed_answer(json, changed, &text))
@@ -225,11 +235,12 @@ fn ignored(root: &str) -> HashSet<String> {
     }
 }
 
-/// `walk`: folders first, then names by `localeCompare`; `.git`, symlinks and special files
+/// `walk` of the folder `from` (`""` is the root): folders first, then names in natural order; `.git`, symlinks and special files
 /// skipped; at most MAX_ENTRIES entries and MAX_DEPTH levels. Whether it stopped short, or why
 /// the root does not read.
 fn walk(
     root: &str,
+    from: &str,
     skip: &HashSet<String>,
     visit: &mut dyn FnMut(Value) -> bool,
 ) -> Result<bool, Refusal> {
@@ -248,7 +259,7 @@ fn walk(
         let dir = Path::new(w.root).join(relative);
         let read = match fs::read_dir(&dir) {
             Ok(read) => read,
-            Err(e) if relative.is_empty() => return Err(io_failure(&e, &dir)),
+            Err(e) if depth == 0 => return Err(io_failure(&e, &dir)),
             Err(_) => {
                 w.incomplete = true;
                 return Ok(false);
@@ -265,7 +276,7 @@ fn walk(
         children.sort_by(|(a, ka), (b, kb)| {
             kb.is_dir()
                 .cmp(&ka.is_dir())
-                .then_with(|| crate::shared::text::collate::locale_cmp(a, b))
+                .then_with(|| crate::shared::text::collate::natural_cmp(a, b))
         });
         for (name, kind) in children {
             if name == ".git" || kind.is_symlink() || (!kind.is_file() && !kind.is_dir()) {
@@ -302,7 +313,7 @@ fn walk(
         count: 0,
         incomplete: false,
     };
-    let stopped = folder(&mut w, "", 0, visit)?;
+    let stopped = folder(&mut w, from, 0, visit)?;
     Ok(stopped || w.incomplete)
 }
 
@@ -346,15 +357,16 @@ pub(crate) fn changed_answer(json: bool, changed: Result<Value, Changed>, text: 
 }
 
 /// editor.ts `writeWorkspaceFile`, `createWorkspaceFile`, `renameWorkspaceFile` and
-/// `deleteWorkspaceFile` (`action` write, create, rename or delete) on `path` in `checkout`:
-/// the FileChange.
+/// `deleteWorkspaceFile` (`action` write, create, create-folder, rename or delete) on `path` in
+/// `checkout`: the FileChange. A rename and a delete take a folder too, and need no revision: a person
+/// who acts on a row of the tree has read none. One given is checked.
 pub(crate) fn change(
     action: &str,
     checkout: Value,
     path: &str,
     from: &str,
     text: &str,
-    revision: &str,
+    revision: Option<&str>,
 ) -> Result<Value, Changed> {
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
     let usage = |m: &str| Changed::Refused(("usage", m.to_owned()));
@@ -369,6 +381,10 @@ pub(crate) fn change(
     };
     // checkRevision: the file read now must be the one the editor read.
     let check_revision = |of: &str| -> Result<(), Changed> {
+        let revision = match revision {
+            None if matches!(action, "rename" | "delete") => return Ok(()),
+            revision => revision.unwrap_or_default(),
+        };
         let hex = revision.len() == 64
             && revision
                 .bytes()
@@ -385,8 +401,8 @@ pub(crate) fn change(
         }
         Ok(())
     };
-    let target_of = |of: &str, create: bool| -> Result<String, Changed> {
-        Ok(checked(&root, of, create)
+    let target_of = |of: &str, want: Want| -> Result<String, Changed> {
+        Ok(checked(&root, of, want)
             .unwrap_or_else(|| Err(("not_found", format!("file {of} is unavailable"))))?)
     };
     let revision_of = |of: &str| -> Result<Value, Changed> {
@@ -399,7 +415,7 @@ pub(crate) fn change(
         "write" => {
             checked_text()?;
             check_revision(path)?;
-            let target = target_of(path, false)?;
+            let target = target_of(path, Want::File)?;
             let mode = fs::symlink_metadata(&target)
                 .map_err(|e| io(e, &target))?
                 .permissions()
@@ -412,7 +428,7 @@ pub(crate) fn change(
         }
         "create" => {
             checked_text()?;
-            let target = target_of(path, true)?;
+            let target = target_of(path, Want::New)?;
             let created =
                 crate::shared::state::create_atomic(Path::new(&target), text.as_bytes(), 0o666)
                     .ok_or_else(|| {
@@ -426,10 +442,25 @@ pub(crate) fn change(
                 json!({"checkout": checkout, "path": path, "revision": revision, "action": "create"}),
             )
         }
+        "create-folder" => {
+            let target = target_of(path, Want::New)?;
+            fs::create_dir(&target).map_err(|e| io(e, &target))?;
+            Ok(json!({"checkout": checkout, "path": path, "action": "create"}))
+        }
         "rename" => {
             check_revision(from)?;
-            let source = target_of(from, false)?;
-            let target = target_of(path, true)?;
+            let source = target_of(from, Want::Any)?;
+            let target = target_of(path, Want::New)?;
+            let renamed =
+                json!({"checkout": checkout, "path": path, "from": from, "action": "rename"});
+            if Path::new(&source).is_dir() {
+                if Path::new(&target).starts_with(&source) {
+                    return Err(usage(&format!("{from} cannot be moved into itself")));
+                }
+                // A folder's rename replaces an empty folder at most, never a file.
+                fs::rename(&source, &target).map_err(|e| io(e, &target))?;
+                return Ok(renamed);
+            }
             check_revision(from)?;
             // A destination appearing meanwhile must survive: a rename would replace it.
             match fs::hard_link(&source, &target) {
@@ -440,15 +471,19 @@ pub(crate) fn change(
                 Err(e) => return Err(io(e, &target)),
             }
             fs::remove_file(&source).map_err(|e| io(e, &source))?;
+            if revision.is_none() {
+                return Ok(renamed);
+            }
             let revision = revision_of(path)?;
             Ok(
                 json!({"checkout": checkout, "path": path, "from": from, "revision": revision, "action": "rename"}),
             )
         }
         _ => {
-            let target = target_of(path, false)?;
+            let target = target_of(path, Want::Any)?;
             check_revision(path)?;
-            fs::remove_file(&target).map_err(|e| io(e, &target))?;
+            crate::files::trash::trash(&target)
+                .map_err(|f| Changed::Refused((f.code, f.message)))?;
             Ok(json!({"checkout": checkout, "path": path, "action": "delete"}))
         }
     }
@@ -535,7 +570,7 @@ fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
 /// `readWorkspaceFile`: the file at `path`, checked part by part, as UTF-8 text with its sha256.
 pub fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, Refusal>> {
     let root = checkout["path"].as_str()?.to_owned();
-    let target = match checked(&root, path, false)? {
+    let target = match checked(&root, path, Want::File)? {
         Ok(target) => target,
         Err(refusal) => return Some(Err(refusal)),
     };
@@ -610,16 +645,27 @@ pub fn create_checked(root: &str, path: &str) -> Option<Result<String, Refusal>>
             return Some(Err(("usage", format!("{path} leaves the checkout"))));
         }
     }
-    checked(root, path, true)
+    checked(root, path, Want::New)
 }
 
 /// `checkedFilePath` of an existing file.
 pub fn checked_file(root: &str, path: &str) -> Option<Result<String, Refusal>> {
-    checked(root, path, false)
+    checked(root, path, Want::File)
+}
+
+/// What a path must lead to.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Want {
+    /// Nothing yet, in a folder that is there.
+    New,
+    File,
+    Folder,
+    /// A file or a folder.
+    Any,
 }
 
 /// `checkedFilePath`: each part below the checkout must exist, cross no symlink and stay inside.
-fn checked(root: &str, path: &str, create: bool) -> Option<Result<String, Refusal>> {
+pub(crate) fn checked(root: &str, path: &str, want: Want) -> Option<Result<String, Refusal>> {
     let parts = match git_path::port::relative_file_path(path.to_owned()) {
         Ok(p) => p,
         Err(message) => return Some(Err(("usage", message))),
@@ -633,7 +679,7 @@ fn checked(root: &str, path: &str, create: bool) -> Option<Result<String, Refusa
             Ok(stat) => stat,
             // A file to create is missing, where the rest of the path must lead.
             Err(e)
-                if create
+                if want == Want::New
                     && index == parts.len() - 1
                     && e.kind() == std::io::ErrorKind::NotFound =>
             {
@@ -646,10 +692,13 @@ fn checked(root: &str, path: &str, create: bool) -> Option<Result<String, Refusa
             return refuse(format!("file {path} crosses a symlink"));
         }
         if index == parts.len() - 1 {
-            if create {
+            if want == Want::New {
                 return refuse(format!("file {path} already exists"));
             }
-            if !stat.is_file() {
+            if want == Want::Folder && !stat.is_dir() {
+                return refuse(format!("{path} is not a folder"));
+            }
+            if !stat.is_file() && !(stat.is_dir() && want != Want::File) {
                 return refuse(format!("{path} is not a regular file"));
             }
         } else {

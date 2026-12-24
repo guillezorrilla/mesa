@@ -3,7 +3,8 @@
 
 mod common;
 
-use common::case;
+use common::{Live, case, message};
+use serde_json::{Value, json};
 
 #[test]
 fn files_create_help() {
@@ -337,4 +338,287 @@ fn files_write_revision_text() {
         ],
         2,
     );
+}
+
+#[test]
+fn files_copy_help() {
+    case("files-copy-help", &["files", "copy", "--help"], 0);
+}
+
+#[test]
+fn files_import_help() {
+    case("files-import-help", &["files", "import", "--help"], 0);
+}
+
+#[test]
+fn files_launch_help() {
+    case("files-launch-help", &["files", "launch", "--help"], 0);
+}
+
+#[test]
+fn files_list_help() {
+    case("files-list-help", &["files", "list", "--help"], 0);
+}
+
+#[test]
+fn files_reveal_help() {
+    case("files-reveal-help", &["files", "reveal", "--help"], 0);
+}
+
+#[test]
+fn files_show_help() {
+    case("files-show-help", &["files", "show", "--help"], 0);
+}
+
+/// A repository with one file of each status, and folders that are only a way to another.
+fn tree() -> Live {
+    let live = Live::new();
+    let root = live.home.join("code/lantern-cove");
+    let put = |path: &str, text: &str| {
+        let at = root.join(path);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, text).unwrap();
+    };
+    put(".gitignore", "dist/\n*.log\n");
+    for path in [
+        "docs/100.md",
+        "docs/99.md",
+        "docs/9.md",
+        "src/tides.ts",
+        "src/both.ts",
+    ] {
+        put(path, "one\n");
+    }
+    put("reports/2026/may/rain.csv", "a,b\n");
+    put("old/gone.md", "bye\n");
+    let git = |args: &[&str]| live.git(&root, args);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "start"]);
+    git(&["checkout", "-qb", "other"]);
+    put("src/both.ts", "theirs\n");
+    git(&["commit", "-qam", "theirs"]);
+    git(&["checkout", "-q", "-"]);
+    put("src/both.ts", "ours\n");
+    git(&["commit", "-qam", "ours"]);
+    let merge = std::process::Command::new("git")
+        .args(["-C", root.to_str().unwrap(), "merge", "-q", "other"])
+        .output()
+        .unwrap();
+    assert!(!merge.status.success(), "the merge conflicts");
+    put("src/tides.ts", "two\n");
+    put("src/added.ts", "new\n");
+    git(&["add", "src/added.ts"]);
+    put("notes.txt", "mine\n");
+    put("dist/deep/out.js", "x\n");
+    std::fs::remove_dir_all(root.join("old")).unwrap();
+    live
+}
+
+fn json(live: &Live, args: &[&str], env: &[(&str, &str)]) -> Value {
+    live.said(&[args, &["--json"]].concat(), "", env)
+}
+
+/// Each entry of a listing as `<path> <status or changed> <joined>`.
+fn rows(entries: &Value) -> Vec<String> {
+    let word = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let list = entries.as_array().unwrap();
+    list.iter()
+        .map(|e| {
+            let marks = match e["changed"] == true {
+                true => "changed".to_owned(),
+                false => word(&e["status"]),
+            };
+            let row = format!("{} {marks} {}", word(&e["path"]), word(&e["joined"]));
+            row.trim_end().to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_folder_lists_its_entries_in_natural_order_with_their_git_status() {
+    let live = tree();
+    let top = json(&live, &["files", "list", "lantern-cove"], &[]);
+    assert_eq!(top["data"]["folders"][0]["path"], "");
+    let top = rows(&top["data"]["folders"][0]["entries"]);
+    for row in [
+        "dist ignored",
+        "docs",
+        "old changed",
+        "reports  reports/2026/may",
+        "src changed",
+        "notes.txt untracked",
+    ] {
+        assert!(top.contains(&row.to_owned()), "{row} in {top:?}");
+    }
+    let args = [
+        "files",
+        "list",
+        "lantern-cove",
+        "docs",
+        "src",
+        "old",
+        "dist/deep",
+        "nope",
+    ];
+    let some = json(&live, &args, &[]);
+    let folders = &some["data"]["folders"];
+    assert_eq!(
+        rows(&folders[0]["entries"]),
+        ["docs/9.md", "docs/99.md", "docs/100.md"]
+    );
+    assert_eq!(
+        rows(&folders[1]["entries"]),
+        [
+            "src/added.ts added",
+            "src/both.ts conflicted",
+            "src/tides.ts modified"
+        ]
+    );
+    assert_eq!(folders[1]["entries"][2]["change"]["workingTree"], "M");
+    assert_eq!(rows(&folders[2]["entries"]), ["old/gone.md deleted"]);
+    assert_eq!(rows(&folders[3]["entries"]), ["dist/deep/out.js ignored"]);
+    assert!(folders[4].is_null(), "a folder that is gone is left out");
+    let gone = json(&live, &["files", "list", "lantern-cove", "nope"], &[]);
+    assert_eq!(gone["error"]["code"], "not_found");
+}
+
+#[test]
+fn a_filter_finds_files_in_folders_never_opened() {
+    let live = tree();
+    let args = ["files", "list", "lantern-cove", "--filter", "S"];
+    let found = json(&live, &args, &[]);
+    let found = rows(&found["data"]["entries"]);
+    // A name that holds it comes before a folder that does, and what git ignores is left out.
+    let at = |row: &str| found.iter().position(|r| r == row);
+    assert!(at("notes.txt untracked").unwrap() < at("docs/9.md").unwrap());
+    assert!(!found.iter().any(|row| row.starts_with("dist")));
+}
+
+#[test]
+fn a_folder_is_made_renamed_and_moved_to_the_trash() {
+    let live = tree();
+    let linux = [("MESA_TEST_SYSTEM", "linux"), ("XDG_DATA_HOME", "")];
+    let run = |args: &[&str]| json(&live, &[&["files"], args].concat(), &linux);
+    let root = live.home.join("code/lantern-cove");
+    let made = run(&["create", "lantern-cove", "plans", "--folder"]);
+    assert_eq!(made["data"]["action"], "create", "{made}");
+    let moved = run(&["rename", "lantern-cove", "docs", "plans"]);
+    assert_eq!(message(&moved), "file plans already exists");
+    let into = run(&["rename", "lantern-cove", "docs", "docs/more"]);
+    assert_eq!(message(&into), "docs cannot be moved into itself");
+    let moved = run(&["rename", "lantern-cove", "docs", "plans/docs"]);
+    assert_eq!(moved["data"]["from"], "docs", "{moved}");
+    // A file git calls binary has no revision to give.
+    std::fs::write(root.join("a.bin"), [0, 159]).unwrap();
+    let moved = run(&["rename", "lantern-cove", "a.bin", "b.bin"]);
+    assert_eq!(moved["ok"], true, "{moved}");
+    for path in ["plans", "b.bin"] {
+        let gone = run(&["delete", "lantern-cove", path]);
+        assert_eq!(gone["data"]["action"], "delete", "{gone}");
+    }
+    assert!(!root.join("plans").exists());
+    let trash = live.home.join(".local/share/Trash");
+    assert!(trash.join("files/plans/docs/9.md").exists());
+    let info = std::fs::read_to_string(trash.join("info/b.bin.trashinfo")).unwrap();
+    assert!(
+        info.contains("/code/lantern-cove/b.bin\nDeletionDate="),
+        "{info}"
+    );
+}
+
+#[test]
+fn files_are_copied_in_whole_or_not_at_all() {
+    let live = tree();
+    let from = live.home.join("Desktop/charts");
+    std::fs::create_dir_all(&from).unwrap();
+    std::fs::write(from.join("tide.csv"), "1\n").unwrap();
+    let from = from.to_str().unwrap();
+    let args = ["files", "import", "lantern-cove", from, "--folder", "docs"];
+    let copied = json(&live, &args, &[]);
+    assert_eq!(copied["data"]["paths"], json!(["docs/charts"]), "{copied}");
+    let root = live.home.join("code/lantern-cove");
+    assert!(root.join("docs/charts/tide.csv").exists());
+    let readme = root.join("README.md");
+    let again = json(
+        &live,
+        &[
+            "files",
+            "import",
+            "lantern-cove",
+            readme.to_str().unwrap(),
+            from,
+            "--folder",
+            "docs",
+        ],
+        &[],
+    );
+    assert_eq!(message(&again), "file docs/charts already exists");
+    assert!(!root.join("docs/README.md").exists());
+}
+
+#[test]
+fn a_file_says_its_kind_and_an_image_gives_its_bytes() {
+    let live = tree();
+    let root = live.home.join("code/lantern-cove");
+    std::fs::write(root.join("chart.png"), [0x89, b'P', b'N', b'G', 0]).unwrap();
+    std::fs::write(root.join("rules.pdf"), b"%PDF\0").unwrap();
+    std::fs::File::create(root.join("huge.gif"))
+        .unwrap()
+        .set_len(51 << 20)
+        .unwrap();
+    let show =
+        |path: &str| json(&live, &["files", "show", "lantern-cove", path], &[])["data"].take();
+    let image = show("chart.png");
+    assert_eq!(
+        (&image["kind"], &image["type"]),
+        (&json!("image"), &json!("image/png"))
+    );
+    assert_eq!(
+        (&image["size"], &image["bytes"]),
+        (&json!(5), &json!("iVBORwA="))
+    );
+    let pdf = show("rules.pdf");
+    assert_eq!(
+        (&pdf["kind"], &pdf["type"]),
+        (&json!("binary"), &json!("application/pdf"))
+    );
+    assert_eq!(show("notes.txt")["kind"], "text");
+    let huge = show("huge.gif");
+    assert_eq!(
+        (&huge["kind"], &huge["bytes"]),
+        (&json!("image"), &Value::Null)
+    );
+}
+
+#[test]
+fn the_mac_shows_opens_and_copies_a_file_but_never_runs_one() {
+    let live = tree();
+    let log = "echo \"$0 $*\" >> \"$HOME/asked.log\"\n";
+    live.tool("open", log);
+    live.tool("osascript", log);
+    let mac = [("MESA_TEST_SYSTEM", "macos")];
+    let run = |args: &[&str]| json(&live, &[&["files"], args].concat(), &mac);
+    assert_eq!(run(&["reveal", "lantern-cove", "docs"])["ok"], true);
+    assert_eq!(run(&["launch", "lantern-cove", "notes.txt"])["ok"], true);
+    assert_eq!(run(&["copy", "lantern-cove", "notes.txt"])["ok"], true);
+    let asked = live.read("asked.log");
+    assert!(asked.contains("open -R "), "{asked}");
+    assert!(
+        asked.contains("file ") && asked.ends_with("/lantern-cove/notes.txt\n"),
+        "{asked}"
+    );
+    let script = live.home.join("code/lantern-cove/run.command");
+    std::fs::write(&script, "#!/bin/sh\n").unwrap();
+    common::chmod(&script, 0o755);
+    let refused = run(&["launch", "lantern-cove", "run.command"]);
+    assert_eq!(
+        message(&refused),
+        "run.command is a program: opening it would run it"
+    );
+    let away = json(
+        &live,
+        &["files", "reveal", "lantern-cove", "docs"],
+        &[("MESA_TEST_SYSTEM", "linux")],
+    );
+    assert_eq!(away["error"]["code"], "needs_mac");
 }

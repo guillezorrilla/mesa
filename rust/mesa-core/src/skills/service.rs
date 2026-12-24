@@ -847,7 +847,7 @@ fn document(call: &Call) -> Option<ExitCode> {
     }
     let text = call.values.value("text").unwrap_or_default();
     let revision = call.values.value("revision").unwrap_or_default();
-    let changed = crate::projects::files::change("write", checkout, file, "", text, revision);
+    let changed = crate::projects::files::change("write", checkout, file, "", text, Some(revision));
     Some(crate::projects::files::changed_answer(
         json,
         changed,

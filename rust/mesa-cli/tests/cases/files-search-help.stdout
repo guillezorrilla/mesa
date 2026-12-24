@@ -5,6 +5,7 @@ Search filenames or UTF-8 file contents
 Flags:
   --checkout <string>  Select a linked worktree path
   --content            Search text content instead of names
+  --folder <string>    Only in this folder of the checkout
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

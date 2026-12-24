@@ -1,9 +1,12 @@
 //! Watches the profile's hook event logs (`~/.mesa/<profile>/sessions/events/`, core's
 //! profile/paths.ts) and tells the renderer on `sessions://changed`, so the board looks and
-//! notifications deliver when a hook lands instead of on a short poll (#895).
+//! notifications deliver when a hook lands instead of on a short poll (#895). The same watch, over
+//! the folders a file tree has open, tells it to look again on `files://changed/<id>`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{mpsc, Mutex};
 use std::time::Duration;
 
 use notify::{RecursiveMode, Watcher};
@@ -15,6 +18,9 @@ const DEBOUNCE: Duration = Duration::from_millis(150);
 /// one look a second, and a change still shows within a second (DEBOUNCE, GAP, DEBOUNCE).
 const GAP: Duration = Duration::from_millis(700);
 
+/// GAP for a tree: a file shows within a second of its change, the listing's own time included.
+const FILES_GAP: Duration = Duration::from_millis(400);
+
 /// The profile's hook event logs.
 fn events_dir(home: &Path, profile: &str) -> PathBuf {
     crate::profile::profiles_dir(home)
@@ -23,9 +29,8 @@ fn events_dir(home: &Path, profile: &str) -> PathBuf {
         .join("events")
 }
 
-/// Calls `changed` once, `debounce` after the first change in `dir` of each burst and at least
-/// `gap` after the last call, for as long as the returned watcher lives. The folder is made first (0700, as core makes it) so a fresh profile
-/// is watched before its first hook.
+/// `watch_all` of one folder, made first (0700, as core makes it) so a fresh profile is watched
+/// before its first hook.
 pub fn watch(
     dir: &Path,
     debounce: Duration,
@@ -38,16 +43,73 @@ pub fn watch(
         .mode(0o700)
         .create(dir)
         .map_err(notify::Error::io)?;
+    watch_all(&[dir.to_path_buf()], debounce, gap, changed)
+}
+
+/// Calls `changed` once, `debounce` after the first change right in one of `dirs` of each burst and
+/// at least `gap` after the last call, for as long as the returned watcher lives. A folder that is
+/// gone is left out.
+fn watch_all(
+    dirs: &[PathBuf],
+    debounce: Duration,
+    gap: Duration,
+    changed: impl Fn() + Send + 'static,
+) -> notify::Result<notify::RecommendedWatcher> {
     let (tx, rx) = mpsc::channel::<()>();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         // An error (an FSEvents rescan) may hide a change: look anyway.
-        if event.map_or(true, |e| !e.kind.is_access()) {
+        if event.map_or(true, |e| !e.kind.is_access() && !only_locks(&e.paths)) {
             let _ = tx.send(());
         }
     })?;
-    watcher.watch(dir, RecursiveMode::NonRecursive)?;
+    // Together: each folder added alone would start the stream again.
+    let mut paths = watcher.paths_mut();
+    for dir in dirs.iter().filter(|dir| dir.is_dir()) {
+        paths.add(dir, RecursiveMode::NonRecursive)?;
+    }
+    paths.commit()?;
     std::thread::spawn(move || debounced(&rx, debounce, gap, changed));
     Ok(watcher)
+}
+
+/// Git's index lock, which every `git status` takes and drops: the index itself says what changed.
+fn only_locks(paths: &[PathBuf]) -> bool {
+    !paths.is_empty() && paths.iter().all(|path| path.ends_with("index.lock"))
+}
+
+/// The folders each open file tree watches, by the id its page gave it.
+#[derive(Default)]
+pub struct FileWatches {
+    next: AtomicU32,
+    open: Mutex<HashMap<String, notify::RecommendedWatcher>>,
+}
+
+/// Watches `folders` for a file tree: `files://changed/<id>` once per burst of changes in them.
+#[tauri::command]
+pub async fn files_watch(
+    app: tauri::AppHandle,
+    watches: tauri::State<'_, FileWatches>,
+    folders: Vec<PathBuf>,
+) -> Result<String, String> {
+    let id = format!("w{}", watches.next.fetch_add(1, Ordering::Relaxed) + 1);
+    let event = format!("files://changed/{id}");
+    let watcher = watch_all(&folders, DEBOUNCE, FILES_GAP, move || {
+        let _ = app.emit(&event, ());
+    })
+    .map_err(|e| e.to_string())?;
+    watches.open.lock().unwrap().insert(id.clone(), watcher);
+    Ok(id)
+}
+
+/// Ends a file tree's watch.
+#[tauri::command]
+pub async fn files_unwatch(
+    watches: tauri::State<'_, FileWatches>,
+    watch_id: String,
+) -> Result<(), String> {
+    let watcher = watches.open.lock().unwrap().remove(&watch_id);
+    drop(watcher);
+    Ok(())
 }
 
 /// One `changed` per burst: `debounce` after a burst's first change, whatever came meanwhile;
@@ -89,7 +151,7 @@ pub fn start(app: &tauri::AppHandle, profile: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
     use std::sync::Arc;
     use std::time::Instant;
 
@@ -133,6 +195,34 @@ mod tests {
             seen as u128 <= cycles && seen < 20,
             "{seen} changes in {cycles} cycles"
         );
+    }
+
+    #[test]
+    fn a_thousand_files_in_the_open_folders_are_one_change_and_a_closed_one_is_none() {
+        let dir = std::env::temp_dir().join(format!("mesa-files-{}", std::process::id()));
+        let (open, closed) = (dir.join("src"), dir.join("src/closed"));
+        std::fs::create_dir_all(&closed).unwrap();
+        let count = Arc::new(AtomicUsize::new(0));
+        let seen = count.clone();
+        let folders = [dir.clone(), open.clone(), dir.join("gone")];
+        // A debounce long enough for a loaded runner to write them all in it.
+        let _watcher = watch_all(&folders, Duration::from_secs(2), GAP, move || {
+            seen.fetch_add(1, Ordering::SeqCst);
+        })
+        .unwrap();
+        // FSEvents may still tell of the folders just made.
+        std::thread::sleep(Duration::from_secs(4));
+        count.store(0, Ordering::SeqCst);
+        std::fs::write(closed.join("a.ts"), "").unwrap();
+        std::fs::write(dir.join("index.lock"), "").unwrap();
+        std::thread::sleep(Duration::from_secs(4));
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        for n in 0..1000 {
+            std::fs::write(open.join(format!("{n}.ts")), "").unwrap();
+        }
+        std::thread::sleep(Duration::from_secs(5));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 
     #[test]
