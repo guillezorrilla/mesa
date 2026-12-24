@@ -4,6 +4,7 @@ import {
   Bot,
   Building2,
   Cable,
+  FileCode,
   FolderGit2,
   GitBranch,
   Keyboard,
@@ -22,6 +23,7 @@ export type SettingsCategory =
   | 'organization'
   | 'sessions'
   | 'terminal'
+  | 'files'
   | 'git'
   | 'projects'
   | 'notifications'
@@ -80,12 +82,20 @@ export const CATEGORIES: {
   },
   {
     id: 'terminal',
-    label: 'Terminal & Editor',
+    label: 'Terminal',
     icon: Keyboard,
     sections: [
       ['terminal', 'Terminal'],
       ['input', 'Input & Shortcuts'],
-      ['editor', 'Editor'],
+    ],
+  },
+  {
+    id: 'files',
+    label: 'Files',
+    icon: FileCode,
+    sections: [
+      ['files-open', 'Opening files'],
+      ['files-editor', "Mesa's editor"],
     ],
   },
   {
@@ -104,6 +114,7 @@ export const CATEGORIES: {
     icon: FolderGit2,
     sections: [
       ['project', 'Project'],
+      ['project-files', 'Files'],
       ['project-terminal', 'Terminal'],
       ['project-worktrees', 'Worktrees'],
       ['project-scripts', 'Scripts'],

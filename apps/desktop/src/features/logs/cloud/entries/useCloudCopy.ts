@@ -1,6 +1,5 @@
 import type { CloudErrorGroup, CloudLogEntry, CopyFormat } from '@mesa/core';
 import { cloudCopyText, cloudGroupSummary } from '@mesa/core/browser';
-import { useCallback } from 'react';
 import { useCopy } from '../../shared/useCopy';
 
 /**
@@ -10,18 +9,12 @@ import { useCopy } from '../../shared/useCopy';
  */
 export function useCloudCopy() {
   const { put } = useCopy('Cloud Logs');
-  const copy = useCallback(
-    (entries: readonly CloudLogEntry[], format: CopyFormat) =>
-      put(
-        cloudCopyText(entries, format),
-        entries.length === 1 ? 'the entry' : `${entries.length} entries`,
-      ),
-    [put],
-  );
-  const copySummary = useCallback(
-    (group: CloudErrorGroup, entries: readonly CloudLogEntry[]) =>
-      put(cloudGroupSummary(group, entries), 'the summary'),
-    [put],
-  );
+  const copy = (entries: readonly CloudLogEntry[], format: CopyFormat) =>
+    put(
+      cloudCopyText(entries, format),
+      entries.length === 1 ? 'the entry' : `${entries.length} entries`,
+    );
+  const copySummary = (group: CloudErrorGroup, entries: readonly CloudLogEntry[]) =>
+    put(cloudGroupSummary(group, entries), 'the summary');
   return { copy, copySummary, copyText: put };
 }

@@ -4,6 +4,7 @@ import { act, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   asking,
+  button,
   click,
   diffMeta,
   envelope,
@@ -18,6 +19,7 @@ import {
   sessionDiff,
   toastTexts,
 } from '@/lib/testing';
+import { SessionFilesContext } from '../pane/sessionFiles';
 import { DiffPanel } from './DiffPanel';
 
 const diff = (data: object) => () => sessionDiff(data);
@@ -33,19 +35,21 @@ const buttons = () => [...document.querySelectorAll<HTMLElement>('button')];
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
-test('the session diff lists every changed file in its folder tree, walks them with j and k, and opens one in the editor', async () => {
-  const { bridge, calls } = fakeBridge({
+test('the session diff lists every changed file in its folder tree, walks them with j and k, and opens one beside the session', async () => {
+  const open = vi.fn();
+  const { bridge } = fakeBridge({
     diff: diff({}),
-    'files open': () => envelope({ result: { opened: true } }),
   });
   await renderWithMesa(
-    <DiffPanel
-      sessionId="aaaaaaaa"
-      project="lantern-cove"
-      checkout="/w/reef"
-      branch="session/reef"
-      state="idle"
-    />,
+    <SessionFilesContext value={{ open, follow: vi.fn() }}>
+      <DiffPanel
+        sessionId="aaaaaaaa"
+        project="lantern-cove"
+        checkout="/w/reef"
+        branch="session/reef"
+        state="idle"
+      />
+    </SessionFilesContext>,
     bridge,
   );
   const panel = document.querySelector<HTMLElement>('[aria-label="Session changes"]');
@@ -76,10 +80,8 @@ test('the session diff lists every changed file in its folder tree, walks them w
   expect(listed()).toEqual(['Mtide.tssrc/', 'Anotes.txt']);
   expect(localStorage.getItem('mesa.diff.files')).toBe('list');
 
-  await click(buttons().find((button) => button.textContent?.includes('Open in editor')));
-  expect(calls).toContainEqual(
-    expect.arrayContaining(['files', 'open', '--checkout', '/w/reef', '--line', '1', 'notes.txt']),
-  );
+  await click(button('Open file'));
+  expect(open).toHaveBeenCalledWith('aaaaaaaa', { path: 'notes.txt', line: 1 }, {});
 });
 
 test('a session with nothing changed says so, naming its base', async () => {
@@ -137,9 +139,9 @@ test('full width shows the diff side by side, and inline again after, and left-o
     diffMeta('@@ -4,1 +3,0 @@'),
     { kind: 'change', left: 'gone', right: '', oldLine: 4 },
   ];
-  const { bridge, calls } = fakeBridge({
+  const open = vi.fn();
+  const { bridge } = fakeBridge({
     diff: diff({ rows: removal, omitted: 3 }),
-    'files open': () => envelope({ result: { opened: true } }),
   });
   let setFull: (full: boolean) => void = () => {};
   function Panel() {
@@ -155,14 +157,19 @@ test('full width shows the diff side by side, and inline again after, and left-o
       />
     );
   }
-  await renderWithMesa(<Panel />, bridge);
+  await renderWithMesa(
+    <SessionFilesContext value={{ open, follow: vi.fn() }}>
+      <Panel />
+    </SessionFilesContext>,
+    bridge,
+  );
   expect(document.body.textContent).toContain('3 more new files not shown');
   await act(async () => setFull(true));
   expect(document.querySelector('[data-testid="git-side-diff"]')).not.toBeNull();
   await act(async () => setFull(false));
   expect(document.querySelector('[data-testid="git-inline-diff"]')).not.toBeNull();
-  await click(buttons().find((button) => button.textContent?.includes('Open in editor')));
-  expect(calls).toContainEqual(expect.arrayContaining(['files', 'open', '--line', '4', 'tide.ts']));
+  await click(button('Open file'));
+  expect(open).toHaveBeenCalledWith('aaaaaaaa', { path: 'tide.ts', line: 4 }, {});
 });
 
 test("picking a branch to compare with reads the session's changes against it", async () => {

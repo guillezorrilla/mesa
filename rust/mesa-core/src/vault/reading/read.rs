@@ -143,7 +143,7 @@ fn backlinks(
         let Some(text) = text_of(&Path::new(vault).join(at)) else {
             continue;
         };
-        let body = crate::vault::reading::list::parse_note(&text)?.1;
+        let body = crate::vault::reading::note::parse_note(&text)?.1;
         let here = resolve_links(links, at, body)?
             .iter()
             .any(|l| matches!(&l.resolution, Resolution::Resolved(p) if p == path));
@@ -207,7 +207,7 @@ pub fn markdown(
     links: &crate::vault::reading::links::Index,
     path: &str,
 ) -> Option<Map<String, Value>> {
-    let (frontmatter, body) = crate::vault::reading::list::parse_note(text)?;
+    let (frontmatter, body) = crate::vault::reading::note::parse_note(text)?;
     let found: Vec<Value> = resolve_links(links, path, body)?
         .iter()
         .map(|l| l.json(body))

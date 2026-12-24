@@ -1,7 +1,7 @@
 import type { Config, SessionImage, TreeRow } from '@mesa/core';
 import { exited, sessionFolder, takesImage } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
-import { type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import type { RunTab } from '@/features/bots/activity/useChatTabs';
@@ -112,7 +112,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
   const codex = props.row?.managed && props.row.agent === 'codex';
   const composer = useRef<HTMLTextAreaElement>(null);
   const interrupt = useInterrupt(props.row);
-  const focusComposer = useCallback(() => composer.current?.focus(), []);
+  const focusComposer = () => composer.current?.focus();
   /** The footer's model menu, which `/model` opens in a Structured chat. */
   const [modelOpen, setModelOpen] = useState(false);
   // The last item's text too: a reply growing on the live stream keeps the view at the bottom.

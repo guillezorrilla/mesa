@@ -14,7 +14,7 @@ export function FileTreeBar(props: {
   /** Enter: opens `path:line`, or else the first file found. */
   onGo: () => void;
   /** Cmd+Enter: searches the contents for what is typed. */
-  onSearch: () => void;
+  onSearch?: () => void;
 }) {
   const { tree } = props;
   return (
@@ -29,14 +29,14 @@ export function FileTreeBar(props: {
         ref={props.inputRef}
         type="search"
         aria-label="Go to file and line"
-        title="Filter by name. Enter opens the first file or path:line, Cmd+Enter searches contents"
+        title={`Filter by name. Enter opens the first file or path:line${props.onSearch ? ', Cmd+Enter searches contents' : ''}`}
         size="sm"
         className="mr-1 flex-1 bg-background dark:bg-background"
         value={tree.filter}
         onChange={(event) => tree.setFilter(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && tree.filter) tree.setFilter('');
-          if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+          if (!props.onSearch || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
           event.preventDefault();
           props.onSearch();
         }}

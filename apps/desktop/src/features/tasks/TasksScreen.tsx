@@ -1,6 +1,6 @@
 import type { ListedTicket, ProjectRow, TreeRow } from '@mesa/core';
 import { reportedState } from '@mesa/core/browser';
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
@@ -61,10 +61,7 @@ export function TasksScreen(props: {
 
   // The Session Board's states are newer than those the list was read with.
   const { sessions } = props;
-  const states = useMemo(
-    () => new Map(sessions.map((row) => [row.id, reportedState(row)])),
-    [sessions],
-  );
+  const states = new Map(sessions.map((row) => [row.id, reportedState(row)]));
   const withStates = (ticket: ListedTicket): ListedTicket => ({
     ...ticket,
     sessions: ticket.sessions.map((each) => ({

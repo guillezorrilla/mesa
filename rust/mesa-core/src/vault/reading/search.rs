@@ -85,7 +85,7 @@ fn words_in(kind: &str, text: String) -> (String, Vec<String>) {
         }
         _ => {
             // Frontmatter that does not read as a mapping counts as body text.
-            let (fields, body) = match crate::vault::reading::list::note(&text) {
+            let (fields, body) = match crate::vault::reading::note::note(&text) {
                 Some((frontmatter, body)) => (frontmatter.as_object().cloned(), body),
                 None => (None, text.as_str()),
             };

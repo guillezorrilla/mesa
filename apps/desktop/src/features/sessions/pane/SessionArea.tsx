@@ -1,0 +1,63 @@
+import type { TreeRow } from '@mesa/core';
+import { PanelLeft, PanelRight, X } from 'lucide-react';
+import { Activity, type ReactNode, useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
+import { FileArea } from '@/features/files/area/FileArea';
+import type { FileTabs } from '@/features/files/tabs/fileTabs';
+import { useTabsState } from '@/features/files/tabs/useFileTabs';
+import { branchOf, type PanelContext, projectOf, SIDE_PANELS } from './sidePanels';
+import { useClosedPanels } from './useClosedPanels';
+import type { SidePaneView } from './useSidePane';
+
+/** One session's file area: its open files, and its changes and its browser as tabs beside them. */
+export function SessionArea(props: {
+  row: TreeRow;
+  tabs: FileTabs;
+  view: SidePaneView;
+  /** Its session is the one selected, and the area is not put away. */
+  shown: boolean;
+  context: Omit<PanelContext, 'covered'>;
+  /** The way back to the session, where the pane covers it. */
+  start?: ReactNode;
+}) {
+  const { row, view, context } = props;
+  const { tabs } = useTabsState(props.tabs);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const open = SIDE_PANELS.filter((panel) => tabs.some((tab) => tab.id === panel.id));
+  useClosedPanels(open.map((panel) => ({ session: row.id, panel })));
+  const tools = Object.fromEntries(
+    open.map((panel) => [
+      panel.id,
+      {
+        label: panel.tab ?? panel.label,
+        icon: <panel.icon aria-hidden className="size-4" />,
+        body: panel.render({ ...context, covered: menuOpen }),
+      },
+    ]),
+  );
+  return (
+    <Activity mode={props.shown ? 'visible' : 'hidden'}>
+      <FileArea
+        tabs={props.tabs}
+        project={projectOf(row) ?? ''}
+        branch={branchOf(row)}
+        tools={tools}
+        onOpenFile={view.findFile}
+        onMenu={setMenuOpen}
+        start={props.start}
+        end={
+          <>
+            {view.toColumn && (
+              <IconButton
+                label="Show the side panels"
+                icon={view.layout.left ? PanelLeft : PanelRight}
+                onClick={view.toColumn}
+              />
+            )}
+            <IconButton label="Close file area" icon={X} onClick={view.closeArea} />
+          </>
+        }
+      />
+    </Activity>
+  );
+}

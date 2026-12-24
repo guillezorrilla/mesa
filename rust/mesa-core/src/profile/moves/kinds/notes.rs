@@ -82,7 +82,7 @@ fn links(
     path: &str,
     text: &str,
 ) -> Vec<(String, crate::vault::reading::links::Link)> {
-    let body = crate::vault::reading::list::parse_note(text).map_or(text, |(_, body)| body);
+    let body = crate::vault::reading::note::parse_note(text).map_or(text, |(_, body)| body);
     let all = resolve_links(known, path, body).unwrap_or_default();
     let led = all.into_iter().filter_map(|link| match &link.resolution {
         Resolution::Resolved(to) => Some((to.clone(), link)),
@@ -288,7 +288,7 @@ fn relinked(
     note: &Note,
 ) -> Option<String> {
     let body =
-        crate::vault::reading::list::parse_note(&note.text).map_or(&*note.text, |(_, body)| body);
+        crate::vault::reading::note::parse_note(&note.text).map_or(&*note.text, |(_, body)| body);
     let start = note.text.len() - body.len();
     let now = resolve_links(after, &note.path, body)?;
     let mut text = note.text.clone();

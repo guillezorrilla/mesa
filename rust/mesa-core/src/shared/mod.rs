@@ -2,6 +2,7 @@
 
 pub mod assets;
 pub mod file_ends;
+pub mod calendar;
 pub mod formats;
 pub mod hash;
 pub(crate) mod interrupt;

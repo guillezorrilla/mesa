@@ -238,7 +238,7 @@ fn read_library(dir: &str) -> Result<Vec<Skill>, Failure> {
             let message = format!("{file}: needs a name and a description in its frontmatter");
             Failure::new("invalid_config", message)
         };
-        let frontmatter = crate::vault::reading::list::frontmatter(&text).ok_or_else(invalid)?;
+        let frontmatter = crate::vault::reading::note::frontmatter(&text).ok_or_else(invalid)?;
         let (skill, description) = frontmatter_skill(&frontmatter, None).ok_or_else(invalid)?;
         if skill != name {
             let message = format!("{file}: name is {skill}, not {name}");
@@ -790,7 +790,7 @@ fn settings_map(file: &str, key: &str) -> Map<String, Value> {
 /// skill, or its text or YAML throws (inventory.ts reads that as invalid metadata).
 fn read_skill(folder: &str, require_name: bool) -> Option<(String, String)> {
     let text = String::from_utf8_lossy(&fs::read(format!("{folder}/SKILL.md")).ok()?).into_owned();
-    let frontmatter = crate::vault::reading::list::frontmatter(&text)?;
+    let frontmatter = crate::vault::reading::note::frontmatter(&text)?;
     let named = frontmatter.get("name").is_some_and(|n| match n {
         Value::Null | Value::Bool(false) => false,
         Value::String(s) => !s.is_empty(),

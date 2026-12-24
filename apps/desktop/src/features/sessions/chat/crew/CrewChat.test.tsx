@@ -66,7 +66,7 @@ const news: ChatItem = {
     '- gggggggg (berths) is waiting on a person to answer a Bash permission prompt; only a person answers it there: mesa attach gggggggg',
     'Answer a child only if it needs one.',
   ].join('\n'),
-  // As Rust reads them back from the prompt (reports/delivery.rs read_prompt).
+  // As Rust reads them back from the prompt (reports/prompt.rs read_prompt).
   reports: [
     {
       kind: 'done',

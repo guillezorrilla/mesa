@@ -151,8 +151,8 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 ),
                 inputs: json!({"session": parent, "reports": claimed_ids}),
                 prompt: match asked {
-                    Some(_) => crate::reports::delivery::prompt_after_question(&claimed),
-                    None => crate::reports::delivery::prompt(&claimed),
+                    Some(_) => crate::reports::prompt::prompt_after_question(&claimed),
+                    None => crate::reports::prompt::prompt(&claimed),
                 }
                 .unwrap_or_default(),
                 outputs,

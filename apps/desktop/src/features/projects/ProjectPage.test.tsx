@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import type { ProjectRow } from '@mesa/core';
-import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import { App } from '@/app/App';
 import {
@@ -12,6 +11,7 @@ import {
   radio,
   renderWithMesa,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 
 const [COVE] = PROJECTS as [ProjectRow];
 const find = (selector: string) => document.querySelector<HTMLElement>(selector) ?? undefined;
@@ -109,14 +109,7 @@ test('Settings opens one part at a time, and folding an unsaved document asks fi
   await click(byTestId('project-settings-instructions')[0]);
   const editInstructions = async () => {
     await click(find('[data-testid="instructions-workspace"] button.rounded-lg'));
-    await act(async () => {
-      const editor = byTestId('file-editor-text')[0] as HTMLTextAreaElement;
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-        editor,
-        'x',
-      );
-      editor.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await (await shownEditor()).type('x');
   };
   await editInstructions();
   await click(byTestId('project-settings-skills')[0]);

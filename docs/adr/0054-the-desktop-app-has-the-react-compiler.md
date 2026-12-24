@@ -38,7 +38,7 @@ The test suite found the clock, and one fake that changed an object in place and
 
 ## Consequences
 
-- New code has no `useMemo`, `useCallback` or `memo`, except for a value an effect depends on (React's own exception) and in a component the compiler skips. The ones already there go area by area; until then they do no harm.
+- New code has no `useMemo`, `useCallback` or `memo`, except for a value an effect depends on (React's own exception) and in a component the compiler skips. The ones already there go area by area; until then they do no harm. A component that compiles does not always have every value cached (`OfficeScreen`, `LogsPanel` and `ChatMessages` do not), so a costly value is taken out of `useMemo` only after reading the compiler's output for it.
 - What a component reads while rendering must come from props, state, a context or a hook. The clock, the window's size, storage or a module variable read there may be kept at its first answer: read it with `useNow` or `useSyncExternalStore`. Only the clock and random numbers are caught by the compiler's own check.
 - Data changed in place is not seen. An answer from the CLI is always a new object.
 - A build takes about 13 seconds longer. `pnpm dev` compiles a file when it is asked for.

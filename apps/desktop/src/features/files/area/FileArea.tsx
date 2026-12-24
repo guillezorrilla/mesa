@@ -1,0 +1,93 @@
+import { Activity, type ReactNode, useRef } from 'react';
+import type { FileTabs } from '../tabs/fileTabs';
+import { AreaDialogs } from './AreaDialogs';
+import { ConflictBanner } from './ConflictBanner';
+import { FileBody } from './FileBody';
+import { FileHeader } from './FileHeader';
+import { FileTabStrip, type ToolFace } from './FileTabStrip';
+import { useFileArea } from './useFileArea';
+
+/**
+ * The open files of one place as tabs, and the one shown under its header (CONTEXT.md, File area).
+ * `tools` are tabs that hold something else, each kept as it was while another shows.
+ */
+export function FileArea(props: {
+  tabs: FileTabs;
+  project: string;
+  /** The branch its files are on, when that is not the project's own folder. */
+  branch?: string;
+  tools?: Readonly<Record<string, ToolFace & { body: ReactNode }>>;
+  /** Shows where to pick a file from. */
+  onOpenFile?: () => void;
+  /** With no tab open. */
+  empty?: ReactNode;
+  /** Around the tabs. */
+  start?: ReactNode;
+  end?: ReactNode;
+  /** Its keys work wherever the keyboard is. */
+  wholeScreen?: boolean;
+  onMenu?: (open: boolean) => void;
+}) {
+  const { tabs, project, tools } = props;
+  const area = useRef<HTMLElement>(null);
+  const { state, shown, file, settings, asked, setAsked, close, copyPath, menuOf } = useFileArea({
+    tabs,
+    project,
+    area,
+    wholeScreen: props.wholeScreen,
+  });
+  return (
+    <section
+      ref={area}
+      aria-label="File area"
+      // A tool's own body takes the keyboard instead.
+      data-panel-body={file ? '' : undefined}
+      tabIndex={-1}
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-background outline-none"
+    >
+      <FileTabStrip
+        tabs={state.tabs}
+        active={state.active}
+        tools={tools}
+        menuOf={menuOf}
+        onShow={tabs.show}
+        onClose={(id) => void close([id])}
+        onOpenFile={props.onOpenFile}
+        start={props.start}
+        end={props.end}
+        onMenu={props.onMenu}
+      />
+      {file && (
+        <>
+          <FileHeader
+            tab={file}
+            branch={props.branch}
+            autosave={settings.autosave}
+            onCopyPath={() => void copyPath(file.path)}
+            onView={(view) => tabs.setView(file.id, view)}
+            onSave={() => void tabs.save(file.id)}
+            onImage={() => void tabs.showSource(file.id, false)}
+          />
+          <ConflictBanner
+            tab={file}
+            onCompare={() => tabs.setView(file.id, file.view === 'compare' ? 'edit' : 'compare')}
+            onReload={() => void tabs.reload(file.id)}
+            onKeep={() => void tabs.keepMine(file.id)}
+            onClose={() => void close([file.id])}
+          />
+          <FileBody tabs={tabs} tab={file} project={project} settings={settings} />
+        </>
+      )}
+      {Object.entries(tools ?? {}).map(
+        ([id, { body }]) =>
+          state.tabs.some((tab) => tab.id === id) && (
+            <Activity key={id} mode={id === state.active ? 'visible' : 'hidden'}>
+              {body}
+            </Activity>
+          ),
+      )}
+      {!shown && props.empty}
+      {asked && <AreaDialogs tabs={tabs} asked={asked} onDone={() => setAsked(undefined)} />}
+    </section>
+  );
+}

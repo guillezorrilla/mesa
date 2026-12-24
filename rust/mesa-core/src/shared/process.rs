@@ -291,6 +291,53 @@ pub fn exec(
     })
 }
 
+/// Starts `program` in folder `cwd` and leaves it running: one still there after a moment has
+/// started, one that ended badly by then says why. Its stderr is a file with no name, as a pipe
+/// would break under it once this process ends.
+pub fn start(program: &str, args: &[&str], cwd: &str) -> Result<(), String> {
+    use std::io::Seek;
+    use std::os::unix::process::CommandExt;
+    const MOMENT: Duration = Duration::from_secs(2);
+    let file = self::program(program);
+    let words = |e: std::io::Error| format!("{file}: {e}");
+    let path = std::env::temp_dir().join(format!("mesa-start-{}", std::process::id()));
+    let mut said = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(words)?;
+    let _ = std::fs::remove_file(&path);
+    let mut command = Command::new(&file);
+    command
+        .args(args)
+        .current_dir(cwd)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(said.try_clone().map_err(words)?);
+    allowed(&command).map_err(|refused| refused.to_string())?;
+    let mut child = command.spawn().map_err(words)?;
+    let start = Instant::now();
+    while start.elapsed() < MOMENT {
+        match child.try_wait().map_err(words)? {
+            Some(status) if status.success() => return Ok(()),
+            Some(_) => {
+                let mut why = String::new();
+                let _ = said.rewind().and_then(|()| said.read_to_string(&mut why));
+                let why = why.trim();
+                return Err(if why.is_empty() {
+                    command_failed(&file, args)
+                } else {
+                    why.to_owned()
+                });
+            }
+            None => thread::sleep(Duration::from_millis(5)),
+        }
+    }
+    Ok(())
+}
+
 /// How an `envRunner` run ended, as its `reason`, each failure with its `detail`.
 pub enum Outcome {
     Done(String),

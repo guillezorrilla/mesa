@@ -17,6 +17,7 @@ import { AgentSettingsPanel } from './agents/AgentSettingsPanel';
 import { CATEGORIES, type SettingsCategory } from './categories';
 import { ConnectionSettingsPanel } from './connections/ConnectionSettingsPanel';
 import { DecisionSettingsPanel } from './decisions/DecisionSettingsPanel';
+import { FilesSettingsPanel } from './files/FilesSettingsPanel';
 import { AdvancedSettingsPanel } from './general/AdvancedSettingsPanel';
 import { GeneralSettingsPanel } from './general/GeneralSettingsPanel';
 import { LibrarySettingsPanel } from './library/LibrarySettingsPanel';
@@ -26,7 +27,7 @@ import { PhoneSettingsPanel } from './phone/PhoneSettingsPanel';
 import { ProjectSettingsPanel } from './project/ProjectSettingsPanel';
 import { SessionSettingsPanel } from './sessions/SessionSettingsPanel';
 import { SharingSettingsPanel } from './sharing/SharingSettingsPanel';
-import { TerminalEditorSettingsPanel } from './terminal/TerminalEditorSettingsPanel';
+import { TerminalSettingsPanel } from './terminal/TerminalSettingsPanel';
 import { SettingsQuery } from './useMatches';
 import { SettingsContext } from './useSettings';
 import { WorktreeSettingsPanel } from './worktrees/WorktreeSettingsPanel';
@@ -118,7 +119,8 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
       ),
       organization: <OrganizationPanel onGuide={() => go('company')} />,
       sessions: <SessionSettingsPanel onSavedPrompts={() => go('prompts')} />,
-      terminal: <TerminalEditorSettingsPanel onShortcuts={() => go('shortcuts')} />,
+      terminal: <TerminalSettingsPanel onShortcuts={() => go('shortcuts')} />,
+      files: <FilesSettingsPanel />,
       git: <WorktreeSettingsPanel />,
       projects: <ProjectSettingsPanel project={props.project} onChanged={props.onChanged} />,
       notifications: <NotificationSettingsPanel />,

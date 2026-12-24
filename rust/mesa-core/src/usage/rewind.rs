@@ -101,7 +101,7 @@ fn week(call: &Call) -> Result<ExitCode, ExitCode> {
         }
     }
     let ids: Vec<&str> = unknown.iter().map(|(s, _)| s.as_str()).collect();
-    let usage = crate::usage::service::totals(&rows, &ids);
+    let usage = crate::usage::summary::totals(&rows, &ids);
     let mut missing: Vec<String> = Vec::new();
     if !available {
         missing.push("Vault is not initialized".into());

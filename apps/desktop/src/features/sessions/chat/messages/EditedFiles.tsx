@@ -3,6 +3,7 @@ import { Code } from 'lucide-react';
 import { Stat } from '@/components/figures/Stat';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { FileLink } from './FileLink';
 
 /** How many files the card lists; the rest are in the diff. */
 const SHOWN = 3;
@@ -32,7 +33,9 @@ export function EditedFiles(props: { files: ChatFileEdit[]; onSeeAll?: () => voi
           return (
             <li key={file.path} title={file.path} className="flex min-w-0 items-center gap-2">
               <Code aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="truncate">{name}</span>
+              <span className="truncate">
+                <FileLink target={file.path}>{name}</FileLink>
+              </span>
               {folder && <span className="truncate text-muted-foreground">{folder}</span>}
               <Stat added={file.added} removed={file.removed} className={STAT} />
             </li>

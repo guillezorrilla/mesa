@@ -57,7 +57,8 @@ test('the window lists the setting categories and saves the default coding agent
     'General',
     'Organization',
     'Sessions',
-    'Terminal & Editor',
+    'Terminal',
+    'Files',
     'Git & Worktrees',
     'Projects',
     'Notifications',
@@ -242,21 +243,38 @@ test('search finds a row in any category and hides the sections without a match'
   const shown = [...document.querySelectorAll<HTMLElement>('[data-setting-row]')].filter(
     (row) => !row.hidden,
   );
-  expect(shown.map((row) => row.querySelector('label')?.textContent)).toEqual(['Vim Mode']);
+  expect(shown.map((row) => row.querySelector('label')?.textContent)).toEqual(['Vim keys']);
   const empty = document.querySelector('[data-empty]');
   expect(empty?.textContent).toBe('No settings match.');
 });
 
-test('the editor tab size saves a number, and the editor command must be an argv', async () => {
-  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+test('Files offers the editors of this Mac, and opens files in one only once it is chosen', async () => {
+  const { bridge, calls } = fakeBridge({
+    'config set': () => envelope({}),
+    'files editors': () =>
+      envelope({ editors: [{ id: 'zed', name: 'Zed', argv: ['/opt/zed', '{file}:{line}'] }] }),
+  });
   await render(bridge);
-  await click(nav('Terminal & Editor'));
-  await choose(document.getElementById('editor-tab-size') ?? undefined, '4');
+  await click(nav('Files'));
+  const places = [
+    ...document.querySelectorAll<HTMLButtonElement>('[aria-label="Open files in"] button'),
+  ];
+  expect(places.map((place) => place.disabled)).toEqual([true, true]);
+  const editors = () => [
+    ...document.querySelectorAll<HTMLElement>('[aria-label="My editor"] button'),
+  ];
+  expect(editors().map((editor) => editor.textContent)).toEqual(['Zed', 'Other']);
+  await click(editors()[0]);
+  await click(editors()[1]);
   await type('editor-external', 'code {file}');
   expect(document.querySelector('[role="alert"]')?.textContent).toBe(
     'Enter a JSON array of argument strings.',
   );
-  expect(sets(calls)).toEqual([['editor.tabSize', '4']]);
+  await choose(document.getElementById('editor-tab-size') ?? undefined, '4');
+  expect(sets(calls)).toEqual([
+    ['editor.external', '["/opt/zed","{file}:{line}"]'],
+    ['editor.tabSize', '4'],
+  ]);
 });
 
 test('worktree settings save whole, so clearing the base removes it and custom needs its folder', async () => {
@@ -488,10 +506,10 @@ test('Coding Agents has a launch section per agent, dangerous rows in red, each 
   ]);
 });
 
-test('Terminal & Editor has the message actions toggle, on by default, and saves it off', async () => {
+test('Terminal has the message actions toggle, on by default, and saves it off', async () => {
   const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
   await render(bridge);
-  await click(nav('Terminal & Editor'));
+  await click(nav('Terminal'));
   const toggle = document.getElementById('message-actions');
   expect(toggle?.closest('[data-setting-row]')?.textContent).toContain('Message Actions');
   expect(toggle?.getAttribute('aria-checked')).toBe('true');
@@ -499,10 +517,10 @@ test('Terminal & Editor has the message actions toggle, on by default, and saves
   expect(sets(calls)).toEqual([['terminal.messageActions', 'false']]);
 });
 
-test('Terminal & Editor opens web links in Mesa by default and saves the default browser', async () => {
+test('Terminal opens web links in Mesa by default and saves the default browser', async () => {
   const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
   await render(bridge);
-  await click(nav('Terminal & Editor'));
+  await click(nav('Terminal'));
   const links = document.getElementById('web-links') as HTMLSelectElement;
   expect(links.closest('[data-setting-row]')?.textContent).toContain('Open web links in');
   expect(links.value).toBe('mesa');
