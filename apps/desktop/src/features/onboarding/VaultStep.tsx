@@ -1,5 +1,5 @@
 import { FolderOpen } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { CHOICE_CARD } from '@/components/controls/ChoiceCards';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -36,9 +36,9 @@ export function VaultStep(props: {
     : [];
   // Without Obsidian, a stale vault list is no reason to pick an old vault: a new one is. That
   // holds after Install too, so a missing Obsidian is remembered for the step.
-  const missing = useRef(false);
-  if (!props.obsidian) missing.current = true;
-  const selected = chosen ?? (missing.current ? choices.data?.suggested : options[0]?.path);
+  const [missing, setMissing] = useState(!props.obsidian);
+  if (!props.obsidian && !missing) setMissing(true);
+  const selected = chosen ?? (missing ? choices.data?.suggested : options[0]?.path);
   const create = () =>
     act(async () => {
       if (!selected || !(await run('profile.init', { vault: selected }))) return undefined;

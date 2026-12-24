@@ -1,6 +1,7 @@
 import type { SignInLine } from '@mesa/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useLatest } from '@/lib/useLatest';
 
 /** How a sign-in stands: what the machine said last, or that nothing was asked of it. */
 export type SignInState =
@@ -16,8 +17,7 @@ export function useSignIn(machine: string, agent: string, onDone: () => Promise<
   const { machines, follow } = usePlatform();
   const [state, setState] = useState<SignInState>({ at: 'idle' });
   const open = useRef<{ id?: string; stop?: () => void; over: boolean }>(undefined);
-  const done = useRef(onDone);
-  done.current = onDone;
+  const done = useLatest(onDone);
 
   const end = useCallback(() => {
     const running = open.current;

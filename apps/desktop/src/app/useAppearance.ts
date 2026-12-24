@@ -10,7 +10,9 @@ let last: Config['appearance'] | undefined;
  * before the frame paints, so the first frame is never in the wrong theme.
  */
 export function useAppearance(choices: Config['appearance'] | undefined) {
-  if (choices) last = choices;
+  useLayoutEffect(() => {
+    if (choices) last = choices;
+  }, [choices]);
   const appearance = choices ?? last ?? DEFAULT_APPEARANCE;
   useLayoutEffect(() => {
     const root = document.documentElement;

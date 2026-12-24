@@ -40,6 +40,7 @@ function NativeSelect({
 }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const [choices, setChoices] = useState<Choice[]>();
+  const [label, setLabel] = useState<string>();
   const [picked, setPicked] = useState(String(props.value ?? props.defaultValue ?? ''));
   const select = () => wrapper.current?.querySelector('select') ?? undefined;
   const open = () => {
@@ -47,6 +48,7 @@ function NativeSelect({
     if (!from || from.disabled) return;
     from.focus();
     setPicked(from.value);
+    setLabel(from.labels[0]?.textContent ?? undefined);
     setChoices(choicesOf(from));
   };
   const pick = (value: string) => {
@@ -111,7 +113,7 @@ function NativeSelect({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          aria-label={props['aria-label'] ?? select()?.labels[0]?.textContent ?? undefined}
+          aria-label={props['aria-label'] ?? label}
           className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] min-w-(--radix-dropdown-menu-trigger-width) max-w-sm overflow-y-auto rounded-xl p-1.5"
           // The menu's keys are its own, not those of the form or card around the select.
           onKeyDown={(event) => event.stopPropagation()}

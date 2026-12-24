@@ -1,5 +1,5 @@
 import type { TreeRow } from '@mesa/core';
-import { type Dispatch, type SetStateAction, useEffect, useRef } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useRef } from 'react';
 
 /**
  * A session new among `active` since the last render opens its project's folded group in the
@@ -10,18 +10,16 @@ export function useUnfoldOnNewSession(
   setClosedProjects: Dispatch<SetStateAction<string[]>>,
 ) {
   const seen = useRef<ReadonlySet<string>>(undefined);
-  const latest = useRef(active);
-  latest.current = active;
-  const ids = active.map((session) => session.id).join(' ');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the active ids change, reading the rows they belong to.
-  useEffect(() => {
+  const unfold = useEffectEvent((now: ReadonlySet<string>) => {
     const before = seen.current;
-    seen.current = new Set(latest.current.map((session) => session.id));
+    seen.current = now;
     if (!before) return;
-    const opened = latest.current.filter((session) => !before.has(session.id));
+    const opened = active.filter((session) => !before.has(session.id));
     if (opened.length)
       setClosedProjects((current) =>
         current.filter((name) => !opened.some((session) => session.project === name)),
       );
-  }, [ids, setClosedProjects]);
+  });
+  const ids = active.map((session) => session.id).join(' ');
+  useEffect(() => unfold(new Set(ids.split(' '))), [ids]);
 }

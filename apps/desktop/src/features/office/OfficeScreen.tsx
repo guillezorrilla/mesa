@@ -7,7 +7,7 @@ import {
   sessionTitle,
   WAITING_STATES,
 } from '@mesa/core/browser';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Muted } from '@/components/text/Muted';
 import { StateBadge } from '@/features/sessions/state/StateBadge';
@@ -41,7 +41,10 @@ export function OfficeScreen(props: {
   const [peeked, setPeeked] = useState<string>();
   const holder = useRef<HTMLDivElement>(null);
   const pane = useElementSize(holder, kept);
-  if (pane.width && pane.height) kept = pane;
+  const size = pane.width && pane.height ? pane : kept;
+  useEffect(() => {
+    kept = size;
+  }, [size]);
   const peek = sessions.find((row) => row.id === peeked);
   const doing = peek && (doingNow(peek) ?? (peek.managed ? peek.lastOutput : undefined));
   const tally = { working: 0, waiting: 0, resting: 0, ended: 0 };
@@ -74,8 +77,8 @@ export function OfficeScreen(props: {
           <div className="absolute inset-0 overflow-auto">
             <OfficeCanvas
               rooms={rooms}
-              width={kept.width}
-              height={kept.height}
+              width={size.width}
+              height={size.height}
               onOpen={props.onSession}
               onPeek={setPeeked}
             />

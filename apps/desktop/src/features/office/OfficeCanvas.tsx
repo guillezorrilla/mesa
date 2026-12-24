@@ -1,5 +1,5 @@
 import type { TreeRow } from '@mesa/core';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { avatarParts } from '@/features/bots/avatar/avatarId';
 import { useBotsContext } from '@/features/bots/useBots';
 import { look } from './art/characterArt';
@@ -54,8 +54,9 @@ export function OfficeCanvas(props: {
     if (element) markers.current.set(key, element);
     else markers.current.delete(key);
   }, []);
-  const live = useRef({ plan, members });
-  live.current = { plan, members };
+  const drawMembers = useEffectEvent((ctx: CanvasRenderingContext2D, now: number) =>
+    drawRoom(ctx, plan, members, cast, now),
+  );
   const reduced =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -81,7 +82,7 @@ export function OfficeCanvas(props: {
       if (ctx) {
         ctx.clearRect(0, 0, plan.cols * TILE, plan.rows * TILE);
         if (background) ctx.drawImage(background.canvas, 0, 0);
-        drawRoom(ctx, plan, live.current.members, cast, now);
+        drawMembers(ctx, now);
       }
       for (const actor of cast.values()) {
         const marker = markers.current.get(actor.id);

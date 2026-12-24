@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useClient } from '@/lib/bridge/MesaRoot';
 import { useCall } from '@/lib/calls/useCommand';
+import { useLatest } from '@/lib/useLatest';
 import { forgetLost } from './forgetLost';
 import { removalMessage } from './removalMessage';
 import { removeFinished } from './removeFinished';
@@ -20,14 +21,13 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
   const toast = useToast();
   const store = reviewOf(client, project);
   const review = useSyncExternalStore(store.subscribe, store.get);
-  const changed = useRef(onChanged);
-  changed.current = onChanged;
+  const changed = useLatest(onChanged);
   const swept = useRef(review.swept);
   useEffect(() => {
     if (swept.current === review.swept) return;
     swept.current = review.swept;
     void changed.current();
-  }, [review.swept]);
+  }, [review.swept, changed]);
 
   const actions = useMemo(() => {
     const scan = async () => {
@@ -109,6 +109,6 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
       },
       setForget: (forget: boolean) => store.set({ forget }),
     };
-  }, [store, call, toast, project]);
+  }, [store, call, toast, project, changed]);
   return { review, ...actions };
 }
