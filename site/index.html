@@ -33,7 +33,7 @@
 
 <main id="top">
   <div class="wrap hero">
-    <a class="news rv" href="#company"><b>Next version</b>Mesa for a company, with shared skills<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+    <a class="news rv" href="#company"><b>New</b>Mesa for a company<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
     <h1 class="rv" style="--d:1">Every agent remembers your project.</h1>
     <p class="lede rv" style="--d:2">Mesa is the Mac app above Claude Code, Codex and Gemini. It gives every session one shared memory of your projects, brings in your tickets, docs and pull requests, and shows you exactly what it changed. Bots keep working toward the goals you give them, and on your iPhone you answer and steer every session from anywhere.</p>
     <div class="ctas rv" style="--d:3">
@@ -129,6 +129,7 @@
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Kept automatically.</b> A session's decisions are captured into the vault when it ends.</span></li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Yours, in plain files.</b> No vendor's cloud holds it, Obsidian opens it as is, and it outlives any tool.</span></li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Light on context.</b> Mesa adds a few hundred tokens to a session; the rest of the window stays for your work.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Kept current.</b> Tidy up finds notes that a newer decision replaced, and you pick which ones to archive.</span></li>
         </ul>
       </div>
       <div class="pic rv" style="--d:1"><img src="img/06-vault.webp" width="2000" height="1250" alt="The vault with the decision Paginate with cursors, not offsets: its probabilities, confidence 0.86, rationale and backlinks" loading="lazy"></div>
@@ -176,13 +177,13 @@
   <section class="wrap" id="bots">
     <div class="split">
       <div class="copy rv">
-        <p class="kick">New in 1.0 &middot; Bots</p>
+        <p class="kick">Bots</p>
         <h3>An agent that stays on the job.</h3>
         <p>Give a bot a goal, such as keeping CI green. It keeps one chat you can always come back to, a memory in your vault, and its own workers, and it brings you only what needs you.</p>
         <ul class="ticks">
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>It works on its own.</b> A schedule, a failed check, a review or a new ticket wakes it, and so can its goals.</span></li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>It shows its progress.</b> Goals have milestones it measures, and its work is a list you can open and answer in place.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>You stay in charge.</b> It proposes changes to its own setup, and you apply, decline or undo them.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>You stay in charge.</b> It proposes changes to its own setup, and you apply, decline or undo them. A read-only bot answers and changes nothing.</span></li>
         </ul>
       </div>
       <div class="pic rv" style="--d:1"><img src="img/09-bots.webp" width="2000" height="1250" alt="The bot Scout: its chat explains why main was red, and its panel shows one decision that needs you, the work in progress, planned and closed, and what it spent this week" loading="lazy"></div>
@@ -213,6 +214,10 @@
         <button type="button" class="witem" role="tab" aria-selected="false" data-img="img/07-cost.webp" data-alt="Usage: the plan limits of Claude Code and Codex with their resets, the cost today and over 7 and 30 days, and daily cost by model"><b>What it costs, and what is left</b><span>Estimated cost per day, per model and per agent across Claude Code, Codex and Antigravity CLI, from public list prices. A status bar shows how much of each plan limit is used, and Mesa can continue a session once its limit resets.</span></button>
       </div>
       <div class="wstage rv" style="--d:1"><div class="frame"><div class="stage"><img id="wimg" class="on" src="img/04-tickets.webp" width="2000" height="1250" alt="A Linear cycle with ticket ENG-123 open and Start session, Investigate and Start goal" loading="lazy"></div></div></div>
+    </div>
+    <div class="sources rv" id="share">
+      <div><h3>Share a session with a link.</h3><p>Mesa takes out the keys it recognizes and seals the copy on your Mac. A colleague reads it in a browser, or continues from it in Mesa on their own Mac.</p></div>
+      <div class="chips"><span>Sealed on your Mac</span><span>Read in a browser</span><span>Continued in Mesa</span><span class="soft">ends after 7 days, or when you say</span></div>
     </div>
   </section>
 
@@ -272,12 +277,32 @@
     </div>
   </section>
 
+  <section class="wrap" id="machines">
+    <div class="head rv">
+      <p class="kick">New in 1.1 &middot; Machines</p>
+      <h2>Close your Mac. The work goes on.</h2>
+      <p>Run Mesa on a Linux machine of your own, and use it from the Mac app over SSH. Its sessions and bots go on day and night, also while your Mac sleeps.</p>
+    </div>
+    <div class="basics">
+      <div class="rv"><b>Set up step by step</b><p>A guide for Google Cloud, AWS, Azure and Hetzner, or for a machine you have. You make the machine and pay for it; Mesa shows what is left to set up.</p></div>
+      <div class="rv" style="--d:1"><b>Move this Mac to it</b><p>Copy your projects, ended sessions, bots, automations, settings and vault. You see what goes before it does, and the originals stay on your Mac.</p></div>
+      <div class="rv" style="--d:2"><b>Read its notes at home</b><p>The machine has the vault. Your Mac keeps a copy for reading, which follows while the app shows the machine.</p></div>
+    </div>
+    <div class="term rv" style="margin-top:14px">
+      <div class="term-bar"><i></i><i></i><i></i><span>mesa for Linux: Ubuntu 22.04 or newer, x86-64 or arm64</span></div>
+<pre><span class="pr">$ </span>curl -fsSL https://github.com/guillezorrilla/mesa/releases/latest/download/install.sh | sh</pre>
+    </div>
+    <div class="limits untried rv">
+      <h3>What was tried, and what was not</h3>
+      <p>Mesa ran on a real machine at Google Cloud, with Claude Code and Antigravity. The steps for AWS, Azure and Hetzner, and Codex on a machine, have not been tried for real. A company's rules on your Mac do not apply on a machine, and Mesa says so.</p>
+    </div>
+  </section>
+
   <section class="wrap" id="company">
     <div class="head rv">
       <p class="kick">Mesa for a company</p>
       <h2>Teach one agent. The whole team has it.</h2>
       <p>Your people share the skills, bots and notes that work. Add rules, a work sign-in or a record of the work if you need them. Each part is optional, and Mesa is free.</p>
-      <p><b>Coming in the next version of Mesa.</b></p>
     </div>
     <div class="split">
       <div class="copy rv">
@@ -338,7 +363,7 @@
     <div class="trio">
       <div class="rv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><h3>Local by default</h3><p>Profiles, session records, receipts and the vault live on your Mac.</p></div>
       <div class="rv" style="--d:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><h3>Agents run as you</h3><p>Your agents use your own sign-in. Mesa reads Claude Code's only to ask Anthropic for your plan limits, never keeps it, and you can turn that off.</p></div>
-      <div class="rv" style="--d:2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><h3>Tokens in the Keychain</h3><p>Connections to your trackers, docs and Slack keep their tokens in the macOS Keychain, never in files.</p></div>
+      <div class="rv" style="--d:2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><h3>Tokens in the Keychain</h3><p>Connections to your trackers, docs and Slack keep their tokens in the macOS Keychain. On a Linux machine they are files that only your user can open.</p></div>
     </div>
   </section>
 
@@ -348,11 +373,12 @@
       <details class="rv"><summary>How is Mesa different from a board of agents?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Mesa has the board, but its point is what the agents know and whether it helps: one memory shared by every agent and project, context from your trackers and docs, a tested decision model, and an Impact log of what it did for you.</p></details>
       <details class="rv"><summary>Is there a phone app?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Yes, Mesa for iPhone is in private beta on TestFlight. <a href="https://forms.gle/NT6UXQe61MiSM7P26">Request access</a> with your email and you get an invite. Then open Settings &gt; Phone on your Mac and scan the code.</p></details>
       <details class="rv"><summary>Does my phone go through your servers?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Only as sealed boxes. The phone and your Mac encrypt everything end to end, so Mesa&#39;s relay cannot read it, and on the same Wi-Fi or over Tailscale they skip the relay and talk directly. Your Mac does the work, so it has to be awake.</p></details>
+      <details class="rv"><summary>Does my Mac have to stay on?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>For the sessions that run on it, yes. Sessions and bots on a Linux machine of yours go on without it, and you see them in the Mac app over SSH when you are back.</p></details>
       <details class="rv"><summary>Is Mesa free?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Yes. Mesa is free and updates itself. You pay only for the agents you already use.</p></details>
       <details class="rv"><summary>Do I need an API key?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>No. Your agents run as their own terminal apps with your own subscriptions. The decision model is optional: CLEF on a free Cloudflare account, or Jev with a TypeSafe key, kept in the macOS Keychain.</p></details>
       <details class="rv"><summary>Which agents does it support?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Claude Code, Codex, and Gemini through Antigravity CLI. You can swap a fresh session's agent and hand work from one agent to another.</p></details>
       <details class="rv"><summary>What do I need installed?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>macOS 14 or later, tmux, and at least one agent signed in. The first run installs tmux, Obsidian and the session hooks with a click each.</p></details>
-      <details class="rv"><summary>Does my code leave my Mac?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Not to us in a form we can read. Your agents talk to their own providers as always, and a session you share or open on your phone is sealed on your Mac first. On its own, Mesa sends an anonymous install count, looks for updates on GitHub, asks Claude to name a session that has no name, has your agent save a session&#39;s decisions to your notes, and asks your agents&#39; providers for your plan limits; you can turn the count, the names, the notes and the limits off. A bot connected to Slack posts its answers there. With a decision model connected, Mesa sends that provider short, capped excerpts for each decision, and you can turn it off per session.</p></details>
+      <details class="rv"><summary>Does my code leave my Mac?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Not to us in a form we can read. Your agents talk to their own providers as always, and a session you share or open on your phone is sealed on your Mac first. On its own, Mesa sends an anonymous install count, looks for updates on GitHub, asks Claude to name a session that has no name, has your agent save a session&#39;s decisions to your notes, and asks your agents&#39; providers for your plan limits; you can turn the count, the names, the notes and the limits off. What you move to a machine of yours goes there over SSH, not through us. A bot connected to Slack posts its answers there. With a decision model connected, Mesa sends that provider short, capped excerpts for each decision, and you can turn it off per session.</p></details>
     </div>
   </section>
 
@@ -371,7 +397,7 @@
   <footer class="wrap">
     <a class="logo" href="#top" style="font-size:16px"><img src="img/mark.png" alt="" width="22" height="22" style="width:22px;height:22px">Mesa</a>
     <span>The Mac app above your coding agents</span>
-    <nav aria-label="Footer"><a href="#iphone">iPhone</a><a href="#memory">Memory</a><a href="#proof">Proof</a><a href="#bots">Bots</a><a href="#workday">Tickets and reviews</a><a href="#company">For a company</a><a href="#faq">FAQ</a><a href="#download">Download</a><a href="/privacy">Privacy</a></nav>
+    <nav aria-label="Footer"><a href="#iphone">iPhone</a><a href="#memory">Memory</a><a href="#proof">Proof</a><a href="#bots">Bots</a><a href="#workday">Tickets and reviews</a><a href="#machines">Machines</a><a href="#company">For a company</a><a href="#faq">FAQ</a><a href="#download">Download</a><a href="/privacy">Privacy</a></nav>
   </footer>
 </main>
 
