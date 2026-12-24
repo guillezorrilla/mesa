@@ -24,11 +24,20 @@ fn opened(start: Start) -> (Acp, Vec<Value>, Value) {
     assert!(acp.send("Count the boats", &[]).is_empty());
     let (_, new) = told(&mut acp, json!({"id": first["id"], "result": {}}));
     let result = json!({"sessionId": "s1", "configOptions": options("gull", "high", "default")});
-    let (events, send) = told(&mut acp, json!({"id": new[0]["id"], "result": result}));
+    let (events, mut send) = told(&mut acp, json!({"id": new[0]["id"], "result": result}));
     assert_eq!(events[0]["session_id"], "s1");
     assert_eq!(events[1]["response"]["response"]["effort"], "high");
-    let turn = send.last().unwrap()["id"].clone();
-    (acp, [new, send].concat(), turn)
+    let mut sent = new;
+    // One at a time: agy answers side by side, and two at once undo each other.
+    while send[0]["method"] == "session/set_config_option" {
+        assert_eq!(send.len(), 1);
+        let id = send[0]["id"].clone();
+        sent.append(&mut send);
+        send = told(&mut acp, json!({"id": id, "result": {}})).1;
+    }
+    let turn = send[0]["id"].clone();
+    sent.append(&mut send);
+    (acp, sent, turn)
 }
 
 fn update(kind: &str, more: Value) -> Value {
@@ -375,4 +384,68 @@ fn a_fork_opens_a_conversation_of_its_own() {
         json!({"id": fork[0]["id"], "result": {"sessionId": "s1"}}),
     );
     assert_eq!(events[0]["session_id"], "s1");
+}
+
+#[test]
+fn a_change_waits_for_the_one_before_it_whether_or_not_that_was_taken() {
+    let (mut acp, _, _) = opened(Start::default());
+    let model = acp.set(Some("tern"), Some("low"), None);
+    assert_eq!(
+        (model.len(), &model[0]["params"]["value"]),
+        (1, &json!("tern"))
+    );
+    assert!(acp.set(None, None, Some("plan")).is_empty());
+    let refused = json!({"id": model[0]["id"], "error": {"message": "no"}});
+    let (_, level) = told(&mut acp, refused);
+    assert_eq!(
+        (level.len(), &level[0]["params"]["value"]),
+        (1, &json!("low"))
+    );
+    let (_, mode) = told(&mut acp, json!({"id": level[0]["id"], "result": {}}));
+    assert_eq!(mode[0]["params"]["value"], "plan");
+}
+
+#[test]
+fn the_levels_are_the_running_models() {
+    let (mut acp, _, _) = opened(Start::default());
+    let levels = |model: &str, options: Value| {
+        json!([{"id": "model", "currentValue": model, "options": [{"value": "gull"}, {"value": "tern"}]},
+            {"id": "thought_level", "currentValue": "deep", "options": options}])
+    };
+    let set = acp.set(Some("tern"), None, None);
+    let tern = levels("tern", json!([{"value": "deep"}]));
+    let answer = json!({"id": set[0]["id"], "result": {"configOptions": tern}});
+    let now = &told(&mut acp, answer).0[0]["response"]["response"];
+    assert_eq!(
+        (&now["model"], &now["effort"]),
+        (&json!("tern"), &json!("deep"))
+    );
+    assert_eq!(now["efforts"], json!([{"value": "deep"}]));
+    // The same again is no news; another list alone is.
+    let same = json!({"configOptions": tern});
+    assert!(
+        told(&mut acp, update("config_option_update", same))
+            .0
+            .is_empty()
+    );
+    let more = levels("tern", json!([{"value": "deep"}, {"value": "low"}]));
+    let (events, _) = told(
+        &mut acp,
+        update("config_option_update", json!({"configOptions": more})),
+    );
+    assert_eq!(
+        events[0]["response"]["response"]["efforts"][1]["value"],
+        "low"
+    );
+    // A model with no levels.
+    let none = json!([{"id": "model", "currentValue": "gull", "options": [{"value": "gull"}]}]);
+    let (events, _) = told(
+        &mut acp,
+        update("config_option_update", json!({"configOptions": none})),
+    );
+    let now = &events[0]["response"]["response"];
+    assert_eq!(
+        (&now["effort"], &now["efforts"]),
+        (&Value::Null, &json!([]))
+    );
 }

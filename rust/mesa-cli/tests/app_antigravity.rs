@@ -26,7 +26,7 @@ printf '%s\n' "$@" > "$argv.new" && mv "$argv.new" "$argv"
 [ "$1" = acp ] || exec cat > "$HOME/typed-$MESA_SESSION_ID"
 hook() { printf '{"conversationId":"%s","rootConversationId":"%s","hookEventName":"%s","invocationNum":0,"lastUserInput":"%s"}' "$conversation" "$conversation" "$1" "$2" | mesa hook antigravity; }
 model=gemini-neon level=high mode=default
-options() { printf '[{"id":"model","currentValue":"%s","options":[{"value":"gemini-neon","name":"Gemini Neon"},{"value":"gemini-argon","name":"Gemini Argon"}]},{"id":"thought_level","currentValue":"%s","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]},{"id":"mode","currentValue":"%s"}]' "$model" "$level" "$mode"; }
+options() { [ "$model" = gemini-argon ] && top=deep || top=high; printf '[{"id":"model","currentValue":"%s","options":[{"value":"gemini-neon","name":"Gemini Neon"},{"value":"gemini-argon","name":"Gemini Argon"}]},{"id":"thought_level","currentValue":"%s","options":[{"value":"low","name":"Low"},{"value":"%s","name":"Top"}]},{"id":"mode","currentValue":"%s"}]' "$model" "$level" "$top" "$mode"; }
 say() { printf '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}\n' "$1"; }
 end() { hook Stop > "$HOME/stopped-$MESA_SESSION_ID"; printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"%s"}}\n' "$turn" "$1"; }
 while IFS= read -r line; do
@@ -56,7 +56,8 @@ while IFS= read -r line; do
     *'"method":"session/cancel"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"cancelled"}}\n' "$turn" ;;
     *'"action":"accept"'*)
       echo '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call_update","toolCallId":"q1","status":"completed"}}}'
-      case "$line" in *'"q1":"2"'*) say 'Painting Heron' ;; *) say 'Painting another' ;; esac; end end_turn ;;
+      # Gull has it wait for a model with no capacity.
+      case "$line" in *'"q1":"2"'*) say 'Painting Heron'; end end_turn ;; esac ;;
     *'"optionId":"no"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$turn" ;;
     *'"optionId":"yes"'*) say 'Touched it'; end end_turn ;;
   esac
@@ -155,6 +156,40 @@ fn its_question_is_a_card_and_its_commands_are_listed() {
         journal.contains(r#""slash_commands":["goal","compact"]"#),
         "{journal}"
     );
+}
+
+#[test]
+fn a_turn_that_stalls_after_an_answer_stops_and_the_next_message_goes_through() {
+    let live = home();
+    let id = opened(
+        &live,
+        &["--view", "structured", "--goal", "Which boat do I paint?"],
+    );
+    until(&live, &["prompt", &id], |p| p["status"] == "pending");
+    mesa(&live, &["answer", &id, "1"], &[]);
+    mesa(&live, &["send", &id, "Count the boats"], &[]);
+    let chat = mesa(&live, &["chat", &id], &[]).to_string();
+    assert!(!chat.contains("Counted 3 boats"), "{chat}");
+    mesa(&live, &["interrupt", &id], &[]);
+    chat_says(&live, &id, "Counted 3 boats");
+}
+
+#[test]
+fn its_controls_have_the_profiles_reading_of_its_limits() {
+    let live = home();
+    let id = opened(&live, &["--view", "structured"]);
+    let controls = ["sessions", "controls", &id];
+    let now = until(&live, &controls, |c| c["models"][0] == "gemini-neon");
+    assert!(now.get("limits").is_none(), "{now}");
+    let read = json!({"antigravity": {"at": "2026-12-01T10:00:00.000Z", "source": "agy /usage", "limits": [
+        {"label": "Weekly Limit (Tide Models)", "kind": "weekly-model", "model": "Tide Models", "percent": 56,
+            "resets": "2099-01-01T00:00:00.000Z"},
+        {"label": "Reset since", "kind": "5h", "percent": 90, "resets": "2026-12-01T11:00:00.000Z"}]}});
+    live.write(".mesa/default/usage-limits.json", &read.to_string());
+    let now = mesa(&live, &controls, &[]);
+    let shown = json!([{"label": "Weekly Limit (Tide Models)", "usedPercent": 56,
+        "resetsAt": "2099-01-01T00:00:00.000Z"}]);
+    assert_eq!(now["limits"], shown, "{now}");
 }
 
 #[test]
@@ -279,6 +314,17 @@ fn a_structured_sessions_model_effort_and_mode_change_while_it_runs() {
     assert_eq!(set["mode"], "accept-edits", "{set}");
     let now = mesa(&live, &["sessions", "controls", &id], &[]);
     assert_eq!(now["modelLabels"]["gemini-argon"], "Gemini Argon", "{now}");
+    // The levels are the running model's.
+    assert_eq!(now["efforts"], json!(["low", "deep"]), "{now}");
+    let deep = mesa(&live, &["sessions", "model", &id, "--effort", "deep"], &[]);
+    assert_eq!(deep["effort"], "deep", "{deep}");
+    let high = ["sessions", "model", &id, "--effort", "high"];
+    let (code, message) = refused(&live, &high, &[]);
+    assert_eq!(code, "usage", "{message}");
+    assert_eq!(
+        message,
+        "gemini-argon --effort is one of low, deep, not high"
+    );
     let (code, message) = refused(&live, &["sessions", "mode", &id, "manual"], &[]);
     assert_eq!(code, "usage", "{message}");
 }

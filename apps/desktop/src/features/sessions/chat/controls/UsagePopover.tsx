@@ -8,9 +8,9 @@ import { PlanLimitList } from '@/features/usage/limits/PlanLimitList';
 import { UsagePanel } from '../commands/UsagePanel';
 
 /**
- * A Structured session's plan usage: Claude Code's last `/usage` report, the limits an agent
- * says by itself (Codex), or, for Antigravity, which answers `/usage` with text alone, that
- * command, whose reply is in the chat. An agent that says none of these has no button.
+ * A Structured session's plan usage: Claude Code's last `/usage` report, the limits Mesa has of the
+ * agent by itself (Codex, Antigravity), or, for an Antigravity not read yet, which answers `/usage`
+ * with text alone, that command, whose reply is in the chat. An agent that says none of these has no button.
  */
 export function UsagePopover(props: { controls: SessionControls; onCheck: () => Promise<void> }) {
   const { agent, limits, usage, usageReport } = props.controls;
@@ -43,7 +43,7 @@ export function UsagePopover(props: { controls: SessionControls; onCheck: () => 
               : (usage ?? 'No usage read yet in this session.')}
           </p>
         )}
-        {asks && (
+        {asks && !limits?.length && (
           <Button
             size="sm"
             variant="outline"

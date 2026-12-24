@@ -345,16 +345,57 @@ fn codex_limits(c: &mut Map<String, Value>, e: &Value) {
         .cloned()
         .unwrap_or_default();
     for limit in read["limits"].as_array().into_iter().flatten() {
-        let mut row = json!({"label": limit["label"], "usedPercent": limit["percent"]});
-        if let Some(resets) = limit.get("resets") {
-            row["resetsAt"] = resets.clone();
-        }
+        let row = limit_row(limit);
         match limits.iter_mut().find(|l| l["label"] == row["label"]) {
             Some(kept) => *kept = row,
             None => limits.push(row),
         }
     }
     c.insert("limits".into(), json!(limits));
+}
+
+/// A limit of a Plan limits reading as the controls show it.
+fn limit_row(limit: &Value) -> Value {
+    let mut row = json!({"label": limit["label"], "usedPercent": limit["percent"]});
+    if let Some(resets) = limit.get("resets") {
+        row["resetsAt"] = resets.clone();
+    }
+    row
+}
+
+/// Antigravity's limits by the profile's newest reading (usage/polling/antigravity_poll.rs), as its
+/// sessions say none; empty when there is no reading.
+fn antigravity_limits(call: &Call) -> Vec<Value> {
+    let file = crate::usage::limits::plan_limits::file(call);
+    let read = crate::shared::state::read_object(&file);
+    let agent = [("antigravity", Value::Null)];
+    let now = crate::shared::state::now_ms();
+    let entries = crate::usage::limits::entries::entries(&read, &agent, now);
+    let limits = entries[0]["limits"].as_array().into_iter().flatten();
+    limits.map(limit_row).collect()
+}
+
+/// Why the model the Antigravity of `c` runs does not take `effort`; another `model` says its own
+/// levels only once it runs, so Antigravity answers for that one.
+fn antigravity_refusal(
+    c: &Map<String, Value>,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Option<String> {
+    let (effort, runs) = (effort?, c.get("model").and_then(Value::as_str));
+    if model.is_some_and(|m| Some(model_and_effort(m).0) != runs) {
+        return None;
+    }
+    let efforts = c.get("efforts")?.as_array()?;
+    let efforts: Vec<&str> = efforts.iter().filter_map(Value::as_str).collect();
+    let runs = runs.unwrap_or("antigravity");
+    match efforts.is_empty() {
+        true => Some(format!("{runs} takes no --effort")),
+        false => (!efforts.contains(&effort)).then(|| {
+            let efforts = efforts.join(", ");
+            format!("{runs} --effort is one of {efforts}, not {effort}")
+        }),
+    }
 }
 
 /// Why the running Codex of `c` does not take `model` or `effort`, by its own list; none before it
@@ -399,6 +440,9 @@ fn codex_effort_for(c: &Map<String, Value>, text: &str, model: &str) -> Option<S
 
 /// The models and thinking levels an Antigravity session offers (agents/antigravity/acp.rs), when it says them.
 fn antigravity_models(c: &mut Map<String, Value>, response: &Value) {
+    if response["efforts"].as_array().is_some_and(Vec::is_empty) {
+        c.remove("effort");
+    }
     for key in ["models", "efforts"] {
         let Some(options) = response[key].as_array() else {
             continue;
@@ -575,7 +619,14 @@ pub(super) fn session_controls(call: &Call, id: &str) -> Result<Map<String, Valu
         fill_saved(&mut r, &mut launched, &saved);
     }
     let lines = crate::sessions::host::session::journal_lines(&text);
-    read_controls(&r, &lines, launched.as_deref())
+    let mut c = read_controls(&r, &lines, launched.as_deref())?;
+    if c["agent"] == "antigravity" {
+        let limits = antigravity_limits(call);
+        if !limits.is_empty() {
+            c.insert("limits".into(), json!(limits));
+        }
+    }
+    Ok(c)
 }
 
 /// `mesa sessions controls <session>`.
@@ -677,15 +728,18 @@ fn apply(
     if model.is_none() && effort.is_none() && mode.is_none() {
         return Err(Failure::new("usage", "pass a model, an effort or a mode"));
     }
-    // A running Codex says itself which efforts each model takes.
-    let running = match agent == "codex" {
-        true => session_controls(call, id)?,
-        false => Map::new(),
+    // A running Codex says itself which efforts each model takes, and Antigravity those of the one it runs.
+    let running = match agent == "claude" {
+        true => Map::new(),
+        false => session_controls(call, id)?,
     };
-    let known = running.contains_key("modelEfforts");
+    let known = antigravity || running.contains_key("modelEfforts");
     let refusal =
         crate::agents::command::session_model_refusal(agent, model, effort.filter(|_| !known));
-    if let Some(why) = refusal.or_else(|| codex_refusal(&running, model, effort)) {
+    if let Some(why) = refusal.or_else(|| match antigravity {
+        true => antigravity_refusal(&running, model, effort),
+        false => codex_refusal(&running, model, effort),
+    }) {
         return Err(Failure::new("usage", why));
     }
     let own = model.and_then(|m| codex_effort_for(&running, &text, m));
@@ -787,6 +841,9 @@ fn apply(
             }
             if let Some(e) = kept {
                 r.insert("effort".into(), json!(e));
+            } else if antigravity && model.is_some() {
+                // Its new model has no levels.
+                r.remove("effort");
             }
             if let Some(m) = mode {
                 r.insert("agentMode".into(), json!(m));
