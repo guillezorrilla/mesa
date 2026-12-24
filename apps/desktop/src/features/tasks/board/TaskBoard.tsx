@@ -21,19 +21,11 @@ const idOf = ({ name, category }: TicketStatus) => statusGroupId(name, category)
 
 /**
  * The tickets' columns; by status, each has the status it shows, and To Do, In Progress and Done
- * are always there. A closed GitHub issue is in Done, since Closed is GitHub's only done status.
+ * are always there.
  */
 function columnsOf(by: Grouping, tickets: readonly ListedTicket[]): Column[] {
   if (by !== 'status') return groupTickets(by, tickets);
-  const isClosed = (ticket: ListedTicket) =>
-    ticket.provider === 'github' && ticket.category === 'done';
-  const closed = tickets.filter(isClosed);
-  const groups = groupByStatus(
-    tickets.filter((ticket) => !isClosed(ticket)),
-    true,
-  );
-  groups.find(({ status }) => sameStatus(status, 'Done'))?.rows.push(...closed);
-  return groups.map(({ id, status, category, rows }) => {
+  return groupByStatus(tickets, true).map(({ id, status, category, rows }) => {
     const color = rows[0]?.color;
     return { id, name: status, rows, to: { name: status, category, ...(color ? { color } : {}) } };
   });
