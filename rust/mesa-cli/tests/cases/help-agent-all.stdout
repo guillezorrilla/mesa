@@ -3346,15 +3346,15 @@ Example: `mesa machines install tide-pool`
 
 ### `mesa machines create <cloud> [--name <string>] [--place <string>] [--project <string>] [--billing <string>] [--sign-in] [--open-network] [--trust <string>] [--yes] [--go-on]`
 
-Create a machine at Google, with its network closed, and connect it: it signs in in your browser, asks before it makes anything, and installs Mesa there. It costs money until you delete it. With --json a run does one part and says the next
+Create a machine at Google, Amazon or Microsoft (google, aws, azure), with its network closed, and connect it: it signs in in your browser, asks before it makes anything, and installs Mesa there. It costs money until you delete it. With --json a run does one part and says the next
 
-- `--name <string>`: What it is called, in Mesa and at Google; the name of one that was not finished goes on with it
-- `--place <string>`: Google's zone it runs in (default: us-central1-a)
-- `--project <string>`: A Google project you have (default: a new one, only for this machine)
-- `--billing <string>`: The billing account that pays for a new project, when you have more than one
-- `--sign-in`: Sign in to Google first, also with another account
+- `--name <string>`: What it is called, in Mesa and at the cloud; the name of one that was not finished goes on with it
+- `--place <string>`: The cloud's id for the place it runs in (default: the first it lists)
+- `--project <string>`: For google: a project you have (default: a new one, only for this machine)
+- `--billing <string>`: Who pays, when you have more than one: a billing account at Google, a subscription at Microsoft
+- `--sign-in`: Sign in to the cloud first, also with another account
 - `--open-network`: Go on although a rule of your organization lets others reach SSH there
-- `--trust <string>`: The fingerprint you say yes to, when Google did not say the machine's own
+- `--trust <string>`: The fingerprint you say yes to, when the cloud did not say the machine's own
 - `--yes`: Create it, or go on with it
 - `--go-on`: Only go on with one that was not finished; never start a new one
 
@@ -3362,12 +3362,18 @@ Example: `mesa machines create google --name harbor-box`
 
 ### `mesa machines delete <name> [--yes] [--keep-sign-in]`
 
-Delete a machine that Mesa created at Google, with its disk and network, and read there that they are gone; first it says what is lost
+Delete a machine that Mesa created at a cloud, with its disk and network, and read there that they are gone; first it says what is lost
 
 - `--yes`: Delete it without asking
-- `--keep-sign-in`: Stay signed in to Google also when no machine is left, to create another
+- `--keep-sign-in`: Stay signed in to the cloud also when no machine is left, to create another
 
 Example: `mesa machines delete harbor-box`
+
+### `mesa machines let-in <name>`
+
+Let this Mac in to a machine Mesa created at Amazon or Microsoft, when the address of either changed; it signs in in your browser when that is needed
+
+Example: `mesa machines let-in harbor-box`
 
 ### `mesa machines test <name>`
 

@@ -54,6 +54,10 @@ pub(super) fn rows(config: &Value) -> Vec<Value> {
             "each project's own remotes",
         ),
         ("The app's browser", "the page you open"),
+        (
+            "A machine Mesa makes at a cloud",
+            "Google, Amazon or Microsoft, and checkip.amazonaws.com for this Mac's address",
+        ),
     ] {
         rows.push(json!({"what": what, "to": to, "managed": false}));
     }

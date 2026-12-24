@@ -183,13 +183,14 @@ export type { LogSource } from './logs/source-id.js';
 export type { MessagePart } from './logs/tokens.js';
 export type { CloudVolume } from './logs/volume.js';
 export type {
+  CloudDeleted,
+  CloudId,
+  CloudLink,
+  CloudPart,
+  CloudStand,
   CodeHost,
   CodeProject,
   CommitName,
-  GoogleDeleted,
-  GoogleLink,
-  GooglePart,
-  GoogleStand,
   Machine,
   MachineCode,
   MachineConnect,

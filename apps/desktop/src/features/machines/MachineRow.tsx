@@ -3,6 +3,7 @@ import { MoreHorizontal, Server } from 'lucide-react';
 import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -12,16 +13,18 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SettingRow } from '@/features/settings/SettingRow';
 import type { Place } from '@/lib/place/usePlace';
-import { DeleteAsk } from './google/DeleteAsk';
+import { CLOUDS } from './cloud/clouds';
+import { DeleteAsk } from './cloud/DeleteAsk';
 import { MachineState } from './MachineState';
 import { RulesNote } from './RulesNote';
 import { TestResult } from './TestResult';
 import { useMachineActs } from './useMachineActs';
 import { VaultCopyNote } from './VaultCopyNote';
 
-const wayOf = ({ address, alias, name, google, profile }: Machine) => {
-  if (google?.at) return 'Not finished at Google. It may cost money until you delete it.';
-  if (google) return `Google Cloud, kept until you delete it. Profile ${profile}`;
+const wayOf = ({ address, alias, name, cloud, profile }: Machine) => {
+  const at = cloud && CLOUDS[cloud.id];
+  if (cloud?.at) return `Not finished at ${at?.short}. It may cost money until you delete it.`;
+  if (at) return `${at.name}, kept until you delete it. Profile ${profile}`;
   const way = address ?? (alias === name ? 'In your SSH config' : `${alias} in your SSH config`);
   return `${way}. Profile ${profile}`;
 };
@@ -36,17 +39,17 @@ export function MachineRow(props: {
   /** Closes the settings, before the window shows something else. */
   onOpen: () => void;
   onRemoved: (gone: MachineRemoved) => void;
-  /** It is gone at Google, with what Mesa says of it. */
+  /** It is gone at its cloud, with what Mesa says of it. */
   onDeleted: (message: string) => void;
 }) {
   const { machine, place } = props;
-  const { google } = machine;
   const { name } = machine;
+  const cloud = machine.cloud && CLOUDS[machine.cloud.id];
   const { acting, doing, tried, ...acts } = useMachineActs(name, place, props.onRemoved);
   const [asking, setAsking] = useState<'remove' | 'delete'>();
-  const unfinished = Boolean(google?.at);
+  const unfinished = Boolean(machine.cloud?.at);
   /** What the red button does: Mesa deletes only a machine it made. */
-  const ends = google ? 'delete' : 'remove';
+  const ends = cloud ? 'delete' : 'remove';
   const shown = place.machine === name;
   /** Another act takes the question away. */
   const act = (run: () => void) => () => {
@@ -75,7 +78,9 @@ export function MachineRow(props: {
               size="sm"
               variant="ghost"
               aria-label={`${unfinished ? 'Go on with' : 'Open'} ${name}`}
-              onClick={opens(unfinished ? place.finish : place.show)}
+              onClick={opens((of) =>
+                unfinished && cloud ? place.finish(of, cloud.id) : place.show(of),
+              )}
             >
               {unfinished ? 'Go on' : 'Open'}
             </Button>
@@ -96,10 +101,10 @@ export function MachineRow(props: {
             className="text-destructive"
             disabled={acting}
             aria-expanded={asking === ends}
-            aria-label={`${google ? 'Delete' : 'Remove'} ${name}`}
+            aria-label={`${cloud ? 'Delete' : 'Remove'} ${name}`}
             onClick={() => setAsking(asking === ends ? undefined : ends)}
           >
-            {google ? 'Delete' : 'Remove'}
+            {cloud ? 'Delete' : 'Remove'}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -125,11 +130,20 @@ export function MachineRow(props: {
                   <DropdownMenuItem onSelect={act(acts.test)}>Test the connection</DropdownMenuItem>
                 </>
               )}
-              {google && (
+              {cloud && (
                 <>
-                  <DropdownMenuItem onSelect={act(acts.signIn)}>
-                    Sign in to Google again
-                  </DropdownMenuItem>
+                  {cloud.gateway ? (
+                    <DropdownMenuItem onSelect={act(() => acts.signIn(cloud.id))}>
+                      Sign in to {cloud.short} again
+                    </DropdownMenuItem>
+                  ) : (
+                    machine.cloud?.at !== 'network' &&
+                    machine.cloud?.at !== 'create' && (
+                      <DropdownMenuItem onSelect={act(acts.letIn)}>
+                        Let this Mac in again
+                      </DropdownMenuItem>
+                    )
+                  )}
                   <DropdownMenuItem onSelect={() => setAsking('remove')}>
                     Forget it without deleting
                   </DropdownMenuItem>
@@ -155,10 +169,18 @@ export function MachineRow(props: {
           {(doing === 'test' || tried?.test) && <TestResult test={tried?.test} />}
           {doing === 'copy' && <Working>Copying its notes, only for reading.</Working>}
           {doing === 'sign-in' && <Working>Finish in your browser.</Working>}
+          {doing === 'let-in' && (
+            <Working>
+              Letting in this Mac's address. When {cloud?.short} asks in your browser, sign in
+              there.
+            </Working>
+          )}
+          {tried?.said && <Muted role="status">{tried.said}</Muted>}
           <ErrorLine>{tried?.error}</ErrorLine>
-          {asking === 'delete' && (
+          {asking === 'delete' && cloud && (
             <DeleteAsk
               name={name}
+              cloud={cloud}
               place={place}
               onKeep={() => setAsking(undefined)}
               onGone={props.onDeleted}
@@ -170,8 +192,8 @@ export function MachineRow(props: {
                 Mesa forgets it{machine.address && ', and deletes the key it made for it'}. The
                 machine itself stays, with its sessions, notes and sign-ins, and so does a copy of
                 its notes here.{' '}
-                {google
-                  ? 'It goes on costing money, and then you can delete it only at Google.'
+                {cloud
+                  ? `It goes on costing money, and then you can delete it only at ${cloud.short}.`
                   : 'One at a cloud goes on costing until you delete it there.'}
               </p>
               <div className="flex gap-2">

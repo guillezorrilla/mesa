@@ -4,12 +4,11 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePlace } from '@/lib/place/usePlace';
+import { CLOUDS } from '../cloud/clouds';
 import { GoRow } from '../dialog/GoRow';
 import type { PageProps } from '../dialog/MachineDialog';
 import { MachinePage } from '../dialog/MachinePage';
 import { RowGroup } from '../dialog/RowGroup';
-import { CLOUDS } from '../guide/clouds';
-import { keptDraft } from '../guide/draft';
 import { RulesNotice } from '../RulesNote';
 import { useFreeHosts } from './useFreeHosts';
 
@@ -19,8 +18,6 @@ export function StartPage({ onView }: PageProps) {
   const free = useFreeHosts();
   const field = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
-  const kept = keptDraft();
-  const unfinished = known?.machines.find((machine) => machine.google?.at)?.name;
   const connect = (event: FormEvent) => {
     event.preventDefault();
     const to = field.current?.value.trim();
@@ -62,25 +59,17 @@ export function StartPage({ onView }: PageProps) {
         </RowGroup>
       )}
       <RowGroup title="Or create a new one">
-        <GoRow
-          title="Google Cloud"
-          line={
-            unfinished ? `Go on with ${unfinished} where it stopped` : 'Mesa creates it for you'
-          }
-          onGo={() => onView({ view: 'google', ...(unfinished && { name: unfinished }) })}
-        />
-        {CLOUDS.map(({ id, name }) => (
-          <GoRow
-            key={id}
-            title={name}
-            line={
-              kept?.cloud === id && kept.values.name
-                ? `Go on with ${kept.values.name} where you left it`
-                : undefined
-            }
-            onGo={() => onView({ view: 'guide', cloud: id })}
-          />
-        ))}
+        {Object.values(CLOUDS).map(({ id, name: title }) => {
+          const name = known?.machines.find(({ cloud }) => cloud?.id === id && cloud.at)?.name;
+          return (
+            <GoRow
+              key={id}
+              title={title}
+              line={name ? `Go on with ${name} where it stopped` : 'Mesa creates it for you'}
+              onGo={() => onView({ view: 'cloud', cloud: id, ...(name && { name }) })}
+            />
+          );
+        })}
       </RowGroup>
     </MachinePage>
   );

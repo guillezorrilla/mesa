@@ -386,10 +386,14 @@ fn doctor_names_where_everything_goes_and_who_decides() {
     assert_eq!(log["to"], "https://log.larkfield.example/mesa");
     assert_eq!(log["managed"], true);
 
-    let persons = ["Git fetch, pull, push and clone", "The app's browser"];
+    let persons = [
+        "Git fetch, pull, push and clone",
+        "The app's browser",
+        "A machine Mesa makes at a cloud",
+    ];
     for managed in [all_off(), json!({"instals": false})] {
         live.managed(managed);
-        // Neither of the two names a place for the log.
+        // None of them names a place for the log.
         let all = rows(&live).into_iter();
         for row in all.filter(|r| r["what"] != "Your company's audit log") {
             let theirs = persons.iter().any(|what| row["what"] == *what);
