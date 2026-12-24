@@ -9,12 +9,10 @@ export const LIST_WIDTH = { min: 260, max: 800, initial: 320, step: 32 };
 /** The file area's, between the session and the column. */
 export const AREA_WIDTH = { min: 360, max: 1600, initial: 640, step: 32 };
 export const SESSION_MIN = 376;
-/** What the file area keeps while the column is widened. */
-export const AREA_MIN = 240;
 /** A window narrower than this has no room for the session and the pane: the pane takes its place. */
 const NARROW = 1000;
-/** So does one narrower than this for the session, the file area and the column. */
-const NARROW_FOR_ALL = 1240;
+/** The sidebar's width, which the three share the window with. */
+const SIDEBAR = 264;
 
 const onResize = (changed: () => void) => {
   window.addEventListener('resize', changed);
@@ -38,11 +36,13 @@ export function usePaneLayout(
   const [full, keepFull] = useKept(`mesa.pane.full.${key}`);
   const [side, keepSide] = useKept('mesa.pane.side');
   const slim = useSyncExternalStore(onResize, () => window.innerWidth < NARROW);
-  const tight = useSyncExternalStore(onResize, () => window.innerWidth < NARROW_FOR_ALL);
   const panel = Number(
     kept ?? readKept(`mesa.logs.width.${key}`) ?? readKept('mesa.diff.width') ?? PANE_WIDTH.initial,
   );
   const bounds = shows.list ? LIST_WIDTH : PANE_WIDTH;
+  // No room for the session, the file area and the column, each at its slimmest.
+  const all = SIDEBAR + SESSION_MIN + AREA_WIDTH.min + bounds.min;
+  const tight = useSyncExternalStore(onResize, () => window.innerWidth < all);
   const width = shows.list ? Number(keptList) : panel;
   const area = Number(keptArea ?? kept);
   const keep = shows.list ? keepList : keepWidth;

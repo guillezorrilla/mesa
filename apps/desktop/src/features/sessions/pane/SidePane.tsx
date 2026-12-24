@@ -10,7 +10,7 @@ import { PaneSwitch } from './PaneSwitch';
 import { SessionArea } from './SessionArea';
 import { type PanelContext, SIDE_PANELS } from './sidePanels';
 import { useClosedPanels } from './useClosedPanels';
-import { AREA_MIN, AREA_WIDTH, SESSION_MIN } from './usePaneLayout';
+import { AREA_WIDTH, SESSION_MIN } from './usePaneLayout';
 import type { SidePaneView } from './useSidePane';
 import type { useSidePanel } from './useSidePanel';
 
@@ -107,8 +107,13 @@ export function SidePane(props: {
     >
       <div
         data-part="area"
-        className={cn('relative flex min-w-0 flex-col', beside ? cn('shrink', border) : 'flex-1')}
-        style={!area ? { display: 'none' } : beside ? { width: layout.areaWidth } : undefined}
+        // It gives way before the column does, each down to its slimmest.
+        className={cn('relative flex flex-col', beside ? cn('shrink-[999]', border) : 'flex-1')}
+        style={
+          !area
+            ? { display: 'none' }
+            : { width: beside ? layout.areaWidth : undefined, minWidth: open ? AREA_WIDTH.min : 0 }
+        }
       >
         {beside && area && (
           <ResizeHandle
@@ -141,13 +146,13 @@ export function SidePane(props: {
         data-part="column"
         className={cn(
           'group/pane @container relative flex min-h-0 flex-col',
-          beside || area ? cn('shrink-0', border) : 'min-w-0 flex-1',
+          beside || area ? border : 'min-w-0 flex-1',
         )}
         style={
           !open
             ? { display: 'none' }
             : beside || area
-              ? { width: layout.width, maxWidth: '100%' }
+              ? { width: layout.width, minWidth: area ? layout.bounds.min : 0 }
               : undefined
         }
       >
@@ -157,7 +162,7 @@ export function SidePane(props: {
             edge={edge}
             width={layout.width}
             bounds={layout.bounds}
-            keep={(beside ? SESSION_MIN : 0) + (area ? AREA_MIN : 0)}
+            keep={(beside ? SESSION_MIN : 0) + (area ? AREA_WIDTH.min : 0)}
             onWidth={layout.resize}
           />
         )}

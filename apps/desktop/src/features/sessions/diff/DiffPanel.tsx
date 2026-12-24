@@ -35,9 +35,9 @@ export const DiffPanel = memo(function DiffPanel(props: {
   return (
     <PanelBody label="Session changes" onKeyDown={view.walk}>
       <header className="shrink-0 border-b">
-        <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
-          <GitBranch aria-hidden className="size-4 shrink-0 text-state-working" />
-          <p className="flex min-w-0 items-baseline gap-1.5 text-sm">
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-2">
+          <p className="flex min-w-0 flex-1 basis-48 items-center gap-1.5 text-sm">
+            <GitBranch aria-hidden className="size-4 shrink-0 text-state-working" />
             <span className="truncate font-mono font-medium" title={panel.label}>
               {panel.label}
             </span>
@@ -53,33 +53,34 @@ export const DiffPanel = memo(function DiffPanel(props: {
               </span>
             )}
           </p>
-          <span className="ml-auto" />
-          <SendNotesMenu
-            count={notes.toSend()}
-            fileCount={file ? notes.toSend(file.path) : 0}
-            busy={notes.acting}
-            recipients={notes.recipients}
-            onSend={({ to, onlyFile }) =>
-              void notes.send({
-                ...(to ? { to } : {}),
-                ...(onlyFile && file ? { path: file.path } : {}),
-              })
-            }
-          />
-          <IconButton
-            label={showNotes ? 'Hide notes' : 'Show notes'}
-            icon={NotebookPen}
-            active={showNotes}
-            onClick={panel.toggleNotes}
-          />
-          <IconButton
-            label="Refresh changes"
-            icon={RefreshCw}
-            disabled={changes.busy}
-            className={cn(changes.busy && '[&_svg]:animate-spin')}
-            onClick={panel.refresh}
-          />
-          <DiffViewToggles view={view} />
+          <div className="ml-auto flex items-center gap-2">
+            <SendNotesMenu
+              count={notes.toSend()}
+              fileCount={file ? notes.toSend(file.path) : 0}
+              busy={notes.acting}
+              recipients={notes.recipients}
+              onSend={({ to, onlyFile }) =>
+                void notes.send({
+                  ...(to ? { to } : {}),
+                  ...(onlyFile && file ? { path: file.path } : {}),
+                })
+              }
+            />
+            <IconButton
+              label={showNotes ? 'Hide notes' : 'Show notes'}
+              icon={NotebookPen}
+              active={showNotes}
+              onClick={panel.toggleNotes}
+            />
+            <IconButton
+              label="Refresh changes"
+              icon={RefreshCw}
+              disabled={changes.busy}
+              className={cn(changes.busy && '[&_svg]:animate-spin')}
+              onClick={panel.refresh}
+            />
+            <DiffViewToggles view={view} />
+          </div>
         </div>
         {data && (
           <div className="flex items-center gap-3 px-3 pb-2.5 text-xs text-muted-foreground">

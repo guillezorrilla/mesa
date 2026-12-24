@@ -71,7 +71,7 @@ export function tabActions(
     ],
     [
       {
-        label: settings.wordWrap ? 'Do not wrap long lines' : 'Wrap long lines',
+        label: settings.wordWrap ? 'Do not wrap lines' : 'Wrap lines',
         icon: WrapText,
         shortcut: 'Alt+Z',
         run: () => does.save('wordWrap', !settings.wordWrap),
