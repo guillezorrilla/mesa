@@ -1,7 +1,8 @@
 //! A Codex command as a person would type it: out of the shell Codex runs it in ("/bin/zsh -lc"), and
 //! out of the JavaScript its newer models call their tools from ("exec").
 
-use crate::agents::reading::turns::{Step, codex_kind, first_line_of, patch_edits, tool};
+use crate::agents::reading::codex_turns::{codex_kind, patch_edits};
+use crate::agents::reading::turns::{Step, first_line_of, tool};
 
 /// Whether "program -flag" is a shell told to run the command after it.
 fn runs_shell(program: &str, flag: &str) -> bool {

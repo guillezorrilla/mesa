@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::bots::advisor::{overdue, store};
 use crate::bots::store as bots;
 use crate::cli::dispatch::Call;
-use crate::notifications::inbox::{automation_item, title};
+use crate::notifications::items::{automation_item, title};
 
 /// How long one stays in the Inbox.
 const DAYS: i64 = 7;
