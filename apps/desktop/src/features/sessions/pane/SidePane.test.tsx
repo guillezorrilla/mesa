@@ -266,7 +266,7 @@ test('with no terminal beside it, the pane fills the session area', async () => 
   expect(labelled('Resize side pane')).toBeUndefined();
 });
 
-test('dragging the edge widens the pane as far as the session keeps 256px, one width per project', async () => {
+test('dragging the edge widens the pane as far as the session keeps 376px, one width per project', async () => {
   await renderWithMesa(<Screen />, bridge().bridge);
   await show('diff');
   const handle = () => labelled('Resize file area') as HTMLElement;
@@ -275,15 +275,15 @@ test('dragging the edge widens the pane as far as the session keeps 256px, one w
   layoutWidth(pane().parentElement, 1100);
   await pointer(handle(), 'pointerdown', { clientX: 700 });
   await pointer(document, 'pointermove', { clientX: 600 });
-  expect(handle().getAttribute('aria-valuenow')).toBe('740');
+  expect(handle().getAttribute('aria-valuenow')).toBe('724');
   await pointer(document, 'pointermove', { clientX: 100 });
-  expect(handle().getAttribute('aria-valuenow')).toBe('844');
+  expect(handle().getAttribute('aria-valuenow')).toBe('724');
   await pointer(document, 'pointerup', { clientX: 100 });
   await click(labelled('Browser'));
-  expect(width()).toBe('844px');
+  expect(width()).toBe('724px');
   await act(async () => select('bbbbbbbb'));
   await show('browser');
-  expect(width()).toBe('844px');
+  expect(width()).toBe('724px');
 });
 
 test('the keys open a panel, cross to the session and back, and Escape returns to the session', async () => {

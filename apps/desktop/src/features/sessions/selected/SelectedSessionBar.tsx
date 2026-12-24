@@ -72,98 +72,105 @@ export function SelectedSessionBar({
   return (
     <div
       data-testid="selected-session"
-      className="flex min-h-12 shrink-0 items-center gap-2 border-b bg-card/40 px-4 text-sm"
+      className="@container flex min-h-12 shrink-0 border-b bg-card/40 text-sm"
     >
-      {machine && (
-        <>
-          <span data-testid="session-machine" className="flex min-w-0 items-center gap-1.5">
-            <Server aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate">{machine}</span>
-          </span>
-          <span className="text-muted-foreground">/</span>
-        </>
-      )}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="min-w-0 shrink px-0 text-muted-foreground"
-        onClick={() =>
-          row?.project && row.project !== GENERAL_PROJECT && onProject
-            ? onProject(row.project)
-            : onSessions?.()
-        }
-      >
-        <span className="truncate">{projectLabel(row?.project ?? null)}</span>
-      </Button>
-      <span className="text-muted-foreground">/</span>
-      {row?.managed && <BotMark bot={row.bot} />}
-      {/* A bot's name is short and says whose chat it is: it never shrinks to nothing. */}
-      <span
-        className={cn(
-          'truncate font-medium',
-          row?.managed && row.home ? 'max-w-40 shrink-0' : 'min-w-12',
+      <div className="flex min-w-0 flex-1 items-center gap-1 px-2 @md:gap-2 @md:px-4">
+        {machine && (
+          <>
+            <span data-testid="session-machine" className="flex min-w-0 items-center gap-1.5">
+              <Server aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">{machine}</span>
+            </span>
+            <span className="text-muted-foreground">/</span>
+          </>
         )}
-      >
-        {row ? sessionTitle(row) : sessionId}
-      </span>
-      {row?.managed && row.automation && <AutomationBanner rule={row.automation.rule} />}
-      {row?.managed && (
-        <SelectedSessionDetails
-          key={row.id}
-          row={row}
-          projectPath={projects?.find((project) => project.name === row.project)?.path}
-        />
-      )}
-      <span className="ml-auto" />
-      {switching && (
-        <span role="status" className="text-xs text-muted-foreground">
-          Switching
-        </span>
-      )}
-      {view && (
-        <SegmentedControl
-          label="Session view"
-          options={VIEWS}
-          value={view}
-          disabled={switching}
-          onChange={onView}
-        />
-      )}
-      {row?.managed && row.kind === 'interactive' && row.agent !== 'terminal' && !row.background ? (
-        <AgentSwitcher
-          row={row}
-          disabled={acting}
-          onSwap={(agent) => onSwap(row.id, agent)}
-          onHandoff={(agent) => onDialog({ kind: 'handoff', row, agent })}
-        />
-      ) : (
-        <span className="text-xs text-muted-foreground">{row?.agent}</span>
-      )}
-      {row && recoverable(row) && (
-        <span className="text-xs text-state-waiting">Terminal ended</span>
-      )}
-      {onFindFile && (
-        <IconButton
-          label={`Open file (${keyCaps(FIXED_SHORTCUTS.goToFile).join('')})`}
-          icon={FilePlus}
-          onClick={onFindFile}
-        />
-      )}
-      {pane && (
         <Button
-          variant={pane.open ? 'secondary' : 'ghost'}
-          size="icon-sm"
-          className="relative"
-          aria-label={pane.alert ? `Side pane, ${pane.alert}` : 'Side pane'}
-          aria-pressed={pane.open}
-          title={pane.open ? 'Close the side pane' : 'Open the side pane'}
-          onClick={pane.toggle}
+          variant="ghost"
+          size="sm"
+          className="hidden min-w-0 shrink px-0 text-muted-foreground @md:inline-flex"
+          onClick={() =>
+            row?.project && row.project !== GENERAL_PROJECT && onProject
+              ? onProject(row.project)
+              : onSessions?.()
+          }
         >
-          <PaneIcon aria-hidden />
-          {pane.alert && <AlertDot />}
+          <span className="truncate">{projectLabel(row?.project ?? null)}</span>
         </Button>
-      )}
-      {children}
+        <span className="hidden text-muted-foreground @md:inline">/</span>
+        {row?.managed && <BotMark bot={row.bot} />}
+        {/* A bot's name is short and says whose chat it is: it never shrinks to nothing. */}
+        <span
+          className={cn(
+            'truncate font-medium',
+            row?.managed && row.home ? 'max-w-40 shrink-0' : 'min-w-12',
+          )}
+        >
+          {row ? sessionTitle(row) : sessionId}
+        </span>
+        {row?.managed && row.automation && <AutomationBanner rule={row.automation.rule} />}
+        {row?.managed && (
+          <SelectedSessionDetails
+            key={row.id}
+            row={row}
+            projectPath={projects?.find((project) => project.name === row.project)?.path}
+          />
+        )}
+        <span className="ml-auto" />
+        {switching && (
+          <span role="status" className="text-xs text-muted-foreground">
+            Switching
+          </span>
+        )}
+        {view && (
+          <SegmentedControl
+            label="Session view"
+            options={VIEWS}
+            value={view}
+            disabled={switching}
+            onChange={onView}
+          />
+        )}
+        {row?.managed &&
+        row.kind === 'interactive' &&
+        row.agent !== 'terminal' &&
+        !row.background ? (
+          <AgentSwitcher
+            row={row}
+            disabled={acting}
+            onSwap={(agent) => onSwap(row.id, agent)}
+            onHandoff={(agent) => onDialog({ kind: 'handoff', row, agent })}
+          />
+        ) : (
+          <span className="text-xs text-muted-foreground">{row?.agent}</span>
+        )}
+        {row && recoverable(row) && (
+          <span className="text-xs text-state-waiting">Terminal ended</span>
+        )}
+        {onFindFile && (
+          <IconButton
+            label={`Open file (${keyCaps(FIXED_SHORTCUTS.goToFile).join('')})`}
+            icon={FilePlus}
+            // Beside a tight bar the pane is open, with its own.
+            className="hidden @md:inline-flex"
+            onClick={onFindFile}
+          />
+        )}
+        {pane && (
+          <Button
+            variant={pane.open ? 'secondary' : 'ghost'}
+            size="icon-sm"
+            className={cn('relative', pane.open && 'hidden @md:inline-flex')}
+            aria-label={pane.alert ? `Side pane, ${pane.alert}` : 'Side pane'}
+            aria-pressed={pane.open}
+            title={pane.open ? 'Close the side pane' : 'Open the side pane'}
+            onClick={pane.toggle}
+          >
+            <PaneIcon aria-hidden />
+            {pane.alert && <AlertDot />}
+          </Button>
+        )}
+        {children}
+      </div>
     </div>
   );
 }

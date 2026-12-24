@@ -41,7 +41,8 @@ export function CompareEditor(props: {
     const before = monaco.editor.createModel(original, model.getLanguageId());
     const diff = create(host.current);
     shown.current = diff;
-    diff.setModel({ original: before, modified: model });
+    const comparison = diff.createViewModel({ original: before, modified: model });
+    diff.setModel(comparison);
     const editor = diff.getModifiedEditor();
     if (view.current) editor.restoreViewState(view.current);
     const blur = editor.onDidBlurEditorWidget(blurred);
@@ -50,6 +51,8 @@ export function CompareEditor(props: {
       shown.current = null;
       blur.dispose();
       diff.dispose();
+      // Cancels one still running, which would fail on the model disposed under it.
+      comparison.dispose();
       before.dispose();
     };
   }, [monaco, model, original, view]);

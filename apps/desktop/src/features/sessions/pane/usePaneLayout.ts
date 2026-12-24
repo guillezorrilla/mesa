@@ -8,7 +8,7 @@ export const PANE_WIDTH = { min: 360, max: 1600, initial: 560, step: 32 };
 export const LIST_WIDTH = { min: 260, max: 800, initial: 320, step: 32 };
 /** The file area's, between the session and the column. */
 export const AREA_WIDTH = { min: 360, max: 1600, initial: 640, step: 32 };
-export const SESSION_MIN = 256;
+export const SESSION_MIN = 376;
 /** What the file area keeps while the column is widened. */
 export const AREA_MIN = 240;
 /** A window narrower than this has no room for the session and the pane: the pane takes its place. */
