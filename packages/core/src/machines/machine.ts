@@ -69,7 +69,7 @@ export type SetupStep = {
 /** What a machine still needs (`mesa machines setup`). */
 export type MachineSetup = {
   name: string;
-  /** The command that opens a terminal on it. */
+  /** What goes before a quoted command to run it there from a terminal on this Mac. */
   terminal: string;
   /** How many steps are still needed. */
   left: number;

@@ -55,6 +55,17 @@ pub struct Machine {
     pub skipped: Vec<String>,
 }
 
+impl Machine {
+    /// What a person puts before a quoted command to run it there in their own terminal. For an address of
+    /// Mesa's own only `mesa` has the key.
+    pub fn terminal_by_hand(&self) -> String {
+        match &self.way {
+            Way::Alias(alias) => format!("ssh -t {alias}"),
+            Way::Own(_) => format!("mesa machines terminal {} -- sh -c", self.name),
+        }
+    }
+}
+
 /// 1 to 64 letters, digits, `.`, `_` or `-`, not starting with `-`: so an alias is never an option
 /// of `ssh`, nor anything a shell reads.
 pub fn valid(word: &str) -> bool {
