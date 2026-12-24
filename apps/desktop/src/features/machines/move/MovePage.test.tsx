@@ -5,6 +5,7 @@ import { createClient } from '@/lib/client';
 import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
 import { button, click, envelope, failure, fakeBridge, renderWithMesa } from '@/lib/testing';
 import { MachineDialog } from '../dialog/MachineDialog';
+import { idOf } from './moveText';
 
 beforeEach(() => localStorage.clear());
 
@@ -99,7 +100,7 @@ test('it copies what was chosen and ticked, after the check said what goes and w
   });
   expect(text()).toContain('Antigravity');
   await click(button('Next'));
-  await click(document.getElementById('move-cove') ?? undefined);
+  await click(document.getElementById(idOf('project:cove')) ?? undefined);
   await click(document.getElementById('move-part-settings') ?? undefined);
   await click(button('Check what goes'));
   expect(text()).toContain('Ready to copy to tide');
@@ -107,7 +108,7 @@ test('it copies what was chosen and ticked, after the check said what goes and w
   expect(text()).toContain('It still runs. Copy again when it ends.');
   expect(text()).toContain('Nothing there is written over.');
   expect(sent('--yes')).toEqual([]);
-  await click(document.getElementById('move-file_reef__env') ?? undefined);
+  await click(document.getElementById(idOf('file:reef/.env')) ?? undefined);
   await click(button('Copy to tide'));
   expect(sent('--yes')).toEqual([
     [
@@ -199,4 +200,24 @@ test('an undo that was cut off is done again before anything else', async () => 
   await click(button('Remove the copy'));
   expect(sent('undo')).toHaveLength(1);
   expect(text()).toContain('tide does not answer');
+});
+
+test('a copy that could not be looked up is not taken for none', async () => {
+  let there = false;
+  const { text } = await open({
+    'machines moves': () => {
+      if (!there) throw new Error('no envelope');
+      return envelope([moved()]);
+    },
+  });
+  expect(text()).toContain('Mesa on this Mac did not answer.');
+  expect(text()).not.toContain('First sign in');
+  there = true;
+  await click(button('Check again'));
+  expect(text()).toContain('tide has it all');
+});
+
+test('two things that are asked about never share a tick', () => {
+  const keys = ['file:my app/.env', 'file:my_app/.env', 'file:my-app/.env', 'file:my_20_app/.env'];
+  expect(new Set(keys.map(idOf)).size).toBe(keys.length);
 });

@@ -202,15 +202,12 @@ fn nothing_is_on_in_both_when_the_connection_drops() {
 fn nothing_starts_there_when_the_mac_cannot_pause() {
     let two = copied();
     // The bots file cannot be written.
-    let own = two.mac.home.join(".mesa/default");
-    let text = two.mac.read(".mesa/default/automations.yaml");
-    std::fs::remove_file(own.join("automations.yaml")).unwrap();
-    std::fs::create_dir(own.join("automations.yaml")).unwrap();
+    let bots = two.mac.home.join(".mesa/default/bots.yaml");
+    std::fs::remove_file(&bots).unwrap();
+    std::fs::create_dir(&bots).unwrap();
     let said = two.mac.said(&USE, "", &[]);
     assert_eq!(said["ok"], false, "{said}");
     assert_eq!(on(&two.there), Vec::<String>::new());
-    std::fs::remove_dir(own.join("automations.yaml")).unwrap();
-    two.mac.write(".mesa/default/automations.yaml", &text);
 }
 
 #[test]

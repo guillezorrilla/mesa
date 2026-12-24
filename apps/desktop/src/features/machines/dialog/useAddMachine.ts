@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import { usePlace } from '@/lib/place/usePlace';
+import { askMac } from '../askMac';
 
 /** Adds a machine by its name in the SSH config, then runs `onAdded` with its name. */
 export function useAddMachine(onAdded: (name: string) => void) {
@@ -10,9 +11,9 @@ export function useAddMachine(onAdded: (name: string) => void) {
   const add = (alias: string, profile: string) =>
     act(async () => {
       setError(undefined);
-      const made = await mac?.call('machines.add', { alias, profile });
-      if (!made?.ok) {
-        setError(made?.error.message);
+      const made = await askMac(mac, 'machines.add', { alias, profile });
+      if (!made.ok) {
+        setError(made.error.message);
         return undefined;
       }
       await refreshKnown();

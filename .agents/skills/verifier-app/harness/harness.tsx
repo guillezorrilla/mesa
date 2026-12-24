@@ -1,14 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '@/app/App';
+import { type Hosts, Places } from '@/app/Places';
+import type { Platform } from '@/lib/bridge/platform';
 import type { Bridge } from '@/lib/client';
-import type { Platform } from '@/lib/platform';
-import { MesaRoot } from '@/lib/MesaRoot';
-import { fakePlatform } from '@/lib/testing';
+import { fakeMachines, fakePlatform } from '@/lib/testing';
 import '@/style.css';
 
 // The real App; only the bridge (HTTP to the worktree's CLI) and the OS platform are swapped.
-const bridge: Bridge = async (args, stdin) => {
+// A machine's commands run through this Mac's `mesa --machine <name>`.
+const bridge = (machine?: string): Bridge => async (own, stdin) => {
+  const args = machine ? ['--machine', machine, ...own] : own;
   const res = await fetch('/__mesa', { method: 'POST', body: JSON.stringify({ args, stdin }) });
   const envelope = await res.json();
   if (!envelope.ok && envelope.error?.code === 'bridge') throw new Error(envelope.error.message);
@@ -56,12 +58,18 @@ const follow: Platform['follow'] = {
   },
 };
 
+const connected = { state: 'connected', version: null } as const;
+const hosts: Hosts = {
+  bridge,
+  platform: () => ({ ...fakePlatform({ machines: fakeMachines(connected).host }), follow }),
+};
+
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 createRoot(root).render(
   <StrictMode>
-    <MesaRoot bridge={bridge} platform={{ ...fakePlatform(), follow }}>
+    <Places hosts={hosts}>
       <App />
-    </MesaRoot>
+    </Places>
   </StrictMode>,
 );

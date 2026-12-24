@@ -2,7 +2,7 @@
 //! stdin (serve/server.rs). The app keeps a connection of its own (src-tauri/src/machines).
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -81,8 +81,7 @@ impl Link {
         });
         let Some(version) = version else {
             drop(stdin);
-            let _ = child.kill();
-            let ended = child.wait().ok();
+            let ended = end(&mut child);
             return Err(why(machine, ended, &said.join().unwrap_or_default()));
         };
         let stdin = Arc::new(Mutex::new(stdin));
@@ -197,6 +196,19 @@ impl Link {
             &line.to_string(),
         )
     }
+}
+
+/// How `child`, whose stdin is closed, ends by itself; none for one that had to be ended.
+fn end(child: &mut Child) -> Option<ExitStatus> {
+    for _ in 0..60 {
+        if let Ok(Some(ended)) = child.try_wait() {
+            return Some(ended);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    None
 }
 
 fn say(to: &Mutex<impl Write>, line: &str) -> std::io::Result<()> {

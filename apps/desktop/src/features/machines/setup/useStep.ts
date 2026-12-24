@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import type { Client } from '@/lib/client';
 import { usePlace } from '@/lib/place/usePlace';
+import { answered } from '../askMac';
 
 /** Runs what does a step, on this Mac's Mesa; then `onDone`, or what went wrong. */
 export function useStep(onDone: () => Promise<unknown>) {
@@ -13,7 +14,7 @@ export function useStep(onDone: () => Promise<unknown>) {
     void act(async () => {
       if (!mac) return undefined;
       setError(undefined);
-      const answer = await step(mac);
+      const answer = await answered(step(mac));
       if (answer.ok) void onDone();
       else setError(answer.error.message);
       return undefined;

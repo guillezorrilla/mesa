@@ -54,6 +54,8 @@ case "$mode" in
   refuse) echo 'ssh: connect to host tide-pool port 22: Connection refused' >&2; exit 255 ;;
   host) echo 'Host key verification failed.' >&2; exit 255 ;;
   no-mesa) echo 'bash: line 1: mesa: command not found' >&2; exit 127 ;;
+  # Its output ends before it does, as with an ssh that is still on its way out.
+  mute) echo 'zsh:1: command not found: mesa' >&2; exec >&-; sleep 1; exit 127 ;;
   old) read -r l; echo "$hello"; cat >/dev/null; exit 0 ;;
   # After so many requests, or replies, over all connections, the next one is lost with its connection.
   cut*|lost*) what=${{mode%%[0-9]*}}

@@ -201,6 +201,7 @@ fn a_test_says_which_step_failed() {
         ("refuse", "ssh", "SSH does not answer"),
         ("host", "host", "run ssh tide-pool once"),
         ("no-mesa", "mesa", "/usr/local/bin/mesa"),
+        ("mute", "mesa", "/usr/local/bin/mesa"),
         ("old", "version", "Versions differ"),
     ] {
         two.mode(mode);

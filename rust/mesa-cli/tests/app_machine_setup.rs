@@ -248,6 +248,34 @@ fn no_other_page_is_opened() {
 }
 
 #[test]
+fn the_sign_in_to_run_by_hand_finds_each_agent() {
+    let two = Two::new();
+    let said = two.mac.json(&SETUP, &[]);
+    for (id, program) in [
+        ("claude", "claude"),
+        ("antigravity", "agy"),
+        ("codex", "codex"),
+    ] {
+        let own = format!(".local/bin/{program}");
+        two.there.write(&own, "#!/bin/sh\necho \"ran $0\"\n");
+        common::chmod(&two.there.home.join(&own), 0o755);
+        let steps = said["data"]["steps"].as_array().unwrap();
+        let step = steps.iter().find(|step| step["id"] == id).unwrap();
+        let command = step["commands"].as_array().unwrap().last().unwrap();
+        // As SSH runs it: no login shell, so the agent's folder is not on PATH.
+        let ran = std::process::Command::new("/bin/sh")
+            .args(["-c", command.as_str().unwrap()])
+            .env_clear()
+            .env("HOME", &two.there.home)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        let ran = String::from_utf8_lossy(&ran.stdout).into_owned();
+        assert!(ran.contains(&own), "{id}: {command}: {ran}");
+    }
+}
+
+#[test]
 fn an_agent_that_is_not_there_is_installed_first() {
     let two = Two::new();
     two.mac.tool("open", "exit 0\n");

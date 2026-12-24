@@ -62,7 +62,7 @@ impl Taken {
             Ok(names.map(str::to_owned).collect())
         };
         let tracked: BTreeSet<String> = list(&["--cached"])?.into_iter().collect();
-        for (name, why) in keys::staged(&cwd, &tracked) {
+        for (name, why) in keys::staged(&cwd) {
             self.found.push((format!("{below}{name}"), why));
         }
         let new = list(&["--others", "--exclude-standard"])?;
@@ -82,6 +82,9 @@ impl Taken {
                 continue;
             }
             match std::fs::symlink_metadata(root.path.join(&rel)) {
+                Err(_) if rel.contains(char::REPLACEMENT_CHARACTER) => {
+                    self.stays.push((rel, "its name does not read".into()));
+                }
                 Ok(meta) if meta.is_dir() => self.inner(root, &rel)?,
                 _ => self.file(root, &rel, tracked.then_some((&*cwd, name)))?,
             }

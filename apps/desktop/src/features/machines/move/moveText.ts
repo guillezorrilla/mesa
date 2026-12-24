@@ -2,8 +2,9 @@ import type { MachineMovePart, MachineMovePlan } from '@mesa/core';
 import { listed } from '@/features/profile/move/moveWords';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 
-/** A key as an id: a project's name may hold a space. */
-export const idOf = (key: string) => `move-${key.replace(/[^\w-]/g, '_')}`;
+/** A key as an id of its own: a project's name may hold a space, and another an underscore there. */
+export const idOf = (key: string) =>
+  `move-${key.replace(/[^a-zA-Z0-9-]/g, (char) => `_${char.charCodeAt(0).toString(16)}_`)}`;
 
 const kinds = (part: MachineMovePart) =>
   part === 'sessions' ? ['session'] : ['setting', 'prompt', 'skill', 'bot', 'automation'];

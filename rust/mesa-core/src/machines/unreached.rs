@@ -7,7 +7,8 @@ use serde_json::json;
 use super::store::Machine;
 use crate::cli::output::Failure;
 
-/// Why no Mesa answered, in a person's words; `details.step` names what failed.
+/// Why no Mesa answered, in a person's words, off how its `ssh` ended: none for one that stayed, which had
+/// reached the machine; `details.step` names what failed.
 pub(super) fn why(machine: &Machine, ended: Option<ExitStatus>, said: &str) -> Failure {
     let Machine {
         name,
@@ -48,7 +49,7 @@ pub(super) fn why(machine: &Machine, ended: Option<ExitStatus>, said: &str) -> F
                 "{name} answers, but SSH does not let you in: check that ssh {alias} works without a password."
             ),
         )
-    } else if ended.and_then(|e| e.code()).is_some_and(|code| code != 255) {
+    } else if ended.is_none_or(|e| e.code().is_some_and(|code| code != 255)) {
         (
             "machine_no_mesa",
             "mesa",
@@ -93,5 +94,7 @@ mod tests {
         assert_eq!(step(255, "Host key verification failed.\n"), "host");
         assert_eq!(step(127, "bash: line 1: mesa: command not found\n"), "mesa");
         assert_eq!(step(2, "unknown option\n"), "mesa");
+        let stayed = why(&machine, None, "").details.unwrap();
+        assert_eq!(stayed["step"], "mesa");
     }
 }

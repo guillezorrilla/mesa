@@ -7,6 +7,7 @@ import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { useAct } from '@/lib/calls/useAct';
 import { aboutMac, type Place, PlaceContext, usePlace } from '@/lib/place/usePlace';
+import { askMac } from './askMac';
 import { MachineState } from './MachineState';
 import { RulesNote } from './RulesNote';
 import { TestResult } from './TestResult';
@@ -59,14 +60,14 @@ function MachineRow(props: { machine: Machine; place: Place; onOpen: () => void 
   const test = async () => {
     setAsking(false);
     setTried({});
-    const answer = await mac?.call('machines.test', { name: machine.name });
-    setTried(answer?.ok ? { test: answer.data } : { error: answer?.error.message });
+    const answer = await askMac(mac, 'machines.test', { name: machine.name });
+    setTried(answer.ok ? { test: answer.data } : { error: answer.error.message });
     return undefined;
   };
   const remove = async () => {
-    const gone = await mac?.call('machines.remove', { name: machine.name });
-    if (!gone?.ok) {
-      setTried({ error: gone?.error.message });
+    const gone = await askMac(mac, 'machines.remove', { name: machine.name });
+    if (!gone.ok) {
+      setTried({ error: gone.error.message });
       return undefined;
     }
     if (shown) place.show();

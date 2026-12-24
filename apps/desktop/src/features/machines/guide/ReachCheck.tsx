@@ -4,6 +4,7 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
 import { usePlace } from '@/lib/place/usePlace';
+import { askMac } from '../askMac';
 
 /** Tries the machine by its name in the SSH config, before it is added. */
 export function ReachCheck(props: { name: string; reached: boolean; onReached: () => void }) {
@@ -13,8 +14,8 @@ export function ReachCheck(props: { name: string; reached: boolean; onReached: (
   const check = () =>
     act(async () => {
       setError(undefined);
-      const tried = await mac?.call('machines.try', { name: props.name });
-      if (!tried?.ok) setError(tried?.error.message);
+      const tried = await askMac(mac, 'machines.try', { name: props.name });
+      if (!tried.ok) setError(tried.error.message);
       // It answers: that Mesa is not on it yet is what the setup is for.
       else if (tried.data.step === 'ssh' || tried.data.step === 'host')
         setError(tried.data.message);
