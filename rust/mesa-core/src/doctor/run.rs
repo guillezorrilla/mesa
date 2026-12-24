@@ -2,7 +2,7 @@
 //! check in core's order, its text and JSON, exit 3 when Mesa cannot run, and the findings
 //! recorded in the inbox (notifications/doctor.rs), `--fix` first stopping leftover servers (sessions/window/leftovers.rs). A probe
 //! that times out, and every check this port
-//! does not read as core would (hooks/file.rs, hooks/codex.rs, agents/antigravity/mod.rs, sessions/record/store.rs) go to the
+//! does not read as core would (hooks/file.rs, hooks/codex.rs, agents/antigravity/hooks.rs, sessions/record/store.rs) go to the
 //! original.
 
 use std::path::Path;
@@ -311,7 +311,7 @@ fn claude_hooks(home: &Path, me: Option<&[String]>) -> Option<Value> {
 }
 
 fn antigravity_hooks(home: &Path, me: Option<&[String]>) -> Option<Value> {
-    let status = crate::agents::antigravity::status(home, me.unwrap_or_default())?.ok()?;
+    let status = crate::agents::antigravity::hooks::status(home, me.unwrap_or_default())?.ok()?;
     known(me, &status).then(|| hooks_row("antigravity hooks", &status))
 }
 
@@ -350,7 +350,7 @@ fn codex_hooks(home: &Path, me: Option<&[String]>) -> Option<Vec<Value>> {
 }
 
 fn antigravity_mcp(home: &Path) -> Option<Value> {
-    let mounts = crate::agents::antigravity::mounts(home)?;
+    let mounts = crate::agents::antigravity::mounts::mounts(home)?;
     let left = mounts["left"] == true;
     let hint = match mounts.get("conflict") {
         Some(conflict) => conflict.clone(),
