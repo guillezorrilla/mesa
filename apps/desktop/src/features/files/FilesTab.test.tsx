@@ -401,6 +401,41 @@ test('text typed while the tree renames the open file stays, under the new name'
   expect(editor.getModel()?.getLanguageId()).toBe('typescript');
 });
 
+test('an open image is drawn again when it changes on disk, and only then', async () => {
+  let disk = { revision: '1', bytes: btoa('one') };
+  const { bridge, calls } = fakeBridge({
+    'files list': files('chart.png'),
+    'files open': inMesa,
+    'files show': (args) => {
+      const unchanged = args[args.indexOf('--known') + 1] === disk.revision;
+      const checkout = { project: 'lantern-cove', path: '/src/lantern-cove', registered: true };
+      const image = { checkout, path: 'chart.png', kind: 'image', type: 'image/png', size: 3 };
+      return envelope({
+        ...image,
+        revision: disk.revision,
+        ...(unchanged ? { unchanged } : { bytes: disk.bytes }),
+      });
+    },
+  });
+  await renderWithMesa(<Files />, bridge);
+  await click(row('chart.png'));
+  const drawn = () => document.querySelector<HTMLImageElement>('img[alt="chart.png"]')?.src;
+  await vi.waitFor(() => expect(drawn()).toMatch(/^blob:/));
+  const first = drawn();
+  const looks = () => calls.filter((call) => call.includes('--known')).length;
+  const looked = async () => {
+    const before = looks();
+    await vi.waitFor(() => expect(looks()).toBeGreaterThan(before), 5000);
+    await act(async () => {});
+  };
+  await looked();
+  expect(drawn()).toBe(first);
+  disk = { revision: '2', bytes: btoa('two') };
+  await looked();
+  await vi.waitFor(() => expect(drawn()).not.toBe(first));
+  expect(drawn()).toMatch(/^blob:/);
+}, 15_000);
+
 test('an SVG opens as an image, and switches to its source and back', async () => {
   const hostile =
     '<svg xmlns="http://www.w3.org/2000/svg"><script>window.ran = 1</script><image href="https://example.com/seen.png"/></svg>';

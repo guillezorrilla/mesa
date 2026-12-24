@@ -10,6 +10,7 @@ allowBuilds:
 # Security updates of what our build tools need, whose own ranges or pins still take the older one.
 overrides:
   cross-spawn@7: ^7.1.1
+  dompurify@3: ^3.5.0
   node-forge@1: ^1.4.4
   sharp@0.35: ^0.35.5
   source-map-js@1: ^1.2.2

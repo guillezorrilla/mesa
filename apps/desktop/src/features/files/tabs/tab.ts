@@ -34,6 +34,8 @@ export type FileTab = {
   anySize?: boolean;
   /** The revision last read or saved. */
   revision?: string;
+  /** The last commit when it was last looked at. */
+  head?: string | null;
   dirty: boolean;
   saving: boolean;
   /** The file changed under unsaved edits (`disk` is what it holds now), or is gone. */

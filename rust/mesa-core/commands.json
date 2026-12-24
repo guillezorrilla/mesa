@@ -2666,6 +2666,10 @@
         "rev": {
           "type": "string",
           "description": "The file as this commit has it, or ':index' for the staged one"
+        },
+        "known": {
+          "type": "string",
+          "description": "Give no bytes when the file on disk is still at this revision, which an earlier answer gave"
         }
       },
       "example": "mesa files show lantern-cove docs/chart.png --json"
@@ -6178,30 +6182,30 @@
     },
     {
       "name": "machines create",
-      "summary": "Create a machine at Google, with its network closed, and connect it: it signs in in your browser, asks before it makes anything, and installs Mesa there. It costs money until you delete it. With --json a run does one part and says the next",
+      "summary": "Create a machine at Google, Amazon or Microsoft (google, aws, azure), with its network closed, and connect it: it signs in in your browser, asks before it makes anything, and installs Mesa there. It costs money until you delete it. With --json a run does one part and says the next",
       "args": [
         "cloud"
       ],
       "flags": {
         "name": {
           "type": "string",
-          "description": "What it is called, in Mesa and at Google; the name of one that was not finished goes on with it"
+          "description": "What it is called, in Mesa and at the cloud; the name of one that was not finished goes on with it"
         },
         "place": {
           "type": "string",
-          "description": "Google's zone it runs in (default: us-central1-a)"
+          "description": "The cloud's id for the place it runs in (default: the first it lists)"
         },
         "project": {
           "type": "string",
-          "description": "A Google project you have (default: a new one, only for this machine)"
+          "description": "For google: a project you have (default: a new one, only for this machine)"
         },
         "billing": {
           "type": "string",
-          "description": "The billing account that pays for a new project, when you have more than one"
+          "description": "Who pays, when you have more than one: a billing account at Google, a subscription at Microsoft"
         },
         "sign-in": {
           "type": "boolean",
-          "description": "Sign in to Google first, also with another account"
+          "description": "Sign in to the cloud first, also with another account"
         },
         "open-network": {
           "type": "boolean",
@@ -6209,7 +6213,7 @@
         },
         "trust": {
           "type": "string",
-          "description": "The fingerprint you say yes to, when Google did not say the machine's own"
+          "description": "The fingerprint you say yes to, when the cloud did not say the machine's own"
         },
         "yes": {
           "type": "boolean",
@@ -6224,7 +6228,7 @@
     },
     {
       "name": "machines delete",
-      "summary": "Delete a machine that Mesa created at Google, with its disk and network, and read there that they are gone; first it says what is lost",
+      "summary": "Delete a machine that Mesa created at a cloud, with its disk and network, and read there that they are gone; first it says what is lost",
       "args": [
         "name"
       ],
@@ -6235,10 +6239,18 @@
         },
         "keep-sign-in": {
           "type": "boolean",
-          "description": "Stay signed in to Google also when no machine is left, to create another"
+          "description": "Stay signed in to the cloud also when no machine is left, to create another"
         }
       },
       "example": "mesa machines delete harbor-box"
+    },
+    {
+      "name": "machines let-in",
+      "summary": "Let this Mac in to a machine Mesa created at Amazon or Microsoft, when the address of either changed; it signs in in your browser when that is needed",
+      "args": [
+        "name"
+      ],
+      "example": "mesa machines let-in harbor-box"
     },
     {
       "name": "machines test",

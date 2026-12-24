@@ -33,7 +33,8 @@ test('one account looks as it did, with a button for another', async () => {
   expect(text()).toContain('Git can read reef');
   expect(text()).not.toContain('gh typed on');
   expect(labelled('Accounts')).toBeUndefined();
-  // Beside the project that this account cannot read, too.
+  // Once, beside the project that this account cannot read.
+  expect(text().split('Add another account')).toHaveLength(2);
   await click(labelled('Add another account for cove'));
   expect(machines.calls).toEqual(['sign in to github on tide, one more']);
   await say({ type: 'page', url: 'https://github.com/login/device', code: 'ABCD-1234' });
@@ -57,6 +58,8 @@ test('each of two accounts has its own sign out, and each project its account', 
         : envelope(codeOf({ hosts: [two()] })),
   });
   expect(text()).toContain('gh typed on tide uses ada. For kelp');
+  // In the foot, as each project has an account.
+  expect(button('Add another account')).toBeTruthy();
   expect(text()).toContain('GH_TOKEN=$(gh auth token --user kelp)');
   const select = () => labelled('Account for reef') as HTMLSelectElement;
   expect(select().value).toBe('ada');

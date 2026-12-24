@@ -7,6 +7,7 @@ import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { aboutMac, PlaceContext, usePlace } from '@/lib/place/usePlace';
 import { askMac } from './askMac';
+import { CLOUDS } from './cloud/clouds';
 import { MachineRow } from './MachineRow';
 import { OutLink } from './OutLink';
 
@@ -64,9 +65,12 @@ export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
           }
         >
           {deleted && <Muted role="status">{deleted}</Muted>}
-          {gone?.link && (
+          {gone?.cloud && gone.link && (
             <div role="status" className="space-y-2">
-              <Muted>{gone.name} goes on costing money until you delete it at Google.</Muted>
+              <Muted>
+                {gone.name} goes on costing money until you delete it at{' '}
+                {CLOUDS[gone.cloud.id].short}.
+              </Muted>
               <OutLink link={gone.link} />
             </div>
           )}

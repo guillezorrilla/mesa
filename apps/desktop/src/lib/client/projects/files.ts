@@ -67,13 +67,21 @@ export const filesCommands = {
     ],
   ),
   'files.show': commandWith<
-    { project: string; checkout?: string; path: string; anySize?: boolean; rev?: string },
+    {
+      project: string;
+      checkout?: string;
+      path: string;
+      anySize?: boolean;
+      rev?: string;
+      known?: string;
+    },
     ShownFile
-  >(({ project, checkout, path, anySize, rev }) => [
+  >(({ project, checkout, path, anySize, rev, known }) => [
     'files',
     'show',
     ...at(checkout),
     ...(rev ? ['--rev', rev] : []),
+    ...(known ? ['--known', known] : []),
     ...(anySize ? ['--any-size'] : []),
     '--',
     project,

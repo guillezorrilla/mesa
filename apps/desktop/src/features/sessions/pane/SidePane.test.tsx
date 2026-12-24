@@ -319,6 +319,15 @@ test('dragging the edge widens the pane as far as the session keeps 376px, one w
   expect(width()).toBe('724px');
 });
 
+test('a panel beside the file area starts at its slimmest, and keeps a width of its own', async () => {
+  await renderWithMesa(<Screen />, bridge().bridge);
+  const column = () => document.querySelector<HTMLElement>('[data-part="column"]')?.style.width;
+  await show('logs');
+  expect(column()).toBe('560px');
+  await show('diff');
+  expect(column()).toBe('360px');
+});
+
 test('the keys open a panel, cross to the session and back, and Escape returns to the session', async () => {
   await renderWithMesa(<Screen />, bridge().bridge);
   const composer = labelled('Composer') as HTMLElement;

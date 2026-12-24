@@ -146,7 +146,7 @@ export function CodeHostRow(props: {
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <ExternalLink href={host.manage}>Limit or take back the access</ExternalLink>
           {!several && <SignOut of={host.name} onOut={() => props.onOut()} />}
-          {onAdd && (
+          {onAdd && !host.projects.some(({ why }) => why === 'no-access') && (
             <Button size="sm" variant="ghost" onClick={onAdd}>
               Add another account
             </Button>

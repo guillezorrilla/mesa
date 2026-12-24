@@ -1,4 +1,4 @@
-import type { MachineList } from '@mesa/core';
+import type { CloudId, MachineList } from '@mesa/core';
 import { createContext, type RefObject, use } from 'react';
 import type { MachineStatus, NotificationTarget } from '../bridge/platform';
 import type { Client } from '../client';
@@ -33,8 +33,8 @@ export type Place = {
   connect: () => void;
   /** Opens the Add machine dialog. */
   add: () => void;
-  /** Goes on with a machine at Google that was not finished. */
-  finish: (name: string) => void;
+  /** Goes on with a machine at a cloud that was not finished. */
+  finish: (name: string, cloud: CloudId) => void;
   /** Opens a connected machine's page: its agents, and the work that goes to it. */
   work: (name: string) => void;
   /** Opens a machine's sign-ins to where its projects have their code; `also` is one that is not there yet. */

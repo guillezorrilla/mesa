@@ -1,4 +1,4 @@
-import type { MachineRemoved, MachineTest } from '@mesa/core';
+import type { CloudId, MachineRemoved, MachineTest } from '@mesa/core';
 import { useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import type { Place } from '@/lib/place/usePlace';
@@ -12,8 +12,8 @@ export function useMachineActs(
 ) {
   const { mac } = place;
   const { acting, act } = useAct();
-  const [doing, setDoing] = useState<'test' | 'copy' | 'remove' | 'sign-in'>();
-  const [tried, setTried] = useState<{ test?: MachineTest; error?: string }>();
+  const [doing, setDoing] = useState<'test' | 'copy' | 'remove' | 'sign-in' | 'let-in'>();
+  const [tried, setTried] = useState<{ test?: MachineTest; error?: string; said?: string }>();
   const does = (what: NonNullable<typeof doing>, run: () => Promise<void>) =>
     void act(async () => {
       setTried(undefined);
@@ -33,12 +33,18 @@ export function useMachineActs(
       if (!synced.ok) setTried({ error: synced.error.message });
       await place.refreshKnown();
     });
-  /** For a machine at Google: the sign-in is what opens its gateway. */
-  const signIn = () =>
+  /** For one behind a gateway, which the sign-in opens. */
+  const signIn = (cloud: CloudId) =>
     does('sign-in', async () => {
-      const answer = await askMac(mac, 'machines.create', { signIn: true });
+      const answer = await askMac(mac, 'machines.create', { cloud, signIn: true });
       if (!answer.ok) setTried({ error: answer.error.message });
       else if (answer.data.at === 'sign-in') setTried({ error: answer.data.message });
+    });
+  /** For one whose network lets in this Mac's address alone. */
+  const letIn = () =>
+    does('let-in', async () => {
+      const answer = await askMac(mac, 'machines.letIn', { name });
+      setTried(answer.ok ? { said: answer.data.message } : { error: answer.error.message });
     });
   const remove = () =>
     does('remove', async () => {
@@ -48,5 +54,5 @@ export function useMachineActs(
       onRemoved(gone.data);
       await place.refreshKnown();
     });
-  return { acting, doing, tried, test, keepNotes, signIn, remove };
+  return { acting, doing, tried, test, keepNotes, signIn, letIn, remove };
 }

@@ -53,12 +53,14 @@ test('a changed line says it is not committed yet', async () => {
   expect(document.body.textContent).toContain('Not committed yet');
 });
 
-test('a new file, and one outside Git, show no blame and offer no history', async () => {
+test('a file whose every line changed since its commit still has its history', async () => {
   await shown(() =>
     envelope({ checkout, path: file.path, ranges: [{ line: 1, end: 3, commit: null }] }),
   );
-  expect(document.body.textContent).not.toMatch(/Not committed yet|File history/);
-  document.body.innerHTML = '';
-  await shown(() => failure('usage', 'cannot blame lamp.ts: no such path in HEAD'));
-  expect(document.body.textContent).not.toMatch(/Not committed yet|File history/);
+  expect(document.body.textContent).toMatch(/Not committed yet.*File history/);
+});
+
+test('a new file, and one outside Git, show no blame and offer no history', async () => {
+  await shown(() => failure('not_found', 'cannot blame lamp.ts: no such path in HEAD'));
+  expect(document.body.textContent).not.toMatch(/Not committed yet|File history|cannot blame/);
 });

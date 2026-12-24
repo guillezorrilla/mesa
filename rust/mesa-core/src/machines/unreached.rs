@@ -90,7 +90,7 @@ impl Cause {
         };
         let own = matches!(way, Way::Own(_));
         match self {
-            Cause::Changed | Cause::Unknown if machine.google.is_some() => format!(
+            Cause::Changed | Cause::Unknown if machine.made.is_some() => format!(
                 "{name} did not answer with the key it had when Mesa made it. Do not go on: another computer may answer in its place. To make a new one, delete this one first with mesa machines delete {name}, as it costs money until then."
             ),
             Cause::Changed if own => format!(
@@ -124,9 +124,9 @@ impl Cause {
             Cause::NoName => format!(
                 "No computer is called {host}. Check the address, and that this Mac is online."
             ),
-            Cause::Silent if machine.google.is_some() => format!(
-                "{name} does not answer through Google's gateway. Is it on at Google, and is Mesa still signed in there? mesa machines create google --sign-in signs in again."
-            ),
+            Cause::Silent if let Some(made) = &machine.made => {
+                made.cloud().words().silent.replace("@NAME@", name)
+            }
             Cause::Silent => {
                 let port = match way {
                     Way::Own(address) => format!(" on port {}", address.port),

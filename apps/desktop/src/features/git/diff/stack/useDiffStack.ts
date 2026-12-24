@@ -7,7 +7,7 @@ import { useDiffPlace } from './useDiffPlace';
 import { useViewed } from './useViewed';
 
 /** Under this many pixels the list opens over the diff, and is closed until asked for. */
-const NARROW = 480;
+const NARROW = 620;
 /** Under this many, two columns of code are too thin to read. */
 const TWO_COLUMNS = 640;
 

@@ -91,18 +91,18 @@ fn line(
 }
 
 /// The program and its options for a machine Mesa keeps itself, which must answer with a key in `known`.
-/// `gateway` is the option for one that is reached through a command of Mesa's (google/reach.rs).
+/// `way` has the options that lead to one Mesa made at a cloud (cloud/).
 fn own(
     tty: &[&str],
     address: &Address,
-    gateway: Option<String>,
+    way: Vec<String>,
     asks: Option<&Asks>,
     known: &Path,
     options: impl IntoIterator<Item = String>,
 ) -> Vec<String> {
     let first = [&["-F", "/dev/null"], tty].concat();
     let env = asks.map(Asks::env).unwrap_or_default();
-    let mut all: Vec<String> = options.into_iter().chain(gateway).collect();
+    let mut all: Vec<String> = options.into_iter().chain(way).collect();
     all.push(format!("Port={}", address.port));
     all.push(path_option("UserKnownHostsFile", known));
     all.extend(["UpdateHostKeys=no", "HashKnownHosts=no"].map(str::to_owned));
@@ -125,7 +125,7 @@ fn ssh(tty: &str, machine: &Machine) -> Vec<String> {
     own(
         &[tty],
         address,
-        machine.gateway(),
+        machine.cloud_way(),
         Some(&Asks::Key(address)),
         &known,
         options,
@@ -175,7 +175,7 @@ pub fn look(machine: &Machine, address: &Address, found: &Path, theirs: &Path) -
         "StrictHostKeyChecking=accept-new".to_owned(),
         path_option("GlobalKnownHostsFile", theirs),
     ];
-    let mut words = own(&["-T"], address, machine.gateway(), None, found, options);
+    let mut words = own(&["-T"], address, machine.cloud_way(), None, found, options);
     words.extend(["--".to_owned(), address.target(), "true".to_owned()]);
     words
 }
@@ -192,11 +192,11 @@ pub fn first(address: &Address, known: &Path, who: First, remote: &str) -> Vec<S
         First::Keys => {
             let options = [SILENT, "PreferredAuthentications=publickey"];
             let options = options.into_iter().chain(strict).map(str::to_owned);
-            own(&["-T", "-n"], address, None, None, known, options)
+            own(&["-T", "-n"], address, vec![], None, known, options)
         }
         First::Password => {
             let options = PASSWORD.into_iter().chain(strict).map(str::to_owned);
-            own(&["-T", "-n"], address, None, Some(&asks), known, options)
+            own(&["-T", "-n"], address, vec![], Some(&asks), known, options)
         }
     };
     words.extend(["--".to_owned(), address.target(), remote.to_owned()]);

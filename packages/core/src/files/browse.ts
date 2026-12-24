@@ -39,6 +39,10 @@ export type ShownFile = {
   type: string;
   size: number;
   bytes?: string;
+  /** Changes when the file on disk is written; none for one in a commit. */
+  revision?: string;
+  /** Still at the revision that was `known`, so without `bytes`. */
+  unchanged?: true;
 };
 export type TableDelimiter = 'comma' | 'semicolon' | 'tab';
 /** A page of the rows of a CSV or TSV file (`files table`), in the order and under the filter asked. */
