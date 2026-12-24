@@ -17,6 +17,9 @@ use crate::profile::moves::journal::{self, Journal, On, State};
 use crate::profile::moves::shelves::lists::{self, List};
 use crate::profile::moves::side::Side;
 
+/// What runs the Automations there, as a row of what failed names it.
+const SERVICE: &str = "Automations";
+
 /// The ones of `list` that are on in `side` and came with `journal`, by the name each is called.
 fn on(side: &Side, journal: &Journal, list: List) -> Result<BTreeMap<String, String>, Failure> {
     let came = |key: &String| {
@@ -47,19 +50,21 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         }
         // A machine that does not answer stops nothing here.
         let mut there = There::open(&machine)?;
+        let seen = there.ask(&Ask::Look {
+            folders: Vec::new(),
+            id: journal.mark(),
+        })?;
+        if super::ends::made_again(&journal, &seen) {
+            return Err(Failure::usage(format!(
+                "{name} is another machine than the copy went to: run mesa machines move {name} again first"
+            )));
+        }
         let bots = on(&side, &journal, List::Bots)?;
         let rules = on(&side, &journal, List::Automations)?;
         let mut own = journal.machine.take().unwrap_or_default();
         let ever = own.on.take().unwrap_or_default();
         // An earlier run may have paused some and not started them. The others a person may have stopped there.
         let mut all = std::mem::take(&mut own.waits);
-        // Some of an earlier run may not have come to a machine that was made again.
-        let came = |list, name: &String| {
-            let shelf = Shelf::List(list, name.to_lowercase());
-            journal.kept.iter().any(|k| k.shelf == shelf && k.checked)
-        };
-        all.bots.retain(|name| came(List::Bots, name));
-        all.automations.retain(|name| came(List::Automations, name));
         all.bots.extend(bots.values().cloned());
         all.automations.extend(rules.values().cloned());
         // As they came, or as a person changed them there since.
@@ -83,7 +88,6 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             bots: ever.bots.union(&all.bots).cloned().collect(),
             automations: ever.automations.union(&all.automations).cloned().collect(),
         });
-        let ever_rules = own.on.as_ref().is_some_and(|on| !on.automations.is_empty());
         for ((shelf, print), own_print) in shelves.iter().zip(before).zip(came_as) {
             let came = journal.kept.iter().find(|k| k.shelf == *shelf);
             if came.is_some_and(|k| print.as_ref() == Some(&k.becomes))
@@ -94,6 +98,8 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             }
         }
         own.waits = all.clone();
+        // A person may have taken away since what was put there.
+        own.service |= !rules.is_empty();
         own.used = false;
         journal.machine = Some(own.clone());
         journal.save(&side)?;
@@ -133,7 +139,7 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
             }
         }
 
-        let failed = started(&mut there, &all, ever_rules, busy).map_err(|failure| {
+        let failed = started(&mut there, &all, own.service, busy).map_err(|failure| {
             Failure::new(
                 failure.code,
                 format!(
@@ -144,11 +150,13 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         })?;
         // Before the journal forgets what it was to start: when this is lost, the same is done again.
         let after = there.prints(&shelves)?.into_iter().zip(selves(&mut there)?);
-        own.used = failed.is_empty();
+        // One that a person removed there is not tried again.
+        own.used = failed.iter().all(|f| f["gone"] == true);
         let waits = |kind: &str, name: &str| {
             let mut failed = failed.iter();
-            failed.any(|f| f["kind"] == kind && f["name"] == name)
+            failed.any(|f| f["kind"] == kind && f["name"] == name && f["gone"] != true)
         };
+        own.service = waits("service", SERVICE);
         own.waits.bots.retain(|name| waits("bot", name));
         own.waits
             .automations
@@ -179,12 +187,28 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
     })
 }
 
-/// Why the first of the `items` that a command did one by one was not done.
-pub(super) fn refused(said: &Value) -> Option<String> {
-    let mut items = said["items"].as_array()?.iter();
-    let bad = items.find(|item| item["ok"] == false)?;
-    let why = bad["error"]["message"].as_str();
-    Some(why.unwrap_or("Mesa there did not do it").to_owned())
+/// Why a command for one bot or Automation was not done there, and whether that one is not there.
+pub(super) fn refused(there: &mut There, args: &[&str]) -> Result<Option<(String, bool)>, Failure> {
+    let (why, code) = match there.run(args, String::new()) {
+        Ok(said) => {
+            let mut items = said["items"].as_array().into_iter().flatten();
+            let Some(bad) = items.find(|item| item["ok"] == false) else {
+                return Ok(None);
+            };
+            let why = bad["error"]["message"].as_str();
+            let why = why.unwrap_or("Mesa there did not do it").to_owned();
+            (why, bad["error"]["code"].clone())
+        }
+        Err(failure) if failure.code == "machine_refused" => {
+            let code = failure.details.map(|d| d["code"].clone());
+            (failure.message, code.unwrap_or_default())
+        }
+        Err(failure) => return Err(failure),
+    };
+    Ok(Some((
+        crate::machines::link::plain(&why),
+        code == "not_found",
+    )))
 }
 
 /// Starts them there but the `busy` ones, and with `rules` what runs the Automations; `{name, why}` of each that did not start.
@@ -197,24 +221,16 @@ fn started(
     let waits: Vec<Value> = busy.iter().map(|b| b["name"].clone()).collect();
     let mut failed = busy;
     let mut run = |kind: &str, name: &str, args: &[&str]| -> Result<(), Failure> {
-        let why = match there.run(args, String::new()) {
-            Ok(said) => refused(&said),
-            Err(failure) if failure.code == "machine_refused" => Some(failure.message),
-            Err(failure) => return Err(failure),
-        };
-        if let Some(why) = why {
-            failed.push(
-                json!({"kind": kind, "name": name, "why": crate::machines::link::plain(&why)}),
-            );
+        if let Some((why, gone)) = refused(there, args)? {
+            failed.push(json!({"kind": kind, "name": name, "gone": gone, "why": why}));
         }
         Ok(())
     };
     for name in &all.automations {
         run("automation", name, &["automations", "enable", "--", name])?;
     }
-    // Again too when nothing new is to start: it may be what failed.
     if rules {
-        run("service", "Automations", &["automations", "install"])?;
+        run("service", SERVICE, &["automations", "install"])?;
     }
     for name in all.bots.iter().filter(|n| !waits.contains(&json!(n))) {
         run("bot", name, &["bots", "resume", "--", name])?;

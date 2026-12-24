@@ -123,3 +123,33 @@ fn a_caller_that_fell_silent_ends_the_server() {
     }
     assert!(!live.home.join(".mesa/default/run/serve.sock").exists());
 }
+
+/// The CLI's connection has no events: it says so with its first call.
+#[test]
+fn a_call_can_say_how_often_its_caller_writes() {
+    let live = Live::new();
+    let mut serve = Command::new(env!("CARGO_BIN_EXE_mesa"))
+        .arg("serve")
+        .current_dir(&live.cwd)
+        .env_clear()
+        .envs(live.env())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = serve.stdin.take().unwrap();
+    writeln!(
+        stdin,
+        r#"{{"id":1,"args":["--json","--version"],"quiet":2}}"#
+    )
+    .unwrap();
+    let silent = std::time::Instant::now();
+    while serve.try_wait().unwrap().is_none() {
+        if silent.elapsed().as_secs() > 20 {
+            serve.kill().unwrap();
+            panic!("it still serves");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}

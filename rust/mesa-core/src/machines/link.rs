@@ -4,12 +4,18 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ExitStatus, Stdio};
 use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::store::Machine;
 use crate::cli::output::Failure;
+
+/// How often a line is written, so that Mesa there knows this command is still here, and after how many
+/// seconds without a byte it ends (serve/changes.rs).
+const BEAT: Duration = Duration::from_secs(15);
+const QUIET: u64 = 30 * 60;
 
 /// What a follow does next.
 pub enum Turn {
@@ -24,11 +30,13 @@ pub struct Reply {
     pub stderr: String,
 }
 
+type Stdin = Arc<Mutex<ChildStdin>>;
+
 /// An open connection, whose `mesa serve` has answered.
 pub struct Link {
     child: Child,
     /// Until a follow ends.
-    stdin: Option<ChildStdin>,
+    stdin: Option<Stdin>,
     lines: std::io::Split<BufReader<std::process::ChildStdout>>,
     machine: Machine,
     /// The Mesa there.
@@ -60,7 +68,7 @@ impl Link {
             let _ = stderr.read_to_end(&mut text);
             String::from_utf8_lossy(&text).into_owned()
         });
-        let ask = json!({"id": 0, "args": ["--json", "--version"]});
+        let ask = json!({"id": 0, "args": ["--json", "--version"], "quiet": QUIET});
         // A connection that failed closed its stdin: what it said is read below.
         let _ = writeln!(stdin, "{ask}").and_then(|()| stdin.flush());
         let mut lines = BufReader::new(stdout).split(b'\n');
@@ -74,6 +82,9 @@ impl Link {
             let ended = child.wait().ok();
             return Err(why(machine, ended, &said.join().unwrap_or_default()));
         };
+        let stdin = Arc::new(Mutex::new(stdin));
+        let beaten = Arc::downgrade(&stdin);
+        std::thread::spawn(move || beat(&beaten, BEAT));
         Ok(Link {
             child,
             stdin: Some(stdin),
@@ -131,7 +142,7 @@ impl Link {
             return;
         }
         let (lines, child) = (&mut self.lines, &mut self.child);
-        let Some(mut stdin) = self.stdin.take() else {
+        let Some(stdin) = self.stdin.take() else {
             return;
         };
         std::thread::scope(|scope| {
@@ -155,10 +166,7 @@ impl Link {
                     Turn::Stop => break,
                     Turn::Write(text) => {
                         let line = json!({"id": 1, "input": text});
-                        if writeln!(stdin, "{line}")
-                            .and_then(|()| stdin.flush())
-                            .is_err()
-                        {
+                        if say(&stdin, &line.to_string()).is_err() {
                             break;
                         }
                     }
@@ -171,9 +179,28 @@ impl Link {
     }
 
     fn write(&mut self, line: &Value) -> std::io::Result<()> {
-        let stdin = self.stdin.as_mut().ok_or(std::io::ErrorKind::BrokenPipe)?;
-        writeln!(stdin, "{line}")?;
-        stdin.flush()
+        let stdin = self.stdin.as_ref();
+        say(
+            stdin.ok_or(std::io::ErrorKind::BrokenPipe)?,
+            &line.to_string(),
+        )
+    }
+}
+
+fn say(to: &Mutex<impl Write>, line: &str) -> std::io::Result<()> {
+    let mut to = to.lock().unwrap_or_else(|e| e.into_inner());
+    writeln!(to, "{line}")?;
+    to.flush()
+}
+
+/// Writes an empty line to `to` every so often, for as long as it is there.
+fn beat(to: &Weak<Mutex<impl Write>>, every: Duration) {
+    loop {
+        std::thread::sleep(every);
+        let Some(to) = to.upgrade() else { return };
+        if say(&to, "").is_err() {
+            return;
+        }
     }
 }
 
@@ -305,6 +332,19 @@ fn why(machine: &Machine, ended: Option<ExitStatus>, said: &str) -> Failure {
 mod tests {
     use super::*;
     use std::os::unix::process::ExitStatusExt;
+
+    #[test]
+    fn it_is_heard_until_it_ends() {
+        let to = Arc::new(Mutex::new(Vec::new()));
+        let weak = Arc::downgrade(&to);
+        let beats = std::thread::spawn(move || beat(&weak, Duration::from_millis(5)));
+        while to.lock().unwrap().len() < 3 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(to.lock().unwrap().iter().all(|b| *b == b'\n'));
+        drop(to);
+        beats.join().unwrap();
+    }
 
     #[test]
     fn what_failed_is_named_by_its_step() {

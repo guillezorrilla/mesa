@@ -5,9 +5,9 @@
 #[allow(dead_code)]
 mod common;
 
-use common::machine_moves::{go, two};
+use common::machine_moves::{go, two, why};
 use common::machines::Two;
-use common::{Live, message};
+use common::{Live, message, systemd};
 use serde_json::{Value, json};
 
 const USE: [&str; 6] = ["machines", "moves", "use", "tide", "--yes", "--json"];
@@ -236,17 +236,125 @@ fn a_copy_that_is_not_whole_is_not_gone_over_to() {
     assert!(message(&said).contains("was cut off"), "{said}");
 }
 
-#[test]
-fn what_was_on_starts_on_a_machine_that_was_made_again() {
-    let two = copied();
-    two.mac.json(&USE, &[]);
+const UNDO: [&str; 6] = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+
+/// The machine is another one now, which Mesa was set up on: nothing of the copy is there.
+fn made_again(two: &Two) {
     for gone in [".mesa/default", "vault", "code", ".claude"] {
         std::fs::remove_dir_all(two.there.home.join(gone)).unwrap();
     }
-    go(&two, &[]);
-    assert_eq!(on(&two.there), Vec::<String>::new());
+    let vault = two.there.home.join("vault");
+    let new = ["init", "--vault", vault.to_str().unwrap(), "--json"];
+    two.there.json(&new, &[]);
+}
+
+#[test]
+fn nothing_starts_by_itself_on_another_machine_of_the_name() {
+    // The one before may still run them: Mesa cannot see it.
+    let two = copied();
     two.mac.json(&USE, &[]);
-    assert_eq!(on(&two.there), ["harbor-check", "nightly", "scout"]);
+    made_again(&two);
+    let data = go(&two, &[]);
+    for key in ["bot:scout", "automation:nightly", "automation:harbor-check"] {
+        assert!(
+            why(&data, "careful", key).contains("turn it off there"),
+            "{data}"
+        );
+    }
+    two.mac.json(&USE, &[]);
+    assert_eq!(on(&two.there), Vec::<String>::new());
+    // What a person turns on here goes over.
+    two.mac.json(&["bots", "resume", "scout", "--json"], &[]);
+    two.mac.json(&USE, &[]);
+    assert_eq!(on(&two.there), ["scout"]);
+    assert_eq!(on(&two.mac), Vec::<String>::new());
+}
+
+#[test]
+fn going_back_to_the_first_machine_starts_nothing_a_person_turned_off_there() {
+    let two = copied();
+    two.mac.json(&USE, &[]);
+    two.there.json(&["bots", "pause", "scout", "--json"], &[]);
+    let kept = [".mesa/default", "vault", "code", ".claude"];
+    let (home, first) = (&two.there.home, two.there.home.join("first"));
+    std::fs::create_dir_all(first.join(".mesa")).unwrap();
+    for name in kept {
+        std::fs::rename(home.join(name), first.join(name)).unwrap();
+    }
+    let vault = home.join("vault");
+    let new = ["init", "--vault", vault.to_str().unwrap(), "--json"];
+    two.there.json(&new, &[]);
+    go(&two, &[]);
+    two.mac.json(&["bots", "resume", "scout", "--json"], &[]);
+    // The second one starts it, and the connection drops before the Mac knows.
+    for lines in 0..30 {
+        two.mode(&format!("lost{lines}"));
+        assert_eq!(two.mac.said(&USE, "", &[])["ok"], false);
+        if on(&two.there) == ["scout"] {
+            break;
+        }
+    }
+    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    assert_eq!(on(&two.there), ["scout"]);
+    for name in kept {
+        let _ = std::fs::remove_dir_all(home.join(name));
+        std::fs::rename(first.join(name), home.join(name)).unwrap();
+    }
+    let said = two.mac.said(&USE, "", &[]);
+    assert!(message(&said).contains("is another machine"), "{said}");
+    assert_eq!(on(&two.there), ["harbor-check", "nightly"]);
+}
+
+#[test]
+fn one_a_person_removed_there_is_not_tried_again() {
+    let two = copied();
+    systemd::answers(&two.there);
+    two.there
+        .json(&["automations", "remove", "nightly", "--json"], &[]);
+    let data = two.mac.json(&USE, &[])["data"].clone();
+    assert_eq!(data["failed"][0]["name"], "nightly", "{data}");
+    two.there.json(&["automations", "uninstall", "--json"], &[]);
+    let data = two.mac.json(&USE, &[])["data"].clone();
+    assert_eq!(data["failed"], json!([]));
+    assert!(systemd::units(&two.there, "units").is_empty());
+}
+
+#[test]
+fn undo_names_what_another_machine_of_the_name_may_still_run() {
+    let two = copied();
+    two.mac.json(&USE, &[]);
+    made_again(&two);
+    let data = two.mac.json(&UNDO, &[])["data"].clone();
+    assert!(
+        why(&data, "stays", "bot:scout").contains("turn it off there"),
+        "{data}"
+    );
+    // It has ended all the same.
+    assert_eq!(two.mac.said(&UNDO, "", &[])["error"]["code"], "not_found");
+}
+
+#[test]
+fn a_machine_that_was_made_again_is_not_gone_over_to() {
+    let two = copied();
+    made_again(&two);
+    let said = two.mac.said(&USE, "", &[]);
+    assert!(message(&said).contains("mesa machines move tide"), "{said}");
+    assert_eq!(on(&two.mac).len(), 3, "nothing was paused here");
+}
+
+#[test]
+fn what_runs_the_automations_is_not_put_back_after_a_person_took_it_away() {
+    let two = copied();
+    systemd::answers(&two.there);
+    let runs = || systemd::units(&two.there, "units");
+    let first = two.mac.json(&USE, &[])["data"].clone();
+    assert_eq!(first["failed"], json!([]));
+    assert!(!runs().is_empty());
+    two.there.json(&["automations", "uninstall", "--json"], &[]);
+    assert!(runs().is_empty());
+    go(&two, &[]);
+    two.mac.json(&USE, &[]);
+    assert!(runs().is_empty());
 }
 
 #[test]
