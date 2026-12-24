@@ -102,9 +102,7 @@ export function GitUncommitted(props: {
             />
           </div>
           {!status.data && status.busy && <Muted className="p-4">Loading Git status...</Muted>}
-          {status.data && !changes.length && (
-            <Muted className="p-4">Nothing changed since the last commit.</Muted>
-          )}
+          {status.data && !changes.length && <Muted className="p-4">Working tree clean.</Muted>}
           <GitChangeList
             sections={sections}
             files={stack.files}

@@ -6,6 +6,10 @@ const SPACES =
 const TABS =
   'bg-[linear-gradient(var(--muted-foreground),var(--muted-foreground))] bg-size-[calc(100%-4px)_1px] bg-center bg-no-repeat';
 
+/** A colour as a line draws it: `--ink`, set by a changed line, is how much of it stays on the tint. */
+const inkOn = (color: string) =>
+  `color-mix(in oklab, ${color} var(--ink, 100%), var(--foreground))`;
+
 /** Where a line's drawing changes: a colour starts, a marked word starts or ends. */
 function cuts(text: string, inks: readonly Ink[], marks: readonly Span[]) {
   const at = new Set([0, text.length]);
@@ -37,7 +41,7 @@ export function LineText(props: {
       <span
         key={from}
         className={marked ? props.markClass : undefined}
-        style={color ? { color, ...(italic ? { fontStyle: 'italic' } : {}) } : undefined}
+        style={color ? { color: inkOn(color), ...(italic && { fontStyle: 'italic' }) } : undefined}
       >
         {whitespace ? <Spaces text={part} /> : part}
       </span>

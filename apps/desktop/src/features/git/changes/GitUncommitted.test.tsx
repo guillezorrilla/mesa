@@ -116,7 +116,9 @@ test('another base is read alone, as it holds staged changes and new files alrea
   const { bridge, calls } = work();
   await renderWithMesa(<GitTab project="lantern-cove" />, bridge);
   const text = (words: string, among: string) =>
-    [...document.querySelectorAll<HTMLElement>(among)].find((each) => each.textContent?.includes(words));
+    [...document.querySelectorAll<HTMLElement>(among)].find((each) =>
+      each.textContent?.includes(words),
+    );
   await click(text('the last commit', 'button'));
   await fill(document.querySelector<HTMLInputElement>('[cmdk-input]'), 'feat/kelp');
   await click(text('feat/kelp', '[cmdk-item]'));

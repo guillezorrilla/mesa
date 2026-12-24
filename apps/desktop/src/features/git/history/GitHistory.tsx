@@ -82,7 +82,9 @@ export function GitHistory(props: {
           />
         </span>
       </div>
-      {panel === 'compare' && <CompareForm onCompare={(base, head) => setRefs({ base, head })} />}
+      {panel === 'compare' && (
+        <CompareForm head={commit?.oid ?? ''} onCompare={(base, head) => setRefs({ base, head })} />
+      )}
       {panel === 'insight' && (
         <div className="max-h-[45%] shrink-0 overflow-y-auto border-b p-3">
           <GitInsight {...target} />

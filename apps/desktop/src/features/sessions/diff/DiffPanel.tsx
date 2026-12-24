@@ -66,7 +66,7 @@ export function DiffPanel(props: {
               <DiffListColumn wide={props.full} over={stack.narrow}>
                 <div className="flex shrink-0 items-center gap-2 border-b py-1 pr-1 pl-3 text-xs text-muted-foreground">
                   <span className="truncate">{counted(data.ahead, 'commit')}</span>
-                  <span className="truncate">{counted(files.length, 'file')}</span>
+                  <span className="shrink-0">{counted(files.length, 'file')}</span>
                   <Stat added={panel.added} removed={panel.removed} />
                   <span className="ml-auto" />
                   <TreeToggle tree={Boolean(stack.tree)} onToggle={stack.toggleTree} />

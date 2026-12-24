@@ -27,7 +27,7 @@ export type LineSlots = {
 export type Wanted = { change?: number; line?: number };
 
 /** Lines drawn as one block, which the browser skips while it is off screen. */
-const CHUNK = 100;
+const CHUNK = 40;
 /** Diffs up to this many lines are drawn at once; what is past it, when it comes near. */
 const AT_ONCE = 800;
 
@@ -75,7 +75,9 @@ export function GitDiffRows(props: {
     hunks: Boolean(hunks),
   });
   const notes = rows.filter(
-    (row) => row.kind === 'meta' && !/^(diff |index |--- |\+\+\+ |@@|new file |deleted file )/.test(row.left),
+    (row) =>
+      row.kind === 'meta' &&
+      !/^(diff |index |--- |\+\+\+ |@@|new file |deleted file )/.test(row.left),
   );
   const line: LineLook = {
     side,

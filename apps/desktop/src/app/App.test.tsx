@@ -17,6 +17,7 @@ import {
   choose,
   click,
   deferred,
+  diffMeta,
   editorConfig,
   envelope,
   failure,
@@ -936,7 +937,8 @@ test('project Git tab reads selected checkout status through the CLI bridge', as
         path: 'changed.txt',
         patch: '@@ -1 +1 @@\n-old\n+new\n',
         rows: [
-          { kind: 'meta', left: '@@ -1 +1 @@', right: '@@ -1 +1 @@' },
+          diffMeta('diff --git a/changed.txt b/changed.txt'),
+          diffMeta('@@ -1 +1 @@'),
           { kind: 'change', left: 'old', right: 'new', oldLine: 1, newLine: 1 },
         ],
       }),
@@ -956,10 +958,16 @@ test('project Git tab reads selected checkout status through the CLI bridge', as
   expect(document.querySelector('[aria-label="Changed files"]')?.textContent).toContain(
     'changed.txt',
   );
-  // The first change opens on its own, side by side, against the whole file, its hunk band first.
+  // Every change is there, side by side, its hunk's band first.
   expect(byTestId('git-side-diff')[0]?.textContent).toBe('@@ -1,1 +1,1 @@Stage hunk1old1new');
-  expect(calls.some((args) => args.includes('diff') && args.includes('--full'))).toBe(true);
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Inline diff"]') ?? undefined);
+  await click(
+    document.querySelector<HTMLElement>('[aria-label="How the diff looks"]') ?? undefined,
+  );
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find(
+      (item) => item.textContent === 'Side by side',
+    ),
+  );
   expect(byTestId('git-inline-diff')[0]?.textContent).toBe('@@ -1,1 +1,1 @@Stage hunk1-old1+new');
   expect(calls.some((args) => args.includes('status') && args.includes('lantern-cove'))).toBe(true);
   const checkout = document.querySelector<HTMLSelectElement>('[aria-label="Checkout"]');
@@ -1449,7 +1457,7 @@ test('project Git remote panel shows its upstream and confirms an explicit push'
   expect(document.querySelectorAll('[aria-label="Git stashes"]')).toHaveLength(1);
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Git status"] button')].find(
-      (button) => button.textContent === 'Graph',
+      (button) => button.textContent === 'History',
     ),
   );
   expect(document.querySelectorAll('[aria-label="Git graph"]')).toHaveLength(1);
@@ -1508,7 +1516,7 @@ test('project Git graph filters a branch and compares a selected commit', async 
   );
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Git status"] button')].find(
-      (button) => button.textContent === 'Graph',
+      (button) => button.textContent === 'History',
     ),
   );
   expect(document.querySelector('[aria-label="Commits"]')?.textContent).toContain('Main commit');

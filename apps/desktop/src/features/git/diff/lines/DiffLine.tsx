@@ -9,8 +9,18 @@ import { LineText } from './LineText';
 const HATCH =
   'bg-[repeating-linear-gradient(135deg,var(--color-border)_0,var(--color-border)_1px,transparent_1px,transparent_7px)]';
 const NUMBER = 'select-none pr-3 text-right text-muted-foreground';
-const REMOVED = { cell: 'bg-state-failed/10', word: 'rounded-xs bg-state-failed/25' };
-const ADDED = { cell: 'bg-state-idle/10', word: 'rounded-xs bg-state-idle/25' };
+// On a tint the light theme's colours are drawn darker, so that every word keeps 4.5 to 1.
+const INK = '[--ink:55%] dark:[--ink:100%]';
+const REMOVED = {
+  cell: `${INK} bg-state-failed/10`,
+  word: 'rounded-xs bg-state-failed/20 dark:bg-state-failed/25',
+  sign: 'text-[color-mix(in_oklab,var(--state-failed)_var(--ink),var(--foreground))]',
+};
+const ADDED = {
+  cell: `${INK} bg-state-idle/10`,
+  word: 'rounded-xs bg-state-idle/20 dark:bg-state-idle/25',
+  sign: 'text-[color-mix(in_oklab,var(--state-idle)_var(--ink),var(--foreground))]',
+};
 
 /** How a line is drawn, the same for all of a diff's. */
 export type LineLook = {
@@ -106,14 +116,7 @@ function InlineCells({ line, look, gutter }: CellsProps) {
         {look.numbers && line.newLine}
         {gutter}
       </span>
-      <span
-        className={cn(
-          'select-none',
-          tone?.cell,
-          removed && 'text-state-failed',
-          added && 'text-state-idle',
-        )}
-      >
+      <span className={cn('select-none', tone?.cell, tone?.sign)}>
         {removed ? '-' : added ? '+' : ' '}
       </span>
       <Text

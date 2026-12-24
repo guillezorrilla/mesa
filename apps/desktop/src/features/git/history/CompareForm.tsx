@@ -2,10 +2,14 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-/** Two refs to compare, typed. */
-export function CompareForm(props: { onCompare: (base: string, head: string) => void }) {
+/** Two refs to compare, typed; `head` is the commit picked in the list until another is typed. */
+export function CompareForm(props: {
+  head: string;
+  onCompare: (base: string, head: string) => void;
+}) {
   const [base, setBase] = useState('');
-  const [head, setHead] = useState('');
+  const [typed, setHead] = useState<string>();
+  const head = typed ?? props.head;
   return (
     <form
       className="flex shrink-0 items-center gap-2 border-b px-3 py-2"
