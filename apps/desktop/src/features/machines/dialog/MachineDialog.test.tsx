@@ -164,7 +164,7 @@ test('an agent whose page asks for a code shows it, and its end reads the machin
   );
   await click(button('Sign in'));
   await say({ type: 'page', url: 'https://auth.openai.com/x', code: 'AB12-CD34' });
-  expect(text()).toContain('Type this code there: AB12-CD34');
+  expect(text()).toContain('Type this code there:AB12-CD34');
   const before = mac.calls.length;
   await say({ type: 'end', ok: true, reason: null });
   expect(mac.calls.slice(before)).toContainEqual(['--json', 'machines', 'setup', '--', 'tide']);

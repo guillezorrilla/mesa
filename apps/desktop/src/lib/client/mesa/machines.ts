@@ -1,6 +1,8 @@
 import type {
+  CommitName,
   GoogleDeleted,
   GoogleStand,
+  MachineCode,
   MachineConnect,
   MachineList,
   MachineRemoved,
@@ -77,6 +79,27 @@ export const machinesCommands = {
   'machines.test': one<MachineTest>('test'),
   'machines.remove': one<MachineRemoved>('remove'),
   'machines.setup': one<MachineSetup>('setup'),
+  /** `also` is the address of a project that is not there yet. */
+  'machines.code': commandWith<Named & { also?: string | undefined }, MachineCode>(
+    ({ name, also }) => ['machines', 'code', ...(also ? [`--also=${also}`] : []), '--', name],
+  ),
+  'machines.code.out': commandWith<Named & { host: string }, { host: string }>(({ name, host }) => [
+    'machines',
+    'code',
+    `--sign-out=${host}`,
+    '--',
+    name,
+  ]),
+  'machines.code.commits': commandWith<Named & { as: string; email: string }, CommitName>(
+    ({ name, as, email }) => [
+      'machines',
+      'code',
+      `--commit-name=${as}`,
+      `--commit-email=${email}`,
+      '--',
+      name,
+    ],
+  ),
   'machines.vault.new': one<{ vault: string }>('vault', 'new'),
   'machines.vault.sync': one<VaultCopy>('vault', 'sync'),
 };

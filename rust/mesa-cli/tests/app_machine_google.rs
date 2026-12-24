@@ -1,4 +1,4 @@
-//! The app cases of a machine Mesa makes at Google and deletes (ADR-0056), over a fake `gcloud`. The real one was
+//! The app cases of a machine Mesa makes at Google and deletes (ADR-0058), over a fake `gcloud`. The real one was
 //! never run here: what Google says is by its docs, and what they leave out is a guess.
 #![cfg(debug_assertions)]
 

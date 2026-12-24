@@ -1,5 +1,6 @@
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { aboutMac, PlaceContext, usePlace } from '@/lib/place/usePlace';
+import { CodePage } from '../code/CodePage';
 import { ConnectPage } from '../connect/ConnectPage';
 import { StartPage } from '../connect/StartPage';
 import { GooglePage } from '../google/GooglePage';
@@ -15,6 +16,7 @@ export type MachineView =
   | { view: 'google'; name?: string }
   | { view: 'guide'; cloud: CloudId }
   | { view: 'connect'; to: string }
+  | { view: 'code'; name: string; also?: string | undefined }
   | { view: 'work' | 'undo'; name: string };
 
 export type PageProps = { onView: (view: MachineView) => void };
@@ -64,6 +66,9 @@ export function MachineDialog(props: PageProps & { view: MachineView; onClose: (
               onView={onView}
               onClose={onClose}
             />
+          )}
+          {view.view === 'code' && (
+            <CodePage name={view.name} also={view.also} next="Done" onNext={onClose} />
           )}
           {view.view === 'undo' && <UndoPage name={view.name} onClose={onClose} />}
         </DialogContent>

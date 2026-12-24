@@ -1,4 +1,4 @@
-//! Google's own `gcloud`, run with a folder of Mesa's own (ADR-0056): the person's other sign-ins and settings
+//! Google's own `gcloud`, run with a folder of Mesa's own (ADR-0058): the person's other sign-ins and settings
 //! are neither read nor changed, and it never waits for an answer.
 
 use std::path::{Path, PathBuf};

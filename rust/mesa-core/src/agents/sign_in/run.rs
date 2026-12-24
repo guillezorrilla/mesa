@@ -14,7 +14,7 @@ const INSTALL_S: u64 = 15 * 60;
 /// For the address to show.
 const PAGE: Duration = Duration::from_secs(60);
 /// For the person, as long as an agent's own code is good for.
-const PERSON: Duration = Duration::from_secs(15 * 60);
+pub const PERSON: Duration = Duration::from_secs(15 * 60);
 /// For the agent to end once it has the code.
 const AGENT: Duration = Duration::from_secs(90);
 const LOOK: Duration = Duration::from_millis(100);
@@ -56,12 +56,58 @@ fn page(way: &Way, text: &str) -> Option<Said> {
     })
 }
 
+/// A question with a list of names, as the program draws it: `◆` before what it asks, `●` before the name it
+/// stands on, `○` before the others, and `└` below them.
+struct Choice {
+    names: Vec<String>,
+    at: usize,
+}
+
+impl Choice {
+    /// The last one asked in `text`, once all of it is there. One Mesa cannot read has no names.
+    fn read(text: &str) -> Option<Choice> {
+        let asked = &text[text.rfind('◆')?..];
+        let asked = &asked[..asked.find('└')?];
+        let mut read = Choice {
+            names: Vec::new(),
+            at: 0,
+        };
+        for line in asked.lines().skip(1) {
+            let line = line.trim_start_matches('│').trim();
+            if let Some(name) = line.strip_prefix('●') {
+                read.at = read.names.len();
+                read.names.push(name.trim().to_owned());
+            } else if let Some(name) = line.strip_prefix('○') {
+                read.names.push(name.trim().to_owned());
+            } else if !line.is_empty() {
+                // A list longer than it draws.
+                read.names.clear();
+                break;
+            }
+        }
+        Some(read)
+    }
+
+    /// What is typed to take `name`.
+    fn keys(&self, name: &str) -> Option<String> {
+        let to = self.names.iter().position(|one| one == name)?;
+        let step = if to < self.at { "\x1b[A" } else { "\x1b[B" };
+        Some(step.repeat(to.abs_diff(self.at)) + "\r")
+    }
+}
+
 /// Until the agent ends by itself.
-fn talked(way: &Way, talk: &Talk, agent: &mut HiddenTerminal) -> Result<(), Why> {
+pub fn talked(way: &Way, talk: &Talk, agent: &mut HiddenTerminal) -> Result<(), Why> {
     let mut bytes = Vec::new();
     let mut page_said = false;
     // Where what it says after the last code starts.
     let mut answered_at = None;
+    // Where what it says after its page starts, and what it still asks there.
+    let mut paged_at = 0;
+    let mut keys = way.keys.iter();
+    let mut key = keys.next();
+    // A choice it waits for: its names, and the one it stands on.
+    let mut choice: Option<Choice> = None;
     let mut until = Instant::now() + PAGE;
     loop {
         match agent.output.recv_timeout(LOOK) {
@@ -83,6 +129,33 @@ fn talked(way: &Way, talk: &Talk, agent: &mut HiddenTerminal) -> Result<(), Why>
             };
             talk.say(&page);
             (page_said, until) = (true, Instant::now() + PERSON);
+        }
+        if let Some((asks, answer)) = key
+            && shown(&bytes[paged_at..]).contains(asks)
+        {
+            agent.press(answer).map_err(|_| Why::Refused)?;
+            (paged_at, key) = (bytes.len(), keys.next());
+        }
+        if key.is_none()
+            && !way.keys.is_empty()
+            && choice.is_none()
+            && let Some(asked) = Choice::read(&shown(&bytes[paged_at..]))
+        {
+            if asked.names.len() < 2 {
+                return Err(Why::Asks);
+            }
+            talk.say(&Said::Choose(asked.names.clone()));
+            (choice, until) = (Some(asked), Instant::now() + PERSON);
+        }
+        if let Some(asked) = &choice
+            && let Ok(name) = talk.codes.try_recv()
+        {
+            let Some(keys) = asked.keys(&name) else {
+                talk.say(&Said::Again);
+                continue;
+            };
+            agent.press(&keys).map_err(|_| Why::Refused)?;
+            (paged_at, choice, until) = (bytes.len(), None, Instant::now() + AGENT);
         }
         if let (Some(from), Some(asks)) = (answered_at, way.asks)
             && shown(&bytes[from..]).contains(asks)
@@ -116,6 +189,19 @@ mod tests {
         assert_eq!(page(claude, text), Some(Said::Page { url, code: None }));
         let elsewhere = "https://example.com/oauth/authorize\r\nPaste code here > ";
         assert!(page(claude, elsewhere).is_none());
+    }
+
+    #[test]
+    fn a_choice_is_read_once_it_is_whole() {
+        let text = "◆  Choose a site\r\n│  ○ kelp.example\r\n│  ● tide.example (last)\r\n│  ○ dune.example\r\n";
+        assert!(Choice::read(text).is_none());
+        let choice = Choice::read(&format!("{text}└\r\n")).unwrap();
+        assert_eq!(choice.names.len(), 3);
+        assert_eq!(choice.keys("dune.example").unwrap(), "\x1b[B\r");
+        assert_eq!(choice.keys("kelp.example").unwrap(), "\x1b[A\r");
+        assert_eq!(choice.keys("other"), None);
+        let other = Choice::read("◆  Your site\r\n│  _\r\n└").unwrap();
+        assert!(other.names.is_empty());
     }
 
     #[test]

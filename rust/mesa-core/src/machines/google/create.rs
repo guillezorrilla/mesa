@@ -1,4 +1,4 @@
-//! `mesa machines create google` (ADR-0056): a sign-in, what to choose from, and after a yes one part after the
+//! `mesa machines create google` (ADR-0058): a sign-in, what to choose from, and after a yes one part after the
 //! other. With `--json` a run does one part and says what comes next, so whoever asks shows each as it goes, and
 //! a run that was cut off is gone on with by the same command.
 

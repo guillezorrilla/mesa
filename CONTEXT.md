@@ -206,13 +206,18 @@ Not: a key in `~/.ssh`, a provider's API key.
 
 ## Google machine
 
-A Machine that Mesa makes at Google and deletes again (ADR-0056), over `gcloud` with a sign-in of Mesa's own in `~/.mesa/.google`: `mesa machines create google` and `mesa machines delete <name>`, or Add machine, and Delete in Settings, Machines. It costs money until it is deleted. Its entry on the Mac has the account, project and place, a random mark that is in the name or label of all that was made for it, and, while it is not finished, the part that comes next: close the network, create, connect, install. SSH reaches it only through Google's gateway. Only a person creates, deletes or forgets one.
+A Machine that Mesa makes at Google and deletes again (ADR-0058), over `gcloud` with a sign-in of Mesa's own in `~/.mesa/.google`: `mesa machines create google` and `mesa machines delete <name>`, or Add machine, and Delete in Settings, Machines. It costs money until it is deleted. Its entry on the Mac has the account, project and place, a random mark that is in the name or label of all that was made for it, and, while it is not finished, the part that comes next: close the network, create, connect, install. SSH reaches it only through Google's gateway. Only a person creates, deletes or forgets one.
 Not: a machine made by hand at Google, which Mesa connects by its name in the SSH config and never deletes.
 
 ## Machine setup
 
 What a Machine still needs, as `mesa machines setup <name>` reads it off the machine: Mesa, tmux and git, lingering, the vault, the services that open its sessions again after a restart, each agent installed and signed in, a project, the Vault copy and the phone. A step is done when the machine shows that it is, and one that can be left out is skipped with `--skip`. The app has no page for it: connecting installs, the page after it has the agents' sign-ins and the Machine move, and Settings, Machines has the Vault copy. The guide to make a machine at AWS, Azure or Hetzner is only in the app; one at Google is made by Mesa (Google machine).
 Not: onboarding (this Mac's first steps, "Set up Mesa").
+
+## Code sign-in
+
+A Machine's own sign-in to GitHub or Bitbucket, made from the Mac with `mesa machines code <name>` or Connect your code in the app (ADR-0057). Plain git uses it in every shell there, for https and SSH remotes, and so do Mesa's pull requests. `mesa code` says on the machine which hosts its projects use, how each stands, and which projects git gets to, tried by a read alone. A host Mesa has no sign-in for, and a name of an SSH config the machine does not know, are named.
+Not: the company's sign-in (Company sign-in), an agent's sign-in, a Source's connection.
 
 ## Vault copy
 

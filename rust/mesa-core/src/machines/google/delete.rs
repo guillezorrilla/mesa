@@ -1,4 +1,4 @@
-//! `mesa machines delete` (ADR-0056): what is lost with a machine Mesa made at Google, then after a yes the
+//! `mesa machines delete` (ADR-0058): what is lost with a machine Mesa made at Google, then after a yes the
 //! machine, its disk and its network, and a look at Google whether they are gone. An entry whose machine may
 //! still cost stays, so it can be looked at again.
 

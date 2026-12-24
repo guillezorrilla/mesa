@@ -124,6 +124,11 @@ Commands:
   browser clear <session>                         Invalidate the current browser element for a session
   browser external <url>                          Open a web URL in the macOS default browser
   chat <session>                                  Print a session's chat: the person's prompts and slash commands and its agent's replies, oldest first
+  code                                            On a Linux machine: the hosts its projects have their code at, whether it is signed in to each, which projects git gets to, tried by a read alone, and the name git puts on commits
+  code sign-in <host>                             Sign this Linux machine in to GitHub or Bitbucket, for git in every shell and for pull requests; its program is installed when it is not there (mesa machines code runs it from a Mac)
+  code sign-out <host>                            Take back what Mesa's sign-in set on this machine; what the machine had before stays
+  code identity                                   Set the name and email git on this machine puts on commits; a project's own stay
+  code credential <operation>                     Answer git, which asks it on stdin, for Bitbucket over https alone; git runs it, not a person
   commands <target>                               List the slash commands an agent offers a session or project, as the chat's menu does
   config                                          Print the profile config, key values redacted
   config set <path> <value>                       Set one config field; the value is read as YAML
@@ -377,6 +382,7 @@ Commands:
   machines terminal <name> [words...]             Run a command in a terminal on a machine (the app runs a session's attach argv through it)
   machines setup <name>                           List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; it changes nothing on the machine
   machines sign-in <name> <agent>                 Sign an agent in on a machine: its page opens in this Mac's browser, and the code you paste goes to the machine and is kept nowhere
+  machines code <name>                            Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own
   machines vault new <name>                       Make a new vault on a machine that has none
   machines vault send <name>                      Copy this Mac's vault to a machine that has none; the one on this Mac is not changed
   machines vault sync <name>                      Bring the copy of a machine's vault on this Mac in step, making it the first time; a file changed in the copy stops it and nothing is written over

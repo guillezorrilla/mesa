@@ -54,7 +54,7 @@ pub struct Machine {
     pub profile: String,
     /// The setup steps the person leaves out, by id (setup/steps.rs).
     pub skipped: Vec<String>,
-    /// What Mesa made for it at Google, when it did (ADR-0056).
+    /// What Mesa made for it at Google, when it did (ADR-0058).
     pub google: Option<Made>,
 }
 

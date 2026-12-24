@@ -1,4 +1,4 @@
-//! A machine that Mesa makes at Google and deletes again (ADR-0056), over Google's own `gcloud` with a sign-in
+//! A machine that Mesa makes at Google and deletes again (ADR-0058), over Google's own `gcloud` with a sign-in
 //! of Mesa's own. Nothing is made before the person's yes, what is made is written down first (made.rs), and
 //! only what bears its mark is ever deleted.
 

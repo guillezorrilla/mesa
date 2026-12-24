@@ -73,7 +73,7 @@ A Receipt that is changed after its line was written gives another line with the
 | `library.version_used`, `library.version_refused` | This Mac uses the version `approved-<n>` from now on, or refused it, or the change of roles `roles-<n>` |
 | `project.moved_in`, `project.moved_out` | A person moved a project into this profile from another one on the Mac, or out of it. `target` is the project; `data.heldSessions` and `data.heldReceipts` are how many records of the whole move are held back |
 | `machine.added`, `machine.removed` | A person added a machine to this Mac's list or took one off (Mesa on another computer, over SSH). `target` is its name in Mesa, never its address. The rules of the managed config and this log do not cover work on it |
-| `machine.created`, `machine.deleted` | A person had Mesa make a machine at Google, or delete it there (ADR-0056). `target` is its name in Mesa, never its project or its account |
+| `machine.created`, `machine.deleted` | A person had Mesa make a machine at Google, or delete it there (ADR-0058). `target` is its name in Mesa, never its project or its account |
 | `machine.vault_sent` | A person copied every note of this Mac's vault to a machine. `target` is the machine's name in Mesa |
 | `machine.moved_to`, `machine.move_undone` | A person copied projects, sessions, bots, Automations or settings of this Mac to a machine, or removed that copy there. `target` is the machine's name in Mesa |
 | `records.included` | The person let the records that were held back in. `data.sessions` and `data.receipts` are how many |

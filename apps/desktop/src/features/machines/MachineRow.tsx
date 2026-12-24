@@ -119,6 +119,9 @@ export function MachineRow(props: {
                   <DropdownMenuItem onSelect={opens(place.work)}>
                     Agents and your work
                   </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={opens(place.code)}>
+                    Connect your code
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={act(acts.test)}>Test the connection</DropdownMenuItem>
                 </>
               )}

@@ -3,6 +3,7 @@
 //! as git (ADR-0050).
 //! A call meant for a machine never runs here: it goes there or fails.
 
+mod code;
 pub mod command;
 mod connect;
 mod elsewhere;

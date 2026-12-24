@@ -1,4 +1,4 @@
-# ADR-0056: Mesa makes a machine at Google itself, and deletes only what it made
+# ADR-0058: Mesa makes a machine at Google itself, and deletes only what it made
 
 Status: accepted, amends ADR-0048 (Mesa made nothing at a cloud) and ADR-0055 (a machine behind a gateway, whose key is trusted, and the yes to the install)
 Date: 2026-12-24

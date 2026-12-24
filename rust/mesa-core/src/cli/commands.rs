@@ -626,6 +626,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "machines terminal"
         | "machines setup"
         | "machines sign-in"
+        | "machines code"
         | "machines vault new"
         | "machines vault send"
         | "machines vault sync"
@@ -635,6 +636,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "machines moves undo"
         | "machines moves use"
         | "machines arrive" => crate::machines::command::answer(call),
+        "code" | "code sign-in" | "code sign-out" | "code identity" | "code credential" => {
+            crate::code::command::answer(call)
+        }
         "phone beta" => crate::phone::beta::answer(call),
         "phone push-test" => crate::phone::push::test(call),
         "phone push" => crate::phone::push::push(call),
