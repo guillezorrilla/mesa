@@ -41,7 +41,7 @@ test('the session diff lists every changed file in its folder tree, walks them w
     diff: diff({}),
   });
   await renderWithMesa(
-    <SessionFilesContext value={{ open, follow: vi.fn() }}>
+    <SessionFilesContext value={{ open, follow: vi.fn(), web: vi.fn() }}>
       <DiffPanel
         sessionId="aaaaaaaa"
         project="lantern-cove"
@@ -158,7 +158,7 @@ test('full width shows the diff side by side, and inline again after, and left-o
     );
   }
   await renderWithMesa(
-    <SessionFilesContext value={{ open, follow: vi.fn() }}>
+    <SessionFilesContext value={{ open, follow: vi.fn(), web: vi.fn() }}>
       <Panel />
     </SessionFilesContext>,
     bridge,

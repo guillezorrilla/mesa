@@ -88,10 +88,19 @@ export function useSessionsScreen(props: SessionsScreenProps) {
     closeDialog: close,
   });
   const side = useSidePanel(props.selectedSession, selected && (projectOf(selected) ?? ''));
+  const openWebLink = (session: string, url: string) => {
+    if (props.terminalPreferences?.webLinks === 'default') {
+      void run('browser.external', { url });
+      return;
+    }
+    side.requestBrowser(session, url);
+    props.onSelectSession?.(session);
+  };
   const files = useSessionFiles({
     rows: data,
     selectedSession: props.selectedSession,
     onSelectSession: props.onSelectSession,
+    onWebLink: openWebLink,
   });
   const view = useSessionView(selected, props.terminalPreferences?.sessionView ?? 'terminal', act);
   const chat = Boolean(props.selectedSession) && view.view === 'chat';
@@ -140,14 +149,6 @@ export function useSessionsScreen(props: SessionsScreenProps) {
   const composer = useRef<FillComposer>(null);
   const tabs = useChatTabs(props.selectedSession);
   const emptyStart = !props.selectedSession && !props.gridMode;
-  const openWebLink = (session: string, url: string) => {
-    if (props.terminalPreferences?.webLinks === 'default') {
-      void run('browser.external', { url });
-      return;
-    }
-    side.requestBrowser(session, url);
-    props.onSelectSession?.(session);
-  };
   /** Shows one of a bot's runs in its session's chat. */
   const openRun = (session: string, run?: RunTab) => {
     tabs.open(session, run);

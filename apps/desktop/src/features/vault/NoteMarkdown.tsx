@@ -2,6 +2,8 @@ import type { VaultLink } from '@mesa/core';
 import { CircleHelp, Link2Off, Paperclip } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { MarkdownView } from '@/components/text/MarkdownView';
+import { TextImage } from '@/features/files/viewer/TextImage';
+import { useOptional } from '@/lib/calls/useCommand';
 
 type Select = (path: string) => void;
 
@@ -44,6 +46,18 @@ export const explain = (link: VaultLink) =>
     ? `${link.candidates.length} items match ${link.target}, and Mesa does not guess which one`
     : `no item in the vault matches ${link.target}`;
 
+const IMAGE = /\.(png|jpe?g|gif|webp|bmp|ico|svg)$/i;
+
+/** An image of the vault inside a note; `children`, its link, while it is not read. */
+function VaultImage(props: { path: string; children: ReactNode; onSelect: Select }) {
+  const { path } = props;
+  const { data } = useOptional('vault.read', { path });
+  if (data?.preview !== 'image') return props.children;
+  return (
+    <TextImage bytes={data.bytes} type={data.type} alt={path} onOpen={() => props.onSelect(path)} />
+  );
+}
+
 function LinkAt(props: { link: VaultLink; children: ReactNode; onSelect: Select }) {
   const { link } = props;
   if (link.status === 'resolved') {
@@ -84,12 +98,17 @@ export function NoteMarkdown(props: {
 }) {
   const link = (href: string, children: ReactNode) => {
     const found = href.startsWith(LINK) ? props.links[Number(href.slice(LINK.length))] : undefined;
+    if (!found) return undefined;
+    const shown = (
+      <LinkAt link={found} onSelect={props.onSelect}>
+        {children}
+      </LinkAt>
+    );
+    if (!found.embed || found.status !== 'resolved' || !IMAGE.test(found.path)) return shown;
     return (
-      found && (
-        <LinkAt link={found} onSelect={props.onSelect}>
-          {children}
-        </LinkAt>
-      )
+      <VaultImage path={found.path} onSelect={props.onSelect}>
+        {shown}
+      </VaultImage>
     );
   };
   return (

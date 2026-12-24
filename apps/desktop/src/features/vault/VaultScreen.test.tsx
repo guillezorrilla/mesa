@@ -309,10 +309,7 @@ const READS: Record<string, VaultPreview> = {
     texts: ['Neap tides', 'Spring tides'],
   },
   'Garden/beds.base': { preview: 'base', yaml: 'views:\n  - type: table\n' },
-  'raw/chart.png': {
-    preview: 'unsupported',
-    reason: 'Mesa does not preview images, audio, video, or PDFs',
-  },
+  'raw/chart.png': { preview: 'image', type: 'image/png', bytes: 'dGlkZQ==' },
   'raw/tides.json': {
     preview: 'unsupported',
     reason: 'Mesa previews only Markdown, canvases, and bases',
@@ -437,13 +434,32 @@ test('broken and ambiguous links are marked, explained, and an ambiguous one off
   expect(reader(byTestId)?.textContent).toContain('No note links here.');
 });
 
-test('a canvas, a base, an attachment, and another file say Preview not available and open in Obsidian', async () => {
+test('an image is drawn, in the reader and in a note that embeds it', async () => {
+  const { bridge } = readerBridge();
+  const byTestId = await renderWithMesa(<VaultScreen />, bridge);
+  await select(byTestId, 'raw/chart.png');
+  expect(reader(byTestId)?.querySelector('img')?.alt).toBe('raw/chart.png');
+
+  const onSelect = vi.fn();
+  const text = '![[chart.png]]';
+  const link = { text, start: 5, end: 5 + text.length, embed: true, target: 'chart.png' };
+  const found = { ...link, status: 'resolved', path: 'raw/chart.png' } as VaultLink;
+  await renderWithMesa(
+    <NoteMarkdown body={`See: ${text}`} links={[found]} onSelect={onSelect} testId="note" />,
+    bridge,
+  );
+  const image = document.querySelector('[data-testid="note"] img');
+  expect(image?.getAttribute('alt')).toBe('raw/chart.png');
+  await click(image?.closest('button'));
+  expect(onSelect).toHaveBeenCalledWith('raw/chart.png');
+});
+
+test('a canvas, a base, and another file say Preview not available and open in Obsidian', async () => {
   const { bridge, calls } = readerBridge();
   const byTestId = await renderWithMesa(<VaultScreen />, bridge);
   const cases: [string, string][] = [
     ['projects/tide/map.canvas', "Mesa shows a canvas's text, not its layout."],
     ['Garden/beds.base', "Mesa shows a base's YAML, not its views."],
-    ['raw/chart.png', 'Mesa does not preview images, audio, video, or PDFs.'],
     ['raw/tides.json', 'Mesa previews only Markdown, canvases, and bases.'],
   ];
   for (const [path, why] of cases) {

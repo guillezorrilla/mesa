@@ -97,7 +97,7 @@ export function PendingPromptCard(props: {
       {prompt.plan ? (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a long plan scrolls with the keys too.
         <section aria-label="Plan" tabIndex={0} className={cn(PROSE, PLAN)}>
-          <MarkdownView text={prompt.plan} gfm />
+          <MarkdownView text={prompt.plan} />
         </section>
       ) : (
         !question && (

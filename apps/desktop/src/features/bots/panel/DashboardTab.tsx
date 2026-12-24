@@ -68,7 +68,6 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
         {version ? (
           <div data-testid="bot-dashboard" className={PROSE}>
             <MarkdownView
-              gfm
               text={version.text}
               link={(href, children) =>
                 /^https?:/.test(href) ? (

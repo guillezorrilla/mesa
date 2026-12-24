@@ -6,6 +6,7 @@ import { BotsTourContext } from '@/features/bots/tour/useBotsTour';
 import { BotsContext } from '@/features/bots/useBots';
 import { GuideBar } from '@/features/company/guide/GuideBar';
 import { CompanyWelcome } from '@/features/company/welcome/CompanyWelcome';
+import { CodeColours } from '@/features/files/editor/monaco/CodeColours';
 import { FileTabsRoot } from '@/features/files/tabs/useFileTabs';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
 import { MachineBar } from '@/features/machines/MachineBar';
@@ -29,11 +30,13 @@ import { TitleBar } from './TitleBar';
 import { WorkspaceMain } from './WorkspaceMain';
 import { WorkspaceOverlays } from './WorkspaceOverlays';
 
-/** The app, with the add-vault guide around it, so the palette's Open vault has it too. */
+/** The app, with the add-vault guide around it, so the palette's Open vault has it too, and the colours of code. */
 export function App() {
   return (
     <AddVaultProvider>
-      <AppShell />
+      <CodeColours>
+        <AppShell />
+      </CodeColours>
     </AddVaultProvider>
   );
 }

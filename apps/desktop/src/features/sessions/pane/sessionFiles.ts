@@ -9,10 +9,14 @@ import { areaOf } from './useSidePanel';
 
 /** The two ways to a session's files, each from its own worktree. */
 export type SessionFiles = {
+  /** The session selected, whose chat shows. */
+  session?: string;
   /** Opens a file known by its path, beside its session or in the person's own editor. */
   open: (session: string, file: Omit<FileTarget, 'checkout'>, way?: OpenWay) => void;
   /** Opens the file `text` names in a terminal or a chat; a text that names none does nothing. */
   follow: (text: string, way?: OpenWay, session?: string) => Promise<void>;
+  /** Opens a web address where the setting says. */
+  web: (url: string) => void;
 };
 
 /** None where no session is around: a path is plain text there. */
@@ -22,6 +26,7 @@ export function useSessionFiles(props: {
   rows?: readonly TreeRow[];
   selectedSession?: string;
   onSelectSession?: (id: string) => void;
+  onWebLink: (session: string, url: string) => void;
 }): SessionFiles {
   const call = useCall();
   const openFile = useOpenFile();
@@ -45,5 +50,7 @@ export function useSessionFiles(props: {
     // Without a line in the text the file opens where it was left.
     open(session, /:\d+/.test(text) ? { path, line } : { path }, way);
   };
-  return { open, follow };
+  const { selectedSession } = props;
+  const web = (url: string) => selectedSession && props.onWebLink(selectedSession, url);
+  return { session: selectedSession, open, follow, web };
 }

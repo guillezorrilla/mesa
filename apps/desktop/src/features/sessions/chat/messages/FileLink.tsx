@@ -24,6 +24,22 @@ export function FileLink(props: { target: string; children: ReactNode }) {
   );
 }
 
+/** A web address in a chat, opened where the setting says; plain text where there is no session. */
+export function WebLink(props: { url: string; children: ReactNode }) {
+  const files = use(SessionFilesContext);
+  if (!files) return <span className="underline">{props.children}</span>;
+  return (
+    <button
+      type="button"
+      title={props.url}
+      className="rounded-sm text-left text-primary underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      onClick={() => files.web(props.url)}
+    >
+      {props.children}
+    </button>
+  );
+}
+
 /** `text` with each file it names as a link. */
 export function PathText(props: { text: string }) {
   return props.text.split(WORD).map((part, index) => (
