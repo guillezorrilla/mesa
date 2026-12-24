@@ -92,6 +92,7 @@ export function ProjectScreen(props: {
           checkout={files.checkout}
           onCheckout={files.setCheckout}
           tabs={files.tabs}
+          side={files.side}
           target={view?.file}
           onGoTo={files.quickOpen.show}
         />

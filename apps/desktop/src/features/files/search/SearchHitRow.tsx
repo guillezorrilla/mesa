@@ -4,7 +4,7 @@ import { rangesWithin } from '@/lib/text/ranges';
 import { type OpenWay, wayOf } from '../useOpenFile';
 
 /** How much of a line shows before its first match, which a slim panel must still have room for. */
-const BEFORE = 24;
+const BEFORE = 12;
 
 /** A line that holds what was searched for, its matches marked; a click opens the file there. */
 export function SearchHitRow(props: { hit: TextHit; onOpen: (way: OpenWay) => void }) {

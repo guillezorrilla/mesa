@@ -12,7 +12,7 @@ import { type FilesTabProps, useFilesTab } from './useFilesTab';
  * they stay as they are while another of its tabs shows).
  */
 export function FilesTab(props: FilesTabProps) {
-  const { project, checkout, tabs } = props;
+  const { project, checkout, tabs, side } = props;
   const files = useFilesTab(props);
   const { file } = files;
   return (
@@ -22,8 +22,8 @@ export function FilesTab(props: FilesTabProps) {
       className="flex h-[calc(100vh-13rem)] min-h-[30rem] overflow-hidden rounded-lg border bg-card/40"
     >
       <FilesSidePanel
-        pane={files.pane}
-        onPane={files.setPane}
+        pane={side.pane}
+        onPane={side.setPane}
         trailing={
           <CheckoutPicker
             project={project}
@@ -43,7 +43,7 @@ export function FilesTab(props: FilesTabProps) {
             onOpen={files.open}
             onMoved={files.moved}
             onRestored={() => file && void tabs.reload(file.id)}
-            onSearch={files.search}
+            onSearch={side.search}
             inputRef={files.goToInput}
             fontSize={files.treeFontSize}
           />
@@ -52,7 +52,7 @@ export function FilesTab(props: FilesTabProps) {
           <FileSearch
             project={project}
             checkout={checkout || undefined}
-            asked={files.asked}
+            asked={side.asked}
             fontSize={files.treeFontSize}
             onOpen={files.open}
           />
@@ -63,7 +63,7 @@ export function FilesTab(props: FilesTabProps) {
         project={project}
         wholeScreen
         onOpenFile={props.onGoTo}
-        empty={<FilesEmptyState onGoTo={props.onGoTo} onSearch={() => files.search({})} />}
+        empty={<FilesEmptyState onGoTo={props.onGoTo} onSearch={() => side.search({})} />}
       />
     </section>
   );

@@ -14,6 +14,12 @@ it('finds a file with no line, relative or absolute, as programs print them', ()
   expect(targets('Read(src/app.ts) then docs/Makefile.')).toEqual(['src/app.ts', 'docs/Makefile']);
   expect(targets('/tmp/reef/tide.md and "tide.md"')).toEqual(['/tmp/reef/tide.md', 'tide.md']);
   expect(targets('src/app.ts:12:const tide = 2;')).toEqual(['src/app.ts:12']);
+  expect(targets('./app/[id]/page.tsx:4 app/(tabs)/index.tsx --file=.gitignore a/añb.ts')).toEqual([
+    './app/[id]/page.tsx:4',
+    'app/(tabs)/index.tsx',
+    '.gitignore',
+    'a/añb.ts',
+  ]);
   expect(targets('no path here, only words')).toEqual([]);
 });
 

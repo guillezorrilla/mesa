@@ -2518,7 +2518,7 @@
         },
         "in": {
           "type": "string",
-          "description": "Only in this folder, file or glob; several with commas between"
+          "description": "Only in this folder, file or glob; several with commas between, and ! before one to leave out"
         },
         "not": {
           "type": "string",

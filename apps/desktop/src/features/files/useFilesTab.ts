@@ -1,9 +1,7 @@
-import { DEFAULT_APPEARANCE, FIXED_SHORTCUTS } from '@mesa/core/browser';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { useCommand } from '@/lib/calls/useCommand';
-import { useShortcutKeys } from '@/lib/keyboard/useShortcutKeys';
-import { selectedText } from './editor/monaco/loadMonaco';
-import type { FileAsked } from './search/useFileSearch';
+import type { FilesPane } from './browse/useFilesPane';
 import type { FileTabs } from './tabs/fileTabs';
 import { type FileTarget, isFile } from './tabs/tab';
 import { useTabsState } from './tabs/useFileTabs';
@@ -20,16 +18,15 @@ export type FilesTabProps = {
   checkout: string;
   onCheckout: (checkout: string) => void;
   tabs: FileTabs;
+  side: FilesPane;
   target?: FileTarget;
   /** Shows Quick Open. */
   onGoTo?: () => void;
 };
 
-/** What the Files tab shows: its side pane and what Search was asked, and the open file. */
+/** What the Files tab shows: the tree's settings and the open file. */
 export function useFilesTab(props: FilesTabProps) {
   const { project, root, checkout, tabs, target } = props;
-  const [pane, setPane] = useState<'files' | 'search'>('files');
-  const [asked, setAsked] = useState<FileAsked>();
   const goToInput = useRef<HTMLInputElement>(null);
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const state = useTabsState(tabs);
@@ -47,18 +44,8 @@ export function useFilesTab(props: FilesTabProps) {
     followed.add(target);
     goTo(target);
   }, [target]);
-  /** Shows Search with the keyboard in it, on what is asked. */
-  const search = (next: FileAsked) => {
-    setAsked(next);
-    setPane('search');
-  };
-  useShortcutKeys([[FIXED_SHORTCUTS.findInFiles, () => search({ query: selectedText() })]]);
   return {
-    pane,
-    setPane,
     goToInput,
-    asked,
-    search,
     /** The file shown, when it is one of the checkout the tree is on. */
     file: isFile(shown) && shown.checkout === here ? shown : undefined,
     written: state.written,

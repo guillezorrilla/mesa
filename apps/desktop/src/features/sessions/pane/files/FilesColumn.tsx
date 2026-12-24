@@ -5,9 +5,9 @@ import type { FileTab } from '@/features/files/tabs/tab';
 import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
 import { FileTree } from '@/features/files/tree/FileTree';
 import { useCommand } from '@/lib/calls/useCommand';
-import { PanelBody } from './PanelBody';
+import { PanelBody } from '../PanelBody';
+import { areaOf } from '../useSidePanel';
 import { SessionFilesContext } from './sessionFiles';
-import { areaOf } from './useSidePanel';
 
 /** The files of the session's own worktree, each opened beside the session. */
 export function FilesColumn(props: {

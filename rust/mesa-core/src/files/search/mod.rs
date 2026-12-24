@@ -71,7 +71,9 @@ fn arguments(call: &Call, root: &str, query: &str, scope: &[String]) -> Vec<Stri
         args.extend(["-c".into(), format!("color.grep.{part}=normal")]);
     }
     args.extend(["-c".into(), format!("color.grep.match={}", line::COLOUR)]);
-    let words = "grep --untracked --line-number --column --null -I --color=always";
+    // Git refuses `--untracked` to a person whose config searches submodules too.
+    let words =
+        "grep --untracked --no-recurse-submodules --line-number --column --null -I --color=always";
     args.extend(words.split(' ').map(str::to_owned));
     let given = |flag: &str| call.values.given(flag);
     args.push(if given("regex") { "-E" } else { "-F" }.into());

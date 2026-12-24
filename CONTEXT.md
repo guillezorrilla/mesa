@@ -103,12 +103,12 @@ Not: file explorer, file browser.
 
 ## Quick Open
 
-Going to a file by a few letters of its name: `mesa files find <project> <query>` and, in the app, Command P over a project's page or a session, whose own checkout it lists. One ranker (`files/find/rank.rs`) answers it, the File tree's filter, the palette's Files group and a message's `@` menu: the file name before its folder, the start of a word or a camelCase hump before a loose letter, `comp/btn` across folders, and between equals the file opened last in this project. Files git tracks come first, then untracked ones, and ignored ones last (`--skip-ignored` answers without them). `name:42` carries a line, and no letters list the files opened last. The checkout's list and what was opened are kept under `files/` in the profile, never in the checkout.
+Going to a file by a few letters of its name: `mesa files find <project> <query>` and, in the app, Command P over a project's page or a session, whose own checkout it lists. One ranker (`files/find/rank.rs`) answers it, the File tree's filter, the palette's Files group and a message's `@` menu: the file name before its folder, the start of a word or a camelCase hump before a loose letter, `comp/btn` across folders, and between equals the file opened last in this project. Of equals after that, one git tracks comes before an untracked one, and ignored files come last (`--skip-ignored` answers without them). `name:42` carries a line, and no letters list the files opened last. The checkout's list and what was opened are kept under `files/` in the profile, never in the checkout.
 Not: fuzzy finder, Session switcher.
 
 ## File search
 
-Finding text in a checkout's files: `mesa files search <project> <query> [--regex] [--case] [--word] [--in <glob>] [--not <glob>]` and, in the app, Search, a tab of the Files page and a panel of the Side pane (Shift Command F, with the editor's selection as the text). It is `git grep` over tracked and untracked files, binaries left out, its lines grouped by file with every match's place, 2,000 at most with a count of the rest. A scope is folders or globs with commas between. `--latest <name>` makes a newer search under the same name end the one still running, as the app's typing does.
+Finding text in a checkout's files: `mesa files search <project> <query> [--regex] [--case] [--word] [--in <glob>] [--not <glob>]` and, in the app, Search, a tab of the Files page and a panel of the Side pane (Shift Command F, with the editor's selection as the text). It is `git grep` over tracked and untracked files, binaries left out, its lines grouped by file with every match's place, 2,000 at most with a count of the rest. A scope is folders or globs with commas between, `!` before one leaving it out. `--latest <name>` makes a newer search under the same name end the one still running, as the app's typing does.
 Not: Vault search, Quick Open (names, not text).
 
 ## Scrollback

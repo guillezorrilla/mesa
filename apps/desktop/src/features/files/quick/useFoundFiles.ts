@@ -7,6 +7,8 @@ export type FilesPlace = { project: string; checkout?: string };
 
 /** With fewer than this, the files git ignores are worth the longer look. */
 const ENOUGH = 20;
+/** And only once the typing stops: listing them can take seconds. */
+const TYPING_MS = 250;
 
 /**
  * The files that fit `query`, best first: at once without the ones git ignores, then with them where
@@ -21,17 +23,22 @@ export function useFoundFiles(place: FilesPlace | undefined, query: string | und
   useEffect(() => {
     if (off) return;
     let latest = true;
+    let more: number | undefined;
     const find = async (skipIgnored: boolean) => {
       const result = await call('files.find', { project, checkout, query, skipIgnored });
       if (!latest) return undefined;
-      setFound(result.ok ? { query, data: result.data } : { query, error: result.error });
+      // What the first look found stays when the longer one fails.
+      if (result.ok || skipIgnored)
+        setFound(result.ok ? { query, data: result.data } : { query, error: result.error });
       return result.ok ? result.data : undefined;
     };
     void find(true).then((first) => {
-      if (query.trim() && first && first.hits.length < ENOUGH) void find(false);
+      if (query.trim() && first && first.hits.length < ENOUGH)
+        more = window.setTimeout(() => void find(false), TYPING_MS);
     });
     return () => {
       latest = false;
+      window.clearTimeout(more);
     };
   }, [off, project, checkout, query, call]);
   const shown = off ? undefined : found;

@@ -2,12 +2,13 @@
 export type TerminalLink = { kind: 'web' | 'file'; target: string; at: number };
 
 /** What may stand before a path, and after it. */
-const BEFORE = /(?:^|[\s('"`[])/.source;
+const BEFORE = /(?:^|[\s('"`[=])/.source;
 const AFTER = /(?=$|[\s)\]}'"`>,;:]|\.+(?:\s|$))/.source;
+/** A folder's name, with the brackets some routers put in it: `[id]`, `(tabs)`. */
+const FOLDER = /(?:[\p{L}\p{N}_.@+-]|\[[\w.-]+\]|\([\w.-]+\))+/u.source;
 /** Folders and a name, or a name alone that has an extension; then a line and a column, or not. */
-const PATH = /((?:(?:\/?[\w.@+-]+\/)+[\w.@+-]*[\w@+-]|[\w.@+-]+\.[\w+-]+)(?::\d+(?::\d+)?)?)/
-  .source;
-const FILE = new RegExp(BEFORE + PATH + AFTER, 'g');
+const PATH = `((?:(?:/?${FOLDER}/)+[\\p{L}\\p{N}_.@+-]*[\\p{L}\\p{N}_@+-]|[\\p{L}\\p{N}_.@+-]*\\.[\\p{L}\\p{N}_+-]+)(?::\\d+(?::\\d+)?)?)`;
+const FILE = new RegExp(BEFORE + PATH + AFTER, 'gu');
 
 /**
  * The links in one line of a terminal: web addresses, without the punctuation after them, and what

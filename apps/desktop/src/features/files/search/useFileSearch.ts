@@ -8,22 +8,6 @@ export type FileAsked = { query?: string; folder?: string };
 
 const TYPING_MS = 250;
 
-/** The scope as typed, with commas between: what to look in, and after a `!` what to leave out. */
-function scopeOf(typed: string) {
-  const parts = typed
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return {
-    within: parts.filter((part) => !part.startsWith('!')).join(',') || undefined,
-    not:
-      parts
-        .filter((part) => part.startsWith('!'))
-        .map((part) => part.slice(1))
-        .join(',') || undefined,
-  };
-}
-
 /**
  * The Search panel's words, flags and scope, and the lines they find once the typing stops. A newer
  * search ends the one still running, and what was found last shows until it answers.
@@ -55,7 +39,7 @@ export function useFileSearch(props: { project: string; checkout?: string; asked
     const { scope, ...rest } = settled;
     // A newer search of the same files ends the one still running under this name.
     const latest = `search:${project}:${checkout ?? ''}`;
-    void call('files.search', { project, checkout, ...rest, ...scopeOf(scope), latest }).then(
+    void call('files.search', { project, checkout, ...rest, within: scope.trim(), latest }).then(
       (result) => {
         if (!newest) return;
         setFound(

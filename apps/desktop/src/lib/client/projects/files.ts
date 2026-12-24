@@ -14,7 +14,7 @@ import type {
 } from '@mesa/core';
 import { command, commandWith, commandWithStdin, type Recorded } from '../spec';
 
-/** What to search a checkout's text for, and where: globs with commas between. */
+/** What to search a checkout's text for, and where: globs with commas between, `!` before one to leave out. */
 export type TextQuery = {
   project: string;
   checkout?: string;
@@ -23,7 +23,6 @@ export type TextQuery = {
   case: boolean;
   word: boolean;
   within?: string;
-  not?: string;
 };
 
 const at = (checkout?: string) => (checkout ? ['--checkout', checkout] : []);
@@ -111,7 +110,7 @@ export const filesCommands = {
   ]),
   /** The lines that hold a text; one under a name in `latest` ends the last under it. */
   'files.search': commandWith<TextQuery & { latest: string }, FileSearch>(
-    ({ project, checkout, query, regex, case: exact, word, within, not, latest }) => [
+    ({ project, checkout, query, regex, case: exact, word, within, latest }) => [
       'files',
       'search',
       ...at(checkout),
@@ -119,7 +118,6 @@ export const filesCommands = {
       ...(exact ? ['--case'] : []),
       ...(word ? ['--word'] : []),
       ...(within ? [`--in=${within}`] : []),
-      ...(not ? [`--not=${not}`] : []),
       `--latest=${latest}`,
       '--',
       project,

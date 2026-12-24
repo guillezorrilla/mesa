@@ -3,7 +3,7 @@ import { use } from 'react';
 import { FileSearch } from '@/features/files/search/FileSearch';
 import type { FileAsked } from '@/features/files/search/useFileSearch';
 import { useCommand } from '@/lib/calls/useCommand';
-import { PanelBody } from './PanelBody';
+import { PanelBody } from '../PanelBody';
 import { SessionFilesContext } from './sessionFiles';
 
 /** Search in the files of the session's own worktree, each hit opened beside the session. */

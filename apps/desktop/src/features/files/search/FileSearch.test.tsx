@@ -54,7 +54,7 @@ test('what is typed is searched for once it stops, with its flags and scope, and
   await settle();
   const asked = calls.filter((args) => args[2] === 'search');
   expect(asked).toHaveLength(1);
-  expect(asked[0]).toEqual(expect.arrayContaining(['--case', '--in=src', '--not=*.test.ts']));
+  expect(asked[0]).toEqual(expect.arrayContaining(['--case', '--in=src, !*.test.ts']));
   expect(asked[0]?.slice(-3)).toEqual(['--', 'lantern-cove', 'tide']);
   expect(document.querySelector('[role=status]')?.textContent).toBe('1 line in 1 file');
   expect(rows().map((row) => row.textContent)).toEqual(['tide.tssrc1', '7const tide = 2;']);

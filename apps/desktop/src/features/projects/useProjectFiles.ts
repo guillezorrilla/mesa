@@ -1,12 +1,13 @@
 import { useState } from 'react';
+import { useFilesPane } from '@/features/files/browse/useFilesPane';
 import { type FileRequest, useQuickOpen } from '@/features/files/quick/useQuickOpen';
 import type { FileTarget } from '@/features/files/tabs/tab';
 import { useFileTabs } from '@/features/files/tabs/useFileTabs';
 import { type OpenWay, useOpenFile } from '@/features/files/useOpenFile';
 
 /**
- * The project page's files: the open ones, the checkout picked, and Quick Open over it on any of the
- * page's tabs. `toFiles` shows the Files tab, once the tab shown may be left.
+ * The project page's files: the open ones, the checkout picked, and on any of the page's tabs Quick Open
+ * and Search over it. `toFiles` shows the Files tab, once the tab shown may be left.
  */
 export function useProjectFiles(props: {
   project: string;
@@ -25,5 +26,6 @@ export function useProjectFiles(props: {
       }),
     );
   const quickOpen = useQuickOpen({ has: true, request: props.request, onOpen: open });
-  return { tabs, checkout, setCheckout, open, quickOpen };
+  const side = useFilesPane(props.toFiles);
+  return { tabs, checkout, setCheckout, open, quickOpen, side };
 }

@@ -49,3 +49,17 @@ test('a late answer to older letters replaces nothing, and Enter waits for the n
   await act(async () => held.ti.resolve(find(['ti'])));
   expect(files()).toEqual(['reef.tssrc']);
 });
+
+test('more typing after Enter takes it back: the older letters open nothing', async () => {
+  const find = filesFound('src/tide.ts', 'src/reef.ts');
+  const slow = deferred();
+  const { bridge } = fakeBridge({
+    'files find': (args) => (args.at(-1) === 'ti' ? slow.promise : find(args)),
+  });
+  await renderWithMesa(dialog(), bridge);
+  await type('ti');
+  await press(field(), 'Enter');
+  await type('reef');
+  await act(async () => slow.resolve(find(['ti'])));
+  expect(opened).toEqual([]);
+});

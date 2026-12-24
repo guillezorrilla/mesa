@@ -2,7 +2,7 @@ import { FileInput } from 'lucide-react';
 import { use } from 'react';
 import { Button } from '@/components/ui/button';
 import { wayOf } from '@/features/files/useOpenFile';
-import { SessionFilesContext } from '../pane/sessionFiles';
+import { SessionFilesContext } from '../pane/files/sessionFiles';
 
 /** Opens the diff's file itself, at its first changed line. */
 export function OpenFileButton(props: { session: string; path: string; line?: number }) {

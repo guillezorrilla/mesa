@@ -26,8 +26,8 @@ import { crewStamp } from '../crew/crewPlan';
 import { DiffPanel } from '../diff/DiffPanel';
 import { BrowserPanel } from '../review/browser/BrowserPanel';
 import { SharedPanel } from '../share/SharedPanel';
-import { FilesColumn } from './FilesColumn';
-import { SearchColumn } from './SearchColumn';
+import { FilesColumn } from './files/FilesColumn';
+import { SearchColumn } from './files/SearchColumn';
 
 /** What a panel was opened on: the page to load, the bot's item, what to search for. */
 export type PanelTarget = {

@@ -13,7 +13,7 @@ import type { CrewActions } from './crew/CrewPanel';
 import type { OpenDialog } from './dialogs/SessionDialogs';
 import { useDialogRequest } from './dialogs/useDialogRequest';
 import { useGrid } from './grid/useGrid';
-import { useSessionFiles } from './pane/sessionFiles';
+import { useSessionFiles } from './pane/files/sessionFiles';
 import { projectOf } from './pane/sidePanels';
 import { useSidePane } from './pane/useSidePane';
 import { useSidePanel } from './pane/useSidePanel';

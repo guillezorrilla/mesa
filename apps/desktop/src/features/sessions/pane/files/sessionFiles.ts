@@ -4,8 +4,8 @@ import type { FileTarget } from '@/features/files/tabs/tab';
 import { useFileTabsOf } from '@/features/files/tabs/useFileTabs';
 import { type OpenWay, useOpenFile } from '@/features/files/useOpenFile';
 import { useCall } from '@/lib/calls/useCommand';
-import { checkoutOf, projectOf } from './sidePanels';
-import { areaOf } from './useSidePanel';
+import { checkoutOf, projectOf } from '../sidePanels';
+import { areaOf } from '../useSidePanel';
 
 /** The two ways to a session's files, each from its own worktree. */
 export type SessionFiles = {

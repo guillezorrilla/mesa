@@ -470,11 +470,13 @@ fn link(call: &Call) -> Option<ExitCode> {
     let Some(line) = line.unwrap_or(Some(1)) else {
         return Some(usage_error(json, "file link line is invalid"));
     };
-    let path = if path.starts_with('/') {
-        crate::worktrees::create::relative(&at, &crate::sessions::record::opened::absolute(path)?)
-    } else {
-        path.to_owned()
+    // As programs print them: `./src/a.ts` and `src/../a.ts` too.
+    let whole = match path.starts_with('/') {
+        true => path.to_owned(),
+        false => format!("{at}/{path}"),
     };
+    let whole = crate::sessions::record::opened::absolute(&whole)?;
+    let path = crate::worktrees::create::relative(&at, &whole);
     if let Err((code, message)) = checked_file(&at, &path)? {
         return Some(fail(json, code, &message));
     }

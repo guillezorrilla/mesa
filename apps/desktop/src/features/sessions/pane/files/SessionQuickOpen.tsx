@@ -1,8 +1,8 @@
 import type { TreeRow } from '@mesa/core';
 import { use } from 'react';
 import { QuickOpen } from '@/features/files/quick/QuickOpen';
+import { checkoutOf, projectOf } from '../sidePanels';
 import { SessionFilesContext } from './sessionFiles';
-import { checkoutOf, projectOf } from './sidePanels';
 
 /** Quick Open over the session's own worktree: the file opens beside the session. */
 export function SessionQuickOpen(props: { row: TreeRow; onClose: () => void }) {

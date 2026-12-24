@@ -16,6 +16,7 @@ import {
 } from '@/lib/testing';
 import { shownEditor } from '@/lib/testing/editor';
 
+import { useFilesPane } from './browse/useFilesPane';
 import { FilesTab } from './FilesTab';
 import type { FileTarget } from './tabs/tab';
 import { FileTabsRoot, useFileTabs } from './tabs/useFileTabs';
@@ -30,6 +31,7 @@ function Page(props: { target?: FileTarget }) {
       checkout={checkout}
       onCheckout={setCheckout}
       tabs={tabs}
+      side={useFilesPane((then) => then())}
       {...props}
     />
   );

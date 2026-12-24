@@ -1,7 +1,6 @@
 import type { Config } from '@mesa/core';
 import { DEFAULT_TERMINAL_PREFERENCES, terminalPalette } from '@mesa/core/browser';
 import { useMemo, useState } from 'react';
-import { PointMenu } from '@/components/controls/PointMenu';
 import { type OpenWay, wayOf } from '@/features/files/useOpenFile';
 import { useRun } from '@/lib/calls/useCommand';
 import { useResetState } from '@/lib/useResetState';
@@ -11,6 +10,7 @@ import type { Shown } from './find/useTerminalFind';
 import { LinkMenuItems, type WebLinkPlace } from './links/LinkMenuItems';
 import type { FoundLink } from './links/linkProvider';
 import { PhoneHoldChip } from './PhoneHoldChip';
+import { PointMenu } from './PointMenu';
 import type { Point } from './rightClicks';
 import { TerminalMenuItems } from './TerminalMenuItems';
 import { useFocusOnEmptyClick } from './useFocusOnEmptyClick';

@@ -82,7 +82,9 @@ export function useXterm(props: {
       return shown.ok && shown.data.mouse;
     };
     term.attachCustomKeyEventHandler((event) => {
-      if (event.type === 'keydown' && pressed(event, FIXED_SHORTCUTS.findInTerminal)) {
+      // Command only: Ctrl+F is the program's.
+      const own = event.type === 'keydown' && event.metaKey;
+      if (own && pressed(event, FIXED_SHORTCUTS.findInTerminal)) {
         event.preventDefault();
         find();
         return false;

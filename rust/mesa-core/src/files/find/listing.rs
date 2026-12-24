@@ -9,6 +9,8 @@ use crate::files::marks::{Marks, letter_of, status_of};
 
 /// How long a kept listing answers for. Opening Quick Open lists again.
 const FRESH: Duration = Duration::from_secs(30);
+/// How long one nobody asks for is kept, as of a worktree that is gone.
+const OLD: Duration = Duration::from_secs(24 * 60 * 60);
 /// Between two files. No path has it.
 const END: char = '\0';
 /// The letter of a file with nothing to say of it.
@@ -43,6 +45,7 @@ impl Listing {
         };
         // Not kept, it is only listed again.
         let _ = std::fs::create_dir_all(kept);
+        remove_old(kept);
         let _ = crate::shared::state::write_atomic(&file, listing.0.as_bytes(), 0o600);
         Ok(listing)
     }
@@ -105,6 +108,21 @@ pub(super) fn kept_file(root: &str, kept: &Path, which: Which) -> PathBuf {
         Which::Ignored => "ignored",
     };
     kept.join(format!("{}.{kind}", &hash[..16]))
+}
+
+fn remove_old(kept: &Path) {
+    for file in std::fs::read_dir(kept).into_iter().flatten().flatten() {
+        let path = file.path();
+        let kind = path.extension().unwrap_or_default();
+        let listing = kind == "known" || kind == "ignored";
+        let written = file.metadata().and_then(|at| at.modified()).ok();
+        let old = written
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age > OLD);
+        if listing && old {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn fresh(file: &Path) -> Option<String> {

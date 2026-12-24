@@ -28,6 +28,8 @@ export function useQuickOpenList(props: QuickOpenProps) {
   const run = useRun();
   // Closed by choosing: the keyboard goes to the file, not back to where it was.
   const chosen = useRef(false);
+  // The query Enter was pressed on before its answer came; more typing or closing takes it back.
+  const awaited = useRef<string>(undefined);
   const openAt = (path: string, line: number | undefined, way?: OpenWay) => {
     chosen.current = true;
     props.onClose();
@@ -39,13 +41,18 @@ export function useQuickOpenList(props: QuickOpenProps) {
       if (selected) openAt(selected, found.line, way);
       return;
     }
+    awaited.current = query;
     const answer = await run('files.find', { project, checkout, query, skipIgnored: true });
     const [first] = answer?.hits ?? [];
-    if (first && !chosen.current) openAt(first.path, answer?.line, way);
+    if (first && awaited.current === query && !chosen.current)
+      openAt(first.path, answer?.line, way);
   };
   return {
     query,
-    setQuery,
+    setQuery: (next: string) => {
+      awaited.current = undefined;
+      setQuery(next);
+    },
     hits: found.hits,
     error: found.error,
     settled,
@@ -60,6 +67,7 @@ export function useQuickOpenList(props: QuickOpenProps) {
       void openTyped(pressed(event, FIXED_SHORTCUTS.openOther) ? { other: true } : undefined);
     },
     onCloseAutoFocus: (event: Event) => {
+      awaited.current = undefined;
       if (chosen.current) event.preventDefault();
     },
   };
