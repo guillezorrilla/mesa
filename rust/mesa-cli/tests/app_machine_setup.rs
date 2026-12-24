@@ -360,6 +360,37 @@ fn a_note_saved_there_is_read_here_and_an_edit_here_is_never_lost() {
     assert_eq!(read(here.join("tides.md")), "low at seven\n");
 }
 
+/// Obsidian opens the copy: the vault itself is on the machine.
+#[test]
+fn a_note_of_a_machine_opens_in_obsidian_from_its_copy() {
+    let two = Two::new();
+    std::fs::write(vault(&two).join("tides.md"), "low at six\n").unwrap();
+    two.mac
+        .tool("open", r#"printf '%s\n' "$1" >> "$HOME/opened""#);
+    let args = ["machines", "vault", "open", "tide", "tides", "--json"];
+    let none = two.mac.said(&args, "", &[]);
+    assert_eq!(none["error"]["code"], "not_found", "{none}");
+    assert!(none.to_string().contains("no copy"), "{none}");
+
+    two.mac.json(&SYNC, &[]);
+    let here = copy(&two);
+    let unknown = two.mac.said(&args, "", &[]);
+    assert_eq!(
+        unknown["error"]["details"]["unknownVault"], true,
+        "{unknown}"
+    );
+    assert_eq!(unknown["error"]["details"]["vault"], json!(here));
+
+    two.mac.write(
+        "Library/Application Support/obsidian/obsidian.json",
+        &json!({"vaults": {"a": {"path": here, "ts": 1}}}).to_string(),
+    );
+    let opened = two.mac.json(&args, &[]);
+    let uri = "obsidian://open?vault=tide%20(copy%20for%20reading)&file=tides.md";
+    assert_eq!(opened["data"]["target"], uri, "{opened}");
+    assert_eq!(two.mac.read("opened"), format!("{uri}\n"));
+}
+
 /// What a machine that was broken into could send.
 #[test]
 fn nothing_that_runs_comes_with_the_notes() {

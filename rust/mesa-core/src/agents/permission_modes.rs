@@ -21,6 +21,17 @@ pub(crate) const CODEX_PRESETS: [(&str, &str, &str); 3] = [
 /// Antigravity's modes, as its ACP server names them (agents/antigravity/acp.rs); `default` asks each time.
 pub(crate) const ANTIGRAVITY_MODES: [&str; 4] = ["auto", "default", "accept-edits", "plan"];
 
+/// What a session's record may keep as the mode it starts in again: Antigravity's, and Claude
+/// Code's in its hooks' words. None skips the agent's checks.
+pub(crate) const KEPT_MODES: &[&str] = &[
+    "auto",
+    "default",
+    "accept-edits",
+    "plan",
+    "acceptEdits",
+    "dontAsk",
+];
+
 /// The modes `agent` can be given while it runs, in its own words.
 pub(crate) fn modes(agent: &str) -> Vec<&'static str> {
     match agent {
@@ -126,19 +137,26 @@ pub(crate) fn session_defaults(agents: &Value, permission: Option<&str>) -> Valu
     defaults(agents, permission, None)
 }
 
-/// `session_defaults` of the session of `record`, started again: Antigravity's mode is the one it
-/// had last, as its own default in a terminal (`auto`) asks less than its Chat's.
+/// `session_defaults` of the session of `record`, started again in the mode it had last
+/// (sessions/host/mode_kept.rs): what an agent starts in by itself differs between its terminal and
+/// its Chat. Claude Code's gives way to a bot's or a share's, and to the profile's skipPermissions.
 pub(crate) fn record_defaults(agents: &Value, record: &Map<String, Value>) -> Value {
     let text = |key: &str| record.get(key).and_then(Value::as_str);
-    let own = text("agentMode").filter(|_| text("agent") == Some("antigravity"));
+    let own = text("agent").zip(text("agentMode"));
     defaults(agents, text("permissionMode"), own)
 }
 
-fn defaults(agents: &Value, permission: Option<&str>, antigravity: Option<&str>) -> Value {
+fn defaults(agents: &Value, permission: Option<&str>, own: Option<(&str, &str)>) -> Value {
     use crate::profile::managed::agents::launched;
     let had = |mut agents: Value| {
-        if let Some(mode) = antigravity {
-            agents["antigravity"]["mode"] = json!(mode);
+        match own {
+            Some(("antigravity", mode)) => agents["antigravity"]["mode"] = json!(mode),
+            Some(("claude", mode))
+                if permission.is_none() && agents["claude"]["skipPermissions"] != true =>
+            {
+                agents["claude"]["permissionMode"] = json!(mode);
+            }
+            _ => {}
         }
         agents
     };
@@ -275,6 +293,32 @@ mod tests {
         let bot = json!({"agent": "antigravity", "agentMode": "plan", "permissionMode": "edits"});
         assert_eq!(of(bot), "plan");
         assert_eq!(of(json!({"agent": "claude", "agentMode": "plan"})), "auto");
+    }
+
+    #[test]
+    fn claude_starts_again_in_the_mode_it_had_with_no_more_allowed() {
+        let args = |profile: Value, record: Value| {
+            let defaults = record_defaults(&profile, record.as_object().unwrap());
+            let launch = Launch {
+                defaults: &defaults,
+                model: None,
+                effort: None,
+                reads: None,
+            };
+            host_args("claude", &launch, None, &[], &[]).join(" ")
+        };
+        let plain = args(json!({}), json!({"agent": "claude"}));
+        let had = json!({"agent": "claude", "agentMode": "auto"});
+        // Its mode alone: the commands it runs unasked are a person's session's, not a bot's.
+        assert_eq!(
+            args(json!({}), had.clone()),
+            format!("--permission-mode auto {plain}")
+        );
+        let skips = json!({"claude": {"skipPermissions": true}});
+        let skipping = args(skips.clone(), json!({"agent": "claude"}));
+        assert_eq!(args(skips, had), skipping);
+        let bot = json!({"agent": "claude", "agentMode": "auto", "permissionMode": "ask"});
+        assert!(args(json!({}), bot).starts_with("--permission-mode manual "));
     }
 
     #[test]

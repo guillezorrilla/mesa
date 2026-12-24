@@ -21,9 +21,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "machines terminal" => terminal(call),
         "machines setup" => super::setup::answer(call),
         "machines sign-in" => super::sign_in::answer(call),
-        "machines vault new" | "machines vault send" | "machines vault sync" => {
-            super::vault::answer(call)
-        }
+        "machines vault new"
+        | "machines vault send"
+        | "machines vault sync"
+        | "machines vault open" => super::vault::answer(call),
         _ => return None,
     };
     Some(done.unwrap_or_else(|failure| failure.answer(call.json)))

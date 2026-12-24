@@ -667,6 +667,24 @@ mod tests {
     }
 
     #[test]
+    fn a_message_sent_mid_turn_is_there_once() {
+        let m = |text: &str, from: &str, at: &str| json!({"id": text, "at": format!("2026-12-01T00:{at}.000Z"), "text": text, "from": from});
+        let mid = m("and the note", "you", "01:00");
+        let (first, last) = (m("one", "agent", "00:00"), m("two", "agent", "02:00"));
+        let more = m("three", "agent", "09:00");
+        let live = vec![
+            mid.clone(),
+            m("other", "agent", "01:30"),
+            last.clone(),
+            more,
+        ];
+        let merged = merge(vec![first, mid, last], live).unwrap();
+        let said: Vec<_> = merged.iter().map(|i| i["text"].as_str().unwrap()).collect();
+        assert_eq!(said.iter().filter(|t| **t == "and the note").count(), 1);
+        assert_eq!(said[1], "and the note");
+    }
+
+    #[test]
     fn merges_past_the_overlap_and_folds_a_turn() {
         let m = |text: &str| json!({"id": text, "at": "2026-12-01T00:00:00.000Z", "text": text, "from": "agent"});
         let merged = merge(vec![m("a"), m("b")], vec![m("b"), m("c")]).unwrap();

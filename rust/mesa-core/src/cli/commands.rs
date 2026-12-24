@@ -612,7 +612,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "machines sign-in"
         | "machines vault new"
         | "machines vault send"
-        | "machines vault sync" => crate::machines::command::answer(call),
+        | "machines vault sync"
+        | "machines vault open" => crate::machines::command::answer(call),
         "phone beta" => crate::phone::beta::answer(call),
         "phone push-test" => crate::phone::push::test(call),
         "phone push" => crate::phone::push::push(call),

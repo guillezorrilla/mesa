@@ -62,6 +62,11 @@ pub fn quit_agent(
         return Ok("gone");
     };
     let agent = r["agent"].as_str().unwrap_or_default();
+    if first["dead"] != true
+        && let Some(record) = r.as_object()
+    {
+        crate::sessions::host::mode_kept::keep_from_screen(call, record);
+    }
     if !force && first["dead"] != true && agent != "terminal" {
         // askToQuit: Escape first, as it dismisses a pending prompt the quit's Enter would answer.
         crate::sessions::window::tmux::on_window(&socket, target, "send-keys", &["Escape"])?;

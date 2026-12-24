@@ -143,7 +143,7 @@ fn shared(launch: &Launch) -> bool {
 }
 
 fn of_bot(launch: &Launch) -> bool {
-    !shared(launch) && !launch.defaults["claude"]["permissionMode"].is_null()
+    !shared(launch) && !launch.defaults["mode"].is_null()
 }
 
 /// The commands a session started with `launch` runs unasked: a bot's (its mode is in its defaults,
@@ -271,7 +271,7 @@ pub fn launch_flags(
             if d["claude"]["skipPermissions"] == true && mode.is_none() {
                 flags.push("--dangerously-skip-permissions".into());
             }
-            // A bot's mode (agents/permission_modes.rs); the session's own plan mode wins.
+            // A bot's mode, or the one it had last (agents/permission_modes.rs); the session's own plan mode wins.
             if let Some(own) = d["claude"]["permissionMode"]
                 .as_str()
                 .filter(|_| mode.is_none())

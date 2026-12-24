@@ -176,11 +176,15 @@ pub fn resume(
         }
     }
     fields.extend(crate::bots::crew::workers::carried(call, old));
-    // The mode set while it ran, unless its bot was given another since.
-    if let Some(mode) = old.get("agentMode")
+    // The mode it was in, a bot's as its record says: that one goes when its bot is given another.
+    let had = match old.get("permissionMode") {
+        Some(_) => text("agentMode").map(str::to_owned),
+        None => crate::sessions::host::mode_kept::mode_kept(call, old),
+    };
+    if let Some(mode) = had
         && fields.get("permissionMode") == old.get("permissionMode")
     {
-        fields.insert("agentMode".into(), mode.clone());
+        fields.insert("agentMode".into(), json!(mode));
     }
     fields.insert("resumedFrom".into(), json!(id));
     let claimed = std::cell::RefCell::new(None::<String>);

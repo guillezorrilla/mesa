@@ -127,7 +127,7 @@ fn fields() -> Vec<(&'static str, S)> {
         ),
         (
             "agentMode",
-            o(Enum(&crate::agents::permission_modes::ANTIGRAVITY_MODES)),
+            o(Enum(crate::agents::permission_modes::KEPT_MODES)),
         ),
         ("skills", o(list(text()))),
         ("reads", o(list(text()))),

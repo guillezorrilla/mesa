@@ -12,7 +12,7 @@ use crate::vault::kept_git::{BRANCH, KeptGit};
 
 /// How it stands with a copy, as its record keeps it.
 pub struct Copy {
-    folder: PathBuf,
+    pub folder: PathBuf,
     /// When it was last the same as the vault there.
     pub at: Option<String>,
     head: Option<String>,

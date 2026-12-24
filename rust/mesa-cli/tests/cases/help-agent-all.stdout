@@ -3100,6 +3100,12 @@ Bring the copy of a machine's vault on this Mac in step, making it the first tim
 
 Example: `mesa machines vault sync tide-pool --json`
 
+### `mesa machines vault open <name> [note]`
+
+Open the copy of a machine's vault on this Mac, or one item in it, in Obsidian
+
+Example: `mesa machines vault open tide-pool daily/2026-09-25`
+
 ## serve
 
 ### `mesa serve`

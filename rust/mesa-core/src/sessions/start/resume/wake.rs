@@ -128,6 +128,9 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     };
     let sessions = Path::new(&ctx.sessions);
     let mut claimed = false;
+    // A bot's mode may have changed while it slept, so its record alone says.
+    let kept = crate::sessions::host::mode_kept::mode_kept(call, &found)
+        .filter(|_| text("permissionMode").is_none());
     let at = crate::shared::state::now_iso();
     let record = crate::sessions::record::store::edit(sessions, &id, |current| {
         let ended = current
@@ -144,6 +147,9 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         state["at"] = json!(at);
         state["source"] = json!("tmux");
         current.insert("lastState".into(), state);
+        if let Some(mode) = &kept {
+            current.insert("agentMode".into(), json!(mode));
+        }
         if let Some(Value::Array(events)) = current.get_mut("events") {
             events.push(json!({"type": "woke", "at": at}));
         }
@@ -163,7 +169,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     }
     let reads = crate::bots::home::reads::of(&found);
     let launch = agents::Launch {
-        defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &found),
+        defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &record),
         model: text("model"),
         effort: text("effort"),
         reads: reads.as_deref(),

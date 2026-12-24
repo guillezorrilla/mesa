@@ -180,7 +180,7 @@ fn switch(
             true
         })
     };
-    let mode = crate::sessions::host::controls::mode_kept(call, &found);
+    let mode = crate::sessions::host::mode_kept::mode_kept(call, &found);
     // Set once the old process is gone: a failure after it leaves the session exited, not idle.
     let gone = Cell::new(false);
     let started = (|| -> Result<Option<String>, Failure> {

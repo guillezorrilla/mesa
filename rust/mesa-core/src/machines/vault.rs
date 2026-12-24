@@ -1,5 +1,5 @@
 //! `mesa machines vault`: the vault of a machine, which lives there (ADR-0050). `new` makes one, `send`
-//! copies this Mac's there, and `sync` keeps a copy of it here to read (vault_copy.rs). All of it is git
+//! copies this Mac's there, `sync` keeps a copy of it here to read (vault_copy.rs), and `open` opens that. All of it is git
 //! over the machine's own SSH alias, with no other service between.
 
 use std::path::{Path, PathBuf};
@@ -58,6 +58,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     match call.name.as_str() {
         "machines vault new" => new(call, &machine),
         "machines vault send" => send(call, &machine),
+        "machines vault open" => open(call, &machine),
         _ => sync(call, &machine),
     }
 }
@@ -135,6 +136,21 @@ fn sync(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     }
     let copy = vault_copy::sync(machine)?;
     Ok(say_data(call.json, &copy.json(), &copy.words()))
+}
+
+/// `vault open` of the copy here, as Obsidian does not reach the vault there.
+fn open(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
+    crate::shared::system::needs_mac("opening the vault in Obsidian")?;
+    let copy = Copy::read(&machine.name).filter(|copy| copy.folder.is_dir());
+    let Some(copy) = copy else {
+        let message = format!(
+            "This Mac has no copy of the vault on {0} to open yet. Settings, Machines makes one, as mesa machines vault sync {0} does.",
+            machine.name
+        );
+        return Err(Failure::new("not_found", message));
+    };
+    crate::vault::obsidian::open_in(call, &copy.folder.to_string_lossy())
+        .ok_or_else(|| Failure::internal("the copy could not be opened"))
 }
 
 /// The vault's copy of `name` on this Mac, for the lists that show it.

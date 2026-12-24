@@ -10,7 +10,7 @@ test('a text about this Mac is about the machine while one is shown, and else un
   );
 });
 
-test('a call for a machine goes there and nowhere else; only a web page opens on the Mac', async () => {
+test('a call for a machine goes there and nowhere else; a web page and Obsidian open on the Mac', async () => {
   const there: string[][] = [];
   const mac: string[][] = [];
   let answered = 0;
@@ -36,9 +36,19 @@ test('a call for a machine goes there and nowhere else; only a web page opens on
   for (const args of [
     ['--json', 'browser', 'external', '--', 'http://localhost:5173/'],
     ['--json', 'files', 'open', '--', 'lantern-cove', 'notes.md'],
-    ['--json', 'vault', 'open'],
   ])
     expect(await bridge(args)).toMatchObject({ ok: false, error: { message: /tide-box/ } });
-  expect(there).toHaveLength(2);
   expect(mac).toHaveLength(1);
+  // Obsidian has the Mac's copy of the vault, and the guide that adds it is about the Mac's Obsidian.
+  await bridge(['--json', 'vault', 'open']);
+  await bridge(['--json', 'vault', 'open', '--', 'daily/2026-10-13']);
+  await bridge(['--json', 'obsidian', 'manager']);
+  await bridge(['--json', 'doctor', 'install', 'obsidian']);
+  expect(mac.slice(1)).toEqual([
+    ['--json', 'machines', 'vault', 'open', '--', 'tide-box'],
+    ['--json', 'machines', 'vault', 'open', '--', 'tide-box', 'daily/2026-10-13'],
+    ['--json', 'obsidian', 'manager'],
+    ['--json', 'doctor', 'install', 'obsidian'],
+  ]);
+  expect(there).toHaveLength(2);
 });
