@@ -6,6 +6,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
 import { usePlace } from '@/lib/place/usePlace';
+import { askMac } from './askMac';
 
 const when = (at: string) =>
   new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
@@ -42,8 +43,8 @@ export function VaultCopyNote(props: { machine: string; copy: VaultCopy | undefi
           onClick={() =>
             void act(async () => {
               setError(undefined);
-              const synced = await mac?.call('machines.vault.sync', { name: machine });
-              if (!synced?.ok) setError(synced?.error.message);
+              const synced = await askMac(mac, 'machines.vault.sync', { name: machine });
+              if (!synced.ok) setError(synced.error.message);
               await refreshKnown();
               return undefined;
             })

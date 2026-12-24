@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use super::git_config::{config, signed_out};
+use super::git_config::{Settings, config, doubtful_address, signed_out};
 use super::taken::{Root, Taken, item};
 use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns;
@@ -43,6 +43,20 @@ fn unneeded(name: &str) -> bool {
     [".lock", ".sample"].iter().any(|end| name.ends_with(end)) || name == "FETCH_HEAD"
 }
 
+/// Where in its git folder the file `rel` of `root` is: that of a submodule, whose name may be any, is in
+/// `modules/`.
+fn inside<'a>(root: &Root, rel: &'a str) -> &'a str {
+    let ends = rel.match_indices('/').map(|(at, _)| at);
+    let mut own =
+        ends.filter(|at| rel.starts_with("modules/") && is_git(&root.path.join(&rel[..*at])));
+    own.next_back().map_or(rel, |at| &rel[at + 1..])
+}
+
+/// Whether `folder` is one that git keeps a repository in.
+fn is_git(folder: &Path) -> bool {
+    folder.join("HEAD").is_file() && folder.join("objects").is_dir()
+}
+
 /// Whether `rel` of a git folder is a file that git itself keeps there. Another may be one that the
 /// settings include, with a sign-in in it.
 fn of_git(rel: &str) -> bool {
@@ -74,7 +88,7 @@ fn of_git(rel: &str) -> bool {
     state
         || FILES.contains(&name)
         || name.starts_with("sharedindex.")
-        || parts.iter().any(|part| FOLDERS.contains(part))
+        || parts.first().is_some_and(|part| FOLDERS.contains(part))
 }
 
 /// Adds the repository at `rel` of `root`, or says why it cannot go.
@@ -129,8 +143,8 @@ pub(in crate::profile::moves::machine) fn kept(
             if kind.is_dir() {
                 match rel.as_str() {
                     "worktrees" | "fsmonitor--daemon" => {}
-                    "objects" | "lfs" => objects.push(format!("{rel}/")),
-                    _ if name == "objects" && rel.starts_with("modules/") => {
+                    "objects" | "lfs/objects" => objects.push(format!("{rel}/")),
+                    _ if name == "objects" && is_git(&root.path.join(&folder)) => {
                         objects.push(format!("{rel}/"));
                     }
                     _ => folders.push(format!("{rel}/")),
@@ -215,32 +229,47 @@ fn written_as(bytes: &[u8], next: String) -> Vec<u8> {
     out
 }
 
+/// A log of git's without the sign-ins in its addresses. A line whose address is not plain loses its words; a
+/// commit's are in the history as well.
+fn log(text: &str) -> String {
+    let line = |line: &str| match line.split_once('\t') {
+        Some((entry, words)) if !words.starts_with("commit") && doubtful_address(words) => {
+            format!("{entry}\t\n")
+        }
+        _ => line.to_owned(),
+    };
+    signed_out(text).split_inclusive('\n').map(line).collect()
+}
+
 /// Adds the file `rel` of a git folder that is no commit.
 fn named(taken: &mut Taken, root: &Root, rel: &str) -> Result<(), Failure> {
     let (path, to) = (root.path.join(rel), format!("{}/{rel}", root.to));
     let name = rel.rsplit('/').next().unwrap_or_default();
-    let of = |folder: &str| rel.starts_with(folder) || rel.contains(&format!("/{folder}"));
+    let own = inside(root, rel);
+    let of = |folder: &str| own.starts_with(folder);
     let branch = of("refs/") || of("logs/");
     if !branch && !of("hooks/") && key_like(name) {
         let why = "it looks like a sign-in of git's".to_owned();
         taken.stays.push((format!(".git/{rel}"), why));
         return Ok(());
     }
-    if !of_git(rel) {
+    if !of_git(own) {
         let why = "it is no file of git's own".to_owned();
         taken.stays.push((format!(".git/{rel}"), why));
         return Ok(());
     }
-    let settings = !branch && ["config", "config.worktree"].contains(&name);
-    let mut hosts = Vec::new();
+    // This Mac's disk may take `CONFIG` for it.
+    let is = |own: &str| name.eq_ignore_ascii_case(own);
+    let settings = !branch && (is("config") || is("config.worktree"));
+    let (mut hosts, mut stays) = (Vec::new(), Vec::new());
     let mut secret = None;
     let item = changed(&path, to, |bytes| {
         let text = &read_as(bytes);
         let back = |next: String| written_as(bytes, next);
         if settings {
-            let (next, found) = config(text, root);
-            hosts = found;
-            return Some(back(next));
+            let next: Settings = config(text, root);
+            (hosts, stays) = (next.hosts, next.stays);
+            return Some(back(next.text));
         }
         // A worktree's way back to its folder.
         if rel == "gitdir" {
@@ -248,7 +277,7 @@ fn named(taken: &mut Taken, root: &Root, rel: &str) -> Result<(), Failure> {
             return Some(format!("{there}\n").into_bytes());
         }
         if of("logs/") {
-            return Some(back(signed_out(text)));
+            return Some(back(log(text)));
         }
         secret = patterns::secret_in(bytes).filter(|_| !branch);
         None
@@ -260,6 +289,10 @@ fn named(taken: &mut Taken, root: &Root, rel: &str) -> Result<(), Failure> {
         return Ok(());
     }
     taken.hosts.extend(hosts);
+    let named = stays.into_iter();
+    taken
+        .stays
+        .extend(named.map(|(setting, why)| (format!(".git/{rel}: {setting}"), why)));
     taken.items.extend(item);
     Ok(())
 }

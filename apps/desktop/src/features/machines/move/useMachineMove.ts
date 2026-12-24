@@ -13,12 +13,15 @@ const LOOK_MS = 1000;
 export function useMachineMove(name: string) {
   const { mac, changed } = usePlace();
   const [read, setRead] = useState<{ move?: MachineMove | undefined }>();
+  /** Why the first look gave nothing: what was copied before is not known then. */
+  const [unread, setUnread] = useState<string>();
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string>();
   const look = useCallback(async () => {
+    setUnread(undefined);
     const answer = await askMac(mac, 'machines.moves');
     if (!answer.ok) {
-      setRead((last) => last ?? {});
+      setUnread(answer.error.message);
       return undefined;
     }
     const open = answer.data.filter((each) => each.to === name && each.state !== 'undone');
@@ -43,5 +46,5 @@ export function useMachineMove(name: string) {
     setCopying(false);
     return move;
   };
-  return { move: read?.move, loaded: !!read, busy, error, look, copy };
+  return { move: read?.move, loaded: !!read, unread, busy, error, look, copy };
 }

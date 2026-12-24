@@ -4,6 +4,7 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { MachinePage } from '../dialog/MachinePage';
+import { LookAgain } from '../setup/LookAgain';
 import { useSetup } from '../setup/useSetup';
 import { CheckStep } from './CheckStep';
 import { ChooseStep } from './ChooseStep';
@@ -28,13 +29,14 @@ export function MovePage(props: {
 }) {
   const { name, onSetup, onClose } = props;
   const setup = useSetup(name);
-  const { move, loaded, busy, copy, look, ...state } = useMachineMove(name);
+  const { move, loaded, unread, busy, copy, look, ...state } = useMachineMove(name);
   const [step, setStep] = useState<'sign-in' | 'choose' | 'check'>();
   const [choice, setChoice] = useState<MachineMoveChoice>();
   if (!loaded)
     return (
       <MachinePage title={`Move this Mac to ${name}`} line="Looking at what was copied before.">
-        <Working>One moment.</Working>
+        <LookAgain error={unread} looking={false} onLook={() => void look()} />
+        {!unread && <Working>One moment.</Working>}
       </MachinePage>
     );
   if (busy)

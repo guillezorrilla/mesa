@@ -70,7 +70,7 @@ export function ChooseStep(props: {
           {all.map(({ name, path }) => (
             <MoveTick
               key={name}
-              id={idOf(name)}
+              id={idOf(`project:${name}`)}
               title={name}
               line={path}
               on={picked.includes(name)}

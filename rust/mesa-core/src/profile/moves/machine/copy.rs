@@ -52,7 +52,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     own.fills |= fills;
     own.without.clone_from(&plan.without);
     own.connect.clone_from(&plan.connect);
-    own.needs.extend(std::mem::take(&mut plan.needs));
+    own.needs.extend(plan.needs.clone());
     own.folders.extend(std::mem::take(&mut plan.folders));
     journal.machine = Some(OnMachine { used: false, ..own });
     journal.projects.clone_from(&plan.projects);
@@ -82,7 +82,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     journal.save(&plan.from)?;
     let mark = held(&mut plan, &mut journal)?;
     let mut sending = Sending::new(&plan.from, &mut plan.there, &mut journal, progress);
-    let items = ordered(&plan.sorted.goes, &plan.steps, fills);
+    let items = ordered(&plan.sorted.goes, &plan.steps, &plan.needs, fills);
     for (item, step, at) in &items {
         if step.sends() {
             sending.progress.at(at);
@@ -153,35 +153,51 @@ fn held(plan: &mut Plan, journal: &mut Journal) -> Result<String, Failure> {
 type Going<'a> = (&'a Item, Step, String);
 
 /// The items of `goes` in the order they are sent; the vault's when it `fills` one that is there.
-fn ordered<'a>(goes: &'a [Unit], steps: &[Vec<Step>], fills: bool) -> Vec<Going<'a>> {
+fn ordered<'a>(
+    goes: &'a [Unit],
+    steps: &[Vec<Step>],
+    needs: &BTreeMap<Key, Vec<Key>>,
+    fills: bool,
+) -> Vec<Going<'a>> {
     // What names a thing goes after it: the records, then the lists, the projects last of all.
-    let mut items: Vec<Going> = Vec::new();
+    let mut items: Vec<(u8, Going)> = Vec::new();
     for (unit, steps) in goes.iter().zip(steps) {
         if fills || !vault::is(&unit.key()) {
             for (item, step) in unit.items.iter().zip(steps) {
-                items.push((item, *step, phase(unit, item)));
+                let at = phase(unit, item, needs);
+                items.push((place(unit, item, &at), (item, *step, at)));
             }
         }
     }
-    items.sort_by_key(|(item, _, at)| match &item.shelf {
-        Shelf::List(list, _) => (3, Some(*list)),
-        _ => (
-            ["session", "settings"]
-                .iter()
-                .position(|p| p == at)
-                .map_or(1, |n| n * 2),
-            None,
-        ),
+    items.sort_by_key(|(place, (item, ..))| match &item.shelf {
+        Shelf::List(list, _) => (*place, Some(*list)),
+        _ => (*place, None),
     });
-    items
+    items.into_iter().map(|(_, going)| going).collect()
+}
+
+/// When `item` of `unit`, on its way as `at`, goes: chats and worktrees, then projects, then the rest, the lists last.
+fn place(unit: &Unit, item: &Item, at: &str) -> u8 {
+    match (&item.shelf, at) {
+        (Shelf::List(..), _) => 3,
+        _ if unit.kind == "file" => 1,
+        (_, "session") => 0,
+        (_, "settings") => 2,
+        _ => 1,
+    }
 }
 
 /// What the person sees on its way while `item` of `unit` is.
-fn phase(unit: &Unit, item: &Item) -> String {
+fn phase(unit: &Unit, item: &Item, needs: &BTreeMap<Key, Vec<Key>>) -> String {
+    // A file that was asked about is seen with the project it is of, also one of a worktree.
+    let of = |key: &Key| needs.get(key).and_then(|needs| needs.first());
     match (unit.kind, &item.shelf) {
         ("vault", _) => "vault".to_owned(),
         ("project", Shelf::Home(_)) => unit.key().to_string(),
-        ("file", _) => Key::project(unit.id.split('/').next().unwrap_or_default()).to_string(),
+        ("file", _) => match std::iter::successors(of(&unit.key()), |key| of(key)).last() {
+            Some(project) if project.kind() == "project" => project.to_string(),
+            _ => "settings".to_owned(),
+        },
         ("session" | "worktree", Shelf::Home(_)) => "session".to_owned(),
         _ => "settings".to_owned(),
     }
@@ -256,4 +272,33 @@ fn check(there: &mut There, journal: &Journal, items: &[Going]) -> Result<(), Fa
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_was_asked_about_is_seen_with_what_it_is_of() {
+        let tree = Key::new("worktree", "x/session-kelp");
+        let file = |id: &str| Unit::new("file", id, id);
+        let own = file("odd (session/kelp)/.env");
+        let needs = [
+            (own.key(), vec![tree.clone()]),
+            (tree, vec![Key::project("odd")]),
+            (file("odd/.env").key(), vec![Key::project("odd")]),
+        ];
+        let needs = needs.into();
+        let item = Item {
+            shelf: Shelf::Home("x/.env".into()),
+            was: String::new(),
+            becomes: String::new(),
+            next: None,
+            source: None,
+        };
+        let at = |unit: &Unit| phase(unit, &item, &needs);
+        assert_eq!(at(&own), "project:odd");
+        assert_eq!(at(&file("odd/.env")), "project:odd");
+        assert_eq!(at(&file("skill/claude/tide/.env")), "settings");
+    }
 }
